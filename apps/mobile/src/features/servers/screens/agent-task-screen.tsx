@@ -23,6 +23,7 @@ import {
 } from "@/features/chat/components/browser-secret-card";
 import { ChatAttachmentPanel } from "@/features/chat/components/chat-attachment-panel";
 import { ChatComposer } from "@/features/chat/components/chat-composer";
+import { ChatDelegatedWork } from "@/features/chat/components/chat-delegated-work";
 import { ChatEndPullRing, useChatEndPull } from "@/features/chat/components/chat-end-pull";
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
@@ -74,6 +75,7 @@ import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
+import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -118,6 +120,7 @@ export function AgentTaskScreen() {
   }>();
   const { agents } = useMobileWorkspace();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
+  useChatVisit(agent, taskId === DRAFT_THREAD_ID ? null : taskId);
   if (agent)
     return (
       <AgentTaskChat
@@ -769,6 +772,10 @@ function AgentTaskChat({
           readsWholeApprovals={readsWholeApprovals(serverId)}
           onLoadWholeApproval={(approval) => readWholeApproval(serverId, approval)}
           foreground={foreground}
+          composerShowsSubagents={!isDraft && task?.state !== "closed"}
+          onOpenSubagents={(messageId) =>
+            router.push({ pathname: "/subagent", params: { agentId, serverId, taskId, messageId } })
+          }
           messages={pendingRows.length ? [...messages, ...pendingRows] : messages}
           outboxStatuses={outboxStatuses}
           turnSummaries={turnSummaries}
@@ -838,6 +845,9 @@ function AgentTaskChat({
             >
               {composerError}
             </Typography.Paragraph>
+          ) : null}
+          {!isDraft && task?.state !== "closed" ? (
+            <ChatDelegatedWork agentId={agentId} serverId={serverId} taskId={taskId} />
           ) : null}
           {secretRequest ? (
             <BrowserSecretComposer

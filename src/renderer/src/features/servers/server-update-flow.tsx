@@ -233,7 +233,38 @@ export async function showServerUpdate(serverId: string): Promise<void> {
   if (status && updatable(status) && !runtimes.has(serverId)) begin(entry.target, status);
 }
 
-function begin(target: ServerUpdateTarget, status: HostUpdateStatus): void {
+/**
+ * Starts the update of `serverId` directly without opening its confirmation dialog (used by the
+ * sidebar's Update all action). Defaults to `when-idle` so active agent turns are not interrupted
+ * and permitted members can trigger it too.
+ */
+export async function startServerUpdate(serverId: string, mode: UpdateRestartMode = "when-idle"): Promise<boolean> {
+  if (!runtimes.has(serverId)) {
+    const entry = known.get(serverId);
+    if (!entry) return false;
+    const status = await readStatus(entry.target);
+    if (!status || !updatable(status)) return false;
+    if (!runtimes.has(serverId)) begin(entry.target, status, false);
+  }
+  const flow = flows[serverId];
+  if (!flow) return false;
+  if (running(flow)) return true;
+  if (flow.result)
+    setFlows((draft) => {
+      const current = draft[serverId];
+      if (!current) return;
+      current.result = null;
+      current.failure = null;
+      current.wentDown = false;
+      current.restarting = false;
+    });
+  await act(serverId, "start", (runtime) => runtime.calls.startUpdate(mode, serverId), { autoHide: true });
+  const next = flows[serverId];
+  if (next && running(next) && openId() !== serverId) hide(serverId, next);
+  return Boolean(!next?.error && next?.result !== "failed");
+}
+
+function begin(target: ServerUpdateTarget, status: HostUpdateStatus, openDialog = true): void {
   const id = target.serverId;
   runtimes.set(id, {
     calls: target.calls,
@@ -262,7 +293,7 @@ function begin(target: ServerUpdateTarget, status: HostUpdateStatus): void {
   });
   // The store shows the new flow in a later read only.
   apply(id, status, flow);
-  show(id);
+  if (openDialog) show(id);
 }
 
 function stageOf(flow: Flow): ServerUpdateStage {

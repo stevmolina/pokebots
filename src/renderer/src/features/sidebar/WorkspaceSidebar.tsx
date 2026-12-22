@@ -1,4 +1,4 @@
-import type { ChatWindowTarget } from "@pokebots/contracts/ipc";
+import type { ChatWindowTarget, SidebarLayoutAction } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
@@ -28,14 +28,15 @@ import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { copyEntityLink } from "../links/copy-entity-link";
 import { useAllMachines } from "../servers/all-machines-context";
-import { mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
+import { mergeAllMachinesSidebar, resolveAllMachinesLayoutAction } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
 import { useServerActions } from "../servers/server-actions";
-import { serverRoleCanAdminister } from "../servers/server-capabilities";
+import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
@@ -43,7 +44,6 @@ import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { usePresence } from "../team/team-context";
-import { SidebarUpdatesRow } from "../updates/SidebarUpdatesRow";
 import { useWindowPage } from "../window/window-page-context";
 import { useWorkspaceSidebarPages } from "../window/workspace-sidebar-pages";
 import { useCustomSidebarThreadLanes } from "./custom-sidebar-thread-lanes";
@@ -136,6 +136,7 @@ export function WorkspaceSidebar(props: {
     queues,
     failedTurns,
     subagentTurns,
+    backgroundWork,
     usageLimits,
   } = useTurns();
   const {
@@ -159,6 +160,7 @@ export function WorkspaceSidebar(props: {
     shownAgent: () => (activeDirectMember() || channels.state.selectedId ? undefined : activeAgent()),
     working: (agentId) => sidebarAgentStates()[agentId]?.kind === "working",
   });
+  const allMachines = useAllMachines();
   const shelfScope = (serverId: string | undefined) => serverId ?? activeServerId();
   // The host keeps the shelves of the open server for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
@@ -167,6 +169,24 @@ export function WorkspaceSidebar(props: {
       activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
     server: shelfScope,
     servers: () => [activeServerId()],
+    background: () =>
+      allMachines.active()
+        ? serverActions
+            .orderedServers()
+            .filter(
+              (server) =>
+                server.id !== activeServerId() &&
+                (server.state !== "online" || serverSupportsCapability(server, THREAD_SETTLEMENT_CAPABILITY)),
+            )
+            .map((server) => ({
+              id: server.id,
+              connection: server.connectionSequence,
+              read:
+                server.kind === "local" || server.state === "online"
+                  ? () => sidebarPort().agent.getThreadSettlement(server.id)
+                  : undefined,
+            }))
+        : [],
     connection: () => activeServer()?.connectionSequence,
     scope: shelfScope,
     read: (serverId) => sidebarPort().agent.getThreadSettlement(shelfScope(serverId)),
@@ -174,6 +194,15 @@ export function WorkspaceSidebar(props: {
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, shelfScope(serverId)),
   });
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
+  function mainSubagentTurn(agentId: string) {
+    const turn = subagentTurns()[agentId];
+    if (!turn) return undefined;
+    const tasks = agentTasks.snapshot(agentId)?.tasks;
+    return tasks?.some((task) => backgroundWork()[backgroundWorkKey(agentId, task.id)] !== undefined)
+      ? undefined
+      : turn;
+  }
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -185,8 +214,9 @@ export function WorkspaceSidebar(props: {
             updatedAt: agent.updatedAt,
             workId:
               activeTurns()[agent.id] ??
-              subagentTurns()[agent.id] ??
+              mainSubagentTurn(agent.id) ??
               (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
             messages: conversations[agent.id]?.messages ?? [],
@@ -199,7 +229,6 @@ export function WorkspaceSidebar(props: {
   );
   const pages = useWorkspaceSidebarPages();
   const windowPage = useWindowPage();
-  const allMachines = useAllMachines();
   const machineAgents = useOpenMachineAgent();
   // The agent menu offers Mark read for these. The count also holds the side threads, as the badge does.
   const unreadAgentIds = createMemo(
@@ -306,6 +335,7 @@ export function WorkspaceSidebar(props: {
           tabs: agentThreads,
           activeAgentId,
           waits,
+          backgroundWorkSince: (agentId, taskId) => backgroundWork()[backgroundWorkKey(agentId, taskId)],
           reconnecting: activeServerReloading,
           openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
           onNew: newAgentThread(),
@@ -441,6 +471,41 @@ export function WorkspaceSidebar(props: {
       onNew: own?.onNew,
     };
   });
+  const allMachinesMutableServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    for (const server of serverActions.orderedServers()) {
+      if (
+        (server.kind === "local" || (server.state === "online" && !server.capabilitiesPending)) &&
+        serverSupportsCapability(server, "sidebar-layout")
+      ) {
+        ids.add(server.id);
+      }
+    }
+    return ids;
+  });
+  const allMachinesFoldersServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    for (const server of serverActions.orderedServers()) {
+      if (allMachinesMutableServerIds().has(server.id) && serverSupportsCapability(server, "sidebar-folders-v1")) {
+        ids.add(server.id);
+      }
+    }
+    return ids;
+  });
+  async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
+    if (!allMachinesOn()) {
+      await mutateSidebarLayout(action);
+      return;
+    }
+    const merged = allMachinesSidebar();
+    if (!merged) return;
+    const resolved = resolveAllMachinesLayoutAction(merged, action);
+    if (!resolved) return;
+    if (resolved.serverId === activeServerId()) await mutateSidebarLayout(resolved.action);
+    else await allMachines.mutateSidebarLayout(resolved.serverId, resolved.action);
+  }
   const sidebarThreadLanes = createMemo(() => {
     const current = threadLanes();
     return {
@@ -547,6 +612,8 @@ export function WorkspaceSidebar(props: {
                 attention: view.attention,
                 agentServers: view.agentServers,
                 sectionServers: view.sectionServers,
+                mutableServerIds: allMachinesMutableServerIds(),
+                foldersSupportedServerIds: allMachinesFoldersServerIds(),
                 onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
                 onRetry: allMachines.retry,
                 onCreateAgent: (serverId) => void createAgentOn(serverId),
@@ -564,14 +631,22 @@ export function WorkspaceSidebar(props: {
         channelPreviewsPending={!channels.state.listed}
         agentMoods={allMachinesSidebar()?.agentMoods ?? agentMoods()}
         layout={allMachinesSidebar()?.layout ?? sidebarLayout()}
-        layoutMutable={!allMachinesOn() && activeServerSupportsCapability("sidebar-layout")}
+        layoutMutable={
+          allMachinesOn() ? allMachinesMutableServerIds().size > 0 : activeServerSupportsCapability("sidebar-layout")
+        }
         chatOrder={layout.sidebarChatOrder()}
         onChatOrderChange={layout.setSidebarChatOrder}
-        foldersSupported={activeServerSupportsCapability("sidebar-folders-v1")}
+        foldersSupported={
+          allMachinesOn()
+            ? allMachinesFoldersServerIds().size > 0
+            : activeServerSupportsCapability("sidebar-folders-v1")
+        }
         collapsedSectionIds={allMachinesOn() ? allMachines.collapsedSectionIds() : collapsedSidebarSectionIds()}
-        onMutateLayout={mutateSidebarLayout}
+        onMutateLayout={mutateSidebarLayoutForView}
         sectionDuplicateSupported={
-          activeServerSupportsCapability("agent-duplication") && activeServerSupportsCapability("sidebar-layout")
+          !allMachinesOn() &&
+          activeServerSupportsCapability("agent-duplication") &&
+          activeServerSupportsCapability("sidebar-layout")
         }
         duplicatingSectionIds={duplicatingSectionIds()}
         onDuplicateSection={duplicateSection}
@@ -635,18 +710,15 @@ export function WorkspaceSidebar(props: {
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={() => setGlobalSearchVisibility(true)}
         footer={
-          <>
-            {/* One alert card at a time: a machine over its alert level comes first, then a disk that is
-             * almost full. The mobile app and community links are in the profile menu. */}
-            <SidebarAlertCards
-              cards={alertCards}
-              serverName={activeServer()?.name ?? ""}
-              members={teamPresence().members}
-              onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
-            />
-            {/* One Updates row above the profile: this app and each server that the user may update. */}
-            <SidebarUpdatesRow />
-          </>
+          /* One alert card at a time: a machine over its alert level comes first, then a disk that is
+           * almost full. Updates live beside Connect apps in the footer; mobile app and community
+           * links live in the profile menu. */
+          <SidebarAlertCards
+            cards={alertCards}
+            serverName={activeServer()?.name ?? ""}
+            members={teamPresence().members}
+            onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
+          />
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting() && !allMachinesSidebar()?.agents.length}

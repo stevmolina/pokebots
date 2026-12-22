@@ -42,6 +42,7 @@ export const messages = {
   "menu.selectAll": "تحديد الكل",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "دردشة جديدة",
+  "menu.newWindow": "نافذة جديدة",
   "menu.newAgent": "وكيل جديد",
   "menu.search": "بحث…",
   "menu.searchInBot": "البحث في البوت الحالي…",

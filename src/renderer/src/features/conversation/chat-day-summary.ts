@@ -4,6 +4,7 @@ import type {
   ChatActionMarkerModel,
   RoutineRunMarkerModel,
 } from "@pokebots/ui/data";
+import { type RoutineRunOpenState, routineRunToggleKey } from "./routine-run-timeline";
 
 type RoutineRunIssue = "failed" | "interrupted" | "cancelled";
 type AgentMessageIssue = "failed" | "interrupted" | "cancelled" | "unavailable";
@@ -218,30 +219,131 @@ export function groupChatTimelineMarkers(
   );
 }
 
-/** The key of a day summary in the reader's open state. */
-export function daySummaryToggleKey(marker: DaySummaryMarker): string {
-  return `day:${marker.day}:${marker.entries[0]?.id ?? ""}`;
-}
+type TimelineEntry = DaySummaryEntry & { index: number };
 
-/** The row id of an entry inside an open day summary. The summary row has the id of its first entry. */
-export function daySummaryEntryId(messageId: string): string {
-  return `${messageId}:day-entry`;
+/** The routine runs and agent messages that one row stands for, or null for any other row. */
+function quietEntries(row: AgentMessage): DaySummaryEntry[] | null {
+  const marker = row.actionMarker;
+  if (marker?.kind === "day-summary") return marker.entries;
+  if (marker?.kind === "routine-run-group") return marker.runs;
+  if (marker?.kind === "routine-run" && (marker.status === "succeeded" || isRunIssue(marker.status)))
+    return [{ id: row.id, marker }];
+  return null;
 }
 
 /**
- * Draws each entry of an open day summary as a row under the summary. A summary starts closed.
- * The messages of a routine run stay with `placeRoutineRunTurns`: an open run is not in the summary.
+ * Joins finished routine work with nothing between it into one row, across days, so a chat that only
+ * runs routines does not draw a date and a line for each day. A failed run joins with its messages,
+ * and the row counts it. Any other row ends the group: a conversation, work that is still running,
+ * and the first unread message, so the unread divider keeps a row. One row on its own stays as it is.
+ * Use it on the rows of `groupChatTimelineMarkers`; `sourceRows` are the rows that it grouped.
+ */
+export function joinRoutineStreaks(
+  rows: readonly AgentMessage[],
+  sourceRows: readonly AgentMessage[],
+  turns: ReadonlyMap<string, readonly AgentMessage[]>,
+  firstUnreadMessageId?: string | null,
+): AgentMessage[] {
+  const sourceIndex = new Map(sourceRows.map((row, index) => [row.id, index]));
+  const joined: AgentMessage[] = [];
+  let streak: { rows: AgentMessage[]; heads: AgentMessage[]; entries: TimelineEntry[] } | null = null;
+  const close = () => {
+    if (!streak) return;
+    const first = streak.heads[0];
+    const entries = streak.entries.toSorted((a, b) => a.index - b.index).map(({ id, marker }) => ({ id, marker }));
+    if (first && streak.heads.length > 1) joined.push(daySummaryMessage(first, entries));
+    else joined.push(...streak.rows);
+    streak = null;
+  };
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (!row) continue;
+    const entries = quietEntries(row);
+    if (!entries || row.id === firstUnreadMessageId) close();
+    if (!entries) {
+      joined.push(row);
+      continue;
+    }
+    // The messages of an open run follow its row, and move into the group with it.
+    const marker = row.actionMarker;
+    const own = new Set(
+      marker?.kind === "routine-run" && marker.expanded ? turns.get(marker.runId)?.map((message) => message.id) : [],
+    );
+    const messages: AgentMessage[] = [];
+    for (let next = rows[index + 1]; next && own.has(next.id); next = rows[index + 1]) {
+      messages.push(next);
+      index += 1;
+    }
+    if (messages.some((message) => message.id === firstUnreadMessageId)) {
+      close();
+      joined.push(row, ...messages);
+      continue;
+    }
+    streak ??= { rows: [], heads: [], entries: [] };
+    streak.rows.push(row, ...messages);
+    streak.heads.push(row);
+    streak.entries.push(...entries.map((entry) => ({ ...entry, index: sourceIndex.get(entry.id) ?? 0 })));
+  }
+  close();
+  return joined;
+}
+
+/**
+ * The summaries that the reader opened or closed, by entry id. A summary gains entries when a run
+ * ends or an older page loads, and it keeps the choice through any entry it still has.
+ */
+export type DaySummaryOpenState = ReadonlyMap<string, boolean>;
+
+/** The open state after the reader toggles a summary. */
+export function toggleDaySummaryEntries(open: DaySummaryOpenState, marker: DaySummaryMarker): DaySummaryOpenState {
+  const next = new Map(open);
+  for (const entry of marker.entries) next.set(entry.id, marker.expanded !== true);
+  return next;
+}
+
+/** A summary starts closed, unless the reader already opened a run that is now in it. */
+function daySummaryOpen(marker: DaySummaryMarker, open: DaySummaryOpenState, openRuns: RoutineRunOpenState): boolean {
+  const choices = marker.entries.flatMap((entry) => open.get(entry.id) ?? []);
+  if (choices.length > 0) return choices.includes(true);
+  return marker.entries.some(
+    (entry) => entry.marker.kind === "routine-run" && openRuns.get(routineRunToggleKey(entry.marker)) === true,
+  );
+}
+
+const DAY_ENTRY_SUFFIX = ":day-entry";
+
+/** The row id of an entry inside an open day summary. The summary row has the id of its first entry. */
+export function daySummaryEntryId(messageId: string): string {
+  return `${messageId}${DAY_ENTRY_SUFFIX}`;
+}
+
+/**
+ * Whether a row prints its own date, so the timeline draws no date above it: a completed run, an
+ * entry of an open summary, and a summary of more than one day.
+ */
+export function printsOwnDate(message: AgentMessage): boolean {
+  const marker = message.actionMarker;
+  if (marker?.kind === "routine-run" && marker.status === "succeeded") return true;
+  if (message.id.endsWith(DAY_ENTRY_SUFFIX)) return true;
+  return marker?.kind === "day-summary" && localDayKey(marker.timestamp) !== marker.day;
+}
+
+/**
+ * Draws each entry of an open day summary as a row under the summary. An open run in it is followed
+ * by the messages of its turn.
  */
 export function expandDaySummaries(
   rows: readonly AgentMessage[],
   sourceRows: readonly AgentMessage[],
-  openDays: ReadonlyMap<string, boolean>,
+  turns: ReadonlyMap<string, readonly AgentMessage[]>,
+  openDays: DaySummaryOpenState,
+  openRuns: RoutineRunOpenState,
 ): AgentMessage[] {
   const sourceById = new Map(sourceRows.map((row) => [row.id, row]));
   return rows.flatMap((row) => {
     const summary = row.actionMarker?.kind === "day-summary" ? row.actionMarker : null;
     if (!summary) return [row];
-    const expanded = openDays.get(daySummaryToggleKey(summary)) ?? false;
+    const expanded = daySummaryOpen(summary, openDays, openRuns);
     const summaryRow = { ...row, actionMarker: { ...summary, expanded } };
     if (!expanded) return [summaryRow];
     return [
@@ -249,7 +351,12 @@ export function expandDaySummaries(
       ...summary.entries.flatMap((entry) => {
         const source = sourceById.get(entry.id);
         if (!source) return [];
-        return [{ ...source, id: daySummaryEntryId(entry.id), animate: false, actionMarker: entry.marker }];
+        const messages =
+          entry.marker.kind === "routine-run" && entry.marker.expanded ? (turns.get(entry.marker.runId) ?? []) : [];
+        return [
+          { ...source, id: daySummaryEntryId(entry.id), animate: false, actionMarker: entry.marker },
+          ...messages,
+        ];
       }),
     ];
   });

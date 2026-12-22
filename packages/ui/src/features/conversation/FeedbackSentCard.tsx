@@ -35,7 +35,7 @@ export function FeedbackSentCard(props: {
   withdrawn?: boolean | undefined;
   /** Opens the issue outside the app. Absent, the link opens a new browser tab. */
   onOpenLink?: ((url: string) => void) | undefined;
-  /** Puts a request for a corrected report in the composer. Absent, the card offers no change. */
+  /** Puts a request for a corrected report in the composer. Absent, the card offers only Remove. */
   onFix?: (() => void) | undefined;
   /** Takes the report off GitHub. Absent, Remove puts a request for the agent in the composer. */
   onWithdraw?: (() => Promise<WithdrawFeedbackStatus>) | undefined;
@@ -51,7 +51,7 @@ export function FeedbackSentCard(props: {
   const [failure, setFailure] = createSignal<AppTextKey | null>(null);
   // The chat update comes after the answer, so the card shows the removal at once.
   const withdrawn = () => props.withdrawn === true || removed();
-  const canChange = () => props.onFix !== undefined && (props.onWithdraw ?? props.onAskRemove) !== undefined;
+  const canChange = () => (props.onWithdraw ?? props.onAskRemove) !== undefined;
 
   const fillComposer = (fill: () => void) => {
     fill();
@@ -116,20 +116,22 @@ export function FeedbackSentCard(props: {
             when={step() === "confirming"}
             fallback={
               <>
-                <Button
-                  variant="ghost"
-                  class="feedback-sent-choice"
-                  onClick={() => {
-                    props.onFix?.();
-                    setStep("closed");
-                  }}
-                >
-                  <Pencil aria-hidden="true" />
-                  <span class="feedback-sent-choice-text">
-                    <span class="feedback-sent-choice-title">{t("chat.feedbackSent.fixChoice")}</span>
-                    <span class="feedback-sent-choice-hint">{t("chat.feedbackSent.fixChoiceHint")}</span>
-                  </span>
-                </Button>
+                <Show when={props.onFix}>
+                  <Button
+                    variant="ghost"
+                    class="feedback-sent-choice"
+                    onClick={() => {
+                      props.onFix?.();
+                      setStep("closed");
+                    }}
+                  >
+                    <Pencil aria-hidden="true" />
+                    <span class="feedback-sent-choice-text">
+                      <span class="feedback-sent-choice-title">{t("chat.feedbackSent.fixChoice")}</span>
+                      <span class="feedback-sent-choice-hint">{t("chat.feedbackSent.fixChoiceHint")}</span>
+                    </span>
+                  </Button>
+                </Show>
                 <Button variant="ghost" class="feedback-sent-choice" onClick={chooseRemove}>
                   <Trash2 aria-hidden="true" />
                   <span class="feedback-sent-choice-text">
@@ -185,7 +187,7 @@ export function FeedbackSentCard(props: {
                   setStep(step() === "closed" ? "choosing" : "closed");
                 }}
               >
-                {t("chat.feedbackSent.fixOrRemove")}
+                {t(props.onFix ? "chat.feedbackSent.fixOrRemove" : "chat.feedbackSent.remove")}
               </Button>
             </Show>
             <a

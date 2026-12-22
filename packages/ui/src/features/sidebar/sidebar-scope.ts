@@ -71,12 +71,29 @@ export function createSidebarScope(props: SidebarProps) {
     waitingChats,
   } = createSidebarDataStore({ props, dragActive: () => dragActive(), pointerInList });
   /**
+   * The dock of the chat sidebar: each folder at the top of the layout, and "No folder". Each group
+   * opens and closes by itself. The other sections keep their own collapse.
+   */
+  const dockActive = () => props.pages !== undefined;
+  /**
    * Nothing drags while a filter is set: a drop places a row among the rows that show, and the rows
-   * that the filter hides would lose their place. A chat drags only in the manual orders, because
-   * "Recent activity" and "Unread first" sort each section.
+   * that the filter hides would lose their place. Moving a chat between sections works in every chat
+   * order; reordering inside a section applies only to manual orders outside the dock.
    */
   const layoutDraggable = () => layoutMutable() && !listFiltered();
-  const chatsDraggable = () => layoutDraggable() && !sidebarChatOrderSortsSections(props.chatOrder);
+  const chatsDraggable = () => layoutDraggable();
+  const chatServerId = (chatId: string) => props.allMachines?.agentServers.get(chatId)?.serverId ?? null;
+  const sectionServerId = (sectionId: string) => props.allMachines?.sectionServers.get(sectionId) ?? null;
+  const serverIsMutable = (serverId: string | null) =>
+    !props.allMachines
+      ? layoutMutable()
+      : serverId !== null && (props.allMachines.mutableServerIds?.has(serverId) ?? false);
+  const chatMutable = (chatId: string) => layoutMutable() && serverIsMutable(chatServerId(chatId));
+  const chatDraggable = (chatId: string) => chatsDraggable() && serverIsMutable(chatServerId(chatId));
+  const sectionMutable = (sectionId: string) => layoutMutable() && serverIsMutable(sectionServerId(sectionId));
+  const sectionDraggable = (sectionId: string) => layoutDraggable() && serverIsMutable(sectionServerId(sectionId));
+  const chatsReorderableInSection = () =>
+    layoutDraggable() && !dockActive() && !sidebarChatOrderSortsSections(props.chatOrder);
   const {
     cancelSectionEditor,
     closeDelete,
@@ -106,11 +123,6 @@ export function createSidebarScope(props: SidebarProps) {
   };
   let agentList: HTMLElement | undefined;
 
-  /**
-   * The dock of the chat sidebar: each folder at the top of the layout, and "No folder". Each group
-   * opens and closes by itself. The other sections keep their own collapse.
-   */
-  const dockActive = () => props.pages !== undefined;
   const dockHolds = (sectionId: string) =>
     dockActive() &&
     (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ||
@@ -140,10 +152,26 @@ export function createSidebarScope(props: SidebarProps) {
   const clockTimer = setInterval(() => setClock(Date.now()), 60_000);
   onCleanup(() => clearInterval(clockTimer));
   const foldersSupported = () => props.foldersSupported === true && layoutMutable();
-  const dragFolders = () =>
-    foldersSupported() ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent } : null;
+  const sectionFoldersSupported = (sectionId: string) => {
+    if (!foldersSupported()) return false;
+    if (!props.allMachines) return true;
+    const serverId = sectionServerId(sectionId);
+    return (
+      serverId !== null &&
+      serverIsMutable(serverId) &&
+      (props.allMachines.foldersSupportedServerIds?.has(serverId) ?? false)
+    );
+  };
+  const dragFolders = (sectionId: string) =>
+    sectionFoldersSupported(sectionId)
+      ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent }
+      : null;
 
-  const dragState = createSidebarDragStateStore({ chatKind, sectionAcceptsChat });
+  const dragState = createSidebarDragStateStore({
+    canPin: () => !props.allMachines,
+    chatKind,
+    sectionAcceptsChat,
+  });
   dragActive = () => dragState.draggingKind() !== undefined;
   const {
     assignChatSection,
@@ -161,18 +189,20 @@ export function createSidebarScope(props: SidebarProps) {
     canPinDraggedSidebarItem: dragState.canPinDraggedSidebarItem,
     chatName,
     chatPinnedItems,
+    chatsReorderableInSection,
     dockFolders: dockActive,
     draggedSidebarItem: dragState.draggedSidebarItem,
     filteredChatsBySection,
-    foldersSupported,
     layoutMutable,
     orderedPeople,
     personById,
     props,
     sectionCanNest,
     sectionChildren,
+    sectionFoldersSupported,
     sectionLabel,
     sectionParent,
+    sectionServerId,
     visiblePinnedKeys,
     visibleSectionIds,
   });
@@ -192,6 +222,7 @@ export function createSidebarScope(props: SidebarProps) {
     canPinDraggedItem: dragState.canPinDraggedSidebarItem,
     chatKind,
     chatPinnedItems,
+    chatsReorderableInSection,
     commitSidebarDrop,
     dockFolders: dockActive,
     dragState,
@@ -201,6 +232,7 @@ export function createSidebarScope(props: SidebarProps) {
     props,
     scrollFades,
     sectionAcceptsChat,
+    sectionServerId,
     folders: dragFolders,
     sectionIsCollapsed,
     toggleSection,
@@ -281,8 +313,11 @@ export function createSidebarScope(props: SidebarProps) {
     deleteTarget,
     channelDeleteTarget,
     deleting,
+    chatDraggable,
     chatIsUnread,
+    chatMutable,
     chatPinnedItems,
+    chatServerId,
     chatsDraggable,
     clock,
     directThreadByMember,
@@ -326,10 +361,14 @@ export function createSidebarScope(props: SidebarProps) {
     sectionChatCount,
     sectionChildren,
     sectionDragClasses: dragState.sectionDragClasses,
+    sectionDraggable,
+    sectionFoldersSupported,
     sectionIsCollapsed,
     sectionLabel,
+    sectionMutable,
     sectionParent,
     sectionPosition,
+    sectionServerId,
     sectionSiblingIndex,
     sectionUnreadCount,
     setAgentListElement,

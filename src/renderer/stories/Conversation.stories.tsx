@@ -1353,6 +1353,11 @@ type Story = StoryObj<typeof meta>;
 
 export const RichConversation: Story = {};
 
+/** One routine on each weekday, with one failed run, then a conversation. The runs share one line. */
+export const DailyRoutineRuns: Story = {
+  args: { messages: dailyRoutineMessages() },
+};
+
 export const HistoryLoadFailure: Story = {
   render: (storyArgs) => {
     const [failed, setFailed] = createSignal(true);
@@ -2739,3 +2744,57 @@ export const NaturalSendLoopLongHistory: Story = {
   args: NaturalSendLoop.args,
   render: (storyArgs) => <NaturalSendLoopConversation args={storyArgs} historyRows={300} />,
 };
+
+function dailyRoutineMessages(): RendererAgentMessage[] {
+  const at = (daysAgo: number, hour: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() - daysAgo);
+    date.setHours(hour, 0, 0, 0);
+    return date.toISOString();
+  };
+  const said = (
+    id: string,
+    author: RendererAgentMessage["author"],
+    body: string,
+    createdAt: string,
+  ): RendererAgentMessage => ({
+    id,
+    author,
+    body,
+    time: "9:00 AM",
+    createdAt,
+    kind: "text",
+  });
+  const runs = [14, 13, 12, 11, 10, 7, 6, 5, 4, 3].flatMap((daysAgo): RendererAgentMessage[] => {
+    const failed = daysAgo === 14;
+    const runId = `daily-run-${daysAgo}`;
+    const routine = { routineId: "daily-prospects", runId, name: "Daily prospects", scheduledFor: at(daysAgo, 9) };
+    const row: RendererAgentMessage = {
+      ...said(`daily-${daysAgo}`, "agent", "", at(daysAgo, 9)),
+      kind: "action-marker",
+      turnId: `daily-turn-${daysAgo}`,
+      routine,
+      actionMarker: {
+        kind: "routine-run",
+        sourceAgentId: null,
+        routineId: routine.routineId,
+        runId,
+        routineName: routine.name,
+        status: failed ? "failed" : "succeeded",
+        timestamp: at(daysAgo, 9),
+      },
+    };
+    const answer = failed ? "The usage limit of the model is reached." : "No new prospects today.";
+    return [
+      row,
+      { ...said(`daily-answer-${daysAgo}`, "agent", answer, at(daysAgo, 9)), turnId: `daily-turn-${daysAgo}` },
+    ];
+  });
+  return [
+    said("daily-ask", "you", "Look for new prospects every weekday at 9.", at(15, 10)),
+    said("daily-ok", "agent", "Done. I will report here each morning.", at(15, 10)),
+    ...runs,
+    said("daily-next", "you", "Which prospect should I call first?", at(0, 8)),
+    said("daily-reply", "agent", "Start with the one that answered on Friday.", at(0, 8)),
+  ];
+}

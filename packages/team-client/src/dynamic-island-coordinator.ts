@@ -1,6 +1,7 @@
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@pokebots/contracts/chat-visual";
 import type {
   AgentEvent,
+  AgentRuntimeSnapshot,
   AgentRuntimeWorkItem,
   DynamicIslandAction,
   DynamicIslandPresentation,
@@ -19,6 +20,7 @@ import {
 
 type ServerRuntime = DynamicIslandPresentationInput & {
   mainQueues: Record<string, QueueSnapshot>;
+  backgroundWork: NonNullable<AgentRuntimeSnapshot["backgroundWork"]>;
   turnProgress: Record<string, { turnId: string; detail: string; running?: boolean; activity?: string } | undefined>;
   incomingMessageAnchors: Map<string, string>;
   completedAgents: Set<string>;
@@ -42,19 +44,20 @@ export class DynamicIslandCoordinator {
     this.#text = text;
   }
 
-  serverState(
-    serverId: string,
-  ):
+  serverState(serverId: string):
     | (Pick<
         DynamicIslandPresentationInput,
         "activeTurns" | "queues" | "pendingPrompts" | "pendingApprovals" | "failedTurns"
       > &
-        Pick<ServerRuntime, "mainQueues" | "turnProgress"> & { lastMainMessageAt: Record<string, string | undefined> })
+        Pick<ServerRuntime, "backgroundWork" | "mainQueues" | "turnProgress"> & {
+          lastMainMessageAt: Record<string, string | undefined>;
+        })
     | null {
     const runtime = this.#servers.get(serverId);
     if (!runtime) return null;
     return structuredClone({
       activeTurns: runtime.activeTurns,
+      backgroundWork: runtime.backgroundWork,
       turnProgress: runtime.turnProgress,
       queues: runtime.queues,
       mainQueues: runtime.mainQueues,
@@ -141,6 +144,7 @@ export class DynamicIslandCoordinator {
       activeTurns: { ...input.activeTurns },
       queues: { ...input.queues },
       mainQueues: { ...mainQueues },
+      backgroundWork: previous?.backgroundWork ?? [],
       unreadReplies: { ...input.unreadReplies },
       failedTurns: { ...input.failedTurns },
       ...(input.unreadMessageIds ? { unreadMessageIds: { ...input.unreadMessageIds } } : {}),
@@ -414,6 +418,7 @@ export class DynamicIslandCoordinator {
       turnProgress: {},
       queues: {},
       mainQueues: {},
+      backgroundWork: [],
       unreadReplies: {},
       unreadMessageIds: {},
       liveMessages: {},
@@ -556,6 +561,7 @@ export class DynamicIslandCoordinator {
       reconcileQueuesWithRuntimeWork(runtime.mainQueues, snapshot.work, activeTurns),
     );
     const nextRuntime = this.#runtime(serverId);
+    nextRuntime.backgroundWork = snapshot.backgroundWork ?? [];
     nextRuntime.incomingMessageAnchors = incomingMessageAnchors;
     nextRuntime.receivedRuntimeSnapshot = true;
   }

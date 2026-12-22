@@ -20,7 +20,6 @@ import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import type { QueuedUpload } from "../context/queued-messages-context";
 import { queuedMessageLocks, queuedMessagePreview } from "../model/queued-message-view";
-import { ChatGlassButton } from "./chat-glass-icon-button";
 import type { ChatQueueController } from "./use-chat-queue";
 
 /** The row of the next message, and the row under it that opens the rest of the queue. */
@@ -55,9 +54,6 @@ export const ChatQueueButton = memo(function ChatQueueButton({
   liquidGlassAvailable,
   fallbackBackground,
 }: ChatQueueButtonProps) {
-  const { t } = useText();
-  const muted = useThemeColor("muted");
-  const waiting = queue.waiting.length > 0;
   const next = rows[0] ?? null;
   // A message that this phone still sends shows in the same card, so the card does not change
   // shape when the host confirms it. Its actions wait for that confirmation.
@@ -66,40 +62,16 @@ export const ChatQueueButton = memo(function ChatQueueButton({
     : pending
       ? pending.message.body || (pending.message.attachments ?? []).map((file) => file.name).join(", ")
       : null;
-  if (preview !== null)
-    return (
-      <ChatQueueCard
-        queue={queue}
-        next={next}
-        preview={preview}
-        rest={count - 1}
-        waiting={waiting}
-        liquidGlassAvailable={liquidGlassAvailable}
-        fallbackBackground={fallbackBackground}
-      />
-    );
-  // The teammates the agent waits for are not queue rows, but the sheet shows them. Keep the
-  // entry for them alone, also before the first answer arrives. A queue that failed to load,
-  // for example after the connection drops, shows nothing.
-  if (!waiting) return null;
-  const label = t("mobile.chat.queue.repliesTitle");
+  if (preview === null) return null;
   return (
-    <View className="mb-2 items-center">
-      <ChatGlassButton
-        accessibilityLabel={label}
-        className="h-11 flex-row items-center gap-2 px-4"
-        fallbackBackground={fallbackBackground}
-        height={44}
-        liquidGlassAvailable={liquidGlassAvailable}
-        onPress={() => openSheet(queue.chatId)}
-      >
-        <Clock color={String(muted)} size={16} strokeWidth={2} />
-        <Typography.Paragraph type="body-sm" weight="semibold">
-          {label}
-        </Typography.Paragraph>
-        <ChevronUp color={String(muted)} size={16} strokeWidth={2} />
-      </ChatGlassButton>
-    </View>
+    <ChatQueueCard
+      queue={queue}
+      next={next}
+      preview={preview}
+      rest={count - 1}
+      liquidGlassAvailable={liquidGlassAvailable}
+      fallbackBackground={fallbackBackground}
+    />
   );
 });
 
@@ -110,7 +82,6 @@ interface ChatQueueCardProps {
   preview: string;
   /** The queued messages after the next one, with the upload that waits to join them. */
   rest: number;
-  waiting: boolean;
   liquidGlassAvailable: boolean;
   fallbackBackground: ViewStyle["backgroundColor"];
 }
@@ -120,15 +91,7 @@ interface ChatQueueCardProps {
  * opens the rest of the queue. The card grows to show that row with a native height transition,
  * so the composer moves with it and no frame waits for JavaScript.
  */
-function ChatQueueCard({
-  queue,
-  next,
-  preview,
-  rest,
-  waiting,
-  liquidGlassAvailable,
-  fallbackBackground,
-}: ChatQueueCardProps) {
+function ChatQueueCard({ queue, next, preview, rest, liquidGlassAvailable, fallbackBackground }: ChatQueueCardProps) {
   const { t } = useText();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -139,9 +102,8 @@ function ChatQueueCard({
   const locks = next ? queuedMessageLocks(next, { busy: queue.busy, online: queue.online, held }) : null;
   const locked = locks?.locked ?? true;
   const editedElsewhere = locks?.editedElsewhere ?? false;
-  const more = rest > 0 || waiting;
-  const moreLabel =
-    rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waiting ? t("mobile.chat.queue.repliesTitle") : null;
+  const more = rest > 0;
+  const moreLabel = more ? t("mobile.chat.queue.more", { count: rest }) : null;
   // The row keeps its last text while it closes, so it does not change as it leaves.
   const [shownMoreLabel, setShownMoreLabel] = useState(moreLabel);
   if (moreLabel && moreLabel !== shownMoreLabel) setShownMoreLabel(moreLabel);

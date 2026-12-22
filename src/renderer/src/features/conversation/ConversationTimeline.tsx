@@ -72,6 +72,7 @@ import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ComputerLiveViewChatCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
+import { printsOwnDate } from "./chat-day-summary";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
 import {
   ApprovalCard,
@@ -1005,9 +1006,7 @@ export function ConversationTimeline() {
                 const dayMarker = createMemo(() => {
                   const current = message();
                   if (!current) return null;
-                  // A completed run already prints its day and time in the summary.
-                  if (current.actionMarker?.kind === "routine-run" && current.actionMarker.status === "succeeded")
-                    return null;
+                  if (printsOwnDate(current)) return null;
                   const previous = previousMessage();
                   if (current.createdAt)
                     return dayMarkerLabel(previous?.createdAt, current.createdAt, {

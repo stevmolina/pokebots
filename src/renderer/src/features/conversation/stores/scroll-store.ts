@@ -23,7 +23,13 @@ import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { formatMessageTime } from "../../../app-message-projection";
 import { markOpenAgentMessages, teammateTurnAnswers } from "../agent-message-timeline";
-import { daySummaryToggleKey, expandDaySummaries, groupChatTimelineMarkers } from "../chat-day-summary";
+import {
+  type DaySummaryOpenState,
+  expandDaySummaries,
+  groupChatTimelineMarkers,
+  joinRoutineStreaks,
+  toggleDaySummaryEntries,
+} from "../chat-day-summary";
 import type { ConversationProps, ConversationTarget } from "../conversation-types";
 import { summarizeHostedSiteMessages } from "../hosted-site-timeline";
 import { narrationRows, placeTurnRowsByTime, placeUpdatesAfterSteers } from "../narration-rows";
@@ -302,11 +308,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       return next;
     });
   }
-  /* A day summary starts closed. The key is the local day and the first entry, so the choice stays. */
-  const [openDaySummaries, setOpenDaySummaries] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const [openDaySummaries, setOpenDaySummaries] = createSignal<DaySummaryOpenState>(new Map());
   function toggleDaySummary(marker: Extract<ChatActionMarkerModel, { kind: "day-summary" }>): void {
-    const key = daySummaryToggleKey(marker);
-    setOpenDaySummaries((open) => new Map(open).set(key, marker.expanded !== true));
+    setOpenDaySummaries((open) => toggleDaySummaryEntries(open, marker));
   }
   /*
    * An open chat marks its messages read at once, so read state loses the first unread message.
@@ -334,11 +338,15 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   const timelineMessages = createMemo(() => {
     const messages = markOpenAgentMessages(drawnMessages(), openAgentMessages(), updateAnswers());
     const unreadId = unreadBoundaryMessageId();
-    const rows = groupSkillInstallMarkers(groupChatTimelineMarkers(messages, unreadId), unreadId);
+    const turns = routineRunTurns();
+    const grouped = joinRoutineStreaks(groupChatTimelineMarkers(messages, unreadId), messages, turns, unreadId);
+    const rows = groupSkillInstallMarkers(grouped, unreadId);
     return expandDaySummaries(
-      expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns()),
+      expandRoutineRunGroups(rows, messages, turns, openRoutineRuns()),
       messages,
+      turns,
       openDaySummaries(),
+      openRoutineRuns(),
     );
   });
   /*

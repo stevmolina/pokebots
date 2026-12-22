@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "מריץ",
   "common.chatActivity.needsYou": "נדרשת תגובה",
   "common.chatActivity.done": "הושלם",
-  "common.chatActivity.moreChats": "צ׳אטים נוספים",
   "common.chatActivity.recent": "אחרונים",
   "common.chatActivity.snoozed": "מושהים",
   "common.chatActivity.settled": "טופלו",

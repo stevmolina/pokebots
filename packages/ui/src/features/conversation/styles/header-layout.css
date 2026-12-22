@@ -1,9 +1,11 @@
 .conversation-header {
   display: flex;
+  container-type: inline-size;
   height: var(--left-header-height, 38px);
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
+  gap: var(--openbot-space-2);
   border-bottom: 0;
   padding-block: 0;
   padding-inline: 8px 12px;

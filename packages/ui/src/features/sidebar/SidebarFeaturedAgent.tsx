@@ -69,10 +69,13 @@ export function SidebarFeaturedAgent() {
                   <Star />
                 </span>
               </span>
-              <span class="sidebar-featured-name">{tile().agent.name}</span>
-              <Show when={!props.largeTitle && unread(tile().agent.id)}>
-                <span class="sidebar-featured-unread" aria-hidden="true" />
-              </Show>
+              {/* An unread reply: a semibold name, no dot. */}
+              <span
+                class="sidebar-featured-name"
+                data-unread={!props.largeTitle && unread(tile().agent.id) ? "" : undefined}
+              >
+                {tile().agent.name}
+              </span>
             </ContextMenu.Trigger>
             <Show when={tile().pinnedKey !== undefined}>
               <SidebarAgentContextMenu agent={tile().agent} pinned />

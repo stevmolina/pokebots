@@ -10,8 +10,9 @@
   --sidebar-pill-border: 1px;
   --sidebar-pill-bg: color-mix(in srgb, var(--openbot-text-primary) 5%, var(--openbot-bg-sidebar));
   --sidebar-usage-ring: 34px;
-  /* The open row: a very light tint of the sidebar. */
-  --sidebar-chat-selected: color-mix(in srgb, var(--openbot-text-primary) 4%, var(--openbot-bg-sidebar));
+  /* The open row: a very light tint of the sidebar, lighter than the hover fill. The bot pane uses the
+     same tint. A bold title means unread, so the open row is not bold. */
+  --sidebar-chat-selected: color-mix(in srgb, var(--openbot-text-primary) 3%, var(--openbot-bg-sidebar));
 
   position: relative;
   z-index: 2;
@@ -86,8 +87,7 @@
 }
 
 /* The list: one zone that scrolls and is only as tall as its rows, and the free area under it. The
- * groups sit in the scroll zone, so the folders scroll with the chats. The unread button floats over
- * the end of the list. */
+ * groups sit in the scroll zone, so the folders scroll with the chats. */
 .sidebar-chat .sidebar-chat-list {
   position: relative;
   overflow: hidden;
@@ -133,8 +133,8 @@
 }
 
 /* A group heading is the shared small uppercase label (`.ui-group-label`) with the count beside the
- * name. No icon shows by default: an unread dot marks unread chats in a closed group, and the chevron
- * shows only on hover and keyboard focus. */
+ * name. No icon shows by default: the chevron shows only on hover and keyboard focus. A closed group with
+ * an unread chat has a stronger label. The chat sections and the folders use the same heading. */
 .sidebar-chat .sidebar-dock-head.ui-button {
   display: flex;
   width: 100%;
@@ -154,7 +154,7 @@
   flex: 0 1 auto;
 }
 
-.sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible) {
+.sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: transparent;
 }
 
@@ -177,9 +177,7 @@
   transform: rotate(90deg);
 }
 
-.sidebar-chat
-  :is(.sidebar-dock-head, .sidebar-settled-head).ui-button:is(:hover, :focus-visible)
-  .sidebar-dock-chevron {
+.sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible) .sidebar-dock-chevron {
   opacity: 1;
 }
 
@@ -205,12 +203,10 @@
   white-space: nowrap;
 }
 
-.sidebar-dock-unread {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+/* A closed group with an unread chat: the label in the primary text and semibold, as an unread title. */
+.sidebar-chat .sidebar-dock-head.ui-button .sidebar-dock-label[data-unread] {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-semibold);
 }
 
 .sidebar-dock-group {
@@ -232,49 +228,6 @@
   margin-top: var(--openbot-space-2);
 }
 
-/* The unread button floats at the end of the list, over the rows, in the middle. */
-.sidebar-unread-jump-wrap {
-  position: absolute;
-  z-index: 3;
-  bottom: var(--openbot-space-3);
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-/* "More unreads": a plain pill on the sidebar color, muted text and an unread dot. No fill of the accent,
- * no shadow. A thin edge keeps it apart from the rows under it. */
-.sidebar-chat .sidebar-unread-jump.ui-button {
-  display: flex;
-  height: auto;
-  align-items: center;
-  gap: var(--openbot-space-2);
-  border: 0;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-sidebar);
-  box-shadow: 0 0 0 1px var(--openbot-border);
-  padding: 5px var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  line-height: 18px;
-  pointer-events: auto;
-  white-space: nowrap;
-}
-
-.sidebar-chat .sidebar-unread-jump.ui-button:hover {
-  background: var(--sidebar-chat-selected);
-  color: var(--openbot-text-primary);
-}
-
-.sidebar-unread-jump-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-}
-
 /*
  * A group body clips its rows while it opens and closes. `clip` and not `hidden`: a hidden body is
  * still a scroll box, so `scrollIntoView` or a focus could scroll it, and the user cannot scroll it
@@ -289,6 +242,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--openbot-space-1);
+}
+
+.sidebar-chat-rows > .sidebar-agent-item + .sidebar-agent-item {
+  margin-top: 0;
 }
 
 /* The folders of the list: quiet secondary-text names in line with the row text, a neutral count. */
@@ -343,7 +300,25 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat: a very light tint, not a filled card. */
+.sidebar-chat .sidebar-agent-item[draggable="true"] .sidebar-chat-row {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.sidebar-chat .agent-list[data-sidebar-dragging] .sidebar-chat-row {
+  cursor: grabbing;
+}
+
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.ui-button:hover {
+  background: transparent;
+}
+
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.sidebar-chat-active.ui-button,
+.agent-list[data-sidebar-dragging] .sidebar-chat-row.sidebar-chat-active.ui-button:hover {
+  background: var(--sidebar-chat-selected);
+}
+
+/* The open chat: a very light tint, not a filled card, and no bold title. */
 .sidebar-chat .sidebar-chat-active.ui-button,
 .sidebar-chat .sidebar-chat-active.ui-button:hover {
   --agent-avatar-outline: var(--sidebar-chat-selected);
@@ -1299,19 +1274,23 @@
 }
 
 .sidebar-footer-update[data-has-update="true"] {
-  color: var(--openbot-accent, var(--openbot-text-primary));
+  color: var(--openbot-text-secondary);
 }
 
 .sidebar-footer-update-dot {
   position: absolute;
   top: 5px;
-  right: 5px;
+  inset-inline-end: 5px;
   width: 7px;
   height: 7px;
   border-radius: var(--openbot-radius-pill);
   background: var(--openbot-accent);
   box-shadow: 0 0 0 1.5px var(--openbot-bg-sidebar);
   pointer-events: none;
+}
+
+.sidebar-footer-update[data-update-tone="warning"] .sidebar-footer-update-dot {
+  background: var(--openbot-warning-text);
 }
 
 .sidebar-footer-round {
@@ -1494,7 +1473,6 @@
     --sidebar-chat-face: 42px;
   }
 
-  /* An unread reply is a bold name, unless the row is the open chat. */
   .sidebar-chat .sidebar-chat-row .sidebar-chat-name {
     font-weight: var(--openbot-weight-regular);
   }
@@ -1575,16 +1553,9 @@
     white-space: nowrap;
   }
 
-  /* A reply that the user did not read: the unread dot of a row, on the corner of the face. */
-  .sidebar-featured-unread {
-    position: absolute;
-    top: 12px;
-    inset-inline-start: calc(50% - 38px);
-    width: 8px;
-    height: 8px;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-accent);
-    box-shadow: 0 0 0 2px var(--openbot-bg-sidebar);
+  /* A reply that the user did not read: a semibold name, as an unread row. */
+  .sidebar-featured-name[data-unread] {
+    font-weight: var(--openbot-weight-semibold);
   }
 }
 
@@ -1727,8 +1698,14 @@
   padding-bottom: var(--openbot-space-2);
 }
 
-.sidebar-work-head.ui-group-label {
-  padding: var(--openbot-space-4) var(--openbot-space-2) var(--openbot-space-1);
+/* The heading holds the toggle; the toggle has the look of a folder label. */
+.sidebar-work-head {
+  margin: 0;
+  font: inherit;
+}
+
+.sidebar-work-section > .sidebar-section-collapse {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sidebar-work-cards {
@@ -1766,7 +1743,7 @@
   background: var(--openbot-hover);
 }
 
-/* The open chat uses the tint of the selected agent row. */
+/* The open chat uses the tint of the selected agent row. Its title keeps the regular weight. */
 .sidebar-chat .sidebar-work-card[data-current] > .sidebar-work-open.ui-button {
   --agent-avatar-outline: var(--sidebar-chat-selected);
 
@@ -1803,6 +1780,11 @@
   white-space: nowrap;
 }
 
+/* Output that the member did not read: a semibold title, no dot. Opening the chat ends it. */
+.sidebar-work-open[data-unread] .sidebar-work-title {
+  font-weight: var(--openbot-weight-semibold);
+}
+
 .sidebar-work-meta {
   min-width: 0;
   overflow: hidden;
@@ -1813,20 +1795,26 @@
   white-space: nowrap;
 }
 
+/* The end column: the time, the status word or the activity mark, at the right edge of the row. It is
+ * at least as wide as an action, so the action can take its place on hover. */
 .sidebar-work-end {
   display: flex;
+  min-width: var(--openbot-control-xs);
   max-width: 50%;
   flex: 0 1 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--openbot-space-2);
 }
 
+/* The status word of a Needs you chat: muted text in the time column, as wide as a long time. */
 .sidebar-work-attention {
   min-width: 0;
+  max-width: 7em;
   overflow: hidden;
-  color: var(--openbot-accent-text);
+  color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--openbot-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1838,19 +1826,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-work-dot,
-.sidebar-chat-row-dot {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-}
-
-/* Reserve room for the action so it does not cover the activity mark or move the title. */
+/* The action takes the place of the end column on hover and keyboard focus. No room is kept for it, so
+ * every time stays at the right edge. */
 @media (hover: hover) {
-  .sidebar-chat .sidebar-work-card[data-action] > .sidebar-work-open.ui-button {
-    padding-inline-end: calc(var(--openbot-space-2) * 2 + var(--openbot-control-xs));
+  .sidebar-work-card[data-action]:is(:hover, :focus-within) .sidebar-work-end {
+    visibility: hidden;
   }
 }
 
@@ -1887,54 +1867,8 @@
   }
 }
 
-/* Separate More chats from the folders above it. */
-.sidebar-settled-section {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  margin-top: var(--openbot-space-4);
-}
-
-.sidebar-chat .sidebar-settled-head.ui-button {
-  display: flex;
-  width: 100%;
-  height: auto;
-  min-height: 30px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--openbot-space-2);
-  border: 0;
-  padding: var(--openbot-space-4) var(--openbot-space-2) var(--openbot-space-1);
-  font-weight: var(--openbot-weight-regular);
-}
-
-.sidebar-chat .sidebar-settled-head.ui-button:is(:hover, :focus-visible) {
-  background: transparent;
-}
-
-.sidebar-chat .sidebar-settled-head.ui-button:is(:hover, :focus-visible) .sidebar-settled-name {
-  color: var(--openbot-text-secondary);
-}
-
-.sidebar-settled-head .sidebar-dock-chevron {
-  opacity: 1;
-}
-
-.sidebar-settled-body:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: var(--openbot-space-2);
-}
-
-.sidebar-chat .sidebar-settled-more.ui-button {
-  justify-content: flex-start;
-  padding-inline: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-}
-
-/* The time of a bot row, at the end of the row on a computer, before the unread dot. The phone list
- * places its own time and dot (`web-phone.css`). */
+/* The time of a bot row, at the right edge of the row on a computer. The phone list places its own time
+ * (`web-phone.css`). */
 @media (min-width: 721px) {
   .sidebar-chat .sidebar-chat-row > .sidebar-chat-time {
     display: block;
@@ -1945,6 +1879,11 @@
     font-size: var(--openbot-text-sm);
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* A bot with a reply that the member did not read: a semibold name, no dot. The open bot is not bold. */
+.sidebar-chat .sidebar-chat-row[data-unread]:not([aria-current]) .sidebar-chat-name {
+  font-weight: var(--openbot-weight-semibold);
 }
 
 .sidebar-chat-brand {

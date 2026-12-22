@@ -1,7 +1,9 @@
 import {
   type AgentApproval,
+  type AgentRuntimeSnapshot,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
+  type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   type SidebarSection,
 } from "@pokebots/contracts/ipc";
@@ -21,6 +23,7 @@ import type {
 import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { sidebarTaskActivity } from "../agent-threads/sidebar-agent-threads";
+import { backgroundWorkKey } from "../conversation/background-work-key";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import type { MachineActivity } from "./machine-activity";
 
@@ -41,6 +44,12 @@ export interface AllMachinesSource {
   reconnecting?: boolean | undefined;
 }
 
+/** Where a folder of the "All machines" view lives: its server, and the folder's own id there. */
+interface SidebarMachineSectionRef {
+  serverId: string;
+  sectionId: string;
+}
+
 /** What the sidebar shows in the "All machines" view: the chats of the chosen machines as one list. */
 export interface AllMachinesSidebar {
   agents: AgentProfile[];
@@ -49,6 +58,8 @@ export interface AllMachinesSidebar {
   layout: SidebarLayoutSnapshot;
   agentServers: Map<string, SidebarMachineAgentRef>;
   sectionServers: Map<string, string>;
+  sectionRefs: Map<string, SidebarMachineSectionRef>;
+  rawLayouts: Map<string, SidebarLayoutSnapshot>;
   mainThreads: Map<string, SidebarThreadActivity>;
   sideThreads: Map<string, SideThreads>;
   /** What each machine holds for the user, also a machine that the filter hides. */
@@ -71,9 +82,16 @@ export function machineAgentActivity(input: {
   agents: readonly AgentProfile[];
   activity: MachineActivity | null;
   unreadReplies: Readonly<Record<string, number>>;
+  backgroundWork?: AgentRuntimeSnapshot["backgroundWork"];
   lists: AgentTaskLists | undefined;
 }) {
   const activity = input.activity;
+  const backgroundWork = new Map(
+    (input.backgroundWork ?? activity?.backgroundWork ?? []).map(({ agentId, taskId, since }) => [
+      backgroundWorkKey(agentId, taskId),
+      since,
+    ]),
+  );
   const activeTurns = { ...activity?.activeTurns };
   const unreadThreadReplies: Record<string, number> = {};
   const sideThreads = new Map<string, SideThreads>();
@@ -93,7 +111,13 @@ export function machineAgentActivity(input: {
       if (task.state === "running") activeTurns[id] ??= task.activeTurnId ?? task.id;
       const unread = input.lists?.unread[id]?.[task.id] ?? 0;
       unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + unread;
-      threads.push(sidebarTaskActivity(task, { waiting: taskWaitsFor(task, waits), unread }));
+      threads.push(
+        sidebarTaskActivity(task, {
+          waiting: taskWaitsFor(task, waits),
+          backgroundWorkSince: backgroundWork.get(backgroundWorkKey(id, task.id)),
+          unread,
+        }),
+      );
     }
     sideThreads.set(id, threads);
   }
@@ -130,6 +154,7 @@ export function machineAgentActivity(input: {
         state: mainStates[agent.id],
         updatedAt: agent.updatedAt,
         workId: activity?.activeTurns[agent.id] ?? undefined,
+        backgroundWorkSince: backgroundWork.get(backgroundWorkKey(agent.id, null)),
         failed: Boolean(activity?.failedTurns[agent.id]),
         lastMessageAt: activity?.lastMainMessageAt[agent.id],
         messages: [],
@@ -181,6 +206,8 @@ export function mergeAllMachinesSidebar(input: {
     layout: { revision: 0, sections: [], order: [], agentAssignments: {}, agentOrder: [] },
     agentServers: new Map(),
     sectionServers: new Map(),
+    sectionRefs: new Map(),
+    rawLayouts: new Map(),
     mainThreads: new Map(),
     sideThreads: new Map(),
     attention: {},
@@ -211,6 +238,7 @@ export function mergeAllMachinesSidebar(input: {
     }
     const layout = source.layout;
     if (!layout) continue;
+    result.rawLayouts.set(source.serverId, layout);
     // The folders of a server, by their ids in the merged list. The people and "Settled" are shared.
     const folders = new Map<string, string>(
       layout.sections.map((section) => [section.id, scopedId(source.serverId, section.id)]),
@@ -222,6 +250,7 @@ export function mergeAllMachinesSidebar(input: {
         parentId === undefined ? { id, name: section.name } : { id, name: section.name, parentId };
       result.layout.sections.push(merged);
       result.sectionServers.set(id, source.serverId);
+      result.sectionRefs.set(id, { serverId: source.serverId, sectionId: section.id });
     }
     for (const sectionId of layout.order) {
       const id = folders.get(sectionId);
@@ -265,4 +294,136 @@ export function machineAgentTarget(input: {
   return ref
     ? { serverId: ref.serverId, agentId: ref.agentId }
     : { serverId: input.activeServerId, agentId: input.rowId };
+}
+
+/**
+ * Unwraps a sidebar layout edit from the merged "All machines" ids back into the target server id
+ * and that server's own raw agent and section ids. Returns null if the action crosses servers or
+ * names an unknown item.
+ */
+export function resolveAllMachinesLayoutAction(
+  merged: Pick<AllMachinesSidebar, "agentServers" | "sectionRefs" | "rawLayouts">,
+  action: SidebarLayoutAction,
+): { serverId: string; action: SidebarLayoutAction } | null {
+  switch (action.type) {
+    case "create": {
+      const parent = action.parentId ? merged.sectionRefs.get(action.parentId) : undefined;
+      const agent = action.agentId ? merged.agentServers.get(action.agentId) : undefined;
+      if (action.parentId && !parent) return null;
+      if (action.agentId && !agent) return null;
+      if (parent && agent && parent.serverId !== agent.serverId) return null;
+      const serverId = parent?.serverId ?? agent?.serverId;
+      if (!serverId) return null;
+      return {
+        serverId,
+        action: {
+          type: "create",
+          name: action.name,
+          ...(parent ? { parentId: parent.sectionId } : {}),
+          ...(agent ? { agentId: agent.agentId } : {}),
+        },
+      };
+    }
+    case "rename": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      return {
+        serverId: section.serverId,
+        action: { type: "rename", sectionId: section.sectionId, name: action.name },
+      };
+    }
+    case "delete": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      return {
+        serverId: section.serverId,
+        action: { type: "delete", sectionId: section.sectionId },
+      };
+    }
+    case "assign": {
+      const agent = merged.agentServers.get(action.agentId);
+      if (!agent) return null;
+      if (action.sectionId === null) {
+        return { serverId: agent.serverId, action: { type: "assign", agentId: agent.agentId, sectionId: null } };
+      }
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section || section.serverId !== agent.serverId) return null;
+      return {
+        serverId: agent.serverId,
+        action: { type: "assign", agentId: agent.agentId, sectionId: section.sectionId },
+      };
+    }
+    case "move-agent": {
+      const agent = merged.agentServers.get(action.agentId);
+      if (!agent) return null;
+      let rawSectionId: string | null = null;
+      if (action.sectionId !== null) {
+        const section = merged.sectionRefs.get(action.sectionId);
+        if (!section || section.serverId !== agent.serverId) return null;
+        rawSectionId = section.sectionId;
+      }
+      let rawBeforeAgentId: string | null = null;
+      if (action.beforeAgentId !== null) {
+        const before = merged.agentServers.get(action.beforeAgentId);
+        if (!before || before.serverId !== agent.serverId) return null;
+        rawBeforeAgentId = before.agentId;
+      }
+      return {
+        serverId: agent.serverId,
+        action: {
+          type: "move-agent",
+          agentId: agent.agentId,
+          sectionId: rawSectionId,
+          beforeAgentId: rawBeforeAgentId,
+        },
+      };
+    }
+    case "nest": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      let rawParentId: string | null = null;
+      if (action.parentId !== null) {
+        const parent = merged.sectionRefs.get(action.parentId);
+        if (!parent || parent.serverId !== section.serverId) return null;
+        rawParentId = parent.sectionId;
+      }
+      let rawBeforeId: string | null = null;
+      if (action.beforeSectionId !== null) {
+        const before = merged.sectionRefs.get(action.beforeSectionId);
+        if (!before || before.serverId !== section.serverId) return null;
+        rawBeforeId = before.sectionId;
+      }
+      return {
+        serverId: section.serverId,
+        action: {
+          type: "nest",
+          sectionId: section.sectionId,
+          parentId: rawParentId,
+          beforeSectionId: rawBeforeId,
+        },
+      };
+    }
+    case "move": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      const steps = action.steps ?? 1;
+      const rawLayout = merged.rawLayouts.get(section.serverId);
+      let rawSteps = steps;
+      if (rawLayout) {
+        const customSet = new Set(rawLayout.sections.map((item) => item.id));
+        const customIds = rawLayout.order.filter((id) => customSet.has(id));
+        const fromIndex = customIds.indexOf(section.sectionId);
+        const targetId = customIds[fromIndex + (action.direction === "up" ? -steps : steps)];
+        if (fromIndex >= 0 && targetId) {
+          const rawFrom = rawLayout.order.indexOf(section.sectionId);
+          const rawTo = rawLayout.order.indexOf(targetId);
+          if (rawFrom >= 0 && rawTo >= 0) rawSteps = Math.abs(rawTo - rawFrom);
+        }
+      }
+      return {
+        serverId: section.serverId,
+        action: { type: "move", sectionId: section.sectionId, direction: action.direction, steps: rawSteps },
+      };
+    }
+  }
 }

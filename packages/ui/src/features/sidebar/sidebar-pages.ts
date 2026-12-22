@@ -18,6 +18,7 @@ import type { GlobalSearchAction } from "../../components/global-search-model";
 import type { AccountUsageProviderRow } from "../account/account-usage-view";
 import type { ShortcutPlatform } from "../shortcuts/shortcut-registry";
 import type { HelpMenuProps } from "../updates/HelpMenu";
+import type { SidebarUpdatesModel } from "../updates/SidebarUpdates";
 
 /**
  * The pages that the chat sidebar opens. "chats" is the agents page with the chat list. "routines"
@@ -119,17 +120,8 @@ export interface SidebarPages {
   onSignOut?: (() => void) | undefined;
   /** Whether ⌘, opens Settings here, so the Settings item names the key. The web client has no such key. */
   settingsShortcut?: boolean | undefined;
-  /** Manual app update trigger shown in the sidebar footer. */
-  update?:
-    | {
-        phase: "idle" | "checking" | "available" | "downloading" | "ready" | "installing" | "error";
-        busy: boolean;
-        hasUpdate: boolean;
-        label: string;
-        disabled?: boolean | undefined;
-        onAction: () => void;
-      }
-    | undefined;
+  /** Unified app and server updates trigger shown beside Connect apps in the sidebar footer. */
+  updates?: SidebarUpdatesModel | undefined;
 }
 
 /** One page that the account menu and the command palette open. */

@@ -32,6 +32,8 @@ import {
   type RoutineFields,
   type ServerConnectionState,
   type ServerSummary,
+  type SidebarLayoutAction,
+  type SidebarLayoutSnapshot,
   STORAGE_CAPABILITY,
 } from "@pokebots/contracts/ipc";
 import type { PricingOrder } from "@pokebots/contracts/license";
@@ -256,7 +258,11 @@ import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { paletteSessions } from "../search/search-palette-sessions";
-import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
+import {
+  machineAgentActivity,
+  mergeAllMachinesSidebar,
+  resolveAllMachinesLayoutAction,
+} from "../servers/all-machines-sidebar";
 import { readRemoteWorkspaceFrame } from "../servers/remote-workspace-frame";
 import { decodeRoomsResultFromHost } from "./web-rooms";
 // Copying a selection with a formula in it gives its LaTeX source, as on desktop.
@@ -268,6 +274,7 @@ import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol
 import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
+import type { SidebarUpdateItem } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -300,6 +307,7 @@ import { createUsageRefreshPoll } from "../account/usage-refresh-poll";
 import {
   agentThreadSettlement,
   conversationThreads,
+  createChatVisits,
   type MainChatActivity,
 } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
@@ -382,7 +390,9 @@ import {
   offerServerUpdate,
   ServerUpdateDialogHost,
   serverUpdateBadge,
+  serverUpdateRows,
   showServerUpdate,
+  startServerUpdate,
 } from "../servers/server-update-flow";
 import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
@@ -398,7 +408,7 @@ import { shortcutPlatform } from "../shortcuts/shortcut-platform";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
-import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
+import { createServerThreadSettlement, receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -3258,9 +3268,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agent = conversationAgent();
     return ask && agent ? { agentId: agent.id, ask } : undefined;
   });
+  /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
+  const [allMachinesActive, setAllMachinesActive] = createSignal(true);
+  const allMachinesOn = () => allMachinesActive() && servers().length > 1;
   const shelfScope = (serverId: string | undefined) =>
     `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`;
   const openHostScope = () => shelfScope(undefined);
+  const backgroundHosts = workspace.runtime.hosts;
+  const stopSettlement = backgroundHosts?.onThreadSettlement?.((id, snapshot) =>
+    receiveThreadSettlement(shelfScope(id), snapshot),
+  );
+  if (stopSettlement) onCleanup(stopSettlement);
   // The host keeps the shelves of the open host for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
     supported: (serverId) =>
@@ -3269,6 +3287,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.state.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY),
     server: shelfScope,
     servers: () => [undefined],
+    background: () => {
+      const read = backgroundHosts?.readThreadSettlement;
+      if (!allMachinesOn() || !read) return [];
+      return servers()
+        .filter(
+          ({ id }) =>
+            id !== workspace.state.host?.hostId &&
+            (hostMachineState(id) !== "online" ||
+              backgroundHosts?.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)),
+        )
+        .map(({ id }) => ({
+          id,
+          connection: undefined,
+          read: hostMachineState(id) === "online" ? () => read(id) : undefined,
+        }));
+    },
     connection: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : null),
     scope: shelfScope,
     read: () => openHostSettlement().read(),
@@ -3290,6 +3324,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           state: sidebarAgentStates()[agent.id],
           updatedAt: agent.updatedAt,
           workId: activity.activeTurns[agent.id] ?? undefined,
+          backgroundWorkSince: workspace.state.backgroundWork[backgroundWorkKey(agent.id, null)],
           progress: workspace.state.progress[agent.id],
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
@@ -3337,6 +3372,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         prompts: workspace.state.prompts,
         takeovers: workspace.state.takeovers,
       }),
+      backgroundWorkSince: (agentId, taskId) => workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)],
       // The tab is written first, so the chat opens on it.
       openThread: (agentId, threadId) => {
         current.tabs.open(agentId, threadId);
@@ -3369,7 +3405,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = agentThreads();
     if (!agent || !current?.tasks.available()) return undefined;
     return conversationThreads({
-      preferences: shelfPreferences,
+      // Read when a list shows, after the visits below exist.
+      visits: { visits: (scope) => chatVisits.visits(scope) },
       reconnecting:
         workspace.state.workspaceLoaded && isToolbarReconnectPhase(connectionPhase(), workspace.state.hostedIssue),
       serverId: workspace.state.host?.hostId,
@@ -3406,6 +3443,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         workspace.state.capabilities.includes(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
       ),
     });
+  });
+  /** The chat that the user has open keeps its place in the Chats tab and the switcher. */
+  const chatVisits = createChatVisits(() => {
+    const agent = workspace.selected();
+    const header = threads()?.header;
+    return agent && header ? { serverId: workspace.state.host?.hostId, agentId: agent.id, header } : undefined;
   });
   /** The workers of the open chat, and the chat that started it. */
   const lineage = createMemo(() => {
@@ -3534,9 +3577,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   /** The host a switch left, so the provider step of a new server can go back to it. */
   const [previousHostId, setPreviousHostId] = createSignal<string | null>(null);
-  /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
-  const [allMachinesActive, setAllMachinesActive] = createSignal(true);
-  const allMachinesOn = () => allMachinesActive() && servers().length > 1;
   const backgroundThreadLists = createWebBackgroundThreadLists(workspace.runtime.hosts, () =>
     allMachinesOn()
       ? servers()
@@ -3550,6 +3590,93 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           }))
       : [],
   );
+  const [backgroundLayouts, setBackgroundLayouts] = createStore<Record<string, SidebarLayoutSnapshot>>({});
+  const stopBackgroundLayouts = backgroundHosts?.onSidebarLayout?.((hostId, layout) => {
+    setBackgroundLayouts((draft) => {
+      draft[hostId] = layout;
+    });
+  });
+  if (stopBackgroundLayouts) onCleanup(stopBackgroundLayouts);
+  const loadedBackgroundLayoutHosts = new Set<string>();
+  createEffect(
+    () =>
+      allMachinesOn() && backgroundHosts?.readSidebarLayout
+        ? servers()
+            .filter(
+              (srv) =>
+                srv.id !== workspace.state.host?.hostId &&
+                hostMachineState(srv.id) === "online" &&
+                backgroundHosts.capabilities(srv.id)?.includes("sidebar-layout") === true,
+            )
+            .map((srv) => srv.id)
+        : [],
+    (onlineHostIds) => {
+      const readLayout = backgroundHosts?.readSidebarLayout;
+      if (!readLayout) return;
+      const online = new Set(onlineHostIds);
+      for (const hostId of [...loadedBackgroundLayoutHosts]) {
+        if (!online.has(hostId)) loadedBackgroundLayoutHosts.delete(hostId);
+      }
+      for (const hostId of onlineHostIds) {
+        if (loadedBackgroundLayoutHosts.has(hostId)) continue;
+        loadedBackgroundLayoutHosts.add(hostId);
+        void readLayout(hostId)
+          .then((layout) => {
+            if (layout) {
+              setBackgroundLayouts((draft) => {
+                draft[hostId] = layout;
+              });
+            }
+          })
+          .catch(() => {
+            loadedBackgroundLayoutHosts.delete(hostId);
+          });
+      }
+    },
+  );
+  const allMachinesMutableServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    const activeHostId = workspace.state.host?.hostId;
+    if (
+      activeHostId &&
+      workspace.state.status === "online" &&
+      workspace.state.capabilities.includes("sidebar-layout")
+    ) {
+      ids.add(activeHostId);
+    }
+    if (backgroundHosts?.mutateSidebarLayout) {
+      for (const srv of servers()) {
+        if (
+          srv.id !== activeHostId &&
+          hostMachineState(srv.id) === "online" &&
+          backgroundHosts.capabilities(srv.id)?.includes("sidebar-layout") === true
+        ) {
+          ids.add(srv.id);
+        }
+      }
+    }
+    return ids;
+  });
+  const allMachinesFoldersServerIds = createMemo(() => {
+    if (!allMachinesOn()) return new Set<string>();
+    const ids = new Set<string>();
+    const mutable = allMachinesMutableServerIds();
+    const activeHostId = workspace.state.host?.hostId;
+    if (activeHostId && mutable.has(activeHostId) && workspace.state.capabilities.includes("sidebar-folders-v1")) {
+      ids.add(activeHostId);
+    }
+    for (const srv of servers()) {
+      if (
+        srv.id !== activeHostId &&
+        mutable.has(srv.id) &&
+        backgroundHosts?.capabilities(srv.id)?.includes("sidebar-folders-v1") === true
+      ) {
+        ids.add(srv.id);
+      }
+    }
+    return ids;
+  });
   const allMachinesSidebar = createMemo(() => {
     if (!allMachinesOn()) return undefined;
     const activeHostId = workspace.state.host?.hostId ?? "";
@@ -3567,7 +3694,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         };
       }
       const liveAgents = workspace.state.hostAgents[srv.id];
-      const frame = liveAgents ? null : readRemoteWorkspaceFrame(props.accountId, srv.id);
+      const liveLayout = backgroundLayouts[srv.id];
+      const frame = liveAgents && liveLayout ? null : readRemoteWorkspaceFrame(props.accountId, srv.id);
       const rawAgents = liveAgents ?? frame?.agents ?? [];
       const agents = rawAgents.map((agent) => {
         const profile = toAgentProfile(agent);
@@ -3582,9 +3710,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           activity: null,
           unreadReplies: {},
           lists: backgroundThreadLists[srv.id],
+          backgroundWork: workspace.state.hostBackgroundWork[srv.id],
         }),
         reconnecting: machineState === "connecting" || machineState === "reconnecting",
-        layout: frame?.sidebarLayout ?? null,
+        layout: liveLayout ?? frame?.sidebarLayout ?? null,
       };
     });
     return mergeAllMachinesSidebar({
@@ -3593,6 +3722,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       filter: null,
     });
   });
+  async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
+    if (!allMachinesOn()) {
+      await workspace.mutateSidebarLayout(action);
+      return;
+    }
+    const merged = allMachinesSidebar();
+    if (!merged) return;
+    const resolved = resolveAllMachinesLayoutAction(merged, action);
+    if (!resolved) return;
+    if (resolved.serverId === workspace.state.host?.hostId) {
+      await workspace.mutateSidebarLayout(resolved.action);
+      return;
+    }
+    const mutateBackground = backgroundHosts?.mutateSidebarLayout;
+    if (!mutateBackground) return;
+    const layout = await mutateBackground(resolved.serverId, resolved.action);
+    setBackgroundLayouts((draft) => {
+      draft[resolved.serverId] = layout;
+    });
+  }
   const sidebarThreads = createMemo(() => {
     const own = ownSidebarThreads();
     const merged = allMachinesSidebar();
@@ -3813,6 +3962,35 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ...(pages.onComputers ? { computer: () => pages.onComputers?.() } : {}),
     };
   };
+  const webServerUpdateEntries = createMemo(() => {
+    const list = servers();
+    return serverUpdateRows().flatMap((row) => {
+      const target = list.find((entry) => entry.id === row.serverId);
+      if (!remoteUpdateServer(target)) return [];
+      return [
+        {
+          row,
+          item: {
+            id: row.serverId,
+            name: target?.name ?? row.name,
+            state: row.state,
+            onAction:
+              row.state === "current"
+                ? undefined
+                : (button: HTMLButtonElement) =>
+                    row.opensHere
+                      ? showServerUpdate(row.serverId)
+                      : void openServerSettings(row.serverId, button, "updates"),
+          } satisfies SidebarUpdateItem,
+        },
+      ];
+    });
+  });
+  const webActionableServerIds = createMemo(() =>
+    webServerUpdateEntries()
+      .filter(({ row }) => row.opensHere && (row.state === "available" || row.state === "failed"))
+      .map(({ row }) => row.serverId),
+  );
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -3862,6 +4040,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     help,
     onCollapse: () => layout.setSidebarCollapsed(true),
     shortcutPlatform: shortcutPlatform(),
+    updates: {
+      app: null,
+      servers: webServerUpdateEntries().map((entry) => entry.item),
+      actionableCount: webActionableServerIds().length,
+      onUpdateAll:
+        webActionableServerIds().length > 0
+          ? async () => {
+              await Promise.allSettled(webActionableServerIds().map((id) => startServerUpdate(id, "when-idle")));
+            }
+          : undefined,
+    },
   });
   /** The settings page on screen, if any. */
   const settingsKind = (): SettingsKind | null =>
@@ -4334,6 +4523,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     largeTitle={phone()}
                     onOpenServers={phone() ? openPhoneServers : undefined}
                     serverUpdate={(() => {
+                      // Open desktop sidebar and phone web show updates beside Connect apps.
+                      // Only the compact desktop sidebar keeps the top bar trigger.
+                      if (!layout.leftPanelCompact()) return undefined;
                       const id = server()?.id;
                       const badge = id ? serverUpdateBadge(id) : null;
                       return id && badge ? { ...badge, onOpen: () => void showServerUpdate(id) } : undefined;
@@ -4402,6 +4594,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         attention: view.attention,
                         agentServers: view.agentServers,
                         sectionServers: view.sectionServers,
+                        mutableServerIds: allMachinesMutableServerIds(),
+                        foldersSupportedServerIds: allMachinesFoldersServerIds(),
                         onOpenAgent: (serverId, agentId) => {
                           setMobilePane("conversation");
                           if (serverId !== workspace.state.host?.hostId) {
@@ -4443,18 +4637,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     agentMoods={allMachinesSidebar()?.agentMoods ?? sidebarAgentMoods()}
                     layout={allMachinesSidebar()?.layout ?? workspace.state.sidebarLayout}
                     layoutMutable={
-                      !allMachinesOn() &&
-                      workspace.state.status === "online" &&
-                      workspace.state.capabilities.includes("sidebar-layout")
+                      allMachinesOn()
+                        ? allMachinesMutableServerIds().size > 0
+                        : workspace.state.status === "online" && workspace.state.capabilities.includes("sidebar-layout")
                     }
                     foldersSupported={
-                      workspace.state.status === "online" && workspace.state.capabilities.includes("sidebar-folders-v1")
+                      allMachinesOn()
+                        ? allMachinesFoldersServerIds().size > 0
+                        : workspace.state.status === "online" &&
+                          workspace.state.capabilities.includes("sidebar-folders-v1")
                     }
                     chatOrder={layout.sidebarChatOrder()}
                     onChatOrderChange={layout.setSidebarChatOrder}
                     collapsedSectionIds={workspace.preferences.collapsedSidebarSectionIds()}
-                    onMutateLayout={workspace.mutateSidebarLayout}
+                    onMutateLayout={mutateSidebarLayoutForView}
                     sectionDuplicateSupported={
+                      !allMachinesOn() &&
                       workspace.state.status === "online" &&
                       workspace.state.capabilities.includes("agent-duplication") &&
                       workspace.state.capabilities.includes("sidebar-layout")
@@ -4566,6 +4764,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     </Show>
                     <WebMobileNavigation
                       onOpenApps={workspace.state.status === "online" ? openMarketplace : undefined}
+                      updates={sidebarPages().updates}
                       searching={phoneSearching()}
                       searchQuery={phoneSearch.query}
                       onOpenSearch={openPhoneSearch}
@@ -5358,7 +5557,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
                 <MarketplaceAppConnectOverlay
-                  appId={connectingApp()}
+                  target={connectingApp()}
+                  browserRuntime={workspace.runtime.browser}
                   server={server()}
                   agents={workspace.shownAgents()}
                   activeAgentId={workspace.state.selectedId ?? ""}

@@ -160,8 +160,9 @@ export type ChatActionMarkerModel =
     }
   /**
    * Completed routine runs and completed messages between agents from one local day, oldest first,
-   * drawn as one row. Only the timeline joins them. `day` is the local calendar day (`YYYY-MM-DD`).
-   * `timestamp` is the time of the newest entry. The row keeps the id of the first entry.
+   * drawn as one row. When nothing stands between them, the row also holds the finished work of later
+   * days and the runs that did not complete. Only the timeline joins them. `day` is the local calendar
+   * day (`YYYY-MM-DD`) of the first entry. `timestamp` is the time of the newest entry. The row keeps the id of the first entry.
    */
   | {
       kind: "day-summary";

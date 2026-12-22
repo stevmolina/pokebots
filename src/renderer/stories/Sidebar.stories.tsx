@@ -12,11 +12,14 @@ import {
   type SidebarAgentState,
   type SidebarAgentThreads,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
-import { type SidebarUpdateItem, SidebarUpdates } from "@pokebots/ui/features/updates/SidebarUpdates";
+import type { SidebarUpdateItem, SidebarUpdatesModel } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { createSignal, For, untrack } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { defaultSidebarLayout } from "../src/features/sidebar/sidebar-sections";
+import { WebMobileNavigation } from "../src/features/web-client/WebMobileNavigation";
+import "../src/features/web-client/web-phone.css";
+import "../src/features/web-client/web-phone-list.css";
 import { applySidebarLayoutAction } from "../src/preview/mock-sidebar-layout";
 import { requireFixture, STORY_AGENTS, STORY_DIRECT_THREADS, STORY_PRESENCE, STORY_SERVERS } from "./fixtures";
 import { SettledArgs } from "./settled-args";
@@ -958,18 +961,49 @@ const updateServers: SidebarUpdateItem[] = [
   { id: "lab", name: "Home lab", state: "current" },
 ];
 
-/** One Updates row above the profile. It opens a list: this app first, then each server. */
+function updatesPages(updates: SidebarUpdatesModel) {
+  return { ...storySidebarPages(), updates };
+}
+
+/** Interactive Update all flow without calling the real Mac updater or host API. */
+function InteractiveUpdatesSidebar(props: Parameters<typeof Sidebar>[0]) {
+  const [appState, setAppState] = createSignal<"available" | "preparing" | "ready">("available");
+  const [serverState, setServerState] = createSignal<"available" | "updating" | "current">("available");
+  async function updateAll() {
+    if (serverState() === "available") setServerState("updating");
+    if (appState() === "available") setAppState("preparing");
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    setServerState("current");
+    setAppState("ready");
+  }
+  return (
+    <InteractiveSidebar
+      {...props}
+      pages={updatesPages({
+        app: { id: "app", name: "Pokebots for Mac", state: appState(), onAction: updateAll },
+        servers: [
+          {
+            id: "research",
+            name: "Research server",
+            state: serverState(),
+            onAction: serverState() === "current" ? undefined : fn(),
+          },
+          { id: "acme", name: "Acme HQ", state: "current" },
+          { id: "lab", name: "Home lab", state: "current" },
+        ],
+        onUpdateAll: updateAll,
+      })}
+    />
+  );
+}
+
+/** Minimalist updates icon beside Connect apps in the footer. Opens Update all with a Details toggle. */
 export const Updates: Story = {
   args: {
     ...UnifiedRows.args,
     serverName: "Research server",
-    footer: (
-      <SidebarUpdates
-        app={{ id: "app", name: "Pokebots for Mac", state: "available", onAction: fn() }}
-        servers={updateServers}
-      />
-    ),
   },
+  render: (storyArgs) => <SettledArgs>{() => <InteractiveUpdatesSidebar {...storyArgs} />}</SettledArgs>,
   decorators: [
     (Story) => (
       <div style={{ display: "grid", "grid-template-rows": "minmax(0, 1fr)", width: "360px", height: "100vh" }}>
@@ -980,7 +1014,7 @@ export const Updates: Story = {
 };
 
 /** Sample a retry without calling the real Mac updater. */
-function RetryUpdates() {
+function RetryUpdatesSidebar(props: Parameters<typeof Sidebar>[0]) {
   const [state, setState] = createSignal<"failed" | "preparing" | "ready">("failed");
   async function retry() {
     if (state() !== "failed") return;
@@ -989,15 +1023,20 @@ function RetryUpdates() {
     setState("ready");
   }
   return (
-    <SidebarUpdates
-      app={{ id: "app", name: "Pokebots for Mac", state: state(), onAction: retry }}
-      servers={updateServers}
+    <InteractiveSidebar
+      {...props}
+      pages={updatesPages({
+        app: { id: "app", name: "Pokebots for Mac", state: state(), onAction: retry },
+        servers: updateServers,
+        onUpdateAll: retry,
+      })}
     />
   );
 }
 
 export const UpdatesFailed: Story = {
-  args: { ...Updates.args, footer: <RetryUpdates /> },
+  args: { ...Updates.args },
+  render: (storyArgs) => <SettledArgs>{() => <RetryUpdatesSidebar {...storyArgs} />}</SettledArgs>,
   decorators: Updates.decorators ?? [],
 };
 
@@ -1005,12 +1044,11 @@ export const UpdatesFailed: Story = {
 export const UpdatesReady: Story = {
   args: {
     ...Updates.args,
-    footer: (
-      <SidebarUpdates
-        app={{ id: "app", name: "Pokebots for Mac", state: "ready", onAction: fn() }}
-        servers={updateServers}
-      />
-    ),
+    pages: updatesPages({
+      app: { id: "app", name: "Pokebots for Mac", state: "ready", onAction: fn() },
+      servers: updateServers,
+      onUpdateAll: fn(),
+    }),
   },
   decorators: Updates.decorators ?? [],
 };
@@ -1018,7 +1056,11 @@ export const UpdatesReady: Story = {
 export const UpdatesWaiting: Story = {
   args: {
     ...Updates.args,
-    footer: <SidebarUpdates app={{ id: "app", name: "Pokebots for Mac", state: "waiting" }} servers={updateServers} />,
+    pages: updatesPages({
+      app: { id: "app", name: "Pokebots for Mac", state: "waiting" },
+      servers: updateServers,
+      onUpdateAll: fn(),
+    }),
   },
   decorators: Updates.decorators ?? [],
 };
@@ -1026,12 +1068,56 @@ export const UpdatesWaiting: Story = {
 export const UpdatesRestartRequired: Story = {
   args: {
     ...Updates.args,
-    footer: (
-      <SidebarUpdates
-        app={{ id: "app", name: "Pokebots for Mac", state: "restartRequired", onAction: fn() }}
-        servers={updateServers}
-      />
-    ),
+    pages: updatesPages({
+      app: { id: "app", name: "Pokebots for Mac", state: "restartRequired", onAction: fn() },
+      servers: updateServers,
+      onUpdateAll: fn(),
+    }),
   },
   decorators: Updates.decorators ?? [],
+};
+
+/** Responsive phone web (390 px): floating bottom bar with Connect apps, Updates icon, and Search. */
+export const UpdatesPhoneWeb: Story = {
+  args: {
+    ...UnifiedRows.args,
+    serverName: "Research server",
+    largeTitle: true,
+    onOpenServers: fn(),
+  },
+  render: (storyArgs) => (
+    <SettledArgs>
+      {() => (
+        <div class="web-app" style={{ height: "100%" }}>
+          <div class="web-app-frame" data-web-mobile-pane="workspace" style={{ position: "relative", height: "100%" }}>
+            <InteractiveSidebar {...storyArgs} />
+            <WebMobileNavigation
+              onOpenApps={fn()}
+              updates={{
+                app: null,
+                servers: [
+                  { id: "research", name: "Research server", state: "available", onAction: fn() },
+                  { id: "vps", name: "Personal VPS", state: "available", onAction: fn() },
+                  { id: "lab", name: "Home lab", state: "current" },
+                ],
+                onUpdateAll: fn(),
+              }}
+              searching={false}
+              searchQuery=""
+              onOpenSearch={fn()}
+              onSearchQuery={fn()}
+              onCloseSearch={fn()}
+            />
+          </div>
+        </div>
+      )}
+    </SettledArgs>
+  ),
+  decorators: [
+    (Story) => (
+      <div style={{ display: "grid", "grid-template-rows": "minmax(0, 1fr)", width: "390px", height: "844px" }}>
+        {Story()}
+      </div>
+    ),
+  ],
 };

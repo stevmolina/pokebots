@@ -225,7 +225,7 @@ export const messages = {
   "mobile.server.threads.actions": "Chatacties",
   "mobile.server.threads.stop": "Chat stoppen",
   "mobile.server.threads.close": "Afronden",
-  "mobile.server.threads.reopen": "Herstellen",
+  "mobile.server.threads.reopen": "Heropenen",
   "mobile.server.threads.queued": "Berichten die in deze chat wachten",
   "mobile.server.threads.failedTitle": "De chat is mislukt",
   "mobile.server.threads.failedBody": "De aanbieder gaf geen reden. Stuur een bericht om het opnieuw te proberen.",

@@ -28,6 +28,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { useSetup } from "../onboarding/onboarding-context";
 import { mcpSignInRecord } from "../servers/mcp-servers";
+import type { MarketplaceAppConnectProps } from "./MarketplaceAppConnect";
 import { desktopMarketplaceCalls } from "./marketplace-calls";
 import { settingsPort } from "./settings-port";
 import { isOpenSettingsShortcut } from "./settings-shortcut";
@@ -124,20 +125,15 @@ const Settings = createSimpleContext({
      */
     const [pendingPluginSlug, setPendingPluginSlug] = createSignal<string | null>(null);
     /**
-     * The app whose Connect the person pressed on a suggestion card in the chat. Its connect step
+     * A catalog slug or a saved MCP server selected from a chat card. Its connect step
      * runs in a dialog over the chat, so the person stays there. A link never sets it.
      */
-    const [pendingAppConnect, setPendingAppConnect] = createSignal<string | null>(null);
+    const [pendingAppConnect, setPendingAppConnect] = createSignal<MarketplaceAppConnectProps["target"] | null>(null);
     /**
      * Set with the slug when the person pressed Connect for a connector on a suggestion card, so the
      * page starts the connector's connect step. A link never sets it.
      */
     const [pendingPluginConnect, setPendingPluginConnect] = createSignal(false);
-    /**
-     * The MCP row whose sign-in the person asked for on an agent's card, held as the plugin slug is.
-     * The Marketplace opens the row's page and signs in, then clears it.
-     */
-    const [pendingMcpSignIn, setPendingMcpSignIn] = createSignal<string | null>(null);
     /** The sign-in state of the MCP rows of one server, as the Marketplace last read them. The cards show it. */
     const [mcpSignIns, setMcpSignIns] = createSignal<{
       serverId: string;
@@ -822,8 +818,6 @@ const Settings = createSimpleContext({
       setPendingAppConnect,
       pendingPluginConnect,
       setPendingPluginConnect,
-      pendingMcpSignIn,
-      setPendingMcpSignIn,
       mcpSignIns,
       setMcpSignIns,
       refreshMcpSignIns,

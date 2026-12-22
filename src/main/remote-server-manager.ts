@@ -1196,27 +1196,33 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     yield* this.#events.refreshRuntimeSnapshots();
   }).bind(this);
 
-  select(serverId: string): Effect.Effect<ServerSummary[], RemoteWorkflowError> {
-    return this.#owned(this.#selections.withPermit(Effect.uninterruptible(this.#selectEffect(serverId))));
+  select(serverId: string, { save = true } = {}): Effect.Effect<ServerSummary[], RemoteWorkflowError> {
+    return this.#owned(this.#selections.withPermit(Effect.uninterruptible(this.#selectEffect(serverId, save))));
   }
 
-  readonly #selectEffect = Effect.fn("RemoteManager.select")(function* (this: RemoteServerManager, serverId: string) {
+  readonly #selectEffect = Effect.fn("RemoteManager.select")(function* (
+    this: RemoteServerManager,
+    serverId: string,
+    save: boolean,
+  ) {
     if (serverId !== LOCAL_SERVER_ID && !this.#store.has(serverId))
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
-    const previousSelection = this.#store.selection;
-    const selectionRevision = this.#store.setActiveServerId(serverId);
-    this.#events.syncScopes();
-    yield* this.#store.persist().pipe(
-      Effect.tapError(() =>
-        Effect.sync(() => {
-          if (this.#store.activeServerRevision === selectionRevision) {
-            this.#store.restoreSelection(previousSelection);
-            this.#events.syncScopes();
-          }
-        }),
-      ),
-    );
-    this.#emitChanged();
+    if (save) {
+      const previousSelection = this.#store.selection;
+      const selectionRevision = this.#store.setActiveServerId(serverId);
+      this.#events.syncScopes();
+      yield* this.#store.persist().pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (this.#store.activeServerRevision === selectionRevision) {
+              this.#store.restoreSelection(previousSelection);
+              this.#events.syncScopes();
+            }
+          }),
+        ),
+      );
+      this.#emitChanged();
+    }
     yield* this.startEventConnections();
     if (this.#connections.hostedSleepFor(serverId) === "sleeping") yield* this.#wakeHostedServer(serverId);
     else {
@@ -1304,6 +1310,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     function* (
       this: RemoteServerManager,
       input: JoinServerInput,
+      select = true,
     ): Effect.fn.Return<ServerSummary, RemoteWorkflowError, RemoteRequest> {
       const transport = this.#webrtcTransport;
 
@@ -1347,7 +1354,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         // The identity checked out, so an entry for this host that this build could not read is now
         // superseded. `#syncWebRtcHosts` above deliberately kept it -- reconciliation is not a join.
         yield* this.#store.retireUnreadable(accepted.hostId);
-        this.#store.setActiveServerId(accepted.hostId);
+        if (select) this.#store.setActiveServerId(accepted.hostId);
         this.#connections.setState(accepted.hostId, "connecting");
         yield* this.#store.persist();
         yield* transport.connect(accepted.hostId);
@@ -1394,7 +1401,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       // Probed before the server is stored, not after: a probe that fails outright now leaves the list
       // as it was, instead of an entry that is in memory but was never written.
       stored.remoteDesktopAvailable = yield* this.#client.probeRemoteDesktop(stored);
-      yield* this.#store.adopt(stored);
+      yield* this.#store.adopt(stored, select);
       this.#events.syncScopes();
       this.#emitChanged();
       yield* this.#events.restart(stored.id, true);

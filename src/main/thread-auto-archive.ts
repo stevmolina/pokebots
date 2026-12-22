@@ -47,7 +47,7 @@ export type ThreadAutoArchiveControl = ReturnType<typeof createThreadAutoArchive
 
 /**
  * When the host archives the side threads of its agents by itself (`thread-auto-archive-v1`). A file
- * that is missing or invalid reads as the default: archive after 3 idle days, and when the linked pull
+ * that is missing or invalid reads as the default: archive after 1 idle day, and when the linked pull
  * requests are merged or closed. The sweep reads it each time, so a change applies at the next sweep.
  */
 export function createThreadAutoArchiveControl(path: string) {

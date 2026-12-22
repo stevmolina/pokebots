@@ -10,6 +10,7 @@ import type {
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentRuntimeSnapshot,
   AgentStatus,
   AgentWaitsSnapshot,
   AttachmentSummary,
@@ -632,6 +633,7 @@ export interface WebRuntimeEvents {
   /** The state of a host this tab has not opened. */
   hostState?(hostId: string, state: WebHostState): void;
   hostAgentsChanged?(hostId: string, agents: ClientAgentSummary[]): void;
+  hostBackgroundWork?(hostId: string, work: AgentRuntimeSnapshot["backgroundWork"]): void;
   /** A host that this tab has not opened revoked its session. */
   hostSessionRevoked?(): void;
   /** Another tab took the host that this tab has open. The runtime closes it after this call. */
@@ -960,6 +962,7 @@ export function createWebWorkspaceRuntime(
         pinHostKey: (host) => pinWebHostKey(accountId, host),
         onState: (hostId, state) => events.hostState?.(hostId, state),
         onAgentsChanged: (hostId, agents) => events.hostAgentsChanged?.(hostId, agents),
+        onBackgroundWork: (hostId, work) => events.hostBackgroundWork?.(hostId, work),
         onSessionRevoked: () => events.hostSessionRevoked?.(),
         // Without a listener, the status connections read no agent list.
         ...(events.hostNotice

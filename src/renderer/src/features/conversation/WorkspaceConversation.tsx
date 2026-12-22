@@ -37,7 +37,7 @@ import { turnsPort } from "../../turns-port";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import { agentThreadSettlement, conversationThreads } from "../agent-threads/conversation-threads";
+import { agentThreadSettlement, conversationThreads, createChatVisits } from "../agent-threads/conversation-threads";
 import { openIndependent } from "../agent-threads/IndependentAccess";
 import { createThreadActivity } from "../agent-threads/thread-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
@@ -61,16 +61,15 @@ import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { serversPort } from "../servers/servers-port";
-import { desktopMarketplaceCalls } from "../settings/marketplace-calls";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
-import { createActiveThreadPreferences } from "../sidebar/sidebar-active-threads";
 import { sidebarPort } from "../sidebar/sidebar-port";
 import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { useUsage } from "../usage/usage-context";
+import { isAdditionalWindow } from "../window/chat-window";
 import { useWindowPage } from "../window/window-page-context";
 import { backgroundWorkKey } from "./background-work-key";
 import { Conversation } from "./Conversation";
@@ -80,7 +79,6 @@ import { useConversationController } from "./conversation-controller-context";
 import { messagePromptRequestKey, promptRequestKey } from "./conversation-keys";
 import { conversationLineage } from "./conversation-lineage";
 import type { ConversationThreads } from "./conversation-types";
-import { startChatMcpSignIn } from "./mcp-chat-sign-in";
 import {
   createAgentMessageDeleteAccess,
   desktopAgentMessageDeleteAccess,
@@ -114,7 +112,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     appSettingsOpen,
     skillsMarketplaceOpen,
     setSkillsMarketplaceOpen,
-    setPendingMcpSignIn,
     mcpSignIns,
     refreshMcpSignIns,
     setPendingPluginSlug,
@@ -515,13 +512,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, settlementServer(serverId)),
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
   });
-  const preferences = createActiveThreadPreferences(settlementServer, threadSettlement);
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
     if (!agent || !agentTasks.available()) return undefined;
     return conversationThreads({
-      preferences,
+      // Read when a list shows, after the visits below exist.
+      visits: { visits: (scope) => chatVisits.visits(scope) },
       serverId: activeServerId(),
       reconnecting:
         activeServer()?.kind === "remote" &&
@@ -561,6 +558,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         activeServerSupportsCapability(THREAD_SETTLEMENT_ARCHIVED_CAPABILITY),
       ),
     });
+  });
+  /** The chat that the user has open keeps its place in the Chats tab and the switcher. */
+  const chatVisits = createChatVisits(() => {
+    const agent = activeAgent();
+    const header = threads()?.header;
+    return agent && header ? { serverId: activeServerId(), agentId: agent.id, header } : undefined;
   });
   const lineage = conversationLineage({
     agent: activeAgent,
@@ -670,23 +673,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
           });
           return shown ? () => openAppSettingRow(target.tab, target.row) : undefined;
         }}
-        // Sign in starts the row's sign-in directly, as the Marketplace button does: on this computer, or
-        // through a host that relays its sign-in page. A failed sign-in opens the row's Marketplace page.
         onOpenMcpSignIn={(() => {
           const server = activeServer();
           if (!server || (server.kind === "remote" && !remoteMcpSignIn(server))) return undefined;
-          return (mcpServerId: string) => {
-            void startChatMcpSignIn({
-              calls: desktopMarketplaceCalls().mcp,
-              serverId: server.id,
-              mcpServerId,
-              refresh: () => refreshMcpSignIns(server.id),
-              fallback: () => {
-                setPendingMcpSignIn(mcpServerId);
-                setSkillsMarketplaceOpen(true);
-              },
-            });
-          };
+          return (mcpServerId: string) => setPendingAppConnect({ serverId: server.id, mcpServerId });
         })()}
         // The cloud computer card asks main for the live view link at the press and opens it with the
         // shell. Main asks this computer's service or the joined host, which decides who may open it.
@@ -779,9 +769,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         currentUserEmail={props.account().email}
         currentUserChatColor={props.account().chatColor}
         isOwnSender={isOwnSender}
-        // The browser and the remote desktop show in the main window only.
+        // The local browser mounts a native view in the first window. Joined tabs use a live view.
         browserEnabled={
-          !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("browser-control")
+          !platform.landingPreview &&
+          !platform.chatWindow &&
+          (!isAdditionalWindow() || activeServer()?.kind !== "local") &&
+          activeServerSupportsCapability("browser-control")
         }
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
         remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}

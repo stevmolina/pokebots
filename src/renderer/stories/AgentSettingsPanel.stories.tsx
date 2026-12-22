@@ -129,7 +129,7 @@ const ROUTINES: RoutineEditorRecord[] = [
 
 const ROUTINES_TAB = <AgentRoutinesOverview routines={ROUTINES} onOpen={fn()} />;
 
-/** The Chats tab groups work by state. The Routines tab has its own list. */
+/** The Chats tab: one flat list of Working, Done, Recent and Settled. The Routines tab has its own list. */
 export const MinimalistActivity: Story = {
   args: {
     width: 340,
@@ -161,7 +161,7 @@ export const MinimalistActivity: Story = {
         </Button>
       </>
     ),
-    chatActions: <AgentSessionsToolbar canStartNew onNew={fn()} onSearch={fn()} />,
+    chatActions: <AgentSessionsToolbar canStartNew onNew={fn()} searchOpen={false} onSearch={fn()} />,
     overview: (
       <AgentSessions
         layout="embedded"

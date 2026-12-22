@@ -5,10 +5,12 @@ import {
   type ChatSectionItem,
   type ChatSettledBy,
   type ChatState,
+  type ChatVisits,
   chatActivity,
+  chatPlaceState,
   chatState,
   taskChatPhase,
-  workingSection,
+  visitedChat,
 } from "@pokebots/team-client/chat-state";
 import type { MobileAgentWaitReason } from "./agent-activity";
 import type { MobileAgent } from "./workspace-types";
@@ -20,7 +22,13 @@ export interface AgentChat extends ChatSectionItem {
   agent: MobileAgent;
   /** Null for the agent's own chat. */
   task: AgentTask | null;
+  /** The state for the marks of the row, with the visit of this phone. */
   state: ChatState;
+  /**
+   * The state that gives the group of the chat, with the visit of this phone: a Done chat that the member
+   * has open stays in Done after the read.
+   */
+  place: ChatState;
   activity?: ChatActivity | undefined;
   /** What the chat waits on from the user. */
   wait: MobileAgentWaitReason | undefined;
@@ -94,6 +102,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
       wait,
       changedAt,
       state: chatState(input),
+      place: chatState(input),
       activity: phase === "working" ? chatActivity(activity) : undefined,
       snoozedUntil: task ? undefined : facts.snoozedUntil(agent),
       live: facts.live(agent.serverId),
@@ -129,13 +138,32 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
 }
 
 /**
- * The Working section: the chats that need the user, work, or are done and not read. A snoozed chat
- * stays out until it works or waits, or until its snooze ends.
+ * The chats with the visits of this phone (`chatVisitsAfter`). An open chat keeps its place, and a chat that
+ * the member left sorts by the leave time. The function returns the same chat when it has no visit.
+ */
+export function visitedChats(chats: readonly AgentChat[], visits: ChatVisits, now: number): AgentChat[] {
+  if (visits.size === 0) return chats.slice();
+  return chats.map((chat) => {
+    const visit = visits.get(chat.key);
+    if (!visit) return chat;
+    const visited = visitedChat(chat, visit, now);
+    return { ...visited, state: chatState(visited), place: chatPlaceState(chat, visit, now) };
+  });
+}
+
+const ACTIVE_PLACES: ReadonlySet<ChatState> = new Set(["needsYou", "working", "doneUnread"]);
+
+/**
+ * The chats that need the user, work, or are done and not read, the newest change first. A Done chat that
+ * the member has open stays. A snoozed chat stays out until it works or waits, or until its snooze ends.
  */
 export function workingChats(chats: readonly AgentChat[]): AgentChat[] {
-  return workingSection(
-    chats.filter((chat) => !chat.snoozedUntil || chat.phase === "waiting" || chat.phase === "working"),
-  );
+  return chats
+    .filter(
+      (chat) =>
+        ACTIVE_PLACES.has(chat.place) && (!chat.snoozedUntil || chat.phase === "waiting" || chat.phase === "working"),
+    )
+    .sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
 }
 
 /** What the user can do with the chat now. A wait or work comes before a settle, so the chat has none then. */

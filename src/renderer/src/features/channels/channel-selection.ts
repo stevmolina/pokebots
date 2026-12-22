@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { windowNavigationStorage } from "../window/chat-window";
 
 const CHANNEL_SELECTION_STORAGE_KEY = "openbot:selected-channel:v1";
 
@@ -13,7 +14,7 @@ const channelSelectionSchema = z.record(
 
 export function readChannelSelection(storage?: ChannelSelectionStorage): ChannelSelectionsByAccount {
   try {
-    const target = storage ?? window.localStorage;
+    const target = storage ?? windowNavigationStorage();
     const parsed = channelSelectionSchema.safeParse(JSON.parse(target.getItem(CHANNEL_SELECTION_STORAGE_KEY) ?? "{}"));
     if (!parsed.success) return {};
     return Object.fromEntries(
@@ -36,7 +37,7 @@ export function writeChannelSelection(
   storage?: ChannelSelectionStorage,
 ): void {
   try {
-    const target = storage ?? window.localStorage;
+    const target = storage ?? windowNavigationStorage();
     const selections = readChannelSelection(target);
     if (channelId) {
       selections[accountId] = { ...(selections[accountId] ?? {}), [serverId]: channelId };

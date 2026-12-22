@@ -12,6 +12,7 @@ import type { UserErrorDetails } from "@pokebots/user-errors";
 import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { windowNavigationStorage } from "../window/chat-window";
 import type { ChatSearchMatch } from "./chat-search";
 import {
   appendDraftText,
@@ -256,7 +257,7 @@ export function createStableConversationState(
           pendingSave: editingPendingSave() ?? undefined,
         };
         try {
-          window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(current));
+          windowNavigationStorage().setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(current));
         } catch {
           setConversationErrors((currentErrors) => ({
             ...currentErrors,
@@ -285,7 +286,7 @@ export function createStableConversationState(
         const current = threadQueueEdit();
         if (current?.editId !== edit.editId) return;
         try {
-          window.localStorage.setItem(
+          windowNavigationStorage().setItem(
             THREAD_QUEUE_EDIT_STORAGE_KEY,
             JSON.stringify({ ...current, draft: threadDrafts()[current.draftKey] ?? EMPTY_DRAFT }),
           );

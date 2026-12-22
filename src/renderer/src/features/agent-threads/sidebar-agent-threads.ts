@@ -35,6 +35,7 @@ export interface SidebarAgentThreadsInput {
   /** The agent whose chat is open, or an empty string. */
   activeAgentId: () => string;
   waits: () => ThreadWaits;
+  backgroundWorkSince?: (agentId: string, taskId: string) => number | undefined;
   /** Opens the agent's chat at the thread. */
   openThread: (agentId: string, threadId: string) => void;
   reconnecting?: (() => boolean) | undefined;
@@ -66,6 +67,7 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
           sidebarTaskActivity(task, {
             waiting: taskWaitsFor(task, waits),
             messages: tasks.conversation(task.id)?.messages,
+            backgroundWorkSince: input.backgroundWorkSince?.(agentId, task.id),
             unread: tasks.unreadCount(task),
             sending: tasks.sendingToTask(task.id),
             reconnecting: input.reconnecting?.(),
@@ -106,6 +108,7 @@ export function sidebarTaskActivity(
     messages?: Parameters<typeof sidebarThreadMessageActivity>[0] | undefined;
     unread: number;
     sending?: boolean | undefined;
+    backgroundWorkSince?: number | undefined;
     reconnecting?: boolean | undefined;
   },
 ): ReturnType<NonNullable<SidebarAgentThreads["activity"]>>[number] {
@@ -114,7 +117,7 @@ export function sidebarTaskActivity(
   const phase = (() => {
     const now = taskChatPhase(task, {
       waiting: options.waiting !== undefined,
-      busy: options.sending || activity.background,
+      busy: options.sending || activity.background || options.backgroundWorkSince !== undefined,
     });
     return now === "idle" && activity.completed ? "done" : now;
   })();
@@ -128,6 +131,7 @@ export function sidebarTaskActivity(
       step: task.state === "running" && task.activeTurnId ? chatActivity(task.activity) : undefined,
       waitReason: options.waiting,
       workId,
+      startedAt: activity.startedAt ?? options.backgroundWorkSince,
       userAt: Math.max(activity.userAt, sidebarEventTime(task.queuedMessages.at(-1)?.createdAt)),
       eventAt: sidebarEventTime(task.updatedAt),
       unread: options.unread > 0,

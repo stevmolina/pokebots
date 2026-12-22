@@ -8,7 +8,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark";
 import {
   ChatListHeader,
-  ChatListNextPage,
+  type ChatListPages,
   ChatListSearch,
   useChatListItems,
 } from "@/features/chat/components/chat-list-groups";
@@ -31,19 +31,22 @@ interface AgentChatSwitcherProps {
   onAll?: (() => void) | undefined;
   /** When set, the screen owns search in its native navigation header. */
   search?: string | undefined;
+  /** The pages of Recent, Settled and the search results. The screen adds one at the end of its scroll. */
+  pages: ChatListPages;
 }
 
 function useChatsOf(agent: MobileAgent): AgentChat[] {
   const agents = useMemo(() => [agent], [agent]);
-  return useAgentChats(agents);
+  // Without the visits: the list gives them to the shared rule.
+  return useAgentChats(agents, false);
 }
 
-export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, search }: AgentChatSwitcherProps) {
+export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, search, pages }: AgentChatSwitcherProps) {
   const { t } = useText();
   const [localSearch, setLocalSearch] = useState("");
   const query = search ?? localSearch;
   const chats = useChatsOf(agent);
-  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), "sheet");
+  const items = useChatListItems(chats, query, (chat) => chatTitle(chat, t), pages);
   return (
     <View className="gap-1">
       {search === undefined ? <ChatListSearch value={localSearch} onChange={setLocalSearch} /> : null}
@@ -54,14 +57,12 @@ export function AgentChatSwitcher({ agent, activeId, onOpen, onNew, onAll, searc
           return (
             <ChatListHeader
               key={item.key}
-              group={item.group}
+              section={item.section}
               count={item.count}
               expanded={item.expanded}
               onToggle={item.onToggle}
             />
           );
-        if (item.kind === "page")
-          return <ChatListNextPage key={item.key} previous={item.previous} count={item.count} onPress={item.onPress} />;
         return <ChatSettingsRow key={item.key} chat={item.chat} active={item.chat.id === activeId} onOpen={onOpen} />;
       })}
       {onAll && !query.trim() ? (
@@ -163,7 +164,7 @@ export function ChatSettingsRow({
     >
       <Typography.Paragraph
         numberOfLines={1}
-        weight={active || chat.state === "working" ? "semibold" : undefined}
+        weight={chat.state === "doneUnread" ? "semibold" : undefined}
         className={chat.state === "settled" ? "text-grouped-secondary" : undefined}
       >
         {title}

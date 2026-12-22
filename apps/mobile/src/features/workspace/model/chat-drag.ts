@@ -80,14 +80,14 @@ export function chatDropTarget(
   dragged: DraggedChat,
   x: number,
   y: number,
-  options: { canPin: boolean; sections: boolean },
+  options: { canPin: boolean; sections: boolean; reorderInSection?: boolean },
 ): { target: ChatDropTarget; mark: DropMark } | null {
   if (frames.pinArea && contains(frames.pinArea, x, y, PIN_AREA_SLOP)) {
     if (!dragged.pinned && !options.canPin) return null;
     return pinTarget(frames, dragged, x, y);
   }
   if (!options.sections) return dragged.pinned ? unpinTarget(frames.list, y) : null;
-  return listTarget(frames.list, dragged, y);
+  return listTarget(frames.list, dragged, y, options.reorderInSection ?? true);
 }
 
 /** With no layout, the list has no sections: a pinned chat dropped on it is unpinned, nothing more. */
@@ -143,10 +143,17 @@ function pinTarget(
   };
 }
 
+function sectionDropMark(list: readonly ListFrame[], sectionId: string, fallback: DragRect): DropMark {
+  const header = list.find((candidate) => candidate.kind === "section" && candidate.id === sectionId);
+  const rect = header?.rect ?? fallback;
+  return line(rect, rect.y + rect.height);
+}
+
 function listTarget(
   list: readonly ListFrame[],
   dragged: DraggedChat,
   y: number,
+  reorderInSection: boolean,
 ): { target: ChatDropTarget; mark: DropMark } | null {
   const draggedKey = sidebarPinKey(dragged.chat);
   const index = list.findIndex((entry) => y >= entry.rect.y && y < entry.rect.y + entry.rect.height);
@@ -158,11 +165,21 @@ function listTarget(
     if (sectionId === null) return null;
     return {
       target: { area: "list", sectionId, beforeChatId: null },
-      mark: line(last.rect, last.rect.y + last.rect.height),
+      mark: reorderInSection
+        ? line(last.rect, last.rect.y + last.rect.height)
+        : sectionDropMark(list, sectionId, last.rect),
     };
   }
   const entry = list[index];
   if (!entry) return null;
+  if (!reorderInSection) {
+    const sectionId = entry.kind === "section" ? entry.id : entry.sectionId;
+    if (sectionId === null) return null;
+    return {
+      target: { area: "list", sectionId, beforeChatId: null },
+      mark: sectionDropMark(list, sectionId, entry.rect),
+    };
+  }
   if (entry.kind === "section") {
     const first = list[index + 1];
     const firstChat =
@@ -232,6 +249,7 @@ export function chatDropChange(
   target: ChatDropTarget,
   pins: readonly SidebarPin[],
   layout: SidebarLayoutSnapshot | null,
+  options: { reorderInSection?: boolean } = {},
 ): DropChange {
   if (target.area === "pins") {
     const next = placePin(pins, dragged.chat, target.beforeKey);
@@ -240,13 +258,25 @@ export function chatDropChange(
   const key = sidebarPinKey(dragged.chat);
   const change: DropChange = dragged.pinned ? { pins: pins.filter((pin) => sidebarPinKey(pin) !== key) } : {};
   if (layout) {
-    const move = {
-      type: "move-agent" as const,
-      agentId: dragged.chat.id,
-      sectionId: target.sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ? null : target.sectionId,
-      beforeAgentId: target.beforeChatId,
-    };
-    if (!sameLayoutPlace(layout, moveSidebarChat(layout, move), dragged.chat.id)) change.move = move;
+    if (options.reorderInSection === false) {
+      const currentSectionId = layout.agentAssignments[dragged.chat.id] ?? SIDEBAR_UNASSIGNED_SECTION_ID;
+      if (currentSectionId !== target.sectionId) {
+        change.move = {
+          type: "move-agent",
+          agentId: dragged.chat.id,
+          sectionId: target.sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ? null : target.sectionId,
+          beforeAgentId: null,
+        };
+      }
+    } else {
+      const move = {
+        type: "move-agent" as const,
+        agentId: dragged.chat.id,
+        sectionId: target.sectionId === SIDEBAR_UNASSIGNED_SECTION_ID ? null : target.sectionId,
+        beforeAgentId: target.beforeChatId,
+      };
+      if (!sameLayoutPlace(layout, moveSidebarChat(layout, move), dragged.chat.id)) change.move = move;
+    }
   }
   return change;
 }

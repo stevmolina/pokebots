@@ -1,4 +1,5 @@
 import { Button, ChevronLeft, Input, LayoutGrid, Search, X } from "@pokebots/ui";
+import { SidebarUpdates, type SidebarUpdatesModel } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { useText } from "@pokebots/ui/text";
 import { Show } from "solid-js";
 
@@ -14,6 +15,8 @@ export type WebPhoneTab = "chats" | "tasks" | "workflows" | "settings";
 interface WebMobileNavigationProps {
   /** Opens the app catalog from the round grid button. Absent while it cannot open. */
   onOpenApps?: (() => void) | undefined;
+  /** Pending server updates shown as a quiet icon button beside Connect apps. */
+  updates?: SidebarUpdatesModel | undefined;
   /** The search field shows its results in place of the chat list. */
   searching: boolean;
   searchQuery: string;
@@ -48,6 +51,18 @@ export function WebMobileNavigation(props: WebMobileNavigationProps) {
           >
             <LayoutGrid aria-hidden="true" />
           </Button>
+        )}
+      </Show>
+      <Show when={!props.searching && props.updates}>
+        {(updates) => (
+          <SidebarUpdates
+            app={updates().app}
+            servers={updates().servers}
+            onUpdateAll={updates().onUpdateAll}
+            actionableCount={updates().actionableCount}
+            class="web-phone-update-button"
+            placement="top-start"
+          />
         )}
       </Show>
       <div class="web-phone-search-pill" data-searching={props.searching ? "" : undefined}>

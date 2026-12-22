@@ -33,6 +33,7 @@ export interface DynamicIslandIpcDependencies {
   >;
   /** The `webContents` ids of the chat windows. Only they ask the main window to show a takeover page. */
   chatRendererIds: () => ReadonlySet<number>;
+  settingsRendererIds?: () => ReadonlySet<number>;
   /** On Wayland, starts OpenBot again on XWayland at each start, or stops that. */
   setXWayland: (enabled: boolean) => Effect.Effect<void, { readonly cause: unknown }>;
   /** Already on XWayland in a Wayland session: keeps that for the next start. Does not restart. */
@@ -42,11 +43,14 @@ export interface DynamicIslandIpcDependencies {
 export function dynamicIslandIpcHandlers({
   dynamicIsland,
   chatRendererIds,
+  settingsRendererIds = () => dynamicIsland.mainRendererIds,
   setXWayland,
   keepXWayland,
 }: DynamicIslandIpcDependencies): Pick<IpcGroupHandlers, "dynamicIsland"> {
   const fromMainRenderer = (event: IpcMainInvokeEvent) =>
     requireDynamicIslandSender(event.sender.id, dynamicIsland.mainRendererIds, "main renderer");
+  const fromSettingsRenderer = (event: IpcMainInvokeEvent) =>
+    requireDynamicIslandSender(event.sender.id, settingsRendererIds(), "workspace renderer");
   const fromOverlayRenderer = (event: IpcMainInvokeEvent) =>
     requireDynamicIslandSender(event.sender.id, dynamicIsland.overlayRendererIds, "Dynamic Island renderer");
   const fromChatWindow = (event: IpcMainInvokeEvent) =>
@@ -57,12 +61,12 @@ export function dynamicIslandIpcHandlers({
       getPreference: eventHandler((event) => {
         requireDynamicIslandSender(
           event.sender.id,
-          new Set([...dynamicIsland.mainRendererIds, ...dynamicIsland.overlayRendererIds]),
+          new Set([...settingsRendererIds(), ...dynamicIsland.overlayRendererIds]),
           "main or Dynamic Island renderer",
         );
         return dynamicIsland.preference;
       }),
-      setPreference: authorizedHandler(fromMainRenderer, parseDynamicIslandPreference, (_event, preference) => {
+      setPreference: authorizedHandler(fromSettingsRenderer, parseDynamicIslandPreference, (_event, preference) => {
         const wasEnabled = dynamicIsland.preference.enabled;
         return runCauseEffect(
           dynamicIsland.setPreference(preference).pipe(
@@ -83,7 +87,7 @@ export function dynamicIslandIpcHandlers({
         dynamicIsland.publish(presentation),
       ),
       getBuiltInDisplayGeometry: eventHandler((event) => {
-        fromMainRenderer(event);
+        fromSettingsRenderer(event);
         return dynamicIsland.builtInDisplayGeometry;
       }),
       getPresentation: eventHandler((event) => {

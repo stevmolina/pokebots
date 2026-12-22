@@ -19,11 +19,12 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   type AgentTask,
+  DEFAULT_THREAD_AUTO_ARCHIVE,
   decideThreadSettlement,
   isAgentTasksSnapshot,
   isThreadSettlementSnapshot,
   THREAD_SETTLE_ENDED_MS,
-  THREAD_SETTLE_IDLE_MS,
+  type ThreadAutoArchiveSetting,
   type ThreadSettlementSnapshot,
   type ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
@@ -312,6 +313,11 @@ const githubStates = () =>
     now: hostNow,
   });
 /** The host's settle service, as `application-services.ts` builds it, on a store read from the file. */
+/** The checks run with a short idle time; the last checks use the days of the setting. */
+const SETTLE_IDLE_MS = 30 * 60_000;
+let settleIdleOverride: number | undefined = SETTLE_IDLE_MS;
+let settlePreference: ThreadAutoArchiveSetting = DEFAULT_THREAD_AUTO_ARCHIVE;
+
 async function createSettlement() {
   const settlementStore = new ThreadSettlementStore(settlementPath);
   await runCauseEffect(settlementStore.load());
@@ -332,6 +338,8 @@ async function createSettlement() {
     restoreArchived: (agentId, threadId) => agents.restoreArchivedThread(agentId, threadId),
     personKeys: () => team.listMembers().map((entry) => settlementKey(entry.id)),
     ownerKey: OWNER_SETTLEMENT_KEY,
+    preference: () => settlePreference,
+    idleMs: settleIdleOverride,
     now: hostNow,
   });
   // As `application-services.ts` connects it: the host settles side threads instead of archiving them.
@@ -545,12 +553,12 @@ try {
   await send(done, "RUN DONE");
   await idle(done);
   const unreadAt = Date.now();
-  await sweepAt(unreadAt + 2 * THREAD_SETTLE_IDLE_MS);
+  await sweepAt(unreadAt + 2 * SETTLE_IDLE_MS);
   assert.equal(stateOf(await read(), done), undefined, "A chat that nobody read stays.");
   const readAt = await markRead(done);
-  await sweepAt(readAt + THREAD_SETTLE_IDLE_MS - MINUTE);
+  await sweepAt(readAt + SETTLE_IDLE_MS - MINUTE);
   assert.equal(stateOf(await read(), done)?.settledAt, undefined, "29 minutes after the read it stays.");
-  await sweepAt(readAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  await sweepAt(readAt + SETTLE_IDLE_MS + MINUTE);
   const settledDone = stateOf(await read(), done);
   assert.equal(settledDone?.settledBy, "idle", "31 minutes after the read it settles.");
   assert.ok((settledDone?.settledAt ?? Infinity) <= clock, "The settle time is not in the future.");
@@ -611,6 +619,7 @@ try {
       facts: runningFact,
       state: { agentId: agent.id, threadId: running, settledAt: runningFact.activityAt, settledBy },
       read: null,
+      idleMs: SETTLE_IDLE_MS,
     });
     assert.equal(decision.kind === "change" && decision.reason, "wake", `A running turn wakes a ${settledBy} settle.`);
   }
@@ -627,7 +636,7 @@ try {
   await send(snoozed, "RUN SNOOZED");
   await idle(snoozed);
   const snoozeReadAt = await markRead(snoozed);
-  const snoozeUntil = snoozeReadAt + 2 * THREAD_SETTLE_IDLE_MS;
+  const snoozeUntil = snoozeReadAt + 2 * SETTLE_IDLE_MS;
   await update(ownerToken, { threadId: snoozed, snoozed: { at: Date.now(), until: snoozeUntil } });
   await markRead(done);
   await sweepAt(snoozeUntil - MINUTE);
@@ -646,7 +655,7 @@ try {
   const woke = stateOf(await read(), snoozed);
   assert.equal(woke?.snoozed, undefined, "The snooze ended.");
   assert.equal(woke?.wokeAt, snoozeUntil, "The wake is at the end of the snooze.");
-  await sweepAt(snoozeUntil + THREAD_SETTLE_IDLE_MS + MINUTE);
+  await sweepAt(snoozeUntil + SETTLE_IDLE_MS + MINUTE);
   assert.equal(stateOf(await read(), snoozed)?.settledBy, "idle", "30 minutes after the snooze it settles.");
   await writeFile(join(root, "release-RUNNING"), "");
   await idle(running);
@@ -685,12 +694,12 @@ try {
 
   // 7. A reopened chat settles again only after a new turn completes.
   await markRead(stale);
-  await sweepAt(clock + 3 * THREAD_SETTLE_IDLE_MS);
+  await sweepAt(clock + 3 * SETTLE_IDLE_MS);
   assert.equal(stateOf(await read(), stale)?.settledAt, undefined, "A reopened chat stays without new work.");
   await send(stale, "RUN AFTER-REOPEN");
   await idle(stale);
   const afterReopenRead = await markRead(stale);
-  await sweepAt(Math.max(clock, afterReopenRead + THREAD_SETTLE_IDLE_MS + MINUTE));
+  await sweepAt(Math.max(clock, afterReopenRead + SETTLE_IDLE_MS + MINUTE));
   assert.equal(stateOf(await read(), stale)?.settledBy, "idle", "After a new completion it settles again.");
   report.checks.reopen = { staysWithoutWork: true, settlesAfterNewCompletion: true };
 
@@ -762,7 +771,7 @@ try {
   pinnedAgents = new Set([agent.id]);
   await call(TEAM_API_ROUTES.agent.conversationRead(agent.id), 200, ownerToken, { throughMessageId: mainReply.id });
   const mainReadAt = Date.now();
-  await sweepAt(mainReadAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  await sweepAt(mainReadAt + SETTLE_IDLE_MS + MINUTE);
   assert.equal(stateOf(await read(), "main")?.settledAt, undefined, "A pinned agent keeps its main chat.");
   pinnedAgents = new Set();
   await sweepAt(clock + MINUTE);
@@ -865,7 +874,7 @@ try {
   await call(TEAM_API_ROUTES.agent.conversationRead(agent.id), 200, ownerToken, {
     throughMessageId: "unanswered-user-message",
   });
-  await sweepAt(Date.now() + 2 * THREAD_SETTLE_IDLE_MS);
+  await sweepAt(Date.now() + 2 * SETTLE_IDLE_MS);
   assert.equal(stateOf(await read(), "main")?.settledAt, undefined, "The main chat with an unanswered message stays.");
   report.checks.regressions = {
     staleSettleAfterReopen: "refused",
@@ -956,7 +965,7 @@ try {
   const quietFact = factOf("main");
   assert.equal(quietFact?.status, "completed", "The quiet answer completed.");
   assert.ok((quietFact?.activityAt ?? Infinity) <= quietReadAt, "The quiet answer is not new activity.");
-  await sweepAt(quietReadAt + THREAD_SETTLE_IDLE_MS + MINUTE);
+  await sweepAt(quietReadAt + SETTLE_IDLE_MS + MINUTE);
   const quietSettle = stateOf(await read(), "main");
   assert.equal(quietSettle?.settledBy, "idle", "A quiet answer after the read does not keep the main chat open.");
   await Bun.sleep(5);
@@ -1072,6 +1081,51 @@ try {
     autoArchiveSettles: true,
     settledNotCountedTowardLimit: true,
     openThreads: full.filter((task) => task.state !== "closed").length,
+  };
+
+  // 15. The idle time is the setting of the server: a read Done chat stays for days, and a merge settles it.
+  await runCauseEffect(settlement.close());
+  settleIdleOverride = undefined;
+  settlement = await createSettlement();
+  settlement.subscribe(relay);
+  clock = Date.now();
+  const day = 24 * 60 * MINUTE;
+  const byDays = seedThread("done for days");
+  await send(byDays, "RUN BY-DAYS");
+  await idle(byDays);
+  const byDaysReadAt = await markRead(byDays);
+  pullRequests.set(31, { state: "closed", merged: true, merged_at: new Date(Date.now() + MINUTE).toISOString() });
+  const byMerge = seedThread("done until the merge");
+  await send(byMerge, `RUN BY-MERGE ${link(31)}`);
+  await idle(byMerge);
+  await markRead(byMerge);
+  settlePreference = { idleDays: 0, mergedPullRequests: false };
+  await sweepAt(byDaysReadAt + 30 * day);
+  const off = await read();
+  assert.equal(stateOf(off, byDays)?.settledAt, undefined, "With the setting off, no time settles a Done chat.");
+  assert.equal(stateOf(off, byMerge)?.settledAt, undefined, "With the merge switch off, a merge settles no chat.");
+  settlePreference = DEFAULT_THREAD_AUTO_ARCHIVE;
+  await sweepAt(byDaysReadAt + day - MINUTE);
+  const almost = await read();
+  assert.equal(stateOf(almost, byDays)?.settledAt, undefined, "A Done chat stays until the day is over.");
+  assert.equal(stateOf(almost, byMerge)?.settledBy, "merged", "The merge settles the chat before the day is over.");
+  // The sweep of old threads counts from the read too: an old result that a person read now stays.
+  const oldThreads = {
+    idleBefore: new Date(Date.now() + MINUTE).toISOString(),
+    pullRequestIdleBefore: new Date(0).toISOString(),
+    pullRequests: null,
+  };
+  await runCauseEffect(agents.autoArchiveThreads(oldThreads));
+  assert.equal(stateOf(await read(), byDays)?.settledAt, undefined, "An old result that was just read stays.");
+  await sweepAt(byDaysReadAt + day + MINUTE);
+  assert.equal(stateOf(await read(), byDays)?.settledBy, "idle", "After 1 day the Done chat settles.");
+  report.checks.serverSetting = {
+    off: "stays after 30 days",
+    mergeSwitchOff: "stays",
+    defaultJustBefore1Day: "stays",
+    oldResultReadNow: "stays",
+    defaultAfter1Day: "idle",
+    merged: "settles at the merge",
   };
 
   for (const device of [phone, laptopAgain, memberDevice]) device.socket.close();

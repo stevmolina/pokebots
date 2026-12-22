@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "تنفيذ",
   "common.chatActivity.needsYou": "يتطلب تدخلك",
   "common.chatActivity.done": "تم",
-  "common.chatActivity.moreChats": "دردشات أخرى",
   "common.chatActivity.recent": "الأخيرة",
   "common.chatActivity.snoozed": "مؤجلة",
   "common.chatActivity.settled": "محسومة",

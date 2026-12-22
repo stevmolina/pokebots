@@ -7,6 +7,7 @@ import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { isAdditionalWindow } from "../window/chat-window";
 import { dynamicIslandPort } from "./dynamic-island-port";
 
 /**
@@ -74,7 +75,7 @@ const DynamicIsland = createSimpleContext({
 
     function publishPresentation(): void {
       // The main window owns the island; main rejects a publish from a chat window.
-      if (platform.landingPreview || platform.chatWindow || presentationScheduled) return;
+      if (platform.landingPreview || platform.chatWindow || isAdditionalWindow() || presentationScheduled) return;
       presentationScheduled = true;
       const send = () => {
         presentationScheduled = false;

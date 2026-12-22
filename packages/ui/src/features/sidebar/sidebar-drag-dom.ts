@@ -54,6 +54,7 @@ function visiblePinnedBounds(group: HTMLElement, target: HTMLElement): DOMRect {
 export function measureSidebarDragSlots(
   list: HTMLElement,
   assignedSectionId: (chatId: string) => string,
+  scrollContainer: HTMLElement = list,
 ): SidebarDragMeasurement {
   const sections = new Map<string, SectionDragSlot>();
   const chats = new Map<string, ChatDragSlot>();
@@ -69,7 +70,7 @@ export function measureSidebarDragSlots(
   for (const section of list.querySelectorAll<HTMLElement>(SIDEBAR_DRAG_SELECTORS.sectionRegion)) {
     const sectionId = section.dataset.sectionId;
     if (!sectionId || isInClosedSection(section)) continue;
-    const bounds = visibleBounds(section, list);
+    const bounds = visibleBounds(section, list, scrollContainer);
     if (!bounds) continue;
     const header = section.querySelector<HTMLElement>(":scope > header");
     // A stuck header is not at the top of its section, so its line comes from its style, not its box.
@@ -91,7 +92,7 @@ export function measureSidebarDragSlots(
   for (const row of list.querySelectorAll<HTMLElement>(SIDEBAR_DRAG_SELECTORS.chatRow)) {
     const chatId = row.dataset.chatId;
     if (!chatId || isInClosedSection(row)) continue;
-    const bounds = visibleBounds(row, list);
+    const bounds = visibleBounds(row, list, scrollContainer);
     if (!bounds) continue;
     chats.set(chatId, {
       bottom: bounds.bottom,
@@ -106,7 +107,7 @@ export function measureSidebarDragSlots(
   for (const row of list.querySelectorAll<HTMLElement>(SIDEBAR_DRAG_SELECTORS.personRow)) {
     const memberId = row.dataset.personId;
     if (!memberId) continue;
-    const bounds = visibleBounds(row, list);
+    const bounds = visibleBounds(row, list, scrollContainer);
     if (!bounds) continue;
     people.set(memberId, {
       bottom: bounds.bottom,
@@ -138,11 +139,15 @@ export function measureSidebarDragSlots(
  * top zone and in its dock, so a row scrolled out of one of them can sit under the other: it takes no
  * drop there. Null when nothing of a clipped element shows. The list's own scroll is not a clip here.
  */
-function visibleBounds(element: HTMLElement, list: HTMLElement): { top: number; bottom: number } | null {
+function visibleBounds(
+  element: HTMLElement,
+  list: HTMLElement,
+  scrollContainer: HTMLElement,
+): { top: number; bottom: number } | null {
   const bounds = element.getBoundingClientRect();
   let top = bounds.top;
   let bottom = bounds.bottom;
-  for (let node = element.parentElement; node && node !== list; node = node.parentElement) {
+  for (let node = element.parentElement; node && node !== list && node !== scrollContainer; node = node.parentElement) {
     if (getComputedStyle(node).overflowY === "visible") continue;
     const clip = node.getBoundingClientRect();
     top = Math.max(top, clip.top);
@@ -177,9 +182,11 @@ export function createSidebarChatDragCard(source: HTMLElement): HTMLElement {
   const card = document.createElement("div");
   card.className = "agent-row sidebar-pinned-row sidebar-agent-drag-card";
 
-  const sourceAvatar = source.querySelector(".agent-row-avatar")?.cloneNode(true);
+  const sourceAvatar = source.querySelector(".agent-row-avatar, .sidebar-chat-avatar")?.cloneNode(true);
   if (sourceAvatar instanceof HTMLElement) {
-    sourceAvatar.classList.add("sidebar-pinned-avatar");
+    sourceAvatar.classList.remove("sidebar-chat-avatar");
+    sourceAvatar.classList.add("agent-row-avatar", "sidebar-pinned-avatar");
+    sourceAvatar.querySelector(".sidebar-chat-presence")?.remove();
     card.append(sourceAvatar);
   }
 
@@ -189,7 +196,7 @@ export function createSidebarChatDragCard(source: HTMLElement): HTMLElement {
   name.className = "sidebar-pinned-name";
   name.textContent =
     source
-      .querySelector(".sidebar-pinned-name, .agent-row-title strong, .agent-row-heading > strong")
+      .querySelector(".sidebar-pinned-name, .sidebar-chat-name, .agent-row-title strong, .agent-row-heading > strong")
       ?.textContent?.trim() ?? "Chat";
   copy.append(name);
 

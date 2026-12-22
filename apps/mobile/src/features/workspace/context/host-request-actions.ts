@@ -104,6 +104,10 @@ import {
   withAgentThreadBranches,
 } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import {
+  AGENT_THREAD_LINEAGE_CAPABILITY,
+  withAgentThreadLineage,
+} from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
@@ -418,6 +422,7 @@ import {
   downloadInstanceTransfer,
   listAgentTasks,
   listAgentThreadBranches,
+  listAgentThreadLineage,
   listAgentThreadReads,
   listAgentThreadRuntimes,
   listMessagePins,
@@ -1551,12 +1556,16 @@ export function createHostRequestActions({
               await request("POST", AGENT_WORKERS_ROUTES.list, decodeAgentWorkers, { agentId }, serverId),
             )
           : tasks;
+      const linked =
+        has(serverId, AGENT_THREAD_LINEAGE_CAPABILITY) && tasks.tasks.some((task) => task.origin === "agent")
+          ? withAgentThreadLineage(listed, await runTeamRequest(listAgentThreadLineage(tasksApi(serverId), agentId)))
+          : listed;
       const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
         ? withAgentThreadRequests(
-            listed,
+            linked,
             await request("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }, serverId),
           )
-        : listed;
+        : linked;
       const branched = has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
         ? withAgentThreadBranches(
             snapshot,

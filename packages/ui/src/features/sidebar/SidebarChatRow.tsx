@@ -5,7 +5,8 @@
  *
  * A chat that waits for the user shows the wait in place of the last message, in the warning color.
  * The face shows that the agent works or waits through its mood. A reply that the user did not read
- * shows as a dot: at the end of a row, on the face of the dock. The chats of a bot show in the Working
+ * shows as a semibold name on a row (`data-unread`), and as a dot on the face of the dock, which has no
+ * name. The chats of a bot show in the Working
  * and Settled sections and in its details, not under its row.
  */
 
@@ -236,19 +237,44 @@ export function SidebarChatRow(rowProps: { chat: SidebarChatItem; look: SidebarC
   return (
     <Switch>
       <Match when={agent()}>
-        {(profile) => <SidebarChatView view={useAgentView(profile, pinned)} look={rowProps.look} />}
+        {(profile) => (
+          <SidebarChatView
+            view={useAgentView(profile, pinned)}
+            look={rowProps.look}
+            chatId={rowProps.chat.id}
+            pinned={pinned()}
+          />
+        )}
       </Match>
       <Match when={channel()}>
-        {(summary) => <SidebarChatView view={useChannelView(summary, pinned)} look={rowProps.look} />}
+        {(summary) => (
+          <SidebarChatView
+            view={useChannelView(summary, pinned)}
+            look={rowProps.look}
+            chatId={rowProps.chat.id}
+            pinned={pinned()}
+          />
+        )}
       </Match>
     </Switch>
   );
 }
 
-function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
+function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook; chatId: string; pinned: boolean }) {
+  const {
+    chatDraggable,
+    dragOffset,
+    draggedChatId,
+    endChatDragging,
+    props,
+    sidebarClickIsSuppressed,
+    startChatDragging,
+  } = useSidebarScope();
   const { t } = useText();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const view = viewProps.view;
+  const draggable = () =>
+    viewProps.look === "row" && !viewProps.pinned && chatDraggable(viewProps.chatId) && !props.compact;
   // The preview can end with its own full stop, so the label does not add a second one.
   const label = () =>
     [
@@ -267,7 +293,11 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
         class={[
           buttonVariants({ variant: "ghost" }),
           viewProps.look === "row" ? "sidebar-chat-row" : "sidebar-chat-face",
-          { "sidebar-chat-active": view.active },
+          {
+            "sidebar-chat-active": view.active,
+            "sidebar-agent-row-dragging":
+              viewProps.look === "row" && !viewProps.pinned && draggedChatId() === viewProps.chatId,
+          },
         ]}
         aria-label={label()}
         aria-current={view.active ? "page" : undefined}
@@ -277,7 +307,9 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
         onPointerDown={(event: PointerEvent) => {
           if (event.button === 0) view.prefetch?.();
         }}
-        onClick={() => view.open()}
+        onClick={(event: MouseEvent) => {
+          if (!sidebarClickIsSuppressed(event)) view.open();
+        }}
       >
         <span class="sidebar-chat-avatar">
           {view.avatar()}
@@ -300,10 +332,6 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
             {view.time}
           </span>
         </Show>
-        {/* An unread reply: a dot at the end of the row, on a computer and on the phone. */}
-        <Show when={viewProps.look === "row" && view.unread}>
-          <span class="sidebar-chat-row-dot" aria-hidden="true" />
-        </Show>
         <Show when={viewProps.look === "face" && view.unread}>
           <span class="sidebar-chat-unread" aria-hidden="true" />
         </Show>
@@ -319,7 +347,36 @@ function SidebarChatView(viewProps: { view: ChatView; look: SidebarChatLook }) {
     </ContextMenu.Root>
   );
   return (
-    <Show when={viewProps.look === "face"} fallback={trigger()}>
+    <Show
+      when={viewProps.look === "face"}
+      fallback={
+        <Show when={!viewProps.pinned} fallback={trigger()}>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: Native drag belongs to the wrapper around the accessible button. */}
+          <div
+            class={[
+              "sidebar-agent-item",
+              {
+                "sidebar-agent-item-dragging": draggedChatId() === viewProps.chatId,
+                "sidebar-drag-shifting": dragOffset(viewProps.chatId).y !== 0,
+              },
+            ]}
+            style={`--sidebar-drag-y: ${dragOffset(viewProps.chatId).y}px;`}
+            data-chat-id={viewProps.chatId}
+            draggable={draggable() ? "true" : "false"}
+            onDragStart={(event: DragEvent & { currentTarget: HTMLElement }) => {
+              if (!draggable()) {
+                event.preventDefault();
+                return;
+              }
+              startChatDragging(event, viewProps.chatId);
+            }}
+            onDragEnd={endChatDragging}
+          >
+            {trigger()}
+          </div>
+        </Show>
+      }
+    >
       <MotionTooltip
         class="ui-popover-menu-surface sidebar-chat-tip"
         suppressed={menuOpen()}

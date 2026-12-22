@@ -10,7 +10,7 @@ import Search from "lucide-react-native/icons/search";
 import Terminal from "lucide-react-native/icons/terminal";
 import TextAlignStart from "lucide-react-native/icons/text-align-start";
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable } from "react-native";
 import Animated from "react-native-reanimated";
 import type { AgentChat } from "@/features/workspace/model/chats";
 import { useReducedMotion } from "@/shared/lib/motion";
@@ -78,11 +78,13 @@ function WorkingIcon({ activity }: { activity: ChatActivity }) {
   );
 }
 
+/**
+ * The mark at the end of a chat row: the live step of a working chat, or the muted status word of a chat
+ * that needs the member. An unread chat has no mark: its row shows the title in semibold.
+ */
 export function ChatActivityMark({ chat }: { chat: AgentChat }) {
   const { t } = useText();
   if (chat.state === "working") return <WorkingIcon activity={chat.activity ?? "working"} />;
-  if (chat.state === "doneUnread")
-    return <View accessibilityLabel={t("common.chatActivity.done")} className="size-1.5 rounded-full bg-accent" />;
   if (chat.state !== "needsYou") return null;
   const label =
     chat.wait === "takeover"
@@ -97,7 +99,7 @@ export function ChatActivityMark({ chat }: { chat: AgentChat }) {
               ? t("common.chatActivity.interrupted")
               : t("common.chatActivity.failed");
   return (
-    <Typography.Paragraph type="body-sm" className={chat.wait ? "text-accent-text" : "text-danger-text"}>
+    <Typography.Paragraph type="body-sm" className="text-muted">
       {label}
     </Typography.Paragraph>
   );

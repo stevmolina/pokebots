@@ -99,6 +99,7 @@ import {
 import { ChatAttachmentPanel } from "./chat-attachment-panel";
 import { ChatBackdropLayer, useChatBackdropBase } from "./chat-backdrop-layer";
 import { ChatBackdropUndo } from "./chat-backdrop-undo";
+import { ChatDelegatedWork } from "./chat-delegated-work";
 import type { OutboxRowStatus } from "./chat-outbox-status";
 import { ChatQueueButton } from "./chat-queue-button";
 import { ChatSelectionBar } from "./chat-selection-bar";
@@ -1446,6 +1447,7 @@ export function ChatView({
                   turnSummaries={turnSummaries}
                   onOpenTurn={thinkingAgentId ? openTurn : undefined}
                   onOpenSubagents={thinkingAgentId ? openSubagents : undefined}
+                  composerShowsSubagents={Boolean(thinkingAgentId && !notice)}
                   onOpenMemoryChanges={thinkingAgentId ? openMemoryChanges : undefined}
                   // The form is a new object on each render. Without a question the list does not read it,
                   // so it is left out and does not draw the list again.
@@ -1612,6 +1614,9 @@ export function ChatView({
                     liquidGlassAvailable={liquidGlassAvailable}
                     fallbackBackground={fieldBackground}
                   />
+                ) : null}
+                {thinkingAgentId && !notice ? (
+                  <ChatDelegatedWork agentId={thinkingAgentId} serverId={target.serverId} />
                 ) : null}
                 {/* Mounted while it leaves, so its capsules can animate out. */}
                 <ChatSelectionBar

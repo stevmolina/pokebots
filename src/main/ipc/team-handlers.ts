@@ -1,12 +1,13 @@
 import { type HostStatus, LOCAL_SERVER_ID, type ServerSummary } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
+import type { WebContents } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { HostService } from "../host-service";
 import type { LocalServers } from "../local-servers/local-servers";
 import type { RemoteDesktopManager } from "../remote-desktop-manager";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { agentRequest } from "./agent-inputs";
-import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
+import { eventHandler, eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 import {
   parseCreateTeamInvite,
@@ -37,6 +38,10 @@ interface TeamIpcDependencies {
   localServers: LocalServers | null;
   remoteDesktop: RemoteDesktopManager;
   remoteServers: RemoteServerManager;
+  activeServerFor?: (sender: WebContents) => string;
+  selectServerFor?: (sender: WebContents, serverId: string) => Promise<ServerSummary[]>;
+  serversFor?: (sender: WebContents, servers: ServerSummary[]) => ServerSummary[];
+  isAdditionalWindow?: (sender: WebContents) => boolean;
   takePendingInvite: () => string | null;
 }
 
@@ -45,34 +50,40 @@ export function teamIpcHandlers({
   localServers,
   remoteDesktop,
   remoteServers,
+  activeServerFor = () => remoteServers.activeServerId,
+  selectServerFor = (_sender, id) => runCauseEffect(remoteServers.select(id)),
+  serversFor = (_sender, servers) => servers,
+  isAdditionalWindow = () => false,
   takePendingInvite,
 }: TeamIpcDependencies): Pick<IpcGroupHandlers, "servers" | "host" | "remoteDesktop"> {
   return {
     servers: {
-      setMuted: payloadHandler(parseSetServerMuted, ({ serverId, muted, durationMs }) =>
+      setMuted: eventPayloadHandler(parseSetServerMuted, (event, { serverId, muted, durationMs }) =>
         runCauseEffect(remoteServers.setMuted(serverId, muted, durationMs)).then((servers) =>
-          withLocalHostSummary(servers, host.getStatus()),
+          withLocalHostSummary(serversFor(event.sender, servers), host.getStatus()),
         ),
       ),
-      setNotificationLevel: payloadHandler(parseSetServerNotificationLevel, ({ serverId, level }) =>
+      setNotificationLevel: eventPayloadHandler(parseSetServerNotificationLevel, (event, { serverId, level }) =>
         runCauseEffect(remoteServers.setNotificationLevel(serverId, level)).then((servers) =>
-          withLocalHostSummary(servers, host.getStatus()),
+          withLocalHostSummary(serversFor(event.sender, servers), host.getStatus()),
         ),
       ),
-      list: handler(() => withLocalHostSummary(remoteServers.list(), host.getStatus())),
-      select: payloadHandler(stringPayload("serverId"), (serverId) =>
-        runCauseEffect(remoteServers.select(serverId)).then((servers) =>
-          withLocalHostSummary(servers, host.getStatus()),
-        ),
+      list: eventHandler((event) =>
+        withLocalHostSummary(serversFor(event.sender, remoteServers.list()), host.getStatus()),
       ),
-      reorder: payloadHandler(parseReorderServers, (request) =>
+      select: eventPayloadHandler(stringPayload("serverId"), async (event, serverId) =>
+        withLocalHostSummary(await selectServerFor(event.sender, serverId), host.getStatus()),
+      ),
+      reorder: eventPayloadHandler(parseReorderServers, (event, request) =>
         runCauseEffect(remoteServers.reorder(request.serverIds)).then((servers) =>
-          withLocalHostSummary(servers, host.getStatus()),
+          withLocalHostSummary(serversFor(event.sender, servers), host.getStatus()),
         ),
       ),
-      join: payloadHandler(parseJoinServer, (request) => runCauseEffect(remoteServers.join(request))),
+      join: eventPayloadHandler(parseJoinServer, (event, request) =>
+        runCauseEffect(remoteServers.join(request, !isAdditionalWindow(event.sender))),
+      ),
       previewInvite: payloadHandler(parseJoinServer, (request) => runCauseEffect(remoteServers.previewInvite(request))),
-      takePendingInvite: handler(takePendingInvite),
+      takePendingInvite: eventHandler((event) => (isAdditionalWindow(event.sender) ? null : takePendingInvite())),
       login: payloadHandler(parseLoginServer, (request) => runCauseEffect(remoteServers.login(request))),
       // A stopped server on this computer has no process to connect to, so Retry starts it. Only this
       // computer can start its own child processes: web and mobile clients only reconnect.
@@ -84,10 +95,10 @@ export function teamIpcHandlers({
         ),
       ),
       remove: payloadHandler(stringPayload("serverId"), (serverId) => runCauseEffect(remoteServers.remove(serverId))),
-      getPresence: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
+      getPresence: eventHandler((event) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.getPresence(),
-          remote: () => remoteServers.getPresence(),
+          remote: (serverId) => remoteServers.getPresence(serverId),
         }),
       ),
       getPresenceFor: payloadHandler(stringPayload("serverId"), (serverId) =>
@@ -117,47 +128,49 @@ export function teamIpcHandlers({
       createInvite: payloadHandler(agentRequest(parseCreateTeamInvite), ({ serverId, payload }) =>
         runCauseEffect(remoteServers.createInvite(serverId, payload)),
       ),
-      setTyping: payloadHandler(parseSetTeamTyping, (parsed) =>
-        routeToServer<void>(remoteServers.activeServerId, {
+      setTyping: eventPayloadHandler(parseSetTeamTyping, (event, parsed) =>
+        routeToServer<void>(activeServerFor(event.sender), {
           local: () => host.setTyping(parsed),
-          remote: () => runCauseEffect(remoteServers.setTyping(parsed)),
+          remote: (serverId) => runCauseEffect(remoteServers.setTyping(parsed, serverId)),
         }),
       ),
-      listDirectThreads: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
+      listDirectThreads: eventHandler((event) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.listDirectThreads(),
-          remote: () => runCauseEffect(remoteServers.listDirectThreads()),
+          remote: (serverId) => runCauseEffect(remoteServers.listDirectThreads(serverId)),
         }),
       ),
-      readDirectConversation: payloadHandler(stringPayload("memberId"), (memberId) =>
-        routeToServer(remoteServers.activeServerId, {
+      readDirectConversation: eventPayloadHandler(stringPayload("memberId"), (event, memberId) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.readDirectConversation(memberId),
-          remote: () => runCauseEffect(remoteServers.readDirectConversation(memberId)),
+          remote: (serverId) => runCauseEffect(remoteServers.readDirectConversation(memberId, serverId)),
         }),
       ),
-      readDirectConversationPage: payloadHandler(parseReadDirectConversationPage, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
+      readDirectConversationPage: eventPayloadHandler(parseReadDirectConversationPage, (event, parsed) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit),
-          remote: () =>
-            runCauseEffect(remoteServers.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit)),
+          remote: (serverId) =>
+            runCauseEffect(
+              remoteServers.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit, serverId),
+            ),
         }),
       ),
-      sendDirectMessage: payloadHandler(parseSendDirectMessage, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
+      sendDirectMessage: eventPayloadHandler(parseSendDirectMessage, (event, parsed) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.sendDirectMessage(parsed),
-          remote: () => runCauseEffect(remoteServers.sendDirectMessage(parsed)),
+          remote: (serverId) => runCauseEffect(remoteServers.sendDirectMessage(parsed, serverId)),
         }),
       ),
-      markDirectRead: payloadHandler(parseMarkDirectRead, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
+      markDirectRead: eventPayloadHandler(parseMarkDirectRead, (event, parsed) =>
+        routeToServer(activeServerFor(event.sender), {
           local: () => host.markDirectRead(parsed),
-          remote: () => runCauseEffect(remoteServers.markDirectRead(parsed)),
+          remote: (serverId) => runCauseEffect(remoteServers.markDirectRead(parsed, serverId)),
         }),
       ),
-      setDirectTyping: payloadHandler(parseDirectTyping, (parsed) =>
-        routeToServer<void>(remoteServers.activeServerId, {
+      setDirectTyping: eventPayloadHandler(parseDirectTyping, (event, parsed) =>
+        routeToServer<void>(activeServerFor(event.sender), {
           local: () => host.setDirectTyping(parsed),
-          remote: () => runCauseEffect(remoteServers.setDirectTyping(parsed)),
+          remote: (serverId) => runCauseEffect(remoteServers.setDirectTyping(parsed, serverId)),
         }),
       ),
     },

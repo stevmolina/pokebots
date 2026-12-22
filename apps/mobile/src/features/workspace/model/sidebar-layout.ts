@@ -186,14 +186,17 @@ export function mobileSidebarItems(
   });
 }
 
-/** The active chats above the folders, with each nonempty group in state order. */
+/**
+ * The active chats above the folders, with each nonempty group in state order. The group comes from the
+ * place of the chat, so a Done chat that the member has open stays in Done.
+ */
 export function mobileActivityItems(
   chats: readonly AgentChat[],
   collapsedGroups: ReadonlySet<string>,
 ): MobileSidebarItem[] {
   const active = workingChats(chats);
   return (["needsYou", "working", "doneUnread"] as const).flatMap((id): MobileSidebarItem[] => {
-    const group = active.filter((chat) => chat.state === id);
+    const group = active.filter((chat) => chat.place === id);
     if (group.length === 0) return [];
     const collapsed = collapsedGroups.has(id);
     return [{ kind: "activity", id, count: group.length, collapsed }, ...(collapsed ? [] : group.map(chatItem))];

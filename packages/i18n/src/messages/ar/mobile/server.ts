@@ -280,7 +280,7 @@ export const messages = {
   "mobile.server.threads.actions": "إجراءات الدردشة",
   "mobile.server.threads.stop": "إيقاف الدردشة",
   "mobile.server.threads.close": "تسوية",
-  "mobile.server.threads.reopen": "استعادة",
+  "mobile.server.threads.reopen": "إعادة فتح",
   "mobile.server.threads.queued": "الرسائل المنتظرة في هذه الدردشة",
   "mobile.server.threads.failedTitle": "فشلت الدردشة",
   "mobile.server.threads.failedBody": "لم يقدّم المزوّد سببًا. أرسل رسالة لإعادة المحاولة.",

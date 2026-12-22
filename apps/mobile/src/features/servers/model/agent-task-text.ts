@@ -28,7 +28,13 @@ export function chatStatus(chat: AgentChat, t: MobileTranslate): string | null {
   if (chat.phase === "working" && chat.task?.state === "queued") return t("mobile.server.threads.state.queued");
   if (chat.phase === "working") return t(chatListText[chat.activity ?? "working"]);
   if (chat.phase === "failed" || chat.phase === "interrupted") return t(OUTCOME_TEXT[chat.phase]);
-  if (chat.phase === "done" || chat.state === "doneUnread") return t("mobile.server.threads.state.completed");
+  // The row has no unread mark to read out: its title is semibold. So the words say it.
+  if (chat.state === "doneUnread")
+    return t("mobile.agent.list.withState", {
+      label: t("mobile.server.threads.state.completed"),
+      state: t("mobile.agent.list.unreadGroup.title"),
+    });
+  if (chat.phase === "done") return t("mobile.server.threads.state.completed");
   return chat.task ? t("mobile.server.threads.state.new") : null;
 }
 

@@ -5,7 +5,7 @@ import {
   threadSettlementKey,
   type UpdateThreadSettlementInput,
 } from "@pokebots/contracts/ipc";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import { localThreadSettlementSeed, type ServerThreadSettlementSource } from "./sidebar-active-threads";
 
 /** The states that each host gave last, by the key of its server. One store for the window. */
@@ -53,6 +53,13 @@ export interface ServerThreadSettlementOptions {
   supported: (serverId: string | undefined) => boolean;
   /** The server that a row names, as `receiveThreadSettlement` keys it. Rows of the open server may name none. */
   server?: ((serverId: string | undefined) => string | undefined) | undefined;
+  /** All machines also shows these hosts. Only the open host can seed or change preferences. */
+  background?: () => readonly {
+    id: string;
+    connection: number | undefined;
+    /** Keep the last snapshot while this host reconnects. */
+    read: (() => Promise<ThreadSettlementSnapshot>) | undefined;
+  }[];
   /** The servers whose states the sidebar shows now. */
   servers: () => readonly (string | undefined)[];
   /** Changes when the connection of a server starts again, so the states are read again. */
@@ -71,18 +78,35 @@ export interface ServerThreadSettlementOptions {
  */
 export function createServerThreadSettlement(options: ServerThreadSettlementOptions): ServerThreadSettlementSource {
   const resolve = (serverId: string | undefined) => (options.server ? options.server(serverId) : serverId);
+  const background = createMemo(() => new Map(options.background?.().map((host) => [host.id, host])));
   const load = async (serverId: string | undefined) => {
+    // On web the selected host can change before the reply arrives.
+    const key = resolve(serverId);
     try {
       let snapshot = await options.read(serverId);
+      if (key !== resolve(serverId)) return;
       if (snapshot.updatedAt === null) {
         const patches = localThreadSettlementSeed(options.scope(serverId));
         if (patches.length > 0) snapshot = await options.seed(serverId, { patches });
       }
-      receiveThreadSettlement(resolve(serverId), snapshot);
+      receiveThreadSettlement(key, snapshot);
     } catch {
       // The sidebar keeps the states it has. The next reconnect reads them again.
     }
   };
+  // Keep these reads separate: on selection the host must run the first-read seed check,
+  // even if the background connection was handed over without a reconnect.
+  createEffect(background, (hosts, previous) => {
+    for (const [id, host] of hosts) {
+      const before = previous?.get(id);
+      if (!host.read || (before?.read && before.connection === host.connection)) continue;
+      const key = resolve(id);
+      void host
+        .read()
+        .then((snapshot) => receiveThreadSettlement(key, snapshot))
+        .catch(() => undefined);
+    }
+  });
   // The connection of each server at its last read.
   let read = new Map<string, unknown>();
   createEffect(
@@ -101,16 +125,23 @@ export function createServerThreadSettlement(options: ServerThreadSettlementOpti
     },
   );
   return {
-    supported: options.supported,
+    supported: (id) => {
+      if (options.supported(id)) return true;
+      const host = id === undefined ? undefined : background().get(id);
+      return Boolean(host && (host.read || snapshots().has(serverKey(resolve(id)))));
+    },
     snapshot: (serverId) => snapshots().get(serverKey(resolve(serverId))),
     update: (rowServerId, patches) => {
+      if (!options.supported(rowServerId)) return;
       const serverId = resolve(rowServerId);
       applyOptimistic(serverId, patches);
       void options
         .update(serverId, { patches })
         .then((snapshot) => receiveThreadSettlement(serverId, snapshot))
         // The host did not take the change: show its states again.
-        .catch(() => load(serverId));
+        .catch(() => {
+          if (resolve(rowServerId) === serverId && options.supported(rowServerId)) return load(rowServerId);
+        });
     },
   };
 }

@@ -236,10 +236,11 @@ export class RemoteServerStore implements RemoteServerDirectory {
   readonly adopt = Effect.fn("RemoteStore.adopt")(function* (
     this: RemoteServerStore,
     server: StoredRemoteServer,
+    select = true,
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     this.#forgetUnreadable(server.id);
     this.#state.servers = [...this.#state.servers.filter((candidate) => candidate.id !== server.id), server];
-    this.setActiveServerId(server.id);
+    if (select) this.setActiveServerId(server.id);
     yield* this.persist();
   });
 

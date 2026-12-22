@@ -375,7 +375,7 @@ const workingChats = {
   },
 } satisfies Story["args"];
 
-/** Live chats as cards in Working, the bots as rows, and Settled closed at the bottom. */
+/** Live chats in Needs you, Working and Done, the bots as rows, then Recent and Settled closed. */
 export const WorkingChats: Story = { args: workingChats };
 export const WorkingChatsOnPhone: Story = { args: { ...workingChats, largeTitle: true } };
 

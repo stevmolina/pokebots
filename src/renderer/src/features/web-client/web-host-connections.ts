@@ -1,13 +1,18 @@
 import {
   type AgentEvent,
   type AgentNotificationLevelsSnapshot,
+  type AgentRuntimeSnapshot,
   type AgentTaskReadState,
   type AgentTasksSnapshot,
   type ClientAgentSummary,
   isClientAgentSummary,
+  isSidebarLayoutSnapshot,
   type ServerNotificationLevel,
   type SetAgentNotificationLevelInput,
+  type SidebarLayoutAction,
+  type SidebarLayoutSnapshot,
   type TeamRealtimeEvent,
+  type ThreadSettlementSnapshot,
 } from "@pokebots/contracts/ipc";
 import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -15,6 +20,10 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
+import {
+  SIDEBAR_FOLDERS_CAPABILITY,
+  SIDEBAR_FOLDERS_ROUTES,
+} from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { runTeamEffect } from "@pokebots/team-client";
 import { agentEventCanNotify } from "@pokebots/team-client/agent-notifications";
@@ -23,6 +32,7 @@ import type { createRemoteTeamPeer, RemoteTeamPeerActions } from "@pokebots/team
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
 import {
   listAgentNotificationLevels,
+  readThreadSettlement,
   setAgentNotificationLevel,
   setOwnServerNotificationLevel,
 } from "@pokebots/team-client/team-admin-requests";
@@ -130,6 +140,11 @@ export interface WebHostConnections {
   agentsByHost(): Record<string, ClientAgentSummary[]>;
   listTasks?(hostId: string, agentId: string): Promise<AgentTasksSnapshot | undefined>;
   listTaskReads?(hostId: string, agentId: string): Promise<readonly AgentTaskReadState[]>;
+  readThreadSettlement?(hostId: string): Promise<ThreadSettlementSnapshot>;
+  readSidebarLayout?(hostId: string): Promise<SidebarLayoutSnapshot | null>;
+  mutateSidebarLayout?(hostId: string, action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot>;
+  onSidebarLayout?(listener: (hostId: string, layout: SidebarLayoutSnapshot) => void): () => void;
+  onThreadSettlement?(listener: (hostId: string, snapshot: ThreadSettlementSnapshot) => void): () => void;
   onTaskList?(listener: (hostId: string, snapshot: AgentTasksSnapshot) => void): () => void;
   /** Whether this tab holds the lock of the opened host. Only then does it speak for that host. */
   holdSelected(hostId: string, held: boolean): void;
@@ -197,12 +212,25 @@ export function createWebHostConnections(options: {
   onNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
   /** Called whenever a background host's agent summary list updates. */
   onAgentsChanged?(hostId: string, agents: ClientAgentSummary[]): void;
+  onBackgroundWork?(hostId: string, work: AgentRuntimeSnapshot["backgroundWork"]): void;
 }): WebHostConnections {
   const { channel } = options;
   const entries = new Map<string, HostEntry>();
   const states = new Map<string, WebHostState>();
   const taskListListeners = new Set<(hostId: string, snapshot: AgentTasksSnapshot) => void>();
-  function applyTaskEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+  const settlementListeners = new Set<(hostId: string, snapshot: ThreadSettlementSnapshot) => void>();
+  const sidebarLayoutListeners = new Set<(hostId: string, layout: SidebarLayoutSnapshot) => void>();
+  function applySidebarEvent(hostId: string, event: AgentEvent | TeamRealtimeEvent): void {
+    if (event.type === "runtime-snapshot") options.onBackgroundWork?.(hostId, event.snapshot.backgroundWork);
+    if (event.type === "sidebar-layout-changed") {
+      for (const listener of sidebarLayoutListeners) listener(hostId, event.layout);
+      return;
+    }
+    if (event.type === "thread-settlement-changed") {
+      for (const listener of settlementListeners)
+        listener(hostId, { threads: event.threads, updatedAt: event.updatedAt });
+      return;
+    }
     if (event.type !== "agent-tasks-changed") return;
     for (const listener of taskListListeners) listener(hostId, event.snapshot);
   }
@@ -300,10 +328,10 @@ export function createWebHostConnections(options: {
           if (update.code === "protocol_error") entry.recovery?.suspend(failed(update.message, update.reference));
           else entry.recovery?.offline(failed(update.message, update.reference));
         },
-        // A status connection shows no workspace. It reads only the events that a notification needs.
+        // The background connection keeps sidebar rows and notifications current.
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
-          applyTaskEvent(host.hostId, event);
+          applySidebarEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -585,7 +613,7 @@ export function createWebHostConnections(options: {
         },
         async onTeamEvent(_hostId, event) {
           if (entries.get(host.hostId) !== entry) return;
-          applyTaskEvent(host.hostId, event);
+          applySidebarEvent(host.hostId, event);
           if (event.type === "agents-changed") {
             entry.agents = event.agents;
             entry.agentsRevision += 1;
@@ -615,6 +643,56 @@ export function createWebHostConnections(options: {
       const { entry, request } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_THREAD_READS_CAPABILITY)) return [];
       return runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async readThreadSettlement(hostId) {
+      const { request } = hostRequest(hostId);
+      return runTeamEffect(readThreadSettlement(request).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async readSidebarLayout(hostId) {
+      const { entry, request } = hostRequest(hostId);
+      if (!entry.capabilities?.includes("sidebar-layout")) return null;
+      const folders = entry.capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY);
+      return request(
+        folders ? "POST" : "GET",
+        folders ? SIDEBAR_FOLDERS_ROUTES.read : TEAM_API_ROUTES.sidebarLayout.state,
+        (value) => {
+          if (!isSidebarLayoutSnapshot(value)) throw new Error(currentText().t("error.remote.invalidData"));
+          return value;
+        },
+      );
+    },
+    async mutateSidebarLayout(hostId, action) {
+      const { entry, request } = hostRequest(hostId);
+      if (!entry.capabilities?.includes("sidebar-layout")) {
+        throw new Error(currentText().t("sidebar.section.layoutUnsupported"));
+      }
+      const folders = entry.capabilities.includes(SIDEBAR_FOLDERS_CAPABILITY);
+      if (!folders && (action.type === "nest" || (action.type === "create" && action.parentId !== undefined))) {
+        throw new Error(currentText().t("error.team.sidebarFoldersUnsupported"));
+      }
+      const layout = await request(
+        "POST",
+        folders ? SIDEBAR_FOLDERS_ROUTES.actions : TEAM_API_ROUTES.sidebarLayout.actions,
+        (value) => {
+          if (!isSidebarLayoutSnapshot(value)) throw new Error(currentText().t("error.remote.invalidData"));
+          return value;
+        },
+        { ...action },
+      );
+      for (const listener of sidebarLayoutListeners) listener(hostId, layout);
+      return layout;
+    },
+    onSidebarLayout(listener) {
+      sidebarLayoutListeners.add(listener);
+      return () => {
+        sidebarLayoutListeners.delete(listener);
+      };
+    },
+    onThreadSettlement(listener) {
+      settlementListeners.add(listener);
+      return () => {
+        settlementListeners.delete(listener);
+      };
     },
     onTaskList(listener) {
       taskListListeners.add(listener);

@@ -66,7 +66,7 @@ export function sidebarEventTime(iso: string | null | undefined): number {
 }
 
 function needsUser(phase: SidebarThreadPhase): boolean {
-  return phase === "waiting" || phase === "failed" || phase === "interrupted" || phase === "limited";
+  return phase === "waiting" || phase === "failed" || phase === "limited";
 }
 
 /** The latest moment the row knows of, which is never after `now` for a host that keeps its own clock. */

@@ -6,6 +6,7 @@ import {
   CHAT_VISUAL_TITLE_LIMIT,
 } from "@pokebots/contracts/chat-visual";
 import {
+  AGENT_FEEDBACK_ENABLED,
   BUG_REPORT_AREAS,
   BUG_REPORT_SEVERITIES,
   FEATURE_REQUEST_TYPES,
@@ -850,8 +851,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "withdraw_feedback",
-    description:
-      "Remove a report that the user sent from GitHub, when they ask. The user approves first. To correct one, remove it, then send it again.",
+    description: "Remove a report that the user sent from GitHub, when they ask. The user approves first.",
     shape: {
       issue: z.number().int().min(1).describe("Its issue number."),
       repository: z
@@ -919,15 +919,20 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
 ];
 
+/** `send_feedback` is off (`AGENT_FEEDBACK_ENABLED`). The E2E test of its card turns it on with the variable. */
+export const AGENT_FEEDBACK_ON = AGENT_FEEDBACK_ENABLED || process.env.OPENBOT_AGENT_FEEDBACK === "1";
+
 export const OPENBOT_DYNAMIC_TOOLS = {
   type: "namespace",
   name: "openbot",
   description:
     "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent OpenBot teammates.",
-  tools: OPENBOT_TOOL_DEFINITIONS.map((definition) => ({
-    type: "function" as const,
-    name: definition.name,
-    description: definition.description,
-    inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
-  })),
+  tools: OPENBOT_TOOL_DEFINITIONS.filter((definition) => AGENT_FEEDBACK_ON || definition.name !== "send_feedback").map(
+    (definition) => ({
+      type: "function" as const,
+      name: definition.name,
+      description: definition.description,
+      inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
+    }),
+  ),
 } as const;

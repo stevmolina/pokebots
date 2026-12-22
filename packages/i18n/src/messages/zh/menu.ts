@@ -37,6 +37,7 @@ export const messages = {
   "menu.selectAll": "全选",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "新对话",
+  "menu.newWindow": "新建窗口",
   "menu.newAgent": "新建助手",
   "menu.search": "搜索…",
   "menu.searchInBot": "在当前机器人中搜索…",

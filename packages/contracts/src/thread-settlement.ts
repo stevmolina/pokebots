@@ -8,8 +8,8 @@
 import { isIdentifier } from "./ipc-bounded-values";
 import { isDynamicRecord } from "./runtime-values";
 
-/** A done and read chat settles after this idle time. */
-export const THREAD_SETTLE_IDLE_MS = 30 * 60_000;
+/** A device does not show a settle of the host until this time after the member left the chat. */
+export const THREAD_VISIT_HOLD_MS = 30 * 60_000;
 
 /** A read chat whose last turn failed or was interrupted settles after this time with no new work. */
 export const THREAD_SETTLE_ENDED_MS = 24 * 60 * 60_000;
@@ -247,18 +247,21 @@ export function hasValues(state: ThreadSettlementState): boolean {
  * 3. The host settles a chat that is not pinned, snoozed, running, queued, waiting for the user or
  *    limited, and that the member read: the read mark covers all output that counts as unread.
  * 4. A reopened chat settles again only after a new turn.
- * 5. A completed chat settles 30 minutes after the later of the completion and the read. It settles at
+ * 5. A completed chat settles `idleMs` (the "Close chats after" setting of the server, 1 day by
+ *    default) after the later of the completion and the read, and never by time when it is null. It settles at
  *    once when every linked pull request is done, one merged, and the merge came after the person's
  *    latest message.
  * 6. A chat whose last turn failed or was interrupted settles when a newer chat of the agent took over
  *    its work, read or not. A read one settles also after 24 hours with no new work, when no linked
- *    pull request is open.
+ *    pull request is open and the setting is not off.
  */
 export function decideThreadSettlement(input: {
   now: number;
   facts: ThreadSettlementFacts;
   state: ThreadSettlementState | undefined;
   read: ThreadSettlementRead | null;
+  /** The idle time after which a completed chat settles, or null when no chat settles by time. */
+  idleMs: number | null;
   /** A pin of the agent in the member's pinned chats, for the main chat. */
   legacyPinned?: boolean | undefined;
   /** The checked merge, or undefined when nobody checked it yet. */
@@ -266,7 +269,7 @@ export function decideThreadSettlement(input: {
   /** Whether a linked pull request is open or not known, or undefined when nobody checked it yet. */
   pullRequestOpen?: boolean | undefined;
 }): ThreadSettlementDecision {
-  const { now, facts, state, read } = input;
+  const { now, facts, state, read, idleMs } = input;
   if (state?.settledAt !== undefined) {
     // New work wakes the chat. A turn that runs counts too, so work that came in the same millisecond
     // as the settle is not hidden. A question to the user wakes a chat that the host settled; a chat
@@ -317,6 +320,7 @@ export function decideThreadSettlement(input: {
   // exchange between agents) or the end of a reply that the member saw arrive does not keep it unread.
   if (!read || read.unread) return wait;
   if (ended) {
+    if (idleMs === null) return wait;
     const endedDue = Math.max(facts.activityAt, read.readAt, state?.wokeAt ?? 0) + THREAD_SETTLE_ENDED_MS;
     if (now < endedDue) return { kind: "none", dueAt: endedDue, needsMerge: false };
     if (input.pullRequestOpen === undefined) return { kind: "none", dueAt: null, needsMerge: true };
@@ -324,8 +328,8 @@ export function decideThreadSettlement(input: {
     return input.pullRequestOpen ? wait : settle("idle");
   }
   if (input.merge && input.merge.mergedAt > facts.userAt && input.merge.mergedAt <= now) return settle("merged");
-  const dueAt = idleAnchor(state, completedAt, read) + THREAD_SETTLE_IDLE_MS;
-  if (now >= dueAt) return settle("idle");
+  const dueAt = idleMs === null ? null : idleAnchor(state, completedAt, read) + idleMs;
+  if (dueAt !== null && now >= dueAt) return settle("idle");
   return { kind: "none", dueAt, needsMerge: input.merge === undefined };
 }
 

@@ -28,6 +28,7 @@ const MAIN_ID = 1;
 const ISLAND_ID = 2;
 const OTHER_ID = 3;
 const CHAT_ID = 4;
+const EXTRA_WORKSPACE_ID = 5;
 
 const PREFERENCE: DynamicIslandPreference = {
   enabled: true,
@@ -78,6 +79,7 @@ function register() {
         xwayland.push(enabled);
       }),
     chatRendererIds: () => new Set([CHAT_ID]),
+    settingsRendererIds: () => new Set([MAIN_ID, EXTRA_WORKSPACE_ID]),
     keepXWayland: () => Effect.void,
   });
   for (const [name, bind] of Object.entries(dynamicIsland)) bind(`dynamicIsland:${name}`);
@@ -111,6 +113,17 @@ describe("dynamic island handlers", () => {
       [ISLAND_ID, shape],
       [ISLAND_ID, []],
     ]);
+  });
+
+  it("lets a second workspace change settings while only the main renderer can publish", async () => {
+    const { saved, call } = register();
+    expect(() => call("setPreference", OTHER_ID, PREFERENCE)).toThrow("outside the workspace renderer");
+    expect(() => call("publishPresentation", EXTRA_WORKSPACE_ID, IDLE_DYNAMIC_ISLAND_PRESENTATION)).toThrow(
+      "outside the main renderer",
+    );
+    expect(call("getPreference", EXTRA_WORKSPACE_ID)).toEqual(PREFERENCE);
+    await call("setPreference", EXTRA_WORKSPACE_ID, PREFERENCE);
+    expect(saved).toEqual([PREFERENCE]);
   });
 
   it("starts on XWayland only for the main renderer, with a boolean state", async () => {

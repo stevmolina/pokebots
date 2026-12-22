@@ -35,6 +35,7 @@ export const messages = {
   "menu.selectAll": "Tümünü seç",
   // Items that show a keyboard shortcut that the window owns
   "menu.newChat": "Yeni Sohbet",
+  "menu.newWindow": "Yeni pencere",
   "menu.newAgent": "Yeni Ajan",
   "menu.search": "Ara…",
   "menu.searchInBot": "Geçerli botta ara…",

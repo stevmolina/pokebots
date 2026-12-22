@@ -12,13 +12,10 @@ import {
   ArrowLeft,
   Button,
   ChevronRight,
-  Download,
   DropdownMenu,
   LayoutGrid,
   MotionTooltip,
-  RefreshCw,
   Smartphone,
-  Spinner,
   UserAvatar,
 } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
@@ -28,6 +25,7 @@ import { ServerMark } from "../servers/ServerRail";
 import { XMark } from "../settings/brand-marks";
 import { shortcutText } from "../shortcuts/shortcut-registry";
 import { HelpMenuItems } from "../updates/HelpMenu";
+import { SidebarUpdates } from "../updates/SidebarUpdates";
 import { MachineDock } from "./MachineDock";
 import { accountMenuPages, type SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
@@ -306,34 +304,20 @@ function ConnectAppsButton(props: { pages: SidebarPages; class?: string }) {
 }
 
 /**
- * Manual app update button in the sidebar footer. Lets the user check for, download, or restart to
- * install an update on demand instead of restarting automatically.
+ * Minimalist updates icon beside Connect apps in the sidebar footer. Opens a popover defaulting
+ * to Update all, with a quiet Details view for individual targets.
  */
-function UpdateAppButton(props: { pages: SidebarPages; class?: string }) {
+function FooterUpdatesButton(props: { pages: SidebarPages; class?: string }) {
   return (
-    <Show when={props.pages.update}>
-      {(update) => (
-        <MotionTooltip content={update().label}>
-          <Button
-            variant="ghost"
-            type="button"
-            class={["sidebar-footer-round sidebar-footer-update no-drag", props.class]}
-            data-has-update={update().hasUpdate ? "true" : undefined}
-            aria-label={update().label}
-            aria-busy={update().busy ? "true" : undefined}
-            disabled={update().disabled || update().busy}
-            onClick={() => update().onAction()}
-          >
-            <Show when={!update().busy} fallback={<Spinner size="sm" aria-hidden="true" />}>
-              <Show when={update().phase === "available"} fallback={<RefreshCw aria-hidden="true" />}>
-                <Download aria-hidden="true" />
-              </Show>
-            </Show>
-            <Show when={update().hasUpdate && !update().busy}>
-              <span class="sidebar-footer-update-dot" aria-hidden="true" />
-            </Show>
-          </Button>
-        </MotionTooltip>
+    <Show when={props.pages.updates}>
+      {(updates) => (
+        <SidebarUpdates
+          app={updates().app}
+          servers={updates().servers}
+          onUpdateAll={updates().onUpdateAll}
+          actionableCount={updates().actionableCount}
+          class={props.class}
+        />
       )}
     </Show>
   );
@@ -345,7 +329,7 @@ export function SidebarFooter(props: { pages: SidebarPages }) {
     <div class="sidebar-footer" role="toolbar" aria-label={t("sidebar.footer.label")}>
       <SidebarProfileMenu pages={props.pages} />
       <div class="sidebar-footer-actions">
-        <UpdateAppButton pages={props.pages} />
+        <FooterUpdatesButton pages={props.pages} />
         <ConnectAppsButton pages={props.pages} />
       </div>
     </div>

@@ -7,7 +7,7 @@ import { type FilePreview, filePreviewKindForFile } from "@pokebots/contracts/ip
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { attachmentCall } from "../backend/attachment-effects";
-import { filePreviewPages } from "./file-preview-pages";
+import { type FilePreviewOwner, filePreviewPages } from "./file-preview-pages";
 
 export function mimeTypeForName(name: string) {
   return attachmentMimeTypeForName(name);
@@ -24,7 +24,7 @@ export const localFilePreview = Effect.fn("FilePreview.local")(function* (
   path: string,
   name: string,
   size: number,
-  generation: number,
+  owner: FilePreviewOwner,
   maxBytes: number = ATTACHMENT_LIMITS.fileBytes,
 ) {
   const mimeType = mimeTypeForName(name);
@@ -37,7 +37,7 @@ export const localFilePreview = Effect.fn("FilePreview.local")(function* (
     bytes && isChatVisualMimeType(mimeType)
       ? yield* attachmentCall(() => realpath(dirname(path))).pipe(Effect.orElseSucceed(() => undefined))
       : undefined;
-  const pageUrl = bytes ? filePreviewPages.add(mimeType, bytes, generation, folder) : undefined;
+  const pageUrl = bytes ? filePreviewPages.add(mimeType, bytes, filePreviewPages.generation, folder, owner) : undefined;
   return {
     name,
     size,

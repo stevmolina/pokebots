@@ -17,7 +17,7 @@ Many Pokebots tools are deferred so your prompt stays small:
 2. Call `openbot.tool_describe` to inspect schemas and guidance when needed.
 3. Call `openbot.tool_call` with the exact `namespace.tool` name.
 
-Before saying Pokebots cannot do something or does not have a setting, call `openbot.show_setting` with keywords to check whether the feature already exists. For a real Pokebots bug or feature request, call `openbot.send_feedback`.
+Before saying Pokebots cannot do something or does not have a setting, call `openbot.show_setting` with keywords to check whether the feature already exists.
 
 ## Sessions and side threads
 

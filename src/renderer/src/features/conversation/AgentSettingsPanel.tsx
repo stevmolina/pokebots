@@ -40,6 +40,7 @@ import {
   AgentSessions,
   type AgentSessionsProps,
   AgentSessionsToolbar,
+  ChatSearchField,
 } from "@pokebots/ui/features/conversation/threads/AgentSessions";
 import { ChatLineage, type ChatLineageProps } from "@pokebots/ui/features/conversation/threads/ChatLineage";
 import { agentFilesLinkValue } from "@pokebots/ui/features/files/AgentFilesView";
@@ -224,6 +225,13 @@ function profilesWithProxies(
 export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const text = useText();
   const { t, errorMessage, format } = text;
+  /** The search text of the Chats tab. Undefined: the search field is closed. Another bot closes it. */
+  const [chatQuery, setChatQuery] = createSignal<string | undefined>(undefined);
+  createEffect(
+    () => props.agent.id,
+    () => setChatQuery(undefined),
+    { defer: true },
+  );
   const sessionSettings = createMemo((): AgentSessionSettingsApi | undefined => {
     if (!props.sessionSettingsEditable) return undefined;
     if (props.remoteClient) return props.adminCalls?.sessionSettings;
@@ -771,12 +779,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         ) : undefined
       }
       chatActions={
-        <Show when={props.sessions?.onAllChats}>
-          {(search) => (
+        <Show when={props.sessions}>
+          {(sessions) => (
             <AgentSessionsToolbar
-              canStartNew={Boolean(props.sessions?.canStartNew)}
-              onNew={() => props.sessions?.onNew()}
-              onSearch={search()}
+              canStartNew={sessions().canStartNew}
+              onNew={() => sessions().onNew()}
+              searchOpen={chatQuery() !== undefined}
+              onSearch={() => setChatQuery(chatQuery() === undefined ? "" : undefined)}
             />
           )}
         </Show>
@@ -784,9 +793,14 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       overview={
         <>
           <Show when={props.cloudComputer}>{(computer) => <AgentComputerCard {...computer()} />}</Show>
+          <Show when={props.sessions && chatQuery() !== undefined}>
+            <ChatSearchField value={chatQuery() ?? ""} onChange={setChatQuery} />
+          </Show>
           <Show when={props.lineage}>{(lineage) => <ChatLineage {...lineage()} />}</Show>
           <Show when={props.sessions}>
-            {(sessions) => <AgentSessions {...sessions()} layout={sessions().onAllChats ? "embedded" : "tab"} />}
+            {(sessions) => (
+              <AgentSessions {...sessions()} layout="embedded" query={chatQuery()} onQueryChange={setChatQuery} />
+            )}
           </Show>
         </>
       }
