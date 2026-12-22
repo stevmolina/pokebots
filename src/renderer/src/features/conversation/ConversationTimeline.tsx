@@ -69,6 +69,7 @@ import {
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { groupedMessageIds } from "./agent-message-timeline";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
+import { ShiplyChatCard } from "../shiply/ShiplyChatCard";
 import { ComputerLiveViewChatCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
@@ -243,6 +244,8 @@ export function ConversationTimeline() {
     toggleSubagentPanel,
     sideThreadOpen,
     messagePins,
+    shiply,
+    showShiplyPane,
   } = useConversationViewScope();
   const { t, format } = useText();
   // A folder path chip opens its path in the side panel only on this computer, where the agent may read
@@ -736,6 +739,11 @@ export function ConversationTimeline() {
   const mcpSignInReplied = createMemo(() => mcpSignInRepliedIds(timelineMessages()));
   const settingLinkMarker = (marker: ChatActionMarkerModel) => (marker.kind === "setting-link" ? marker : undefined);
   const liveViewMarker = (marker: ChatActionMarkerModel) => (marker.kind === "computer-live-view" ? marker : undefined);
+  /** A device card where this client reaches Shiply. Elsewhere the row keeps the marker. */
+  const deviceCard = (marker: ChatActionMarkerModel) => {
+    const target = shiply();
+    return marker.kind === "device-session" && target ? { event: marker.event, target } : undefined;
+  };
   /**
    * Only the newest note of an expired sign-in offers Sign in: a later message shows the sign-in worked.
    * The agent must still use that provider. OpenCode signs in with a key in settings, so its note has no
@@ -1205,6 +1213,9 @@ export function ConversationTimeline() {
                                                           <Show
                                                             when={liveViewMarker(marker())}
                                                             fallback={
+                                                              <Show
+                                                                when={deviceCard(marker())}
+                                                                fallback={
                                                               <ChatActionMarker
                                                                 onOpenSkill={changeMarkerActions.onOpenSkill}
                                                                 marker={marker()}
@@ -1234,6 +1245,18 @@ export function ConversationTimeline() {
                                                                 }
                                                                 onSignInProvider={signInAction(message())}
                                                               />
+                                                                }
+                                                              >
+                                                                {(card) => (
+                                                                  <ShiplyChatCard
+                                                                    event={card().event}
+                                                                    target={card().target}
+                                                                    onOpen={(session, control) =>
+                                                                      showShiplyPane({ kind: "session", task: session.task, lease: session.lease, control })
+                                                                    }
+                                                                  />
+                                                                )}
+                                                              </Show>
                                                             }
                                                           >
                                                             {(liveView) => (

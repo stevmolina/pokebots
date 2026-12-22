@@ -4915,6 +4915,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onSignOut={signOut}
                         notifications={notificationSettings}
                         webPush={webPush}
+                        shiply={runtime.shiplyCalls}
+                        openUrl={(url) => void runtime.openUrl(url)}
                         notificationFocusRequest={notificationFocusRequest()}
                       />
                     </Loading>

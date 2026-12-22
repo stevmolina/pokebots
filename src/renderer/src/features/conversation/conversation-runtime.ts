@@ -1,3 +1,4 @@
+import type { ShiplyCalls } from "../shiply/shiply-port";
 import type {
   AgentNotificationLevelsSnapshot,
   AgentSessionSettings,
@@ -85,6 +86,8 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  /** The Shiply devices of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
+  shiplyCalls?: ShiplyCalls | undefined;
   /** Asks the connected host a side question. Absent, the host does not serve `side-question-v1`. */
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   /**

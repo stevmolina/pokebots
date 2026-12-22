@@ -42,6 +42,7 @@ import { createScopeGuard } from "../../scope-lifetime";
 import { appendVoiceTranscript } from "../../voice-recording";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { serverAdminPort } from "../servers/servers-port";
+import { createShiplyTarget, type ShiplyPaneContent, type ShiplyPaneView } from "../shiply/shiply-target";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
@@ -654,6 +655,25 @@ export function createConversationViewScope(props: ConversationProps) {
     setActiveRightPanel("browser");
     if (browserTabs().length === 0) void openBrowserAddress();
   }
+  const shiply = createShiplyTarget({
+    server: () => props.server,
+    web: () => (props.runtime ? { calls: props.runtime.shiplyCalls } : undefined),
+  });
+  const [shiplyPickerOpen, setShiplyPickerOpen] = createSignal(false);
+  /** What the Device pane shows instead of the devices of the server. It belongs to one chat. */
+  const [shiplyView, setShiplyView] = createSignal<ShiplyPaneView | null>(null);
+  const shiplyChat = () => `${props.server?.id ?? ""}:${props.agent?.id ?? channel?.name() ?? ""}`;
+  const shiplyPane = () => {
+    const view = shiplyView();
+    return view && view.chat === shiplyChat() ? view : undefined;
+  };
+  let shiplyViews = 0;
+  function showShiplyPane(view: ShiplyPaneContent) {
+    shiplyViews += 1;
+    setShiplyPickerOpen(false);
+    setShiplyView({ ...view, chat: shiplyChat(), id: shiplyViews });
+    openSidePanelPane("device");
+  }
   /**
    * The work of a pane when its tab opens or closes, beyond the tab. A pane with no entry shows its mode
    * when it opens, and the feature that owns it releases its state. See docs/architecture/side-panel.md.
@@ -663,6 +683,7 @@ export function createConversationViewScope(props: ConversationProps) {
     browser: { open: showBrowserPanel },
     // Closing the pane deletes the side question.
     question: { release: () => deleteSideQuestion() },
+    device: { release: () => setShiplyView(null) },
   };
   function openSidePanelPane(pane: SidePanelPane) {
     const open = sidePanelPaneActions[pane]?.open;
@@ -3091,6 +3112,11 @@ export function createConversationViewScope(props: ConversationProps) {
     singleSettingsPane,
     setSidePanelMaximized,
     openSidePanelPane,
+    shiply,
+    shiplyPane,
+    showShiplyPane,
+    shiplyPickerOpen,
+    setShiplyPickerOpen,
     toggleSidePanel,
     closeSidePanelPane,
     openSidePanelFile,

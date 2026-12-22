@@ -1,3 +1,4 @@
+import { createShiplyMock, previewShiply, type ShiplyMockOptions } from "./shiply-mock";
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@pokebots/contracts/agent-memory-context";
 import { isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@pokebots/contracts/feedback";
@@ -284,6 +285,8 @@ import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
 
 export interface MockOpenBotOptions
+  /** The Shiply fixtures. The default is a linked member with no session. */
+  shiply?: ShiplyMockOptions | undefined;
   extends MockProviderRuntimeOptions,
     MockVoiceOptions,
     MockAuthOptions,
@@ -1596,6 +1599,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
     device: previewDevice(),
+    shiply: previewShiply(createShiplyMock(options.shiply), () => emitAgentEvent({ type: "shiply-changed" })),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

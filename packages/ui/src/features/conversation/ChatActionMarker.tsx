@@ -1325,6 +1325,7 @@ function markerLabel(
   if (marker.kind === "skill-suggestion") return t("chat.marker.skillSuggestion");
   if (marker.kind === "mcp-sign-in") return t("chat.marker.mcpSignIn");
   if (marker.kind === "computer-live-view") return t("chat.marker.computerLiveView");
+  if (marker.kind === "device-session") return t("chat.marker.deviceSession");
   if (marker.kind === "server-install") return t("chat.marker.serverInstall");
   if (marker.kind === "skill-lifecycle") return t(SKILL_ACTION_LABELS[marker.action]);
   if (marker.kind === "agent-message") {

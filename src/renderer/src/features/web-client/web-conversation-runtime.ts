@@ -1,3 +1,5 @@
+import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
+import { webShiplyCalls } from "./web-shiply";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentEvent,
@@ -189,6 +191,7 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
   const webLiveVoice = useWebLiveVoice();
+  const shiplyCalls = adminRequest && onHostEvent ? webShiplyCalls(adminRequest, onHostEvent) : undefined;
   const listeners = new Set<(event: AttachmentImportEvent) => void>();
   const attachmentMedia = createWebAttachmentMedia(
     remote,
@@ -508,6 +511,9 @@ export function createWebConversationRuntime(
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     // The web runtime has the calls only while its host serves `device-view-v1`.
+    get shiplyCalls() {
+      return hasCapability?.(SHIPLY_CAPABILITY) === true ? shiplyCalls : undefined;
+    },
     get deviceCalls() {
       return remote.device;
     },
