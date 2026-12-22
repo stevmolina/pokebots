@@ -237,7 +237,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
    */
   const sendsWaitForHost = () => {
     const server = activeServer();
-    if (!server || !remoteLoading() || !serverHoldsSends(server)) return false;
+    if (!server || !serverHoldsSends(server)) return false;
+    // The host answers, but its agent status is late: nothing says that the agent cannot take a message.
+    if (serverScope.connection.statusPending) return true;
+    if (!remoteLoading()) return false;
     const hostAnswered = server.state === "online" && serverScope.loaded();
     return !hostAnswered || agentStatus().phase === "ready";
   };

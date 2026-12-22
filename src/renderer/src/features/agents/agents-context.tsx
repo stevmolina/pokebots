@@ -444,6 +444,8 @@ const Agents = createSimpleContext({
       settingsRequest,
       setSettingsRequest,
       agentStatus,
+      /** The status that the server gave, without the accounts of its host. A new object is new news from the server. */
+      providerStatus,
       setAgentStatus,
       developmentCreation,
       hostAccountLimits: hostAccounts.limits,
