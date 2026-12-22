@@ -55,7 +55,7 @@ import {
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import type { VoicePhase } from "../conversation/VoiceRecordingMorph";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "../sidebar/SidebarAgentIndicator";
 import type { SidebarAgentState } from "../sidebar/sidebar-types";
@@ -1474,7 +1474,7 @@ export function AgentDock(props: AgentDockProps) {
                             >
                               <span class="agent-dock-menu-avatar agent-dock-menu-channel">
                                 <ChannelAvatar
-                                  members={channel.members}
+                                  members={channelFaces(channel)}
                                   agents={props.agents}
                                   layout="cluster"
                                   icon={channel.icon}
@@ -1604,7 +1604,7 @@ function SeatAvatar(props: { seat: AgentDockSeat; agents: readonly ComposerAgent
       {(channel) => (
         <span class="agent-row-avatar sidebar-pinned-avatar">
           <ChannelAvatar
-            members={channel().members}
+            members={channelFaces(channel())}
             agents={props.agents}
             layout="cluster"
             icon={channel().icon}

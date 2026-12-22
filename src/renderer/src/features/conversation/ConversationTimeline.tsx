@@ -1596,7 +1596,7 @@ export function ConversationTimeline() {
                 const stepsInRow = () =>
                   author().kind === "agent" && !message()?.questionPrompt && (Boolean(channel) || !showAgentSteps());
                 // The reader's own actions stand beside the bubble, so a run of their messages sits close.
-                const actionsBeside = () => stepsInRow() || author().kind === "you";
+                const actionsBeside = () => stepsInRow() || author().kind === "you" || author().side === "start";
                 const stepsDisclosure = () => (
                   <Show when={turnSteps.stepsAbove(message()?.id)}>
                     {(steps) => (

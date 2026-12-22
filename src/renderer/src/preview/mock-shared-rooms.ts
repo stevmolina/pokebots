@@ -221,6 +221,28 @@ export function createMockSharedRooms(
       ],
       [
         {
+          kind: "member",
+          id: "room:rooms:p:ben00001",
+          name: BEN.name,
+          shared: { name: BEN.name, kind: "person" },
+        },
+        "user",
+        "I check the footer after lunch.",
+        31.5,
+      ],
+      [
+        {
+          kind: "member",
+          id: "room:rooms:p:ben00001",
+          name: BEN.name,
+          shared: { name: BEN.name, kind: "person" },
+        },
+        "user",
+        "Then the pricing page.",
+        31,
+      ],
+      [
+        {
           kind: "agent",
           id: "room:rooms:a:ben00002",
           name: "Designer · Ben",

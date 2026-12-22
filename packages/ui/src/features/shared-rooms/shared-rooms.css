@@ -317,3 +317,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The actions stand after the bubble, in the same line, so the stack takes the width of the bubble. */
+.message-entry-person-start.message-entry-actions-beside .message-stack:not(:has(.message-media-before)) {
+  width: auto;
+  max-width: min(80%, 720px);
+  flex: 0 1 auto;
+}
+
+.message-entry-person-start.message-entry-actions-beside .message-stack:not(:has(.message-media-before)) > .ui-bubble {
+  max-width: 100%;
+}

@@ -312,7 +312,8 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   // The actions, the time and the steps stand under the bubble. A named author shows the time beside
   // the name. A row beside the bubble goes under it only when the line has no room. The reader's own
   // row can stand beside the bubble too, before it; another person's row stays under it.
-  const beside = () => props.actionsBeside === true && !member();
+  // A person on the left has the actions beside the bubble, so a run of messages stays as close as mine.
+  const beside = () => props.actionsBeside === true && (!member() || atStart());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
       {props.actions}

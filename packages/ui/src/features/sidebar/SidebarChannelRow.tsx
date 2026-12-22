@@ -12,7 +12,7 @@ import { Badge, buttonVariants, ContextMenu } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
@@ -85,7 +85,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
       >
         <span class="agent-row-avatar">
           <ChannelAvatar
-            members={rowProps.channel.members}
+            members={channelFaces(rowProps.channel)}
             agents={props.agents}
             layout="cluster"
             icon={rowProps.channel.icon}
@@ -98,7 +98,10 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             <span class="agent-row-title">
               <strong dir="auto">{name()}</strong>
               <Show when={rowProps.channel.bridge || rowProps.channel.room}>
-                <ChannelSharedMark room={Boolean(rowProps.channel.room)} />
+                <ChannelSharedMark
+                  room={Boolean(rowProps.channel.room)}
+                  picture={Boolean(rowProps.channel.icon || rowProps.channel.imageUrl)}
+                />
               </Show>
               <Show when={title()}>
                 {(label) => (
