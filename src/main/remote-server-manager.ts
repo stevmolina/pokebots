@@ -54,6 +54,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import {
   type AgentNotificationLevelsSnapshot,
+  type AgentStatus,
   type BrowserComputerSharing,
   type Channel,
   decodeBrowserProxyComputer,
@@ -67,6 +68,8 @@ import {
   type RemoteComputerServer,
   type RemoteDesktopTestInput,
   type SessionRunnerServer,
+  type SidebarLayoutSnapshot,
+  withModelSources,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -129,6 +132,11 @@ import {
   type ThreadMessageSearchRequest,
 } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { decodeTeamProtocolV1CurrentHttpResponse } from "@pokebots/contracts/team-protocol/v1-adapter";
+import {
+  WORKSPACE_BOOTSTRAP_CAPABILITY,
+  WORKSPACE_BOOTSTRAP_ROUTES,
+  type WorkspaceBootstrap,
+} from "@pokebots/contracts/team-protocol/workspace-bootstrap-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { followHostKeyHandovers } from "@pokebots/team-client/host-key-handover";
@@ -154,6 +162,7 @@ import {
   decodeDuplicateAgentResultFromHost,
   decodeRemoteAgentColors,
   decodeRemoteChatColors,
+  decodeWorkspaceBootstrap,
 } from "./remote-agent-decoding";
 import {
   AttachmentDownloadStopped,
@@ -334,6 +343,16 @@ const INSTANCE_TRANSFER_PART_TIMEOUT_MS = 3 * 60_000;
 const HOST_RESTART_RETRY_MS = 30 * 60_000;
 /** Beside the server list, in the app's data directory. */
 const REMOTE_PICTURES_DIRECTORY = "remote-pictures";
+/** How long a workspace bootstrap response remains consumable by sibling initial reads. */
+const WORKSPACE_BOOTSTRAP_TTL_MS = 2_000;
+
+type WorkspaceBootstrapField = "status" | "agents" | "conversationReads" | "sidebarLayout";
+
+interface WorkspaceBootstrapCacheEntry {
+  fetchedAt: number;
+  data: WorkspaceBootstrap;
+  consumed: Set<WorkspaceBootstrapField>;
+}
 export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #scope = Scope.makeUnsafe();
   readonly #platform: Layer.Layer<RemoteRequest>;
@@ -413,6 +432,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #connectTrace: RemoteConnectTrace | null;
   readonly #accountReady: Effect.Effect<unknown, RemoteWorkflowError>;
   #muteExpiryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The conversation currently open in each renderer WebContents, keyed by webContents.id. */
+  readonly #viewedConversations = new Map<number, { serverId: string; agentId: string }>();
+  readonly #workspaceBootstrap = new Map<string, WorkspaceBootstrapCacheEntry>();
+  readonly #workspaceBootstrapInFlight = new Map<string, Deferred.Deferred<WorkspaceBootstrap, RemoteWorkflowError>>();
+  readonly #memberChatColorsRead = new Set<string>();
 
   constructor(
     path: string,
@@ -493,7 +517,18 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       },
       hasUsageLimits: (serverId) => this.supportsCapability(serverId, AGENT_USAGE_LIMIT_CAPABILITY),
       hasModelSources: (serverId) => this.supportsCapability(serverId, PROVIDER_MODEL_SOURCE_CAPABILITY),
+      shouldRefreshConversation: (serverId, agentId) => this.isViewedConversation(serverId, agentId),
       emit: (serverId, event, bufferedLive) => {
+        if (
+          event.type === "agents-changed" ||
+          event.type === "sidebar-layout-changed" ||
+          event.type === "status" ||
+          event.type === "conversation" ||
+          event.type === "conversation-page" ||
+          event.type === "conversation-invalidated"
+        ) {
+          this.invalidateWorkspaceBootstrap(serverId);
+        }
         // Another device of the user changed their levels: the server list shows the new server level.
         if (event.type === "agent-notification-levels-changed")
           this.#rememberLevels(serverId, { server: event.server, agents: event.agents });
@@ -503,8 +538,21 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     });
     this.#presence = new RemotePresenceCache({
       fetchSnapshot: (serverId) => this.request(serverId, TEAM_API_ROUTES.team.presence, decodeTeamPresenceSnapshot),
-      onSnapshot: (serverId, snapshot) =>
-        this.emit("presence", serverId, this.#withMemberChatColors(serverId, snapshot)),
+      onSnapshot: (serverId, snapshot) => {
+        if (!this.#memberChatColorsRead.has(serverId) && this.supportsCapability(serverId, CHAT_COLORS_CAPABILITY)) {
+          this.#memberChatColorsRead.add(serverId);
+          this.#background(
+            this.readChatColors(serverId).pipe(
+              Effect.catch(() =>
+                Effect.sync(() => {
+                  this.#memberChatColorsRead.delete(serverId);
+                }),
+              ),
+            ),
+          );
+        }
+        this.emit("presence", serverId, this.#withMemberChatColors(serverId, snapshot));
+      },
     });
     this.#team = new RemoteTeamDirectory({
       servers: this.#store,
@@ -919,6 +967,146 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.#refresh.agentWithColor(serverId, agent);
   }
 
+  /** Records which conversation a renderer window is actively viewing, so invalidations refresh only open chats. */
+  setViewedConversation(senderId: number, serverId: string, agentId: string): void {
+    this.#viewedConversations.set(senderId, { serverId, agentId });
+  }
+
+  clearViewedConversation(senderId: number): void {
+    this.#viewedConversations.delete(senderId);
+  }
+
+  isViewedConversation(serverId: string, agentId: string): boolean {
+    for (const viewed of this.#viewedConversations.values()) {
+      if (viewed.serverId === serverId && viewed.agentId === agentId) return true;
+    }
+    return false;
+  }
+
+  invalidateWorkspaceBootstrap(serverId: string): void {
+    this.#workspaceBootstrap.delete(serverId);
+  }
+
+  readonly #fetchWorkspaceBootstrap = Effect.fn("RemoteManager.fetchWorkspaceBootstrap")(function* (
+    this: RemoteServerManager,
+    serverId: string,
+  ): Effect.fn.Return<WorkspaceBootstrap, RemoteWorkflowError> {
+    const existing = this.#workspaceBootstrapInFlight.get(serverId);
+    if (existing) return yield* Deferred.await(existing);
+    const deferred = Deferred.makeUnsafe<WorkspaceBootstrap, RemoteWorkflowError>();
+    this.#workspaceBootstrapInFlight.set(serverId, deferred);
+    return yield* Effect.gen({ self: this }, function* () {
+      const data = yield* this.request(serverId, WORKSPACE_BOOTSTRAP_ROUTES.read, decodeWorkspaceBootstrap, {
+        method: "POST",
+        body: {},
+      });
+      this.#refresh.rememberAgentColors(serverId, data.agentColors);
+      this.#refresh.rememberAgentChatColors(serverId, data.agentChatColors);
+      this.#workspaceBootstrap.set(serverId, { fetchedAt: Date.now(), data, consumed: new Set() });
+      return data;
+    }).pipe(
+      Effect.onExit((exit) => Deferred.done(deferred, exit)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (this.#workspaceBootstrapInFlight.get(serverId) === deferred)
+            this.#workspaceBootstrapInFlight.delete(serverId);
+        }),
+      ),
+    );
+  });
+
+  #extractBootstrapField(serverId: string, data: WorkspaceBootstrap, field: "status"): AgentStatus;
+  #extractBootstrapField(serverId: string, data: WorkspaceBootstrap, field: "agents"): ClientAgentSummary[];
+  #extractBootstrapField(
+    serverId: string,
+    data: WorkspaceBootstrap,
+    field: "conversationReads",
+  ): Record<string, ConversationReadState>;
+  #extractBootstrapField(serverId: string, data: WorkspaceBootstrap, field: "sidebarLayout"): SidebarLayoutSnapshot;
+  #extractBootstrapField(
+    serverId: string,
+    data: WorkspaceBootstrap,
+    field: WorkspaceBootstrapField,
+  ): AgentStatus | ClientAgentSummary[] | Record<string, ConversationReadState> | SidebarLayoutSnapshot {
+    switch (field) {
+      case "status":
+        return withModelSources(data.status, data.modelSources);
+      case "agents":
+        return this.#refresh.withAgentColors(serverId, data.agents);
+      case "conversationReads":
+        return data.conversationReads;
+      case "sidebarLayout":
+        return data.sidebarLayout;
+    }
+  }
+
+  #takeCachedBootstrap(serverId: string, field: WorkspaceBootstrapField): WorkspaceBootstrap | null {
+    const entry = this.#workspaceBootstrap.get(serverId);
+    if (!entry) return null;
+    if (Date.now() - entry.fetchedAt > WORKSPACE_BOOTSTRAP_TTL_MS) {
+      this.#workspaceBootstrap.delete(serverId);
+      return null;
+    }
+    if (entry.consumed.has(field)) return null;
+    entry.consumed.add(field);
+    return entry.data;
+  }
+
+  /** Reads one field via the coalesced `workspace-bootstrap-v1` route (initiating it if none is in flight). */
+  readWorkspaceBootstrapField(serverId: string, field: "status"): Effect.Effect<AgentStatus, RemoteWorkflowError>;
+  readWorkspaceBootstrapField(
+    serverId: string,
+    field: "agents",
+  ): Effect.Effect<ClientAgentSummary[], RemoteWorkflowError>;
+  readWorkspaceBootstrapField(
+    serverId: string,
+    field: "status" | "agents",
+  ): Effect.Effect<AgentStatus | ClientAgentSummary[], RemoteWorkflowError> {
+    return Effect.gen({ self: this }, function* () {
+      const cached = this.#takeCachedBootstrap(serverId, field);
+      if (cached)
+        return field === "status"
+          ? this.#extractBootstrapField(serverId, cached, "status")
+          : this.#extractBootstrapField(serverId, cached, "agents");
+      const data = yield* this.#fetchWorkspaceBootstrap(serverId);
+      this.#workspaceBootstrap.get(serverId)?.consumed.add(field);
+      return field === "status"
+        ? this.#extractBootstrapField(serverId, data, "status")
+        : this.#extractBootstrapField(serverId, data, "agents");
+    });
+  }
+
+  /** Consumes a sibling field from an already in-flight or fresh `workspace-bootstrap-v1` read, or returns null. */
+  takeWorkspaceBootstrapField(
+    serverId: string,
+    field: "conversationReads",
+  ): Effect.Effect<Record<string, ConversationReadState> | null, RemoteWorkflowError>;
+  takeWorkspaceBootstrapField(
+    serverId: string,
+    field: "sidebarLayout",
+  ): Effect.Effect<SidebarLayoutSnapshot | null, RemoteWorkflowError>;
+  takeWorkspaceBootstrapField(
+    serverId: string,
+    field: "conversationReads" | "sidebarLayout",
+  ): Effect.Effect<Record<string, ConversationReadState> | SidebarLayoutSnapshot | null, RemoteWorkflowError> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.supportsCapability(serverId, WORKSPACE_BOOTSTRAP_CAPABILITY)) return null;
+      const cached = this.#takeCachedBootstrap(serverId, field);
+      if (cached)
+        return field === "conversationReads"
+          ? this.#extractBootstrapField(serverId, cached, "conversationReads")
+          : this.#extractBootstrapField(serverId, cached, "sidebarLayout");
+      const inFlight = this.#workspaceBootstrapInFlight.get(serverId);
+      if (!inFlight) return null;
+      const data = yield* Deferred.await(inFlight).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (!data) return null;
+      this.#workspaceBootstrap.get(serverId)?.consumed.add(field);
+      return field === "conversationReads"
+        ? this.#extractBootstrapField(serverId, data, "conversationReads")
+        : this.#extractBootstrapField(serverId, data, "sidebarLayout");
+    });
+  }
+
   /** Reads the colours of a server with `agent-colors-v1`. A server without it has none to read. */
   readonly readAgentColors = Effect.fn("RemoteManager.readAgentColors")(function* (
     this: RemoteServerManager,
@@ -1004,6 +1192,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ) {
     this.#appFocused = focused;
     this.#syncFocusUse();
+    if (focused) this.#computerActivity?.check();
     // Focus needs a user, so the computer is awake also when no wake event came.
     if (focused && this.#events.suspended) yield* this.wake();
     yield* this.#events.setAppFocused(focused);
@@ -2009,6 +2198,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#hostedStartExpired.delete(serverId);
     this.#events.forget(serverId);
     this.#refresh.forget(serverId);
+    this.#workspaceBootstrap.delete(serverId);
+    this.#workspaceBootstrapInFlight.delete(serverId);
+    this.#memberChatColorsRead.delete(serverId);
     this.#connections.forget(serverId);
     this.#client.forget(serverId);
     this.#presence.forget(serverId);
@@ -3118,6 +3310,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#computerActivity?.dispose();
       yield* this.#events.stop();
       this.#refresh.clear();
+      this.#workspaceBootstrap.clear();
+      this.#workspaceBootstrapInFlight.clear();
+      this.#memberChatColorsRead.clear();
+      this.#viewedConversations.clear();
       this.#client.clear();
       this.#attachments.clear();
       this.#attachmentPreviews.clear();

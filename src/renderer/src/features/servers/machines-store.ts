@@ -66,10 +66,15 @@ function agentShown(entry: MachineEntry, agent: ClientAgentSummary): boolean {
 }
 
 /**
- * A new message reads the list of its server again after this wait. The wait does not restart, so a
- * busy server is read at most once in this time and its list does not stay old while it works.
+ * A transient read failure retries after this wait. The wait does not restart, so a busy server is
+ * read at most once in this time and its list does not stay old while it works.
  */
 const RELOAD_DELAY_MS = 2000;
+/**
+ * Background conversation events coalesce their read-count refresh over this window so active
+ * background servers do not trigger a `listConversationReads` RPC on every message tick.
+ */
+const EVENT_READ_DELAY_MS = 5000;
 
 /** A joined server must be online to answer. The server of this computer always answers. */
 function serverReachable(server: ServerSummary): boolean {
@@ -124,6 +129,7 @@ interface MachineConnection {
   sequence: number | undefined;
   pending: Partial<Record<ServerRead, symbol>>;
   timers: Partial<Record<ServerRead, ReturnType<typeof setTimeout>>>;
+  loaded: Set<ServerRead>;
   liveLayout?: SidebarLayoutSnapshot;
   readUpdates?: Map<string, ConversationReadState>;
 }
@@ -139,10 +145,13 @@ export function createMachinesStore(options: {
   servers: () => readonly ServerSummary[];
   enabled?: (() => boolean) | undefined;
   accountId?: (() => string | null) | undefined;
+  /** The active server owned by `ServerScope`, which skips redundant reads here. */
+  activeServerId?: (() => string) | undefined;
   /** The last workspace frame of this account and server. */
   savedFrame?: ((serverId: string) => SavedMachineFrame | null) | undefined;
 }) {
   const enabled = () => options.enabled?.() !== false;
+  const isActiveServer = (serverId: string) => options.activeServerId?.() === serverId;
   const [entries, setEntries] = createStore<Record<string, MachineEntry>>({});
   const connections = new Map<string, MachineConnection>();
 
@@ -182,7 +191,13 @@ export function createMachinesStore(options: {
           delete draft[serverId];
         });
       }
-      const connection: MachineConnection = { account, sequence: server.connectionSequence, pending: {}, timers: {} };
+      const connection: MachineConnection = {
+        account,
+        sequence: server.connectionSequence,
+        pending: {},
+        timers: {},
+        loaded: new Set(),
+      };
       connections.set(serverId, connection);
       return connection;
     });
@@ -202,12 +217,18 @@ export function createMachinesStore(options: {
     return () => enabled() && isCurrent(serverId, connection) && connection.pending[field] === read;
   }
 
-  function scheduleRead(serverId: string, connection: MachineConnection, field: ServerRead, loadField: () => void) {
+  function scheduleRead(
+    serverId: string,
+    connection: MachineConnection,
+    field: ServerRead,
+    loadField: () => void,
+    delayMs = RELOAD_DELAY_MS,
+  ) {
     if (connection.timers[field] || !enabled() || !isCurrent(serverId, connection)) return;
     connection.timers[field] = setTimeout(() => {
       delete connection.timers[field];
       if (enabled() && isCurrent(serverId, connection)) loadField();
-    }, RELOAD_DELAY_MS);
+    }, delayMs);
   }
 
   function ensureEntry(serverId: string): void {
@@ -275,6 +296,7 @@ export function createMachinesStore(options: {
         return undefined;
       });
     if (!current() || !hidden) return;
+    connection.loaded.add("hiddenIds");
     setEntries((draft) => {
       const entry = draft[serverId];
       if (entry) entry.hiddenIds = hidden.agents.map((agent) => agent.agentId);
@@ -285,6 +307,7 @@ export function createMachinesStore(options: {
     // A saved frame can come from an earlier connection. Compare only live revisions on this connection.
     if (connection.liveLayout && layout.revision < connection.liveLayout.revision) return;
     connection.liveLayout = layout;
+    connection.loaded.add("layout");
     clearTimeout(connection.timers.layout);
     delete connection.timers.layout;
     setEntries((draft) => {
@@ -315,6 +338,17 @@ export function createMachinesStore(options: {
     void loadLayout(serverId, connection);
   }
 
+  /** Reads only the fields of a server that have not already been populated on this connection. */
+  function loadMissing(serverId: string): void {
+    const connection = connectionFor(serverId);
+    if (!enabled() || !connection) return;
+    ensureEntry(serverId);
+    if (!connection.loaded.has("agents")) void loadAgents(serverId, connection);
+    if (!connection.loaded.has("reads")) void loadReads(serverId, connection);
+    if (!connection.loaded.has("hiddenIds")) void loadHiddenIds(serverId, connection);
+    if (!connection.loaded.has("layout")) void loadLayout(serverId, connection);
+  }
+
   onSettled(() =>
     serversPort().agent.onScopedEvent(({ serverId, event }) => {
       const connection = connections.get(serverId);
@@ -325,12 +359,22 @@ export function createMachinesStore(options: {
         receiveLayout(serverId, connection, event.layout);
       } else if (event.type === "hidden-agents-changed") {
         supersede(connection, "hiddenIds");
+        connection.loaded.add("hiddenIds");
         setEntries((draft) => {
           const entry = draft[serverId];
           if (entry) entry.hiddenIds = event.agents.map((agent) => agent.agentId);
         });
-      } else if (event.type === "conversation" || event.type === "conversation-page") {
-        scheduleRead(serverId, connection, "reads", () => void loadReads(serverId, connection));
+      } else if (event.type === "conversation-page" && event.page.readState) {
+        rememberRead(serverId, event.page.agentId, event.page.readState);
+      } else if (
+        event.type === "conversation" ||
+        event.type === "conversation-page" ||
+        event.type === "conversation-invalidated"
+      ) {
+        // The active server updates its own read state via `ServerScope` and `rememberRead`.
+        if (untrack(() => isActiveServer(serverId))) return;
+        if (connection.pending.reads) return;
+        scheduleRead(serverId, connection, "reads", () => void loadReads(serverId, connection), EVENT_READ_DELAY_MS);
       }
     }),
   );
@@ -366,6 +410,7 @@ export function createMachinesStore(options: {
         const accountChanged = server.id !== "local" && current.account !== previous?.account;
         if (
           server.reachable &&
+          !untrack(() => isActiveServer(server.id)) &&
           (!previous?.enabled || !before?.reachable || before.sequence !== server.sequence || accountChanged)
         ) {
           load(server.id);
@@ -479,6 +524,7 @@ export function createMachinesStore(options: {
     const connection = connectionFor(serverId);
     if (!connection) return;
     supersede(connection, "agents");
+    connection.loaded.add("agents");
     ensureEntry(serverId);
     setEntries((draft) => {
       const previous = draft[serverId];
@@ -490,7 +536,9 @@ export function createMachinesStore(options: {
     const connection = connectionFor(serverId);
     if (!connection) return;
     supersede(connection, "reads");
+    connection.loaded.add("reads");
     delete connection.readUpdates;
+    ensureEntry(serverId);
     setEntries((draft) => {
       const entry = draft[serverId];
       if (entry) entry.reads = reads;
@@ -523,6 +571,8 @@ export function createMachinesStore(options: {
     sidebarEntry,
     /** Reads the agents of a server again. */
     reload: load,
+    /** Reads only fields not yet populated on the current connection. */
+    reloadMissing: loadMissing,
     markAllRead,
     hasUnread,
   };

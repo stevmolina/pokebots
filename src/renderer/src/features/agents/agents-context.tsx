@@ -166,7 +166,11 @@ const Agents = createSimpleContext({
       );
       return { providerAvailable: (provider) => available.has(provider) };
     });
-    createEffect(providerStatus, hostAccounts.schedule);
+    // Initial connect already fetches host accounts via `createHostAccounts`'s `serverId` effect.
+    // Only re-schedule when provider status changes after the initial load.
+    createEffect(providerStatus, (_status, previous) => {
+      if (previous && previous !== FALLBACK_STATUS) hostAccounts.schedule();
+    });
     let openedAgentChatId: string | null = null;
     /** Agents whose delete can still be undone. Main still has them, so each roster read leaves them out. */
     const hiddenAgentIds = new Set<string>();
@@ -246,16 +250,24 @@ const Agents = createSimpleContext({
     }
 
     function applyStoredAgents(storedAgents: ClientAgentSummary[]): void {
+      const wasSettled = untrack(agentListSettled);
       const currentById = new Map(agentList().map((agent) => [agent.id, agent]));
       const host = untrack(hostAccounts.host);
+      let agentAdded = false;
+      let providerChanged = false;
       const profiles = storedAgents.flatMap((stored) => {
         if (hiddenAgentIds.has(stored.id)) return [];
         const next = toAgentProfile(withHostAgentAccount(stored, host));
         const existing = currentById.get(next.id);
-        if (!existing) return [createStoredProfile(next)];
+        if (!existing) {
+          agentAdded = true;
+          return [createStoredProfile(next)];
+        }
+        if (existing.provider !== next.provider || existing.model !== next.model) providerChanged = true;
         if (!agentProfilesEqual(existing, next)) updateStored(existing, next);
         return [existing];
       });
+      const agentRemoved = profiles.length < currentById.size;
       // The same agents in the same order keep the list, so the readers of the roster do not run again.
       setAgentList((current) =>
         current.length === profiles.length && current.every((agent, index) => agent === profiles[index])
@@ -275,8 +287,9 @@ const Agents = createSimpleContext({
         setAgentSetupError(null);
         setAgentSetupOpen(true);
       }
-      // An agent event can be a provider or an account change made elsewhere.
-      hostAccounts.schedule();
+      // Only re-read host accounts when the roster or an agent's provider/model actually changed,
+      // not on every message/preview tick (`agents-changed` with only `preview`/`updatedAt`).
+      if (wasSettled && (agentAdded || agentRemoved || providerChanged)) hostAccounts.schedule();
     }
 
     /**

@@ -47,8 +47,8 @@ import { remoteComputerMcpServerId } from "../backend/remote-computer-mcp";
 
 const logger = createOpenBotLogger("remote-computer-host");
 
-/** A computer that sent no state for three intervals has gone to sleep or lost the network. */
-const COMPUTER_EXPIRY_MS = REMOTE_COMPUTER_STATE_INTERVAL_MS * 3;
+/** A computer that sent no state for four intervals has gone to sleep or lost the network. */
+const COMPUTER_EXPIRY_MS = REMOTE_COMPUTER_STATE_INTERVAL_MS * 4;
 const SWEEP_INTERVAL_MS = 10_000;
 /** A tool call that the computer does not answer in this time fails. */
 const CALL_TIMEOUT_MS = 3 * 60_000;

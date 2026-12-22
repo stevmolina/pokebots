@@ -1,6 +1,12 @@
 import type { ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_TASKS_SUMMARY_CAPABILITY,
+  AGENT_TASKS_SUMMARY_ROUTES,
+  isAgentTasksSummary,
+  mergeAgentTasksSummary,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import {
   AGENT_THREAD_BRANCHES_CAPABILITY,
@@ -97,6 +103,7 @@ export function withoutPreviewUrls(snapshot: ConversationSnapshot): Conversation
   };
 }
 
+const decodeTasksSummary = guardedDecoder(isAgentTasksSummary, "agent tasks summary response");
 const decodeThreadQueues = guardedDecoder(isAgentThreadQueues, "agent thread queue response");
 const decodeThreadRequests = guardedDecoder(isAgentThreadRequests, "agent thread requests response");
 const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "agent thread runtimes response");
@@ -111,6 +118,7 @@ const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "agent thread
  */
 function webAgentTasksPort(
   request: () => TeamApiRequest,
+  summarySupported: () => boolean,
   branchable: () => boolean,
   queued: () => boolean,
   workers: () => boolean,
@@ -145,6 +153,10 @@ function webAgentTasksPort(
   return {
     listTasks: async (agentId) => {
       // An effect callback can ask for the list: the capabilities are input here, not dependencies.
+      if (untrack(summarySupported)) {
+        const summary = await request()("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId });
+        return mergeAgentTasksSummary(summary).snapshot;
+      }
       let snapshot = await run((host) =>
         untrack(branchable)
           ? Effect.gen(function* () {
@@ -232,6 +244,7 @@ export function createWebAgentThreads(options: {
   request: () => TeamApiRequest;
 }) {
   const { workspace, hostId } = options;
+  const summarySupported = () => workspace.state.capabilities.includes(AGENT_TASKS_SUMMARY_CAPABILITY);
   const branchable = () => workspace.state.capabilities.includes(AGENT_THREAD_BRANCHES_CAPABILITY);
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
@@ -241,6 +254,7 @@ export function createWebAgentThreads(options: {
   const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
   const port = webAgentTasksPort(
     options.request,
+    summarySupported,
     branchable,
     queued,
     () => workspace.state.capabilities.includes(AGENT_WORKERS_CAPABILITY),

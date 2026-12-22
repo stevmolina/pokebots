@@ -89,8 +89,8 @@ function redactRunnerPayload(operation: SessionRunnerOperation, payload: unknown
   );
 }
 
-/** A runner that sent no state for three intervals has gone to sleep or lost the network. */
-const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 3;
+/** A runner that sent no state for four intervals has gone to sleep or lost the network. */
+const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 4;
 const SWEEP_INTERVAL_MS = 10_000;
 /** How long `open` and the git work may take on the runner. */
 const OPEN_TIMEOUT_MS = 120_000;

@@ -76,6 +76,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { decodeRecord, guardedDecoder, guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { isAgentTasksSummary } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { isAgentThreadBranchLinks } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { isAgentThreadLineage } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { isAgentThreadQueues } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
@@ -84,6 +85,7 @@ import { isAgentThreadRuntimes } from "@pokebots/contracts/team-protocol/agent-t
 import { isAgentUsageLimits } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
 import { isAgentWorkers } from "@pokebots/contracts/team-protocol/agent-workers-v1";
 import { decodeProviderUseResponse } from "@pokebots/contracts/team-protocol/provider-use-v1";
+import { isWorkspaceBootstrap } from "@pokebots/contracts/team-protocol/workspace-bootstrap-v1";
 
 export const decodeAgentHostSettingsFromHost = guardedDecoder(isAgentHostSettings, "agent host settings response");
 export const decodeRemoteAgentColors = guardedDecoder(isAgentColors, "agent colors response");
@@ -96,6 +98,8 @@ export const decodeAgentNotificationLevelsFromHost = guardedDecoder(
   "agent notification levels response",
 );
 export const decodeRemoteAgentTasks = guardedDecoder(isAgentTasksSnapshot, "remote agent tasks");
+export const decodeRemoteAgentTasksSummary = guardedDecoder(isAgentTasksSummary, "remote agent tasks summary");
+export const decodeWorkspaceBootstrap = guardedDecoder(isWorkspaceBootstrap, "workspace bootstrap");
 export const decodeRemoteAgentTask = guardedDecoder(isAgentTask, "remote agent task");
 export const decodeRemoteAgentThreadBranches = guardedDecoder(isAgentThreadBranchLinks, "remote thread branches");
 export const decodeRemoteAgentThreadLineage = guardedDecoder(isAgentThreadLineage, "remote thread lineage");

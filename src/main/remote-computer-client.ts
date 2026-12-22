@@ -78,6 +78,15 @@ const SESSION_CHECK_MS = 5_000;
 const CALL_TIMEOUT_MS = 2 * 60_000;
 /** The reply body's limit on an HTTPS host is 1 MiB; this leaves room for the rest of the body. */
 const REPLY_MAX_BYTES = 1_000_000;
+/**
+ * Periodic state refresh interval. Older hosts expire state after 3 * REMOTE_COMPUTER_STATE_INTERVAL_MS
+ * (90 s), so 45 s gives a 2x safety margin while cutting periodic keepalives by a third.
+ */
+const HEARTBEAT_INTERVAL_MS = Math.floor(REMOTE_COMPUTER_STATE_INTERVAL_MS * 1.5);
+/** Skip a periodic keepalive if this server was announced within this window with the same state. */
+const HEARTBEAT_MIN_GAP_MS = HEARTBEAT_INTERVAL_MS - 5_000;
+/** Stagger periodic keepalives across multiple servers so they do not burst on one tick. */
+const HEARTBEAT_STAGGER_MS = 250;
 
 export class RemoteComputerClientError extends Schema.TaggedError<RemoteComputerClientError>()(
   "RemoteComputerClientError",
@@ -132,6 +141,9 @@ export class RemoteComputerClient {
   readonly #terminal: RemoteComputerTerminal;
   /** The servers that were last told that this computer is available. */
   readonly #announced = new Set<string>();
+  readonly #lastAnnouncedAt = new Map<string, number>();
+  readonly #lastAnnouncedName = new Map<string, string>();
+  readonly #staggerTimers = new Set<ReturnType<typeof setTimeout>>();
   readonly #sessions = new Map<string, Session>();
   /**
    * Servers stopped by the user whose switch may still read on until the write lands. A call from one
@@ -142,6 +154,7 @@ export class RemoteComputerClient {
   #connection: Connection | null = null;
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #sessionCheck: ReturnType<typeof setInterval> | null = null;
+  #started = false;
   #disposed = false;
 
   constructor(options: RemoteComputerClientOptions) {
@@ -151,9 +164,8 @@ export class RemoteComputerClient {
   }
 
   start(): void {
-    if (this.#heartbeat || this.#disposed) return;
-    this.#heartbeat = setInterval(() => this.#announce(true), REMOTE_COMPUTER_STATE_INTERVAL_MS);
-    this.#heartbeat.unref?.();
+    if (this.#started || this.#disposed) return;
+    this.#started = true;
     this.reconcile();
   }
 
@@ -245,8 +257,11 @@ export class RemoteComputerClient {
   /** Stops the client. It waits up to two seconds for the hosts to hear that the computer is gone. */
   async dispose(): Promise<void> {
     this.#disposed = true;
+    this.#started = false;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
+    for (const timer of this.#staggerTimers) clearTimeout(timer);
+    this.#staggerTimers.clear();
     if (this.#sessionCheck) clearInterval(this.#sessionCheck);
     this.#sessionCheck = null;
     for (const serverId of [...this.#sessions.keys()]) this.#endSession(serverId);
@@ -265,6 +280,8 @@ export class RemoteComputerClient {
       ),
     );
     this.#announced.clear();
+    this.#lastAnnouncedAt.clear();
+    this.#lastAnnouncedName.clear();
     this.#closeConnection();
     await Promise.all(goodbyes);
   }
@@ -286,34 +303,86 @@ export class RemoteComputerClient {
     return server?.terminalSupported === true && server.terminalEnabled;
   }
 
+  #syncHeartbeat(hasActiveTarget: boolean): void {
+    const needed = this.#started && !this.#disposed && (this.#announced.size > 0 || hasActiveTarget);
+    if (needed && !this.#heartbeat) {
+      this.#heartbeat = setInterval(() => this.#announce(true), HEARTBEAT_INTERVAL_MS);
+      this.#heartbeat.unref?.();
+    } else if (!needed && this.#heartbeat) {
+      clearInterval(this.#heartbeat);
+      this.#heartbeat = null;
+    }
+  }
+
+  #sendState(serverId: string, wanted: boolean, computerName: string): void {
+    if (this.#disposed) return;
+    void Effect.runPromise(
+      this.#options.send(serverId, REMOTE_COMPUTER_USE_ROUTES.state, { available: wanted, computerName }).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            // Sent again at the next change or heartbeat.
+            if (wanted) {
+              this.#announced.delete(serverId);
+              this.#lastAnnouncedAt.delete(serverId);
+              this.#lastAnnouncedName.delete(serverId);
+            }
+            logger.warn("A server was not told whether this computer is available.", toLogValue(failure.cause));
+          }),
+        ),
+      ),
+    );
+  }
+
   #announce(repeat: boolean): void {
     const computerName = this.#options.computerName();
     const driverReady = this.#options.driver() !== null;
+    const now = this.#now();
+    let hasActiveTarget = false;
+    let staggerIndex = 0;
     for (const server of this.#options.servers()) {
       if (!server.supported || !server.connected) {
         // A host that is not connected forgets this computer by itself.
-        if (!server.connected) this.#announced.delete(server.serverId);
+        if (!server.connected) {
+          this.#announced.delete(server.serverId);
+          this.#lastAnnouncedAt.delete(server.serverId);
+          this.#lastAnnouncedName.delete(server.serverId);
+        }
         continue;
       }
       const terminalOnly = terminalAvailableHere() && server.terminalSupported && server.terminalEnabled;
       const wanted = server.enabled && (driverReady || terminalOnly) && !this.#stopped.has(server.serverId);
+      if (wanted) hasActiveTarget = true;
       const announced = this.#announced.has(server.serverId);
       if (!wanted && !announced) continue;
-      if (wanted && announced && !repeat) continue;
-      if (wanted) this.#announced.add(server.serverId);
-      else this.#announced.delete(server.serverId);
-      void Effect.runPromise(
-        this.#options.send(server.serverId, REMOTE_COMPUTER_USE_ROUTES.state, { available: wanted, computerName }).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              // Sent again at the next change or heartbeat.
-              if (wanted) this.#announced.delete(server.serverId);
-              logger.warn("A server was not told whether this computer is available.", toLogValue(failure.cause));
-            }),
-          ),
-        ),
-      );
+      const nameUnchanged = this.#lastAnnouncedName.get(server.serverId) === computerName;
+      if (wanted && announced && nameUnchanged) {
+        if (!repeat) continue;
+        const lastSentAt = this.#lastAnnouncedAt.get(server.serverId) ?? 0;
+        if (now - lastSentAt < HEARTBEAT_MIN_GAP_MS) continue;
+      }
+      if (wanted) {
+        this.#announced.add(server.serverId);
+        this.#lastAnnouncedAt.set(server.serverId, now);
+        this.#lastAnnouncedName.set(server.serverId, computerName);
+      } else {
+        this.#announced.delete(server.serverId);
+        this.#lastAnnouncedAt.delete(server.serverId);
+        this.#lastAnnouncedName.delete(server.serverId);
+      }
+      const delayMs = repeat ? staggerIndex * HEARTBEAT_STAGGER_MS : 0;
+      if (repeat) staggerIndex += 1;
+      if (delayMs > 0) {
+        const timer = setTimeout(() => {
+          this.#staggerTimers.delete(timer);
+          this.#sendState(server.serverId, wanted, computerName);
+        }, delayMs);
+        timer.unref?.();
+        this.#staggerTimers.add(timer);
+      } else {
+        this.#sendState(server.serverId, wanted, computerName);
+      }
     }
+    this.#syncHeartbeat(hasActiveTarget);
   }
 
   readonly #answer = Effect.fn("RemoteComputerClient.answer")(function* (

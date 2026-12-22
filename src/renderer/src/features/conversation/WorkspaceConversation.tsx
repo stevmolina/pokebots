@@ -308,7 +308,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   const remoteAgentAdmin = createRemoteAgentAdmin(() => {
     const server = activeServer();
     const agent = activeAgent();
-    return server && agent ? { server, agentId: agent.id, updatedAt: agent.updatedAt ?? null } : null;
+    return server && agent ? { server, agentId: agent.id } : null;
   });
   const remoteAgentSettings = remoteAgentAdmin.settings;
 
