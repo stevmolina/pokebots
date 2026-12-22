@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/sidebar-machine-switch-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -1491,6 +1491,17 @@ jobs:
 
       - name: Install the composer test browser
         run: bunx playwright-core install --with-deps chromium
+
+      - name: Check Settle and Unsettle across machines
+        run: bun scripts/sidebar-machine-switch-e2e.ts
+
+      - name: Upload sidebar proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sidebar-machine-switch
+          path: .openbot-build/sidebar-machine-switch/
+          if-no-files-found: ignore
 
       - name: Check the Artifact composer
         run: bun scripts/artifact-composer-e2e.ts --static-root=storybook-static

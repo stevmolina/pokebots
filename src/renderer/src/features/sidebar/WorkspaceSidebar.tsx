@@ -182,6 +182,10 @@ export function WorkspaceSidebar(props: {
             .map((server) => ({
               id: server.id,
               connection: server.connectionSequence,
+              update:
+                server.kind === "local" || server.state === "online"
+                  ? (input) => sidebarPort().agent.updateThreadSettlement(input, server.id)
+                  : undefined,
               read:
                 server.kind === "local" || server.state === "online"
                   ? () => sidebarPort().agent.getThreadSettlement(server.id)

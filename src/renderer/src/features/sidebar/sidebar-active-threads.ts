@@ -48,6 +48,7 @@ function readPreferences(): Record<string, SidebarThreadPreference> | undefined 
  * member, so every device shows the same shelves, and it settles and wakes chats itself.
  */
 export interface ServerThreadSettlementSource {
+  canUpdateBackground: (serverId: string) => boolean;
   /** Whether the host of this server keeps the preferences. */
   supported: (serverId: string | undefined) => boolean;
   /** The states that the host gave last, or undefined before the first read. */
@@ -149,7 +150,8 @@ export function createActiveThreadPreferences(
     },
     update: (serverId, agentId, threadId, patch) => applyPatches([{ serverId, agentId, threadId, patch }]),
     updateMany: applyPatches,
-  } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany">;
+    canUpdateBackground: server?.canUpdateBackground,
+  } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany" | "canUpdateBackground">;
 }
 
 /**

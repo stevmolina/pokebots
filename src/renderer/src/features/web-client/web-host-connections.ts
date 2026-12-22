@@ -13,6 +13,7 @@ import {
   type SidebarLayoutSnapshot,
   type TeamRealtimeEvent,
   type ThreadSettlementSnapshot,
+  type UpdateThreadSettlementInput,
 } from "@pokebots/contracts/ipc";
 import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -35,6 +36,7 @@ import {
   readThreadSettlement,
   setAgentNotificationLevel,
   setOwnServerNotificationLevel,
+  updateThreadSettlement,
 } from "@pokebots/team-client/team-admin-requests";
 import { listAgentTasks, listAgentThreadReads, type TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { currentText } from "@pokebots/ui/text";
@@ -140,6 +142,7 @@ export interface WebHostConnections {
   agentsByHost(): Record<string, ClientAgentSummary[]>;
   listTasks?(hostId: string, agentId: string): Promise<AgentTasksSnapshot | undefined>;
   listTaskReads?(hostId: string, agentId: string): Promise<readonly AgentTaskReadState[]>;
+  updateThreadSettlement?(hostId: string, input: UpdateThreadSettlementInput): Promise<ThreadSettlementSnapshot>;
   readThreadSettlement?(hostId: string): Promise<ThreadSettlementSnapshot>;
   readSidebarLayout?(hostId: string): Promise<SidebarLayoutSnapshot | null>;
   mutateSidebarLayout?(hostId: string, action: SidebarLayoutAction): Promise<SidebarLayoutSnapshot>;
@@ -643,6 +646,10 @@ export function createWebHostConnections(options: {
       const { entry, request } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_THREAD_READS_CAPABILITY)) return [];
       return runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+    },
+    async updateThreadSettlement(hostId, input) {
+      const { request } = hostRequest(hostId);
+      return runTeamEffect(updateThreadSettlement(request, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async readThreadSettlement(hostId) {
       const { request } = hostRequest(hostId);

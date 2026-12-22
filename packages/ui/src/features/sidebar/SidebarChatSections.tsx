@@ -46,6 +46,7 @@ interface ChatRow extends SidebarThreadDisplay {
   agentId: string;
   /** The chat is on the server in view, so its actions work here. */
   own: boolean;
+  canUpdate: boolean;
   preference: SidebarThreadPreference;
   closed: boolean;
   open: () => void;
@@ -154,6 +155,7 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
           serverId,
           agentId,
           own,
+          canUpdate: !reconnecting && (own || Boolean(ref && input.model().canUpdateBackground?.(ref.serverId))),
           ...display,
           preference: input.model().preference(serverId, agentId, thread.id),
           closed: thread.closed === true,
@@ -174,11 +176,11 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
 }
 
 /**
- * A chat the member can settle: their own, open, and not working or waiting for an answer. The rule
+ * A chat the member can settle: on a connected host, open, and not working or waiting for an answer. The rule
  * keeps a chat that works or waits live, whatever the member settled.
  */
 function canSettle(row: ChatRow): boolean {
-  return row.own && !row.closed && chatState({ ...sidebarChatItem(row), settled: "user" }) === "settled";
+  return row.canUpdate && !row.closed && chatState({ ...sidebarChatItem(row), settled: "user" }) === "settled";
 }
 
 /**
@@ -582,7 +584,7 @@ function SidebarChatGroupSection(props: {
                     }
                     onStop={props.sections.stop(row())}
                     onRestore={
-                      (props.group === "settled" || props.group === "snoozed") && row().own && !row().closed
+                      (props.group === "settled" || props.group === "snoozed") && row().canUpdate && !row().closed
                         ? () => props.sections.restore(row(), props.group === "snoozed")
                         : undefined
                     }

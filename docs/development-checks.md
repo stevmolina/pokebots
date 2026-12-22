@@ -105,7 +105,7 @@ Its main jobs are:
 | Provider fakes E2E (1/2, 2/2) | `ubuntu-latest` | `test:custom-agents`, `test:custom-agents:login-path`, `test:acp-directories`, `test:acp-flavors`, `test:acp-turn-stall`, `test:agent-database-host-start`, `test:acp-mcp-names`, `test:provider-conformance`, `test:opencode-expired-key`, `test:opencode-downgraded-session`, `test:cline-free-models`, `test:cline-plan-limit-failover` and `test:provider-transcript-replay`, each with `bun run` in its own step, on two matrix shards, when the `desktop` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
 | Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `bun run test:mobile-share-sender`, `bun run test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` |
 | API | `ubuntu-latest` | `bun run check:api` (`check:api:core` and `test:smtp-stall` in parallel: the SMTP test waits for about 100 s on timeouts), including the local WorkOS provider and account-session E2E checks, then, for a pull request from this repository, upload `apps/auth-api/dist` |
-| Storybook build | `ubuntu-latest` | `bun run build-storybook` |
+| Storybook build | `ubuntu-latest` | `bun run build-storybook`, then the sidebar machine switch and Artifact composer browser checks |
 
 CI uses native GitHub Actions `parallel` groups. Each group waits for all its steps and fails
 if a step fails. The steps have separate logs. The groups run in this order:
@@ -167,7 +167,7 @@ renderer bundles it. Then it selects the lanes:
 | `desktop` | Browser smoke, Service E2E, Team API and reverse actions E2E, Provider fakes E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md` |
 | `remote` | Service E2E (the Signal step) | in `remote` or `scripts` |
-| `storybook` | Storybook build | in `src`, `apps/auth-api`, `apps/status`, `.storybook`, `resources`, `marketplace` or `build` |
+| `storybook` | Storybook build | in `src`, `apps/auth-api`, `apps/status`, `.storybook`, `resources`, `marketplace` or `build`, or a `scripts/sidebar-machine-switch-*` file |
 | `surfaces` | Surfaces (with the share extension page and mobile update server E2E tests), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
