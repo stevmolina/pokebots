@@ -24,8 +24,8 @@ import { GuestsRow } from "./room-bots-choice";
 import { RoomError, RoomSignIn } from "./room-sheet-parts";
 
 /**
- * The parts of the channel info that only a shared room has: its people, the invitations, what my
- * agents do there, and leaving. An action whose service feature is missing is not shown.
+ * The parts of the room settings that only a shared room has: its people, the invitations and what
+ * my agents do there. An action whose service feature is missing is not shown.
  */
 export function RoomSettings({
   serverId,
@@ -108,7 +108,7 @@ export function RoomSettings({
       {room.connection === "signed-out" ? <RoomSignIn serverId={serverId} /> : null}
       <SettingsSection title={t("mobile.channel.room.people")}>
         {room.people.map(personRow)}
-        {!removed ? (
+        {owner && !removed ? (
           <SettingsRow
             leading={<RowIcon icon={UserPlus} tone="accent" />}
             disabled={locked || room.connection !== "ok"}
@@ -223,28 +223,57 @@ export function RoomSettings({
         </SettingsSection>
       ) : null}
       <RoomError message={error} />
-      {members || removed ? (
-        <SettingsSection>
-          <SettingsRow
-            leading={<RowIcon icon={LogOut} tone="danger" />}
-            disabled={disabled || busy}
-            disclosure={false}
-            onPress={() =>
-              confirm(
-                t("mobile.channel.room.leaveTitle"),
-                t("mobile.channel.room.leaveBody"),
-                t("mobile.channel.room.leave"),
-                async () => {
-                  await channelStore.sharedRooms(serverId, { kind: "leave", channelId });
-                  router.back();
-                },
-              )
-            }
-          >
-            <Typography.Paragraph className="text-danger-text">{t("mobile.channel.room.leave")}</Typography.Paragraph>
-          </SettingsRow>
-        </SettingsSection>
-      ) : null}
+    </>
+  );
+}
+
+/** Leaving a shared room. It is the last item of the room settings. */
+export function RoomLeave({
+  serverId,
+  channelId,
+  room,
+  disabled,
+}: {
+  serverId: string;
+  channelId: string;
+  room: SharedRoomView;
+  disabled: boolean;
+}) {
+  const { t } = useText();
+  const { channelStore } = useMobileWorkspaceActions();
+  const { pending: busy, error, run } = useRoomAction();
+  if (!room.features.includes("members") && room.connection !== "removed") return null;
+
+  function leave() {
+    void haptics.notification("warning");
+    const text = currentText();
+    Alert.alert(text.t("mobile.channel.room.leaveTitle"), text.t("mobile.channel.room.leaveBody"), [
+      { text: text.t("common.cancel"), style: "cancel" },
+      {
+        text: text.t("mobile.channel.room.leave"),
+        style: "destructive",
+        onPress: () =>
+          void run(async () => {
+            await channelStore.sharedRooms(serverId, { kind: "leave", channelId });
+            router.back();
+          }),
+      },
+    ]);
+  }
+
+  return (
+    <>
+      <RoomError message={error} />
+      <SettingsSection>
+        <SettingsRow
+          leading={<RowIcon icon={LogOut} tone="danger" />}
+          disabled={disabled || busy}
+          disclosure={false}
+          onPress={leave}
+        >
+          <Typography.Paragraph className="text-danger-text">{t("mobile.channel.room.leave")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
     </>
   );
 }

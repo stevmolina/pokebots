@@ -30,7 +30,7 @@ export function RoomInviteScreen() {
   const { channelId = "", serverId = "" } = useLocalSearchParams<{ channelId?: string; serverId?: string }>();
   const { t } = useText();
   const room = useChannel(serverId, channelId).summary?.room;
-  if (!room || room.connection === "removed")
+  if (!room || room.connection === "removed" || room.role !== "owner")
     return (
       <SheetScrollView>
         <SettingsNote>{t("mobile.channel.room.gone")}</SettingsNote>

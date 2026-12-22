@@ -272,7 +272,7 @@ export const ChatHeader = memo(function ChatHeader({
     title: t("mobile.channel.room.newWith", { name: target.name }),
     image: "person.2",
   };
-  const inviteShown = plainChat && Boolean(room) && room?.connection === "ok";
+  const inviteShown = plainChat && room?.role === "owner" && room.connection === "ok";
   const inviteAction: MenuAction = {
     id: "invite",
     title: t("mobile.channel.room.invitePeople"),
