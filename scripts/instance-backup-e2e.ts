@@ -229,13 +229,17 @@ async function autoUpdate(): Promise<void> {
 
 /**
  * An update that the user asks for in the app. All Pokebots images of one release have the same version, so
- * the host must tell the builds apart by their commit.
+ * the host must tell the builds apart by their commit. The registry gets each new build, and the host keeps the
+ * image that it pulled last.
  */
 async function updateFromApp(): Promise<void> {
   const image = "localhost:5000/pokebots";
   const publish = (revision: string, created: string, server = "online") =>
     must(
-      `docker build --quiet --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null && docker push --quiet ${image}:latest >/dev/null`,
+      `before=$(docker image inspect --format '{{.Id}}' ${image}:latest)
+       docker build --quiet --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null
+       docker push --quiet ${image}:latest >/dev/null
+       docker tag "$before" ${image}:latest`,
     );
   const folder = "/srv/openbot/main";
   must(`mkdir -p ${folder}/update-requests ${folder}/update-status`);
