@@ -35,6 +35,8 @@ const DYNAMIC_ISLAND_COMPACT_WINDOW_HOVER_ROOM = 18;
 // dropping to the compact height on the same tick guillotines the still-tall island - the lower
 // half disappears at once while the top morphs. Hold the tall window until the shell has landed.
 const DYNAMIC_ISLAND_COLLAPSE_SETTLE_MS = 700;
+/** Hidden island windows stay alive for this grace period so quick reappearances do not reload. */
+const DYNAMIC_ISLAND_IDLE_DESTROY_MS = 25_000;
 
 const MACBOOK_NOTCH_REFERENCE = {
   displayWidth: 1512,
@@ -106,6 +108,7 @@ export class DynamicIslandWindowController {
   readonly #windowReconciliation = Semaphore.makeUnsafe(1);
   /** Windows that fired `ready-to-show`. A window that is not ready stays hidden: it would show blank. */
   readonly #readyWindows = new WeakSet<BrowserWindow>();
+  #idleDestroyTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
 
   constructor(options: DynamicIslandWindowControllerOptions) {
@@ -191,6 +194,13 @@ export class DynamicIslandWindowController {
     for (const window of this.#windows.values()) {
       sendToRenderer(window, IPC_ENDPOINTS.dynamicIsland.presentation, presentation);
     }
+    if (this.#isWanted()) {
+      this.#cancelIdleDestroy();
+      if (this.#windows.size === 0) {
+        void Effect.runPromise(this.reconcileWindow());
+        return;
+      }
+    }
     this.#syncVisibility();
   }
 
@@ -200,8 +210,12 @@ export class DynamicIslandWindowController {
     );
     if (!entry) return;
     const [displayId, window] = entry;
-    if (interactive) this.#interactiveDisplays.add(displayId);
-    else this.#interactiveDisplays.delete(displayId);
+    if (interactive) {
+      this.#cancelIdleDestroy();
+      this.#interactiveDisplays.add(displayId);
+    } else {
+      this.#interactiveDisplays.delete(displayId);
+    }
     const display = this.#options.getDisplays().find((candidate) => candidate.id === displayId);
     const bounds = display ? this.#islandBounds(display) : undefined;
     this.#cancelCollapse(displayId);
@@ -397,6 +411,11 @@ export class DynamicIslandWindowController {
       this.destroyWindows();
       return;
     }
+    if (!this.#isWanted()) {
+      if (this.#windows.size > 0) this.#syncVisibility();
+      return;
+    }
+    this.#cancelIdleDestroy();
 
     const allDisplays = this.#options.getDisplays();
     const builtInDisplays = allDisplays.filter((display) => display.internal);
@@ -453,6 +472,46 @@ export class DynamicIslandWindowController {
     }
   }).bind(this);
 
+  #isWanted(): boolean {
+    return (
+      !this.#destroyed &&
+      this.#options.windowKind !== null &&
+      this.#preference.enabled &&
+      (!this.#preference.needsYouOnly || dynamicIslandShowsMode(this.#preference, this.#presentation.mode))
+    );
+  }
+
+  #cancelIdleDestroy(): void {
+    if (this.#idleDestroyTimer === null) return;
+    clearTimeout(this.#idleDestroyTimer);
+    this.#idleDestroyTimer = null;
+  }
+
+  #scheduleIdleDestroy(): void {
+    if (this.#destroyed || this.#idleDestroyTimer !== null || this.#windows.size === 0) return;
+    this.#idleDestroyTimer = setTimeout(() => {
+      this.#idleDestroyTimer = null;
+      if (this.#destroyed || this.#isWanted() || this.#interactiveDisplays.size > 0 || this.#collapseTimers.size > 0) {
+        return;
+      }
+      void Effect.runPromise(
+        this.#windowReconciliation.withPermit(
+          Effect.sync(() => {
+            if (
+              this.#destroyed ||
+              this.#isWanted() ||
+              this.#interactiveDisplays.size > 0 ||
+              this.#collapseTimers.size > 0
+            ) {
+              return;
+            }
+            this.destroyWindows();
+          }),
+        ),
+      );
+    }, DYNAMIC_ISLAND_IDLE_DESTROY_MS);
+  }
+
   /**
    * Whether the windows are on screen. With `needsYouOnly` on, the island takes the notch only for an
    * approval, a question or a browser step, and every other mode hides the window, so the notch is
@@ -460,7 +519,7 @@ export class DynamicIslandWindowController {
    * the collapse ends. `reassert` shows a window that is already visible again, as a reconciliation does.
    */
   #syncVisibility(onlyDisplayId?: number, reassert = false): void {
-    const wanted = !this.#preference.needsYouOnly || dynamicIslandShowsMode(this.#preference, this.#presentation.mode);
+    const wanted = this.#isWanted();
     for (const [displayId, window] of this.#windows) {
       if (onlyDisplayId !== undefined && displayId !== onlyDisplayId) continue;
       if (window.isDestroyed() || !this.#readyWindows.has(window)) continue;
@@ -470,6 +529,11 @@ export class DynamicIslandWindowController {
       }
       if (this.#interactiveDisplays.has(displayId) || this.#collapseTimers.has(displayId)) continue;
       if (window.isVisible()) window.hide();
+    }
+    if (wanted || this.#interactiveDisplays.size > 0 || this.#collapseTimers.size > 0) {
+      this.#cancelIdleDestroy();
+    } else if (this.#windows.size > 0) {
+      this.#scheduleIdleDestroy();
     }
   }
 
@@ -589,6 +653,7 @@ export class DynamicIslandWindowController {
   }
 
   private destroyWindows(): void {
+    this.#cancelIdleDestroy();
     for (const displayId of [...this.#collapseTimers.keys()]) this.#cancelCollapse(displayId);
     const windows = [...this.#windows.values()];
     this.#windows.clear();

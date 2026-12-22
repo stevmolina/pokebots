@@ -34,6 +34,8 @@ const AGENT_DOCK_WINDOW_SIZE = { width: 502, height: 640 } as const;
 /** A dock window whose page stopped opens again, as many times as this in `DOCK_REOPEN_WINDOW_MS`. */
 const DOCK_REOPEN_MAX = 3;
 const DOCK_REOPEN_WINDOW_MS = 60_000;
+/** Hidden dock windows stay alive for this grace period so brief switches do not reload. */
+const AGENT_DOCK_IDLE_DESTROY_MS = 25_000;
 
 export type AgentDockSendAction = Extract<AgentDockAction, { type: "send" }>;
 
@@ -100,6 +102,7 @@ export class AgentDockWindowController {
   readonly #followedWindows = new WeakSet<BrowserWindow>();
   /** When a dock window was opened again after its page stopped. */
   #reopens: number[] = [];
+  #idleDestroyTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
 
   constructor(options: AgentDockWindowControllerOptions) {
@@ -140,10 +143,12 @@ export class AgentDockWindowController {
       if (dragged !== null && dragOffset !== undefined) this.#offsets.set(dragged, dragOffset);
       const moved =
         (previous === null) !== (presentation === null) ||
+        (presentation !== null && this.#liveWindows().length === 0) ||
         !isDeepStrictEqual(previous?.display, presentation?.display) ||
         previous?.edge !== presentation?.edge ||
         previous?.sizePercent !== presentation?.sizePercent ||
         !isDeepStrictEqual(previous?.offsets, presentation?.offsets);
+      if (presentation !== null) this.#cancelIdleDestroy();
       return moved ? this.reconcileWindow() : Effect.void;
     });
   }
@@ -375,8 +380,10 @@ export class AgentDockWindowController {
           this.#windows = this.#liveWindows();
           if (this.#presentation === null) {
             for (const { window } of this.#windows) window.hide();
+            if (this.#windows.length > 0) this.#scheduleIdleDestroy();
             return Effect.void;
           }
+          this.#cancelIdleDestroy();
           const targets = this.#targetDisplays();
           const targetIds = new Set(targets.map((display) => display.id));
           // A window stays on its display. A window whose display is no longer a choice moves to a display
@@ -504,7 +511,30 @@ export class AgentDockWindowController {
     this.#destroyWindow();
   }
 
+  #cancelIdleDestroy(): void {
+    if (this.#idleDestroyTimer === null) return;
+    clearTimeout(this.#idleDestroyTimer);
+    this.#idleDestroyTimer = null;
+  }
+
+  #scheduleIdleDestroy(): void {
+    if (this.#destroyed || this.#idleDestroyTimer !== null || this.#windows.length === 0) return;
+    this.#idleDestroyTimer = setTimeout(() => {
+      this.#idleDestroyTimer = null;
+      if (this.#destroyed || this.#presentation !== null) return;
+      void Effect.runPromise(
+        this.#reconciliation.withPermit(
+          Effect.sync(() => {
+            if (this.#destroyed || this.#presentation !== null) return;
+            this.#destroyWindow();
+          }),
+        ),
+      );
+    }, AGENT_DOCK_IDLE_DESTROY_MS);
+  }
+
   #destroyWindow(): void {
+    this.#cancelIdleDestroy();
     for (const { window } of this.#windows) this.#closeWindow(window);
   }
 

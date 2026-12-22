@@ -53,6 +53,11 @@
   animation: none;
 }
 
+/* An unfocused or hidden window pauses the hopping balls to stop background compositing. */
+:root[data-openbot-window-unfocused] .agent-row-agent-status-working .agent-row-thinking-dots i {
+  animation-play-state: paused;
+}
+
 /* A low hop with a soft squash, so each ball stays inside the pill border. */
 @keyframes agent-row-ball-hop {
   0%,

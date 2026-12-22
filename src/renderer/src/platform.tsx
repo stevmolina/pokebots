@@ -1,4 +1,5 @@
 import type { AppInfo } from "@pokebots/contracts/ipc";
+import { WINDOW_UNFOCUSED_ATTRIBUTE } from "@pokebots/ui/document-rendering";
 import { createSignal, flush, onSettled } from "solid-js";
 import { appPort } from "./app-port";
 import type { AppProps } from "./app-providers";
@@ -26,17 +27,25 @@ const Platform = createSimpleContext({
   name: "Platform",
   init: (props: AppProps & { appInfo?: AppInfo }) => {
     const [appInfo, setAppInfo] = createSignal<AppInfo | null>(props.appInfo ?? null);
-    const [appFocused, setAppFocused] = createSignal(document.hasFocus());
+    const [appFocused, setAppFocused] = createSignal(document.hasFocus() && !document.hidden);
     // Whether `appInfo` is what main reported, as opposed to the fallback below.
     // Analytics attribution is only honest about the former.
     let infoFromHost = false;
     let appFrame: HTMLDivElement | undefined;
 
     onSettled(() => {
-      const handleBlur = () => flush(() => setAppFocused(false));
-      const handleFocus = () => flush(() => setAppFocused(true));
+      const syncFocus = (focused: boolean) => {
+        const active = focused && !document.hidden;
+        document.documentElement.toggleAttribute(WINDOW_UNFOCUSED_ATTRIBUTE, !active);
+        flush(() => setAppFocused(active));
+      };
+      const handleBlur = () => syncFocus(false);
+      const handleFocus = () => syncFocus(true);
+      const handleVisibilityChange = () => syncFocus(document.hasFocus());
+      document.documentElement.toggleAttribute(WINDOW_UNFOCUSED_ATTRIBUTE, !document.hasFocus() || document.hidden);
       window.addEventListener("blur", handleBlur);
       window.addEventListener("focus", handleFocus);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
       // The web client has no main process to ask, so it passes a fixed `appInfo`.
       if (!props.appInfo)
         void appPort()
@@ -59,6 +68,8 @@ const Platform = createSimpleContext({
       return () => {
         window.removeEventListener("blur", handleBlur);
         window.removeEventListener("focus", handleFocus);
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+        document.documentElement.removeAttribute(WINDOW_UNFOCUSED_ATTRIBUTE);
       };
     });
 

@@ -38,33 +38,57 @@ export function createMachineActivity(options: {
   enabled: () => boolean;
   activeServerId: () => string;
 }) {
-  const [version, setVersion] = createSignal(0);
+  const serverVersions = new Map<string, ReturnType<typeof createSignal<number>>>();
+  const versionOf = (serverId: string) => {
+    let signal = serverVersions.get(serverId);
+    if (!signal) {
+      signal = createSignal(0);
+      serverVersions.set(serverId, signal);
+    }
+    return signal;
+  };
+  const pendingServers = new Set<string>();
   let bumpScheduled = false;
-  const bump = () => {
+  const bump = (serverId: string) => {
+    pendingServers.add(serverId);
     if (bumpScheduled) return;
     bumpScheduled = true;
-    // After the coordinator's own listener took the event, whatever the order of the listeners.
+    // Wait two microtasks so the Dynamic Island coordinator's batched microtask applies the events
+    // first, whatever the order of the listeners.
     queueMicrotask(() => {
-      bumpScheduled = false;
-      setVersion((current) => current + 1);
+      queueMicrotask(() => {
+        bumpScheduled = false;
+        if (disposed || pendingServers.size === 0) {
+          pendingServers.clear();
+          return;
+        }
+        const ids = [...pendingServers];
+        pendingServers.clear();
+        for (const id of ids) {
+          const signal = serverVersions.get(id);
+          if (signal) signal[1]((current) => current + 1);
+        }
+      });
     });
   };
   let disposed = false;
   const appliedSnapshots = new Set<string>();
   onCleanup(() => {
     disposed = true;
+    pendingServers.clear();
+    serverVersions.clear();
   });
 
   onSettled(() =>
-    serversPort().agent.onScopedEvent(({ event }) => {
-      if (!disposed && options.enabled() && ACTIVITY_EVENTS.has(event.type)) bump();
+    serversPort().agent.onScopedEvent(({ serverId, event }) => {
+      if (!disposed && options.enabled() && ACTIVITY_EVENTS.has(event.type)) bump(serverId);
     }),
   );
 
   return {
     /** What the agents of a server do now, or null for a server that sent nothing yet. */
     activity(serverId: string): MachineActivity | null {
-      version();
+      versionOf(serverId)[0]();
       return options.coordinator.serverState(serverId);
     },
     /** Asks a server for its runtime snapshot again, so the view does not wait for its next turn. */
@@ -84,7 +108,7 @@ export function createMachineActivity(options: {
               options.activeServerId(),
             );
           }
-          bump();
+          bump(serverId);
         });
     },
   };

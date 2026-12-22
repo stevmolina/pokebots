@@ -2312,3 +2312,14 @@ button.chat-action-target:active,
 .media-stage-details .image-generation-spec:nth-child(2)::before {
   content: none;
 }
+
+/* An unfocused or hidden window pauses infinite animations so Chromium does not composite idle frames. */
+:root[data-openbot-window-unfocused] .agent-activity-shine,
+:root[data-openbot-window-unfocused] .agent-activity-shine-text,
+:root[data-openbot-window-unfocused] .agent-activity-entry[data-plain="true"] .agent-activity-shine,
+:root[data-openbot-window-unfocused] .agent-activity-entry[data-plain="true"] .agent-activity-shine-text,
+:root[data-openbot-window-unfocused] .chat-action-target-status-in-progress .ui-marker-icon svg,
+:root[data-openbot-window-unfocused] .image-generation-glow,
+:root[data-openbot-window-unfocused] .media-generation-label[data-shine] {
+  animation-play-state: paused;
+}

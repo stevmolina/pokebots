@@ -13,6 +13,12 @@ export const NO_BLUR_ATTRIBUTE = "data-openbot-no-blur";
  */
 export const STILL_FACES_ATTRIBUTE = "data-openbot-still-faces";
 
+/**
+ * The root attribute when the window is unfocused or hidden. Infinite CSS animations pause under it
+ * so an idle background window does not keep Chromium compositing over backdrop blurs or vibrancy.
+ */
+export const WINDOW_UNFOCUSED_ATTRIBUTE = "data-openbot-window-unfocused";
+
 function read(): boolean {
   return document.documentElement.hasAttribute(STILL_FACES_ATTRIBUTE);
 }
