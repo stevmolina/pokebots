@@ -25,7 +25,8 @@ export interface AgentDeviceOrigin {
   threadId: string;
 }
 
-export type AgentDeviceAction = ShiplyInputAction
+export type AgentDeviceAction =
+  | ShiplyInputAction
   | { type: "screen" | "inspect" | "elements" }
   | { type: "open-url"; url: string }
   | { type: "install-url"; url: string; appId: string }

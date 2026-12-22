@@ -138,6 +138,10 @@ export class ShiplyLive {
         if (buffer.length > MAX_LINE_CHARS) return;
         let changed = false;
         for (const line of lines) {
+          if (line.startsWith("id:")) {
+            const id = line.slice(3).trim();
+            if (/^\d+$/u.test(id) && Number.isSafeInteger(Number(id))) reader.since = Number(id);
+          }
           if (!line.startsWith("data:")) continue;
           const event = parse(line.slice(5));
           if (!event) continue;

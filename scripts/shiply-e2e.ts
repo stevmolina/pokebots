@@ -120,7 +120,12 @@ plugin({
 const logged: string[] = [];
 for (const stream of [process.stdout, process.stderr]) {
   const write = stream.write.bind(stream);
-  stream.write = (chunk, encodingOrCallback?, callback?) => {
+  type WriteCallback = (error?: Error | null) => void;
+  stream.write = (
+    chunk: string | Uint8Array,
+    encodingOrCallback?: BufferEncoding | WriteCallback,
+    callback?: WriteCallback,
+  ) => {
     logged.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
     return typeof encodingOrCallback === "function"
       ? write(chunk, encodingOrCallback)
@@ -236,9 +241,10 @@ function standInDevices() {
         watcher.frame(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
         return {
           input: (input) => void inputs.push(input),
-          stop: () => Effect.sync(() => {
-            state.watchers -= 1;
-          }),
+          stop: () =>
+            Effect.sync(() => {
+              state.watchers -= 1;
+            }),
         };
       }),
     personDriving: () => state.personDriving,

@@ -25,7 +25,7 @@ const LAST_RETRY_MS = 30_000;
 const FRAME_WIDTH = 900;
 const DRAG_STEPS = 10;
 
-export interface ShiplyRecording {
+interface ShiplyRecording {
   /** Ends the recording and gives the file, or null when there is none. */
   stop(): Promise<string | null>;
   /** Deletes the file. */

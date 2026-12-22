@@ -5,7 +5,7 @@ import { File, FileMode, Paths } from "expo-file-system";
 import { useLocalSearchParams } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
 import { Button, Typography } from "heroui-native";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { base64Bytes } from "@/features/chat/model/base64-bytes";
 import { queryKeys } from "@/features/workspace/model/query-keys";
@@ -14,13 +14,14 @@ import { isShiplyNotFound } from "../model/shiply-text";
 import { useShiplyServer, useShiplySession } from "../model/use-shiply";
 
 /** Null in an older development build with no video module. */
-const videoPlayer: typeof import("../components/replay-player") | null = requireOptionalNativeModule("ExpoVideo")
-  ? require("../components/replay-player")
-  : null;
+const hasVideoPlayer = Boolean(requireOptionalNativeModule("ExpoVideo"));
+const ReplayPlayer = lazy(() =>
+  import("../components/replay-player").then((module) => ({ default: module.ReplayPlayer })),
+);
 
 /** iOS plays MP4 and QuickTime. Android also plays the WebM of a browser recording. */
 function playable(mime: string): boolean {
-  if (!videoPlayer) return false;
+  if (!hasVideoPlayer) return false;
   return Platform.OS === "ios" ? /mp4|quicktime/u.test(mime) : mime.startsWith("video/");
 }
 
@@ -34,11 +35,11 @@ type Replay =
  * The private replay of one session. The video comes over the Team connection into a temporary
  * file, which is deleted when the screen closes.
  */
-function useReplayFile(serverId: string, task: string, lease: string): Replay {
+function useReplayFile(serverId: string, task: string, lease: string, allowed: boolean): Replay {
   const { api, enabled } = useShiplyServer(serverId);
   const [replay, setReplay] = useState<Replay>({ state: "loading", share: 0 });
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !allowed) return;
     let cancelled = false;
     let file: File | null = null;
     const remove = () => {
@@ -65,7 +66,7 @@ function useReplayFile(serverId: string, task: string, lease: string): Replay {
         const handle = file.open(FileMode.ReadWrite);
         try {
           handle.offset = offset;
-          handle.writeBytes(bytes);
+          await handle.writeBytes(bytes);
         } finally {
           handle.close();
         }
@@ -75,15 +76,15 @@ function useReplayFile(serverId: string, task: string, lease: string): Replay {
         setReplay({ state: "loading", share: chunk.size > 0 ? offset / chunk.size : 0 });
       }
     };
-    load().catch((error: unknown) => {
+    const loading = load().catch((error: unknown) => {
       remove();
       if (!cancelled) setReplay({ state: "failed", missing: isShiplyNotFound(error) });
     });
     return () => {
       cancelled = true;
-      remove();
+      void loading.then(remove);
     };
-  }, [api, enabled, lease, serverId, task]);
+  }, [allowed, api, enabled, lease, serverId, task]);
   return replay;
 }
 
@@ -96,17 +97,19 @@ export function DeviceReplayScreen() {
 function ReplayView({ onRetry }: { onRetry: () => void }) {
   const { t, format } = useText();
   const { serverId, task, lease } = useLocalSearchParams<{ serverId: string; task: string; lease: string }>();
-  const replay = useReplayFile(serverId, task, lease);
   const query = useShiplySession(serverId, { task, lease });
   const privateSession = isShiplyNotFound(query.error);
+  const replay = useReplayFile(serverId, task, lease, !privateSession);
   const session = privateSession ? undefined : query.data;
   const { scope, online } = useShiplyServer(serverId);
   const queryClient = useQueryClient();
 
-  if (!privateSession && replay.state === "ready" && videoPlayer)
+  if (!privateSession && replay.state === "ready" && hasVideoPlayer)
     return (
       <View className="flex-1 bg-black">
-        <videoPlayer.ReplayPlayer uri={replay.uri} />
+        <Suspense fallback={null}>
+          <ReplayPlayer uri={replay.uri} />
+        </Suspense>
       </View>
     );
 

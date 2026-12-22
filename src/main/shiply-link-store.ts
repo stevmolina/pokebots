@@ -33,7 +33,7 @@ const fileSchema = Schema.Struct({
 });
 type StoredFile = typeof fileSchema.Type;
 
-export class ShiplyStoreFailed extends Schema.TaggedError<ShiplyStoreFailed>()("ShiplyStoreFailed", {
+class ShiplyStoreFailed extends Schema.TaggedError<ShiplyStoreFailed>()("ShiplyStoreFailed", {
   cause: Schema.Defect(),
 }) {}
 

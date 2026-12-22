@@ -70,7 +70,7 @@ function computerName(value: unknown): string | null {
   return optionalWords(value, 200);
 }
 
-export function shiplyDevice(hostId: string, value: unknown): ShiplyDevice {
+function shiplyDevice(hostId: string, value: unknown): ShiplyDevice {
   const raw = record(value);
   const shiplyId = words(raw.id, 200);
   const place = placed(hostId, shiplyId, raw.where);

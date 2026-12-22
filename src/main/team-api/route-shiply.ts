@@ -37,7 +37,7 @@ async function run<T>(effect: Effect.Effect<T, ShiplyFailed>, privateRead = fals
   const result = await Effect.runPromise(Effect.result(effect));
   if (Result.isSuccess(result)) return result.success;
   const { code, status, message } = result.failure;
-  if (privateRead && status === 401) throw new HttpError(404, sourceText("shiply.card.private"));
+  if (privateRead && status === 401) throw new HttpError(404, sourceText("error.shiply.notLinked"));
   const answer = code === "OWNER_ONLY" ? 403 : PASSED_STATUSES.has(status) ? status : 400;
   throw new HttpError(answer, message);
 }
@@ -65,7 +65,7 @@ export async function routeShiply(
   const body = await readJson(request);
   const id = member.id;
   const owner = { owner: member.role === "owner" };
-  const answer = async (): Promise<object> => {
+  const answer = async () => {
     switch (url.pathname) {
       case SHIPLY_ROUTES.status:
         return service.status(id, owner);

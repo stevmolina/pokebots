@@ -33,7 +33,7 @@ export function isTransient(failure: ShiplyFailed): boolean {
 }
 
 /** `OPENBOT_SHIPLY_URL` is for development: https, or http on this computer only. */
-export function shiplyOrigin(override: string | undefined): string {
+function shiplyOrigin(override: string | undefined): string {
   if (!override) return SHIPLY_ORIGIN;
   const url = new URL(override);
   const loopback = url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");

@@ -203,7 +203,12 @@ export const handleDeviceTool = Effect.fn("DeviceTools.handle")(function* (
       }
       case "device_act": {
         const input = yield* parse(actSchema, request.arguments);
-        const answer = yield* host.act(member, input, input.action);
+        const action = input.action;
+        const normalized =
+          action.type === "press-key"
+            ? { type: action.type, key: action.key, ...(action.modifier ? { modifier: action.modifier } : {}) }
+            : action;
+        const answer = yield* host.act(member, input, normalized);
         const image = typeof answer.base64 === "string" ? answer.base64 : null;
         const { base64: _base64, ...rest } = answer;
         const details = JSON.stringify(rest).slice(0, 100_000);
