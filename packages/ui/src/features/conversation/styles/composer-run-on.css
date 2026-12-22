@@ -8,23 +8,26 @@
   max-width: 100%;
 }
 
-.ui-button.composer-run-on-suggest {
-  display: block;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: min(24rem, 100%);
-  height: auto;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  line-height: var(--openbot-leading-sm);
-  color: var(--openbot-text-muted);
-  text-align: start;
-}
-
 .composer-run-on-trigger {
+  position: relative;
   width: 28px;
   height: 28px;
   color: var(--openbot-text-muted);
+}
+
+/* The machine is busy and the home suggests a quieter one. The menu holds the text and the move. */
+.composer-run-on-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-warning);
+}
+
+.composer-run-on-trigger > .composer-run-on-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
 }
 
 .composer-run-on-note {
@@ -74,6 +77,13 @@
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);
   color: inherit;
+}
+
+.ui-action-menu.composer-run-on-menu .composer-run-on-suggest[role="menuitem"] {
+  height: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: var(--openbot-leading-sm);
 }
 
 .composer-run-on-heading {
