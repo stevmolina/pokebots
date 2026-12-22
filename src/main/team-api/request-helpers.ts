@@ -69,11 +69,40 @@ import {
   type TeamCapabilitiesV10,
 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
-import { readBodyWithin } from "../http-body";
+import { readBodyWithin, recordRequestBytes } from "../http-body";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 
 export const JSON_LIMIT = 1024 * 1024;
+
+interface InternalJsonBody {
+  readonly value: unknown;
+  readonly byteLength: number;
+}
+
+interface CachedRequestProtocol {
+  readonly protocol: number;
+  readonly capabilities: Set<string>;
+  readonly validatedV10: boolean;
+}
+
+const internalJsonBodies = new WeakMap<IncomingMessage, InternalJsonBody>();
+const cachedRequestProtocols = new WeakMap<IncomingMessage, CachedRequestProtocol>();
+const cachedRequestCapabilityListsV10 = new WeakMap<IncomingMessage, TeamCapabilitiesV10 | null>();
+
+/** Attaches an already-parsed wire JSON body to an in-process Team API request so `readJson` skips stringify/parse. */
+export function attachInternalJsonBody(request: IncomingMessage, value: unknown, byteLength: number): void {
+  internalJsonBodies.set(request, { value, byteLength });
+}
+
+/** Attaches pre-validated protocol & capability set for an in-process request (skips header encode/split/expand x4). */
+export function attachInternalProtocol(request: IncomingMessage, protocol: number, capabilities: Set<string>): void {
+  cachedRequestProtocols.set(request, { protocol, capabilities, validatedV10: true });
+}
+
+export function hasValidatedInternalProtocol(request: IncomingMessage): boolean {
+  return cachedRequestProtocols.get(request)?.validatedV10 === true;
+}
 /** A response body leaves room in one WebRTC frame for the response envelope around it. */
 export const WEBRTC_FRAME_BODY_BUDGET = Math.floor(TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES * 0.75);
 
@@ -143,27 +172,41 @@ function isLowSurrogate(code: number): boolean {
 }
 
 export function requestCapabilities(request: IncomingMessage): Set<string> {
+  const cached = cachedRequestProtocols.get(request);
+  if (cached) return cached.capabilities;
   const protocol = requestProtocol(request);
+  let capabilities: Set<string>;
   if (protocol >= TEAM_PROTOCOL_V10) {
     // `#protocolIssue` refuses a malformed list; a route above it reads none.
     const lists = requestCapabilityListsV10(request);
-    return new Set(lists ? expandTeamCapabilitiesV10(lists).filter(isTeamCurrentCapability) : []);
+    capabilities = new Set(lists ? expandTeamCapabilitiesV10(lists).filter(isTeamCurrentCapability) : []);
+  } else {
+    const header = request.headers[TEAM_CAPABILITIES_HEADER.toLowerCase()];
+    const value = Array.isArray(header) ? header.join(",") : header;
+    // Protocol 9 lists up to 256 capabilities, which can pass 4 KB.
+    if (!value || value.length > (protocol >= TEAM_PROTOCOL_V9 ? 8_192 : 4_096)) {
+      capabilities = new Set();
+    } else {
+      const list = value.split(",").map((capability) => capability.trim());
+      capabilities =
+        list.length > teamProtocolCapabilityLimit(protocol) ? new Set() : new Set(list.filter(isTeamCurrentCapability));
+    }
   }
-  const header = request.headers[TEAM_CAPABILITIES_HEADER.toLowerCase()];
-  const value = Array.isArray(header) ? header.join(",") : header;
-  // Protocol 9 lists up to 256 capabilities, which can pass 4 KB.
-  if (!value || value.length > (protocol >= TEAM_PROTOCOL_V9 ? 8_192 : 4_096)) return new Set();
-  const capabilities = value.split(",").map((capability) => capability.trim());
-  if (capabilities.length > teamProtocolCapabilityLimit(protocol)) return new Set();
-  return new Set(capabilities.filter(isTeamCurrentCapability));
+  cachedRequestProtocols.set(request, { protocol, capabilities, validatedV10: false });
+  return capabilities;
 }
 
 /** The two lists of a protocol 10 request (`v10.ts`), or null when one is malformed. A missing header is an empty list. */
 export function requestCapabilityListsV10(request: IncomingMessage): TeamCapabilitiesV10 | null {
-  return readTeamCapabilitiesV10(
+  if (cachedRequestCapabilityListsV10.has(request)) {
+    return cachedRequestCapabilityListsV10.get(request) ?? null;
+  }
+  const lists = readTeamCapabilitiesV10(
     headerCapabilityList(request, TEAM_CAPABILITIES_HEADER),
     headerCapabilityList(request, TEAM_ABSENT_CAPABILITIES_HEADER),
   );
+  cachedRequestCapabilityListsV10.set(request, lists);
+  return lists;
 }
 
 function headerCapabilityList(request: IncomingMessage, name: string): string[] | null {
@@ -358,10 +401,23 @@ export function parseBrowserBounds(value: unknown): {
 }
 
 export async function readJson(request: IncomingMessage): Promise<DynamicRecord> {
-  const body = await readBodyWithin(request, JSON_LIMIT);
-  if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+  let value: unknown;
+  const internal = internalJsonBodies.get(request);
+  if (internal !== undefined) {
+    internalJsonBodies.delete(request);
+    recordRequestBytes(request, internal.byteLength);
+    if (internal.byteLength > JSON_LIMIT) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+    value = internal.value;
+  } else {
+    const body = await readBodyWithin(request, JSON_LIMIT);
+    if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+    try {
+      value = JSON.parse(body.toString("utf8"));
+    } catch {
+      throw new HttpError(400, "A valid JSON object is required.");
+    }
+  }
   try {
-    const value = JSON.parse(body.toString("utf8"));
     const path = request.url ?? "/";
     const sideRoute = teamSideRouteCodec(path);
     const capabilities = requestCapabilities(request);
@@ -385,6 +441,8 @@ export async function readJson(request: IncomingMessage): Promise<DynamicRecord>
 }
 
 export function requestProtocol(request: IncomingMessage): number {
+  const cached = cachedRequestProtocols.get(request);
+  if (cached) return cached.protocol;
   const raw = firstHeaderValue(request.headers[TEAM_PROTOCOL_VERSION_HEADER.toLowerCase()]);
   const protocol = raw ? Number(raw) : TEAM_PROTOCOL_V1;
   return Number.isSafeInteger(protocol) ? protocol : TEAM_PROTOCOL_V1;

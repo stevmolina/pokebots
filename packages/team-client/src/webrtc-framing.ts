@@ -11,11 +11,17 @@ const FRAME_TYPE_BINARY = 2;
 const MAXIMUM_ASSEMBLIES = 16;
 const MAXIMUM_BUFFERED_BYTES = 8 * 1024 * 1024;
 const ASSEMBLY_EXPIRY_MILLISECONDS = 30_000;
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
 interface Assembly {
   type: number;
   bytes: Uint8Array<ArrayBuffer>;
   received: number;
+  /** Contiguous prefix length received from offset 0 (fast path when fragments arrive in order). */
+  contiguous: number;
+  /** Non-overlapping [start, end) ranges beyond `contiguous` when fragments arrive out of order. */
+  outOfOrder: Array<[number, number]> | null;
   updatedAt: number;
 }
 
@@ -25,7 +31,7 @@ export function encodeTeamWebRtcPayload(
   messageId = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0,
 ): Array<string | ArrayBuffer> {
   const maximumFrameBytes = normalizedMaximumMessageSize(maximumMessageSize);
-  const bytes = isString(data) ? new TextEncoder().encode(data) : new Uint8Array(data);
+  const bytes = isString(data) ? utf8Encoder.encode(data) : new Uint8Array(data);
   if (isString(data) && bytes.byteLength <= maximumFrameBytes) return [data];
   if (bytes.byteLength > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) {
     throw new Error("The WebRTC payload is larger than the protocol limit.");
@@ -81,31 +87,88 @@ export class TeamWebRtcPayloadDecoder {
       throw new Error("The WebRTC payload frame is invalid.");
     }
     let assembly = this.#assemblies.get(messageId);
-    if (offset === 0) {
-      if (assembly) this.#delete(messageId);
+    if (!assembly) {
       if (this.#assemblies.size >= MAXIMUM_ASSEMBLIES || this.#bufferedBytes + totalBytes > MAXIMUM_BUFFERED_BYTES) {
         throw new Error("Too many WebRTC payloads are being assembled.");
       }
-      assembly = { type, bytes: new Uint8Array(totalBytes), received: 0, updatedAt: now };
+      assembly = {
+        type,
+        bytes: new Uint8Array(totalBytes),
+        received: 0,
+        contiguous: 0,
+        outOfOrder: null,
+        updatedAt: now,
+      };
+      this.#assemblies.set(messageId, assembly);
+      this.#bufferedBytes += totalBytes;
+    } else if (offset === 0 && assembly.contiguous > 0) {
+      // A re-sent offset-0 fragment starts a fresh assembly for this messageId (matching previous behavior).
+      this.#delete(messageId);
+      if (this.#assemblies.size >= MAXIMUM_ASSEMBLIES || this.#bufferedBytes + totalBytes > MAXIMUM_BUFFERED_BYTES) {
+        throw new Error("Too many WebRTC payloads are being assembled.");
+      }
+      assembly = {
+        type,
+        bytes: new Uint8Array(totalBytes),
+        received: 0,
+        contiguous: 0,
+        outOfOrder: null,
+        updatedAt: now,
+      };
       this.#assemblies.set(messageId, assembly);
       this.#bufferedBytes += totalBytes;
     }
-    if (
-      !assembly ||
-      assembly.type !== type ||
-      assembly.bytes.byteLength !== totalBytes ||
-      offset !== assembly.received
-    ) {
+    if (assembly.type !== type || assembly.bytes.byteLength !== totalBytes) {
       this.#delete(messageId);
       throw new Error("The WebRTC payload fragments are not contiguous.");
     }
-    assembly.bytes.set(chunk, offset);
-    assembly.received += chunk.byteLength;
+    const end = offset + chunk.byteLength;
+    if (offset === assembly.contiguous) {
+      assembly.bytes.set(chunk, offset);
+      assembly.contiguous = end;
+      assembly.received += chunk.byteLength;
+      if (assembly.outOfOrder !== null) {
+        while (assembly.outOfOrder.length > 0) {
+          const next = assembly.outOfOrder[0];
+          if (!next || next[0] > assembly.contiguous) break;
+          if (next[0] < assembly.contiguous) {
+            this.#delete(messageId);
+            throw new Error("The WebRTC payload fragments overlap.");
+          }
+          assembly.contiguous = next[1];
+          assembly.outOfOrder.shift();
+        }
+        if (assembly.outOfOrder.length === 0) assembly.outOfOrder = null;
+      }
+    } else if (offset > assembly.contiguous) {
+      let ranges = assembly.outOfOrder;
+      if (!ranges) {
+        ranges = [];
+        assembly.outOfOrder = ranges;
+      }
+      let insertAt = 0;
+      while (insertAt < ranges.length) {
+        const range = ranges[insertAt];
+        if (!range) break;
+        if (end <= range[0]) break;
+        if (offset < range[1]) {
+          this.#delete(messageId);
+          throw new Error("The WebRTC payload fragments overlap.");
+        }
+        insertAt += 1;
+      }
+      assembly.bytes.set(chunk, offset);
+      assembly.received += chunk.byteLength;
+      ranges.splice(insertAt, 0, [offset, end]);
+    } else {
+      this.#delete(messageId);
+      throw new Error("The WebRTC payload fragments overlap.");
+    }
     assembly.updatedAt = now;
     if (assembly.received !== totalBytes) return undefined;
     const result = assembly.bytes;
     this.#delete(messageId);
-    if (type === FRAME_TYPE_TEXT) return new TextDecoder("utf-8", { fatal: true }).decode(result);
+    if (type === FRAME_TYPE_TEXT) return utf8Decoder.decode(result);
     return result.buffer;
   }
 

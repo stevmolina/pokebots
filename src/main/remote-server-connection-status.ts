@@ -37,6 +37,7 @@ export interface RemoteServerConnectionStatus {
   hostedSleep: ServerSummary["hostedSleep"];
   hostedIssue: ServerSummary["hostedIssue"];
   hostedStart: ServerSummary["hostedStart"];
+  iceCandidate?: ServerSummary["iceCandidate"];
 }
 
 export interface RemoteConnectionOutcome {

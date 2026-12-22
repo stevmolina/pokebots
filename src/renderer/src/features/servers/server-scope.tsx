@@ -214,6 +214,7 @@ const ServerScope = createSimpleContext({
         serverId: activeServerId(),
         onRecord: recordDesktopConnection,
         trigger: () => (connection.synced ? "unknown" : "cold_start"),
+        iceCandidate: () => selectedServer()?.iceCandidate ?? "unknown",
         blocked: () => !connection.hasContent,
         cached: () => connection.hasContent,
         stagesMs: () => lastConnectionStages,

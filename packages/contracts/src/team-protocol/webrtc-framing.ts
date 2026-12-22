@@ -4,6 +4,9 @@
 
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "../runtime-values";
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
+
 export const TEAM_PROTOCOL_V2 = 2 as const;
 export const TEAM_PROTOCOL_V2_CHANNELS = {
   rpc: "openbot-team-v2-rpc",
@@ -239,6 +242,43 @@ export function decodeTeamProtocolV2FileControlFrame(value: string | unknown): T
   throw invalid("file frame");
 }
 
+/**
+ * Fast-path encoder for already-constructed outbound frames (trusted internal callers).
+ * Validates envelope header fields and enforces `TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES` without
+ * re-walking the entire JSON payload tree. Untrusted inbound frames must use `decodeTeamProtocolV2*`.
+ */
+export function encodeTeamProtocolV2TrustedFrame(
+  frame: TeamProtocolV2RpcFrame | TeamProtocolV2AuthFrame | TeamProtocolV2EventFrame | TeamProtocolV2FileControlFrame,
+): string {
+  if (frame.version !== 2) throw invalid("frame");
+  if (frame.type === "request") {
+    if (!identifier(frame.requestId) || !operation(frame.operation)) throw invalid("RPC frame");
+  } else if (frame.type === "response") {
+    if (!identifier(frame.requestId)) throw invalid("RPC frame");
+    if ("error" in frame && !isError(frame.error)) throw invalid("RPC response");
+  } else if (frame.type === "event") {
+    if (!sequence(frame.sequence)) throw invalid("event frame");
+  } else if (frame.type === "event-ack") {
+    if (!offset(frame.throughSequence)) throw invalid("event frame");
+  } else if (frame.type === "event-reset") {
+    if (!sequence(frame.nextSequence)) throw invalid("event frame");
+  } else if (
+    frame.type === "auth-init" ||
+    frame.type === "auth-ready" ||
+    frame.type === "auth-complete" ||
+    frame.type === "auth-confirmed"
+  ) {
+    return encodeTeamProtocolV2Frame(frame);
+  } else if (frame.type === "event-control") {
+    return encodeTeamProtocolV2Frame(frame);
+  } else {
+    return encodeTeamProtocolV2Frame(frame);
+  }
+  const encoded = JSON.stringify(frame);
+  if (exceedsMaxJsonFrameBytes(encoded)) throw invalid("JSON frame size");
+  return encoded;
+}
+
 export function encodeTeamProtocolV2Frame(
   frame: TeamProtocolV2RpcFrame | TeamProtocolV2AuthFrame | TeamProtocolV2EventFrame | TeamProtocolV2FileControlFrame,
 ): string {
@@ -260,7 +300,7 @@ export function encodeTeamProtocolV2Frame(
   )
     encoded = JSON.stringify(decodeTeamProtocolV2EventFrame(frame));
   else encoded = JSON.stringify(decodeTeamProtocolV2FileControlFrame(frame));
-  if (byteLength(encoded) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) throw invalid("JSON frame size");
+  if (exceedsMaxJsonFrameBytes(encoded)) throw invalid("JSON frame size");
   return encoded;
 }
 
@@ -293,7 +333,7 @@ export function encodeTeamProtocolV2FileChunk(
 ): Uint8Array {
   if (!identifier(chunk.transferId) || !offset(chunk.offset) || !(chunk.bytes instanceof Uint8Array))
     throw invalid("file chunk");
-  const transferId = new TextEncoder().encode(chunk.transferId);
+  const transferId = utf8Encoder.encode(chunk.transferId);
   const frameSize = 10 + transferId.byteLength + chunk.bytes.byteLength;
   const limit = Math.min(TEAM_PROTOCOL_V2_MAX_BINARY_FRAME_BYTES, maximumMessageSize);
   if (frameSize > limit || chunk.bytes.byteLength === 0) throw invalid("file chunk size");
@@ -318,7 +358,7 @@ export function decodeTeamProtocolV2FileChunk(value: ArrayBuffer | Uint8Array): 
   const identifierLength = frame[1] ?? 0;
   const payloadOffset = 10 + identifierLength;
   if (identifierLength === 0 || payloadOffset >= frame.byteLength) throw invalid("file chunk");
-  const transferId = new TextDecoder("utf-8", { fatal: true }).decode(frame.subarray(2, 2 + identifierLength));
+  const transferId = utf8Decoder.decode(frame.subarray(2, 2 + identifierLength));
   const decodedOffset = Number(
     new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getBigUint64(2 + identifierLength),
   );
@@ -370,20 +410,42 @@ function isJson(value: unknown, depth = 0): value is TeamProtocolV2Json {
   if (depth > 32) return false;
   if (value === null || isBoolean(value) || isString(value)) return true;
   if (isNumber(value)) return Number.isFinite(value);
-  if (Array.isArray(value)) return value.length <= 10_000 && value.every((item) => isJson(item, depth + 1));
-  if (!isDynamicRecord(value) || Object.keys(value).length > 10_000) return false;
-  return Object.values(value).every((item) => isJson(item, depth + 1));
+  if (Array.isArray(value)) {
+    if (value.length > 10_000) return false;
+    for (let index = 0; index < value.length; index += 1) {
+      if (!isJson(value[index], depth + 1)) return false;
+    }
+    return true;
+  }
+  if (!isDynamicRecord(value)) return false;
+  let count = 0;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    count += 1;
+    if (count > 10_000 || !isJson(value[key], depth + 1)) return false;
+  }
+  return true;
 }
 
 function decodeJsonFrame(value: unknown): DynamicRecord | null {
   if (!isString(value)) return isDynamicRecord(value) ? value : null;
-  if (byteLength(value) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) throw invalid("JSON frame size");
+  if (exceedsMaxJsonFrameBytes(value)) throw invalid("JSON frame size");
   const parsed = JSON.parse(value);
   return isDynamicRecord(parsed) ? parsed : null;
 }
 
+function exceedsMaxJsonFrameBytes(value: string): boolean {
+  // Each UTF-16 code unit encodes to at most 3 UTF-8 bytes (4 for surrogate pairs, which are 2 code units = 2 bytes/unit).
+  if (value.length * 3 <= TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) return false;
+  if (value.length > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) return true;
+  return byteLength(value) > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES;
+}
+
 function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
+  if (typeof Buffer !== "undefined" && typeof Buffer.byteLength === "function") {
+    return Buffer.byteLength(value, "utf8");
+  }
+  return utf8Encoder.encode(value).byteLength;
 }
 
 function invalid(name: string): Error {

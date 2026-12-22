@@ -330,6 +330,7 @@ describe("team decoders", () => {
     ],
     ["server with a text connection sequence", decodeServer, { ...remoteServer, connectionSequence: "2" }],
     ["server with a false capability wait", decodeServer, { ...remoteServer, capabilitiesPending: false }],
+    ["server with an invalid ice candidate", decodeServer, { ...remoteServer, iceCandidate: "p2p" }],
     ["server with an invalid hosted issue", decodeServer, { ...remoteServer, hostedIssue: "<script>" }],
     ["server with an invalid restart flag", decodeServer, { ...remoteServer, restartAvailable: "false" }],
     [

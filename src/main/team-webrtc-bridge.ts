@@ -1,26 +1,21 @@
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import type { RemoteDesktopIceServer } from "@pokebots/contracts/ipc";
-import type { IceServer } from "@pokebots/contracts/signal-protocol/messages";
 import type { RemoteMemberRole } from "@pokebots/contracts/signal-protocol/ticket";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
-import { z } from "zod";
-import {
-  applyDevicePeerNotice,
-  DEVICE_PEER_CANDIDATES,
-  DEVICE_PEER_CLIENTS,
-  DEVICE_PEER_CLOSE_REASONS,
-  DEVICE_PEER_CONNECTION_STATES,
-  DEVICE_PEER_ICE_STATES,
-  DEVICE_PEER_STAGES,
-  DEVICE_PEER_TRIGGERS,
-} from "./device-peer-log";
+import { applyDevicePeerNotice } from "./device-peer-log";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import {
+  type BridgeMessage,
+  parseBridgeMessage,
+  type TeamWebRtcChannel,
+  type TeamWebRtcIceCandidate,
+} from "./team-webrtc-bridge-message";
 
-export type TeamWebRtcChannel = "rpc" | "rpc-bulk" | "events" | "files" | "desktop";
+export { parseBridgeMessage, type TeamWebRtcChannel, type TeamWebRtcIceCandidate };
 
 interface TeamWebRtcBridgeEvents {
   accountProfileChanged: [peerId: string];
@@ -63,7 +58,7 @@ interface TeamWebRtcBridgeEvents {
   egressClosed: [peerId: string];
   /** A frame on the egress channel: control as a string, data as binary. */
   egressData: [peerId: string, data: string | ArrayBuffer];
-  path: [peerId: string, path: "p2p" | "relay"];
+  path: [peerId: string, path: "p2p" | "relay", iceCandidate?: TeamWebRtcIceCandidate];
   error: [peerId: string, code: string, message: string, terminal?: boolean];
   iceServers: [peerId: string, servers: RemoteDesktopIceServer[]];
 }
@@ -73,61 +68,6 @@ interface TeamWebRtcBridgeOptions {
   preloadPath?: string;
   iceTransportPolicy?: "all" | "relay";
 }
-
-// The envelope the hidden peer window posts back, not the Signal protocol - it is one flat bag
-// because a single `port.on("message")` handler dispatches every reply and event on it, and the
-// discriminated Signal union it carries fragments of has already been decoded on the other side.
-// The schema stays zod and stays strict about it: this is the renderer-to-main trust boundary, and
-// the only thing shared with the wire contract is the shape of what crosses it, tied below.
-const iceServerSchema = z
-  .object({
-    urls: z.union([z.string(), z.array(z.string())]),
-    username: z.string().optional(),
-    credential: z.string().optional(),
-  })
-  .transform(
-    ({ urls, username, credential }): IceServer => ({
-      urls,
-      ...(username === undefined ? {} : { username }),
-      ...(credential === undefined ? {} : { credential }),
-    }),
-  ) satisfies z.ZodType<IceServer>;
-const bridgeMessageSchema = z
-  .object({
-    type: z.string().optional(),
-    commandId: z.string().optional(),
-    peerId: z.string().optional(),
-    hostId: z.string().optional(),
-    channel: z.enum(["rpc", "rpc-bulk", "events", "files", "desktop"]).optional(),
-    data: z.union([z.string(), z.instanceof(ArrayBuffer)]).optional(),
-    path: z.enum(["p2p", "relay"]).optional(),
-    code: z.string().optional(),
-    message: z.string().optional(),
-    terminal: z.boolean().optional(),
-    connectionId: z.string().optional(),
-    sessionId: z.string().optional(),
-    userId: z.string().optional(),
-    membershipId: z.string().optional(),
-    role: z.enum(["owner", "admin", "member"]).optional(),
-    sessionExpiresAt: z.number().int().positive().optional(),
-    localFingerprint: z.string().min(1).max(256).optional(),
-    remoteFingerprint: z.string().min(1).max(256).optional(),
-    iceServers: z.array(iceServerSchema).optional(),
-    deviceEvent: z.enum(["channels", "recovery", "closed"]).optional(),
-    reason: z.enum(DEVICE_PEER_CLOSE_REASONS).optional(),
-    stage: z.enum(DEVICE_PEER_STAGES).optional(),
-    durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
-    msSinceOffer: z.number().int().nonnegative().max(86_400_000).optional(),
-    iceRestarts: z.number().int().nonnegative().max(999).optional(),
-    iceState: z.enum(DEVICE_PEER_ICE_STATES).optional(),
-    connectionState: z.enum(DEVICE_PEER_CONNECTION_STATES).optional(),
-    localCandidate: z.enum(DEVICE_PEER_CANDIDATES).optional(),
-    remoteCandidate: z.enum(DEVICE_PEER_CANDIDATES).optional(),
-    trigger: z.enum(DEVICE_PEER_TRIGGERS).optional(),
-    client: z.enum(DEVICE_PEER_CLIENTS).optional(),
-  })
-  .loose();
-type BridgeMessage = z.infer<typeof bridgeMessageSchema>;
 
 type BridgeCommand =
   | {
@@ -177,6 +117,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
    * the close of the last window quits the app, and on a server the bridge can be the only window.
    */
   #lostWindow: BrowserWindow | null = null;
+  #nextCommandId = 0;
 
   constructor(options: TeamWebRtcBridgeOptions = {}) {
     super();
@@ -257,7 +198,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     channel: TeamWebRtcChannel,
     data: string | ArrayBuffer,
   ) {
-    yield* this.start();
+    if (!this.#port || this.#stopping) yield* this.start();
     yield* this.#command({ type: "send", peerId, channel, data });
   }).bind(this);
 
@@ -365,7 +306,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#port = port1;
     const ready = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     const listener = (event: { data: unknown }) => {
-      const message = bridgeMessageSchema.parse(event.data);
+      const message = parseBridgeMessage(event.data);
       this.#handleMessage(message);
       if (message.type === "bridge-ready") Deferred.doneUnsafe(ready, Effect.void);
     };
@@ -412,7 +353,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
   readonly #command = Effect.fn("TeamWebRtcBridge.command")(function* (this: TeamWebRtcBridge, command: BridgeCommand) {
     const port = this.#port;
     if (!port) return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.bridgeNotReady")) });
-    const commandId = crypto.randomUUID();
+    const commandId = String(++this.#nextCommandId);
     yield* Effect.acquireUseRelease(
       Effect.sync(() => {
         const pending = Deferred.makeUnsafe<void, RemoteWorkflowError>();
@@ -496,7 +437,8 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     else if (message.type === "peer-disconnected") this.emit("disconnected", message.peerId);
     else if (message.type === "peer-path-lost") this.emit("pathLost", message.peerId);
     else if (message.type === "peer-path-restored") this.emit("pathRestored", message.peerId);
-    else if (message.type === "ice-path" && message.path) this.emit("path", message.peerId, message.path);
+    else if (message.type === "ice-path" && message.path)
+      this.emit("path", message.peerId, message.path, message.iceCandidate);
     else if (message.type === "ice-servers" && message.iceServers) {
       this.#iceServers.set(message.peerId, message.iceServers);
       this.emit("iceServers", message.peerId, structuredClone(message.iceServers));

@@ -2,7 +2,7 @@ import { generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { inflateRaw } from "node:zlib";
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
-import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import {
   COMPACT_RPC_CAPABILITY,
   COMPACT_RPC_UNKNOWN_KEY_CODE,
@@ -30,6 +30,7 @@ import {
   decodeTeamProtocolV2Json,
   decodeTeamProtocolV2RpcFrame,
   encodeTeamProtocolV2Frame,
+  encodeTeamProtocolV2TrustedFrame,
   TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES,
   type TeamProtocolV2AuthFrame,
   type TeamProtocolV2Json,
@@ -80,7 +81,7 @@ import {
   toRemoteWorkflowError,
 } from "./remote-service-effects";
 import type { RemoteSessionCache } from "./remote-session-cache";
-import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
+import type { TeamWebRtcBridge, TeamWebRtcIceCandidate } from "./team-webrtc-bridge";
 import { TeamWebRtcFileTransfer } from "./team-webrtc-file-transfer";
 
 export const TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS = 10 * 60_000 + 30_000;
@@ -105,7 +106,7 @@ interface TeamWebRtcClientTransportEvents {
   connected: [hostId: string];
   disconnected: [hostId: string];
   event: [hostId: string, event: AgentEvent | TeamRealtimeEvent];
-  path: [hostId: string, path: "p2p" | "relay"];
+  path: [hostId: string, path: "p2p" | "relay", iceCandidate?: TeamWebRtcIceCandidate];
   error: [hostId: string, code: string, message: string];
   /** An attempt to connect failed, with its failure. A cancelled or replaced attempt does not count. */
   connectFailed: [hostId: string, failure: unknown];
@@ -756,7 +757,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           const hostSent = this.#sentCapabilityKeys.get(hostId);
           const listSent = !forceFullCapabilities && sentKey !== null && hostSent?.has(sentKey) === true;
           return remoteDecode(() => ({
-            frame: encodeTeamProtocolV2Frame({
+            frame: encodeTeamProtocolV2TrustedFrame({
               version: 2,
               type: "request",
               requestId,
@@ -1805,13 +1806,61 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   ): void => {
     const active = this.#active.get(hostId);
     if (!active) return;
-    const authFrame =
-      isString(data) && (channel === "rpc" || channel === "rpc-bulk") ? authenticationFrame(data) : null;
-    if (channel === "rpc-bulk" && authFrame) {
-      this.#failProtocol(hostId, "The host sent authentication data on the bulk RPC channel.");
+    if (channel === "rpc" || channel === "rpc-bulk") {
+      if (!isString(data)) {
+        if (!active.connected) {
+          this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
+        } else {
+          this.#failProtocol(hostId, `The host returned binary data on the ${channel} channel.`);
+        }
+        return;
+      }
+      // Single-pass JSON parse + frame-type dispatch: avoids throwing+catching an Error on every RPC response.
+      const resBytes = Buffer.byteLength(data, "utf8");
+      if (resBytes > TEAM_PROTOCOL_V2_MAX_JSON_FRAME_BYTES) {
+        if (!active.connected) {
+          this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
+        } else {
+          this.#failProtocol(hostId, "The host returned an invalid RPC frame.");
+        }
+        return;
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        if (!active.connected) {
+          this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
+        } else {
+          this.#failProtocol(hostId, "The host returned an invalid RPC frame.");
+        }
+        return;
+      }
+      if (!isDynamicRecord(parsed)) {
+        if (!active.connected) {
+          this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
+        } else {
+          this.#failProtocol(hostId, "The host returned an invalid RPC frame.");
+        }
+        return;
+      }
+      const frameType = parsed.type;
+      const authFrame = isAuthFrameType(frameType) ? authenticationFrame(parsed) : null;
+      if (channel === "rpc-bulk" && authFrame) {
+        this.#failProtocol(hostId, "The host sent authentication data on the bulk RPC channel.");
+        return;
+      }
+      if (!active.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
+        this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
+        return;
+      }
+      if (authFrame?.type === "auth-ready")
+        void Effect.runPromise(this.#owned(this.#handleAuthentication(hostId, authFrame))).catch(() => undefined);
+      else if (authFrame?.type === "auth-confirmed") this.#handleAuthenticationConfirmation(hostId, authFrame);
+      else this.#handleRpc(hostId, parsed, data, resBytes);
       return;
     }
-    if (!active?.connected && authFrame?.type !== "auth-ready" && authFrame?.type !== "auth-confirmed") {
+    if (!active.connected) {
       this.#failProtocol(hostId, "The host sent data before end-to-end authentication.");
       return;
     }
@@ -1820,16 +1869,12 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       return;
     }
     if (!isString(data)) {
-      if (channel === "rpc" || channel === "rpc-bulk" || channel === "events") {
+      if (channel === "events") {
         this.#failProtocol(hostId, `The host returned binary data on the ${channel} channel.`);
       }
       return;
     }
-    if (authFrame?.type === "auth-ready")
-      void Effect.runPromise(this.#owned(this.#handleAuthentication(hostId, authFrame))).catch(() => undefined);
-    else if (authFrame?.type === "auth-confirmed") this.#handleAuthenticationConfirmation(hostId, authFrame);
-    else if (channel === "rpc" || channel === "rpc-bulk") this.#handleRpc(hostId, data);
-    else if (channel === "events") this.#handleEvent(hostId, data);
+    if (channel === "events") this.#handleEvent(hostId, data);
   };
 
   readonly #handleAuthentication = Effect.fn("TeamWebRtcClient.handleAuthentication")(function* (
@@ -1922,10 +1967,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#finishConnected(hostId, active);
   }
 
-  #handleRpc(hostId: string, data: string): void {
+  #handleRpc(hostId: string, parsedFrame: DynamicRecord, rawData: string, resBytes: number): void {
     let frame: TeamProtocolV2RpcFrame;
     try {
-      frame = decodeTeamProtocolV2RpcFrame(data);
+      frame = decodeTeamProtocolV2RpcFrame(parsedFrame);
     } catch {
       this.#failProtocol(hostId, "The host returned an invalid RPC frame.");
       return;
@@ -1937,7 +1982,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#lastAnswerAt.set(hostId, performance.now());
     const pending = this.#pending.get(frame.requestId);
     if (!pending || pending.hostId !== hostId) return;
-    pending.profile?.responded(data);
+    pending.profile?.responded(rawData);
     clearTimeout(pending.timer);
     this.#pending.delete(frame.requestId);
     if ("error" in frame) {
@@ -1946,7 +1991,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       pending.resolve({
         result: frame.result,
         arrivedAt: performance.now(),
-        resBytes: Buffer.byteLength(data, "utf8"),
+        resBytes,
       });
     }
   }
@@ -2072,9 +2117,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     void Effect.runPromise(this.disconnect(hostId)).catch(() => undefined);
   }
 
-  readonly #onPath = (hostId: string, path: "p2p" | "relay"): void => {
+  readonly #onPath = (hostId: string, path: "p2p" | "relay", iceCandidate?: TeamWebRtcIceCandidate): void => {
     if (!this.#active.has(hostId)) return;
-    this.emit("path", hostId, path);
+    this.emit("path", hostId, path, iceCandidate ?? (path === "relay" ? "relay" : "host"));
   };
   readonly #onError = (hostId: string, code: string, message: string): void => {
     if (!this.#active.has(hostId)) return;
@@ -2136,7 +2181,11 @@ function inflateRpcBody(deflated: string): Promise<TeamProtocolV2Json> {
   });
 }
 
-function authenticationFrame(data: string): TeamProtocolV2AuthFrame | null {
+function isAuthFrameType(type: unknown): boolean {
+  return type === "auth-init" || type === "auth-ready" || type === "auth-complete" || type === "auth-confirmed";
+}
+
+function authenticationFrame(data: DynamicRecord): TeamProtocolV2AuthFrame | null {
   try {
     return decodeTeamProtocolV2AuthFrame(data);
   } catch {

@@ -55,6 +55,7 @@ interface MainBridgeMessage {
   channel?: "rpc" | "rpc-bulk" | "events" | "files" | "desktop";
   data?: string | ArrayBuffer;
   path?: "p2p" | "relay";
+  iceCandidate?: "host" | "srflx" | "relay" | "unknown";
   code?: string;
   message?: string;
   /** On `peer-error` and `signal-closed`: this peer does not connect its Signal socket again. */
@@ -124,12 +125,17 @@ interface PeerState {
   turnRefreshDueAt: number;
   /** Opens a new Signal socket when a lost path did not come back. */
   signalRenewTimer: number | null;
+  /** Triggers a quick ICE restart when the connection enters `disconnected`. */
+  iceRecoveryTimer: number | null;
   /** A host's wait for the `ready` that answers its hello or its probe. */
   signalReadyTimer: number | null;
   /** When a host asks a quiet socket for `ready` again. */
   signalProbeTimer: number | null;
   /** Reports a lost path that did not come back as a disconnected peer. */
   disconnectedTimer: number | null;
+  /** True when a client pre-gathered an offer using cached ICE servers before `ready`. */
+  offerPending: boolean;
+  preparedAt: number;
   iceRestartPending: boolean;
   iceRestarting: boolean;
   iceRestarts: number;
@@ -147,12 +153,15 @@ interface PeerState {
   devicePeerReported: boolean;
 }
 
-// After a sleep or a network change the path can stay `disconnected` or `failed`. The ICE restart
-// offer goes to the Signal socket from before, which can be half-open, so no answer comes. A new
-// socket restarts ICE on its `ready`; when the path is still lost after the grace time, main
-// connects again with a new ticket. Before this, main read the peer as connected until a restart.
+// After a sleep or a network change the path can stay `disconnected` or `failed`. Trigger an ICE
+// restart quickly (`ICE_RESTART_DELAY_MS`, matching mobile/web) instead of stalling 8 seconds. If
+// the Signal socket from before is half-open so no answer arrives, replace Signal at
+// `SIGNAL_RENEW_DELAY_MS` and drop at `DISCONNECT_GRACE_MS`.
+const ICE_RESTART_DELAY_MS = 2_000;
 const SIGNAL_RENEW_DELAY_MS = 8_000;
 const DISCONNECT_GRACE_MS = 15_000;
+const CACHED_ICE_SERVERS_TTL_MS = 15 * 60_000;
+const PREPARED_CONNECTION_LIFETIME_MS = 60_000;
 // Signal can accept a host's hello and not answer, and a socket can become half-open. The host then
 // gets no close event, so it did not connect again, and devices got `host_unavailable` until a restart
 // (#3749). A host waits this long for each `ready`, and then opens a new socket.
@@ -167,6 +176,8 @@ const SIGNAL_PROBE_INTERVAL_MS = 4 * 60_000;
 const RELAYED_FRAME_DEADLINE_MS = 30_000;
 
 const peers = new Map<string, PeerState>();
+// Recent ICE servers per Signal URL so client reconnects can pre-gather candidates while Signal connects.
+const cachedIceServersBySignalUrl = new Map<string, { servers: RTCIceServer[]; at: number }>();
 // Main can replace a peer after an initial connection error. Keep the rate wait across that replacement.
 let signalRetryAt = 0;
 
@@ -198,7 +209,11 @@ const receiveMainPort = (event: MessageEvent): void => {
   if (!port) throw new Error("The Team WebRTC message port is missing.");
   window.removeEventListener("message", receiveMainPort);
   mainPort = port;
-  mainPort.onmessage = (event: MessageEvent<BridgeCommand>) => void handleCommand(event.data);
+  mainPort.onmessage = (event: MessageEvent<BridgeCommand>) => {
+    const command = event.data;
+    if (command.type === "send" && trySendSynchronously(command)) return;
+    void handleCommand(command);
+  };
   mainPort.start();
   post({ type: "bridge-ready" });
 };
@@ -210,6 +225,39 @@ window.addEventListener("message", receiveMainPort);
 window.addEventListener("online", () => {
   for (const state of peers.values()) if (!state.signalHost) replaceSignal(state);
 });
+
+/**
+ * Synchronous fast path for single-frame, unqueued sends below highWater.
+ * Avoids `async function` / microtask suspension on every hot RPC and event frame.
+ */
+function trySendSynchronously(command: BridgeCommand): boolean {
+  const state = peers.get(command.peerId);
+  const kind = command.channel;
+  const channel = kind ? state?.channels[kind] : null;
+  if (!state || !kind || channel?.readyState !== "open" || command.data === undefined) return false;
+  if (state.sendChains[kind]) return false;
+  const { highWater } = channelBackpressureLimits(kind);
+  if (channel.bufferedAmount > highWater) return false;
+  try {
+    const maximumMessageSize = state.peerConnection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
+    const frames = encodeTeamWebRtcPayload(command.data, maximumMessageSize);
+    if (frames.length !== 1) return false;
+    const frame = frames[0];
+    if (frame !== undefined) {
+      if (isString(frame)) channel.send(frame);
+      else channel.send(frame);
+    }
+    post({ type: "command-complete", commandId: command.commandId });
+    return true;
+  } catch (error) {
+    post({
+      type: "command-error",
+      commandId: command.commandId,
+      message: commandFailureText(error),
+    });
+    return true;
+  }
+}
 
 async function handleCommand(command: BridgeCommand): Promise<void> {
   try {
@@ -248,9 +296,12 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         turnRefreshTimer: null,
         turnRefreshDueAt: 0,
         signalRenewTimer: null,
+        iceRecoveryTimer: null,
         signalReadyTimer: null,
         signalProbeTimer: null,
         disconnectedTimer: null,
+        offerPending: false,
+        preparedAt: 0,
         iceRestartPending: false,
         iceRestarting: false,
         iceRestarts: 0,
@@ -264,6 +315,12 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
       };
       peers.set(state.id, state);
       connectSignal(state, prepared);
+      if (state.role === "client" && !state.waitForHost && !state.privateNetwork) {
+        const cached = cachedIceServersBySignalUrl.get(state.signalUrl);
+        if (cached && cached.servers.length > 0 && Date.now() - cached.at <= CACHED_ICE_SERVERS_TTL_MS) {
+          void prepareClientConnection(state, cached.servers);
+        }
+      }
     } else if (command.type === "prepare-signal") {
       if (!command.signalUrl) throw new Error("The WebRTC connection command is invalid.");
       prepareSignal(command.peerId, command.signalUrl);
@@ -494,6 +551,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
   // Signal holds this attempt until the host says hello, and then sends `ready` on this socket. The
   // resume token renews the socket with no new ticket. Main then waits longer for the connection.
   if (message.type === "host-waiting") {
+    discardPreparedClientConnection(state);
     state.reconnectAttempt = 0;
     state.resumeToken = message.resumeToken;
     post({ type: "host-waiting", peerId: state.id });
@@ -538,12 +596,16 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     state.reconnectAttempt = 0;
     // Null on the `ready` of the host's socket, and on the `ready` that answers a `turn-refresh`.
     const turnRefresh = message.connectionId === null;
+    if (state.offerPending && Date.now() - state.preparedAt > PREPARED_CONNECTION_LIFETIME_MS) {
+      discardPreparedClientConnection(state);
+    }
     const client = state.role === "client" && state.connectionId ? state.peerConnection : null;
     // The host replaces a connection after 10 ICE restarts, so a socket that comes back while the
     // path is still connected keeps the path. After a TURN refresh only a relayed path restarts ICE
     // to use the new credentials; any other path takes them at its next gathering.
     const shouldRestartIce = Boolean(
       client &&
+        !state.offerPending &&
         (state.restartIceOnReady ||
           client.connectionState !== "connected" ||
           (turnRefresh && (await selectedPath(client).catch(() => "relay")) === "relay")),
@@ -554,6 +616,9 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     // open, not a new connection.
     state.connectionId = message.connectionId ?? state.connectionId;
     state.iceServers = message.iceServers;
+    if (state.role === "client" && state.iceServers.length > 0 && !state.privateNetwork) {
+      cachedIceServersBySignalUrl.set(state.signalUrl, { servers: state.iceServers, at: Date.now() });
+    }
     for (const client of state.clients.values()) {
       client.iceServers = state.iceServers;
       client.peerConnection?.setConfiguration({
@@ -571,13 +636,28 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       });
     // A kept path still uses the credentials of its last ICE restart, so keep their deadline. The
     // answer to a refresh starts a new one, or the next refresh would be due at once.
-    if (state.role === "client" && state.peerConnection && !shouldRestartIce && !turnRefresh)
+    if (state.role === "client" && state.peerConnection && !shouldRestartIce && !turnRefresh && !state.offerPending)
       scheduleTurnRefresh(state, Math.max(0, state.turnRefreshDueAt - Date.now()));
     else scheduleTurnRefresh(state);
     post({ type: "ice-servers", peerId: state.id, iceServers: usableIceServers(state) });
     post({ type: "signal-ready", peerId: state.id });
     if (shouldRestartIce) state.iceRestartPending = true;
     if (state.iceRestartPending) await retryPendingIceRestart(state);
+    if (state.role === "client" && state.connectionId && state.offerPending && state.peerConnection) {
+      const preparedSdp = state.peerConnection.localDescription?.sdp;
+      if (preparedSdp) {
+        state.offerPending = false;
+        sendSignal(state, {
+          type: "offer",
+          version: SIGNAL_PROTOCOL_VERSION,
+          connectionId: state.connectionId,
+          channel: "team",
+          sdp: filterOutgoingSdpCandidates(preparedSdp, state.iceTransportPolicy, state.privateNetwork),
+        });
+        return;
+      }
+      discardPreparedClientConnection(state);
+    }
     if (state.role === "client" && state.connectionId && !state.peerConnection) {
       const connection = createPeerConnection(state, state.iceServers);
       createDataChannel(state, connection, "rpc");
@@ -619,9 +699,12 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         turnRefreshTimer: null,
         turnRefreshDueAt: 0,
         signalRenewTimer: null,
+        iceRecoveryTimer: null,
         signalReadyTimer: null,
         signalProbeTimer: null,
         disconnectedTimer: null,
+        offerPending: false,
+        preparedAt: 0,
         pathLost: false,
         signalChain: Promise.resolve(),
         offerAt: null,
@@ -801,6 +884,10 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
     if (connection.connectionState === "disconnected" || connection.connectionState === "failed")
       recoverPath(state, connection);
     if (connection.connectionState === "failed") {
+      if (state.iceRecoveryTimer !== null) {
+        clearTimeout(state.iceRecoveryTimer);
+        state.iceRecoveryTimer = null;
+      }
       state.iceRestartPending = true;
       void retryPendingIceRestart(state);
       // ICE consent expired: the phone did not answer for 30 s, as when iOS suspends the app. The
@@ -1135,6 +1222,14 @@ function dropConnection(state: PeerState, reason: NonNullable<MainBridgeMessage[
 function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
   if (state.role !== "client" || state.closed || state.disconnectedTimer !== null) return;
   const lost = () => !state.closed && state.peerConnection === connection && connection.connectionState !== "connected";
+  if (connection.connectionState === "disconnected" && state.iceRecoveryTimer === null) {
+    state.iceRecoveryTimer = window.setTimeout(() => {
+      state.iceRecoveryTimer = null;
+      if (!lost()) return;
+      state.iceRestartPending = true;
+      void retryPendingIceRestart(state);
+    }, ICE_RESTART_DELAY_MS);
+  }
   state.signalRenewTimer = window.setTimeout(() => {
     state.signalRenewTimer = null;
     if (lost()) replaceSignal(state);
@@ -1148,10 +1243,45 @@ function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
 }
 
 function clearPathRecovery(state: PeerState): void {
+  if (state.iceRecoveryTimer !== null) clearTimeout(state.iceRecoveryTimer);
   if (state.signalRenewTimer !== null) clearTimeout(state.signalRenewTimer);
   if (state.disconnectedTimer !== null) clearTimeout(state.disconnectedTimer);
+  state.iceRecoveryTimer = null;
   state.signalRenewTimer = null;
   state.disconnectedTimer = null;
+}
+
+/** Pre-gathers ICE candidates using cached ICE servers while Signal connects. */
+async function prepareClientConnection(state: PeerState, iceServers: RTCIceServer[]): Promise<void> {
+  if (state.closed || state.peerConnection || state.connectionId || state.role !== "client") return;
+  const connection = createPeerConnection(state, iceServers);
+  state.offerPending = true;
+  state.preparedAt = Date.now();
+  createDataChannel(state, connection, "rpc");
+  createDataChannel(state, connection, "events");
+  createDataChannel(state, connection, "files");
+  createDataChannel(state, connection, "desktop");
+  bindRpcBulkChannel(state, connection.createDataChannel(RPC_BULK_CHANNEL, { ordered: true }));
+  const isCurrent = (): boolean => !state.closed && state.peerConnection === connection;
+  try {
+    const offer = await connection.createOffer();
+    if (!isCurrent()) return;
+    await connection.setLocalDescription(offer);
+  } catch {
+    if (isCurrent()) discardPreparedClientConnection(state);
+  }
+}
+
+function discardPreparedClientConnection(state: PeerState): void {
+  if (!state.offerPending) return;
+  state.offerPending = false;
+  const connection = state.peerConnection;
+  state.peerConnection = null;
+  state.channels = {};
+  state.sendChains = {};
+  for (const decoder of Object.values(state.payloadDecoders)) decoder?.reset();
+  state.payloadDecoders = {};
+  connection?.close();
 }
 
 function requiredDescriptionSdp(description: RTCSessionDescriptionInit): string {
@@ -1160,7 +1290,18 @@ function requiredDescriptionSdp(description: RTCSessionDescriptionInit): string 
 }
 
 async function reportSelectedPath(state: PeerState, connection: RTCPeerConnection): Promise<void> {
-  post({ type: "ice-path", peerId: state.id, path: await selectedPath(connection) });
+  const pair = await selectedCandidateTypes(connection);
+  const path: "p2p" | "relay" = pair && (pair.local === "relay" || pair.remote === "relay") ? "relay" : "p2p";
+  const iceCandidate: NonNullable<MainBridgeMessage["iceCandidate"]> = !pair
+    ? "unknown"
+    : pair.local === "relay" || pair.remote === "relay"
+      ? "relay"
+      : pair.local === "srflx" || pair.remote === "srflx" || pair.local === "prflx" || pair.remote === "prflx"
+        ? "srflx"
+        : pair.local === "host" || pair.remote === "host"
+          ? "host"
+          : "unknown";
+  post({ type: "ice-path", peerId: state.id, path, iceCandidate });
 }
 
 /** `relay` when either end of the selected pair is a TURN allocation, which keeps the credentials it was made with. */

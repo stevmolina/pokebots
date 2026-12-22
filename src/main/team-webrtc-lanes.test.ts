@@ -46,7 +46,7 @@ vi.mock("electron", () => {
 
 import { RemoteWorkflowError } from "./remote-service-effects";
 import { TeamStore } from "./team-store";
-import { TeamWebRtcBridge, type TeamWebRtcChannel } from "./team-webrtc-bridge";
+import { parseBridgeMessage, TeamWebRtcBridge, type TeamWebRtcChannel } from "./team-webrtc-bridge";
 import { TeamWebRtcClientTransport } from "./team-webrtc-client-transport";
 import { TeamWebRtcHostPeer } from "./team-webrtc-host-peer";
 
@@ -590,5 +590,211 @@ describe("Main-process WebRTC rpc / rpc-bulk host & client transport", () => {
     );
     await waitFor(() => (bridge.disconnected.includes(hostId) ? true : null));
     expect(errors).toContainEqual({ hostId, code: "protocol_error" });
+  });
+
+  it("TeamWebRtcHostPeer uses dispatchLocalApi in-process without opening loopback HTTP", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pokebots-webrtc-inproc-"));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const store = new TeamStore(join(root, "team.json"));
+    const identity = await Effect.runPromise(store.configure("InProc Host", "owner", "password-123"));
+    const owner = store.listMembers()[0];
+    if (!owner) throw new Error("Missing owner member.");
+
+    const bridge = new FakeBridge();
+    const clientKeys = generateKeyPairSync("ed25519", {
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const peerId = "peer-inproc";
+    const sessionId = randomUUID();
+    const ticket = `ticket-${randomUUID()}`;
+    const expiresAt = Math.floor(Date.now() / 1_000) + 3_600;
+    const claims = {
+      sessionId,
+      hostId: identity.serverId,
+      userId: "user-1",
+      membershipId: owner.id,
+      authEpoch: 1,
+      sessionExpiresAt: expiresAt,
+      role: "owner" as const,
+      clientPublicKey: clientKeys.publicKey,
+    };
+    const dispatched: Array<{ method: string; path: string; hasParsedBody: boolean }> = [];
+    const hostPeer = new TeamWebRtcHostPeer(
+      {
+        bridge,
+        store,
+        appVersion: "1.0.0",
+        transferDirectory: join(root, "transfers"),
+        dispatchLocalApi: async (req) => {
+          dispatched.push({ method: req.method, path: req.path, hasParsedBody: req.parsedJsonBody !== undefined });
+          return {
+            status: 200,
+            ok: true,
+            headers: new Map([["content-type", "application/json; charset=utf-8"]]),
+            jsonText: JSON.stringify([]),
+            body: null,
+            cancel: () => undefined,
+          };
+        },
+        verifyClientTicket: (presented) =>
+          presented === ticket
+            ? Effect.succeed(claims)
+            : Effect.fail(new RemoteWorkflowError({ cause: new Error("Unknown ticket.") })),
+      },
+      // Deliberately unreachable port: any fallback to fetch("http://127.0.0.1:1") would fail.
+      { peerId, hostId: identity.serverId, localApiPort: 1 },
+    );
+    cleanups.push(() => Effect.runPromise(hostPeer.dispose()));
+
+    await Effect.runPromise(
+      hostPeer.incoming({
+        hostId: identity.serverId,
+        connectionId: randomUUID(),
+        sessionId,
+        userId: claims.userId,
+        membershipId: owner.id,
+        role: "owner",
+        sessionExpiresAt: expiresAt,
+      }),
+    );
+
+    const clientNonce = randomBytes(32).toString("base64url");
+    const localFingerprint = "HOST-FP";
+    const remoteFingerprint = "CLIENT-FP";
+    const signature = sign(
+      null,
+      Buffer.from(
+        teamProtocolV2AuthenticationTranscript({
+          hostId: identity.serverId,
+          sessionId,
+          ticket,
+          clientPublicKey: clientKeys.publicKey,
+          clientNonce,
+          clientFingerprint: remoteFingerprint,
+          hostFingerprint: localFingerprint,
+        }),
+      ),
+      clientKeys.privateKey,
+    ).toString("base64url");
+
+    bridge.emit("connected", peerId, { localFingerprint, remoteFingerprint });
+    bridge.emit(
+      "data",
+      peerId,
+      "rpc",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "auth-init",
+        ticket,
+        clientPublicKey: clientKeys.publicKey,
+        clientNonce,
+        signature,
+      }),
+    );
+    const authReady = await waitFor(() => {
+      for (const frame of bridge.sent) {
+        if (frame.channel !== "rpc" || typeof frame.data !== "string") continue;
+        try {
+          const decoded = decodeTeamProtocolV2AuthFrame(frame.data);
+          if (decoded.type === "auth-ready") return decoded;
+        } catch {
+          // ignore
+        }
+      }
+      return null;
+    });
+    bridge.emit(
+      "data",
+      peerId,
+      "rpc",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "auth-complete",
+        clientNonce,
+        hostNonce: authReady.hostNonce,
+      }),
+    );
+    await waitFor(() =>
+      bridge.sent.find((frame) => {
+        if (frame.channel !== "rpc" || typeof frame.data !== "string") return false;
+        try {
+          return decodeTeamProtocolV2AuthFrame(frame.data).type === "auth-confirmed";
+        } catch {
+          return false;
+        }
+      }),
+    );
+
+    const lists = teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
+    const reqId = randomUUID();
+    const fromIndex = bridge.sent.length;
+    bridge.emit(
+      "data",
+      peerId,
+      "rpc",
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "request",
+        requestId: reqId,
+        operation: "http.request",
+        payload: { method: "GET", path: "/v1/agents", body: null, ...lists },
+      }),
+    );
+    const reply = await waitFor(() =>
+      bridge.sent.slice(fromIndex).find((frame) => {
+        if (typeof frame.data !== "string") return false;
+        try {
+          const decoded = decodeTeamProtocolV2RpcFrame(frame.data);
+          return decoded.type === "response" && decoded.requestId === reqId;
+        } catch {
+          return false;
+        }
+      }),
+    );
+    expect(reply.channel).toBe("rpc");
+    expect(dispatched).toEqual([{ method: "GET", path: "/v1/agents", hasParsedBody: false }]);
+  });
+
+  it("parseBridgeMessage enforces strict trust-boundary validation on hot and cold bridge messages", () => {
+    expect(parseBridgeMessage({ type: "data", peerId: "p1", channel: "rpc", data: "hi" })).toEqual({
+      type: "data",
+      peerId: "p1",
+      channel: "rpc",
+      data: "hi",
+    });
+    const binary = new ArrayBuffer(4);
+    expect(parseBridgeMessage({ type: "egress-data", peerId: "p1", data: binary })).toEqual({
+      type: "egress-data",
+      peerId: "p1",
+      data: binary,
+    });
+    expect(parseBridgeMessage({ type: "command-complete", commandId: "42" })).toEqual({
+      type: "command-complete",
+      commandId: "42",
+    });
+    expect(parseBridgeMessage({ type: "ice-path", peerId: "p1", path: "p2p", iceCandidate: "srflx" })).toEqual({
+      type: "ice-path",
+      peerId: "p1",
+      path: "p2p",
+      iceCandidate: "srflx",
+    });
+    for (const invalid of [
+      null,
+      "raw",
+      [],
+      { type: 123 },
+      { type: "data", peerId: 123, channel: "rpc", data: "hi" },
+      { type: "data", peerId: "p1", channel: "evil", data: "hi" },
+      { type: "data", peerId: "p1", channel: "rpc", data: { nested: true } },
+      { type: "egress-data", peerId: "p1", data: 42 },
+      { type: "command-complete", commandId: 99 },
+      { type: "command-error", commandId: "1", message: 5 },
+      { type: "ice-path", peerId: "p1", path: "direct" },
+      { type: "ice-path", peerId: "p1", path: "p2p", iceCandidate: "p2p" },
+      { type: "incoming-peer", peerId: "p1", role: "superuser" },
+    ]) {
+      expect(() => parseBridgeMessage(invalid)).toThrow();
+    }
   });
 });

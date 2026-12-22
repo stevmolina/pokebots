@@ -680,8 +680,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         ),
       );
     });
+    this.#webrtcTransport?.on("path", (serverId, path, iceCandidate) => {
+      const candidate = iceCandidate ?? (path === "relay" ? "relay" : "host");
+      if (this.#connections.setIceCandidate(serverId, candidate)) this.#emitChanged();
+    });
     this.#webrtcTransport?.on("disconnected", (serverId) => {
       const wasOnline = this.#connections.statusFor(serverId).state === "online";
+      this.#connections.clearIceCandidate(serverId);
       // A host the app has stopped reconnecting to is not merely offline. The recorded failure is
       // the reason it will not come back, and this disconnect is that failure's own tail -- the one
       // `#suspendServer` asked for. Writing "offline" over an "incompatible" would leave the issue
