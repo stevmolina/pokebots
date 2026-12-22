@@ -386,8 +386,8 @@ systemctl enable --now openbot-instance-backup@main.timer
 ```
 
 The timer runs `backup main --state --if-due` each hour. That does nothing while the newest copy is
-under 20 hours old. A pause lasts 30 s at most (`PAUSE_LIMIT_SECONDS`); a copy that needs more fails and
-the container runs again. The timer made full backups before 2026-12-23. They stay until you delete them.
+under 20 hours old. A pause lasts 30 s at most (`PAUSE_LIMIT_SECONDS`); a copy that needs more fails,
+the container runs again, and the timer tries again after 5 hours. The host needs `rsync`. The timer made full backups before 2026-12-23. They stay until you delete them.
 
 The timer runs outside the container, so it also backs up an instance that does not work. `setup`
 installs the units. Backups, verifications, restores, updates, `up`, `down`, `restart` and `upgrade` of

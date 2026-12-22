@@ -231,6 +231,15 @@ async function autoUpdate(): Promise<void> {
 
   // A copy that fails before the update: the server that it stopped runs again.
   must("rm /srv/openbot/main/auto-update-failed");
+  must(`mv ${data}/.config/openbot-container/keyring-password /root/keyring-password`);
+  const startsBeforeCheck = state()[1];
+  result = instance("auto-update", "main");
+  must(`mv /root/keyring-password ${data}/.config/openbot-container/keyring-password`);
+  check(
+    "a copy that cannot work does not stop the server",
+    result.status !== 0 && state()[1] === startsBeforeCheck && state()[0] === "0.41.0 true",
+    `${state().join(", ")} starts, ${summary(result)}`,
+  );
   must("printf '#!/bin/sh\\nexit 2\\n' >/usr/local/bin/rsync && chmod 0755 /usr/local/bin/rsync");
   result = instance("auto-update", "main");
   check(
@@ -399,6 +408,28 @@ async function dailyCopy(): Promise<void> {
 
   const saved = must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
   must(`echo damaged >${data}/.config/OpenBot/openbot.db && echo new >${data}/OpenBot/Agents/E2E/new.md`);
+  // The timer looks each hour, and must not pause the instance again right after a failed copy.
+  must(`touch -d '21 hours ago' /backups/main/${first}/state.json`);
+  result = instance("backup", "main", "--state", "--if-due");
+  check(
+    "a failed copy is not tried again within 5 hours",
+    result.status === 0 && stateCopies().length === 1 && result.stdout === "",
+    summary(result),
+  );
+  must(`truncate -s 500M ${data}/.config/OpenBot/huge-and-empty && touch ${data}/.config/OpenBot/openbot.db
+    touch -d '6 hours ago' /srv/openbot/main/backup-status/backup-attempt.json`);
+  result = instance("backup", "main", "--state", "--if-due");
+  const second = stateCopies()[1] ?? "none";
+  const link = (copy: string, path: string) => must(`stat --format=%i /backups/main/${copy}/data/${path}`);
+  check(
+    "the next daily copy writes only what changed, and an empty huge file stays small",
+    result.status === 0 &&
+      link(first, ".local/share/keyrings/login.keyring") === link(second, ".local/share/keyrings/login.keyring") &&
+      link(first, ".config/OpenBot/openbot.db") !== link(second, ".config/OpenBot/openbot.db") &&
+      Number(must(`du -sm /backups/main/${second} | cut -f 1`)) < 20,
+    summary(result),
+  );
+  must(`rm -rf ${data}/.config/OpenBot/huge-and-empty /backups/main/${second}`);
   result = instance("restore", "main", first, "--replace");
   check(
     "a restore of the daily copy gives back the databases and leaves the agent files",

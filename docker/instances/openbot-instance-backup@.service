@@ -1,7 +1,7 @@
 # Copies the app state of instance %i once a day, without a stop. openbot-instance-backup@%i.timer starts it. `setup`
 # replaces /opt/openbot-docker/instances/ with the folder of openbot-instance.
 [Unit]
-Description=Copy the app state of OpenBot instance %i
+Description=Copy the app state of Pokebots instance %i
 After=docker.service
 
 [Service]

@@ -387,7 +387,7 @@ free_bytes() {
 copy_state() {
   local rule filters=()
   for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
-  rsync --archive --hard-links --numeric-ids --one-file-system --delete --modify-window=-1 \
+  rsync --archive --sparse --hard-links --numeric-ids --one-file-system --delete --modify-window=-1 \
     "${filters[@]}" -- "$1/" "$2/"
 }
 
@@ -418,8 +418,14 @@ paused_copy() (
 
 # Unpauses the container that paused_copy paused. The units also run it after each stop.
 resume() {
+  local paused
   [ -e "$HOST/paused" ] || return 0
-  if [ "$("$DOCKER" inspect --format '{{.State.Paused}}' "$CONTAINER_NAME" 2>/dev/null || true)" = true ]; then
+  # A Docker that does not answer says nothing about the container, so the marker stays.
+  if ! paused=$("$DOCKER" inspect --format '{{.State.Paused}}' "$CONTAINER_NAME" 2>/dev/null); then
+    "$DOCKER" info >/dev/null 2>&1 || { log "CRITICAL: Docker does not answer, so $CONTAINER_NAME can be paused."; return 1; }
+    paused=false
+  fi
+  if [ "$paused" = true ]; then
     "$DOCKER" unpause "$CONTAINER_NAME" >/dev/null || { log "CRITICAL: $CONTAINER_NAME did not unpause."; return 1; }
   fi
   rm -f "$HOST/paused"

@@ -99,6 +99,9 @@ STATE_FILTER=(
 )
 # A container stays paused for at most this long. The copy fails when it needs more.
 PAUSE_LIMIT_SECONDS=${PAUSE_LIMIT_SECONDS:-30}
+# The longest copy or restore of a stopped container. An agent can make a file that is huge and empty,
+# which is small on the disk but slow to read.
+STOPPED_LIMIT_SECONDS=${STOPPED_LIMIT_SECONDS:-300}
 # The disk must keep this much free space after a copy of the app state.
 STATE_MIN_FREE_BYTES=${STATE_MIN_FREE_BYTES:-268435456}
 
@@ -419,6 +422,7 @@ update_request() {
   local name=$1 requests=$DATA/$1/update-requests status=$DATA/$1/update-status install=0 result=0 source=pull keeper
   exec 9>"$LOCKS/$UPDATE_UNIT-$name.lock"
   flock 9
+  resume "$name" || return 1
   if [ -e "$requests/update-install" ] || [ -L "$requests/update-install" ]; then install=1; fi
   # OpenBot waits while the request is there, then reads the state. So the state comes first.
   if [ "$install" -eq 1 ]; then set_state "$status/state" installing; else set_state "$status/state" waiting; fi
@@ -728,6 +732,9 @@ backup() {
     if [ "$if_due" -eq 1 ]; then
       newest=$(state_copies "$(backup_root "$name")" | tail -n 1)
       if [ -n "$newest" ] && [ -n "$(find "$newest/state.json" -mmin -1200)" ]; then return 0; fi
+      # The timer looks each hour. A copy that fails must not pause the instance each hour.
+      if [ "$(attempt_state "$status/backup-attempt.json" "$name")" = failed ] &&
+        [ -n "$(find "$status/backup-attempt.json" -mmin -300)" ]; then return 0; fi
     fi
     made=$(mktemp)
     # shellcheck disable=SC2064 # The value is fixed now.
@@ -887,20 +894,27 @@ prune_state_copies() {
 # Copies the app state of folder $1 to folder $2, and deletes the app state in $2 that is not in $1.
 # The container must be stopped or paused: then no agent can swap a file for a link while root copies,
 # and rsync copies a link as a link. --modify-window=-1 compares times in nanoseconds. $3 is a limit in
-# seconds, or 0.
+# seconds. $4 is an earlier copy or empty: a file that did not change becomes a hard link to it, so a
+# daily copy writes only what changed.
 copy_state() {
   local rule filters=()
   for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
-  timeout --kill-after=5 "$3" rsync --archive --hard-links --numeric-ids --one-file-system --delete \
+  if [ -n "${4:-}" ]; then filters+=("--link-dest=$4"); fi
+  timeout --kill-after=5 "$3" rsync --archive --sparse --hard-links --numeric-ids --one-file-system --delete \
     --modify-window=-1 "${filters[@]}" -- "$1/" "$2/"
 }
 
 # Unpauses the container of instance $1 that state_steps paused. The unit of the daily copy also runs it
 # after each stop, for a copy that was killed.
 resume() {
-  local marker=$DATA/$1/backup-status/paused
+  local marker=$DATA/$1/backup-status/paused paused
   [ -e "$marker" ] || return 0
-  if [ "$(docker inspect --format '{{.State.Paused}}' "openbot-$1" 2>/dev/null || true)" = true ]; then
+  # A Docker that does not answer says nothing about the container, so the marker stays.
+  if ! paused=$(docker inspect --format '{{.State.Paused}}' "openbot-$1" 2>/dev/null); then
+    docker info >/dev/null 2>&1 || { echo "CRITICAL: Docker does not answer, so openbot-$1 can be paused." >&2; return 1; }
+    paused=false
+  fi
+  if [ "$paused" = true ]; then
     docker unpause "openbot-$1" >/dev/null || { echo "CRITICAL: openbot-$1 did not unpause." >&2; return 1; }
   fi
   rm -f "$marker"
@@ -911,22 +925,38 @@ state_cleanup() {
   rm -rf --one-file-system -- "$2"
 }
 
+# Checks that a copy of the app state of instance $1 can work, before anything stops the container.
+state_check() {
+  local name=$1 data=$DATA/$1/data root need available database
+  command -v rsync >/dev/null || fail "Install rsync for the copy of the app state."
+  root=$(backup_root "$name") && backup_keep "$name" >/dev/null || exit 1
+  mountpoint -q "$data" || fail "$data is not mounted."
+  check_required_files "$data"
+  install -d -m 0700 "$root" || exit 1
+  # Files can go away while the server runs. du then prints the size of the others.
+  need=$(du --block-size=1 --summarize --total --one-file-system --exclude=provider-runtimes --exclude=runtimes \
+    "$data/.config/OpenBot" "$data/OpenBot/Shared/Data" 2>/dev/null | tail -n 1 | cut -f 1 || true)
+  [[ $need =~ ^[0-9]+$ ]] || fail "The size of the app state in $data is not known."
+  need=$((need + STATE_MIN_FREE_BYTES))
+  available=$(df --block-size=1 --output=avail "$root" | tail -n 1 | tr -d ' ')
+  [ "$available" -gt "$need" ] ||
+    fail "The copy needs $(human_bytes "$need") free in $root, which has $(human_bytes "$available") free."
+  # A restore writes the database next to the old one before it replaces it.
+  database=$(stat --format=%s -- "$data/.config/OpenBot/openbot.db")
+  available=$(df --block-size=1 --output=avail "$data" | tail -n 1 | tr -d ' ')
+  [ "$available" -gt "$database" ] ||
+    fail "A restore needs $(human_bytes "$database") free in $data, which has $(human_bytes "$available") free."
+}
+
 # Copies the app state of instance $1 to a new folder of its backups, and writes that folder to file $2.
 # A container that runs is paused for the copy; an update stops it before. Each step checks its own
 # result, because an update runs this where `set -e` is off.
 state_steps() {
-  local name=$1 made_file=$2 details_file=$3 data=$DATA/$1/data container=openbot-$1 root parent file
-  local need=$STATE_MIN_FREE_BYTES available stamp partial final limit=0 started paused version
-  command -v rsync >/dev/null || fail "Install rsync for the copy of the app state."
-  root=$(backup_root "$name") && backup_keep "$name" >/dev/null || exit 1
-  mountpoint -q "$data" || fail "$data is not mounted."
-  install -d -m 0700 "$root" || exit 1
-  for file in "$data/.config/OpenBot/openbot.db" "$data/.config/OpenBot/openbot.db-wal"; do
-    if [ -f "$file" ]; then need=$((need + $(stat --format=%s -- "$file"))); fi
-  done
-  available=$(df --block-size=1 --output=avail "$root" | tail -n 1 | tr -d ' ')
-  [ "$available" -gt "$need" ] ||
-    fail "The copy needs $(human_bytes "$need") in $root, which has $(human_bytes "$available") free."
+  local name=$1 made_file=$2 details_file=$3 data=$DATA/$1/data container=openbot-$1 root newest
+  local stamp partial final limit=$STOPPED_LIMIT_SECONDS started paused version
+  state_check "$name"
+  root=$(backup_root "$name")
+  newest=$(state_copies "$root" | tail -n 1)
   rm -rf --one-file-system -- "$root"/*.partial
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
   while [ -e "$root/$stamp" ]; do
@@ -945,7 +975,7 @@ state_steps() {
     touch "$DATA/$name/backup-status/paused" || exit 1
     docker pause "$container" >/dev/null || fail "$container did not pause."
   fi
-  copy_state "$data" "$partial/data" "$limit" || fail "The app state of $name was not copied (code $?)."
+  copy_state "$data" "$partial/data" "$limit" "${newest:+$newest/data}" || fail "The app state of $name was not copied (code $?)."
   resume "$name" || exit 1
   paused=$(($(date +%s%3N) - started))
   check_required_files "$partial/data"
@@ -963,7 +993,7 @@ state_steps() {
 restore_state() {
   ! container_running "openbot-$1" || fail "openbot-$1 did not stop."
   check_required_files "$2/data"
-  copy_state "$2/data" "$DATA/$1/data" 0
+  copy_state "$2/data" "$DATA/$1/data" "$STOPPED_LIMIT_SECONDS"
 }
 
 # `restore` with a copy that `backup --state` made.
@@ -973,7 +1003,7 @@ restore_copy() {
   version=$(json_value "$copy/state.json" openbotVersion)
   target=$(release_version "$(instance_image "$name")")
   if [ -n "$version" ] && [ -n "$target" ] && ! version_at_least "$target" "$version"; then
-    fail "The copy is from OpenBot $version, and the image of $name is $target. Pull a newer image first."
+    fail "The copy is from Pokebots $version, and the image of $name is $target. Pull a newer image first."
   fi
   lock_instance "$name"
   if container_running "openbot-$name"; then docker stop "openbot-$name" >/dev/null; fi
@@ -1086,6 +1116,8 @@ auto_update_one() {
     return 0
   fi
   lock_instance "$name"
+  # A paused container answers nothing, and would look idle.
+  resume "$name" || return 1
   container_running "openbot-$name" || return 0
   auto_update_due "$name" || return 0
   # Also while busy agents delay the update.
@@ -1144,6 +1176,8 @@ replace_container() {
     # The container stays stopped from here until `start` makes it again from the new image.
     # shellcheck disable=SC2064 # The value is fixed now.
     trap "rm -f -- '$made'; if ! container_running 'openbot-$name'; then docker start 'openbot-$name' >/dev/null; fi" EXIT
+    # A copy that cannot work must not stop the server, or each run of the timer would stop it again.
+    (state_check "$name") || { auto_log "$name" "a copy cannot be made, so nothing changed."; return 1; }
     docker stop "openbot-$name" >/dev/null || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
     (run_step "$folder/backup-status" backup state_steps "$name" "$made") ||
       { auto_log "$name" "the copy failed, so nothing changed."; return 1; }
