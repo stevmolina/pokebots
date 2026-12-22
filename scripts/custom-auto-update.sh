@@ -139,10 +139,20 @@ main() {
   fi
 
   if [[ -z "$staged" ]]; then rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"; fi
-  local built=""
-  for _ in 1 2 3; do
+  local built="" ready
+  rm -f "$state/ready-commit"
+  # A finished build comes first. The loop then builds the newest commit while that one is offered.
+  ready="$(cloud_newest_ready "${staged:-$installed}" || true)"
+  [[ -z "$ready" || "$force" == 1 ]] || newest="$ready"
+  for _ in 1 2 3 4 5 6; do
     write_status building "$newest" "Building $(describe "$newest")."
     if ! build_and_serve_offer "$newest"; then
+      if [[ -f "$state/ready-commit" ]]; then
+        newest="$(cat "$state/ready-commit")"
+        rm -f "$state/ready-commit"
+        say "GitHub finished $(short "$newest") first. Taking it."
+        continue
+      fi
       record_build_failure "$newest"
       return 1
     fi
@@ -430,6 +440,30 @@ cloud_app_ready() {
     --jq '[.artifacts[] | select(.expired | not)] | length')" == 1 ]]
 }
 
+# The newest commit of main after commit $1 that changes the app and has a finished build on GitHub.
+# Merges come faster than builds when GitHub is short of machines, so this is often not the newest one.
+cloud_newest_ready() {
+  local base="$1" runs id sha
+  [[ -n "$base" ]] || return 0
+  runs="$(gh api "repos/stevmolina/pokebots/actions/workflows/pokebots-mac-build.yml/runs?branch=main&event=push&per_page=15" \
+    --jq '.workflow_runs[] | select(.status == "in_progress" or .status == "completed") | "\(.id) \(.head_sha)"')" || return 1
+  while read -r id sha; do
+    [[ -n "$sha" ]] || continue
+    [[ "$sha" != "$base" ]] || return 0
+    # A commit that main got after the last fetch.
+    if ! git -C "$source_repo" merge-base --is-ancestor "$sha" origin/main 2>/dev/null; then
+      fetch_main || return 1
+      git -C "$source_repo" merge-base --is-ancestor "$sha" origin/main 2>/dev/null || continue
+    fi
+    git -C "$source_repo" merge-base --is-ancestor "$base" "$sha" 2>/dev/null || continue
+    app_changed "$base" "$sha" || continue
+    if cloud_app_ready "$id"; then
+      echo "$sha"
+      return 0
+    fi
+  done <<<"$runs"
+}
+
 # True when a machine ran the build of run $1 and a step failed. GitHub also reports "failure" for a run
 # that got no machine; such a job has no steps.
 cloud_build_broke() {
@@ -440,10 +474,11 @@ cloud_build_broke() {
 # Waits for GitHub's build of commit $1, then downloads and signs it. Returns 0 when the app is in
 # `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A run that got no
 # machine starts again until the 45 minutes end. A broken build starts again once for each call, so
-# Retry in the app also starts it again.
+# Retry in the app also starts it again. When GitHub finishes a newer commit first, it writes that commit
+# to `ready-commit` and returns 1.
 build_cloud() {
   local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
-  local started=$SECONDS answered=$SECONDS waited=0 rerun=0
+  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 polls=0 ready
   while true; do
     if run="$(cloud_run "$commit")"; then
       answered=$SECONDS
@@ -465,6 +500,13 @@ build_cloud() {
     fi
     read -r id status conclusion <<<"$run"
     if cloud_app_ready "$id"; then break; fi
+    if ((++polls % 3 == 0)); then
+      ready="$(cloud_newest_ready "$commit" 2>/dev/null || true)"
+      if [[ -n "$ready" ]]; then
+        echo "$ready" >"$state/ready-commit"
+        return 1
+      fi
+    fi
     if [[ "$status" != in_progress ]] && ((waited >= ${POKEBOTS_CLOUD_QUEUE:-2700})); then
       echo "GitHub had no free Mac."
       return 2
