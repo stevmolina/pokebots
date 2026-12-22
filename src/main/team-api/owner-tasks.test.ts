@@ -2,6 +2,7 @@ import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { describe, expect, it } from "vitest";
 import { isOwnerThread, newThreadId } from "../../backend/agent-threads/owner-thread";
+import { reownStoredBrowserTab } from "../../backend/browser-state";
 import { withoutSettledThreads, withoutThreads } from "../shared-room-events";
 import { refuseThreads } from "./request-helpers";
 import { hiddenTabTest } from "./route-browser";
@@ -22,12 +23,22 @@ describe("threads for the owner only", () => {
       ["plain", tab(null)],
     ]);
     const browser = { isPrivate: () => false, listTabs: () => [] };
-    const hidden = (role: "owner" | "member") =>
+    const hidden = (role: "owner" | "admin" | "member") =>
       ["secret", "shown", "plain", "unknown"].filter(
         hiddenTabTest(browser, role, () => new Set<string>(), owners, isOwnerThread),
       );
     expect(hidden("member")).toEqual(["secret"]);
+    expect(hidden("admin")).toEqual(["secret"]);
     expect(hidden("owner")).toEqual([]);
+  });
+
+  it("keeps a tab in its thread after a restart", () => {
+    const agents = [{ id: "agent-1", threadId: "openbot-thread-agent-1" }];
+    const restored = (ownerThreadId: string) =>
+      reownStoredBrowserTab({ id: "tab", url: "https://example.com", ownerThreadId, ownerAgentId: "agent-1" }, agents)
+        .ownerThreadId;
+    expect(restored(own)).toBe(own);
+    expect(restored(other)).toBe("openbot-thread-agent-1");
   });
 
   it("leaves them out of the runtime snapshot", () => {

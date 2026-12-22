@@ -34,6 +34,7 @@ import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
@@ -3490,6 +3491,9 @@ export class TurnLifecycle {
     // A result for a request from a side thread runs in that thread, as an answer with send_message does.
     const answerTaskId = this.#mailbox.answerTaskId(agentId, messageId, [recipientAgentId]);
     const taskId = answerTaskId && this.#hooks.taskOpen(answerTaskId) ? answerTaskId : undefined;
+    // The own chat takes the result of an archived thread. Other members read that chat, so a result for the
+    // owner only stays in the thread that made it.
+    if (answerTaskId && !taskId && isOwnerThread(answerTaskId)) return;
     const receipt = yield* this.#mailbox
       .enqueue({
         sender: { kind: "agent", agentId },

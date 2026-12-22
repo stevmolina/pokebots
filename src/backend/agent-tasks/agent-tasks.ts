@@ -424,6 +424,7 @@ export class AgentTasks implements TaskLanes {
       idempotencyKey: string;
       taskId: string;
     }) => Effect.Effect<QueuedMessageReceipt, E>,
+    ownerOnly = false,
   ): Effect.fn.Return<
     | { ok: true; results: Array<{ agentId: string; taskId: string; receipt: QueuedMessageReceipt }> }
     | { ok: false; error: string },
@@ -446,7 +447,7 @@ export class AgentTasks implements TaskLanes {
           }
         }
 
-        const admitted = yield* this.#admitAgentThreads(pending, resolvedTitle);
+        const admitted = yield* this.#admitAgentThreads(pending, resolvedTitle, ownerOnly);
         if (!admitted.ok) return admitted;
         const created = admitted.threads.map((item) => ({ ...item, enqueued: false }));
         for (const item of created) {

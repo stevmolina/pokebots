@@ -4,6 +4,7 @@ import { isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { MailboxStore } from "../mailbox-store";
 import { type DynamicToolCallParams, isRecord } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -69,6 +70,10 @@ function sentDelivery(
 
 const SAME_THREAD_ERROR =
   'Cannot message the current thread. Pass newThread: true, another open taskId, or taskId: "main" from a side thread.';
+
+/** Every member who can use the recipient reads its other chats, and this work is for the owner of the server only. */
+const OWNER_THREAD_ERROR =
+  "Only the owner of this server reads this thread. Pass newThread: true, so that the recipient works in a thread that only the owner reads.";
 
 export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
   function* (
@@ -206,6 +211,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     }
 
     const text = params.arguments.text;
+    const ownerOnly = isOwnerThread(host.conversation.publicThreadId(senderAgentId, params.threadId));
 
     if (openNewThread) {
       const targets = recipientValues.map((agentId) => ({
@@ -237,6 +243,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
               idempotencyKey,
             })
             .pipe(toToolOperationFailed),
+        ownerOnly,
       );
       if (!opened.ok) return openBotToolFailure(opened.error);
       const deliveries = yield* Effect.forEach(
@@ -318,6 +325,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       // The same rule for a request from a Slack thread or another external conversation (#5517).
       messaging = host.mailbox.answerReturn(answeredRequestIds, recipientValues);
     }
+    if (ownerOnly && !(taskId && isOwnerThread(taskId))) return openBotToolFailure(OWNER_THREAD_ERROR);
 
     const receipt = yield* host.mailbox
       .enqueue({

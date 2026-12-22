@@ -3,6 +3,7 @@ import { parseRoutineRunConversationEventItemType, routineRunConversationEventIt
 import { Effect, Schema } from "effect";
 import type { AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { copyBranchMessages } from "./agent-threads/agent-thread-store";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import { databaseRows, decodeConversationMessageJson, requiredStringColumn } from "./database/database-rows";
 import type { MailboxStore } from "./mailbox-store";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -79,7 +80,10 @@ export class AgentHistoryTransfer {
     this.#options = options;
   }
 
-  /** The agent's chats with their shown messages: its own chat first, then each side thread. */
+  /**
+   * The agent's chats with their shown messages: its own chat first, then each side thread. A thread for
+   * the owner only stays on this computer, as the shared room that it belongs to does.
+   */
   readThreads(agentId: string, mainThreadId: string | null): HistoryThread[] {
     const threads: HistoryThread[] = [];
     if (mainThreadId) {
@@ -96,6 +100,7 @@ export class AgentHistoryTransfer {
         });
     }
     for (const record of this.#options.threads.list(agentId)) {
+      if (isOwnerThread(record.threadId)) continue;
       const messages = this.#messages(record.threadId);
       if (messages.length === 0) continue;
       threads.push(sideThread(record, messages));

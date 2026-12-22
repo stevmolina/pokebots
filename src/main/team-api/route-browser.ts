@@ -58,7 +58,8 @@ export type TabOwner = Pick<BrowserTab, "ownerAgentId" | "ownerThreadId">;
  * The test of a tab that this member must not see or use. A private tab holds an administrator's MCP
  * sign-in (`mcp-sign-in-v1`): a member could watch the password, or finish the sign-in with their own
  * account. A tab of an agent at `none` for the member holds that agent's sign-ins. The routes and the
- * events use this one test. A tab of a thread for the owner only is hidden too.
+ * events use this one test. A tab of a thread for the owner only is hidden
+ * from an administrator too.
  */
 export function hiddenTabTest(
   browser: Pick<TeamApiBrowser, "isPrivate" | "listTabs">,
@@ -67,16 +68,18 @@ export function hiddenTabTest(
   owners?: ReadonlyMap<string, TabOwner>,
   hiddenThread: (threadId: string) => boolean = () => false,
 ): (tabId: string) => boolean {
-  if (canAdministerServer(role)) return () => false;
+  if (role === "owner") return () => false;
+  const administers = canAdministerServer(role);
   let blocked: ReadonlySet<string> | undefined;
   let tabOwners = owners;
   return (tabId) => {
-    if (browser.isPrivate(tabId)) return true;
-    blocked ??= blockedAgentIds();
+    if (!administers && browser.isPrivate(tabId)) return true;
     tabOwners ??= new Map(browser.listTabs().map((tab) => [tab.id, tab]));
     const owner = tabOwners.get(tabId);
     if (!owner) return false;
     if (owner.ownerThreadId !== null && hiddenThread(owner.ownerThreadId)) return true;
+    if (administers) return false;
+    blocked ??= blockedAgentIds();
     return owner.ownerAgentId !== null && blocked.has(owner.ownerAgentId);
   };
 }

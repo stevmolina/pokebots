@@ -353,6 +353,7 @@ import {
   requireNativeWriter,
   type StageConversation,
 } from "./agent-threads/independent-migration";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -8804,13 +8805,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * another agent's tab shares nothing.
    */
   #tagReferences(agentId: string, threadId: string | null): TagReferenceSource {
+    // Any member can write in another chat, so work for the owner only reads as deleted there.
+    const closed = (id: string) => isOwnerThread(id) && !(threadId && isOwnerThread(threadId));
     return {
       tab: (tabId) => {
+        const owner = this.#browser.listTabs().find((tab) => tab.id === tabId)?.ownerThreadId ?? null;
+        if (owner !== null && closed(owner)) return null;
         if (threadId) this.#browser.shareTab(tabId, { agentId, threadId });
         return this.#browser.agentTab(tabId, agentId);
       },
       thread: (taskId) => {
-        if (!this.#tasks.has(agentId, taskId)) return null;
+        if (!this.#tasks.has(agentId, taskId) || closed(taskId)) return null;
         const task = this.#tasks.publicTask(this.#tasks.require(agentId, taskId));
         const redact = (text: string | null | undefined) => (text ? this.#mcp.redact(text) : null);
         if (task.state === "running") return { title: task.title, state: "working", detail: redact(task.progress) };

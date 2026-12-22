@@ -196,7 +196,9 @@ in it. The approvals of the provider still apply in that task. Only the owner of
 other members it is not in a list, a search, an event or a notification, and a request that names it finds nothing
 (`owner-tasks.ts`). The id of its thread starts with `openbot-thread-owner-` (`owner-thread.ts`), and so do the ids
 of the tasks that it starts and of its branches. The history tools of the agent do not read these threads from
-another chat, because any member can ask the agent there. Such a task cannot wait for a later event. The result does not go in the channel, because
+another chat, because any member can ask the agent there. Such a task cannot
+wait for a later event, and it can message a teammate only in a new thread, which is for the owner only too. Its
+session gets no memory review and stays out of an export of the server. The result does not go in the channel, because
 a channel row reaches the room and later prompts. The owner reads it in a second card and presses **Share in
 the room** or **Keep private**.
 

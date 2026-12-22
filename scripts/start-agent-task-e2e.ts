@@ -659,7 +659,8 @@ async function fixtureLog(tag: string) {
 type TaskToolArguments = z.input<
   typeof startAgentTaskToolSchema | typeof startTaskToolSchema | typeof stopAgentTaskToolSchema
 >;
-const command = (tag: string, tool: string, args: TaskToolArguments | Record<string, string>) =>
+type MessageToolArguments = { recipientAgentIds: string[]; text: string; newThread?: boolean };
+const command = (tag: string, tool: string, args: TaskToolArguments | MessageToolArguments | Record<string, string>) =>
   `<<CALL${JSON.stringify({ tag, tool, args })}CALL>>`;
 const launchInfo = z.object({ threadId: z.string(), agentId: z.string() });
 
@@ -1746,21 +1747,31 @@ try {
     ),
   );
   assert.ok(branch);
-  const nested = proposals.propose(
-    roomId,
-    roomBot,
-    { kind: "person", person: "Guest" },
-    command("ROOM-PARENT", "start_task", { title: "Child", brief: "RUN ROOM-CHILD" }),
-  );
-  assert.ok(nested);
-  const nestedCount = cards.length;
-  const nestedDone = Effect.runPromise(nested);
-  const nestedCard = await waitFor("the nested action card", async () => cards[nestedCount]);
-  await runCauseEffect(agents.respondToApproval({ requestId: nestedCard.requestId, decision: "accept" }));
-  await nestedDone;
+  const approve = async (action: string) => {
+    const nested = proposals.propose(roomId, roomBot, { kind: "person", person: "Guest" }, action);
+    assert.ok(nested);
+    const count = cards.length;
+    const done = Effect.runPromise(nested);
+    const card = await waitFor("the nested action card", async () =>
+      cards.slice(count).find((item) => item.command === action),
+    );
+    await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    await done;
+  };
+  await approve(command("ROOM-PARENT", "start_task", { title: "Child", brief: "RUN ROOM-CHILD" }));
   await fixtureLog("ROOM-CHILD");
   assert.equal((await listed(ownerToken)).length, 4);
   assert.deepEqual(await listed(token), []);
+  // It can message a teammate in a new thread for the owner only, and not in a chat that members read.
+  const request = { recipientAgentIds: [target.id], text: "RUN ROOM-TEAMMATE" };
+  await approve(command("ROOM-MESSAGE", "send_message", request));
+  assert.equal((await fixtureLog("ROOM-MESSAGE")).result?.success, false);
+  await approve(command("ROOM-THREAD", "send_message", { ...request, newThread: true }));
+  assert.equal((await fixtureLog("ROOM-THREAD")).result?.success, true);
+  await fixtureLog("ROOM-TEAMMATE");
+  const teammate = (await tasks(target.id, ownerToken)).filter(({ id }) => id.startsWith("openbot-thread-owner-"));
+  assert.equal(teammate.length, 1);
+  assert.ok(!(await tasks(target.id)).some(({ id }) => id === teammate[0]?.id));
   report.checks.approvedRoomActionIsHiddenFromOtherMembers = true;
   assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text === "RESULT ROOM-ACTION"));
   await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));

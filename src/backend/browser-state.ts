@@ -4,6 +4,7 @@ import { type BrowserBounds, type BrowserEnvironment, isBrowserProfileId } from 
 import { type DynamicRecord, isBoolean, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { legacyAgentId } from "@pokebots/contracts/validation";
 import { Effect } from "effect";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import type { BrowserToolArguments } from "./browser-tools";
 import { isRecord } from "./protocol";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
@@ -254,7 +255,11 @@ export function reownStoredBrowserTab(tab: StoredBrowserTab, agents: readonly Br
   // thread id is `openbot-thread-<uuid>` with no agent id inside it, so v13 never touched it and it
   // matches on its own -- while the owner id beside it is still the pre-rename spelling. Stopping at the
   // first match would call that tab correct and leave `#canUseToolTab`, which checks both, refusing it.
-  const ownerThreadId = tab.ownerThreadId === null || owner.threadId === null ? tab.ownerThreadId : owner.threadId;
+  // A tab of a thread for the owner only stays there: in the agent's own chat, every member could use it.
+  const ownerThreadId =
+    tab.ownerThreadId === null || owner.threadId === null || isOwnerThread(tab.ownerThreadId)
+      ? tab.ownerThreadId
+      : owner.threadId;
   const ownerAgentId = tab.ownerAgentId === null ? null : owner.id;
   if (ownerThreadId === tab.ownerThreadId && ownerAgentId === tab.ownerAgentId) return tab;
   return { ...tab, ownerThreadId, ownerAgentId };

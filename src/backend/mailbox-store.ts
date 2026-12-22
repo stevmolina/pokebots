@@ -39,6 +39,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
   AttachmentFiles,
   type ExportedAttachmentFile,
@@ -2803,6 +2804,7 @@ export class MailboxStore {
       return null;
     const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
+    if (answerTaskId && !taskId && isOwnerThread(answerTaskId)) return null;
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       recipientAgentIds: [requesterId],
