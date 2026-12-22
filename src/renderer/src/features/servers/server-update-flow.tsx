@@ -283,6 +283,17 @@ export async function startServerUpdate(serverId: string, mode: UpdateRestartReq
 }
 
 /**
+ * The Update button of one server in the Updates list. It works as "Update all" does: agents get a short
+ * time and continue after the restart, with no question first. A member's update waits for idle agents.
+ * A running update, or one that did not start, opens its dialog.
+ */
+export async function updateListedServer(row: ServerUpdateRow, canAdminister: boolean): Promise<void> {
+  const ready = row.state === "available" || row.state === "failed";
+  if (ready && (await startServerUpdate(row.serverId, canAdminister ? "timed" : "when-idle"))) return;
+  await showServerUpdate(row.serverId);
+}
+
+/**
  * What a server answered to a request to update:
  * - `started`: the host downloads or restarts, and the notice follows it.
  * - `current`: the host has no newer version now.
