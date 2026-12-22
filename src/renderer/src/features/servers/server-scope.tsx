@@ -1,4 +1,4 @@
-import type { ChannelSummary } from "@pokebots/contracts/ipc";
+import type { AgentStatus, ChannelSummary } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
@@ -138,6 +138,8 @@ const ServerScope = createSimpleContext({
       failed: boolean;
       /** Why the last load failed, for the connection notice. Null when `failed` is false. */
       failure: UserErrorDetails | null;
+      /** The workspace is open, but the host did not give its agent status yet. The app reads it again. */
+      statusPending: boolean;
       panelsFailed: boolean;
       panelsLoading: boolean;
       recovery: RemoteRecoveryStatus;
@@ -148,6 +150,7 @@ const ServerScope = createSimpleContext({
       sequence: undefined,
       failed: false,
       failure: null,
+      statusPending: false,
       panelsFailed: false,
       panelsLoading: false,
       recovery: { phase: "connecting", attempt: 0, remainingSeconds: 0 },
@@ -259,8 +262,16 @@ const ServerScope = createSimpleContext({
         request.finally(() => {
           stagesMs[key] = Math.round(performance.now() - readsStartedAt);
         });
+      const statusKnown = (status: AgentStatus) => {
+        setAgentStatus(status);
+        setConnection((draft) => {
+          draft.statusPending = false;
+        });
+      };
       await loadServerWorkspaceReads({
         isCurrent,
+        // On this computer a status that fails is a failed load, as before.
+        ...(server?.kind === "remote" ? { onLateStatus: statusKnown } : {}),
         getStatus: () => trackStage("statusMs", serversPort().agent.getStatus(serverId)),
         listModels: () => trackStage("modelsMs", serversPort().agent.listModels(serverId)),
         listAgents: () => trackStage("agentsMs", serversPort().agent.listAgents(serverId)),
@@ -272,7 +283,7 @@ const ServerScope = createSimpleContext({
             ...(agentsMs === undefined ? {} : { agents: agentsMs }),
             reads: readsDurationMs,
           };
-          setAgentStatus(status);
+          if (status) statusKnown(status);
           allMachines.rememberWorkspace(serverId, agents);
           if (reads) applyConversationReads(reads);
           applyStoredAgents(agents);
@@ -281,6 +292,7 @@ const ServerScope = createSimpleContext({
             draft.hasContent = true;
             draft.loading = false;
             draft.sequence = sequence;
+            draft.statusPending = status === null;
           });
           if (server?.kind === "remote" && loadedAccount) {
             saveRemoteWorkspaceFrame(loadedAccount, serverId, models ? { agents, models } : { agents });

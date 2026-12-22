@@ -605,16 +605,17 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 this.#emitChanged();
             }
             if (capabilityRead === null) this.#emitChanged();
+            // The roster first, alone: a slow host answers it before the reads that no chat waits for.
+            yield* this.#refresh.refreshAgentRoster(serverId).pipe(
+              Effect.result,
+              Effect.map((result) =>
+                this.#connectTrace?.mark(serverId, "first-request", Result.isSuccess(result) ? "ok" : "error"),
+              ),
+            );
             yield* Effect.all(
               [
                 // Another device of the user can have changed the levels while this one was away.
                 this.notificationLevels(serverId).pipe(Effect.catch(() => Effect.void)),
-                this.#refresh.refreshAgentRoster(serverId).pipe(
-                  Effect.result,
-                  Effect.map((result) =>
-                    this.#connectTrace?.mark(serverId, "first-request", Result.isSuccess(result) ? "ok" : "error"),
-                  ),
-                ),
                 server
                   ? Effect.gen({ self: this }, function* () {
                       const remoteDesktopAvailable = yield* this.#client
@@ -625,7 +626,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                     }).pipe(Effect.catch(() => Effect.void))
                   : Effect.void,
               ],
-              { concurrency: "unbounded" },
+              { concurrency: 2 },
             );
           }),
         ),
