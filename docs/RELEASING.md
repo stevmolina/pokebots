@@ -68,6 +68,26 @@ The inherited workflows stay disabled. None of these commands publishes a GitHub
   shortcuts and universal links. No Expo update server or upstream project is attached.
   Submit only to external beta review. Check public enrollment before linking it.
 
+### Build them on GitHub
+
+**Actions → Pokebots Apple release → Run workflow**, on `main`. No Mac of ours takes part.
+
+- Mac: builds, signs, notarizes and checks Pokebots Desktop. Download the DMG, ZIP and update
+  metadata from the run. The workflow publishes no GitHub release.
+- iPhone: builds, signs, asks Apple to validate, then uploads to TestFlight. The build number is the
+  run number times 100 plus the attempt, so it always grows.
+
+The keys are secrets of the `apple-release` environment, which only `main` can use: `APPLE_MAC_P12`
+and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`,
+`APPLE_IOS_PROFILE` (App Store profile), `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER` (App Store Connect key). The build steps run before any step that gets a key.
+
+The iPhone certificate and profile expire on 2027-12-18 and the Mac certificate on 2028-01-17. Replace
+the secret before then. A new app right, such as push, also needs a new profile: the signing step
+stops and says so.
+
+A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it again.
+
 ## Pokebots versions and tags
 
 Pokebots has its own version sequence. Nothing in this section creates a tag, a release or a

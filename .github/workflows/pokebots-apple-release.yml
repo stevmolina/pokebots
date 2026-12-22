@@ -33,7 +33,7 @@ jobs:
   mac:
     name: Mac app
     if: github.repository == 'stevmolina/pokebots' && (inputs.mac || github.event_name == 'push')
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
     environment: apple-release
     env:
@@ -85,7 +85,7 @@ jobs:
   ios:
     name: iPhone app
     if: github.repository == 'stevmolina/pokebots' && (inputs.ios || github.event_name == 'push')
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 120
     environment: apple-release
     env:
