@@ -23,6 +23,9 @@ CHANNEL = os.environ.get("SLACK_CHANNEL", "C0C9S6R2NF7")
 TOKEN_FILE = os.environ.get("SLACK_TOKEN_FILE", "/etc/pokebots-uptime-alert/slack-token")
 STATE_DIR = os.environ.get("STATE_DIR", "/var/lib/pokebots-uptime-alert")
 FAILS_BEFORE_ALERT = int(os.environ.get("FAILS_BEFORE_ALERT", "2"))
+# The record of openbot-vps-update: one JSON line for each update of the server on this host.
+INSTALLS_LOG = os.environ.get("INSTALLS_LOG", "/var/lib/openbot-vps-update/host/installs.log")
+SLOW_UPDATE_SECONDS = float(os.environ.get("SLOW_UPDATE_SECONDS", "30"))
 STATUS_CMD = "curl -fsS --max-time 5 --unix-socket /run/openbot/control.sock http://localhost/v1/status"
 
 # Servers that run in a local Docker container (on Contabo) and servers that need ssh.
@@ -204,6 +207,48 @@ def handle(slug, name, cause, dry_run):
     return "ok"
 
 
+def read_installs():
+    """The updates in the record, oldest first. A line that is not an update is left out."""
+    installs = []
+    with open(INSTALLS_LOG) as f:
+        for line in f:
+            try:
+                entry = json.loads(line)
+                installs.append((str(entry["at"]), float(entry["downtimeSeconds"]), str(entry.get("result", "unknown"))))
+            except (ValueError, KeyError, TypeError):
+                continue
+    return installs
+
+
+def slow_updates(dry_run):
+    """Posts each new update that kept the server offline too long. Returns a word for the journal line."""
+    try:
+        installs = read_installs()
+    except FileNotFoundError:
+        return "skipped"
+    except OSError as e:
+        return "FAIL(%s)" % type(e).__name__
+    state = load_state("slow-updates")
+    last = state.get("last")
+    if last is None:
+        # The first run does not post the old updates.
+        if not dry_run:
+            save_state("slow-updates", {"last": installs[-1][0] if installs else ""})
+        return "ok"
+    for at, seconds, result in installs:
+        if at <= last:
+            continue
+        if seconds > SLOW_UPDATE_SECONDS:
+            text = ":hourglass: *An update kept Personal VPS offline for %d s.* The limit is %d s. Result: %s, at %s." % (
+                round(seconds), round(SLOW_UPDATE_SECONDS), result, at)
+            if not post(text, dry_run):
+                return "slow(not sent)"
+        last = at
+        if not dry_run:
+            save_state("slow-updates", {"last": last})
+    return "ok"
+
+
 def send_test(dry_run):
     start = now()
     ok = post(alert_text("TEST check (fake, ignore)", "this is a test alert", start), dry_run)
@@ -228,6 +273,7 @@ def main():
             if slug != "account-service" and cause and cause != "skipped":
                 causes[slug] = cause + " (the account service is down too, it is the likely cause)"
     results = {slug: handle(slug, checks[slug][0], causes[slug], args.dry_run) for slug in checks}
+    results["slow-updates"] = slow_updates(args.dry_run)
     print("uptime-alert: " + " ".join("%s=%s" % kv for kv in results.items()))
     return 0
 
