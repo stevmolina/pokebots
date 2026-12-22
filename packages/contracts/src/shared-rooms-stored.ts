@@ -33,14 +33,23 @@ export const SHARED_ROOM_STOP_PREFIX = "shared-stop:";
 /** An agent message with this id prefix is a tool-free answer to a guest. */
 export const SHARED_ROOM_GUEST_PREFIX = "shared-guest:";
 
+function isStoredSharedRoom(value: unknown): value is StoredSharedRoom {
+  return (
+    isDynamicRecord(value) &&
+    (value.role === "owner" || value.role === "member") &&
+    isDynamicRecord(value.me) &&
+    isDynamicRecord(value.settings) &&
+    Array.isArray(value.people) &&
+    Array.isArray(value.features) &&
+    typeof value.connection === "string" &&
+    typeof value.joinedThrough === "number"
+  );
+}
+
 /** Takes a channel record or a summary, stored or projected. */
 export function storedSharedRoom(channel: object): StoredSharedRoom | null {
-  const bridge: unknown = "bridge" in channel ? channel.bridge : undefined;
-  if (!isDynamicRecord(bridge) || !isDynamicRecord(bridge.room)) return null;
-  const room = bridge.room;
-  if ((room.role !== "owner" && room.role !== "member") || !isDynamicRecord(room.me) || !Array.isArray(room.people))
-    return null;
-  return room as unknown as StoredSharedRoom;
+  const bridge = "bridge" in channel ? channel.bridge : undefined;
+  return isDynamicRecord(bridge) && isStoredSharedRoom(bridge.room) ? bridge.room : null;
 }
 
 /** Whether a channel is a shared room, in its stored or its projected form. */
