@@ -4,6 +4,7 @@ import type {
   SharedRoomMe,
   SharedRoomsRequest,
   SharedRoomsResult,
+  SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createStore, onSettled, untrack } from "solid-js";
@@ -22,14 +23,30 @@ export interface SharedRoomsEnvironment {
   activeServerId?: () => string;
   /** The bots of another server than the open one. */
   agentsOf?: (serverId: string) => Promise<Array<{ id: string; name: string }>>;
+  /** A request changed something on a server, so other views of the rooms read again. */
+  changed?: (request: SharedRoomsRequest) => void;
+  /**
+   * Opens a room of another server than the open one. False when the window stays where it is.
+   */
+  openElsewhere?: (serverId: string, channelId: string, failed?: SharedRoomsResult["failed"]) => boolean;
 }
 
 export type SharedRoomsDialog =
-  | { kind: "create"; agentIds: string[] }
-  | { kind: "invitation"; invitationId: string }
+  /** `serverId` names the server that the dialog starts with, when it is not the open one. */
+  | { kind: "create"; agentIds: string[]; serverId?: string }
+  | {
+      kind: "invitation";
+      invitationId: string;
+      serverId?: string;
+      /** The servers that have this invitation, when the list merges several. */
+      serverIds?: string[];
+      /** The invitation, when the open server may not have it. */
+      invitation?: SharedRoomInvitation;
+    }
   | { kind: "open"; roomId: string; name: string }
   | { kind: "invite"; channelId: string; serverId?: string; failed?: SharedRoomsResult["failed"] }
-  | { kind: "leave"; channelId: string };
+  /** `room` is set for a room of another server than the open one. */
+  | { kind: "leave"; channelId: string; serverId?: string; room?: SharedRoomView };
 
 interface SharedRoomsState {
   me: SharedRoomMe | null;
@@ -65,6 +82,8 @@ export function createSharedRoomsStore(options: {
     if (!env) throw new Error(currentText().t("error.team.sharedRoomsUnavailable"));
     const asked = scope;
     const result = await env.execute(request, serverId);
+    if (result.connected && request.kind !== "state" && request.kind !== "contacts" && request.kind !== "people")
+      env.changed?.(request);
     const here = !serverId || serverId === env.activeServerId?.();
     if (asked !== scope || !here) return result;
     setState((current) => {
@@ -127,12 +146,17 @@ export function createSharedRoomsStore(options: {
     targets: () => options.env?.targets?.() ?? [],
     activeServerId: () => options.env?.activeServerId?.() ?? "",
     agentsOf: (serverId: string) => options.env?.agentsOf?.(serverId) ?? Promise.resolve([]),
-    /** Closes the dialog and shows the chat that the host made. A chat on another server stays there. */
-    opened: async (channelId: string, serverId?: string) => {
+    /**
+     * Closes the dialog and shows the chat that the host made. A chat on another server stays there, unless
+     * the environment can open it: then the result is true, and `failed` goes with it.
+     */
+    opened: async (channelId: string, serverId?: string, failed?: SharedRoomsResult["failed"]): Promise<boolean> => {
       close();
-      if (serverId && serverId !== options.env?.activeServerId?.()) return;
+      if (serverId && serverId !== options.env?.activeServerId?.())
+        return options.env?.openElsewhere?.(serverId, channelId, failed) ?? false;
       await options.reload(channelId);
       await refresh();
+      return false;
     },
     show: (dialog: SharedRoomsDialog) =>
       setState((current) => {

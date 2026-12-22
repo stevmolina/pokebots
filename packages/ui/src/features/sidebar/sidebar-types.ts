@@ -87,6 +87,11 @@ export interface SidebarSharedRooms {
   onOpenInvitation: (invitationId: string) => void;
   /** "New shared room", with one bot already chosen when it starts from that bot. */
   onCreate: (agentId?: string) => void;
+  /**
+   * Whether a room can start from this bot row. Set in the "All machines" view, where each bot has its own
+   * server. Without it, the view has no such item.
+   */
+  canCreateWith?: ((agentId: string) => boolean) | undefined;
   onLeave: (channelId: string) => void;
 }
 
@@ -134,6 +139,8 @@ export interface SidebarAllMachines {
   attention: Readonly<Record<string, SidebarMachineAttention>>;
   /** The server and own id of each agent row, by row id. */
   agentServers: ReadonlyMap<string, SidebarMachineAgentRef>;
+  /** The server and own id of each shared room row, by row id. */
+  channelServers?: ReadonlyMap<string, { serverId: string; channelId: string }> | undefined;
   /** The servers that have each folder, by folder id: folders with the same name show as one. */
   sectionServers: ReadonlyMap<string, readonly string[]>;
   /** Servers that are online and accept sidebar layout edits (`sidebar-layout`). */

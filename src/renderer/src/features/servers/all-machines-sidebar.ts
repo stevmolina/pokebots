@@ -74,7 +74,7 @@ export interface AllMachinesSidebar {
  * The id of a row or a folder of another server in the merged list. Two servers can have an agent or
  * a folder with the same id, as a server copied from another does, so each id names its server.
  */
-function scopedId(serverId: string, id: string): string {
+export function scopedId(serverId: string, id: string): string {
   return `machine:${serverId}:${id}`;
 }
 

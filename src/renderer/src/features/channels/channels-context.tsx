@@ -11,10 +11,12 @@ import { noteAgentRequest } from "../../agent-requests";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
+import { useAllMachines } from "../servers/all-machines-context";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import { remoteMcpSignIn, serverCanAdminister, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { ownsSharedRooms } from "../shared-rooms/all-machines-rooms";
 import { useWindowPage } from "../window/window-page-context";
 import { readChannelSelection, writeChannelSelection } from "./channel-selection";
 import { type ChannelsController, createChannelsController } from "./channels-controller";
@@ -41,6 +43,7 @@ export function ChannelsProvider(props: ParentProps) {
   const { agentList, setAgentSetupOpen } = useAgents();
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
   const windowPage = useWindowPage();
+  const allMachines = useAllMachines();
   const { setSkillsMarketplaceOpen } = useSettings();
   const { centralAuth } = useAuth();
   const selectionServerId = untrack(activeServerId);
@@ -125,12 +128,18 @@ export function ChannelsProvider(props: ParentProps) {
       activeServerId,
       targets: () =>
         servers()
-          .filter(
-            (server) =>
-              (server.kind === "local" || server.role === "owner") &&
-              Boolean(server.kind === "local" || server.compatibility?.capabilities.includes(SHARED_ROOMS_CAPABILITY)),
-          )
+          .filter(ownsSharedRooms)
           .map((server) => ({ id: server.id, name: server.name })),
+      changed: (request) => {
+        if (!allMachines.active()) return;
+        if (request.kind === "accept" || request.kind === "decline") allMachines.rooms.answer(request.invitationId);
+        allMachines.rooms.refresh();
+      },
+      openElsewhere: (serverId, channelId, failed) => {
+        if (!allMachines.active()) return false;
+        allMachines.setPendingRoom({ serverId, channelId, failed });
+        return true;
+      },
       agentsOf: async (serverId) =>
         (await window.openbot.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
     },

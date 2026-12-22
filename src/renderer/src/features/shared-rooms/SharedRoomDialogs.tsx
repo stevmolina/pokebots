@@ -1,4 +1,11 @@
-import type { SharedRoomContact, SharedRoomGuests, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import type {
+  SharedRoomContact,
+  SharedRoomFeature,
+  SharedRoomGuests,
+  SharedRoomMe,
+  SharedRoomsResult,
+  SharedRoomView,
+} from "@pokebots/contracts/shared-rooms";
 import { ConfirmDialog } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
@@ -32,10 +39,11 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   const { t } = useText();
   // The parent builds this component again for another dialog, so the kind holds for its whole life.
   const dialog = props.dialog;
-  if (dialog.kind === "leave") return <LeaveRoomDialog channelId={dialog.channelId} />;
+  if (dialog.kind === "leave")
+    return <LeaveRoomDialog channelId={dialog.channelId} serverId={dialog.serverId} room={dialog.room} />;
 
   const [serverId, setServerId] = createSignal(
-    (dialog.kind === "invite" ? dialog.serverId : undefined) ?? store.activeServerId(),
+    (dialog.kind === "open" ? undefined : dialog.serverId) ?? store.activeServerId(),
   );
   const here = () => serverId() === store.activeServerId();
 
@@ -53,7 +61,11 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
         .catch(() => undefined);
       // Another server has its own Rooms account.
       void store.execute({ kind: "state" }, id).then(
-        (result) => setOtherConnected(result.connected),
+        (result) => {
+          if (serverId() !== id) return;
+          setOtherConnected(result.connected);
+          setOther({ me: result.me ?? null, features: result.features ?? [] });
+        },
         () => undefined,
       );
     },
@@ -61,12 +73,19 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   const bots = (): RoomBot[] =>
     here() ? channels.agents().map((agent) => ({ id: agent.id, name: agent.name, profile: agent })) : remoteBots();
   const server = (): RoomServerChoice => ({
-    servers: store.targets(),
+    servers:
+      dialog.kind === "invitation" && dialog.serverIds
+        ? store.targets().filter((target) => dialog.serverIds?.includes(target.id))
+        : store.targets(),
     serverId: serverId(),
     onChange: setServerId,
   });
 
   const [otherConnected, setOtherConnected] = createSignal(true);
+  const [other, setOther] = createSignal<{ me: SharedRoomMe | null; features: SharedRoomFeature[] }>({
+    me: null,
+    features: [],
+  });
   const [connected, setConnected] = createSignal(true);
   const signedOut = () => (here() ? store.state.connected === false || !connected() : !otherConnected());
   const signIn = (): SignInNotice =>
@@ -99,17 +118,17 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
       if (dialog.kind === "create" || dialog.kind === "invite") search("");
     },
   );
-  const handles = () => store.state.features.includes("handles");
+  const handles = () => (here() ? store.state.features : other().features).includes("handles");
 
-  /** Shows the chat that the host made. False when the server is signed out. */
+  /** Shows the chat that the host made. False when the server is signed out, or the window moves to it. */
   async function arrive(result: SharedRoomsResult): Promise<boolean> {
     if (!result.connected) {
       if (here()) setConnected(false);
       else setOtherConnected(false);
       return false;
     }
-    if (result.channelId) await store.opened(result.channelId, serverId());
-    return true;
+    if (!result.channelId) return true;
+    return !(await store.opened(result.channelId, serverId(), result.failed?.length ? result.failed : undefined));
   }
 
   async function join(
@@ -146,7 +165,8 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
     );
   }
   if (dialog.kind === "invitation") {
-    const invitation = () => store.state.invitations.find((entry) => entry.id === dialog.invitationId);
+    const invitation = () =>
+      dialog.invitation ?? store.state.invitations.find((entry) => entry.id === dialog.invitationId);
     // Kept, so the dialog does not go blank when a poll drops the invitation while it is open.
     const shown = invitation();
     return (
@@ -191,7 +211,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   return (
     <InvitePeopleDialogView
       failed={dialog.failed ?? []}
-      me={store.state.me}
+      me={here() ? store.state.me : other().me}
       contacts={contacts()}
       onQuery={search}
       handles={handles()}
@@ -216,12 +236,16 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   );
 }
 
-function LeaveRoomDialog(props: { channelId: string }) {
+function LeaveRoomDialog(props: {
+  channelId: string;
+  serverId?: string | undefined;
+  room?: SharedRoomView | undefined;
+}) {
   const channels = useChannels();
   const store = channels.sharedRooms;
   const { t, errorMessage } = useText();
   const [error, setError] = createSignal("");
-  const room = () => channels.state.channels.find((channel) => channel.id === props.channelId)?.room;
+  const room = () => props.room ?? channels.state.channels.find((channel) => channel.id === props.channelId)?.room;
   // Read once: the room goes while the dialog closes, and its text must stay.
   const shown = room();
   const description = () => {
@@ -239,7 +263,7 @@ function LeaveRoomDialog(props: { channelId: string }) {
       onCancel={store.close}
       onConfirm={async () => {
         try {
-          await store.execute({ kind: "leave", channelId: props.channelId });
+          await store.execute({ kind: "leave", channelId: props.channelId }, props.serverId);
           store.close();
           await channels.refresh();
           await store.refresh();

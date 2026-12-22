@@ -49,14 +49,16 @@ export function useSidebarMachineMarks() {
     }
     return shared;
   });
+  const mark = (serverId: string | undefined): Machine | undefined => {
+    if (!marksShown() || serverId === undefined) return undefined;
+    const machine = machineById().get(serverId);
+    return machine && sharedNames().has(machine.name) ? machine : undefined;
+  };
   return {
     /** A bot row marks its machine only when another machine in view has the same name. */
-    agent: (agentId: string): Machine | undefined => {
-      if (!marksShown()) return undefined;
-      const serverId = props.allMachines?.agentServers.get(agentId)?.serverId;
-      const machine = serverId === undefined ? undefined : machineById().get(serverId);
-      return machine && sharedNames().has(machine.name) ? machine : undefined;
-    },
+    agent: (agentId: string) => mark(props.allMachines?.agentServers.get(agentId)?.serverId),
+    /** A shared room row marks its machine by the same rule. */
+    channel: (channelId: string) => mark(props.allMachines?.channelServers?.get(channelId)?.serverId),
   };
 }
 

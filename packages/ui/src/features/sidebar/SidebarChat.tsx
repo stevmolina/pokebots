@@ -113,6 +113,17 @@ function NewOnServerButton() {
               </DropdownMenu.Item>
             )}
           </For>
+          <Show when={props.sharedRooms}>
+            {(rooms) => (
+              <>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
+                  <Users aria-hidden="true" />
+                  <span>{t("sharedRooms.new")}</span>
+                </DropdownMenu.Item>
+              </>
+            )}
+          </Show>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

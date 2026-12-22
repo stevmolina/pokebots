@@ -123,7 +123,13 @@ export function SidebarAgentContextMenu(menuProps: {
           <Settings class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.agentMenu.settings")}</span>
         </ContextMenu.Item>
-        <Show when={!props.allMachines && !menuProps.userHidden && props.sharedRooms}>
+        <Show
+          when={
+            !menuProps.userHidden && (props.sharedRooms?.canCreateWith?.(menuProps.agent.id) ?? !props.allMachines)
+              ? props.sharedRooms
+              : undefined
+          }
+        >
           {(rooms) => (
             <ContextMenu.Item onSelectAfterClose={() => rooms().onCreate(menuProps.agent.id)}>
               <Users class="agent-context-icon size-4" aria-hidden="true" />
