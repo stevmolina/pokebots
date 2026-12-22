@@ -1499,7 +1499,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let browserVisibilityGeneration = 0;
   let stickToLatest = true;
   let lastConversationIdentity: string | undefined;
-  let lastLoaded: boolean | undefined;
+  let lastLoaded: "none" | "saved" | "live" | undefined;
   let chatGlideFrame: number | undefined;
   let chatGlideAfter = Number.POSITIVE_INFINITY;
   let sentMessagePinUntil = 0;
@@ -2200,7 +2200,8 @@ export function createConversationViewScope(props: ConversationProps) {
         deliverySignature: lastMessage?.exchange?.deliveries
           .map((delivery) => `${delivery.id}:${delivery.status}:${delivery.position}`)
           .join("|"),
-        loaded: props.loaded,
+        // The live page takes the place of a saved copy at once, as a first load does, and not in a glide.
+        loaded: props.loaded ? (props.savedCopy ? ("saved" as const) : ("live" as const)) : ("none" as const),
         prompt: props.prompt,
         unreadCount: props.unreadCount,
       };
@@ -2270,11 +2271,13 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => {
       const boundaryId = unreadBoundaryMessageId();
+      const boundaryIndex = boundaryId ? timelineIndexById().get(boundaryId) : undefined;
       return {
         identity: `${props.server?.id ?? "local"}:${props.agent?.id ?? ""}`,
-        loaded: props.loaded,
+        // A saved copy opens at a divider that it holds. Without one, the opening waits for the live page.
+        loaded: props.loaded && (!props.savedCopy || boundaryIndex !== undefined),
         boundaryId,
-        boundaryIndex: boundaryId ? timelineIndexById().get(boundaryId) : undefined,
+        boundaryIndex,
       };
     },
     ({ identity, loaded, boundaryId, boundaryIndex }) => {

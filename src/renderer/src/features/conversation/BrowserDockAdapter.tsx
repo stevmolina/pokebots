@@ -67,7 +67,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
    */
   const [openedAfter, setOpenedAfter] = createSignal<ReadonlyMap<string, string | null>>(new Map());
   createEffect(
-    () => ({ agentId: props.agent?.id, loaded: props.loaded }),
+    () => ({ agentId: props.agent?.id, loaded: props.loaded && !props.savedCopy }),
     ({ agentId, loaded }) => {
       if (!agentId || !loaded || untrack(openedAfter).has(agentId)) return;
       const last = untrack(() => props.messages.at(-1)?.id) ?? null;
