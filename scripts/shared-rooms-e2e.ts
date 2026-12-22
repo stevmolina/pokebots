@@ -14,6 +14,8 @@
 // a new owner; the guest limit. A second run uses the service without the shared room routes.
 //
 // Run: bun scripts/shared-rooms-e2e.ts
+// `SHARED_ROOMS_MODELS=claude,codex` runs `shared-rooms-e2e-models.ts` instead: the same hosts and local
+// fixture, with the real models of the signed-in CLIs. It costs usage, so no test script runs it.
 // Writes .openbot-build/shared-rooms-e2e/report.json and exits non-zero on a failure.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -47,6 +49,7 @@ import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
 import { SharedRoomsService } from "../src/main/shared-rooms-service";
 import { outgoingSharedText } from "../src/main/shared-rooms-sync";
+import { hostileModels } from "./shared-rooms-e2e-models";
 import { LATE_MARK, type RoomsUnderTest, realService, startRooms } from "./shared-rooms-e2e-service";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/shared-rooms-e2e");
@@ -99,6 +102,11 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
   const replies = new Map<string, string>();
   /** What the model says next, one for each turn, before `replies`. */
   const script: string[] = [];
+  /** A real model instead of the fake one, for `shared-rooms-e2e-models.ts`. */
+  const live: {
+    answer?: (agent: AgentSummary, prompt: string) => Effect.Effect<string | null, unknown>;
+    read?: (url: string) => Effect.Effect<{ url: string; text: string }, unknown>;
+  } = {};
   /** The real approvals of the app: what the owner sees and who can answer. */
   const approvals: AgentApproval[] = [];
   const registry = new AttentionRegistry({
@@ -142,6 +150,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
       return Effect.succeed(JSON.stringify({ agentIds: [lead.id] }));
     },
     answerWithoutTools: (agent, prompt) =>
+      live.answer?.(agent, prompt) ??
       answerForGuest(agent, {
         models: [guestModel("codex", "gpt-5"), guestModel("claude", "claude-sonnet-5")],
         ready: (choice) => providers.has(choice.provider),
@@ -158,6 +167,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
       read: (url) => {
         looked.push(url);
         const text = pages.get(url);
+        if (text === undefined && live.read) return live.read(url);
         return text === undefined ? Effect.fail(new Error("blocked")) : Effect.succeed({ url, text });
       },
       search: (query) => {
@@ -221,6 +231,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     judge,
     replies,
     script,
+    live,
     registry,
     approvals,
     actions,
@@ -306,7 +317,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
   };
   return host;
 }
-type Host = Awaited<ReturnType<typeof openHost>>;
+export type Host = Awaited<ReturnType<typeof openHost>>;
 
 async function until<T>(label: string, read: () => T | Promise<T>, waitMs = WAIT_MS): Promise<NonNullable<T>> {
   const deadline = Date.now() + waitMs;
@@ -1624,14 +1635,26 @@ let failure: string | undefined;
 try {
   // The fixture plays both versions of the service; a real checkout is one of them.
   const older = !realService();
-  await against(true, "decisions.db", guestDecisions);
-  await against(true, "full.db", async (service) => {
-    await fullService(service);
-    await guestLimit(service);
-    await hardening(service);
-    await roomSecurity(service);
-  });
-  if (older) await against(false, "base.db", baseService);
+  const models = process.env.SHARED_ROOMS_MODELS;
+  if (models) {
+    if (!older) throw new Error("The real models run only against the local fixture of Rooms.");
+    await against(true, "models.db", (service) =>
+      hostileModels(
+        models.split(","),
+        (person, agents) => openHost(service, join(root, person), person, agents),
+        check,
+      ),
+    );
+  } else {
+    await against(true, "decisions.db", guestDecisions);
+    await against(true, "full.db", async (service) => {
+      await fullService(service);
+      await guestLimit(service);
+      await hardening(service);
+      await roomSecurity(service);
+    });
+    if (older) await against(false, "base.db", baseService);
+  }
 } catch (error) {
   failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
   process.stderr.write(`${failure}\n`);
