@@ -1,4 +1,4 @@
-import { Badge, Button, Clock3, History, Lock, Monitor, MotionTooltip, Plus } from "@pokebots/ui";
+import { Badge, Button, Clock3, History, Lock, Monitor, MotionTooltip, Plus, X } from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
@@ -64,6 +64,7 @@ export interface ConversationHeaderPendingModel {
   running: string;
   /** The same for the next turn. */
   next: string;
+  onUndo?: (() => void) | undefined;
 }
 
 export interface ConversationHeaderActivity {
@@ -146,11 +147,31 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           {(change) => {
             const detail = () => t("conversation.header.modelNextTurnDetail", change());
             return (
-              <Badge variant="info-light" class="conversation-model-pending" role="status" title={detail()}>
-                <Clock3 aria-hidden="true" />
-                {t("conversation.header.modelNextTurn")}
-                <span class="sr-only">{detail()}</span>
-              </Badge>
+              <div class="conversation-model-change">
+                <Badge variant="info-light" class="conversation-model-pending" role="status" title={detail()}>
+                  <Clock3 aria-hidden="true" />
+                  <Show when={change().onUndo} fallback={t("conversation.header.modelNextTurn")}>
+                    <span class="conversation-model-change-label" aria-hidden="true">
+                      {change().running} → {change().next}
+                    </span>
+                  </Show>
+                  <span class="sr-only">{detail()}</span>
+                </Badge>
+                <Show when={change().onUndo}>
+                  {(undo) => (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      title={t("conversation.header.undoModelChange")}
+                      aria-label={t("conversation.header.undoModelChange")}
+                      onClick={() => undo()()}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  )}
+                </Show>
+              </div>
             );
           }}
         </Show>

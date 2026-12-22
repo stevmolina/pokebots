@@ -142,6 +142,11 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import {
+  AGENT_THREAD_PENDING_RUNTIME_CAPABILITY,
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES,
+  withPendingThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import {
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
@@ -1564,6 +1569,15 @@ export function agentIpcHandlers({
           if (!remoteServers.supportsCapability(serverId, AGENT_TASKS_CAPABILITY))
             return { agentId, tasks: [], limit: 1 };
           const init = { method: "POST", body: { agentId } } as const;
+          const withPending = (snapshot: import("@pokebots/contracts/ipc").AgentTasksSnapshot) =>
+            remoteServers.supportsCapability(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+              ? remoteServers.request(
+                  serverId,
+                  AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
+                  (value) => withPendingThreadRuntimes(snapshot, value),
+                  init,
+                )
+              : Effect.succeed(snapshot);
           if (remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY)) {
             return runCauseEffect(
               remoteServers
@@ -1574,6 +1588,7 @@ export function agentIpcHandlers({
                     summaryTaskReads.set(taskReadsKey(serverId, agentId), { reads, fetchedAt: Date.now() });
                     return snapshot;
                   }),
+                  Effect.flatMap(withPending),
                 ),
             );
           }
@@ -1650,8 +1665,7 @@ export function agentIpcHandlers({
               if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
               // A thread that picked its own model shows it; one that follows its agent shows none.
               if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
-              if (!queues) return snapshot;
-              return withAgentThreadQueues(snapshot, queues);
+              return yield* withPending(queues ? withAgentThreadQueues(snapshot, queues) : snapshot);
             }),
           );
         },
@@ -1815,11 +1829,14 @@ export function agentIpcHandlers({
       // A joined server changes the model of one thread through `agent-thread-runtime-v1`. The picker
       // of a thread is hidden on a host without it, so an older host never gets this call.
       updateTaskRuntime: scopedHandler(parseUpdateAgentTaskRuntime, {
-        local: (parsed) => runCauseEffect(service.updateTaskRuntime(parsed)),
+        local: (parsed) => runCauseEffect(service.updateTaskRuntime(parsed, true)),
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) taskRemoteUnsupported();
+          const queued = remoteServers.supportsCapability(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY);
+          if (!queued && parsed.cancelPending) taskRemoteUnsupported();
+          const routes = queued ? AGENT_THREAD_PENDING_RUNTIME_ROUTES : AGENT_THREAD_RUNTIME_ROUTES;
           return runCauseEffect(
-            remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.update, acceptEmpty, {
+            remoteServers.request(serverId, routes.update, acceptEmpty, {
               method: "POST",
               body: parsed,
             }),

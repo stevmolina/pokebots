@@ -30,6 +30,7 @@ import { AGENT_NEW_CHAT_CAPABILITY } from "@pokebots/contracts/team-protocol/age
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
   AGENT_THREAD_REQUESTS_ROUTES,
@@ -1896,6 +1897,15 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         return;
       }
       syncEventQueries(queryClient, queryScope, serverId, event);
+      if (
+        event.type === "agent-tasks-changed" &&
+        hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+      ) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.agentTasks(queryScope, serverId, event.snapshot.agentId),
+          exact: true,
+        });
+      }
       if (
         event.type === "agent-tasks-changed" &&
         hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_REQUESTS_CAPABILITY)

@@ -101,7 +101,8 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
         task.worker === undefined && task.activeTurnId && task.activeTurnId === before?.activeTurnId
           ? before.worker
           : undefined;
-      return branch || runtime || worker || parent || awaitedReplies?.length
+      const pendingRuntime = task.pendingRuntime === undefined ? before?.pendingRuntime : task.pendingRuntime;
+      return branch || runtime || worker || parent || awaitedReplies?.length || pendingRuntime !== undefined
         ? {
             ...task,
             ...(awaitedReplies ? { awaitedReplies } : {}),
@@ -109,6 +110,7 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
             ...(parent ? { parent } : {}),
             ...(runtime ? { runtime } : {}),
             ...(worker ? { worker } : {}),
+            ...(pendingRuntime !== undefined ? { pendingRuntime } : {}),
           }
         : task;
     }),

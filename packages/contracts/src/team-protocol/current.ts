@@ -41,6 +41,7 @@ import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "./agent-thread-files-v1";
 import { AGENT_THREAD_LINEAGE_CAPABILITY } from "./agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "./agent-thread-pages-v1";
+import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "./agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "./agent-thread-placement-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
@@ -924,6 +925,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_UPDATE_TIMED_CAPABILITY, POKEBOTS],
   [AGENT_TASKS_SUMMARY_CAPABILITY, V10],
   [WORKSPACE_BOOTSTRAP_CAPABILITY, V10],
+  [AGENT_THREAD_PENDING_RUNTIME_CAPABILITY, V10],
   [SHARED_ROOMS_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

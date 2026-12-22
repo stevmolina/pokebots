@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "サーバーはオフラインです",
   "conversation.header.publish": "エージェントを公開",
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
+  "conversation.header.undoModelChange": "モデル変更を取り消す",
+  "conversation.header.useAgentModel": "エージェントのモデルを使う",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",
   "conversation.sidePanel.label": "サイドパネル",

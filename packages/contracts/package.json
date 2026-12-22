@@ -352,6 +352,7 @@
     "./team-protocol/live-voice-v1": "./src/team-protocol/live-voice-v1.ts",
     "./team-protocol/gemini-live-v1": "./src/team-protocol/gemini-live-v1.ts",
     "./team-protocol/live-voice-thread-v1": "./src/team-protocol/live-voice-thread-v1.ts",
+    "./team-protocol/agent-thread-pending-runtime-v1": "./src/team-protocol/agent-thread-pending-runtime-v1.ts",
     "./team-protocol/agent-thread-runtime-v1": "./src/team-protocol/agent-thread-runtime-v1.ts",
     "./team-protocol/agent-thread-placement-v1": "./src/team-protocol/agent-thread-placement-v1.ts",
     "./team-protocol/independent-threads-v1": "./src/team-protocol/independent-threads-v1.ts",

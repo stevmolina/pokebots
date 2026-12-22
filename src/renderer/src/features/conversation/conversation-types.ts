@@ -712,6 +712,9 @@ export interface ConversationThreads {
 interface ThreadRuntimeControl {
   /** The thread's own choice, or null while it follows its agent. */
   current: AgentTaskRuntime | null;
+  pending?: AgentTaskRuntime | null;
+  onInherit?: () => void;
+  onUndo?: () => void;
   /** Changes the open thread, or the new thread before its first message. Resolves false when refused. */
   onChange: (runtime: AgentTaskRuntime) => Promise<boolean>;
 }

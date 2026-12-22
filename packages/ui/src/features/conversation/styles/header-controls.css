@@ -65,6 +65,23 @@
 }
 
 /* The model change that waits for the running turn to end. */
+.conversation-model-change {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.conversation-model-change .conversation-model-pending {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.conversation-model-change-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .conversation-model-pending {
   flex: none;
   gap: 4px;

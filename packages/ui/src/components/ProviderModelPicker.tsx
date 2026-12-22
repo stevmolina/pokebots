@@ -93,6 +93,7 @@ interface ProviderModelPickerProps {
   shortcutPlatform?: "mac" | "pc" | undefined;
   /** The access of the agent, in the footer of the picker. A click opens its setting. */
   access?: { label: string; onOpen: (trigger: HTMLElement) => void } | undefined;
+  onUseAgentModel?: (() => void) | undefined;
   ariaLabel?: string;
   label?: string;
   /** A glyph before the field label. The `field` variant only. */
@@ -1523,7 +1524,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
           }}
         </For>
       </Tabs.Root>
-      <Show when={(composer() && composerSpeeds()) || props.access}>
+      <Show when={(composer() && composerSpeeds()) || props.access || props.onUseAgentModel}>
         <div class="provider-model-footer">
           <Show when={composer() && composerSpeeds()}>
             {(speeds) => (
@@ -1550,6 +1551,20 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                   )}
                 </For>
               </fieldset>
+            )}
+          </Show>
+          <Show when={props.onUseAgentModel}>
+            {(useAgentModel) => (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setOpen(false);
+                  useAgentModel()();
+                }}
+              >
+                {t("conversation.header.useAgentModel")}
+              </Button>
             )}
           </Show>
           <Show when={props.access}>

@@ -4929,6 +4929,7 @@ export async function createApplicationServices({
   // than at the next account check. The refresh itself belongs to the entry point, which owns the
   // account check and its coalescing; this only forwards the notice to it.
   teamWebRtcBridge.on("accountServersChanged", () => void Effect.runPromise(remoteServers.invalidateDirectory()));
+  teamWebRtcBridge.on("networkReturned", () => remoteServers.networkReturned());
   teardown.push(TEARDOWN_ORDER.remoteServers, "the remote servers", () => {
     serverClaimWatch.stop();
     return runCauseEffect(remoteServers.stop());

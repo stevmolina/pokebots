@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "Il server è offline",
   "conversation.header.publish": "Pubblica l'agente",
   "conversation.header.modelsUnavailable": "I modelli sono disponibili dopo che una CLI dell'agente si è connessa.",
+  "conversation.header.undoModelChange": "Annulla cambio di modello",
+  "conversation.header.useAgentModel": "Usa il modello dell’agente",
   "conversation.header.modelNextTurn": "Dopo questo turno",
   "conversation.header.modelNextTurnDetail": "{running} completa questo turno. {next} inizia dal prossimo.",
   "conversation.sidePanel.label": "Pannello laterale",

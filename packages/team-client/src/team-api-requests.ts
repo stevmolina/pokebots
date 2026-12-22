@@ -123,6 +123,10 @@ import {
   isAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import {
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES,
+  withPendingThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
@@ -622,8 +626,22 @@ export const listAgentThreadRuntimes = Effect.fn("TeamClient.listAgentThreadRunt
 export const updateAgentThreadRuntime = Effect.fn("TeamClient.updateAgentThreadRuntime")(function* (
   request: TeamApiRequest,
   input: UpdateAgentTaskRuntimeInput,
+  queued = false,
 ): Effect.fn.Return<void, TeamRequestError> {
-  return yield* teamCall(() => request("POST", AGENT_THREAD_RUNTIME_ROUTES.update, ignoreResponse, { ...input }));
+  const routes = queued ? AGENT_THREAD_PENDING_RUNTIME_ROUTES : AGENT_THREAD_RUNTIME_ROUTES;
+  return yield* teamCall(() => request("POST", routes.update, ignoreResponse, { ...input }));
+});
+
+/** The waiting model choices of a host that advertises agent-thread-pending-runtime-v1. */
+export const readPendingThreadRuntimes = Effect.fn("TeamClient.readPendingThreadRuntimes")(function* (
+  request: TeamApiRequest,
+  snapshot: AgentTasksSnapshot,
+): Effect.fn.Return<AgentTasksSnapshot, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PENDING_RUNTIME_ROUTES.list, (value) => withPendingThreadRuntimes(snapshot, value), {
+      agentId: snapshot.agentId,
+    }),
+  );
 });
 
 const decodeSessionMachines = guardedDecoder(isSessionMachines, "session machines response");

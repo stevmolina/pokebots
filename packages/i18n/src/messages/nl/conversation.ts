@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "Server is offline",
   "conversation.header.publish": "Agent publiceren",
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
+  "conversation.header.undoModelChange": "Modelwijziging ongedaan maken",
+  "conversation.header.useAgentModel": "Model van de agent gebruiken",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",
   "conversation.sidePanel.label": "Zijpaneel",

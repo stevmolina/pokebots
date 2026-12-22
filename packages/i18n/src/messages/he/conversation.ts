@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "השרת לא מקוון",
   "conversation.header.publish": "פרסום הסוכן",
   "conversation.header.modelsUnavailable": "מודלים זמינים לאחר שה-CLI של סוכן מתחבר.",
+  "conversation.header.undoModelChange": "ביטול החלפת מודל",
+  "conversation.header.useAgentModel": "שימוש במודל של הסוכן",
   "conversation.header.modelNextTurn": "אחרי התור הזה",
   "conversation.header.modelNextTurnDetail": "{running} מסיים את התור הזה. {next} מתחיל מהתור הבא.",
   "conversation.sidePanel.label": "פאנל צד",

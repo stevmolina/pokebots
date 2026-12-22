@@ -1,4 +1,4 @@
-import { foreignProvider } from "@pokebots/contracts/agent-providers";
+import { foreignProvider, isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
 import {
   type AgentPermissionLevel,
   type AgentReasoningEffort,
@@ -70,29 +70,26 @@ export function useAgentModelPicker(
     if (!control) return undefined;
     return {
       control,
-      current: control.current ?? {
-        provider: settingsProvider(),
-        model: settingsModel(),
-        reasoningEffort: settingsReasoning(),
-      },
+      current: control.pending === undefined ? (control.current ?? props.agent) : (control.pending ?? props.agent),
     };
   };
   return () => {
     const thread = threadRuntime();
-    if (thread) {
+    if (thread?.current && !foreignProvider(thread.current.provider)) {
       const { control, current } = thread;
-      const choose = (model: string, provider: typeof current.provider, preferred?: AgentReasoningEffort) => {
-        const option = findModelOption(props.modelOptions, props.agentStatus.providers, provider, model);
+      const provider = isKnownAgentProvider(current.provider) ? current.provider : settingsProvider();
+      const choose = (model: string, selectedProvider: typeof provider, preferred?: AgentReasoningEffort) => {
+        const option = findModelOption(props.modelOptions, props.agentStatus.providers, selectedProvider, model);
         if (!option) return;
         const wanted = preferred ?? current.reasoningEffort;
         const reasoningEffort = option.supportedReasoningEfforts.includes(wanted)
           ? wanted
           : option.defaultReasoningEffort;
-        void control.onChange({ provider, model, reasoningEffort });
+        void control.onChange({ provider: selectedProvider, model, reasoningEffort });
       };
       return {
         variant: surface,
-        provider: current.provider,
+        provider,
         value: current.model,
         reasoningEffort: current.reasoningEffort,
         modelOptions: props.modelOptions,
@@ -108,7 +105,8 @@ export function useAgentModelPicker(
         disabledReason: t("conversation.header.modelsUnavailable"),
         // Speed and accounts belong to the agent: a thread picks only provider, model and effort.
         onChange: (model, provider, _accountId, effort) => choose(model, provider, effort),
-        onReasoningEffortChange: (effort) => choose(current.model, current.provider, effort),
+        onReasoningEffortChange: (effort) => choose(current.model, provider, effort),
+        onUseAgentModel: control.onInherit,
         shortcutPlatform: keyboard(),
       };
     }

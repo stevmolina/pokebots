@@ -67,6 +67,8 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
     if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
     // A remote event carries no own model: keep the one that the last list gave.
     if (task.runtime === undefined && held.runtime) next.runtime = { ...held.runtime };
+    if (task.runtime === undefined && held.pendingRuntime !== undefined)
+      next.pendingRuntime = held.pendingRuntime === null ? null : { ...held.pendingRuntime };
     if (task.queue === undefined && held.queue) {
       const waiting = new Set(task.queuedMessages.map((message) => message.deliveryId));
       next.queue = held.queue.filter((delivery) => waiting.has(delivery.id)).map((delivery) => ({ ...delivery }));
@@ -176,6 +178,7 @@ export interface AgentTasksOptions {
    * `agent-thread-runtime-v1` routes. A server without it changes the model of the whole agent only.
    */
   runtimeSettable: () => boolean;
+  refreshPendingRuntime?: () => boolean;
   /**
    * The server runs a session on another machine: this computer, or the `agent-thread-placement-v1`
    * routes. A server without it has no Run on menu.
@@ -580,7 +583,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
     // Each progress line sends a list too. Only a saved message or an end of a turn changes a count.
     const before = stored ? untrack(() => taskUnreadKey(stored)) : undefined;
     const staleQueue = applySnapshot(snapshot);
-    if (staleQueue || (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id))))
+    const pendingChanged =
+      snapshot.agentId === activeAgentId() &&
+      options.refreshPendingRuntime?.() &&
+      snapshot.tasks.some((task) => task.runtime === undefined);
+    if (
+      pendingChanged ||
+      staleQueue ||
+      (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id)))
+    )
       void loadTasks(snapshot.agentId);
     // The host sends no event when a read mark moves, so a changed list reads the marks again.
     else if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
@@ -619,6 +630,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
               if (fresh?.parent) task.parent = { ...fresh.parent };
               const runtime = runtimes.get(task.id);
               if (runtime !== undefined) task.runtime = runtime;
+              if (fresh) {
+                if (fresh.pendingRuntime === undefined) delete task.pendingRuntime;
+                else task.pendingRuntime = fresh.pendingRuntime;
+              }
             }
           });
           return false;
