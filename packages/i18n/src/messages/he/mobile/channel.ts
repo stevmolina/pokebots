@@ -243,7 +243,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "שליחת הזמנות",
   "mobile.channel.room.shareLink": "שיתוף קישור",
   "mobile.channel.room.stopLinks": "כיבוי קישורי הזמנה",
-  "mobile.channel.room.identity": "הכינוי והמזהה שלך",
+  "mobile.channel.room.yourId": "המזהה שלך",
   "mobile.channel.room.chooseAlias": "בחירת כינוי",
   "mobile.channel.room.alias": "כינוי",
   "mobile.channel.room.openWithBots": "פתיחה עם הבוטים שלי",

@@ -235,7 +235,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "招待を送る",
   "mobile.channel.room.shareLink": "リンクを共有",
   "mobile.channel.room.stopLinks": "招待リンクを無効化",
-  "mobile.channel.room.identity": "あなたのエイリアスと ID",
+  "mobile.channel.room.yourId": "あなたの ID",
   "mobile.channel.room.chooseAlias": "エイリアスを選ぶ",
   "mobile.channel.room.alias": "エイリアス",
   "mobile.channel.room.openWithBots": "自分のボットで開く",

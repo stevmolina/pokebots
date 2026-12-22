@@ -232,7 +232,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.sendInvites": "Send invitations",
   "mobile.channel.room.shareLink": "Share link",
   "mobile.channel.room.stopLinks": "Turn off invite links",
-  "mobile.channel.room.identity": "Your alias and ID",
+  "mobile.channel.room.yourId": "Your ID",
   "mobile.channel.room.chooseAlias": "Choose an alias",
   "mobile.channel.room.alias": "Alias",
   "mobile.channel.room.openWithBots": "Open with my bots",

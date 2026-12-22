@@ -265,7 +265,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "Отправить приглашения",
   "mobile.channel.room.shareLink": "Поделиться ссылкой",
   "mobile.channel.room.stopLinks": "Отключить ссылки",
-  "mobile.channel.room.identity": "Ваш псевдоним и ID",
+  "mobile.channel.room.yourId": "Ваш ID",
   "mobile.channel.room.chooseAlias": "Выбрать псевдоним",
   "mobile.channel.room.alias": "Псевдоним",
   "mobile.channel.room.openWithBots": "Открыть с моими ботами",

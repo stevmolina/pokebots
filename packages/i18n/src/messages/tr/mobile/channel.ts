@@ -237,7 +237,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "Davet gönder",
   "mobile.channel.room.shareLink": "Bağlantıyı paylaş",
   "mobile.channel.room.stopLinks": "Bağlantıları kapat",
-  "mobile.channel.room.identity": "Takma adınız ve ID",
+  "mobile.channel.room.yourId": "ID’niz",
   "mobile.channel.room.chooseAlias": "Takma ad seç",
   "mobile.channel.room.alias": "Takma ad",
   "mobile.channel.room.openWithBots": "Botlarımla aç",

@@ -229,7 +229,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "发送邀请",
   "mobile.channel.room.shareLink": "分享链接",
   "mobile.channel.room.stopLinks": "停用邀请链接",
-  "mobile.channel.room.identity": "你的别名和 ID",
+  "mobile.channel.room.yourId": "你的 ID",
   "mobile.channel.room.chooseAlias": "选择别名",
   "mobile.channel.room.alias": "别名",
   "mobile.channel.room.openWithBots": "用我的机器人打开",

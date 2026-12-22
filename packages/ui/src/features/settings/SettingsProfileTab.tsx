@@ -20,7 +20,7 @@ import {
 } from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
-import { RoomsIdentity } from "../shared-rooms/RoomsIdentity";
+import { RoomsAlias, RoomsCode } from "../shared-rooms/RoomsIdentity";
 import { ProfileActivity, type ProfileActivityPhase } from "./ProfileActivity";
 import { ProfileEditDialog } from "./ProfileEditDialog";
 import { ProfileShareDialog } from "./ProfileShareDialog";
@@ -113,6 +113,7 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
         <UserAvatar user={props.account} class="profile-hero-avatar" decorative />
         <div class="profile-hero-text">
           <h3>{accountName()}</h3>
+          <RoomsCode code={props.sharedRooms?.me.code} />
         </div>
         <div class="profile-hero-actions">
           <Show when={shareImage()}>
@@ -169,10 +170,10 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
           {(rooms) => (
             <Item class="settings-modal-account-email-row">
               <ItemContent>
-                <ItemTitle>{t("sharedRooms.yourId")}</ItemTitle>
+                <ItemTitle>{t("sharedRooms.alias")}</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <RoomsIdentity me={rooms().me} onSaveAlias={rooms().onSaveAlias} />
+                <RoomsAlias me={rooms().me} onSaveAlias={rooms().onSaveAlias} />
               </ItemActions>
             </Item>
           )}

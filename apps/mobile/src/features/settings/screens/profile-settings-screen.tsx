@@ -181,13 +181,16 @@ export function ProfileSettingsScreen() {
         }}
         onNameSubmit={() => void saveName()}
         subtitle={
-          <Typography.Paragraph
-            selectable
-            accessibilityLabel={`${t("mobile.settings.profile.email")}: ${session.user.email}`}
-            className="text-grouped-secondary"
-          >
-            {session.user.email}
-          </Typography.Paragraph>
+          <>
+            <AccountRoomIdentity />
+            <Typography.Paragraph
+              selectable
+              accessibilityLabel={`${t("mobile.settings.profile.email")}: ${session.user.email}`}
+              className="text-grouped-secondary"
+            >
+              {session.user.email}
+            </Typography.Paragraph>
+          </>
         }
       />
       {nameError || error ? (
@@ -196,7 +199,6 @@ export function ProfileSettingsScreen() {
         </Typography.Paragraph>
       ) : null}
       <ProfileActivity activity={activity} />
-      <AccountRoomIdentity />
       <SettingsSection title={t("mobile.settings.profile.security")}>
         <SettingsRow
           leading={<RowIcon icon={MonitorSmartphone} />}
