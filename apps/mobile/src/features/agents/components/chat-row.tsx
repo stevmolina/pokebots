@@ -181,7 +181,7 @@ function ChatRowBody({
                     flex: 1,
                     color: settled ? colors.section : colors.title,
                     // Semibold marks an unread chat. Opening the chat makes it regular.
-                    fontWeight: state === "doneUnread" ? "600" : "400",
+                    fontWeight: chat.state === "doneUnread" ? "600" : "400",
                   },
                 ]}
               >
