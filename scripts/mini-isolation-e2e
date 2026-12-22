@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Run on a disposable Linux host with BusyBox 1.37 already loaded in Docker.
+# Save the JSON output under .openbot-build/ on the machine that starts the drill.
+set -euo pipefail
+
+[[ $(uname -s) == Linux && $EUID == 0 ]] || exit 1
+unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+export DOCKER_HOST=unix:///var/run/docker.sock
+
+isolation="$(dirname "$(realpath "$0")")/mini-isolation"
+lifecycle="$(dirname "$(realpath "$0")")/mini-lifecycle"
+first="e2e-a-$(date +%s)-$$"
+second="e2e-b-$(date +%s)-$$"
+prefix=pokebots-mini-disposable
+first_container="$prefix-$first"
+second_container="$prefix-$second"
+
+cleanup() {
+  # Preserve both test disks and container records. Stop only the instances of this run.
+  "$isolation" stop "$first" || true
+  "$isolation" stop "$second" || true
+}
+trap cleanup EXIT
+
+age_activity() {
+  # Model an elapsed interval without waiting in real time.
+  printf '%s\n' "$(( $(date +%s) - 300 ))" >"/var/lib/pokebots-mini-disposable/$first/last-activity"
+}
+
+docker build --pull=false --tag "$prefix-fixture:$first" --quiet - >&2 <<'DOCKERFILE'
+FROM busybox:1.37
+CMD ["sh", "-c", "trap 'exit 0' TERM; sleep 86400 & wait"]
+DOCKERFILE
+image=$(docker image inspect --format '{{.Id}}' "$prefix-fixture:$first")
+"$isolation" provision "$first" "$image"
+"$isolation" provision "$second" "$image"
+"$isolation" start "$first"
+"$isolation" start "$second"
+
+docker exec "$first_container" sh -ec '
+  test "$(id -u)" = 1000
+  test "$(ls /sys/class/net)" = lo
+  test ! -e /var/run/docker.sock
+  test "$(cat /sys/fs/cgroup/cpu.max)" = "100000 100000"
+  memory_limit=$(cat /sys/fs/cgroup/memory.max)
+  test "$memory_limit" -le 2000000000
+  test "$memory_limit" -ge 1999934464
+  test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
+  test "$(cat /sys/fs/cgroup/pids.max)" = 512
+  grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+  grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
+  grep -Eq "^Seccomp:[[:space:]]+2$" /proc/self/status
+  if touch /root-filesystem-probe 2>/dev/null; then exit 1; fi
+  printf "%s" workspace-a >/data/probe
+'
+docker exec "$second_container" sh -ec '
+  test "$(ls /sys/class/net)" = lo
+  test ! -e /data/probe
+  printf "%s" workspace-b >/data/probe
+'
+for tenant in "$first" "$second"; do
+  size=$(stat --format %s "/var/lib/pokebots-mini-disposable/$tenant/data.img")
+  [[ $size == 5000000000 ]]
+  blocks=$(stat --format %b "/var/lib/pokebots-mini-disposable/$tenant/data.img")
+  (( blocks * 512 >= size ))
+  disk_type=$(findmnt --noheadings --output FSTYPE --mountpoint "/var/lib/pokebots-mini-disposable/$tenant/data")
+  [[ $disk_type == ext4 ]]
+done
+[[ $(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$first_container") == true ]]
+[[ $(docker inspect --format '{{.HostConfig.Memory}}' "$first_container") == 2000000000 ]]
+
+"$isolation" suspend "$first"
+[[ $("$isolation" status "$first") == '{"suspended":true,"running":false}' ]]
+if "$isolation" start "$first"; then
+  echo "A suspended Mini started." >&2
+  exit 1
+fi
+[[ $("$isolation" status "$second") == '{"suspended":false,"running":true}' ]]
+"$isolation" resume "$first"
+[[ $("$isolation" status "$first") == '{"suspended":false,"running":false}' ]]
+umount "/var/lib/pokebots-mini-disposable/$first/data"
+"$isolation" start "$first"
+[[ $(docker exec "$first_container" cat /data/probe) == workspace-a ]]
+[[ $(docker exec "$second_container" cat /data/probe) == workspace-b ]]
+
+"$isolation" stop "$first"
+"$lifecycle" wake "$first" request overlap-a
+"$lifecycle" wake "$first" message overlap-b
+"$lifecycle" complete "$first" overlap-a
+age_activity
+"$lifecycle" idle "$first" 60
+[[ $("$isolation" status "$first") == '{"suspended":false,"running":true}' ]]
+"$lifecycle" complete "$first" overlap-b
+"$isolation" stop "$first"
+for source in request message routine; do
+  "$lifecycle" wake "$first" "$source" "event-$source"
+  [[ $("$isolation" status "$first") == '{"suspended":false,"running":true}' ]]
+  age_activity
+  "$lifecycle" idle "$first" 60
+  [[ $("$isolation" status "$first") == '{"suspended":false,"running":true}' ]]
+  "$lifecycle" complete "$first" "event-$source"
+  "$lifecycle" idle "$first" 60
+  [[ $("$isolation" status "$first") == '{"suspended":false,"running":true}' ]]
+  age_activity
+  "$lifecycle" idle "$first" 60
+  [[ $("$isolation" status "$first") == '{"suspended":false,"running":false}' ]]
+done
+[[ $(docker exec "$second_container" cat /data/probe) == workspace-b ]]
+"$isolation" suspend "$first"
+if "$lifecycle" wake "$first" request denied; then
+  echo "An event woke a suspended Mini." >&2
+  exit 1
+fi
+[[ $("$isolation" status "$first") == '{"suspended":true,"running":false}' ]]
+
+printf '%s\n' '{"network":"loopback-only","separateData":true,"cpu":1,"memoryBytes":2000000000,"swapBytes":0,"maxProcesses":512,"diskBytes":5000000000,"readOnlyRoot":true,"suspensionAndResume":true,"requestMessageAndRoutineWake":true,"idleAfterCompletion":true}'
