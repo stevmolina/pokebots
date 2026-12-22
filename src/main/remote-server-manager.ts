@@ -84,6 +84,11 @@ import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
   AGENT_NOTIFICATION_LEVELS_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
+import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import {
+  AGENT_THREAD_PAGES_CAPABILITY,
+  AGENT_THREAD_PAGES_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-egress-v1";
@@ -163,6 +168,8 @@ import {
   decodeDuplicateAgentResultFromHost,
   decodeRemoteAgentColors,
   decodeRemoteChatColors,
+  decodeRemoteTaskConversation,
+  decodeRemoteTaskPage,
   decodeWorkspaceBootstrap,
 } from "./remote-agent-decoding";
 import {
@@ -173,11 +180,13 @@ import {
 } from "./remote-attachment-cache";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 import {
+  isThreadListRoute,
   RemoteConversationCache,
   type SavedConversationCipher,
   savedConversationPage,
   savedConversationRoster,
   savedConversationRoute,
+  savedThreadList,
 } from "./remote-conversation-cache";
 import {
   decodeConversationPageFromHost,
@@ -191,6 +200,12 @@ import {
   decodeDirectMessage,
   decodeDirectThreadSummaries,
 } from "./remote-conversation-decoding";
+import {
+  RemoteConversationFreshness,
+  type RemoteConversationFreshnessLimits,
+  type SavedCopy,
+  type SavedCopyEntry,
+} from "./remote-conversation-freshness";
 import { decodeRemoteDesktopSetupFromHost, decodeRemoteDesktopTestFromHost } from "./remote-desktop-setup-decoding";
 import { decodeRemoteDesktopSession } from "./remote-device-decoding";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
@@ -285,6 +300,8 @@ interface RemoteServerManagerOptions {
   connectTrace?: RemoteConnectTrace;
   /** Encrypts the saved chats on disk. Absent: they stay in memory. */
   savedConversationCipher?: SavedConversationCipher;
+  /** When the saved chats are compared with their hosts. Absent: the times of the app. */
+  savedConversationFreshness?: RemoteConversationFreshnessLimits;
   /**
    * The account's first load. The host list needs only the saved token, so it can arrive before the
    * account says who is signed in; the first read of it waits for this.
@@ -366,6 +383,20 @@ interface WorkspaceBootstrapCacheEntry {
   data: WorkspaceBootstrap;
   consumed: Set<WorkspaceBootstrapField>;
 }
+/** What the freshness check asks the host about. */
+function savedCopy(taskId: string | null, page: ConversationPage): SavedCopy {
+  const { agentId, threadId, revision, messages } = page;
+  return { agentId, taskId, threadId, revision, newestMessageId: messages.at(-1)?.id ?? null };
+}
+
+/** The host answered that the chat is gone or not for this person. A thread that is gone has no status of its own. */
+function isMissingChat(cause: unknown): boolean {
+  return (
+    cause instanceof RemoteRequestError &&
+    (cause.status === 403 || cause.status === 404 || cause.message === sourceText("error.backend.threadNotFound"))
+  );
+}
+
 export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #scope = Scope.makeUnsafe();
   readonly #platform: Layer.Layer<RemoteRequest>;
@@ -385,6 +416,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #pictures: RemotePictureCache;
   /** The newest page of each chat of joined servers that this computer read. */
   readonly #conversations: RemoteConversationCache;
+  /** Compares those copies with their hosts, so a delete on another device reaches them. */
+  readonly #freshness: RemoteConversationFreshness;
   /** The downloads that `stopAttachmentDownload` can end, by server and attachment. */
   readonly #attachmentStops = new Map<string, Deferred.Deferred<never, RemoteWorkflowError>>();
   readonly #localLevels: LocalNotificationLevels | null;
@@ -465,6 +498,17 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#conversations = new RemoteConversationCache(
       join(dirname(path), REMOTE_CONVERSATIONS_DIRECTORY),
       options.savedConversationCipher ?? null,
+    );
+    this.#freshness = new RemoteConversationFreshness(
+      {
+        copies: (serverId) => this.#savedCopies(serverId),
+        copy: (serverId, agentId) => this.#savedCopy(serverId, agentId),
+        unchanged: (serverId, copy) => this.#savedCopyUnchanged(serverId, copy),
+        refresh: (serverId, copy) => this.#refreshSavedCopy(serverId, copy),
+        online: (serverId) => this.#store.has(serverId) && this.#connections.statusFor(serverId).state === "online",
+        background: (step) => this.#background(this.#owned(step)),
+      },
+      options.savedConversationFreshness,
     );
     this.#appVersion = options.appVersion ?? null;
     this.#connections = new RemoteServerConnections({
@@ -548,7 +592,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         ) {
           this.invalidateWorkspaceBootstrap(serverId);
         }
-        if (event.type === "agents-changed") this.#keepSavedChatsOf(serverId, event.agents);
+        this.#followSavedChats(serverId, event);
         // Another device of the user changed their levels: the server list shows the new server level.
         if (event.type === "agent-notification-levels-changed")
           this.#rememberLevels(serverId, { server: event.server, agents: event.agents });
@@ -606,6 +650,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onRemoteComputerCall: (serverId, event) => this.emit("remoteComputerCall", serverId, event),
       onSessionRunnerCall: (serverId, event) => this.emit("sessionRunnerCall", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
+      onConnected: (serverId) => this.#freshness.connected(serverId),
       onChanged: () => this.#emitChanged(),
     });
     this.#remoteViewerProxy = this.#webrtcTransport
@@ -629,6 +674,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const plannedRestart = this.#plannedRestarts.onConnected(serverId);
       this.#connections.markConnected(serverId);
       if (plannedRestart) this.#connections.setHostRestart(serverId, plannedRestart);
+      this.#freshness.connected(serverId);
       const server = this.#store.find(serverId);
       const capabilityRead = server ? this.#connections.startCapabilityRead(serverId) : null;
       this.#emitChanged();
@@ -2270,6 +2316,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
    * or changes its transport keeps them: they show its agents while it is offline.
    */
   #forgetSavedCopies(serverId: string): void {
+    this.#freshness.forget(serverId);
     this.#background(this.#owned(this.#pictures.forget(serverId)));
     this.#background(this.#owned(this.#conversations.forget(serverId)));
   }
@@ -2283,6 +2330,25 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     }
   }
 
+  /** Changes the saved chats as an event says: also a change that the user made on another device. */
+  #followSavedChats(serverId: string, event: AgentEvent): void {
+    if (event.type === "agents-changed") this.#keepSavedChatsOf(serverId, event.agents);
+    else if (event.type === "agent-tasks-changed") this.#keepSavedThreadsOf(serverId, event);
+    // The chat on show reads its page at once, and never sends this.
+    else if (event.type === "conversation-invalidated")
+      this.#freshness.changed(serverId, event.agentId, event.revision);
+    // An older host sends the chat itself, with fewer messages than the copy can have.
+    else if (event.type === "conversation")
+      this.#freshness.changed(serverId, event.snapshot.agentId, event.snapshot.revision);
+    else if (event.type === "agent-task-conversation") {
+      const account = this.#copyAccount();
+      const page = savedConversationPage(event.snapshot);
+      if (!account || !page) return;
+      const key = { account, serverId, agentId: page.agentId, taskId: event.taskId };
+      this.#background(this.#conversations.update(key, page));
+    }
+  }
+
   #keepSavedChatsOf(serverId: string, agents: readonly { id: string }[]): void {
     this.#background(
       this.#conversations.keepAgents(
@@ -2290,6 +2356,72 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         agents.map((agent) => agent.id),
       ),
     );
+  }
+
+  /** `answer` is a list of the side threads of one agent, from a request or an event. */
+  #keepSavedThreadsOf(serverId: string, answer: unknown): void {
+    const list = savedThreadList(answer);
+    if (!list) return;
+    if (list.complete) this.#background(this.#conversations.keepThreads(serverId, list.agentId, list.taskIds));
+    else this.#conversations.forgetThreadList(serverId, list.agentId);
+  }
+
+  #savedCopies(serverId: string): Effect.Effect<SavedCopyEntry[]> {
+    const account = this.#copyAccount();
+    if (!account) return Effect.succeed([]);
+    return this.#conversations.copies(account, serverId).pipe(
+      Effect.map((entries) =>
+        entries.map(({ id, open }) => ({
+          id,
+          open: () => open().pipe(Effect.map((saved) => (saved ? savedCopy(saved.key.taskId, saved.page) : null))),
+        })),
+      ),
+    );
+  }
+
+  #savedCopy(serverId: string, agentId: string): Effect.Effect<SavedCopy | null> {
+    return this.readSavedConversationPage(agentId, null, serverId).pipe(
+      Effect.map((page) => (page ? savedCopy(null, page) : null)),
+    );
+  }
+
+  /** Asks for one message: its answer has the revision of the whole chat. */
+  #savedCopyUnchanged(serverId: string, copy: SavedCopy): Effect.Effect<boolean, RemoteWorkflowError> {
+    const { agentId, taskId, newestMessageId } = copy;
+    if (taskId === null)
+      return this.#hostRequest(
+        serverId,
+        `${TEAM_API_ROUTES.agent.conversationPage(agentId)}${pageQuery({ type: "latest" }, 1)}`,
+        decodeConversationPageFromHost,
+        { background: true },
+      ).pipe(Effect.map((page) => page.threadId === copy.threadId && page.revision === copy.revision));
+    // Without the route, or without a message to ask from, the thread itself is read.
+    if (newestMessageId === null || !this.supportsCapability(serverId, AGENT_THREAD_PAGES_CAPABILITY))
+      return Effect.succeed(false);
+    return this.#hostRequest(serverId, AGENT_THREAD_PAGES_ROUTES.readOlder, decodeRemoteTaskPage, {
+      method: "POST",
+      body: { agentId, taskId, beforeMessageId: newestMessageId, limit: 1 },
+      background: true,
+    }).pipe(Effect.map(({ conversation }) => conversation.revision === copy.revision));
+  }
+
+  /** The live read of a chat, which also saves it. */
+  #refreshSavedCopy(serverId: string, copy: SavedCopy): Effect.Effect<number, RemoteWorkflowError> {
+    const { agentId, taskId } = copy;
+    const read =
+      taskId === null
+        ? this.#hostRequest(
+            serverId,
+            `${TEAM_API_ROUTES.agent.conversationPage(agentId)}${pageQuery({ type: "latest" }, 50)}`,
+            decodeConversationPageFromHost,
+            { background: true },
+          )
+        : this.#hostRequest(serverId, AGENT_TASKS_ROUTES.read, decodeRemoteTaskConversation, {
+            method: "POST",
+            body: { agentId, taskId },
+            background: true,
+          });
+    return read.pipe(Effect.map(({ revision }) => revision));
   }
 
   /**
@@ -2311,16 +2443,19 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           Effect.sync(() => {
             const roster = savedConversationRoster(path, init.method, answer);
             if (roster) this.#background(this.#conversations.keepAgents(serverId, roster));
+            else if (isThreadListRoute(path)) this.#keepSavedThreadsOf(serverId, answer);
           }),
         ),
       );
     const { agentId, taskId } = route;
-    if (route.kind === "delete") {
-      const forget = Effect.sync(() => this.#background(this.#conversations.forgetAgent(serverId, agentId, taskId)));
-      // Again after the answer, also after a failure: a read between the two can have the old messages,
-      // and a request that failed here can be complete on the host.
-      return forget.pipe(Effect.andThen(call), Effect.ensuring(forget));
-    }
+    const forget = Effect.sync(() => {
+      // A read that starts now must not join one from before the delete.
+      this.#client.startNewChatReads(serverId);
+      this.#background(this.#conversations.forgetAgent(serverId, agentId, taskId));
+    });
+    // Again after the answer, also after a failure: a read between the two can have the old messages,
+    // and a request that failed here can be complete on the host.
+    if (route.kind === "delete") return forget.pipe(Effect.andThen(call), Effect.ensuring(forget));
     return Effect.suspend(() => {
       const account = this.#copyAccount();
       if (!account) return call;
@@ -2332,6 +2467,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
             if (page) this.#background(this.#conversations.save(ticket, page));
           }),
         ),
+        // The host says that this chat is not there, or not for this person. Another failure keeps the copy.
+        Effect.tapError(({ cause }) => (isMissingChat(cause) ? forget : Effect.void)),
       );
     });
   }
@@ -3457,7 +3594,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       while (this.#operations.size)
         yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
       yield* this.#selections.withPermit(Effect.void);
-      yield* this.#conversations.flush();
+      this.#freshness.clear();
+      yield* this.#conversations.finish();
       this.#stopped = true;
       // Wait for directory and selection writes to finish before saving the final list.
       const servers = this.#store.servers.map((server) => {
@@ -3477,8 +3615,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   /** Deletes the copies of the pictures and chats of every server. A signed-out app keeps none. */
   forgetSavedCopies(): Effect.Effect<void> {
-    // Both change their state here, before the first file is deleted.
-    return Effect.all([this.#pictures.clear(), this.#conversations.clear()], { discard: true });
+    // The state of each changes before the first file is deleted.
+    return Effect.suspend(() => {
+      this.#freshness.clear();
+      return Effect.all([this.#pictures.clear(), this.#conversations.clear()], { discard: true });
+    });
   }
 
   readonly disconnectRemoteSessions = Effect.fn("RemoteManager.disconnectRemoteSessions")(
@@ -3490,13 +3631,16 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#attachmentPreviews.clear();
       yield* this.forgetSavedCopies();
       if (!transport) return;
-      // First: a session kept for the next run belongs to the account that leaves.
-      yield* transport.forgetStoredSessions();
-      yield* Effect.forEach(
-        this.#store.servers.filter((server) => server.transport === "webrtc-v2"),
-        (server) => transport.disconnect(server.id),
-        { concurrency: "unbounded", discard: true },
-      );
+      yield* Effect.gen({ self: this }, function* () {
+        // First: a session kept for the next run belongs to the account that leaves.
+        yield* transport.forgetStoredSessions();
+        yield* Effect.forEach(
+          this.#store.servers.filter((server) => server.transport === "webrtc-v2"),
+          (server) => transport.disconnect(server.id),
+          { concurrency: "unbounded", discard: true },
+        );
+        // Again, because until here a host could still answer a read that started after the first time.
+      }).pipe(Effect.ensuring(this.forgetSavedCopies()));
     },
     (operation) => this.#owned(operation),
   ).bind(this);

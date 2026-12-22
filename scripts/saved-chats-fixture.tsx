@@ -1,0 +1,125 @@
+// Runs the desktop renderer with a joined server whose live chat pages are held by `saved-chats-e2e.ts`.
+// The saved pages come from the main process in the app. Here they come from the fixture.
+import type { ConversationMessage, ConversationPage, ServerSummary } from "@pokebots/contracts/ipc";
+import { render } from "@solidjs/web";
+import { App } from "../src/renderer/src/App";
+import { STORY_AGENT_SUMMARIES, STORY_SERVERS } from "../src/renderer/src/preview/fixtures";
+import { createMockOpenBot } from "../src/renderer/src/preview/mock-openbot";
+import "../src/renderer/src/styles.css";
+
+declare global {
+  interface Window {
+    savedChats: {
+      /** Lets each held live page go, or fail. */
+      release: (answer: "live" | "error") => void;
+      liveReads: () => number;
+      readMarks: () => string[];
+      stream: (delta: string) => void;
+      connect: (state: ServerSummary["state"]) => void;
+    };
+  }
+}
+
+const options = new URLSearchParams(window.location.search);
+const AGENT = "research";
+const SAVED_COUNT = 30;
+
+function chatMessage(index: number): ConversationMessage {
+  const fromUser = index % 2 === 0;
+  return {
+    id: `message-${index}`,
+    turnId: `turn-${Math.floor(index / 2)}`,
+    author: fromUser ? "user" : "assistant",
+    text: `Line ${index} of the fixture chat. ${"It has enough words to fill the pane. ".repeat(3)}`,
+    createdAt: new Date(Date.UTC(2026, 11, 20, 10, index)).toISOString(),
+    status: "completed",
+  };
+}
+
+function chatPage(count: number, revision: number): ConversationPage {
+  return {
+    agentId: AGENT,
+    threadId: `thread-${AGENT}`,
+    activeTurnId: null,
+    revision,
+    messages: Array.from({ length: count }, (_, index) => chatMessage(index)),
+    references: {},
+    pageInfo: { hasOlder: false, olderCursor: null },
+  };
+}
+
+const [local, team] = STORY_SERVERS;
+if (!team) throw new Error("Missing joined server fixture");
+let servers: ServerSummary[] = [
+  { ...local, active: false },
+  {
+    ...team,
+    name: "Work server",
+    active: true,
+    state: options.get("state") === "offline" ? "offline" : "online",
+    connectionSequence: 1,
+  },
+];
+const mock = createMockOpenBot({ servers, agents: STORY_AGENT_SUMMARIES.slice(0, 2) });
+const { api } = mock;
+const offline = () => servers[1]?.state !== "online";
+
+const { listAgents } = api.agent;
+api.agent.listAgents = async (serverId) => {
+  if (serverId === team.id && offline()) throw new Error("The server is offline.");
+  return listAgents(serverId);
+};
+let live = Promise.withResolvers<void>();
+let liveReads = 0;
+const { readConversationPage } = api.agent;
+api.agent.readConversationPage = async (input, serverId) => {
+  if (input.agentId !== AGENT) return readConversationPage(input, serverId);
+  if ((input.limit ?? 0) > 1) liveReads += 1;
+  await live.promise;
+  return chatPage(SAVED_COUNT + 2, 90);
+};
+api.agent.readSavedConversationPage = async ({ agentId, taskId }) =>
+  options.has("no-copy") || agentId !== AGENT || taskId ? null : chatPage(SAVED_COUNT, 80);
+const readMarks: string[] = [];
+const { markConversationRead } = api.agent;
+api.agent.markConversationRead = async (input, serverId) => {
+  if (input.agentId === AGENT) readMarks.push(input.throughMessageId ?? "all");
+  return markConversationRead(input, serverId);
+};
+const listeners = new Set<(servers: ServerSummary[]) => void>();
+api.servers.list = async () => servers;
+api.servers.onEvent = (listener) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+let streamed = 90;
+window.savedChats = {
+  release: (answer) => {
+    const held = live;
+    live = Promise.withResolvers<void>();
+    if (answer === "live") held.resolve();
+    else held.reject(new Error("The connection to the server ended."));
+  },
+  liveReads: () => liveReads,
+  readMarks: () => readMarks,
+  stream: (delta) => {
+    streamed += 1;
+    mock.emitAgentEvent({
+      type: "conversation-delta",
+      agentId: AGENT,
+      threadId: `thread-${AGENT}`,
+      turnId: `turn-${Math.floor((SAVED_COUNT + 1) / 2)}`,
+      messageId: `message-${SAVED_COUNT + 1}`,
+      delta,
+      createdAt: chatMessage(SAVED_COUNT + 1).createdAt,
+      revision: streamed,
+    });
+  },
+  connect: (state) => {
+    servers = servers.map((server) => (server.id === team.id ? { ...server, state, connectionSequence: 2 } : server));
+    for (const listener of listeners) listener(servers);
+  },
+};
+window.openbot = api;
+render(() => <App />, document.body);

@@ -6,7 +6,7 @@
 // 3. `ui`: the real desktop renderer in a headless Chrome, on the preview API, with a held live page.
 // 4. `proof`: each check runs again with one part broken, and must then fail.
 //
-// Run: `bun scripts/saved-chats-e2e.ts [--skip-ui]`. It starts no app and touches no profile.
+// Run: `bun scripts/saved-chats-e2e.ts [--only=cache|gate|ui]`. It starts no app and touches no profile.
 // Writes .openbot-build/saved-chats/report.json and screenshots.
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -19,9 +19,27 @@ import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
+import solid from "@solidjs/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { build } from "vite";
 import { argument } from "./channel-e2e-support";
+import { tailwindPropertyFallbackRemoval } from "./tailwind-property-fallback";
+
+declare global {
+  interface Window {
+    /** From `saved-chats-fixture.tsx`. */
+    savedChats: {
+      release: (answer: "live" | "error") => void;
+      liveReads: () => number;
+      readMarks: () => string[];
+      stream: (delta: string) => void;
+      connect: (state: "online" | "offline") => void;
+    };
+  }
+}
 
 const NAME = "saved-chats";
 const OUT = resolve(import.meta.dirname, "../.openbot-build", NAME);
@@ -689,6 +707,155 @@ async function gateChecks(): Promise<void> {
   });
 }
 
+// ---------------------------------------------------------------------------------------------------
+// The screen, through the real renderer.
+// ---------------------------------------------------------------------------------------------------
+
+async function openFixture(): Promise<{ browser: Browser; open: (query?: string) => Promise<Page> }> {
+  const result = await build({
+    configFile: false,
+    logLevel: "error",
+    publicDir: false,
+    plugins: [solid({ performanceTracks: false }), tailwindcss({ optimize: false }), tailwindPropertyFallbackRemoval()],
+    resolve: { dedupe: ["solid-js", "@solidjs/web"] },
+    build: {
+      write: false,
+      minify: false,
+      target: "esnext",
+      cssCodeSplit: false,
+      rollupOptions: { input: resolve(import.meta.dirname, "saved-chats-fixture.tsx") },
+    },
+  });
+  const outputs = (Array.isArray(result) ? result : [result]).flatMap((item) => ("output" in item ? item.output : []));
+  const files = new Map(outputs.map((item) => [item.fileName, item]));
+  const entry = outputs.find((item) => item.type === "chunk" && item.isEntry);
+  const css = outputs.find((item) => item.fileName.endsWith(".css"));
+  assert.ok(entry && css, "The fixture needs an entry point and stylesheet.");
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.CHROME_PATH ??
+      (process.env.CI ? chromium.executablePath() : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+  });
+  // One context, so a second page has the saved workspace of the first one, as a restarted app has.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.route("http://fixture.local/**", (route) => {
+    const path = new URL(route.request().url()).pathname.slice(1);
+    if (path === "")
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html lang="en"><head><link rel="stylesheet" href="/${css.fileName}"></head><body><script type="module" src="/${entry.fileName}"></script></body></html>`,
+      });
+    const file = files.get(path);
+    if (!file) return route.fulfill({ status: 404 });
+    if (file.type === "chunk") return route.fulfill({ contentType: "text/javascript", body: file.code });
+    return route.fulfill({
+      ...(file.fileName.endsWith(".css") ? { contentType: "text/css" } : {}),
+      body: typeof file.source === "string" ? file.source : Buffer.from(file.source),
+    });
+  });
+  return {
+    browser,
+    open: async (query = "") => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
+      const copies = broken === "no-saved-ui" ? "no-copy&" : "";
+      await page.goto(`http://fixture.local/?${copies}${query}`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+      return page;
+    },
+  };
+}
+
+const line = (page: Page, index: number) => page.getByText(`Line ${index} of the fixture chat.`).first();
+const agentRow = (page: Page) => page.getByRole("button", { name: /Three useful sources/u }).first();
+
+/** The place of a message in the pane. The newest one is in view only when the chat is at its end. */
+async function inView(page: Page, index: number): Promise<boolean> {
+  const box = await line(page, index).boundingBox();
+  return box !== null && box.y > 0 && box.y + box.height < 800;
+}
+
+async function uiChecks(): Promise<void> {
+  const { browser, open } = await openFixture();
+  const shot = (page: Page, name: string) =>
+    page.screenshot({ path: join(OUT, `${broken ? `${broken}-` : ""}${name}.png`) });
+  try {
+    await check("ui: a saved chat shows while the live page loads", async () => {
+      const page = await open();
+      await agentRow(page).waitFor();
+      const shown = await timed(async () => {
+        await agentRow(page).click();
+        await line(page, 29)
+          .waitFor({ timeout: 3_000 })
+          .catch(async (error) => {
+            await shot(page, "loading");
+            throw error;
+          });
+      });
+      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+      await shot(page, "saved");
+      assert.ok(await inView(page, 29), "The saved chat is not at its end.");
+      assert.equal(await line(page, 31).count(), 0);
+      assert.deepEqual(
+        await page.evaluate(() => window.savedChats.readMarks()),
+        [],
+        "The saved chat marked a message.",
+      );
+
+      // Text that streams before the live page comes. The page must hold it one time, in order.
+      await page.evaluate(() => {
+        window.savedChats.stream("First piece,");
+        window.savedChats.stream(" second piece.");
+      });
+      const row = await line(page, 28).elementHandle();
+      assert.ok(row);
+      await page.evaluate(() => window.savedChats.release("live"));
+      await line(page, 31).waitFor();
+      await page.getByText("First piece, second piece.").waitFor();
+      assert.ok(await row.evaluate((node) => node.isConnected), "The live page made new rows.");
+      assert.ok(await inView(page, 31), "The live chat is not at its end.");
+      await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+      await shot(page, "live");
+      const marks = await page.evaluate(() => window.savedChats.readMarks());
+      await page.close();
+      return { clickToShownMs: shown.ms, marksAfterLivePage: marks };
+    });
+
+    await check("ui: a saved chat shows after a restart while the server is offline", async () => {
+      const page = await open("state=offline");
+      await agentRow(page).click();
+      await line(page, 29).waitFor();
+      await shot(page, "offline");
+      assert.equal(await page.evaluate(() => window.savedChats.liveReads()), 0);
+      await page.evaluate(() => {
+        window.savedChats.connect("online");
+        window.savedChats.release("live");
+      });
+      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+      await page.evaluate(() => window.savedChats.release("live"));
+      await line(page, 31).waitFor();
+      await page.close();
+      return { shown: true };
+    });
+
+    await check("ui: a saved chat stays when the live read fails", async () => {
+      const page = await open();
+      await agentRow(page).click();
+      await line(page, 29).waitFor();
+      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+      await page.evaluate(() => window.savedChats.release("error"));
+      const retry = page.getByRole("button", { name: /Retry|Try again/u }).first();
+      await retry.waitFor();
+      await shot(page, "failed");
+      assert.ok(await line(page, 29).isVisible(), "The saved chat went away.");
+      assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
+      await page.close();
+      return { shown: true };
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Runs this script again with one part broken, and expects the named checks to fail. */
 async function provedBreak(
   name: Break,
@@ -712,14 +879,17 @@ async function provedBreak(
 mkdirSync(OUT, { recursive: true });
 const reportPath = join(OUT, broken ? `report-${broken}.json` : "report.json");
 await rm(reportPath, { force: true });
-const wanted = (group: string) => !broken || BREAKS[broken].some((name) => name.startsWith(`${group}:`));
+const only = argument("only");
+const wanted = (group: string) =>
+  broken ? BREAKS[broken].some((name) => name.startsWith(`${group}:`)) : only === undefined || only === group;
 if (wanted("cache")) await cacheChecks();
 if (wanted("gate")) await gateChecks();
+if (wanted("ui")) await uiChecks();
 
 const proofs: Awaited<ReturnType<typeof provedBreak>>[] = [];
 if (!broken) {
   for (const name of Object.keys(BREAKS).filter(isBreak)) {
-    if (process.argv.includes("--skip-ui") && BREAKS[name].some((expected) => expected.startsWith("ui:"))) continue;
+    if (only && !BREAKS[name].some((expected) => expected.startsWith(`${only}:`))) continue;
     const proof = await provedBreak(name);
     proofs.push(proof);
     logger.info(`proof ${name}: ${proof.failed.length} checks failed`);

@@ -119,6 +119,12 @@ interface ConversationState {
   recentReply?: boolean;
 }
 
+/**
+ * The streamed events that one chat keeps while its saved copy shows. A live page on a bad link takes
+ * some seconds, and an agent sends some tens of events in a second.
+ */
+const HELD_DELTA_LIMIT = 2_000;
+
 /** The saved copy of a joined server's chat, which the chat shows until its live page comes. */
 interface SavedChat {
   messages: AgentMessage[];
@@ -204,11 +210,17 @@ const Conversation = createSimpleContext({
      */
     const savedChats = new Map<string, SavedChat>();
     const [shownSavedChats, setShownSavedChats] = createSignal<ReadonlyMap<string, SavedChat>>(new Map());
-    /** The chats with live content. A store write shows only after the next flush, so this holds them now. */
+    /**
+     * The chats with a page or a snapshot of the host. A chat with streamed text only is `loaded` too, but
+     * it holds one message, so an agent at work still shows its saved chat. A store write shows only after
+     * the next flush, so this holds them now.
+     */
     const liveChats = new Set<string>();
     const savedChatReads = new Map<string, symbol>();
     /** Text that streamed while a saved chat showed. It applies after the live page that it follows. */
     const heldDeltas = new Map<string, ConversationDeltaEvent[]>();
+    /** The chats that lost held text at `HELD_DELTA_LIMIT`. The live page reads once more for them. */
+    const droppedDeltas = new Set<string>();
 
     /**
      * Shows the copy that this computer keeps of a joined server's chat, also while the server is offline.
@@ -247,16 +259,42 @@ const Conversation = createSimpleContext({
       if (savedChats.delete(agentId)) setShownSavedChats(new Map(savedChats));
     }
 
-    /** Live content of a chat is in place: it replaces the saved copy, and the text that waited follows it. */
-    function noteLiveChat(agentId: string): void {
-      if (liveChats.has(agentId)) return;
-      liveChats.add(agentId);
+    /**
+     * The live read failed. Main drops the copy when the host says that the chat is gone, and keeps it
+     * for a failure of the network. So the chat shows its copy only while main still has one.
+     */
+    function recheckSavedChat(agentId: string, serverId: string): void {
+      const shown = savedChats.get(agentId);
+      if (!shown) return;
+      void conversationPort()
+        .agent.readSavedConversationPage({ agentId }, serverId)
+        .then((page) => {
+          if (!page && scopeIsCurrent() && savedChats.get(agentId) === shown) showLiveChatOnly(agentId);
+        })
+        .catch(() => undefined);
+    }
+
+    /** The copy goes, and the chat shows what it has of the host, with the text that waited. */
+    function showLiveChatOnly(agentId: string): void {
       forgetSavedChat(agentId);
+      releaseHeldDeltas(agentId);
+    }
+
+    function releaseHeldDeltas(agentId: string): void {
       const held = heldDeltas.get(agentId);
       if (!held) return;
       heldDeltas.delete(agentId);
       queuedDeltas = [...held, ...queuedDeltas];
       cancelDeltaFrame ??= onNextFrame(flushConversationDeltas);
+    }
+
+    /** A page or a snapshot of a chat is in place: it replaces the saved copy, and the text that waited follows it. */
+    function noteLiveChat(agentId: string): void {
+      if (liveChats.has(agentId)) return;
+      liveChats.add(agentId);
+      forgetSavedChat(agentId);
+      releaseHeldDeltas(agentId);
+      if (droppedDeltas.delete(agentId)) setAgentChatOpenRevision((current) => current + 1);
     }
 
     /** Each change of the conversations applies the queued text first, so the changes keep their order. */
@@ -320,9 +358,9 @@ const Conversation = createSimpleContext({
       return attentionKey(agentId, agent?.threadId ?? null);
     }
 
-    /** The saved copy that an agent's chat shows now. Undefined once the chat has live content. */
+    /** The saved copy that an agent's chat shows now. Undefined once the chat has a live page. */
     function savedChat(agentId: string): SavedChat | undefined {
-      return conversations[agentId]?.loaded === true ? undefined : shownSavedChats().get(agentId);
+      return shownSavedChats().get(agentId);
     }
 
     const activeMessages = createMemo(() => {
@@ -405,13 +443,14 @@ const Conversation = createSimpleContext({
               measureUiClickToPaint("open-agent", clickStartedAt, performance.now() - clickStartedAt, { fetchMs });
             }
             if (!pageApplied) {
-              if (agentChatsToMarkRead.has(trackingKey)) {
+              if (agentChatsToMarkRead.has(trackingKey) || savedChats.has(agentId)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
                   agentChatsRetriedOnOpen.add(agentId);
                   setAgentChatOpenRevision((current) => current + 1);
                 } else {
-                  agentChatsToMarkRead.delete(trackingKey);
-                  markLatestVisibleAgentMessageRead(agentId, serverId);
+                  // The stream is ahead of each page, so the chat shows the stream and not older text.
+                  showLiveChatOnly(agentId);
+                  if (agentChatsToMarkRead.delete(trackingKey)) markLatestVisibleAgentMessageRead(agentId, serverId);
                 }
               }
               return;
@@ -439,7 +478,10 @@ const Conversation = createSimpleContext({
               conversation.loadError = currentText().t("server.connection.conversationFailed");
             });
             // The user sees only the saved copy, so nothing is read yet. The next page that loads marks the chat.
-            if (savedChats.has(agentId)) return;
+            if (savedChats.has(agentId)) {
+              recheckSavedChat(agentId, serverId);
+              return;
+            }
             if (agentChatsToMarkRead.delete(trackingKey)) markLatestVisibleAgentMessageRead(agentId, serverId);
           });
       },
@@ -459,6 +501,7 @@ const Conversation = createSimpleContext({
       forgetSavedChat(agentId);
       liveChats.delete(agentId);
       heldDeltas.delete(agentId);
+      droppedDeltas.delete(agentId);
       deleteAgentMessageBodies(rawAgentMessageBodies, agentId);
       pendingConversationSnapshots.delete(agentId);
       conversationPageRequests.delete(agentId);
@@ -760,8 +803,13 @@ const Conversation = createSimpleContext({
      * first ones, and each event has its own revision to tell.
      */
     function holdDelta(event: ConversationDeltaEvent): void {
+      if (droppedDeltas.has(event.agentId)) return;
       const held = heldDeltas.get(event.agentId);
-      if (held) held.push(event);
+      if (held && held.length >= HELD_DELTA_LIMIT) {
+        // Text with a gap is worse than none: the host has it all.
+        heldDeltas.delete(event.agentId);
+        droppedDeltas.add(event.agentId);
+      } else if (held) held.push(event);
       else heldDeltas.set(event.agentId, [event]);
     }
 
@@ -821,7 +869,6 @@ const Conversation = createSimpleContext({
         conversation.messages = [...messages, message];
         if (event.agentId !== activeAgentId()) trimToLatestPage(conversation);
       });
-      noteLiveChat(event.agentId);
       if (appended) {
         const readState = conversations[event.agentId]?.read;
         if (isAgentChatReadable(event.agentId)) {
@@ -946,16 +993,16 @@ const Conversation = createSimpleContext({
      * A page that streamed text overtook is not applied, but the place of the older messages that it
      * gives is still right. A chat with no place of its own, such as a chat trimmed while it was not
      * open, takes it: without it, a scroll up loads nothing (#11240). The chat keeps its own, newer
-     * copy of each message, and gets only the page's messages before its first one.
+     * copy of each message, and gets only the page's messages before its first one. True when it took it.
      */
-    function keepOlderHistoryPlace(page: ConversationPage): void {
+    function keepOlderHistoryPlace(page: ConversationPage): boolean {
       const conversation = conversations[page.agentId];
-      if (!conversation || !lacksOlderCursor(conversation.page)) return;
+      if (!conversation || !lacksOlderCursor(conversation.page)) return false;
       const mapped = toAgentMessages(page.messages, page.agentId);
       const first = conversation.messages[0];
       const start = first ? mapped.findIndex((message) => message.id === first.id) : -1;
       // The chat must meet the page, or the place would leave a gap that the reader does not see.
-      if (start === -1 && !conversation.messages.some((message) => message.id === mapped[0]?.id)) return;
+      if (start === -1 && !conversation.messages.some((message) => message.id === mapped[0]?.id)) return false;
       const older = mapped
         .slice(0, Math.max(start, 0))
         .map((message) => createStoredMessage({ ...message, animate: false }));
@@ -965,6 +1012,7 @@ const Conversation = createSimpleContext({
         current.missingReferences = { ...current.missingReferences, ...missingReplyOriginals(page) };
         current.page = page.pageInfo;
       });
+      return true;
     }
 
     function applyConversationPage(
@@ -974,7 +1022,8 @@ const Conversation = createSimpleContext({
     ): boolean {
       flushConversationDeltas();
       if (page.revision < (conversations[page.agentId]?.revision ?? -1)) {
-        if (merge !== "older") keepOlderHistoryPlace(page);
+        // The page completes a chat that had streamed text only, so it takes the place of the saved copy.
+        if (merge !== "older" && keepOlderHistoryPlace(page)) noteLiveChat(page.agentId);
         return false;
       }
       for (const message of page.messages) {

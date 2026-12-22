@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { ConversationMessage, ConversationPage } from "@pokebots/contracts/ipc";
-import { isConversationSnapshot } from "@pokebots/contracts/ipc";
+import { isAgentTasksSnapshot, isConversationSnapshot } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
 import { CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
@@ -35,6 +37,8 @@ const CHAT_BYTES = 1024 * 1024;
 const EXPIRES_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 /** A busy chat is read again for each change. The disk gets the last page of such a series. */
 const WRITE_DELAY_MS = 1_000;
+/** A thread at work sends its whole conversation for each change. The copy gets the last one of a series. */
+const UPDATE_DELAY_MS = 1_000;
 const FILE_VERSION = 1;
 
 export interface SavedConversationKey {
@@ -69,6 +73,12 @@ interface SavedConversation {
   savedAt: number;
 }
 
+/** One copy in a list of them. It gives null when it is gone. */
+export interface SavedConversationEntry {
+  id: string;
+  open: () => Effect.Effect<Pick<SavedConversation, "key" | "page"> | null>;
+}
+
 interface UnsavedConversation {
   ticket: SavedConversationTicket;
   text: string;
@@ -90,10 +100,14 @@ export class RemoteConversationCache {
   readonly #memory = new Map<string, SavedConversation>();
   #memoryBytes = 0;
   readonly #unsaved = new Map<string, UnsavedConversation>();
+  /** The newest content that an event gave for each copy, until `UPDATE_DELAY_MS` after the first one. */
+  readonly #updates = new Map<string, { ticket: SavedConversationTicket; page: ConversationPage }>();
   readonly #deletes = new Set<PendingDelete>();
   #epoch = 0;
   /** The agents of each server at the last `keepAgents`, because the same list comes often. */
   readonly #rosters = new Map<string, string>();
+  /** Per server and agent, all its side threads at the last complete list. */
+  readonly #threads = new Map<string, Map<string, ReadonlySet<string>>>();
   readonly #serverGenerations = new Map<string, number>();
   /** Per server, the generation of each agent that had a ticket. */
   readonly #agentGenerations = new Map<string, Map<string, number>>();
@@ -128,6 +142,8 @@ export class RemoteConversationCache {
   save(ticket: SavedConversationTicket, page: ConversationPage): Effect.Effect<void> {
     const cacheKey = memoryKey(ticket.key);
     if (!this.#isCurrent(ticket) || ticket.order < (this.#savedOrders.get(cacheKey) ?? 0)) return Effect.void;
+    // The read of a thread that was deleted since.
+    if (this.#isGoneThread(ticket.key)) return Effect.void;
     const { page: settled, text } = boundedPage(settledPage(page));
     this.#savedOrders.set(cacheKey, ticket.order);
     this.#remember({ key: ticket.key, page: settled, bytes: text.length, savedAt: Date.now() });
@@ -136,6 +152,78 @@ export class RemoteConversationCache {
     if (this.#writeScheduled) return Effect.void;
     this.#writeScheduled = true;
     return Effect.sleep(WRITE_DELAY_MS).pipe(Effect.andThen(this.flush()));
+  }
+
+  /**
+   * Puts the content that an event gave in the place of an existing copy. A chat without a copy gets
+   * none: nobody opened it here.
+   */
+  update(key: SavedConversationKey, page: ConversationPage): Effect.Effect<void> {
+    const waiting = this.#updates.size > 0;
+    this.#updates.set(memoryKey(key), { ticket: this.ticket(key), page });
+    return waiting
+      ? Effect.void
+      : Effect.sleep(UPDATE_DELAY_MS).pipe(Effect.andThen(Effect.suspend(() => this.#applyUpdates())));
+  }
+
+  /** With `now`, the pages go to the disk at the next `flush` and not after their own wait. */
+  #applyUpdates(now = false): Effect.Effect<void> {
+    const updates = [...this.#updates.values()];
+    this.#updates.clear();
+    return Effect.forEach(
+      updates,
+      ({ ticket, page }) =>
+        this.#hasCopy(ticket.key).pipe(
+          Effect.flatMap((has) => {
+            const write = has ? this.save(ticket, page) : Effect.void;
+            return now ? Effect.void : write;
+          }),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+  }
+
+  #hasCopy(key: SavedConversationKey): Effect.Effect<boolean> {
+    if (this.#memory.has(memoryKey(key))) return Effect.succeed(true);
+    if (!this.#canPersist()) return Effect.succeed(false);
+    const file = join(this.#serverDirectory(hash(key.account), key.serverId), fileName(key));
+    return Effect.tryPromise(() => stat(file)).pipe(
+      Effect.as(true),
+      Effect.catch(() => Effect.succeed(false)),
+    );
+  }
+
+  /** The copies of one server, the newest first. Each one is read only when it is opened. */
+  copies(account: string, serverId: string): Effect.Effect<SavedConversationEntry[]> {
+    const inMemory = [...this.#memory.values()]
+      .filter(({ key }) => key.account === account && key.serverId === serverId)
+      .reverse();
+    const own = new Set(inMemory.map(({ key }) => fileName(key)));
+    const entries = inMemory.map(({ key }) => ({
+      id: fileName(key),
+      open: () => Effect.sync(() => this.#memory.get(memoryKey(key)) ?? null),
+    }));
+    const cipher = this.#cipher;
+    if (!cipher || !this.#canPersist()) return Effect.succeed(entries);
+    const directory = this.#serverDirectory(hash(account), serverId);
+    return Effect.tryPromise(async () => (await filesByAge(directory)).map(({ name }) => name)).pipe(
+      Effect.catch(() => Effect.succeed([])),
+      Effect.map((files) => [
+        ...entries,
+        ...files
+          .filter((name) => !own.has(name) && !name.endsWith(".tmp"))
+          .map((name) => ({
+            id: name,
+            // It does not go to the memory: nobody looks at this chat.
+            open: () =>
+              Effect.tryPromise(async () => {
+                const text = cipher.decrypt(await readFile(join(directory, name)));
+                const saved = decodeSavedFile(text, account);
+                return saved?.key.serverId === serverId ? saved : null;
+              }).pipe(Effect.catch(() => Effect.succeed(null))),
+          })),
+      ]),
+    );
   }
 
   /** The saved page, or null. A file that is old, cannot be decrypted or has no valid page is a miss. */
@@ -157,7 +245,8 @@ export class RemoteConversationCache {
     const ticket = this.ticket(key);
     const saved = yield* Effect.tryPromise(async () => {
       const bytes = await readFile(join(this.#serverDirectory(hash(key.account), key.serverId), fileName(key)));
-      return decodeSavedFile(cipher.decrypt(bytes), key);
+      const file = decodeSavedFile(cipher.decrypt(bytes), key.account);
+      return file && memoryKey(file.key) === cacheKey ? file : null;
     }).pipe(Effect.catch(() => Effect.succeed(null)));
     if (!saved || !this.#isCurrent(ticket)) return null;
     // A live read can be saved while the file was read.
@@ -200,11 +289,45 @@ export class RemoteConversationCache {
     }).pipe(Effect.ignore);
   }
 
+  /** Deletes the side threads of an agent that a complete list of them no longer has. */
+  keepThreads(serverId: string, agentId: string, taskIds: readonly string[]): Effect.Effect<void> {
+    const agents = this.#threads.get(serverId) ?? new Map<string, ReadonlySet<string>>();
+    this.#threads.set(serverId, agents);
+    const previous = agents.get(agentId);
+    const kept = new Set(taskIds);
+    agents.set(agentId, kept);
+    // The list comes for each change of a thread. Only one that lost a thread has work.
+    if (previous && [...previous].every((taskId) => kept.has(taskId))) return Effect.void;
+    const gone = (key: SavedConversationKey) =>
+      key.serverId === serverId && key.agentId === agentId && key.taskId !== null && !kept.has(key.taskId);
+    for (const [cacheKey, { key }] of this.#memory) if (gone(key)) this.#drop(cacheKey);
+    for (const [cacheKey, { ticket }] of this.#unsaved) if (gone(ticket.key)) this.#unsaved.delete(cacheKey);
+    const own = `${hash(agentId)}.`;
+    const keptNames = new Set(taskIds.map((taskId) => chatFileName(agentId, taskId)));
+    return this.#changeFiles(async () => {
+      for (const directory of await this.#serverDirectories(serverId))
+        for (const name of await names(directory))
+          if (name.startsWith(own) && name.endsWith(".thread") && !keptNames.has(name))
+            await rm(join(directory, name), { force: true });
+    }).pipe(Effect.ignore);
+  }
+
+  /** A list that can leave threads out says nothing about a thread that it does not have. */
+  forgetThreadList(serverId: string, agentId: string): void {
+    this.#threads.get(serverId)?.delete(agentId);
+  }
+
+  #isGoneThread({ serverId, agentId, taskId }: SavedConversationKey): boolean {
+    const threads = this.#threads.get(serverId)?.get(agentId);
+    return taskId !== null && threads !== undefined && !threads.has(taskId);
+  }
+
   /** Deletes the chats of one server. */
   forget(serverId: string): Effect.Effect<void> {
     this.#serverGenerations.set(serverId, (this.#serverGenerations.get(serverId) ?? 0) + 1);
     this.#agentGenerations.delete(serverId);
     this.#rosters.delete(serverId);
+    this.#threads.delete(serverId);
     return this.#delete({ serverId, agentId: null, taskId: undefined }, async () => {
       for (const directory of await this.#serverDirectories(serverId))
         await rm(directory, { recursive: true, force: true });
@@ -217,13 +340,19 @@ export class RemoteConversationCache {
     this.#account = null;
     this.#agentGenerations.clear();
     this.#rosters.clear();
+    this.#threads.clear();
     this.#serverGenerations.clear();
     return this.#delete({ serverId: null, agentId: null, taskId: undefined }, () =>
       rm(this.#root, { recursive: true, force: true }),
     );
   }
 
-  /** Writes the new pages to the disk now, as before the app stops. A failure keeps no copy. */
+  /** Writes all that waits to the disk now, before the app stops. */
+  finish(): Effect.Effect<void> {
+    return Effect.suspend(() => this.#applyUpdates(true)).pipe(Effect.andThen(this.flush()));
+  }
+
+  /** Writes the new pages to the disk now. A failure keeps no copy. */
   flush(): Effect.Effect<void> {
     return Effect.suspend(() => {
       this.#writeScheduled = false;
@@ -234,7 +363,7 @@ export class RemoteConversationCache {
       return this.#changeFiles(async () => {
         const directories = new Set<string>();
         for (const { ticket, text } of unsaved) {
-          if (!this.#isCurrent(ticket)) continue;
+          if (!this.#isCurrent(ticket) || this.#isGoneThread(ticket.key)) continue;
           const { key } = ticket;
           const account = hash(key.account);
           await this.#keepOnly(account);
@@ -404,6 +533,27 @@ export function savedConversationRoster(path: string, method: string | undefined
   return answer.flatMap((agent: unknown) => (isDynamicRecord(agent) && isString(agent.id) ? [agent.id] : []));
 }
 
+/** The side threads in a list of them. `complete` is false when the host can have left some out. */
+export interface SavedThreadList {
+  agentId: string;
+  taskIds: string[];
+  complete: boolean;
+}
+
+/** The thread list in the decoded answer of a request or in an event, or null for another answer. */
+export function savedThreadList(answer: unknown): SavedThreadList | null {
+  // `agent-tasks/summary` gives the list with other lists of the same threads.
+  const snapshot = isDynamicRecord(answer) && "snapshot" in answer ? answer.snapshot : answer;
+  if (!isAgentTasksSnapshot(snapshot)) return null;
+  const { agentId, tasks } = snapshot;
+  // The host sends the open threads first and stops at this number.
+  return { agentId, taskIds: tasks.map((task) => task.id), complete: tasks.length < INPUT_LIMITS.agentTasks };
+}
+
+export function isThreadListRoute(path: string): boolean {
+  return path === AGENT_TASKS_ROUTES.list || path === AGENT_TASKS_SUMMARY_ROUTES.summary;
+}
+
 /**
  * The page in the decoded answer of a `read` route. The read of a side thread gives its newest messages.
  * An answer of another shape is not saved, and the read itself goes on.
@@ -469,35 +619,41 @@ function encodeSavedFile(key: SavedConversationKey, page: string): string {
   return `${JSON.stringify({ version: FILE_VERSION, serverId, agentId, taskId, savedAt: Date.now() })}\n${page}`;
 }
 
-/** Null for a file that is old or is not of this chat. A page that is not valid throws. */
-function decodeSavedFile(text: string, key: SavedConversationKey): SavedConversation | null {
+/** Null for a file that is old. A page that is not valid throws. */
+function decodeSavedFile(text: string, account: string): SavedConversation | null {
   const end = text.indexOf("\n");
   const header = JSON.parse(text.slice(0, end));
   if (
     !isDynamicRecord(header) ||
     header.version !== FILE_VERSION ||
-    header.serverId !== key.serverId ||
-    header.agentId !== key.agentId ||
-    header.taskId !== key.taskId ||
+    !isString(header.serverId) ||
+    !isString(header.agentId) ||
+    !(header.taskId === null || isString(header.taskId)) ||
     !isNumber(header.savedAt) ||
     Date.now() - header.savedAt > EXPIRES_AFTER_MS
   )
     return null;
+  const { serverId, agentId, taskId, savedAt } = header;
   const body = text.slice(end + 1);
   const page = settledPage(decodeConversationPageFromHost(JSON.parse(body)));
-  if (page.agentId !== key.agentId) return null;
-  return { key, page, bytes: body.length, savedAt: header.savedAt };
+  if (page.agentId !== agentId) return null;
+  return { key: { account, serverId, agentId, taskId }, page, bytes: body.length, savedAt };
 }
 
-/** Removes the files that are too old, then the oldest ones over the limits. */
-async function prune(directory: string): Promise<void> {
+/** The files of a directory, the newest first. */
+async function filesByAge(directory: string): Promise<{ name: string; time: number; size: number }[]> {
   const files = await Promise.all(
     (await names(directory)).map(async (name) => {
       const file = await stat(join(directory, name)).catch(() => null);
       return { name, time: file?.mtimeMs ?? 0, size: file?.size ?? 0 };
     }),
   );
-  files.sort((left, right) => right.time - left.time);
+  return files.sort((left, right) => right.time - left.time);
+}
+
+/** Removes the files that are too old, then the oldest ones over the limits. */
+async function prune(directory: string): Promise<void> {
+  const files = await filesByAge(directory);
   const counts = { chat: 0, thread: 0 };
   let bytes = 0;
   for (const { name, time, size } of files) {

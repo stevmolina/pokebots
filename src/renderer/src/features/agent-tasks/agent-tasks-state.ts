@@ -878,6 +878,25 @@ export function createAgentTasks(options: AgentTasksOptions) {
       .catch(() => undefined);
   }
 
+  /**
+   * The live read failed. Main drops the copy when the host says that the thread is gone, and keeps it for
+   * a failure of the network. So the thread shows its copy only while main still has one.
+   */
+  function recheckSavedConversation(agentId: string, taskId: string): void {
+    const read = port().readSavedTask;
+    if (!read || !savedShown.has(taskId)) return;
+    void read({ agentId, taskId })
+      .then((page) => {
+        if (page || !scopeIsCurrent()) return;
+        savedShown.delete(taskId);
+        savedReads.delete(taskId);
+        setState((current) => {
+          delete current.saved[taskId];
+        });
+      })
+      .catch(() => undefined);
+  }
+
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
     const startedAt = performance.now();
@@ -899,6 +918,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       })
       .catch((error) => {
         if (!scopeIsCurrent() || readRequests.get(taskId) !== request) return;
+        recheckSavedConversation(agentId, taskId);
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.read")));
       });

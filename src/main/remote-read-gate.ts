@@ -37,7 +37,7 @@ export const REMOTE_READ_GATE_LIMITS: RemoteReadGateLimits = {
 
 /** GET routes that can wait, under `/v1/agents/:agentId/`. */
 const BACKGROUND_AGENT_GETS =
-  /^\/v1\/agents\/[^/]+\/(?:queue|memories|routines|routines\/[^/]+\/runs|skills|analytics|usage)$/u;
+  /^\/v1\/agents\/[^/]+\/(?:memories|routines|routines\/[^/]+\/runs|skills|analytics|usage)$/u;
 /** Fixed GET routes that can wait. */
 const BACKGROUND_GETS: ReadonlySet<string> = new Set([TEAM_API_ROUTES.analytics, TEAM_API_ROUTES.agents.usage]);
 /**
