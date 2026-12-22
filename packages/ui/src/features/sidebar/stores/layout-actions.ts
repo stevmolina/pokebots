@@ -49,7 +49,7 @@ export function createSidebarLayoutActions(deps: {
   sectionFoldersSupported: (sectionId: string) => boolean;
   sectionLabel: (sectionId: string) => string;
   sectionParent: (sectionId: string) => string | null;
-  /** The top folders, "No folder", Recent and Settled in view order, or null when only folders move. */
+  /** The top folders, "No folder" and Settled in view order, or null when only folders move. */
   topOrder: () => string[] | null;
   /** The sections of `topOrder` that are on the screen. */
   shownTopOrder: () => string[];

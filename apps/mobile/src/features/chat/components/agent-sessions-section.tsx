@@ -31,7 +31,7 @@ interface AgentChatSwitcherProps {
   onAll?: (() => void) | undefined;
   /** When set, the screen owns search in its native navigation header. */
   search?: string | undefined;
-  /** The pages of Recent, Settled and the search results. The screen adds one at the end of its scroll. */
+  /** The pages of Settled and the search results. The screen adds one at the end of its scroll. */
   pages: ChatListPages;
 }
 
@@ -165,7 +165,7 @@ export function ChatSettingsRow({
       <Typography.Paragraph
         numberOfLines={1}
         weight={chat.state === "doneUnread" ? "semibold" : undefined}
-        className={chat.state === "settled" ? "text-grouped-secondary" : undefined}
+        className={chat.place === "settled" ? "text-grouped-secondary" : undefined}
       >
         {title}
       </Typography.Paragraph>

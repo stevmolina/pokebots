@@ -36,13 +36,15 @@ export type ChatListItem<T extends AgentChat> =
   | { kind: "header"; key: string; section: Section; count: number; expanded: boolean; onToggle: () => void }
   | { kind: "chat"; key: string; chat: T };
 
-/** The chat with the state of its row: a Done chat that the member has open shows no unread mark. */
-function rowChat<T extends AgentChat>(row: ChatListRow<T>): T {
-  return row.state === row.chat.state ? row.chat : { ...row.chat, state: row.state };
+/** The chat with the state and the group of its row: a chat that the member read shows no unread mark. */
+function rowChat<T extends AgentChat>({ chat, state }: ChatListRow<T>, section: Section): T {
+  const place =
+    section === "settled" ? "settled" : section === "done" ? "doneUnread" : state === "needsYou" ? state : "working";
+  return state === chat.state && place === chat.place ? chat : { ...chat, state, place };
 }
 
 /**
- * The pages of the long parts of a chat list: Recent, Settled and the search results show `pages` pages
+ * The pages of the long parts of a chat list: Settled and the search results show `pages` pages
  * of `SETTLED_PAGE_SIZE` rows. `more` adds a page while the list has rows that do not show: give it to the
  * end-reached callback of a list. `onScroll` calls it when a scroll view comes near the end of its content,
  * once for each content height.
@@ -79,8 +81,8 @@ export function useChatListPages(): ChatListPages {
 }
 
 /**
- * The chat list of a bot: the sections Working, Done, Recent and Settled of the shared rule, all open
- * until the member closes one. Working and Done show whole. Recent and Settled show the pages of `pages`.
+ * The chat list of a bot: the sections Working, Done and Settled of the shared rule, all open until the
+ * member closes one. Working and Done show whole. Settled shows the pages of `pages`.
  * A search matches all chats, also the chats that do not show yet, and shows its results in pages too.
  * Give the chats without the visits (`useAgentChats(agents, false)`): this list gives the visits to the rule.
  */
@@ -104,7 +106,7 @@ export function useChatListItems<T extends AgentChat>(
       for (const row of sections[section]) {
         if (!searchText(row.chat).toLocaleLowerCase().includes(query)) continue;
         found += 1;
-        if (found <= limit) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row) });
+        if (found <= limit) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row, section) });
       }
     }
     hasMore = found > limit;
@@ -122,10 +124,9 @@ export function useChatListItems<T extends AgentChat>(
         onToggle: () => toggleSection(section),
       });
       if (!expanded) continue;
-      const paged = section === "recent" || section === "settled";
-      const shown = paged ? rows.slice(0, limit) : rows;
+      const shown = section === "settled" ? rows.slice(0, limit) : rows;
       if (shown.length < rows.length) hasMore = true;
-      for (const row of shown) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row) });
+      for (const row of shown) items.push({ kind: "chat", key: row.chat.key, chat: rowChat(row, section) });
     }
   }
   const { hasMore: more } = pages;

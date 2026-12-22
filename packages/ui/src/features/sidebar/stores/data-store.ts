@@ -28,7 +28,7 @@ import {
   sidebarListFilterIsSet,
 } from "../sidebar-list-filter";
 import { sidebarPinnedItemKey } from "../sidebar-pins";
-import { SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "../sidebar-top-order";
+import { SIDEBAR_SETTLED_SECTION_ID } from "../sidebar-top-order";
 import type { ResolvedPinnedItem, SidebarChatItem, SidebarProps } from "../sidebar-types";
 
 /** When a chat last had activity, in epoch milliseconds: the agent's last update, or the channel's last message. */
@@ -366,15 +366,16 @@ export function createSidebarDataStore(deps: {
     return [...items].sort((left, right) => (activity.get(right.id) ?? 0) - (activity.get(left.id) ?? 0));
   };
   /**
-   * The chats in the sections. In both "recent activity" and "unread first" orders, each section
-   * shows its unread chats first and then the others, both by their last activity. The saved
-   * `agentOrder` does not change.
+   * The chats in the sections. The "recent activity" order is by last activity only, so a read does not
+   * move a chat. In the "unread first" order, each section shows its unread chats first and then the
+   * others, both by their last activity. The saved `agentOrder` does not change.
    */
   const filteredChats = createChatItems(
     () => ({ channels: filteredChannels(), agents: filteredAgents() }),
     (items) => {
       if (chatOrder() !== "recent" && chatOrder() !== "unread-first") return items;
       const recent = byRecent(items);
+      if (chatOrder() === "recent") return recent;
       return [
         ...recent.filter((item) => unreadIds().has(item.id)),
         ...recent.filter((item) => !unreadIds().has(item.id)),
@@ -606,7 +607,6 @@ export function createSidebarDataStore(deps: {
     const { t } = currentText();
     if (sectionId === SIDEBAR_PEOPLE_SECTION_ID) return t("sidebar.section.people");
     if (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return t("sidebar.section.unassigned");
-    if (sectionId === SIDEBAR_RECENT_SECTION_ID) return t(chatListText.recent);
     if (sectionId === SIDEBAR_SETTLED_SECTION_ID) return t(chatListText.settled);
     const names = sidebarFolderAncestors(folderParents(), sectionId).flatMap((ancestorId) => {
       const name = customSectionById().get(ancestorId)?.name;

@@ -13,7 +13,7 @@ import { useChatVisits, visitClock } from "@/features/workspace/model/chat-visit
 import { type AgentChat, agentChats, visitedChats } from "@/features/workspace/model/chats";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { useChatSettledBy, useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
+import { useChatReopenedAt, useChatSettledBy, useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 import { selectLiveState, useUnreadAgentIds } from "./use-live-workspace";
@@ -128,11 +128,12 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
   });
   const unreadAgents = useUnreadAgentIds();
   const settledBy = useChatSettledBy();
+  const reopenedAt = useChatReopenedAt();
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
   const now = useMinuteClock();
   const live = useLiveChats();
   const visits = useChatVisits((state) => (withVisits ? state.visits : NO_VISITS));
-  // A snooze that ended and a held settle after a visit are the only things here that the clock changes.
+  // The clock changes a snooze that ended, a held settle after a visit, and the age of the chats in Done.
   const snoozeNow = Object.values(snoozes).some((until) => until > 0) ? now : 0;
   const visitNow = visitClock(visits, now);
   const chats = useMemo(() => {
@@ -150,12 +151,13 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
       unread: (agent, chatId) =>
         chatId === "main" ? unreadOwn.has(agent.id) : unreadTasks.has(`${agent.serverId}:${agent.id}:${chatId}`),
       settledBy,
+      reopenedAt,
       snoozedUntil: (agent) => {
         const until = snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0;
         return until > Math.max(snoozeNow, Date.now()) ? until : undefined;
       },
     });
-  }, [agents, lists, unreadThreads, unreadAgents, settledBy, snoozes, snoozeNow, live]);
+  }, [agents, lists, unreadThreads, unreadAgents, settledBy, reopenedAt, snoozes, snoozeNow, live]);
   return useMemo(() => visitedChats(chats, visits, Math.max(visitNow, Date.now())), [chats, visits, visitNow]);
 }
 

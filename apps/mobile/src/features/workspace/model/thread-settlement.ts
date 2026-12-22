@@ -66,6 +66,20 @@ export function useChatSettledBy(): (
   );
 }
 
+/** When the user brought a chat back from Settled, from the states of the hosts. */
+export function useChatReopenedAt(): (serverId: string, agentId: string, threadId: string) => number | undefined {
+  const byServer = useThreadSettlement((state) => state.byServer);
+  return useMemo(() => {
+    const times = new Map<string, number>();
+    for (const [serverId, snapshot] of Object.entries(byServer)) {
+      for (const { agentId, threadId, reopenedAt } of snapshot.threads) {
+        if (reopenedAt !== undefined) times.set(`${serverId}:${threadSettlementKey(agentId, threadId)}`, reopenedAt);
+      }
+    }
+    return (serverId, agentId, threadId) => times.get(`${serverId}:${threadSettlementKey(agentId, threadId)}`);
+  }, [byServer]);
+}
+
 /** Keeps whether the host of a server reads archived threads as settled, from its capabilities at connect. */
 export function setArchivedSettled(serverId: string, supported: boolean): void {
   useThreadSettlement.setState((state) => {

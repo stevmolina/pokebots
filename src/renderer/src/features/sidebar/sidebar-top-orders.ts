@@ -8,7 +8,7 @@ const ordersSchema = z.record(z.string(), z.array(z.string()));
 export const ALL_MACHINES_VIEW = "all";
 
 /**
- * Where this device shows "No folder", Recent and Settled among the folders, for each view. A server that
+ * Where this device shows "No folder" and Settled among the folders, for each view. A server that
  * the user did not arrange follows the "All machines" view.
  */
 export function createSidebarTopOrders(storageKey: string) {

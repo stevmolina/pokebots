@@ -58,6 +58,7 @@ function sameChat(previous: AgentChat, next: AgentChat): boolean {
     previous.task === next.task &&
     previous.phase === next.phase &&
     previous.state === next.state &&
+    previous.place === next.place &&
     previous.wait === next.wait &&
     previous.activity === next.activity &&
     previous.changedAt === next.changedAt &&
@@ -126,8 +127,8 @@ function ChatRowBody({
 }) {
   const { t, format } = useText();
   const colors = useCalmColors();
-  const { agent, task, state } = chat;
-  const settled = state === "settled";
+  const { agent, task } = chat;
+  const settled = chat.place === "settled";
   const status = settled ? null : chatStatus(chat, t);
   const line = status ? t("mobile.agent.list.chatMeta", { agent: agent.name, state: status }) : agent.name;
   const at = chat.changedAt ? new Date(chat.changedAt).toISOString() : null;
@@ -180,7 +181,7 @@ function ChatRowBody({
                     flex: 1,
                     color: settled ? colors.section : colors.title,
                     // Semibold marks an unread chat. Opening the chat makes it regular.
-                    fontWeight: state === "doneUnread" ? "600" : "400",
+                    fontWeight: chat.state === "doneUnread" ? "600" : "400",
                   },
                 ]}
               >

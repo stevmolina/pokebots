@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "실행 중",
   "common.chatActivity.needsYou": "응답 필요",
   "common.chatActivity.done": "완료",
-  "common.chatActivity.recent": "최근",
   "common.chatActivity.snoozed": "보류",
   "common.chatActivity.settled": "처리됨",
   "common.chatActivity.approve": "승인",

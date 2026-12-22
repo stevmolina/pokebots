@@ -573,8 +573,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const sidebar = sidebarByServer[activeServer.id];
   // Every chat of the shown agents, also of the pinned ones: an activity row is separate from its agent's tile.
   const chats = useAgentChats(activeAgents);
-  // This phone's own choice. "Recent activity" sorts each section by last activity with unread chats
-  // on top. "Unread in a group" takes the unread channels out of their sections, under the activity groups;
+  // This phone's own choice. "Recent activity" sorts each section by last activity. "Unread in a group" takes the unread channels out of their sections, under the activity groups;
   // "Unread first in folders" puts them first in each section. None of them changes the layout.
   const chatOrder = useChatOrderPreference((state) => state.order);
   // The manual order does not read the unread state, so a read does not build the list again.
@@ -602,7 +601,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
-    // The activity and Settled groups show chats. The folders between them hold each agent once, so they do
+    // Working, Done and Settled show chats. The folders under them hold each agent once, so they do
     // not move when a chat starts, waits or finishes.
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
     // Only channels go to "Unread": an unread chat of an agent is in an activity group already.
@@ -610,11 +609,12 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       chatOrder === "unread-group" ? listedChannels.filter((channel) => unreadChatIds.has(channel.id)) : [];
     const groups = [
       ...mobileActivityItems(chats, new Set(collapsedGroups)),
+      ...mobileSettledItems(chats, settledCollapsed, settledPages),
       ...mobileUnreadItems(layout, groupedChannels),
     ];
     const folders = mobileSidebarItems(layout, unpinnedAgents, listedChannels, undefined, t, {
       recent: chatOrder === "recent",
-      unreadFirst: chatOrder === "recent" || chatOrder === "unread-first" ? unreadChatIds : null,
+      unreadFirst: chatOrder === "unread-first" ? unreadChatIds : null,
       aside: new Set(groupedChannels.map((channel) => channel.id)),
     });
     const below: MobileSidebarItem[] = [
@@ -628,7 +628,6 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ...groups,
       ...(groups.length > 0 && below.length > 0 ? [{ kind: "divider" as const, id: "lanes-folders" }] : []),
       ...below,
-      ...mobileSettledItems(chats, settledCollapsed, settledPages),
     ];
     heldItems.current = next;
     return next;
@@ -848,7 +847,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             title={t(MOBILE_ACTIVITY_LABELS[item.id])}
             count={item.count}
             collapsed={item.collapsed}
-            onToggle={() => toggleChatGroup(item.id)}
+            onToggle={item.id === "working" ? undefined : () => toggleChatGroup(item.id)}
           />
         </AgentListRowReveal>
       ) : item.kind === "settled" ? (

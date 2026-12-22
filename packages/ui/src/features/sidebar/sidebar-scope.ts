@@ -95,7 +95,7 @@ export function createSidebarScope(props: SidebarProps) {
     (props.allMachines?.sectionServers.get(sectionId) ?? []).filter(serverIsMutable);
   const sectionMutable = (sectionId: string) =>
     layoutMutable() && (!props.allMachines || sectionMutableServers(sectionId).length > 0);
-  /** Whether this device keeps the places of "No folder", Recent and Settled among the folders. */
+  /** Whether this device keeps the places of "No folder" and Settled among the folders. */
   const topOrderMovable = () => dockActive() && props.onTopOrderChange !== undefined;
   const topOrder = createMemo(() =>
     sidebarTopOrder(

@@ -15,6 +15,8 @@ export interface SidebarThreadActivity {
   eventAt: number;
   /** The thread has not reported its own activity time yet. */
   eventAtIsFallback?: boolean | undefined;
+  /** The latest time of the thread that the client learned when the member opened it. It did not move the row. */
+  loadedAt?: number | undefined;
   unread: boolean;
   userAt?: number | undefined;
   startedAt?: number | undefined;
@@ -74,9 +76,20 @@ function latestThreadTime(activity: SidebarThreadActivity, now: number): number 
   return Math.max(now, activity.eventAt, activity.userAt ?? 0, activity.startedAt ?? 0);
 }
 
+/** The chat does something now, or stopped for the member. */
+function isLive(phase: SidebarThreadPhase): boolean {
+  return phase === "working" || phase === "waiting";
+}
+
 /**
- * The activity a row shows. A change of phase or work counts as an event now. A time from the thread
- * can replace an estimate from its agent profile. After that the time never goes back.
+ * The activity a row shows. A start, a wait or an end of work counts as an event now. Another change of
+ * phase does not: it comes when the client loads the messages of a chat, for example after a click, and a
+ * click must not move a row. A time from the thread can replace an estimate from its agent profile. After
+ * that the time never goes back.
+ *
+ * `open`: the member has the chat open. The messages that load then can show a later time than the list knew,
+ * such as the end of the last turn. That time is history, so the row keeps its place, also after the member
+ * leaves. A later time than that moves the row.
  *
  * A turn that starts again starts now, also when the host names no work. Keeping the start of an
  * earlier turn would order the row by a turn that ended.
@@ -85,12 +98,32 @@ export function sidebarThreadActivity(
   next: SidebarThreadActivity,
   previous: SidebarThreadActivity | undefined,
   now: number,
+  open = false,
 ): SidebarThreadActivity {
   if (!previous) {
     return { ...next, startedAt: next.startedAt ?? (next.phase === "working" ? next.eventAt || now : undefined) };
   }
-  const phaseChanged = previous.phase !== next.phase;
-  const hasNewWork = previous.workId !== next.workId;
+  const worked = previous.phase !== next.phase && (isLive(previous.phase) || isLive(next.phase));
+  // A host can name the work after it started. That is the same work.
+  const hasNewWork = previous.workId !== undefined && next.workId !== undefined && previous.workId !== next.workId;
+  const happened = worked || hasNewWork;
+  const loadedAt = Math.max(next.eventAt, next.userAt ?? 0);
+  if (
+    !happened &&
+    !previous.eventAtIsFallback &&
+    !next.eventAtIsFallback &&
+    loadedAt > previous.eventAt &&
+    (open || loadedAt <= (previous.loadedAt ?? 0))
+  ) {
+    return {
+      ...next,
+      title: next.title ?? previous.title,
+      eventAt: previous.eventAt,
+      userAt: next.userAt && Math.min(next.userAt, previous.eventAt),
+      startedAt: next.phase === "working" ? previous.startedAt : next.startedAt,
+      loadedAt: Math.max(loadedAt, previous.loadedAt ?? 0),
+    };
+  }
   const sameWork = previous.phase === "working" && next.phase === "working" && !hasNewWork;
   const receivedThreadTime = previous.eventAtIsFallback && !next.eventAtIsFallback;
   const holdingThreadTime = !previous.eventAtIsFallback && next.eventAtIsFallback;
@@ -99,8 +132,8 @@ export function sidebarThreadActivity(
     title: next.title ?? previous.title,
     eventAt: receivedThreadTime
       ? next.eventAt
-      : Math.max(holdingThreadTime ? 0 : next.eventAt, previous.eventAt, phaseChanged || hasNewWork ? now : 0),
-    eventAtIsFallback: holdingThreadTime ? false : next.eventAtIsFallback,
+      : Math.max(holdingThreadTime ? 0 : next.eventAt, previous.eventAt, happened ? now : 0),
+    eventAtIsFallback: holdingThreadTime || happened ? false : next.eventAtIsFallback,
     startedAt: next.startedAt ?? (next.phase !== "working" ? undefined : sameWork ? (previous.startedAt ?? now) : now),
   };
 }

@@ -476,7 +476,7 @@
   }
 
   /* Folders: the shared small uppercase label, in line with the row text. */
-  .web-app-frame > .sidebar-chat .sidebar-dock-head.ui-button {
+  .web-app-frame > .sidebar-chat .sidebar-dock-head {
     display: flex;
     width: auto;
     min-height: var(--openbot-control-xl);

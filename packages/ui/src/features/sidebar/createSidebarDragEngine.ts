@@ -69,7 +69,7 @@ export interface SidebarDragEngineDeps {
   sectionIsCollapsed: (sectionId: string) => boolean;
   /** Opens or closes a section, as a click on its header does. */
   toggleSection: (sectionId: string) => void;
-  /** Whether "No folder", Recent and Settled move among the folders. */
+  /** Whether "No folder" and Settled move among the folders. */
   topOrderMovable: () => boolean;
   visiblePinnedKeys: () => string[];
   visibleSectionIds: () => string[];
@@ -243,7 +243,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     }
     // In All machines, a folder can go beside a top folder of any server, but in a folder only when its
     // servers have that folder too. A nested folder that cannot take it is no target: its top folder is.
-    // "No folder", Recent and Settled go in no folder.
+    // "No folder" and Settled go in no folder.
     if (deps.props.allMachines || isSidebarBuiltInSection(sourceId)) {
       const folders = deps.folders(sourceId);
       for (const sectionId of [...sectionDragSlots.keys()]) {

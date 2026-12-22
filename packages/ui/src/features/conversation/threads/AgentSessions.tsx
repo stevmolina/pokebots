@@ -57,9 +57,10 @@ interface SectionAction {
  * also for the agent's own chat. On another host, Settle archives the thread, and Bring back opens it again.
  */
 function sectionAction(props: ChatRowProps): SectionAction | undefined {
-  const { session, state, phase, closed } = props.chat;
+  const { session, state, phase, closed, section } = props.chat;
   const { settlement } = props;
-  if (state === "settled") {
+  // Only a host that keeps the settle state can bring back a chat that is in Settled for its age.
+  if (state === "settled" || (section === "settled" && settlement)) {
     if (settlement && (!closed || settlement.archivedSettled))
       return { settle: false, disabled: false, run: () => settlement.onUnsettle(session.id) };
     // On a host that keeps two states, an archived chat that the user also settled needs both undone.
@@ -454,7 +455,7 @@ export function AgentSessionsToolbar(
 }
 
 /**
- * The chats of a bot as one flat list: Working, Done, Recent and Settled, from the shared rule. Settled
+ * The chats of a bot as one flat list: Working, Done and Settled, from the shared rule. Settled
  * adds a page of chats when the user scrolls to its end.
  */
 export function AgentSessions(props: AgentSessionsListProps) {
@@ -477,12 +478,10 @@ export function AgentSessions(props: AgentSessionsListProps) {
     return {
       working: matching(all.working, text),
       done: matching(all.done, text),
-      recent: matching(all.recent, text),
       settled: matching(all.settled, text),
     };
   });
-  const total = () =>
-    sections().working.length + sections().done.length + sections().recent.length + sections().settled.length;
+  const total = () => sections().working.length + sections().done.length + sections().settled.length;
   const section = (name: ChatListSection, title: string, paged = false) => (
     <ChatSection
       section={name}
@@ -511,7 +510,6 @@ export function AgentSessions(props: AgentSessionsListProps) {
       </Show>
       {section("working", t(chatListText.working))}
       {section("done", t(chatListText.done))}
-      {section("recent", t(chatListText.recent))}
       {section("settled", t(chatListText.settled), true)}
       <Show when={searching() && total() === 0}>
         <p class="agent-sessions-empty" role="status">

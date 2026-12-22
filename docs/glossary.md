@@ -31,9 +31,11 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   - **chat state**: `chatState` in `packages/team-client/src/chat-state.ts` gives one of five states, in this
     order: **Needs you** (`needsYou`), **Working** (`working`, a turn runs or waits in the queue), done and
     unread (`doneUnread`, a blue dot and "New reply"), quiet (`quiet`, no label) and **Settled** (`settled`).
-    Do not show "Done", "Waiting" or "Thinking" as the state of a chat. "Queued" is a detail of Working.
-  - **Working** and **Settled**: the two chat sections of the sidebar. Working holds the chats that need
-    the user, work or have an unread reply; Settled holds the settled chats. **Settle** is the verb.
+    Do not show "Waiting" or "Thinking" as the state of a chat. "Queued" is a detail of Working.
+  - **Working**, **Done** and **Settled**: the three sections of each chat list (`chatPlaceState`). Working
+    holds the chats that need the user, then the chats at work. Done holds the finished chats, read or not.
+    Settled holds the chats that the user or the host settled, and the read chats with no change for a day.
+    A click or a read never moves a chat. **Settle** is the verb.
   - **Lineage**: the workers that a chat started, in the details pane of that chat ("From {chat}" in
     the worker). A worker is never a sidebar row.
   - Keys: ⌘N (Ctrl+N) starts a new chat with the open agent, or opens the agent picker when no agent is

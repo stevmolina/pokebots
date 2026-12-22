@@ -11,6 +11,8 @@ import type { ThreadHeaderProps, ThreadItem } from "./thread-types";
 export interface SessionChat extends ChatSectionItem {
   session: ThreadItem;
   state: ChatState;
+  /** The section that shows the chat. A read chat of an earlier day is in Settled, and nobody settled it. */
+  section?: ChatListSection | undefined;
 }
 
 /** The name of a section of the chat list. */
@@ -28,8 +30,8 @@ function sessionChat(session: ThreadItem, closed: boolean, settlement: ThreadHea
   const chat: ChatSectionItem = {
     // All the sessions are of one bot on one server, so the session id is enough.
     key: session.id,
-    // A new chat with no message is the first chat of Recent.
-    changedAt: session.kind === "draft" ? Number.MAX_SAFE_INTEGER : changedAt(session),
+    changedAt: Math.max(changedAt(session), settlement?.reopenedAt?.get(session.id) ?? 0),
+    draft: session.kind === "draft",
     phase: session.phase ?? "idle",
     unread: (session.unread ?? 0) > 0,
     // As on a sidebar row: a turn that failed with no output still needs the user until a settle.
@@ -57,8 +59,8 @@ export function sessionChats(
   now: number,
 ): SessionChats {
   const sections = chatListSections(sessionChatList(props), now, props.visits);
-  const rows = (section: ChatListSection) => sections[section].map(({ chat, state }) => ({ ...chat, state }));
-  return { working: rows("working"), done: rows("done"), recent: rows("recent"), settled: rows("settled") };
+  const rows = (section: ChatListSection) => sections[section].map(({ chat, state }) => ({ ...chat, state, section }));
+  return { working: rows("working"), done: rows("done"), settled: rows("settled") };
 }
 
 /** The states that ask the user to look at a chat: it waits for the user, or it has output to read. */

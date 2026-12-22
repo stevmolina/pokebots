@@ -50,7 +50,6 @@ export const messages = {
   "common.chatActivity.running": "运行中",
   "common.chatActivity.needsYou": "需要你处理",
   "common.chatActivity.done": "完成",
-  "common.chatActivity.recent": "最近",
   "common.chatActivity.snoozed": "已暂缓",
   "common.chatActivity.settled": "已处理",
   "common.chatActivity.approve": "批准",

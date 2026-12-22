@@ -17,7 +17,7 @@ export function useChatVisit(agent: MobileAgent | undefined, chatId: string | nu
   const agents = useMemo(() => (agent ? [agent] : NO_AGENTS), [agent]);
   const chats = useAgentChats(agents);
   const key = agent && chatId !== null ? `${agent.serverId}:${agent.id}:${chatId}` : undefined;
-  const state = key === undefined ? undefined : chats.find((chat) => chat.key === key)?.state;
+  const state = key === undefined ? undefined : chats.find((chat) => chat.key === key)?.place;
   const focused = useIsFocused();
   useEffect(() => {
     if (key !== undefined && state !== undefined && focused) openChatVisit(key, state);

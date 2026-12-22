@@ -217,10 +217,14 @@ export function AllMachinesList({
               title={t(row.kind === "activity" ? MOBILE_ACTIVITY_LABELS[row.id] : "mobile.agent.list.settled.title")}
               count={row.count}
               collapsed={row.collapsed}
-              onToggle={() => {
-                if (row.kind === "settled") setSettledPages(1);
-                toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : row.id);
-              }}
+              onToggle={
+                row.kind === "activity" && row.id === "working"
+                  ? undefined
+                  : () => {
+                      if (row.kind === "settled") setSettledPages(1);
+                      toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : row.id);
+                    }
+              }
             />
           );
         }
