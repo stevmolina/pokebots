@@ -1,0 +1,76 @@
+# Builds Steven's everyday Pokebots Mac app for each commit of `main`, so his Mac does not build it.
+# The update job on that Mac (`scripts/custom-auto-update.sh`) downloads the app, signs it with its
+# own certificate and offers it. This workflow has no key: the app leaves it with an ad hoc signature.
+name: Pokebots Mac build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/pokebots-mac-build.yml
+      - scripts/custom-build-install.sh
+      - electron-builder.custom.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On main a running build ends, and only the newest waiting commit builds after it.
+concurrency:
+  group: pokebots-mac-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mac:
+    name: Everyday Mac app
+    if: github.repository == 'stevmolina/pokebots'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun and Node
+        uses: ./.github/actions/setup-bun
+        with:
+          install: none
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/custom-build-install.sh --unsigned
+
+      - name: Open the app and check that it stays open
+        run: |
+          app="$PWD/dist-custom/mac-arm64/Pokebots.app"
+          codesign --verify --deep --strict "$app"
+          open "$app"
+          sleep 30
+          pgrep -f "$app/Contents/MacOS/Pokebots" >/dev/null || { echo "The app closed after its start." >&2; exit 1; }
+          screencapture -x "$RUNNER_TEMP/opened.png" || true
+          pkill -f "$app/Contents/MacOS/Pokebots" || true
+
+      # One archive: the artifact ZIP drops symbolic links and the executable bit.
+      - name: Pack
+        run: tar -czf "$RUNNER_TEMP/Pokebots.app.tar.gz" -C dist-custom/mac-arm64 Pokebots.app
+
+      - name: Save the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pokebots-everyday-mac
+          path: ${{ runner.temp }}/Pokebots.app.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Save the screenshot
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opened-screenshot
+          path: ${{ runner.temp }}/opened.png
+          if-no-files-found: warn
+          retention-days: 7

@@ -7,7 +7,9 @@
 # One run:
 #   1. Fetch `origin/main`. Stop when the installed commit is already the newest, or when the new
 #      commits change only files that are not in the app (docs, mobile, account service, CI).
-#   2. Build the newest commit in its own worktree with `scripts/custom-build-install.sh --no-install`.
+#   2. Take the newest commit's app from GitHub (`.github/workflows/pokebots-mac-build.yml`) and sign it
+#      here. This Mac builds the app itself only when GitHub has no build of the commit, no free machine
+#      for 45 minutes, or no download.
 #      When `main` moved during the build, build the newest commit again (3 builds at most).
 #   3. Copy the build to `offer/` and stage it for approval. The app checks for work before the copy and
 #      before it quits. An offer stays installable while a newer commit builds: an approval during the
@@ -141,6 +143,11 @@ main() {
   for _ in 1 2 3; do
     write_status building "$newest" "Building $(describe "$newest")."
     if ! build_and_serve_offer "$newest"; then
+      if [[ -f "$state/superseded" ]]; then
+        rm -f "$state/superseded"
+        write_status interrupted "$newest" "A newer commit replaced this build. The next check builds it."
+        return 0
+      fi
       record_build_failure "$newest"
       return 1
     fi
@@ -404,7 +411,94 @@ build() {
   git -C "$worktree" clean -fdq || return 1
   say "Building $(describe "$commit")."
   [[ "$(git -C "$worktree" rev-parse HEAD)" == "$commit" ]] || return 1
+  rm -f "$state/superseded"
+  local cloud=0
+  build_cloud "$commit" || cloud=$?
+  [[ "$cloud" == 2 ]] || return "$cloud"
+  build_local
+}
+
+build_local() {
+  echo "Building on this Mac."
   (cd "$worktree" && GH_TOKEN="$(gh auth token)" bash scripts/custom-build-install.sh --no-install)
+}
+
+# The newest run of the Mac build for commit $1: "id status conclusion", or nothing. Only a push to main
+# counts, so a pull request can never supply the app.
+cloud_run() {
+  gh api "repos/stevmolina/pokebots/actions/workflows/pokebots-mac-build.yml/runs?head_sha=$1&branch=main&event=push&per_page=1" \
+    --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion // "none")"'
+}
+
+# Waits for GitHub's build of commit $1, then downloads and signs it. Returns 0 when the app is in
+# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A build that GitHub cancelled
+# for a newer commit leaves `superseded`. One failed run starts again once for each call, so Retry in
+# the app also starts it again.
+build_cloud() {
+  local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
+  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 active=0
+  while true; do
+    if run="$(cloud_run "$commit")"; then
+      answered=$SECONDS
+    elif ((SECONDS - answered >= ${POKEBOTS_CLOUD_OFFLINE:-600})); then
+      echo "Failed to connect to GitHub."
+      return 1
+    else
+      sleep "$poll"
+      continue
+    fi
+    waited=$((SECONDS - started))
+    if [[ -z "$run" ]]; then
+      if ((waited >= ${POKEBOTS_CLOUD_MISSING:-180})); then
+        echo "GitHub has no build of this commit."
+        return 2
+      fi
+      sleep "$poll"
+      continue
+    fi
+    read -r id status conclusion <<<"$run"
+    case "$status:$conclusion" in
+      completed:success) break ;;
+      completed:cancelled)
+        if [[ "$active" == 1 ]]; then
+          touch "$state/superseded"
+          return 1
+        fi
+        ;;
+      completed:*) ;;
+      in_progress:*) active=1 ;;
+      *)
+        active=1
+        if ((waited >= ${POKEBOTS_CLOUD_QUEUE:-2700})); then
+          echo "GitHub had no free Mac."
+          return 2
+        fi
+        ;;
+    esac
+    if [[ "$status" == completed ]]; then
+      if [[ "$rerun" == 1 ]] || ! gh run rerun "$id" --repo stevmolina/pokebots; then
+        echo "The build on GitHub failed: https://github.com/stevmolina/pokebots/actions/runs/$id"
+        return 1
+      fi
+      echo "The build on GitHub did not finish. Started it again."
+      rerun=1 active=0
+    fi
+    sleep "$poll"
+  done
+
+  local download="$state/download"
+  rm -rf "$download" "$worktree/dist-custom"
+  mkdir -p "$download" "$worktree/dist-custom/mac-arm64"
+  if gh run download "$id" --repo stevmolina/pokebots --name pokebots-everyday-mac --dir "$download" &&
+    tar -xzf "$download/Pokebots.app.tar.gz" -C "$worktree/dist-custom/mac-arm64"; then
+    rm -rf "$download"
+    echo "Downloaded the app that GitHub built."
+    (cd "$worktree" && bash scripts/custom-build-install.sh --sign "$worktree/dist-custom/mac-arm64/Pokebots.app")
+    return
+  fi
+  rm -rf "$download" "$worktree/dist-custom"
+  echo "Could not download the app from GitHub."
+  return 2
 }
 
 # Use the executable path. The command line that pgrep -f sees can differ from it.

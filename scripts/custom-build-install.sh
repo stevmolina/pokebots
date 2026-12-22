@@ -4,7 +4,9 @@
 # the installed app matches main.
 #
 #   scripts/custom-build-install.sh            build, back up, install, launch check
-#   scripts/custom-build-install.sh --no-install   build only
+#   scripts/custom-build-install.sh --no-install   build and sign only
+#   scripts/custom-build-install.sh --unsigned     build only, for GitHub, which has no certificate
+#   scripts/custom-build-install.sh --sign <app>   sign an app that GitHub built
 #
 # The build follows `electron-builder.custom.yml`. The brand settings below make the text say
 # Pokebots and make the app use the self-hosted account service (`scripts/service-defaults.ts`).
@@ -29,11 +31,60 @@ root="$(git rev-parse --show-toplevel)"
 cd "$root"
 install=1
 [[ "${1:-}" == "--no-install" ]] && install=0
+unsigned=0
+[[ "${1:-}" == "--unsigned" ]] && unsigned=1
 
 app_name="Pokebots"
 target="/Applications/${app_name}.app"
 legacy_target="/Applications/OpenBot Custom.app"
 bun_version="$(sed -n 's/.*"packageManager": "bun@\([0-9.]*\)".*/\1/p' package.json)"
+
+# Prefer a trusted signing identity so macOS Keychain keeps Safe Storage access without prompting
+# for a password/PIN on every update. Fall back to the local self-signed certificate if none exists.
+sign_app() {
+  local built="$1" signing_name valid_identities signing_hash work password
+  signing_name="OpenBot Custom Local Signing"
+  valid_identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  signing_hash="$(printf '%s\n' "$valid_identities" | awk -v name="\"$signing_name\"" '$0 ~ name { print $2; exit }')"
+  if [[ -z "$signing_hash" ]]; then
+    signing_hash="$(printf '%s\n' "$valid_identities" | awk '/"Developer ID Application:/ { print $2; exit }')"
+  fi
+  if [[ -z "$signing_hash" ]]; then
+    signing_hash="$(printf '%s\n' "$valid_identities" | awk '/"Apple Development:/ { print $2; exit }')"
+  fi
+  if [[ -z "$signing_hash" ]]; then
+    if ! security find-certificate -c "$signing_name" >/dev/null 2>&1; then
+      echo "Making the local signing certificate \"$signing_name\" in the login keychain"
+      work="$(mktemp -d)"
+      printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' 'x509_extensions=ext' '[dn]' \
+        "CN=$signing_name" '[ext]' 'basicConstraints=critical,CA:false' \
+        'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' >"$work/cfg"
+      openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" \
+        -days 3650 -config "$work/cfg" 2>/dev/null
+      password="$(openssl rand -hex 12)"
+      openssl pkcs12 -export -legacy -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/id.p12" \
+        -passout "pass:$password" 2>/dev/null ||
+        openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/id.p12" \
+          -passout "pass:$password"
+      security import "$work/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$password" \
+        -T /usr/bin/codesign
+      rm -rf "$work"
+    fi
+    signing_hash="$(security find-identity -p codesigning | awk -v name="\"$signing_name\"" '$0 ~ name { print $2; exit }')"
+  fi
+  [[ -n "$signing_hash" ]] || { echo "No signing identity found." >&2; exit 1; }
+  echo "Signing with identity $signing_hash"
+  # Only the outer bundle: macOS checks the app that is responsible for the process, and the nested
+  # code keeps its own signatures (the Cua driver keeps its vendor signature).
+  codesign --force --sign "$signing_hash" --entitlements build/custom/entitlements.custom.plist "$built"
+  codesign --verify --strict "$built"
+  codesign -d -r - "$built" 2>&1 | grep designated
+}
+
+if [[ "${1:-}" == "--sign" ]]; then
+  sign_app "${2:?Give the path of the app}"
+  exit 0
+fi
 
 # Node 24 from Homebrew, when it is there.
 if command -v brew >/dev/null 2>&1 && [[ -d "$(brew --prefix)/opt/node@24/bin" ]]; then
@@ -88,44 +139,8 @@ built="$(find dist-custom -maxdepth 2 -name '*.app' -type d | head -n 1)"
 [[ -n "$built" ]] || { echo "No app in dist-custom." >&2; exit 1; }
 echo "Built $built"
 
-# Prefer a trusted signing identity so macOS Keychain keeps Safe Storage access without prompting
-# for a password/PIN on every update. Fall back to the local self-signed certificate if none exists.
-signing_name="OpenBot Custom Local Signing"
-valid_identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
-signing_hash="$(printf '%s\n' "$valid_identities" | awk -v name="\"$signing_name\"" '$0 ~ name { print $2; exit }')"
-if [[ -z "$signing_hash" ]]; then
-  signing_hash="$(printf '%s\n' "$valid_identities" | awk '/"Developer ID Application:/ { print $2; exit }')"
-fi
-if [[ -z "$signing_hash" ]]; then
-  signing_hash="$(printf '%s\n' "$valid_identities" | awk '/"Apple Development:/ { print $2; exit }')"
-fi
-if [[ -z "$signing_hash" ]]; then
-  if ! security find-certificate -c "$signing_name" >/dev/null 2>&1; then
-    echo "Making the local signing certificate \"$signing_name\" in the login keychain"
-    work="$(mktemp -d)"
-    printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' 'x509_extensions=ext' '[dn]' \
-      "CN=$signing_name" '[ext]' 'basicConstraints=critical,CA:false' \
-      'keyUsage=critical,digitalSignature' 'extendedKeyUsage=critical,codeSigning' >"$work/cfg"
-    openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/key.pem" -out "$work/cert.pem" \
-      -days 3650 -config "$work/cfg" 2>/dev/null
-    password="$(openssl rand -hex 12)"
-    openssl pkcs12 -export -legacy -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/id.p12" \
-      -passout "pass:$password" 2>/dev/null ||
-      openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" -out "$work/id.p12" \
-        -passout "pass:$password"
-    security import "$work/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$password" \
-      -T /usr/bin/codesign
-    rm -rf "$work"
-  fi
-  signing_hash="$(security find-identity -p codesigning | awk -v name="\"$signing_name\"" '$0 ~ name { print $2; exit }')"
-fi
-[[ -n "$signing_hash" ]] || { echo "No signing identity found." >&2; exit 1; }
-echo "Signing with identity $signing_hash"
-# Only the outer bundle: macOS checks the app that is responsible for the process, and the nested
-# code keeps its own signatures (the Cua driver keeps its vendor signature).
-codesign --force --sign "$signing_hash" --entitlements build/custom/entitlements.custom.plist "$built"
-codesign --verify --strict "$built"
-codesign -d -r - "$built" 2>&1 | grep designated
+[[ "$unsigned" == 0 ]] || exit 0
+sign_app "$built"
 [[ "$install" == 1 ]] || exit 0
 
 for installed in "$target" "$legacy_target"; do

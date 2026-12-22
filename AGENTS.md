@@ -383,8 +383,10 @@ This repository is Steven's fork: `stevmolina/pokebots` on GitHub, checked out a
 app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. It was
 `OpenBot Custom` before. A launchd job on his Mac updates that app; agents do not.
 
-- The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. It builds and stages
-  app changes for approval. After approval, the app checks for local work and sessions that run
+- The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. GitHub builds the
+  app (`.github/workflows/pokebots-mac-build.yml`, no key). The job downloads it, signs it with the
+  certificate of the Mac and stages it for approval. The Mac builds the app itself only when GitHub has
+  no build, no free machine for 45 minutes, or no download. After approval, the app checks for local work and sessions that run
   here for joined servers before the copy and before it quits. A busy or silent app keeps the
   approval for the next check. Older apps must exit normally. The job installs the build, opens
   it and keeps the 3 newest backups in
@@ -398,7 +400,7 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
   from agent sessions stopped when the session ended, and they raced each other.
 - After a merge, wait for the job. `scripts/custom-auto-update-setup.sh --status` shows the
   installed commit, the status (`building`, `ready`, `waiting`, `installed`, `build_failed`,
-  `launch_failed`) and the log. A build takes about 5 minutes after the next check.
+  `launch_failed`) and the log. A build takes about 15 minutes after the merge.
 - In the report, give the commit of the installed app from `--status`. When the status is
   `build_failed` or `launch_failed`, read the log, fix the cause on `main`, and the next merge
   builds again. `scripts/custom-auto-update-setup.sh --run-now` starts a check at once.
