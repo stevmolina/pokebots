@@ -37,10 +37,7 @@ export function ShiplyDeviceRow(props: {
         <span class="shiply-row-name">{props.device.name}</span>
         <span class="shiply-muted">
           {place()} · {props.device.model ?? props.device.os}
-          <Show when={!usable()}>
-            {" "}
-            · {props.device.note ?? t(AVAILABILITY_KEY[props.device.availability])}
-          </Show>
+          <Show when={!usable()}> · {props.device.note ?? t(AVAILABILITY_KEY[props.device.availability])}</Show>
         </span>
       </span>
       <span class="shiply-row-price">{price()}</span>

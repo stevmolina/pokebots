@@ -56,6 +56,7 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
+import { ShiplyChatCard } from "../shiply/ShiplyChatCard";
 import { speechModelReady } from "../speech/speech-model";
 import { recordingGone, speechReading, spokenReply } from "../speech/speech-playback";
 import {
@@ -69,7 +70,6 @@ import {
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { groupedMessageIds } from "./agent-message-timeline";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
-import { ShiplyChatCard } from "../shiply/ShiplyChatCard";
 import { ComputerLiveViewChatCard } from "./ComputerLiveViewChatCard";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
 import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
@@ -1216,35 +1216,37 @@ export function ConversationTimeline() {
                                                               <Show
                                                                 when={deviceCard(marker())}
                                                                 fallback={
-                                                              <ChatActionMarker
-                                                                onOpenSkill={changeMarkerActions.onOpenSkill}
-                                                                marker={marker()}
-                                                                agents={props.agents}
-                                                                announce={arrives}
-                                                                routineAvailable={routineMarkerAvailable(
-                                                                  marker(),
-                                                                  availableRoutineIds(),
-                                                                )}
-                                                                onSelectAgent={props.onSelectAgent}
-                                                                onOpenRoutine={openRoutineSettings}
-                                                                openRoutineThread={openRoutineThread}
-                                                                routineRunFailure={routineRunFailure}
-                                                                onOpenHostedSite={(url) =>
-                                                                  void openExternalMessageUrl(url)
-                                                                }
-                                                                onOpenLink={(url) => void openExternalMessageUrl(url)}
-                                                                onWithdrawFeedback={withdrawFeedback()}
-                                                                onRequestFeedbackChange={requestFeedbackChange()}
-                                                                onToggleRoutineRun={toggleRoutineRun}
-                                                                onToggleAgentMessage={toggleAgentMessage}
-                                                                onToggleDaySummary={toggleDaySummary}
-                                                                agentMessageText={agentMessageText}
-                                                                instructions={changeMarkerActions.instructions}
-                                                                onOpenInstructions={
-                                                                  changeMarkerActions.onOpenInstructions
-                                                                }
-                                                                onSignInProvider={signInAction(message())}
-                                                              />
+                                                                  <ChatActionMarker
+                                                                    onOpenSkill={changeMarkerActions.onOpenSkill}
+                                                                    marker={marker()}
+                                                                    agents={props.agents}
+                                                                    announce={arrives}
+                                                                    routineAvailable={routineMarkerAvailable(
+                                                                      marker(),
+                                                                      availableRoutineIds(),
+                                                                    )}
+                                                                    onSelectAgent={props.onSelectAgent}
+                                                                    onOpenRoutine={openRoutineSettings}
+                                                                    openRoutineThread={openRoutineThread}
+                                                                    routineRunFailure={routineRunFailure}
+                                                                    onOpenHostedSite={(url) =>
+                                                                      void openExternalMessageUrl(url)
+                                                                    }
+                                                                    onOpenLink={(url) =>
+                                                                      void openExternalMessageUrl(url)
+                                                                    }
+                                                                    onWithdrawFeedback={withdrawFeedback()}
+                                                                    onRequestFeedbackChange={requestFeedbackChange()}
+                                                                    onToggleRoutineRun={toggleRoutineRun}
+                                                                    onToggleAgentMessage={toggleAgentMessage}
+                                                                    onToggleDaySummary={toggleDaySummary}
+                                                                    agentMessageText={agentMessageText}
+                                                                    instructions={changeMarkerActions.instructions}
+                                                                    onOpenInstructions={
+                                                                      changeMarkerActions.onOpenInstructions
+                                                                    }
+                                                                    onSignInProvider={signInAction(message())}
+                                                                  />
                                                                 }
                                                               >
                                                                 {(card) => (
@@ -1252,7 +1254,12 @@ export function ConversationTimeline() {
                                                                     event={card().event}
                                                                     target={card().target}
                                                                     onOpen={(session, control) =>
-                                                                      showShiplyPane({ kind: "session", task: session.task, lease: session.lease, control })
+                                                                      showShiplyPane({
+                                                                        kind: "session",
+                                                                        task: session.task,
+                                                                        lease: session.lease,
+                                                                        control,
+                                                                      })
                                                                     }
                                                                   />
                                                                 )}

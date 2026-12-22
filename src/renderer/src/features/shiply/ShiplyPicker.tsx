@@ -255,7 +255,11 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
                 </Button>
                 <For each={freeDevices()} keyed={(device) => device.id}>
                   {(device) => (
-                    <DeviceRow device={device()} selected={selected() === device().id} onSelect={() => pick(device())} />
+                    <DeviceRow
+                      device={device()}
+                      selected={selected() === device().id}
+                      onSelect={() => pick(device())}
+                    />
                   )}
                 </For>
                 <Show when={cloudDevices().length > 0}>
@@ -272,7 +276,11 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
                   <Show when={cloudOpen()}>
                     <For each={cloudDevices()} keyed={(device) => device.id}>
                       {(device) => (
-                        <DeviceRow device={device()} selected={selected() === device().id} onSelect={() => pick(device())} />
+                        <DeviceRow
+                          device={device()}
+                          selected={selected() === device().id}
+                          onSelect={() => pick(device())}
+                        />
                       )}
                     </For>
                   </Show>

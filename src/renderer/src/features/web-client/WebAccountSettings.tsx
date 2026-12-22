@@ -31,7 +31,7 @@ import { SidebarChatOrderSelect } from "@pokebots/ui/features/settings/SidebarCh
 import { SoundChoiceSelect } from "@pokebots/ui/features/settings/SoundChoiceSelect";
 import { createSettingsProfileStore } from "@pokebots/ui/features/settings/stores/profile-store";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, lazy, Loading, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, Loading, lazy, onCleanup, Show } from "solid-js";
 import { readActionSoundChoice, setActionSoundChoice } from "../../action-sounds";
 import { setShowAgentSteps, useShowAgentSteps } from "../../agent-steps-preference";
 import { setCompactMessageActions, useCompactMessageActions } from "../../compact-message-actions-preference";

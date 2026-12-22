@@ -1,4 +1,3 @@
-import type { ShiplyCalls } from "../shiply/shiply-port";
 import type {
   AgentNotificationLevelsSnapshot,
   AgentSessionSettings,
@@ -20,6 +19,7 @@ import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templat
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
 import type { DeviceCalls } from "../device/device-port";
 import type { FilesPort } from "../files/files-port";
+import type { ShiplyCalls } from "../shiply/shiply-port";
 import type { AgentFoldersApi, AgentInstructionsApi } from "./agent-folders-port";
 import type { SharedTableCalls } from "./conversation-port";
 import type { ConversationProps } from "./conversation-types";

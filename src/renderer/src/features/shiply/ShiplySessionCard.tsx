@@ -1,7 +1,7 @@
 import type { ShiplySession, ShiplySessionRef } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { Button, Maximize2, Skeleton, Smartphone } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, lazy, Loading, Show } from "solid-js";
+import { createEffect, createSignal, Loading, lazy, Show } from "solid-js";
 import { ShiplyScreen } from "./ShiplyScreen";
 import { elapsedLabel, endedKey, sessionRuns } from "./shiply-format";
 import { createNow, createShiplyRead, createVisible } from "./shiply-hooks";
@@ -27,12 +27,17 @@ function useSessionStatus() {
       if (session.control === "person") return t("shiply.state.personControls");
       return t("shiply.state.agentControls");
     }
-    if (session.replay.state === "recording" || session.replay.state === "saving") return t("shiply.state.savingReplay");
+    if (session.replay.state === "recording" || session.replay.state === "saving")
+      return t("shiply.state.savingReplay");
     return t(endedKey(session));
   };
 }
 
-export function sessionCost(session: ShiplySession, money: (cents: number) => string, t: ReturnType<typeof useText>["t"]) {
+export function sessionCost(
+  session: ShiplySession,
+  money: (cents: number) => string,
+  t: ReturnType<typeof useText>["t"],
+) {
   if (session.free) return t("shiply.cost.free");
   return t("shiply.cost.ofMaximum", { amount: money(session.actualCents), maximum: money(session.maxCents) });
 }

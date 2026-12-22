@@ -2,7 +2,7 @@ import type { ShiplyInputAction, ShiplySessionRef } from "@pokebots/contracts/te
 import { createTeamRequestId } from "@pokebots/team-client/request-id";
 import { Button, Skeleton, Smartphone, X } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, lazy, Loading, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Loading, lazy, onSettled, Show } from "solid-js";
 import { ShiplyScreen } from "./ShiplyScreen";
 import { sessionCost } from "./ShiplySessionCard";
 import { keyAction, type Point, pointerAction, screenPoint, sessionRuns, wheelAction } from "./shiply-format";
@@ -130,7 +130,12 @@ export default function ShiplyDevicePane(props: {
   };
   const point = (event: { clientX: number; clientY: number }, clamp = false) =>
     image
-      ? screenPoint(event, image.getBoundingClientRect(), { width: image.naturalWidth, height: image.naturalHeight }, clamp)
+      ? screenPoint(
+          event,
+          image.getBoundingClientRect(),
+          { width: image.naturalWidth, height: image.naturalHeight },
+          clamp,
+        )
       : null;
   const onPointerDown = (event: PointerEvent & { currentTarget: HTMLElement }) => {
     if (!held || event.button !== 0) return;
@@ -227,9 +232,9 @@ export default function ShiplyDevicePane(props: {
                 </span>
                 <span>{sessionCost(value(), (cents) => format.currencyUsd(cents / 100), t)}</span>
               </p>
-              {/* biome-ignore lint/a11y/noStaticElementInteractions: the screen takes touches and keys only while the person has control. */}
               <div
                 class={["device-panel-stage", "shiply-stage", { "shiply-stage-held": holding() }]}
+                role="application"
                 tabindex={holding() ? 0 : -1}
                 aria-label={t("shiply.screen.alt", { name: value().device.name })}
                 onPointerDown={onPointerDown}

@@ -70,8 +70,8 @@ export default function ShiplyReplay(props: { calls: ShiplyCalls; session: Shipl
       }
     >
       {(source) => (
-        /* biome-ignore lint/a11y/useMediaCaption: A screen recording of a device has no speech. */
-        <video class="shiply-screen-image" src={source()} controls autoplay playsinline />
+        // A screen recording of a device has no sound, so it needs no captions.
+        <video class="shiply-screen-image" src={source()} controls autoplay muted playsinline />
       )}
     </Show>
   );

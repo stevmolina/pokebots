@@ -89,8 +89,7 @@
   gap: var(--openbot-space-2);
 }
 
-.shiply-card > .shiply-actions,
-.shiply-card > .shiply-approval {
+.shiply-approval {
   padding: var(--openbot-space-2) var(--openbot-space-3);
 }
 
@@ -132,7 +131,8 @@
   gap: var(--openbot-space-3);
 }
 
-.shiply-facts {
+.shiply-card > .shiply-actions,
+.shiply-card > .shiply-facts {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: var(--openbot-space-1) var(--openbot-space-4);
@@ -282,7 +282,7 @@
 @media (max-width: 720px) {
   .ui-dialog-overlay:has(> .shiply-dialog) {
     align-items: flex-end;
-    place-items: end stretch;
+    justify-items: stretch;
   }
 
   .ui-dialog-content.shiply-dialog {

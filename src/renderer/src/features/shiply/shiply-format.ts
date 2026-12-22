@@ -1,10 +1,10 @@
-import type { AppTextKey } from "@pokebots/i18n";
 import type {
   ShiplyAvailability,
   ShiplyInputAction,
   ShiplySession,
   ShiplyWhere,
 } from "@pokebots/contracts/team-protocol/shiply-v1";
+import type { AppTextKey } from "@pokebots/i18n";
 
 /** `m:ss`, or `h:mm:ss` from one hour. */
 export function elapsedLabel(milliseconds: number): string {

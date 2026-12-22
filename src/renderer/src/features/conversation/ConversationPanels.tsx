@@ -845,10 +845,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       </Show>
 
       {/* Keyed by the server, so another server gets its own view. */}
-      <Show
-        when={activeRightPanel() === "device" && !shiplySession() && deviceTarget()?.serverId}
-        keyed
-      >
+      <Show when={activeRightPanel() === "device" && !shiplySession() && deviceTarget()?.serverId} keyed>
         {(serverId) => (
           <Loading>
             <DevicePanel
