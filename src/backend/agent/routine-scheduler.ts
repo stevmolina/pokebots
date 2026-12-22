@@ -121,6 +121,8 @@ export interface RoutineHooks {
     routineId: string,
     routineName: string,
   ): Effect.Effect<{ taskId: string; threadId: string } | null, RoutineOperationFailed>;
+  /** This side thread, or null when it is archived or gone. */
+  openThread(taskId: string): { taskId: string; threadId: string } | null;
   /** Archives the side thread of a deleted routine. Its history stays, and the user can open it again. */
   routineDeleted(agentId: string, routineId: string): Effect.Effect<void>;
 }
@@ -1157,8 +1159,16 @@ export class RoutineScheduler implements RoutineDueSource {
       yield* routineStep(validateRecipient);
       // A routine runs in the agent's chat unless the user chose its own side thread. That thread is a
       // lane beside the chat and the other routines, so a run does not wait for them.
+      // A run that continues the open wait of a side thread runs in that thread: the user asked there, so
+      // the answer comes there, and the thread does not wait for work that ended in another chat.
+      const waitingTaskId =
+        record?.runIn === "thread" ? null : yield* routineStep(() => this.#waits.taskForRun(run, waitId));
       const thread =
-        record?.runIn === "thread" ? yield* this.#hooks.routineThread(agent.id, run.routineId, run.routineName) : null;
+        record?.runIn === "thread"
+          ? yield* this.#hooks.routineThread(agent.id, run.routineId, run.routineName)
+          : waitingTaskId
+            ? this.#hooks.openThread(waitingTaskId)
+            : null;
       const receipt = yield* this.#mailbox
         .enqueue({
           ...(thread ? { taskId: thread.taskId } : {}),

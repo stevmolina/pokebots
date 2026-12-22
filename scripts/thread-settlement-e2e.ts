@@ -9,7 +9,9 @@
 // quiet routine answer) does not keep the main chat open or wake it. Archived and settled are one state
 // (`thread-settlement-archived-v1`): an archive from an older client reads as settled, an unsettle or a
 // message restores it, the automatic archive settles instead, and settled threads do not count toward the
-// open thread limit.
+// open thread limit. A chat that the user settled stays settled through routine runs, open plans and running
+// turns; only a person's message or a new question wakes it. A chat with an open wait or an unfinished plan is
+// in `backgroundWork` of the runtime snapshot, and the routine run that wakes the wait runs in that chat.
 // Run: bun scripts/thread-settlement-e2e.ts. Report: .openbot-build/thread-settlement-e2e/report.json.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -184,7 +186,11 @@ let threads = 0;
 let turns = 0;
 const background = new Set();
 const pendingCalls = new Map();
+const planThreads = new Set();
 const finish = (threadId, turnId, text, status = "completed") => {
+  if (planThreads.has(threadId)) write({ method: "turn/plan/updated", params: { threadId, turnId, plan: [
+    { step: "Build", status: "completed" }, { step: "Install", status: "pending" },
+  ] } });
   if (text) write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text, phase: "final_answer" } } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status } } });
 };
@@ -226,7 +232,18 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       respond({ turn: { id: turnId, status: "inProgress", items: [] } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-      const work = [...text.matchAll(/^(RUN|HOLD|BACKGROUND|STARTTASK|FAIL) ([A-Z0-9-]+)/gm)].at(-1);
+      const work = [...text.matchAll(/^(RUN|HOLD|BACKGROUND|STARTTASK|FAIL|PLAN) ([A-Z0-9-]+)/gm)].at(-1);
+      if (work) planThreads.delete(threadId);
+      if (work?.[1] === "PLAN") planThreads.add(threadId);
+      const wait = /^WAITFOR ([0-9A-Za-z-]+)/m.exec(text);
+      if (wait) {
+        const id = "tool-" + turnId;
+        pendingCalls.set(id, { threadId, turnId });
+        return write({ id, method: "item/tool/call", params: {
+          threadId, turnId, callId: id, namespace: "openbot", tool: "await_event",
+          arguments: { note: "The build of the release", routineId: wait[1] },
+        } });
+      }
       if (work?.[1] === "BACKGROUND") {
         background.add(threadId);
         return setImmediate(() => finish(threadId, turnId, "Background terminal started."));
@@ -240,7 +257,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         } });
       }
       if (work?.[1] === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
-      if (!work || work[1] === "RUN") return setImmediate(() => finish(threadId, turnId, "Done."));
+      if (!work || work[1] === "RUN" || work[1] === "PLAN") return setImmediate(() => finish(threadId, turnId, "Done."));
       const file = join(${JSON.stringify(root)}, "release-" + work[2]);
       const release = () => {
         if (!existsSync(file)) return;
@@ -609,8 +626,9 @@ try {
   const running = seedThread("running");
   await send(running, "HOLD RUNNING");
   await idle(running, "running");
-  // A turn that runs wakes a settled chat, also when its time is not after the settle time: work in the
-  // same millisecond as the settle is not hidden. The facts are the host's own.
+  // A turn that runs wakes a chat that the host settled, also when its time is not after the settle time: work
+  // in the same millisecond as the settle is not hidden. A chat that the user settled stays settled. The facts
+  // are the host's own.
   const runningFact = agents.threadSettlementFacts(new Set([agent.id])).find((fact) => fact.threadId === running);
   assert.equal(runningFact?.status, "busy", "A held turn is busy.");
   for (const settledBy of ["idle", "user"] as const) {
@@ -621,7 +639,8 @@ try {
       read: null,
       idleMs: SETTLE_IDLE_MS,
     });
-    assert.equal(decision.kind === "change" && decision.reason, "wake", `A running turn wakes a ${settledBy} settle.`);
+    if (settledBy === "user") assert.notEqual(decision.kind, "change", "A running turn does not wake a user settle.");
+    else assert.equal(decision.kind === "change" && decision.reason, "wake", "A running turn wakes an idle settle.");
   }
   const failed = seedThread("failed");
   await send(failed, "FAIL NOW");
@@ -1126,6 +1145,114 @@ try {
     oldResultReadNow: "stays",
     defaultAfter1Day: "idle",
     merged: "settles at the merge",
+  };
+
+  // 16. A chat that waits is not done, and a chat that the user settled stays settled.
+  clock = Date.now();
+  const inBackground = (taskId: string) =>
+    (agents.getRuntimeSnapshot().backgroundWork ?? []).some(
+      (entry) => entry.agentId === agent.id && entry.taskId === taskId,
+    );
+  const snapshotsWith = new Map<string, boolean>();
+  const watched = new Set<string>();
+  agents.on("event", (event) => {
+    if (event.type !== "runtime-snapshot") return;
+    for (const id of watched)
+      snapshotsWith.set(
+        id,
+        (event.snapshot.backgroundWork ?? []).some(({ taskId }) => taskId === id),
+      );
+  });
+  const routine = agents.createRoutine({
+    agentId: agent.id,
+    name: "Build check",
+    instruction: "Check the build and report.",
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  const waitChat = seedThread("waits for a build");
+  watched.add(waitChat);
+  await send(waitChat, `WAITFOR ${routine.id}`);
+  await waitFor("the open wait", async () => (agents.listWaits(agent.id).waits.length === 1 ? true : undefined));
+  await idle(waitChat);
+  assert.ok(inBackground(waitChat), "A chat with an open wait is background work, not done.");
+  assert.equal(snapshotsWith.get(waitChat), true, "The clients got the wait in an event.");
+  await markRead(waitChat);
+  await sweepAt(clock + 3 * day);
+  assert.equal(stateOf(await read(), waitChat)?.settledAt, undefined, "The host does not settle a chat that waits.");
+  clock = Date.now();
+  await update(ownerToken, { threadId: waitChat, settledAt: Date.now() });
+  await sweepAt(clock + MINUTE);
+  assert.equal(stateOf(await read(), waitChat)?.settledBy, "user", "The user can settle a chat that waits.");
+  // The run of the routine wakes the wait. It runs in the chat that waits, not in the main chat.
+  const inThread = (taskId: string) =>
+    database.readConversation(agent.id, threads.task(taskId)?.threadId ?? null).messages.length;
+  const mainThread = store.get(agent.id)?.threadId ?? null;
+  // The main chat shows a note that the routine ran. The task of the run and its answer do not go there.
+  const mainTurns = () =>
+    database.readConversation(agent.id, mainThread).messages.filter(({ author }) => author !== "system").length;
+  const mainBefore = mainTurns();
+  const waitBefore = inThread(waitChat);
+  await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+  await waitFor("the run in the chat that waits", async () =>
+    inThread(waitChat) >= waitBefore + 2 ? true : undefined,
+  );
+  await idle(waitChat);
+  assert.equal(mainTurns(), mainBefore, "The run and its answer do not go to the main chat.");
+  await sweepAt(Date.now() + MINUTE);
+  assert.equal(stateOf(await read(), waitChat)?.settledBy, "user", "A routine run does not wake a user settle.");
+  const openWait = agents.listWaits(agent.id).waits[0];
+  assert.ok(openWait);
+  agents.cancelWait(agent.id, openWait.id);
+  assert.equal(inBackground(waitChat), false, "A closed wait ends the background work.");
+  assert.equal(snapshotsWith.get(waitChat), false, "The clients got the end of the wait in an event.");
+
+  const planChat = seedThread("open plan");
+  watched.add(planChat);
+  await send(planChat, "PLAN INSTALL");
+  await waitFor("the open plan reaches the clients", async () => (snapshotsWith.get(planChat) ? true : undefined));
+  await idle(planChat);
+  assert.ok(inBackground(planChat), "A chat with open steps in its plan is background work, not done.");
+  await update(ownerToken, { threadId: planChat, settledAt: Date.now() });
+  await sweepAt(Date.now() + MINUTE);
+  assert.equal(stateOf(await read(), planChat)?.settledBy, "user", "An open plan does not wake a user settle.");
+  // A message of a person wakes it, and the new turn without open steps ends the background work.
+  clock = Date.now();
+  await send(planChat, "RUN PERSON");
+  await waitFor("the message of a person wakes the chat", async () =>
+    stateOf(await read(), planChat)?.settledAt === undefined ? true : undefined,
+  );
+  await waitFor("the end of the plan reaches the clients", async () =>
+    snapshotsWith.get(planChat) === false ? true : undefined,
+  );
+  // A question that was open at the settle keeps it; a question that comes after it wakes the chat.
+  const settledAt = Date.now();
+  const asked = (askedAt: number) =>
+    decideThreadSettlement({
+      now: settledAt + MINUTE,
+      facts: {
+        agentId: agent.id,
+        threadId: planChat,
+        status: "needs-user",
+        activityAt: settledAt + 1,
+        completedAt: null,
+        userAt: settledAt - MINUTE,
+        askedAt,
+      },
+      state: { agentId: agent.id, threadId: planChat, settledAt, settledBy: "user" },
+      read: null,
+      idleMs: SETTLE_IDLE_MS,
+    });
+  assert.notEqual(asked(settledAt - 1).kind, "change", "A question that the user saw does not wake the chat.");
+  const newQuestion = asked(settledAt + 1);
+  assert.equal(newQuestion.kind === "change" && newQuestion.reason, "wake", "A new question wakes the chat.");
+  report.checks.waitsAndUserSettle = {
+    openWait: "working until it closes",
+    openPlan: "working until a turn ends it",
+    routineRun: "runs in the chat that waits",
+    userSettleKept: ["open wait", "routine run", "open plan", "running turn"],
+    userSettleWakes: ["message of a person", "new question"],
   };
 
   for (const device of [phone, laptopAgain, memberDevice]) device.socket.close();
