@@ -1,4 +1,3 @@
-import { SettingsSection } from "@/features/settings/components/settings-content";
 import { useSharedRoomServers, useSharedRoomState } from "../model/use-shared-rooms";
 import { RoomIdentityRow } from "./room-identity-row";
 
@@ -6,10 +5,5 @@ import { RoomIdentityRow } from "./room-identity-row";
 export function AccountRoomIdentity() {
   const server = useSharedRoomServers()[0];
   const me = useSharedRoomState(server?.id).data?.me;
-  if (!me || (!me.code && !me.handle)) return null;
-  return (
-    <SettingsSection>
-      <RoomIdentityRow me={me} />
-    </SettingsSection>
-  );
+  return me ? <RoomIdentityRow me={me} header /> : null;
 }

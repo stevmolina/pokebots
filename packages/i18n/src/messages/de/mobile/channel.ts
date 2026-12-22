@@ -240,7 +240,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "Einladungen senden",
   "mobile.channel.room.shareLink": "Link teilen",
   "mobile.channel.room.stopLinks": "Links deaktivieren",
-  "mobile.channel.room.identity": "Dein Alias und deine ID",
+  "mobile.channel.room.yourId": "Deine ID",
   "mobile.channel.room.chooseAlias": "Alias wählen",
   "mobile.channel.room.alias": "Alias",
   "mobile.channel.room.openWithBots": "Mit meinen Bots öffnen",

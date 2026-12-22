@@ -239,7 +239,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "Uitnodigingen sturen",
   "mobile.channel.room.shareLink": "Link delen",
   "mobile.channel.room.stopLinks": "Links uitschakelen",
-  "mobile.channel.room.identity": "Je alias en ID",
+  "mobile.channel.room.yourId": "Je ID",
   "mobile.channel.room.chooseAlias": "Alias kiezen",
   "mobile.channel.room.alias": "Alias",
   "mobile.channel.room.openWithBots": "Openen met mijn bots",

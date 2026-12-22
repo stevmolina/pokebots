@@ -274,7 +274,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "إرسال الدعوات",
   "mobile.channel.room.shareLink": "مشاركة الرابط",
   "mobile.channel.room.stopLinks": "تعطيل روابط الدعوة",
-  "mobile.channel.room.identity": "اسمك المستعار ومعرّفك",
+  "mobile.channel.room.yourId": "معرّفك",
   "mobile.channel.room.chooseAlias": "اختيار اسم مستعار",
   "mobile.channel.room.alias": "الاسم المستعار",
   "mobile.channel.room.openWithBots": "فتح مع روبوتاتي",

@@ -10,6 +10,7 @@
 
 .profile-hero {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--openbot-space-3);
 }
@@ -38,6 +39,7 @@
 }
 
 .profile-hero-text {
+  flex: 1 1 calc(var(--openbot-space-8) * 5);
   min-width: 0;
 }
 
@@ -62,7 +64,8 @@
 
 .profile-hero-actions {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: var(--openbot-space-2);
   margin-inline-start: auto;
 }

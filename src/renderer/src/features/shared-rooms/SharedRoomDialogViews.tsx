@@ -430,7 +430,6 @@ export function InvitePeopleDialogView(
       <Show when={props.me?.handle || props.me?.code ? props.me : undefined}>
         {(me) => (
           <div class="shared-block shared-identity">
-            <span class="shared-row-label">{t("sharedRooms.yourId")}</span>
             <RoomsIdentity me={me()} onSaveAlias={props.onSaveAlias} />
           </div>
         )}

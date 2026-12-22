@@ -232,7 +232,7 @@ export const messages = {
   "mobile.channel.room.sendInvites": "초대 보내기",
   "mobile.channel.room.shareLink": "링크 공유",
   "mobile.channel.room.stopLinks": "초대 링크 끄기",
-  "mobile.channel.room.identity": "내 별칭과 ID",
+  "mobile.channel.room.yourId": "내 ID",
   "mobile.channel.room.chooseAlias": "별칭 선택",
   "mobile.channel.room.alias": "별칭",
   "mobile.channel.room.openWithBots": "내 봇으로 열기",

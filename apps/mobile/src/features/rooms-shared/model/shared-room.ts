@@ -63,12 +63,6 @@ export function submittedPerson(text: string, matches: readonly SharedRoomContac
   return addressChip(text);
 }
 
-/** `7K3M-Q9TD`, `@ana` and the ID together, or null for a service with no aliases. */
-export function identityText(me: { code: string | null; handle: string | null } | undefined): string | null {
-  if (!me) return null;
-  return [me.handle ? `@${me.handle}` : null, me.code].filter(Boolean).join(" · ") || null;
-}
-
 export function peopleNames(people: readonly SharedRoomPerson[]): { others: string[]; you: boolean } {
   return {
     others: people.filter((person) => !person.you).map((person) => person.name),

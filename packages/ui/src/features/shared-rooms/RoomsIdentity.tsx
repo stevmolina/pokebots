@@ -7,23 +7,45 @@ import { useText } from "../../text";
 
 const ALIAS_RULE = /^[a-z0-9][a-z0-9_-]{2,23}$/u;
 
-/**
- * My alias and ID, the two things a teammate types to invite me: both to copy, and the alias to
- * choose. The alias is saved in place, so a dialog that shows this never opens a second one.
- */
-export function RoomsIdentity(props: {
+interface RoomsIdentityProps {
   me: SharedRoomMe;
   /** Rejects with the words of the host, such as "This alias is taken". */
   onSaveAlias: (alias: string) => Promise<void>;
-}): JSX.Element {
+}
+
+export function RoomsCode(props: { code: string | null | undefined }): JSX.Element {
+  const { t } = useText();
+  return (
+    <Show when={props.code}>
+      {(code) => (
+        <div class="rooms-identity-row">
+          <span class="rooms-identity-value">
+            {t("sharedRooms.yourId")} <bdi dir="ltr">{code()}</bdi>
+          </span>
+          <CopyButton size="icon-sm" iconOnly label={t("sharedRooms.copyId")} value={code()} />
+        </div>
+      )}
+    </Show>
+  );
+}
+
+export function RoomsIdentity(props: RoomsIdentityProps): JSX.Element {
+  return (
+    <div class="rooms-identity">
+      <RoomsCode code={props.me.code} />
+      <RoomsAlias me={props.me} onSaveAlias={props.onSaveAlias} />
+    </div>
+  );
+}
+
+/** Save the alias in place, including when the editor is already in a dialog. */
+export function RoomsAlias(props: RoomsIdentityProps): JSX.Element {
   const { t, errorMessage } = useText();
   const [editing, setEditing] = createSignal(false);
   const [alias, setAlias] = createSignal("");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   let trigger: HTMLButtonElement | undefined;
-
-  const value = () => [props.me.handle ? `@${props.me.handle}` : null, props.me.code].filter(Boolean).join(" · ");
 
   function stop() {
     setEditing(false);
@@ -55,15 +77,13 @@ export function RoomsIdentity(props: {
         when={editing()}
         fallback={
           <div class="rooms-identity-row">
-            <bdi class="rooms-identity-value" dir="ltr">
-              {value()}
-            </bdi>
-            <CopyButton
-              size="icon-sm"
-              iconOnly
-              label={t("sharedRooms.copyId")}
-              value={props.me.handle ? `@${props.me.handle}` : props.me.code}
-            />
+            <Show when={props.me.handle}>
+              {(handle) => (
+                <bdi class="rooms-identity-value" dir="ltr">
+                  @{handle()}
+                </bdi>
+              )}
+            </Show>
             <Button
               ref={(element) => {
                 if (element instanceof HTMLButtonElement) trigger = element;
