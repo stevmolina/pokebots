@@ -98,7 +98,6 @@ export const messages = {
   "error.remote.connectionCancelled": "La connexion distante a été annulée.",
   "error.remote.hostDisconnected":
     "La connexion au serveur a été perdue. Vérifiez si l’action a abouti, puis réessayez.",
-  "error.remote.eventGap": "La séquence d’événements de l’hôte présente un trou.",
   "error.remote.malformedKnownEvent": "L’hôte a renvoyé un événement connu mal formé.",
   "error.remote.fileTransportIsStopped": "Le transport de fichiers WebRTC est arrêté.",
   "error.remote.fileTooLarge": "Le fichier dépasse 100 Mo.",

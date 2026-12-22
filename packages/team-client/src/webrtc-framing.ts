@@ -66,12 +66,12 @@ export class TeamWebRtcPayloadDecoder {
 
   push(data: string | ArrayBuffer, now = Date.now()): string | ArrayBuffer | undefined {
     if (isString(data)) return data;
-    this.#prune(now);
     const frame = new Uint8Array(data);
     if (frame.byteLength < FRAME_HEADER_BYTES) throw new Error("The WebRTC payload frame is invalid.");
     const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
     if (view.getUint32(0) !== FRAME_MAGIC) throw new Error("The WebRTC payload frame is invalid.");
     const messageId = view.getUint32(4);
+    this.#prune(now, messageId);
     const totalBytes = view.getUint32(8);
     const offset = view.getUint32(12);
     const type = frame[16];
@@ -177,9 +177,14 @@ export class TeamWebRtcPayloadDecoder {
     this.#bufferedBytes = 0;
   }
 
-  #prune(now: number): void {
+  /**
+   * Drops the payloads that the sender gave up. The payload of `current` stays, also after a long pause:
+   * its next fragment is here, so the network was slow and the sender did not give up. Without it, the
+   * rest of the fragments never complete, and the payload is lost with no error.
+   */
+  #prune(now: number, current: number): void {
     for (const [messageId, assembly] of this.#assemblies) {
-      if (now - assembly.updatedAt >= ASSEMBLY_EXPIRY_MILLISECONDS) this.#delete(messageId);
+      if (messageId !== current && now - assembly.updatedAt >= ASSEMBLY_EXPIRY_MILLISECONDS) this.#delete(messageId);
     }
   }
 

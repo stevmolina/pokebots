@@ -576,6 +576,21 @@ describe("Main-process WebRTC rpc / rpc-bulk host & client transport", () => {
     expect(bridge.sent.slice(beforeFallback).map((entry) => entry.channel)).toEqual(["rpc-bulk", "rpc"]);
     expect(disconnected).toEqual([]);
 
+    // A lost event ends the connection as a network drop does, so the app connects again by itself. As a
+    // protocol error it stopped the server for good, with "The host returned unsafe data".
+    const event = (sequence: number) =>
+      encodeTeamProtocolV2Frame({ version: 2, type: "event", sequence, payload: { type: "unknown-to-this-build" } });
+    bridge.emit("data", hostId, "events", event(1));
+    bridge.emit("data", hostId, "events", event(3));
+    bridge.emit("data", hostId, "events", event(4));
+    await waitFor(() => (disconnected.length > 0 ? true : null));
+    expect(disconnected).toEqual([hostId]);
+    expect(bridge.disconnected).toEqual([hostId]);
+    expect(errors).toEqual([]);
+    await Effect.runPromise(transport.connect(hostId));
+    await Effect.runPromise(transport.request(hostId, "/v1/agents"));
+    bridge.disconnected.length = 0;
+
     bridge.emit("rpcBulkOpen", hostId);
     bridge.emit(
       "data",
