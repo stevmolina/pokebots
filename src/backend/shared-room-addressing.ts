@@ -116,9 +116,7 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   const none = { starts: [], guest, stopped: false };
   if (input.settings.paused || input.roomPaused) return none;
   const agent = input.author.kind === "agent";
-  const tagged = new Set(
-    chatTagReferences(input.text).flatMap((tag) => (tag.kind === "agent" ? [tag.id] : [])),
-  );
+  const tagged = new Set(chatTagReferences(input.text).flatMap((tag) => (tag.kind === "agent" ? [tag.id] : [])));
   const text = expandChatTagReferences(input.text);
   const names = [...new Set([...input.mine, ...input.theirs].map((bot) => bot.name))];
   const owners = [...new Set([input.me, input.author.person, ...input.theirs.map((bot) => bot.owner)])];
@@ -136,8 +134,7 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
     for (const bot of input.mine) if (same(bot.name, mention.name)) starts.set(bot.id, agent ? "handoff" : "mention");
   }
   // A tag that was picked here names one agent of mine, whatever its name is.
-  if (input.author.isMe && !agent)
-    for (const bot of input.mine) if (tagged.has(bot.id)) starts.set(bot.id, "mention");
+  if (input.author.isMe && !agent) for (const bot of input.mine) if (tagged.has(bot.id)) starts.set(bot.id, "mention");
   if (agent && input.settings.together && input.askedBy && !mentions.length) starts.set(input.askedBy, "reply");
   const wanted = [...starts].map(([agentId, reason]) => ({ agentId, reason }));
   if (guest && input.settings.guests === "off") return none;

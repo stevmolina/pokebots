@@ -46,10 +46,10 @@ import { Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import type { PushNotificationStore, PushTarget, StoredPushRegistration } from "./push-notification-store";
+import { agentEventThread } from "./shared-room-events";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import { markerExclusionsForCapabilities } from "./team-api/request-helpers";
 import { decodeWebPushKeys, encryptWebPush } from "./web-push-encryption";
-import { agentEventThread } from "./shared-room-events";
 
 /** The answer of a turn is among the last messages of the conversation. */
 const ANSWER_PAGE_SIZE = 20;

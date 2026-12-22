@@ -553,9 +553,7 @@ export function ConversationComposer() {
     <Show
       when={!channel?.readOnly()}
       fallback={
-        <p class="channel-preview-notice">
-          {channel?.readOnlyNotice?.() ?? t("channel.conversation.archivedNotice")}
-        </p>
+        <p class="channel-preview-notice">{channel?.readOnlyNotice?.() ?? t("channel.conversation.archivedNotice")}</p>
       }
     >
       <ComposerBody />
@@ -843,8 +841,7 @@ export function ConversationComposer() {
               agentId={props.agent?.id}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={
-                Boolean(channel) &&
-                (props.mentionAgents ?? props.agents).length + (channel?.guests?.().length ?? 0) > 1
+                Boolean(channel) && (props.mentionAgents ?? props.agents).length + (channel?.guests?.().length ?? 0) > 1
               }
               guests={channel?.guests?.()}
               skills={installedSkills()}

@@ -12,7 +12,6 @@ import { sortConversationMessages } from "@pokebots/contracts/conversation-order
 import { developmentStartingModel } from "@pokebots/contracts/development-defaults";
 import type { FeedbackFacts } from "@pokebots/contracts/feedback";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import type {
   AgentAccessLevel,
   AgentAnalyticsInput,
@@ -179,6 +178,7 @@ import {
   type WorkflowMediaSpecs,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { AGENT_THREAD_READS_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@pokebots/contracts/team-protocol/claude-api-key-v1";
 import { ContextCompactRefusedError } from "@pokebots/contracts/team-protocol/context-compact-v1";

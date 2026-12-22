@@ -3,8 +3,9 @@
  * channel as `bridge.room`, so an older build still reads the channel as a bridged channel. A client
  * gets the `room` view and the `author.shared` data instead, which only the host builds.
  */
-import type { Channel, ChannelMessage, ChannelSharedAuthor } from "./ipc-chat-channels";
+
 import { channelBridgeView, isBridgedAuthorId } from "./channel-bridge";
+import type { Channel, ChannelMessage, ChannelSharedAuthor } from "./ipc-chat-channels";
 import { isDynamicRecord } from "./runtime-values";
 import type {
   SharedRoomConnection,

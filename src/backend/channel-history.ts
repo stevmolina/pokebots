@@ -1,4 +1,3 @@
-import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { isBridgedAuthorId } from "@pokebots/contracts/channel-bridge";
 import {
   type AgentSummary,
@@ -12,6 +11,7 @@ import {
   isContextResetMarker,
   mcpSignInEvent,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Context, Effect, Layer } from "effect";

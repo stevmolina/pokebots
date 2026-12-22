@@ -1,7 +1,6 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
-import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import {
   integrationRequest,
   POKEBOTS_BRAIN_ID,
@@ -9,11 +8,12 @@ import {
   POKEBOTS_INTEGRATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { BrainService } from "../src/backend/brain-service";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
-import { SharedRoomsService } from "../src/main/shared-rooms-service";
 import { JoinedIntegrationAccess } from "../src/main/joined-integration-access";
 import { RoomsService } from "../src/main/rooms-service";
+import { SharedRoomsService } from "../src/main/shared-rooms-service";
 // Drives the real `TeamApiServer` on a loopback port over HTTP, as a remote client does. The team
 // store and the direct-message store are the real ones on temporary files. The agent service, the
 // mailbox and the browser are small in-memory stand-ins that record each call, so a check can show

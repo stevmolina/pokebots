@@ -128,7 +128,7 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
               </Show>
             </span>
           </Button>
-          </>
+        </>
       )}
     </Show>
   );

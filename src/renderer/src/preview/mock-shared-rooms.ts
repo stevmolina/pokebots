@@ -262,8 +262,7 @@ export function createMockSharedRooms(
       host.messages.set(channelId, []);
       pending.delete(channelId);
     }
-    if (scenario.longNames)
-      people = people.map((person) => (person.you ? person : { ...person, name: long }));
+    if (scenario.longNames) people = people.map((person) => (person.you ? person : { ...person, name: long }));
     const role = scenario.room?.role;
     if (role === "member")
       people = people.map((person) => ({ ...person, role: person.you ? ("member" as const) : ("owner" as const) }));

@@ -22,9 +22,9 @@ import {
 } from "@pokebots/team-client/live-activity-seal";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { PushNotificationSubject } from "./push-notifications";
+import { withoutThreads } from "./shared-room-events";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import type { markerExclusionsForCapabilities } from "./team-api/request-helpers";
-import { withoutThreads } from "./shared-room-events";
 
 /** Events come in bursts, such as a streamed reply. One update covers each burst. */
 const EVENT_DELAY_MS = 1_000;

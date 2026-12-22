@@ -1,8 +1,8 @@
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
 import { RoomsPanel } from "@pokebots/ui/features/rooms/RoomsPanel";
 import { Show } from "solid-js";
-import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { useChannels } from "../channels/channels-context";
+import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { useLocalIntegrations } from "../integrations/local-integrations";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";

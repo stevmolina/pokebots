@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import {
   type AgentSummary,
   AVATAR_HUES,
@@ -9,6 +8,7 @@ import {
   type ChannelDraft,
   isAvatarHue,
 } from "@pokebots/contracts/ipc";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";

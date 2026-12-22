@@ -108,8 +108,7 @@ export function contactOf(value: Schema.Schema.Type<typeof person>): SharedRoomC
 /** The verified author of a room message, as the service labels it: "Agent · Name #tag" or "Name #tag". */
 export function roomAuthor(message: RoomMessage): { agent: string | null; name: string; tag: string } {
   const label = message.author;
-  const agent =
-    message.kind === "agent" ? (message.agent ?? label.slice(0, Math.max(0, label.indexOf(" · ")))) : null;
+  const agent = message.kind === "agent" ? (message.agent ?? label.slice(0, Math.max(0, label.indexOf(" · ")))) : null;
   const person = message.kind === "agent" ? label.slice(label.indexOf(" · ") + 3) : label;
   const tag = labelTag(person);
   return { agent: agent || null, name: (tag ? person.slice(0, -(tag.length + 2)) : person).trim() || "?", tag };

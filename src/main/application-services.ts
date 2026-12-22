@@ -86,8 +86,8 @@ import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
 import { callBridgedRooms, fileBridgedRooms, RoomsService } from "./rooms-service";
-import { SharedRoomsService } from "./shared-rooms-service";
 import { initialPreferredProvider, needsServerDefaultCliDownload } from "./server-default-provider-clis";
+import { SharedRoomsService } from "./shared-rooms-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 /**
  * The composition root. Every long-lived service the desktop app owns is built here, in one

@@ -1,9 +1,9 @@
-import type { ChannelService } from "../../backend/channel-service";
 import {
   PENDING_APPROVAL_CAPABILITY,
   PENDING_APPROVAL_ROUTES,
 } from "@pokebots/contracts/team-protocol/pending-approval-v1";
 import { sourceText } from "@pokebots/i18n/source";
+import type { ChannelService } from "../../backend/channel-service";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -40,6 +40,7 @@ export async function routePendingApproval(
   // An approval of work in a shared room is the server owner's only.
   const shared =
     approval !== undefined && context.member.role !== "owner" && channels?.store.sharedThread(approval.threadId);
-  if (!approval || shared || approval.agentId !== agentId) throw new HttpError(409, sourceText("error.backend.approvalInactive"));
+  if (!approval || shared || approval.agentId !== agentId)
+    throw new HttpError(409, sourceText("error.backend.approvalInactive"));
   return json(200, { approval });
 }

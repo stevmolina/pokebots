@@ -259,7 +259,9 @@ export function RoomBotSettings(props: { channelId: string; room: SharedRoomView
               itemComponent={(item) => <SelectItem item={item.item}>{turns(item.item.rawValue)}</SelectItem>}
             >
               <SelectTrigger size="sm" aria-label={t("sharedRooms.turnLimit")}>
-                <SelectValue<SharedRoomSettings["togetherLimit"]>>{(state) => turns(state.selectedOption() ?? 0)}</SelectValue>
+                <SelectValue<SharedRoomSettings["togetherLimit"]>>
+                  {(state) => turns(state.selectedOption() ?? 0)}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent />
             </Select>

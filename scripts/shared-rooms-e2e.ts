@@ -346,9 +346,8 @@ async function fullService() {
     await quiet();
     check(
       "People talking starts no agent and no routing call on any server",
-      [ana, ben].every(
-        (host) => host.asked.length === 0 && host.scheduled.length === 0 && host.routed() === 0,
-      ) && ana.tasks(a).length + ben.tasks(b).length === 0,
+      [ana, ben].every((host) => host.asked.length === 0 && host.scheduled.length === 0 && host.routed() === 0) &&
+        ana.tasks(a).length + ben.tasks(b).length === 0,
     );
 
     ben.replies.set("ben-analyst", "The two prices match.");
@@ -370,7 +369,9 @@ async function fullService() {
     );
     check(
       "The answer shows as that agent with its owner",
-      answer.author.kind === "agent" && answer.author.shared?.name === "Analyst" && answer.author.shared.owner === "Ben",
+      answer.author.kind === "agent" &&
+        answer.author.shared?.name === "Analyst" &&
+        answer.author.shared.owner === "Ben",
       answer.author,
     );
 
@@ -401,10 +402,16 @@ async function fullService() {
       ana.replies.set("ana-writer", "@Analyst (Ben) back to you");
       await ana.send(a, `@Writer start ${label}`);
       await ana.finish(a, "ana-writer", "@Analyst (Ben) please review");
-      const made = () => ana.messages(a).slice(sharedBefore).filter((entry) => entry.author.kind === "agent").length;
+      const made = () =>
+        ana
+          .messages(a)
+          .slice(sharedBefore)
+          .filter((entry) => entry.author.kind === "agent").length;
       await until(`${label} chain reaches the limit`, () => made() >= agentMessages);
       await until(`${label} says it stopped`, () =>
-        [ana, ben].some((host) => host.texts(host === ana ? a : b).includes(sourceText("status.host.sharedRoomStopped"))),
+        [ana, ben].some((host) =>
+          host.texts(host === ana ? a : b).includes(sourceText("status.host.sharedRoomStopped")),
+        ),
       );
       await quiet();
       return made();
@@ -497,7 +504,10 @@ async function fullService() {
       planned.message.attachments,
     );
     check("No path of the sender's computer leaves it", !planned.message.text.includes(ana.directory));
-    check("A file of a shared room is known as one", Boolean(file) && ben.channels.store.sharedAttachment(file?.id ?? ""));
+    check(
+      "A file of a shared room is known as one",
+      Boolean(file) && ben.channels.store.sharedAttachment(file?.id ?? ""),
+    );
     const fileId = fixture.messages.findLast((message) => message.files.length)?.files[0]?.id;
     const stranger = await fetch(`${fixture.url}/rooms/${roomId}/files/${fileId}`, {
       headers: { Authorization: "Bearer token-dan" },
@@ -576,9 +586,8 @@ async function fullService() {
     const sideInvite = await until("Ben sees the second invitation", async () =>
       (await ben.run({ kind: "state" })).invitations?.find((item) => item.roomName === "Side room"),
     );
-    const sideB = (
-      await ben.run({ kind: "accept", invitationId: sideInvite.id, agentIds: [], guests: "answer" })
-    ).channelId;
+    const sideB = (await ben.run({ kind: "accept", invitationId: sideInvite.id, agentIds: [], guests: "answer" }))
+      .channelId;
     assert.ok(side.channelId && sideB);
     const link = await ana.run({ kind: "link", channelId: side.channelId });
     const joined = await cara.run({ kind: "join", link: link.link ?? "", agentIds: [], guests: "answer" });
@@ -622,7 +631,10 @@ async function baseService() {
     });
     const a = created.channelId ?? "";
     check("Invite by email works on the older service", a !== "" && created.failed?.length === 0, created);
-    const invite = await until("Ben sees the invitation", async () => (await ben.run({ kind: "state" })).invitations?.[0]);
+    const invite = await until(
+      "Ben sees the invitation",
+      async () => (await ben.run({ kind: "state" })).invitations?.[0],
+    );
     const accepted = await ben.run({
       kind: "accept",
       invitationId: invite.id,

@@ -33,7 +33,14 @@ import type { ChannelService } from "../backend/channel-service";
 import type { MailboxStore } from "../backend/mailbox-store";
 import type { SharedRoomTransport } from "./channel-bridge-service";
 import type { RoomsCallInput, RoomsCallReply, RoomsFileInput, RoomsFileReply } from "./rooms-service";
-import { decodeMessages, decodeRoomDetail, decodeUploaded, labelTag, type RoomMessage, roomAuthor } from "./shared-rooms-api";
+import {
+  decodeMessages,
+  decodeRoomDetail,
+  decodeUploaded,
+  labelTag,
+  type RoomMessage,
+  roomAuthor,
+} from "./shared-rooms-api";
 
 const logger = createOpenBotLogger("shared-rooms");
 

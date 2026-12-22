@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import { isAvatarMimeType, isValidAvatarImage } from "@pokebots/contracts/avatar-images";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
-  type Channel,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
+  type Channel,
   type ChannelCommand,
   type ChannelMessage,
   type ChannelTask,
@@ -16,6 +16,7 @@ import {
   parseChannelRead,
 } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
+import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import {
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_PICTURE_ROUTES,
@@ -25,7 +26,6 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
-import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -106,7 +106,9 @@ export async function routeChannels(
       200,
       channels.store
         .list(member.id)
-        .filter((channel) => seesSharedRoom(member.role, channel) && seesChannel(channel.members, channelHiddenAgentIds))
+        .filter(
+          (channel) => seesSharedRoom(member.role, channel) && seesChannel(channel.members, channelHiddenAgentIds),
+        )
         .map(peerChannel),
     );
   if (read) {

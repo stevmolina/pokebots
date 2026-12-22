@@ -5,9 +5,9 @@ import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ChannelBridgeService } from "../channel-bridge-service";
 import { HttpError } from "./http-error";
-import { requireVisibleChannel } from "./route-channels";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin } from "./request-helpers";
+import { requireVisibleChannel } from "./route-channels";
 
 /**
  * `channel-bridge-v1`: an owner or admin links a channel to a room on Rooms, unlinks it, makes an

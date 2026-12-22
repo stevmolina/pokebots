@@ -9,12 +9,12 @@ import {
   withBridgedServer,
 } from "@pokebots/contracts/channel-bridge";
 import { chatTagReferences, leadingAddress } from "@pokebots/contracts/chat-tag-references";
-import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentAccessLevel,
   type AgentEvent,
   type AgentSummary,
+  type AttachmentSummary,
   type AvatarImageInput,
   CHANNEL_ASSIGNMENT_LIMIT,
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
@@ -25,10 +25,9 @@ import {
   type ChannelDraft,
   type ChannelMemory,
   type ChannelMessage,
-  type AttachmentSummary,
-  type ChannelSharedAuthor,
   type ChannelPage,
   type ChannelRoutingConversationEventAction,
+  type ChannelSharedAuthor,
   type ChannelTask,
   type ChannelTaskWait,
   CONTEXT_RESET_ITEM_TYPE,
@@ -44,6 +43,7 @@ import {
   type UpdateChannelMemoryInput,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
@@ -372,20 +372,22 @@ export class ChannelService {
   }> {
     const names = new Map(this.hooks.agents().map((agent) => [agent.id, agent.name] as const));
     const archived = this.store.archivedIds();
-    return this.store
-      .ids()
-      .filter((id) => archived.has(id) === archivedOnly)
-      .map((id) => this.store.get(id))
-      // People on other servers read a shared room, so no agent sends work into one.
-      .filter((channel) => storedSharedRoom(channel) === null)
-      .map((channel) => ({
-        id: channel.id,
-        name: channel.name,
-        title: channel.title,
-        instructions: channel.instructions,
-        leadAgentId: channel.leadAgentId,
-        members: this.eligibleMembers(channel).map((agentId) => ({ agentId, name: names.get(agentId) ?? agentId })),
-      }));
+    return (
+      this.store
+        .ids()
+        .filter((id) => archived.has(id) === archivedOnly)
+        .map((id) => this.store.get(id))
+        // People on other servers read a shared room, so no agent sends work into one.
+        .filter((channel) => storedSharedRoom(channel) === null)
+        .map((channel) => ({
+          id: channel.id,
+          name: channel.name,
+          title: channel.title,
+          instructions: channel.instructions,
+          leadAgentId: channel.leadAgentId,
+          members: this.eligibleMembers(channel).map((agentId) => ({ agentId, name: names.get(agentId) ?? agentId })),
+        }))
+    );
   }
 
   /**
@@ -607,7 +609,12 @@ export class ChannelService {
     if (committed) message.message.attachments = committed.attachments;
     const starts = this.shared.decide(current, room, message);
     const named = command.recipientAgentId;
-    if (named && !starts.starts.some((start) => start.agentId === named) && !room.settings.paused && !current.bridge?.paused)
+    if (
+      named &&
+      !starts.starts.some((start) => start.agentId === named) &&
+      !room.settings.paused &&
+      !current.bridge?.paused
+    )
       starts.starts.push({ agentId: named, reason: "mention" });
     const plan = this.shared.plan(current, room, id, text, starts);
     message.taskId = plan.tasks[0]?.id ?? null;

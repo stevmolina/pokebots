@@ -18,7 +18,8 @@ export const messages = {
     "{person} heeft dit kanaal aan de ruimte {room} gekoppeld. Berichten hier gaan nu naar elke server in de ruimte.",
   "status.host.bridgeUnlinkedNote": "{person} heeft dit kanaal losgekoppeld van de ruimte {room}.",
   "status.host.sharedRoomStopped": "De bots zijn bij de limiet gestopt. Stuur een bericht om ze te laten doorgaan.",
-  "status.host.sharedRoomNoToolFree": "Ik kan niet antwoorden in deze ruimte. Mijn model kan niet antwoorden zonder tools.",
+  "status.host.sharedRoomNoToolFree":
+    "Ik kan niet antwoorden in deze ruimte. Mijn model kan niet antwoorden zonder tools.",
   "status.host.sharedRoomGuestBusy": "Er zijn hier te veel verzoeken voor de bots. Probeer het later opnieuw.",
   "status.host.sharedRoomFileUnavailable": "Bestand niet beschikbaar: {name}",
   "status.host.sharedRoomJoined": "{person} is bij de ruimte gekomen.",

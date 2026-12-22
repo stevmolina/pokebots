@@ -102,7 +102,10 @@ export function startRoomsApiFixture(options: {
   const wakeAll = () => {
     for (const wake of [...waiters]) wake();
   };
-  const post = (room: FixtureRoom, message: Partial<FixtureMessage> & Pick<FixtureMessage, "author" | "kind" | "body">) => {
+  const post = (
+    room: FixtureRoom,
+    message: Partial<FixtureMessage> & Pick<FixtureMessage, "author" | "kind" | "body">,
+  ) => {
     const stored: FixtureMessage = {
       id: nextMessage++,
       room: room.id,
@@ -200,7 +203,9 @@ export function startRoomsApiFixture(options: {
         const found = people.find(
           (item) =>
             (body.email !== undefined && item.email === body.email) ||
-            (full && body.code !== undefined && item.code?.replace("-", "") === body.code.replace("-", "").toUpperCase()) ||
+            (full &&
+              body.code !== undefined &&
+              item.code?.replace("-", "") === body.code.replace("-", "").toUpperCase()) ||
             (full && body.handle !== undefined && item.handle === body.handle.toLowerCase()),
         );
         if (!found) return fail(404, "not_found");
@@ -369,7 +374,8 @@ export function startRoomsApiFixture(options: {
         } else room.streak = 0;
         const label = `${person.name} #${person.tag}`;
         const key = full ? (body.key ?? null) : null;
-        const sent = key === null ? undefined : messages.find((item) => item.key === key && item.author_id === person.id);
+        const sent =
+          key === null ? undefined : messages.find((item) => item.key === key && item.author_id === person.id);
         const message =
           sent ??
           post(room, {

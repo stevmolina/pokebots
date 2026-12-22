@@ -105,8 +105,7 @@ function outboundMessage(
   if (channelRoutingConversationEvent(message) !== null || isChannelChangeMarker(message)) return "skip";
   if (message.status === "streaming") return "wait";
   const empty = !message.text.trim() && !(files && message.attachments?.length);
-  if (message.status !== "completed" || empty || message.questionPrompt || message.uiBlock)
-    return "skip";
+  if (message.status !== "completed" || empty || message.questionPrompt || message.uiBlock) return "skip";
   if (entry.author.kind === "member") {
     // A routine run, an agent's request from another chat and a workflow are not people.
     if (/^(?:routine|agent|workflow):/u.test(entry.author.id)) return "skip";
@@ -399,9 +398,9 @@ export class ChannelBridgeService {
     sender: string,
     text: string,
   ) {
-    const input = yield* (
-      this.#shared?.outbound(channelId, entry, kind, sender, text) ?? Effect.succeed(null)
-    ).pipe(Effect.mapError(() => bridgeError("error.team.roomsRequestFailed")));
+    const input = yield* (this.#shared?.outbound(channelId, entry, kind, sender, text) ?? Effect.succeed(null)).pipe(
+      Effect.mapError(() => bridgeError("error.team.roomsRequestFailed")),
+    );
     if (!input) return "skipped" as const;
     const reply = yield* this.#call(input);
     if (!reply) return null;
@@ -556,9 +555,7 @@ export class ChannelBridgeService {
         shared && this.#shared && (decision.kind === "p" || decision.kind === "a")
           ? this.#postShared(channelId, entry, decision.kind, sender, decision.text)
           : this.#post(bridge, decision.kind, sender, decision.text);
-      const sent = yield* post.pipe(
-        Effect.catch((failure) => Effect.succeed(failure)),
-      );
+      const sent = yield* post.pipe(Effect.catch((failure) => Effect.succeed(failure)));
       if (sent === "skipped") continue;
       if (sent === null) return SIGNED_OUT_MS;
       if (sent instanceof ChannelBridgeError) {

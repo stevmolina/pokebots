@@ -6,8 +6,8 @@
  * See `docs/architecture/rooms.md`.
  */
 import { createHash, randomUUID } from "node:crypto";
-import type { Channel } from "@pokebots/contracts/ipc";
 import { type ChannelBridge, newBridgeKey, storedBridge } from "@pokebots/contracts/channel-bridge";
+import type { Channel } from "@pokebots/contracts/ipc";
 import {
   SHARED_ROOM_AGENT_LIMIT,
   type SharedRoomConnection,
@@ -15,17 +15,17 @@ import {
   type SharedRoomFeature,
   type SharedRoomGuests,
   type SharedRoomInvitation,
-  type SharedRoomInviteFailure,
   type SharedRoomInvitee,
+  type SharedRoomInviteFailure,
   type SharedRoomMe,
   type SharedRoomPendingInvite,
   type SharedRoomsRequest,
   type SharedRoomsResult,
 } from "@pokebots/contracts/shared-rooms";
 import {
+  type StoredSharedRoom,
   sharedRoomStopped,
   sharedRoomView,
-  type StoredSharedRoom,
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
@@ -46,7 +46,7 @@ import {
   decodeRoomInvites,
   knownFeatures,
 } from "./shared-rooms-api";
-import { type SharedRoomsHost, SharedRoomsSync, SharedRoomsError } from "./shared-rooms-sync";
+import { SharedRoomsError, type SharedRoomsHost, SharedRoomsSync } from "./shared-rooms-sync";
 
 const logger = createOpenBotLogger("shared-rooms");
 
@@ -231,7 +231,9 @@ export class SharedRoomsService {
     return rooms;
   }
 
-  #linked(channelId: string): Effect.Effect<
+  #linked(
+    channelId: string,
+  ): Effect.Effect<
     { channel: Channel; bridge: ChannelBridge; room: StoredSharedRoom; root: string },
     SharedRoomsError
   > {
@@ -276,11 +278,10 @@ export class SharedRoomsService {
     if (this.#bots.get(channelId) === signature) return;
     this.#bots.set(channelId, signature);
     // My own agents show from the channel, with or without the list on the service.
-    yield* this.sync
-      .patch(channelId, (current, record) => ({
-        ...current,
-        room: { ...record, people: record.people.map((person) => (person.you ? { ...person, agents: bots } : person)) },
-      }));
+    yield* this.sync.patch(channelId, (current, record) => ({
+      ...current,
+      room: { ...record, people: record.people.map((person) => (person.you ? { ...person, agents: bots } : person)) },
+    }));
     if (!room.features.includes("bots")) return;
     const reply = yield* this.#call(`${root}/bots`, { bots }).pipe(Effect.catch(() => Effect.succeed(null)));
     if (!reply || reply.status >= 400) this.#bots.delete(channelId);
@@ -405,10 +406,7 @@ export class SharedRoomsService {
   });
 
   /** The people, the pending invitations and the live links of a room, read again. */
-  readonly #people = Effect.fn("SharedRoomsService.people")(function* (
-    this: SharedRoomsService,
-    channelId: string,
-  ) {
+  readonly #people = Effect.fn("SharedRoomsService.people")(function* (this: SharedRoomsService, channelId: string) {
     const { room, root } = yield* this.#linked(channelId);
     yield* this.sync.refreshPeople(channelId);
     let pending: SharedRoomPendingInvite[] = [];
@@ -462,14 +460,7 @@ export class SharedRoomsService {
           name: request.name.slice(0, NAME_LIMIT),
           notice: sourceText("status.host.bridgeRoomNotice"),
         });
-        const channelId = yield* this.#openRoom(
-          account,
-          owner,
-          created.room,
-          request.agentIds,
-          request.guests,
-          true,
-        );
+        const channelId = yield* this.#openRoom(account, owner, created.room, request.agentIds, request.guests, true);
         const failed = yield* this.#invite(account, created.room.id, request.people);
         return this.#answer(channelId, { channelId, failed });
       }
@@ -482,14 +473,7 @@ export class SharedRoomsService {
           "error.team.bridgeInviteInvalid",
         );
         this.#invitations = null;
-        const channelId = yield* this.#openRoom(
-          account,
-          owner,
-          accepted.room,
-          request.agentIds,
-          request.guests,
-          false,
-        );
+        const channelId = yield* this.#openRoom(account, owner, accepted.room, request.agentIds, request.guests, false);
         return this.#answer(channelId, { channelId });
       }
       case "decline": {
@@ -599,8 +583,7 @@ export class SharedRoomsService {
       case "pause": {
         const { root } = yield* this.#linked(request.channelId);
         yield* this.#ask((value) => value, `${root}/${request.paused ? "pause" : "resume"}`, {});
-        yield* this.sync
-          .patch(request.channelId, (bridge) => ({ ...bridge, paused: request.paused }));
+        yield* this.sync.patch(request.channelId, (bridge) => ({ ...bridge, paused: request.paused }));
         return this.#answer(request.channelId);
       }
       case "leave": {
@@ -648,7 +631,10 @@ function waitingForOwner(json: unknown): boolean {
 }
 
 /** What a person typed to name someone: an email, or with `handles` an ID or an alias. */
-function contactAddress(value: string, handles: boolean): { email: string } | { code: string } | { handle: string } | null {
+function contactAddress(
+  value: string,
+  handles: boolean,
+): { email: string } | { code: string } | { handle: string } | null {
   const typed = value.trim();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(typed)) return { email: typed };
   if (!handles) return null;

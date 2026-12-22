@@ -40,6 +40,7 @@ import {
   type VoiceLiveEvent,
 } from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
+import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { ACP_REGISTRY_CAPABILITY } from "@pokebots/contracts/team-protocol/acp-registry-v1";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -335,7 +336,6 @@ import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@pokebots/contracts/team-prot
 import { TEAM_PROTOCOL_V10, type TeamProtocolSupportV10 } from "@pokebots/contracts/team-protocol/v10";
 import { VOICE_DICTIONARY_CAPABILITY } from "@pokebots/contracts/team-protocol/voice-dictionary-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
-import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import { isFixedSourceText, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { evaluateServerSlowRpc, toServerSlowRpcLogData } from "@pokebots/team-client/slow-call-timing";
@@ -356,6 +356,7 @@ import { listenLoopback } from "./listen-loopback";
 import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
+import { agentEventThread, withoutThreads } from "./shared-room-events";
 import { isClientUse } from "./team-api/client-use";
 import type { TeamApiMcpServerOwners, TeamApiOptions, TeamApiSidebarLayout } from "./team-api/dependencies";
 import { HttpError } from "./team-api/http-error";
@@ -438,7 +439,6 @@ import { hiddenTabTest, routeBrowser, visibleControlState } from "./team-api/rou
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
-import { agentEventThread, withoutThreads } from "./shared-room-events";
 import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
@@ -1732,7 +1732,8 @@ export class TeamApiServer {
       if ((await routeIntegrationStatus(context, this.#options.integrationStatus)) === "handled") return;
       if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
       if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
-      if ((await routeChannelBridge(context, this.#options.channelBridge, this.#options.channels)) === "handled") return;
+      if ((await routeChannelBridge(context, this.#options.channelBridge, this.#options.channels)) === "handled")
+        return;
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
@@ -1909,7 +1910,8 @@ export class TeamApiServer {
       if ((await routeContextReset(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeContextCompact(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWaits(context, this.#options.agents, hidden)) === "handled") return;
-      if ((await routePendingApproval(context, this.#options.agents, hidden, this.#options.channels)) === "handled") return;
+      if ((await routePendingApproval(context, this.#options.agents, hidden, this.#options.channels)) === "handled")
+        return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
       if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
         return;

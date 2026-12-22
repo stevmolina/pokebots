@@ -1,4 +1,3 @@
-import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type {
   AccountUsage,
   AgentApproval,
@@ -44,6 +43,7 @@ import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/
 import type { ChatMessageAuthor } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
 import type { ComposerRunOnProps } from "@pokebots/ui/features/conversation/ComposerRunOn";
+import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type { SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";

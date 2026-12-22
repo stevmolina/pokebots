@@ -194,9 +194,17 @@ export class SharedRoomChannel {
         );
         const tasks = new Map(this.port.store.tasks(channelId).map((task) => [task.id, task]));
         for (const entry of messages) {
-          if (entry.sequence <= (storedBridge(channel)?.sentAfter ?? 0) || entry.author.kind !== "agent" || entry.author.shared) continue;
+          if (
+            entry.sequence <= (storedBridge(channel)?.sentAfter ?? 0) ||
+            entry.author.kind !== "agent" ||
+            entry.author.shared
+          )
+            continue;
           if (!isSharedSpeech(entry)) continue;
-          if ((entry.message.turnId && streaming.has(entry.message.turnId)) || tasks.get(entry.taskId ?? "")?.state === "running")
+          if (
+            (entry.message.turnId && streaming.has(entry.message.turnId)) ||
+            tasks.get(entry.taskId ?? "")?.state === "running"
+          )
             continue;
           const operationId = `shared-settle:${channelId}:${entry.id}`;
           if (this.port.store.database.commandResult(`channels:${operationId}`) !== undefined) continue;
@@ -313,7 +321,9 @@ export class SharedRoomChannel {
     const plain = (value: string) => value.replaceAll("</room>", "<\\/room>").slice(0, PROMPT_MESSAGE_CHARACTERS);
     const bots = [
       ...this.#mine(channel).map((item) => `${item.name} (${room.me.name})`),
-      ...room.people.filter((person) => !person.you).flatMap((person) => person.agents.map((bot) => `${bot.name} (${person.name})`)),
+      ...room.people
+        .filter((person) => !person.you)
+        .flatMap((person) => person.agents.map((bot) => `${bot.name} (${person.name})`)),
     ];
     return [
       `You are ${agent.name}${agent.title ? `, ${agent.title}` : ""}, an AI agent of ${room.me.name}.`,

@@ -5,8 +5,8 @@ import {
   InvitePeopleDialogView,
   JoinRoomDialogView,
 } from "../src/features/shared-rooms/SharedRoomDialogViews";
-import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import type { MockSharedRoomsScenario } from "../src/preview/mock-shared-rooms";
+import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENTS } from "./fixtures";
 
 const SELECTION_KEY = "openbot:selected-channel:v1";
