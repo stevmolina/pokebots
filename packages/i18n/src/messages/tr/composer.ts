@@ -211,8 +211,6 @@ export const messages = {
   "composer.runOn.threads": "{running}/{max} sohbet",
   "composer.runOn.freeSpace": "RAM ve disk için boş alan gösterilir.",
   "composer.runOn.whatMoves": "Ne taşınır?",
-  "composer.peer.add": "Sunucu ekle",
-  "composer.peer.empty": "Bağlı sunucu yok.",
   "composer.peer.online": "Bağlı",
   "composer.peer.offline": "Çevrimdışı",
   "composer.runOn.independentTitle": "Bağımsız sunucular",

@@ -212,8 +212,6 @@ export const messages = {
   "composer.runOn.threads": "Чаты {running}/{max}",
   "composer.runOn.freeSpace": "Для ОЗУ и диска указано свободное место.",
   "composer.runOn.whatMoves": "Что переносится?",
-  "composer.peer.add": "Добавить сервер",
-  "composer.peer.empty": "Нет подключённых серверов.",
   "composer.peer.online": "Подключено",
   "composer.peer.offline": "Не в сети",
   "composer.runOn.independentTitle": "Независимые серверы",

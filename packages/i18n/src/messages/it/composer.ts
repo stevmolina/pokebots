@@ -214,8 +214,6 @@ export const messages = {
   "composer.runOn.threads": "{running}/{max} chat",
   "composer.runOn.freeSpace": "RAM e disco indicano lo spazio libero.",
   "composer.runOn.whatMoves": "Cosa si sposta?",
-  "composer.peer.add": "Aggiungi server",
-  "composer.peer.empty": "Nessun server connesso.",
   "composer.peer.online": "Connesso",
   "composer.peer.offline": "Offline",
   "composer.runOn.independentTitle": "Server indipendenti",

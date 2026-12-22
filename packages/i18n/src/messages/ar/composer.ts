@@ -205,8 +205,6 @@ export const messages = {
   "composer.runOn.threads": "الدردشات {running}/{max}",
   "composer.runOn.freeSpace": "تظهر المساحة المتاحة في الذاكرة والقرص.",
   "composer.runOn.whatMoves": "ما الذي ينتقل؟",
-  "composer.peer.add": "إضافة خادم",
-  "composer.peer.empty": "لا يوجد خادم متصل.",
   "composer.peer.online": "متصل",
   "composer.peer.offline": "غير متصل",
   "composer.runOn.independentTitle": "خوادم مستقلة",

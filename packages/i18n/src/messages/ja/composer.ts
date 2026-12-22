@@ -211,8 +211,6 @@ export const messages = {
   "composer.runOn.threads": "チャット {running}/{max}",
   "composer.runOn.freeSpace": "RAMとディスクは空き容量です。",
   "composer.runOn.whatMoves": "何が移動しますか？",
-  "composer.peer.add": "サーバーを追加",
-  "composer.peer.empty": "接続中のサーバーはありません。",
   "composer.peer.online": "接続済み",
   "composer.peer.offline": "オフライン",
   "composer.runOn.independentTitle": "独立サーバー",

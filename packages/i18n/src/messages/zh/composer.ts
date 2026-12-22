@@ -199,8 +199,6 @@ export const messages = {
   "composer.runOn.threads": "对话 {running}/{max}",
   "composer.runOn.freeSpace": "内存和磁盘显示可用空间。",
   "composer.runOn.whatMoves": "会迁移哪些内容？",
-  "composer.peer.add": "添加服务器",
-  "composer.peer.empty": "没有已连接的服务器。",
   "composer.peer.online": "已连接",
   "composer.peer.offline": "离线",
   "composer.runOn.independentTitle": "独立服务器",

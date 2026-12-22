@@ -205,8 +205,6 @@ export const messages = {
   "composer.runOn.threads": "שיחות {running}/{max}",
   "composer.runOn.freeSpace": "מוצג המקום הפנוי בזיכרון ובדיסק.",
   "composer.runOn.whatMoves": "מה עובר?",
-  "composer.peer.add": "הוספת שרת",
-  "composer.peer.empty": "אין שרת מחובר.",
   "composer.peer.online": "מחובר",
   "composer.peer.offline": "לא מחובר",
   "composer.runOn.independentTitle": "שרתים עצמאיים",
