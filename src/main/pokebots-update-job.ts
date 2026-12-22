@@ -1,14 +1,5 @@
 import { execFile } from "node:child_process";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -94,19 +85,16 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   function installableCommit(): string | null {
     const staged = readCommit("staged-commit");
     if (!staged || readCommit("built-commit") !== staged || readCommit("failed-commit") === staged) return null;
-    // A cleanup can remove the app after the job signed and staged it.
-    const dist = join(stateDirectory, "repo", "dist-custom");
+    // A cleanup can remove the app after the job signed and staged it. The job keeps it out of the build
+    // folder, so it stays installable while a newer commit builds.
+    const contents = join(stateDirectory, "offer", "Pokebots.app", "Contents");
     try {
-      for (const dir of readdirSync(dist)) {
-        const contents = join(dist, dir, "Pokebots.app", "Contents");
-        if (!existsSync(join(contents, "Info.plist"))) continue;
-        accessSync(join(contents, "MacOS", "Pokebots"), constants.X_OK);
-        return staged;
-      }
+      accessSync(join(contents, "Info.plist"));
+      accessSync(join(contents, "MacOS", "Pokebots"), constants.X_OK);
+      return staged;
     } catch {
       return null;
     }
-    return null;
   }
 
   async function isLoaded(): Promise<boolean> {
