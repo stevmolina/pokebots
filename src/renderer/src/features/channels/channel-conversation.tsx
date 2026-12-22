@@ -25,9 +25,11 @@ import type {
   SendMessageResult,
 } from "../conversation/conversation-types";
 import { readerCanDeleteMessage } from "../conversation/message-delete-access";
+import { roomGuests } from "../shared-rooms/room-view";
 import {
   ChannelAboveComposer,
   ChannelEmptyState,
+  ChannelHeaderActions,
   ChannelHeaderTitle,
   type ChannelRoutineHost,
   ChannelSettingsPane,
@@ -75,7 +77,8 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   };
   const summary = () => channels.state.channels.find((channel) => channel.id === channelId);
   const threads = () => summary()?.threads;
-  const readOnly = () => page()?.channel.archived === true;
+  const room = () => page()?.channel.room ?? summary()?.room;
+  const readOnly = () => page()?.channel.archived === true || room()?.connection === "removed";
   const memberThreadIds = createMemo(() => new Set(threads()?.map((thread) => thread.threadId)));
   /** An agent that the host stops gets no tab here, as it gets no work. A member with no thread here cannot use a tab yet. */
   const browserOwner = createMemo(() => {
@@ -259,11 +262,41 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
 
   const source: ConversationChannelSource = {
     id: channelId,
-    name: () => page()?.channel.name ?? summary()?.name ?? "",
+    name: () => room()?.name ?? page()?.channel.name ?? summary()?.name ?? "",
     readOnly,
+    readOnlyNotice: () => (room()?.connection === "removed" ? t("sharedRooms.removed") : undefined),
+    placeholder: () => {
+      const current = room();
+      return current ? t("sharedRooms.messageEveryone", { name: current.name }) : undefined;
+    },
+    guests: () => {
+      const current = room();
+      if (!current) return [];
+      const members = new Set(page()?.channel.members.map((member) => member.agentId));
+      const mine = channels.agents().filter((agent) => members.has(agent.id));
+      return roomGuests(
+        current,
+        mine.map((agent) => agent.name),
+      );
+    },
+    sharedRoom: () => room() !== undefined,
+    HeaderActions: () => <ChannelHeaderActions channelId={channelId} />,
+    attachmentsHidden: () => room()?.features.includes("files") === false,
     ownMessage: ownRow,
     author: (message) => {
       const id = message.senderAgentId ?? "";
+      if (room()) {
+        const agent = channels.agents().find((candidate) => candidate.id === id);
+        const shared = page()?.messages.find((entry) => entry.author.id === id)?.author.shared;
+        if (agent) return { kind: "agent", name: agent.name, agent, avatarSeed: id, owner: t("sharedRooms.you") };
+        if (shared?.kind === "agent")
+          return {
+            kind: "agent",
+            name: shared.name,
+            avatarSeed: `${shared.owner}/${shared.name}`,
+            owner: shared.you ? t("sharedRooms.you") : shared.owner,
+          };
+      }
       // An agent on another server, through a linked room: the name, then the server.
       const bridged = bridgedAuthorOrigin({ id, name: agentName(id) });
       if (bridged)

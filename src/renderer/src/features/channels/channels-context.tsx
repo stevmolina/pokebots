@@ -5,6 +5,7 @@ import { CHANNEL_ISOLATION_CAPABILITY } from "@pokebots/contracts/team-protocol/
 import { CHANNEL_PICTURE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHAT_HISTORY_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-history-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
+import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { createContext, type ParentProps, untrack, useContext } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
 import { useAuth } from "../account/account-context";
@@ -113,6 +114,25 @@ export function ChannelsProvider(props: ParentProps) {
       joined: (serverId, channelId) => {
         if (serverId === activeServerId()) void controller.refresh().then(() => controller.open(channelId));
       },
+    },
+    sharedRooms: {
+      supported: () => {
+        const server = activeServer();
+        if (!server || !activeServerSupportsCapability(SHARED_ROOMS_CAPABILITY)) return false;
+        return server.kind === "local" || server.role === "owner";
+      },
+      execute: (request, serverId) => window.openbot.sharedRooms.execute(request, serverId ?? activeServerId()),
+      activeServerId,
+      targets: () =>
+        servers()
+          .filter(
+            (server) =>
+              (server.kind === "local" || server.role === "owner") &&
+              Boolean(server.kind === "local" || server.compatibility?.capabilities.includes(SHARED_ROOMS_CAPABILITY)),
+          )
+          .map((server) => ({ id: server.id, name: server.name })),
+      agentsOf: async (serverId) =>
+        (await window.openbot.agent.listAgents(serverId)).map((agent) => ({ id: agent.id, name: agent.name })),
     },
     beforeOpen: () => {
       setAgentSetupOpen(false);

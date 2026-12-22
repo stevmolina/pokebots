@@ -56,6 +56,7 @@ import {
 } from "./composer-dom";
 import { shouldRestoreComposerFocus } from "./composer-focus";
 import {
+  type ComposerGuest,
   measurePickerFrame,
   type PickerFrame,
   type PickerOption,
@@ -168,6 +169,8 @@ export interface ComposerEditorProps {
     | undefined;
   /** Offers `@everyone` in the mention picker, which a channel reads as a message to each member. */
   everyoneMention?: boolean | undefined;
+  /** Bots of other people in a shared room, listed after my own. */
+  guests?: readonly ComposerGuest[] | undefined;
   /**
    * The words heard so far while the user dictates. `final` is set while the recording turns into
    * the final text. See `dictationWords` for how they show.
@@ -276,6 +279,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const matchingAgents = createMemo(() => {
     const others = props.agents.filter((agent) => agent.id !== props.agentId);
     return rankAgentMentions(others, mention()?.query ?? "");
+  });
+  const matchingGuests = createMemo(() => {
+    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    return (props.guests ?? []).filter((guest) => guest.name.toLocaleLowerCase().includes(query));
   });
   const matchesEveryone = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
@@ -423,6 +430,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         title: "composer.picker.section.agents",
         options: [
           ...matchingAgents().map((agent) => ({ type: "agent" as const, agent })),
+          ...matchingGuests().map((guest) => ({ type: "guest" as const, guest })),
           ...(matchesEveryone() ? [{ type: "everyone" as const }] : []),
         ],
       },
@@ -869,15 +877,17 @@ export function ComposerEditor(props: ComposerEditorProps) {
         ? createMentionToken(option.agent)
         : option.type === "everyone"
           ? document.createTextNode(EVERYONE_MENTION)
-          : option.type === "skill"
-            ? createSkillToken(option.skill)
-            : option.type === "mcp"
-              ? createMcpToken(option.server)
-              : option.type === "tab"
-                ? createTabToken(option.tab)
-                : option.type === "thread"
-                  ? createThreadToken(option.thread)
-                  : createAttachmentToken(option.attachment, attachmentTokenActions);
+          : option.type === "guest"
+            ? document.createTextNode(option.guest.mention)
+            : option.type === "skill"
+              ? createSkillToken(option.skill)
+              : option.type === "mcp"
+                ? createMcpToken(option.server)
+                : option.type === "tab"
+                  ? createTabToken(option.tab)
+                  : option.type === "thread"
+                    ? createThreadToken(option.thread)
+                    : createAttachmentToken(option.attachment, attachmentTokenActions);
     const trailingSpace = document.createTextNode(" ");
     range.insertNode(trailingSpace);
     range.insertNode(token);
@@ -1367,6 +1377,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
                     >
                       {option.type === "agent" ? (
                         <AgentAvatar agent={option.agent} />
+                      ) : option.type === "guest" ? (
+                        <AgentAvatar seed={`${option.guest.owner}/${option.guest.name}`} />
                       ) : option.type === "everyone" ? (
                         <span class="mention-picker-skill-icon" aria-hidden="true">
                           <UsersRound />

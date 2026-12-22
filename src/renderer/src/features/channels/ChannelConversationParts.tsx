@@ -5,7 +5,8 @@
  */
 
 import type { ChannelPage } from "@pokebots/contracts/ipc";
-import { Button, ErrorReference } from "@pokebots/ui";
+import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
+import { Button, ErrorReference, Globe2, IconButton, UserPlus } from "@pokebots/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@pokebots/ui/components/SettingsPanel";
 import { ChannelAvatar } from "@pokebots/ui/features/channels/ChannelAvatar";
 import { ChannelSharedBadge } from "@pokebots/ui/features/channels/ChannelBridgeParts";
@@ -20,6 +21,8 @@ import type { ConversationChannelSettingsPaneProps } from "../conversation/conve
 import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { channelRoutinesPort, eventRoutinesPort } from "../conversation/routines-port";
+import { peopleSummary } from "../shared-rooms/room-view";
+import { ChannelBridgeSignIn } from "./ChannelBridgeSignIn";
 import { ChannelEditor } from "./ChannelEditor";
 import { stoppedChannelTasks } from "./channel-conversation-rows";
 import { useChannels } from "./channels-context";
@@ -80,44 +83,83 @@ export function ChannelErrorNotice() {
 
 export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: () => void }) {
   const channels = useChannels();
-  const { t } = useText();
+  const { t, format } = useText();
   const page = useOpenChannel(props.channelId);
   return (
     <Show when={page()}>
       {(current) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          class="conversation-title channel-title no-drag"
-          aria-label={t("channel.settings.title")}
-          onClick={props.onOpenSettings}
-          disabled={current().channel.archived}
-        >
-          <ChannelAvatar
-            members={current().channel.members}
-            agents={channels.agents()}
-            icon={current().channel.icon}
-            imageUrl={current().channel.imageUrl}
-          />
-          <span class="channel-header-copy">
-            <h1>{current().channel.name}</h1>
-            <Show when={current().channel.title.trim()}>
-              {(title) => <span class="channel-header-title">{title()}</span>}
-            </Show>
-            <Show when={current().channel.bridge}>
-              {(bridge) => (
-                <ChannelSharedBadge servers={bridge().servers} roomName={bridge().roomName} paused={bridge().paused} />
-              )}
-            </Show>
-          </span>
-        </Button>
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            class="conversation-title channel-title no-drag"
+            aria-label={t("channel.settings.title")}
+            onClick={props.onOpenSettings}
+            disabled={current().channel.archived}
+          >
+            <ChannelAvatar
+              members={current().channel.members}
+              agents={channels.agents()}
+              icon={current().channel.icon}
+              imageUrl={current().channel.imageUrl}
+            />
+            <span class="channel-header-copy">
+              <h1 dir="auto">{current().channel.room?.name ?? current().channel.name}</h1>
+              <Show when={!current().channel.room && current().channel.title.trim()}>
+                {(title) => <span class="channel-header-title">{title()}</span>}
+              </Show>
+              <Show when={current().channel.room}>
+                {(room) => (
+                  <span class="channel-header-title shared-header-people" title={peopleSummary(room(), t, format)}>
+                    <Globe2 aria-hidden="true" />
+                    <span class="sr-only">{t("sharedRooms.shared")}</span>
+                    <span>{peopleSummary(room(), t, format)}</span>
+                  </span>
+                )}
+              </Show>
+              <Show when={!current().channel.room && current().channel.bridge}>
+                {(bridge) => (
+                  <ChannelSharedBadge
+                    servers={bridge().servers}
+                    roomName={bridge().roomName}
+                    paused={bridge().paused}
+                  />
+                )}
+              </Show>
+            </span>
+          </Button>
+          </>
       )}
+    </Show>
+  );
+}
+
+/** "Invite people" beside the title. Only the owner of a room invites, while the server can reach it. */
+export function ChannelHeaderActions(props: { channelId: string }) {
+  const channels = useChannels();
+  const { t } = useText();
+  const page = useOpenChannel(props.channelId);
+  const canInvite = () => {
+    const room = page()?.channel.room;
+    return room?.role === "owner" && room.connection === "ok" && channels.sharedRooms.supported();
+  };
+  return (
+    <Show when={canInvite()}>
+      <IconButton
+        label={t("sharedRooms.addPeople")}
+        variant="ghost"
+        class="header-panel-toggle"
+        onClick={() => channels.sharedRooms.show({ kind: "invite", channelId: props.channelId })}
+      >
+        <UserPlus aria-hidden="true" />
+      </IconButton>
     </Show>
   );
 }
 
 export function ChannelEmptyState(props: { channelId: string }) {
   const channels = useChannels();
+  const { t } = useText();
   const page = useOpenChannel(props.channelId);
   return (
     <Show when={page()}>
@@ -129,8 +171,23 @@ export function ChannelEmptyState(props: { channelId: string }) {
             icon={current().channel.icon}
             imageUrl={current().channel.imageUrl}
           />
-          <h2>{current().channel.name}</h2>
-          <Show when={current().channel.title}>
+          <h2 dir="auto">{current().channel.room?.name ?? current().channel.name}</h2>
+          <Show when={current().channel.room?.people.length === 1 && current().channel.room}>
+            {(room) => (
+              <>
+                <p>{t("sharedRooms.empty")}</p>
+                <Show when={room().role === "owner" && channels.sharedRooms.supported()}>
+                  <Button
+                    size="sm"
+                    onClick={() => channels.sharedRooms.show({ kind: "invite", channelId: props.channelId })}
+                  >
+                    {t("sharedRooms.addPeople")}
+                  </Button>
+                </Show>
+              </>
+            )}
+          </Show>
+          <Show when={!current().channel.room && current().channel.title}>
             <p class="channel-empty-title">{current().channel.title}</p>
           </Show>
           <Show when={current().channel.instructions}>
@@ -182,6 +239,7 @@ export function ChannelAboveComposer(props: { channelId: string }) {
     <Show when={page()}>
       {(current) => (
         <>
+          <Show when={current().channel.room}>{(room) => <RoomNotice room={room()} />}</Show>
           <For each={waitNotes(current())}>
             {(text) => (
               <p class="channel-wait-note" role="status">
@@ -196,11 +254,38 @@ export function ChannelAboveComposer(props: { channelId: string }) {
             onResume={resumeTask}
             onCancel={onCancel()}
           />
-          <Show when={!current().channel.archived && !current().channel.members.length}>
+          <Show when={!current().channel.archived && !current().channel.room && !current().channel.members.length}>
             <p>{t("channel.conversation.noMembers")}</p>
           </Show>
         </>
       )}
+    </Show>
+  );
+}
+
+/** The one quiet line of a shared room that says why bots or messages wait. */
+function RoomNotice(props: { room: SharedRoomView }) {
+  const channels = useChannels();
+  const { t } = useText();
+  const text = () => {
+    if (props.room.connection === "offline") return t("sharedRooms.connectionOffline");
+    if (props.room.paused) return t("sharedRooms.paused");
+    if (props.room.stopped) return t("sharedRooms.stopped");
+    if (props.room.settings.paused) return t("sharedRooms.botsPaused");
+    return undefined;
+  };
+  return (
+    <Show
+      when={props.room.connection !== "signed-out"}
+      fallback={<ChannelBridgeSignIn serverId={channels.bridgeServer()?.id} inline />}
+    >
+      <Show when={text()}>
+        {(line) => (
+          <p class="channel-wait-note" role="status">
+            {line()}
+          </p>
+        )}
+      </Show>
     </Show>
   );
 }

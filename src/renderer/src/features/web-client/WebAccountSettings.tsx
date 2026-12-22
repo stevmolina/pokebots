@@ -26,6 +26,7 @@ import { NotificationMatrix, NotificationScopeTitle } from "@pokebots/ui/feature
 import { SendShortcutSelect } from "@pokebots/ui/features/settings/SendShortcutSelect";
 import { SettingsDialogShell, type SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { SettingsMachinesTab } from "@pokebots/ui/features/settings/SettingsMachinesTab";
+import type { SettingsProfileSharedRooms } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SettingsProfileTab } from "@pokebots/ui/features/settings/SettingsProfileTab";
 import { SidebarChatOrderSelect } from "@pokebots/ui/features/settings/SidebarChatOrderSelect";
 import { SoundChoiceSelect } from "@pokebots/ui/features/settings/SoundChoiceSelect";
@@ -92,6 +93,7 @@ export interface WebAccountSettingsProps {
   /** Opens the settings of one machine in this modal. */
   onOpenMachine: (serverId: string) => void;
   onSignOut: () => Promise<void>;
+  sharedRooms?: SettingsProfileSharedRooms | undefined;
   /** The levels of each host and its agents, which apply on all devices of the user. */
   notifications: WebNotificationSettings;
   /** Web Push of this browser: notifications while no window of the app shows. */
@@ -241,6 +243,7 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             canListSessions
             canRevokeSession
             onSignOut={props.onSignOut}
+            sharedRooms={props.sharedRooms}
           />
         </Tabs.Content>
 

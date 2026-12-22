@@ -1,0 +1,412 @@
+// The preview's shared rooms: an in-memory Rooms account of Ana, with Ben as a teammate, one waiting
+// invitation and one room chat. Every request changes this state, so the UI can be built against it.
+import type { AgentEvent, Channel, ChannelMessage } from "@pokebots/contracts/ipc";
+import type {
+  SharedRoomContact,
+  SharedRoomFeature,
+  SharedRoomGuests,
+  SharedRoomInvitation,
+  SharedRoomInvitee,
+  SharedRoomMe,
+  SharedRoomPendingInvite,
+  SharedRoomPerson,
+  SharedRoomsRequest,
+  SharedRoomsResult,
+  SharedRoomView,
+} from "@pokebots/contracts/shared-rooms";
+
+const FEATURES: SharedRoomFeature[] = ["handles", "members", "bots", "files", "once"];
+
+const ANA = { id: "u_ana", name: "Ana", tag: "4f2a", handle: "ana" };
+const BEN: SharedRoomContact = { id: "u_ben", name: "Ben", tag: "9c1e", handle: "ben" };
+const CARLA: SharedRoomContact = { id: "u_carla", name: "Carla", tag: "77b0", handle: null };
+
+export interface MockSharedRoomsHost {
+  channels: Map<string, Channel>;
+  messages: Map<string, ChannelMessage[]>;
+  emit: (event: AgentEvent) => void;
+  agentName: (agentId: string) => string;
+}
+
+/** A state of the seeded room that a story shows. */
+export interface MockSharedRoomsScenario {
+  /** What the room chat says about itself. */
+  room?: Partial<Pick<SharedRoomView, "connection" | "paused" | "stopped" | "role" | "name">>;
+  /** No other person yet, and no message. */
+  alone?: boolean;
+  /** How many invitations wait. One without it. */
+  invitations?: number;
+  /** Names of 40 unbroken characters. */
+  longNames?: boolean;
+}
+
+export function createMockSharedRooms(
+  host: MockSharedRoomsHost,
+  seedAgentId?: string,
+  scenario: MockSharedRoomsScenario = {},
+) {
+  const me: SharedRoomMe = { id: ANA.id, name: ANA.name, tag: ANA.tag, code: "7K3M-Q9TD", handle: ANA.handle };
+  const contacts: SharedRoomContact[] = [BEN, CARLA];
+  const invitations: SharedRoomInvitation[] = [];
+  const pending = new Map<string, SharedRoomPendingInvite[]>();
+  const links = new Map<string, number>();
+  let next = 0;
+  const id = (prefix: string) => `${prefix}_preview_${++next}`;
+  const now = () => new Date().toISOString();
+
+  const rooms = () => [...host.channels.values()].filter((channel) => channel.room && !channel.archived);
+  const roomChannel = (channelId: string) => {
+    const channel = host.channels.get(channelId);
+    if (!channel?.room) throw new Error("This room does not exist.");
+    return { channel, room: channel.room };
+  };
+  const changed = (channel: Channel) => {
+    host.emit({ type: "channels-changed", channelId: channel.id, revision: channel.revision });
+    host.emit({ type: "shared-rooms-changed" });
+  };
+  const save = (channel: Channel, room: SharedRoomView, fields: Partial<Channel> = {}) => {
+    const updated: Channel = { ...channel, ...fields, room, revision: channel.revision + 1 };
+    host.channels.set(channel.id, updated);
+    changed(updated);
+    return updated;
+  };
+
+  const you = (role: SharedRoomPerson["role"], agentIds: string[], guests: SharedRoomGuests): SharedRoomPerson => ({
+    id: ANA.id,
+    name: ANA.name,
+    tag: ANA.tag,
+    role,
+    you: true,
+    online: true,
+    agents: agentIds.map((agentId) => ({ name: host.agentName(agentId), open: guests !== "off" })),
+  });
+  const teammate = (contact: SharedRoomContact, role: SharedRoomPerson["role"]): SharedRoomPerson => ({
+    id: contact.id,
+    name: contact.name,
+    tag: contact.tag,
+    role,
+    you: false,
+    online: contact.id === BEN.id,
+    agents:
+      contact.id === BEN.id
+        ? [
+            { name: "Designer", open: true },
+            { name: "Researcher", open: false },
+          ]
+        : [],
+  });
+
+  function openRoom(input: {
+    name: string;
+    role: SharedRoomPerson["role"];
+    others: SharedRoomPerson[];
+    agentIds: string[];
+    guests: SharedRoomGuests;
+    roomId?: string;
+  }): Channel {
+    const roomId = input.roomId ?? id("r");
+    const existing = rooms().find((channel) => channel.room?.roomId === roomId);
+    if (existing) return existing;
+    const channel: Channel = {
+      id: id("channel-room"),
+      name:
+        input.name
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, "-")
+          .replace(/^-+|-+$/gu, "") || "room",
+      title: input.name,
+      instructions: "",
+      isolated: true,
+      members: input.agentIds.map((agentId) => ({ agentId })),
+      leadAgentId: null,
+      archived: false,
+      revision: 1,
+      createdAt: now(),
+      bridge: { roomId, roomName: input.name, servers: [], paused: false },
+      room: {
+        roomId,
+        name: input.name,
+        role: input.role,
+        people: [you(input.role, input.agentIds, input.guests), ...input.others],
+        settings: { guests: input.guests, together: false, togetherLimit: 10, paused: false },
+        paused: false,
+        connection: "ok",
+        stopped: false,
+        features: [...FEATURES],
+      },
+    };
+    host.channels.set(channel.id, channel);
+    host.messages.set(channel.id, []);
+    changed(channel);
+    return channel;
+  }
+
+  function invite(channelId: string, people: SharedRoomInvitee[]): NonNullable<SharedRoomsResult["failed"]> {
+    const failed: NonNullable<SharedRoomsResult["failed"]> = [];
+    const list = pending.get(channelId) ?? [];
+    for (const entry of people) {
+      const value = "contactId" in entry ? entry.contactId : entry.address;
+      const address = value.replace(/^@/u, "").toLowerCase();
+      const contact = contacts.find(
+        (candidate) =>
+          candidate.id === value ||
+          candidate.handle === address ||
+          `${candidate.name.toLowerCase()}@example.com` === address,
+      );
+      if (address === ANA.handle || address === "ana@example.com") failed.push({ value, reason: "self" });
+      else if (!contact) failed.push({ value, reason: "not-found" });
+      else if (roomChannel(channelId).room.people.some((person) => person.id === contact.id))
+        failed.push({ value, reason: "already-member" });
+      else if (!list.some((item) => item.person.id === contact.id))
+        list.push({ id: id("inv"), person: contact, expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString() });
+    }
+    pending.set(channelId, list);
+    host.emit({ type: "shared-rooms-changed" });
+    return failed;
+  }
+
+  function seed(agentId: string) {
+    const room = openRoom({
+      name: "Launch week",
+      role: "owner",
+      others: [teammate(BEN, "member")],
+      agentIds: [agentId],
+      guests: "answer",
+      roomId: "r_launch_week",
+    });
+    const mine = host.agentName(agentId);
+    const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    const lines: [ChannelMessage["author"], "user" | "assistant", string, number][] = [
+      [
+        {
+          kind: "member",
+          id: "local-user:user-1",
+          name: ANA.name,
+          shared: { name: ANA.name, kind: "person", you: true },
+        },
+        "user",
+        "Ben, can your Designer look at the launch page before Friday?",
+        34,
+      ],
+      [
+        {
+          kind: "member",
+          id: "room:rooms:p:ben00001",
+          name: BEN.name,
+          shared: { name: BEN.name, kind: "person" },
+        },
+        "user",
+        "Sure. @Designer (Ben) review the headline and the hero.",
+        32,
+      ],
+      [
+        {
+          kind: "agent",
+          id: "room:rooms:a:ben00002",
+          name: "Designer · Ben",
+          shared: { name: "Designer", owner: BEN.name, kind: "agent" },
+        },
+        "assistant",
+        "The headline is clear. The hero needs one call to action, not two.",
+        30,
+      ],
+      [
+        {
+          kind: "agent",
+          id: agentId,
+          name: mine,
+          shared: { name: mine, owner: ANA.name, kind: "agent", you: true },
+        },
+        "assistant",
+        "I can draft the single button copy: **Start free**.",
+        12,
+      ],
+    ];
+    host.messages.set(
+      room.id,
+      lines.map(([author, role, text, minutesAgo], index) => ({
+        id: `room-message-${index + 1}`,
+        channelId: room.id,
+        sequence: index + 1,
+        author,
+        taskId: null,
+        superseded: false,
+        message: {
+          id: `room-message-${index + 1}`,
+          author: role,
+          text,
+          createdAt: at(minutesAgo),
+          status: "completed",
+          replyToMessageId: null,
+        },
+      })),
+    );
+    pending.set(room.id, [{ id: "inv_carla", person: CARLA, expiresAt: null }]);
+    const long = "Konstantinopolitanischerdudelsackpfeifer";
+    for (let index = 0; index < (scenario.invitations ?? 1); index += 1)
+      invitations.push({
+        id: index ? `inv_pricing_${index}` : "inv_pricing",
+        roomName: scenario.longNames ? long : index ? `Pricing review ${index + 1}` : "Pricing review",
+        from: scenario.longNames ? { ...BEN, name: long } : BEN,
+        createdAt: at(8),
+        expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+      });
+    adjust(room.id, long);
+  }
+
+  function adjust(channelId: string, long: string) {
+    const { channel, room } = roomChannel(channelId);
+    let people = room.people;
+    if (scenario.alone) {
+      people = people.filter((person) => person.you);
+      host.messages.set(channelId, []);
+      pending.delete(channelId);
+    }
+    if (scenario.longNames)
+      people = people.map((person) => (person.you ? person : { ...person, name: long }));
+    const role = scenario.room?.role;
+    if (role === "member")
+      people = people.map((person) => ({ ...person, role: person.you ? ("member" as const) : ("owner" as const) }));
+    save(channel, {
+      ...room,
+      people,
+      ...scenario.room,
+      ...(scenario.longNames ? { name: long } : {}),
+    });
+  }
+
+  if (seedAgentId) seed(seedAgentId);
+
+  const view = (channelId: string): SharedRoomsResult => ({
+    connected: true,
+    room: structuredClone(roomChannel(channelId).room),
+  });
+  const people = (channelId: string): SharedRoomsResult => ({
+    ...view(channelId),
+    pending: structuredClone(pending.get(channelId) ?? []),
+    links: links.get(channelId) ?? 0,
+  });
+
+  async function execute(request: SharedRoomsRequest): Promise<SharedRoomsResult> {
+    switch (request.kind) {
+      case "state":
+        return {
+          connected: true,
+          me: { ...me },
+          features: [...FEATURES],
+          invitations: structuredClone(invitations),
+          open: rooms().map((channel) => ({ roomId: channel.room?.roomId ?? "", channelId: channel.id })),
+        };
+      case "contacts": {
+        const query = request.query.toLowerCase();
+        return {
+          connected: true,
+          contacts: contacts.filter(
+            (contact) => contact.name.toLowerCase().includes(query) || contact.handle?.includes(query),
+          ),
+        };
+      }
+      case "alias":
+        if (contacts.some((contact) => contact.handle === request.alias.toLowerCase()))
+          throw new Error("This alias is taken.");
+        me.handle = request.alias.toLowerCase();
+        return { connected: true, me: { ...me } };
+      case "create": {
+        const channel = openRoom({ ...request, role: "owner", others: [] });
+        const failed = invite(channel.id, request.people);
+        return { connected: true, channelId: channel.id, ...(failed.length ? { failed } : {}) };
+      }
+      case "accept": {
+        const at = invitations.findIndex((entry) => entry.id === request.invitationId);
+        const invitation = invitations[at];
+        if (!invitation) throw new Error("This invitation is no longer available.");
+        invitations.splice(at, 1);
+        const channel = openRoom({
+          ...request,
+          name: invitation.roomName,
+          role: "member",
+          others: [teammate(invitation.from, "owner")],
+          roomId: `r_${invitation.id}`,
+        });
+        return { connected: true, channelId: channel.id };
+      }
+      case "decline": {
+        const at = invitations.findIndex((entry) => entry.id === request.invitationId);
+        if (at >= 0) invitations.splice(at, 1);
+        host.emit({ type: "shared-rooms-changed" });
+        return { connected: true, invitations: structuredClone(invitations) };
+      }
+      case "join":
+      case "open": {
+        const channel = openRoom({
+          ...request,
+          name: "Launch room",
+          role: "member",
+          others: [teammate(BEN, "owner")],
+          ...(request.kind === "open" ? { roomId: request.roomId } : {}),
+        });
+        return { connected: true, channelId: channel.id };
+      }
+      case "people":
+        return people(request.channelId);
+      case "invite": {
+        const failed = invite(request.channelId, request.people);
+        return { ...people(request.channelId), ...(failed.length ? { failed } : {}) };
+      }
+      case "link":
+        links.set(request.channelId, (links.get(request.channelId) ?? 0) + 1);
+        return { ...people(request.channelId), link: "https://rooms.mcpbox.dev/join/preview" };
+      case "revoke":
+        pending.set(
+          request.channelId,
+          (pending.get(request.channelId) ?? []).filter((entry) => entry.id !== request.inviteId),
+        );
+        return people(request.channelId);
+      case "revoke-links":
+        links.set(request.channelId, 0);
+        return people(request.channelId);
+      case "remove": {
+        const { channel, room } = roomChannel(request.channelId);
+        save(channel, { ...room, people: room.people.filter((person) => person.id !== request.personId) });
+        return view(request.channelId);
+      }
+      case "settings": {
+        const { channel, room } = roomChannel(request.channelId);
+        const settings = { ...room.settings, ...request.settings };
+        save(channel, {
+          ...room,
+          settings,
+          people: room.people.map((person) =>
+            person.you
+              ? {
+                  ...person,
+                  agents: person.agents.map((agent) => ({
+                    ...agent,
+                    open: settings.guests !== "off" && !settings.paused,
+                  })),
+                }
+              : person,
+          ),
+        });
+        return view(request.channelId);
+      }
+      case "rename": {
+        const { channel, room } = roomChannel(request.channelId);
+        save(channel, { ...room, name: request.name }, { title: request.name });
+        return view(request.channelId);
+      }
+      case "pause": {
+        const { channel, room } = roomChannel(request.channelId);
+        save(channel, { ...room, paused: request.paused });
+        return view(request.channelId);
+      }
+      case "leave": {
+        const { channel, room } = roomChannel(request.channelId);
+        save(channel, room, { archived: true });
+        return { connected: true };
+      }
+    }
+  }
+
+  return { execute };
+}

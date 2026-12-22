@@ -458,7 +458,7 @@ export function ConversationTimeline() {
   // presence loads, after the person leaves, and on mobile.
   const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
     // A person on another server, through a linked room: the name, then the server.
-    const bridged = bridgedAuthorOrigin(sender);
+    const bridged = channel?.sharedRoom?.() ? null : bridgedAuthorOrigin(sender);
     if (bridged)
       return {
         kind: "member",

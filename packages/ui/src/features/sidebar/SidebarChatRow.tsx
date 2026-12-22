@@ -195,7 +195,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
       return `channel:${channel().id}`;
     },
     get name() {
-      return channel().name;
+      return channel().room?.name ?? channel().name;
     },
     get preview() {
       const current = wait();
@@ -224,7 +224,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     server: undefined,
     avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
     mark: () => null,
-    nameMark: () => (channel().bridge ? <ChannelSharedMark /> : null),
+    nameMark: () => (channel().bridge || channel().room ? <ChannelSharedMark /> : null),
     menu: () => <SidebarChannelContextMenu channel={channel()} pinned={pinned()} />,
     open: () => props.onSelectChannel?.(channel().id),
   };

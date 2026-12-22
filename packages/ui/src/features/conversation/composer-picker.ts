@@ -16,8 +16,18 @@ export interface PickerFrame {
   bottom: number;
 }
 
+/** A bot that another person brought to a shared room and opened to mentions. */
+export interface ComposerGuest {
+  name: string;
+  owner: string;
+  /** The text that addresses it, such as `@Designer`. */
+  mention: string;
+}
+
 export type PickerOption =
   | { type: "agent"; agent: ComposerAgent }
+  /** A bot of another person in a shared room. It inserts its mention as plain text. */
+  | { type: "guest"; guest: ComposerGuest }
   /** Addresses every member of a channel. It inserts the text `@everyone`. */
   | { type: "everyone" }
   /** `showSlug` is set when another listed skill has the same name: the slug tells them apart. */
@@ -45,6 +55,7 @@ export interface PickerSection {
 export function pickerOptionKey(option: PickerOption): string {
   if (option.type === "agent") return `agent:${option.agent.id}`;
   if (option.type === "everyone") return "everyone";
+  if (option.type === "guest") return `guest:${option.guest.owner}/${option.guest.name}`;
   if (option.type === "skill") return `skill:${option.skill.skillId}`;
   if (option.type === "tab") return `tab:${option.tab.id}`;
   if (option.type === "thread") return `thread:${option.thread.id}`;
@@ -54,6 +65,8 @@ export function pickerOptionKey(option: PickerOption): string {
 export function pickerOptionText(option: PickerOption, t: TextValue["t"]): string {
   if (option.type === "agent") return t("composer.picker.option.agent", { name: option.agent.name });
   if (option.type === "everyone") return t("composer.picker.everyone");
+  if (option.type === "guest")
+    return t("composer.picker.option.agent", { name: `${option.guest.name}, ${option.guest.owner}` });
   if (option.type === "skill") {
     const name = option.showSlug ? `${option.skill.name} ${option.skill.slug}` : option.skill.name;
     return t("composer.picker.option.skill", { name });
@@ -68,6 +81,7 @@ export function pickerOptionText(option: PickerOption, t: TextValue["t"]): strin
 export function pickerOptionName(option: PickerOption, t: TextValue["t"]): string {
   if (option.type === "agent") return option.agent.name;
   if (option.type === "everyone") return t("composer.picker.everyone");
+  if (option.type === "guest") return option.guest.name;
   if (option.type === "skill") return option.skill.name;
   if (option.type === "tab") return tabTitle(option.tab);
   if (option.type === "thread") return option.thread.title;
@@ -80,6 +94,7 @@ export function pickerOptionDescription(
   format: TextValue["format"],
 ): string | undefined {
   if (option.type === "everyone") return t("composer.picker.everyoneDescription");
+  if (option.type === "guest") return option.guest.owner;
   if (option.type === "attachment") return format.fileSize(option.attachment.size);
   if (option.type === "skill") return skillDescription(option.skill);
   if (option.type === "mcp") return mcpServerDescription(option.server);
@@ -152,6 +167,7 @@ export function pickerOptionBadge(
   if (option.type === "thread") return { label: t(THREAD_STATE_LABELS[threadStateLabel(option.thread)]) };
   if (option.type === "agent") return { label: t("composer.picker.badge.agent"), icon: Bot };
   if (option.type === "everyone") return { label: t("composer.picker.badge.channel"), icon: UsersRound };
+  if (option.type === "guest") return { label: t("composer.picker.badge.agent"), icon: Bot };
   if (option.type === "attachment") return { label: t("composer.picker.badge.file"), icon: File };
   if (option.type === "mcp") return { label: MCP_BADGE, icon: Plug };
   switch (option.skill.origin ?? "marketplace") {

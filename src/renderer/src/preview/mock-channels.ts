@@ -32,6 +32,7 @@ import {
 import { markdownPreviewText } from "@pokebots/contracts/markdown-preview-text";
 import { sourceText } from "@pokebots/i18n/source";
 import { avatarImageDataUrl } from "@pokebots/ui/avatar-image";
+import { createMockSharedRooms, type MockSharedRoomsScenario } from "./mock-shared-rooms";
 
 /** A save keeps the picture, as the host does: the draft carries the icon only when it changes. */
 function storedPicture(channel: Channel | undefined): Pick<Channel, "icon" | "imageUrl"> {
@@ -61,6 +62,9 @@ export function createMockChannels(
   emit: (event: AgentEvent) => void,
   agentName: (agentId: string) => string,
   seeds: readonly MockChannelSeed[] = [],
+  /** The agent in the preview's shared room chat. Absent: no room chat and no invitation at start. */
+  sharedRoomAgentId?: string,
+  sharedRoomsScenario?: MockSharedRoomsScenario,
 ) {
   const channels = new Map<string, Channel>(seeds.map((seed) => [seed.channel.id, structuredClone(seed.channel)]));
   const messages = new Map<string, ChannelMessage[]>(
@@ -77,6 +81,11 @@ export function createMockChannels(
     if (!channel) throw new Error("Channel not found.");
     return channel;
   };
+  const sharedRooms = createMockSharedRooms(
+    { channels, messages, emit, agentName },
+    sharedRoomAgentId,
+    sharedRoomsScenario,
+  );
   /** The preview's Rooms: one room to pick, and a link that names no other server yet. */
   const bridgeExecute = async (request: ChannelBridgeRequest): Promise<ChannelBridgeResult> => {
     if (request.kind === "rooms") return { connected: true, rooms: [{ id: "r_preview", name: "Launch room" }] };
@@ -117,6 +126,7 @@ export function createMockChannels(
   };
   return {
     bridgeExecute,
+    sharedRoomsExecute: sharedRooms.execute,
     listChannels: async (): Promise<ChannelSummary[]> =>
       [...channels.values()].map((channel) => {
         const latest = (messages.get(channel.id) ?? []).at(-1);
@@ -207,24 +217,27 @@ export function createMockChannels(
           ]),
         ];
         const routed = !recipients.length && channel.members.length > 1 && channel.leadAgentId !== null;
-        work.push({
-          id: taskId,
-          channelId: channel.id,
-          rootTaskId: taskId,
-          parentTaskId: null,
-          ownerAgentId: recipients[0] ?? channel.leadAgentId,
-          requestMessageId: id,
-          instruction: input.text,
-          attachmentDraftIds: input.attachmentDraftIds,
-          expectedResult: "Complete the requested work and report the result.",
-          sourceMessageIds: [id],
-          dependencies: [],
-          resources: ["host"],
-          state: "queued",
-          revision: 0,
-          assignmentCount: 0,
-          error: null,
-        });
+        // A shared room is quiet: without a mention, nothing starts.
+        const quiet = channel.room !== undefined && !recipients.length;
+        if (!quiet)
+          work.push({
+            id: taskId,
+            channelId: channel.id,
+            rootTaskId: taskId,
+            parentTaskId: null,
+            ownerAgentId: recipients[0] ?? channel.leadAgentId,
+            requestMessageId: id,
+            instruction: input.text,
+            attachmentDraftIds: input.attachmentDraftIds,
+            expectedResult: "Complete the requested work and report the result.",
+            sourceMessageIds: [id],
+            dependencies: [],
+            resources: ["host"],
+            state: "queued",
+            revision: 0,
+            assignmentCount: 0,
+            error: null,
+          });
         for (const agentId of recipients.slice(1)) {
           const siblingId = crypto.randomUUID();
           work.push({
@@ -250,8 +263,13 @@ export function createMockChannels(
           id,
           channelId: channel.id,
           sequence: list.length + 1,
-          author: { kind: "member", id: "preview", name: "You" },
-          taskId,
+          author: {
+            kind: "member",
+            id: "preview",
+            name: "You",
+            ...(channel.room ? { shared: { name: "Ana", kind: "person" as const, you: true } } : {}),
+          },
+          taskId: quiet ? null : taskId,
           superseded: false,
           message: {
             id,

@@ -1,7 +1,7 @@
 /** The right-click menu on a channel, in the pinned strip and in a section alike. */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
-import { ContextMenu, Hash, Link2, Pin, PinOff, RotateCcw } from "@pokebots/ui";
+import { ContextMenu, Hash, Link2, LogOut, Pin, PinOff, RotateCcw } from "@pokebots/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { DeleteIcon, EditIcon } from "./SidebarIcons";
@@ -44,7 +44,21 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
             </ContextMenu.Item>
           )}
         </Show>
-        <Show when={props.onDeleteChannel}>
+        <Show when={menuProps.channel.room && props.sharedRooms}>
+          {(rooms) => (
+            <>
+              <ContextMenu.Separator />
+              <ContextMenu.Item
+                class="ui-action-menu-danger agent-context-danger"
+                onSelect={() => rooms().onLeave(menuProps.channel.id)}
+              >
+                <LogOut class="agent-context-icon size-4" aria-hidden="true" />
+                <span>{t("sharedRooms.leave")}</span>
+              </ContextMenu.Item>
+            </>
+          )}
+        </Show>
+        <Show when={!menuProps.channel.room && props.onDeleteChannel}>
           <ContextMenu.Separator />
           {/* The host refuses to delete a channel while a task runs there: the user stops it first. */}
           <ContextMenu.Item

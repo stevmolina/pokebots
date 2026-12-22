@@ -84,6 +84,7 @@ import { serversPort } from "./features/servers/servers-port";
 import type { HostProviderSettings } from "./features/settings/ProviderSettingsSection";
 import { useSettings } from "./features/settings/settings-context";
 import { settingsPort } from "./features/settings/settings-port";
+import { sharedRoomsIdentity } from "./features/shared-rooms/sidebar-shared-rooms";
 import { AppShortcuts } from "./features/shortcuts/AppShortcuts";
 import { onShortcutCommand, runShortcutCommand } from "./features/shortcuts/shortcut-commands";
 import { shortcutPlatform } from "./features/shortcuts/shortcut-platform";
@@ -1219,9 +1220,11 @@ function AppSettings(props: AccountProps) {
     preferencesLoadFailed,
     reloadPreferences,
   } = useSettings();
+  const channels = useChannels();
   return (
     <Loading>
       <SettingsModal
+        sharedRooms={sharedRoomsIdentity(channels)}
         // The settings show only as a page of the window, so they wait for the page.
         open={appSettingsOpen() && windowPage.settingsPlacement("personal") !== undefined}
         page={windowPage.settingsPlacement("personal")}

@@ -40,6 +40,8 @@ export interface ChatMessageAuthor {
    * and an agent's reply has no bubble. The agent dock still tints an agent's bubble.
    */
   chatColor?: AvatarColor | undefined;
+  /** Who owns a bot of a shared room, shown muted after its name: a person's name, or "You". */
+  owner?: string | undefined;
   /** The other Pokebots server of a message that came through a linked room. Its name shows after the author's. */
   origin?: { server: string; serverKey: string } | undefined;
 }
@@ -345,6 +347,13 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
                 >
                   {props.author.name}
                 </Button>
+              )}
+            </Show>
+            <Show when={props.author.owner}>
+              {(owner) => (
+                <span class="message-author-owner" dir="auto">
+                  {owner()}
+                </span>
               )}
             </Show>
             <Show when={props.author.origin}>

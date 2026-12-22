@@ -26,8 +26,21 @@ import {
 import { useText } from "../../text";
 import "./rooms.css";
 
+export interface RoomsPageChats {
+  /** The chat of this room on this server. */
+  channelOf: (roomId: string) => string | undefined;
+  openChat: (channelId: string) => void;
+  openWithBots: (roomId: string, name: string) => void;
+}
+
 /** The same Rooms view for desktop and web. The consumer supplies the host transport. */
-export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; accountControls?: JSX.Element }) {
+export function RoomsPanel(props: {
+  request: RoomsPort;
+  onConnect: () => void;
+  accountControls?: JSX.Element;
+  /** On a server with shared rooms: a room that is open here has a chat, and that chat is its one composer. */
+  chats?: RoomsPageChats | undefined;
+}) {
   const { t, format, errorMessage } = useText();
   const [state, setState] = createStore<{
     query: string;
@@ -473,7 +486,9 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                     disabled={state.busy}
                     aria-current={state.room?.id === room.id ? "true" : undefined}
                     onClick={() => {
-                      if (state.room?.id !== room.id) void action(() => open(room));
+                      const channelId = props.chats?.channelOf(room.id);
+                      if (channelId) props.chats?.openChat(channelId);
+                      else if (state.room?.id !== room.id) void action(() => open(room));
                     }}
                   >
                     <span
@@ -520,6 +535,21 @@ export function RoomsPanel(props: { request: RoomsPort; onConnect: () => void; a
                     <ArrowLeft aria-hidden="true" />
                   </IconButton>
                   <h1 title={room().name}>{room().name}</h1>
+                  <Show when={props.chats}>
+                    {(chats) => (
+                      <Button
+                        variant="secondary"
+                        disabled={state.busy}
+                        onClick={() => {
+                          const channelId = chats().channelOf(room().id);
+                          if (channelId) chats().openChat(channelId);
+                          else chats().openWithBots(room().id, room().name);
+                        }}
+                      >
+                        {t(chats().channelOf(room().id) ? "common.open" : "sharedRooms.openWithBots")}
+                      </Button>
+                    )}
+                  </Show>
                   <Show when={room().role === "owner"}>
                     <Button
                       class="rooms-invite"

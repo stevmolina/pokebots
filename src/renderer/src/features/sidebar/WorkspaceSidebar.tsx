@@ -42,6 +42,7 @@ import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { sidebarSharedRooms } from "../shared-rooms/sidebar-shared-rooms";
 import { onShortcutCommand } from "../shortcuts/shortcut-commands";
 import { usePresence } from "../team/team-context";
 import { useWindowPage } from "../window/window-page-context";
@@ -546,6 +547,7 @@ export function WorkspaceSidebar(props: {
         showingArchivedChannels={channelsListed() && !allMachinesOn() && channels.state.archived}
         onToggleArchivedChannels={channelsListed() && !allMachinesOn() ? channels.toggleArchived : undefined}
         onCreateChannel={channelsListed() && !allMachinesOn() ? channels.create : undefined}
+        sharedRooms={channelsListed() && !allMachinesOn() ? sidebarSharedRooms(channels) : undefined}
         onJoinSharedChannel={
           channelsListed() && !allMachinesOn() && channels.bridgeJoinTargets().length ? channels.join : undefined
         }

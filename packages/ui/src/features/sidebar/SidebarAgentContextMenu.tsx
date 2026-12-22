@@ -13,6 +13,7 @@ import {
   ContextMenu,
   Copy,
   Ellipsis,
+  Globe2,
   Link2,
   MessageCirclePlus,
   Moon,
@@ -122,6 +123,14 @@ export function SidebarAgentContextMenu(menuProps: {
           <Settings class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.agentMenu.settings")}</span>
         </ContextMenu.Item>
+        <Show when={!props.allMachines && !menuProps.userHidden && props.sharedRooms}>
+          {(rooms) => (
+            <ContextMenu.Item onSelectAfterClose={() => rooms().onCreate(menuProps.agent.id)}>
+              <Globe2 class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("sharedRooms.newWith", { name: menuProps.agent.name })}</span>
+            </ContextMenu.Item>
+          )}
+        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />

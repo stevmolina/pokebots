@@ -1,3 +1,4 @@
+import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type {
   AccountUsage,
   AgentApproval,
@@ -114,6 +115,18 @@ export interface ConversationChannelSource {
   name: () => string;
   /** An archived channel takes no message and no answer. */
   readOnly: () => boolean;
+  /** Why a read-only channel takes no message, when it is not archived. */
+  readOnlyNotice?: (() => string | undefined) | undefined;
+  /** The words of the empty message box, when the channel has its own. */
+  placeholder?: (() => string | undefined) | undefined;
+  /** Bots of other people that a mention can name, after the member agents. */
+  guests?: (() => readonly ComposerGuest[]) | undefined;
+  /** A room that people of other servers are in. Its messages never name a server. */
+  sharedRoom?: (() => boolean) | undefined;
+  /** Actions of the chat header, after the title. */
+  HeaderActions?: (() => JSX.Element) | undefined;
+  /** The channel takes no file, so the composer offers none. */
+  attachmentsHidden?: (() => boolean) | undefined;
   /** The agent that wrote an agent row, with the name the channel keeps for it. */
   author: (message: AgentMessage) => ChatMessageAuthor;
   /** A person's message that this user sent, not another member's. */

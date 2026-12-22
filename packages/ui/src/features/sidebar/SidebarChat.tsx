@@ -39,6 +39,7 @@ import { SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSect
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
+import { SidebarInvitations } from "./SidebarInvitations";
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
 import { sortByLayoutOrder } from "./sidebar-agent-order";
@@ -163,7 +164,16 @@ function NewButton(newProps: { platform: ShortcutPlatform | undefined }) {
                   <Hash aria-hidden="true" />
                   {t("sidebar.new.channel")}
                 </DropdownMenu.Item>
-                <Show when={props.onJoinSharedChannel}>
+                <Show when={props.sharedRooms}>
+                  {(rooms) => (
+                    <DropdownMenu.Item onSelectAfterClose={() => rooms().onCreate()}>
+                      <Globe2 aria-hidden="true" />
+                      {t("sharedRooms.new")}
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
+                {/* "Join with a link" moves into New shared room on a host that has it. */}
+                <Show when={!props.sharedRooms && props.onJoinSharedChannel}>
                   {(join) => (
                     <DropdownMenu.Item onSelectAfterClose={() => join()()}>
                       <Globe2 aria-hidden="true" />
@@ -554,6 +564,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             />
             <SidebarSearchField onOpen={props.onOpenSearch} />
           </Show>
+          <SidebarInvitations />
           <SidebarFeaturedAgent />
           <Show
             when={props.allMachines}
