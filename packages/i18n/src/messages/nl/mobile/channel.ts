@@ -210,6 +210,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "Te veel uitnodigingen. Probeer het later opnieuw.",
   "mobile.channel.room.failOther": "Niet verzonden",
   "mobile.channel.room.shared": "Gedeelde ruimte",
+  "mobile.channel.room.settings": "Ruimte-instellingen",
   "mobile.channel.room.onlyYou": "Alleen jij",
   "mobile.channel.room.youInList": "jij",
   "mobile.channel.room.peopleCount": { one: "{count} persoon", other: "{count} personen" },

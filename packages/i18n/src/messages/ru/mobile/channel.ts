@@ -231,6 +231,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "Слишком много приглашений. Повторите позже.",
   "mobile.channel.room.failOther": "Не отправлено",
   "mobile.channel.room.shared": "Общая комната",
+  "mobile.channel.room.settings": "Настройки комнаты",
   "mobile.channel.room.onlyYou": "Только вы",
   "mobile.channel.room.youInList": "вы",
   "mobile.channel.room.peopleCount": {

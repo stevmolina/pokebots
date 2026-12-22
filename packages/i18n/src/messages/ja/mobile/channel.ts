@@ -206,6 +206,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "招待が多すぎます。後でもう一度お試しください。",
   "mobile.channel.room.failOther": "送信できませんでした",
   "mobile.channel.room.shared": "共有ルーム",
+  "mobile.channel.room.settings": "ルーム設定",
   "mobile.channel.room.onlyYou": "あなただけ",
   "mobile.channel.room.youInList": "あなた",
   "mobile.channel.room.peopleCount": { other: "{count}人" },

@@ -55,7 +55,6 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.botsPaused": "Your bots are paused in this room.",
   "sharedRooms.connectionOffline": "Messages send when the connection is back.",
   "sharedRooms.removed": "You are no longer in this room.",
-  "sharedRooms.signedOut": "Connect your Rooms account to continue.",
   "sharedRooms.empty": "No one else is here yet.",
   "sharedRooms.waitingFor": "Waiting for {names}",
 

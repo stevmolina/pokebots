@@ -203,6 +203,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "초대가 너무 많습니다. 나중에 다시 시도하세요.",
   "mobile.channel.room.failOther": "보내지 못함",
   "mobile.channel.room.shared": "공유 방",
+  "mobile.channel.room.settings": "방 설정",
   "mobile.channel.room.onlyYou": "나만",
   "mobile.channel.room.youInList": "나",
   "mobile.channel.room.peopleCount": { other: "{count}명" },

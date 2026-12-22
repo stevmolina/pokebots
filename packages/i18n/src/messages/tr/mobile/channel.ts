@@ -208,6 +208,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "Çok fazla davet. Daha sonra yeniden deneyin.",
   "mobile.channel.room.failOther": "Gönderilemedi",
   "mobile.channel.room.shared": "Ortak oda",
+  "mobile.channel.room.settings": "Oda ayarları",
   "mobile.channel.room.onlyYou": "Yalnızca siz",
   "mobile.channel.room.youInList": "siz",
   "mobile.channel.room.peopleCount": { one: "{count} kişi", other: "{count} kişi" },

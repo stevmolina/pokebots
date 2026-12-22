@@ -212,6 +212,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "Demasiadas invitaciones. Inténtalo más tarde.",
   "mobile.channel.room.failOther": "No se envió",
   "mobile.channel.room.shared": "Sala compartida",
+  "mobile.channel.room.settings": "Ajustes de la sala",
   "mobile.channel.room.onlyYou": "Solo tú",
   "mobile.channel.room.youInList": "tú",
   "mobile.channel.room.peopleCount": { one: "{count} persona", other: "{count} personas" },

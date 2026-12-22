@@ -200,6 +200,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "邀请过多，请稍后再试。",
   "mobile.channel.room.failOther": "未发送",
   "mobile.channel.room.shared": "共享房间",
+  "mobile.channel.room.settings": "房间设置",
   "mobile.channel.room.onlyYou": "只有你",
   "mobile.channel.room.youInList": "你",
   "mobile.channel.room.peopleCount": { other: "{count} 人" },

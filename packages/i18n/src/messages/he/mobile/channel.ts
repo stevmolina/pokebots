@@ -214,6 +214,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "יותר מדי הזמנות. נסו שוב מאוחר יותר.",
   "mobile.channel.room.failOther": "לא נשלח",
   "mobile.channel.room.shared": "חדר משותף",
+  "mobile.channel.room.settings": "הגדרות החדר",
   "mobile.channel.room.onlyYou": "רק אני",
   "mobile.channel.room.youInList": "אני",
   "mobile.channel.room.peopleCount": { one: "אדם אחד ({count})", two: "{count} אנשים", other: "{count} אנשים" },

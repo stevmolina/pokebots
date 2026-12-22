@@ -238,6 +238,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "دعوات كثيرة. حاول مرة أخرى لاحقًا.",
   "mobile.channel.room.failOther": "لم تُرسل",
   "mobile.channel.room.shared": "غرفة مشتركة",
+  "mobile.channel.room.settings": "إعدادات الغرفة",
   "mobile.channel.room.onlyYou": "أنت فقط",
   "mobile.channel.room.youInList": "أنت",
   "mobile.channel.room.peopleCount": {

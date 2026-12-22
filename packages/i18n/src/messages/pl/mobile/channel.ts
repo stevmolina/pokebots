@@ -232,6 +232,7 @@ export const messages = {
   "mobile.channel.room.failLimit": "Za dużo zaproszeń. Spróbuj ponownie później.",
   "mobile.channel.room.failOther": "Nie wysłano",
   "mobile.channel.room.shared": "Wspólny pokój",
+  "mobile.channel.room.settings": "Ustawienia pokoju",
   "mobile.channel.room.onlyYou": "Tylko Ty",
   "mobile.channel.room.youInList": "Ty",
   "mobile.channel.room.peopleCount": {
