@@ -159,9 +159,11 @@ import {
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
+import { createNightWindow } from "./night-window";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
 import {
+  approvePokebotsUpdate,
   pokebotsUpdateStatus,
   retryPokebotsUpdateWhenIdle,
   shouldQuitForPokebotsUpdate,
@@ -199,6 +201,7 @@ import { OWNER_SETTLEMENT_KEY } from "./thread-settlement-store";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
+import { quitIntoUpdate } from "./update-readiness";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
@@ -228,6 +231,8 @@ let serverSafeMode: ServerSafeMode | null = null;
  * code, and the restart policy, such as the one of Docker, tries the start again.
  */
 const SERVER_SAFE_MODE_LIFETIME_MS = 60 * 60 * 1_000;
+/** The nightly update of this computer waits until nobody used it for this time. */
+const NIGHT_IDLE_SECONDS = 10 * 60;
 process.on("unhandledRejection", (reason) => reportMainProcessFailure("unhandledRejection", reason));
 process.on("uncaughtExceptionMonitor", (error, origin) => reportMainProcessFailure(origin, error));
 
@@ -2063,16 +2068,36 @@ if (!hasSingleInstanceLock) {
       ).catch((error) => logger.warn("Unable to start the selected server's connection:", toLogValue(error)));
       if (usesPokebotsUpdateJob(app.getPath("exe"))) {
         const currentVersion = updater.getStatus().currentVersion;
-        const safeToRestart = () => built.describeRestartReadiness().safeToRestart;
         let previous = pokebotsUpdateStatus(currentVersion);
+        // The automatic install switch approves one build each night, when nobody uses this computer.
+        const night = createNightWindow();
+        let approvedTonight: string | null = null;
         const poll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(safeToRestart)) {
-            app.quit();
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness)) {
+            // `before-quit` starts the shutdown before `quit` returns.
+            quitIntoUpdate({
+              resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
+              quit: () => app.quit(),
+              quitStarted: () => shutdownStarted,
+            });
             return;
           }
           const next = pokebotsUpdateStatus(currentVersion);
+          if (
+            !shutdownStarted &&
+            next.phase === "ready" &&
+            next.availableVersion !== approvedTonight &&
+            built.requestedUpdate.snapshot().autoInstall &&
+            night.isOpen() &&
+            powerMonitor.getSystemIdleTime() >= NIGHT_IDLE_SECONDS
+          ) {
+            approvedTonight = next.availableVersion;
+            approvePokebotsUpdate().catch((error) =>
+              logger.warn("The nightly update was not approved:", toLogValue(error)),
+            );
+          }
           if (!shutdownStarted && next.phase === "installing") {
-            retryPokebotsUpdateWhenIdle(safeToRestart);
+            retryPokebotsUpdateWhenIdle(built.describeRestartReadiness);
           }
           if (
             next.phase === previous.phase &&

@@ -94,6 +94,7 @@ import {
 import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
+import { RunnerAwayError } from "../session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
@@ -402,6 +403,10 @@ export interface ProviderHooks {
    * process still runs, so nothing restarts: the next turn of this agent starts a new process.
    */
   onAgentClientLost(agentId: string, client: AgentClient): Effect.Effect<void>;
+  /** Runs when the computer that ran this session restarts into an update: its turns continue there. */
+  onRunnerAway?(agentId: string, client: AgentClient): Effect.Effect<void>;
+  /** Whether this server restarts into an update, and the next start continues the turns that it stops. */
+  restartsIntoUpdate?(): boolean;
   /** The shared folder, which every Workspace only agent may write besides its workspace. */
   sharedRoot(): string;
   /**
@@ -480,6 +485,8 @@ export class ProviderRuntime implements ProviderPort {
   #sessionRunners: SessionRunnerPort | null;
   /** The clients of the sessions that run on a runner, with their agent. Their exit restarts nothing. */
   readonly #runnerClients = new Map<AgentClient, string>();
+  /** Runner sessions that ended while this server stops for an update. */
+  readonly #runnerExitsBeforeUpdate: [AgentClient, Error][] = [];
   readonly #runnerStarts = new Map<AgentClient, Deferred.Deferred<void, ProviderOperationFailed>>();
   readonly #bundledExecutables: BundledProviderExecutables;
   readonly #credentials: ProviderClientContext;
@@ -3386,12 +3393,27 @@ export class ProviderRuntime implements ProviderPort {
   #handleRunnerExit(client: AgentClient, error: Error): boolean {
     const agentId = this.#runnerClients.get(client);
     if (agentId === undefined) return false;
+    // The Team API stops before the agents, so each runner is lost first. The next start continues
+    // these turns, so they stay open.
+    if (this.#hooks.restartsIntoUpdate?.()) {
+      this.#runnerExitsBeforeUpdate.push([client, error]);
+      return true;
+    }
     this.#runnerClients.delete(client);
     if (this.#hooks.isStopping()) return true;
     this.#conversation.unloadClientThreads(client);
+    if (error instanceof RunnerAwayError && this.#hooks.onRunnerAway) {
+      Effect.runFork(this.#hooks.onRunnerAway(agentId, client).pipe(Effect.forkIn(this.#scope)));
+      return true;
+    }
     Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));
     this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
     return true;
+  }
+
+  /** The restart into an update did not happen: the turns of the runners that were lost for it end now. */
+  updateRestartCancelled(): void {
+    for (const [client, error] of this.#runnerExitsBeforeUpdate.splice(0)) this.#handleRunnerExit(client, error);
   }
 
   /** True when `client` was an agent's own process. Its exit restarts nothing; see `onAgentClientLost`. */

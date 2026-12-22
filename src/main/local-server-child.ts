@@ -117,6 +117,8 @@ const localServerCommandSchema = Schema.Union([
   Schema.Struct({ type: Schema.Literal("unpublish") }),
   Schema.Struct({ type: Schema.Literal("members"), members: Schema.Unknown }),
   Schema.Struct({ type: Schema.Literal("members-unavailable") }),
+  // The desktop app quits into an update, so the next start of this server continues the turns that stop.
+  Schema.Struct({ type: Schema.Literal("continue-turns"), resume: Schema.Boolean }),
   // The answer to one Marketplace read: `error` when it failed, else `bytes` (base64) for a file, else `value`.
   Schema.Struct({
     type: Schema.Literal("marketplace"),
@@ -382,6 +384,8 @@ export interface StartLocalServerChildOptions {
   /** Calls `onLine` with each line of the control pipe. */
   readCommands: (onLine: (line: string) => void) => void;
   publisher: LocalServerPublisher;
+  /** The next start continues the turns that a stop of this server ends, or false for the usual stop. */
+  continueTurns: (resume: boolean) => void;
   /** A failed command leaves the server on loopback only. The message names no secret. */
   warn: (message: string, cause: unknown) => void;
 }
@@ -399,6 +403,7 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
   publisher,
   members,
   marketplace,
+  continueTurns,
   warn,
 }: StartLocalServerChildOptions) {
   if (!teamStore.configured)
@@ -418,6 +423,10 @@ export const startLocalServerChild = Effect.fn("LocalServerChild.start")(functio
     if (!command) return;
     if (command.type === "marketplace") {
       marketplace.answer(command);
+      return;
+    }
+    if (command.type === "continue-turns") {
+      continueTurns(command.resume);
       return;
     }
     if (command.type === "members-unavailable") {

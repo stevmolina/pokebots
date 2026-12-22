@@ -553,7 +553,7 @@ export const messages = {
   "settings.updates.actionFailed": "לא ניתן לעדכן את Pokebots.",
   "settings.updates.autoInstall.title": "התקנת עדכונים אוטומטית",
   "settings.updates.autoInstall.description":
-    "Pokebots מופעל מחדש לתוך עדכון שהורד כשהסוכנים אינם פעילים. חברים בשרתים שלך מנותקים לזמן קצר.",
+    "Pokebots מתקין את העדכונים של היום יחד, פעם אחת בלילה. הסוכנים ממשיכים לאחר ההפעלה מחדש. חברים בשרתים שלך מנותקים לזמן קצר.",
   "settings.updates.autoUpdateProviders.title": "עדכון ספקים אוטומטי",
   "settings.updates.autoUpdateProviders.description":
     "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",

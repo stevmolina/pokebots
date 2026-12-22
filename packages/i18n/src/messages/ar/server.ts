@@ -755,7 +755,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "ينزّل {name} كل إصدار جديد من Pokebots عند صدوره.",
   "server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "server.update.autoInstallDescription":
-    "يُعاد تشغيل {name} إلى تحديث تم تنزيله عندما يكون وكلاؤه خاملين. ينقطع اتصال الأعضاء لوقت قصير ثم يعيدون الاتصال تلقائيًا.",
+    "يثبّت {name} تحديثات اليوم معًا مرة واحدة كل ليلة. يواصل وكلاؤه العمل بعد إعادة التشغيل، ويعيد الأعضاء الاتصال تلقائيًا.",
   "server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
   "server.update.autoProvidersDescription":
     "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
@@ -787,7 +787,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "رفض ومتابعة",
   "server.update.dialog.restartWaiting": "بانتظار انتهاء {reasons}.",
   "server.update.dialog.restartSoon": "تبدأ إعادة التشغيل بعد لحظات.",
-  "server.update.dialog.agentTime": "لدى الوكلاء دقيقتان للانتهاء. ثم يعيد الخادم التشغيل ويتابعون من تلقاء أنفسهم.",
+  "server.update.dialog.agentTime": "لدى الوكلاء 15 ثانية للانتهاء. ثم يعيد الخادم التشغيل ويتابعون من تلقاء أنفسهم.",
   "server.update.dialog.restartRunning": "جارٍ بدء Pokebots {version}…",
   "server.update.dialog.onlineStep": "العودة إلى الاتصال",
   "server.update.dialog.waitIdle": "الانتظار حتى يصبح الوكلاء خاملين",

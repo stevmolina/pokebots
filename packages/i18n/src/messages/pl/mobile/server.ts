@@ -1509,7 +1509,7 @@ export const messages = {
   "mobile.server.update.autoDownloadDescription": "{name} pobiera każdą nową wersję Pokebots, gdy tylko się ukaże.",
   "mobile.server.update.autoInstallTitle": "Instaluj aktualizacje automatycznie",
   "mobile.server.update.autoInstallDescription":
-    "{name} uruchamia się ponownie z pobraną aktualizacją, gdy agenci są bezczynni. Członkowie zostają na chwilę rozłączeni i łączą się ponownie automatycznie.",
+    "{name} instaluje aktualizacje z całego dnia razem, raz w nocy. Agenci kontynuują pracę po ponownym uruchomieniu, a członkowie łączą się ponownie automatycznie.",
   "mobile.server.update.autoProvidersTitle": "Aktualizuj dostawców automatycznie",
   "mobile.server.update.autoProvidersDescription":
     "Gdy nowa wersja CLI dostawcy pobranego przez Pokebots jest gotowa, Pokebots ją instaluje. Trwający czat najpierw się kończy. Twoje własne CLI pozostają bez zmian.",

@@ -442,7 +442,7 @@ A VPS that runs one Pokebots container from a Compose stack, such as `/srv/stack
 new images by itself and installs one only when the owner or an admin selects Install in Server
 Settings > Updates, on the desktop, the web client or the phone. An install restarts the server, and
 each restart drops every client, so it never happens by itself. **Update all** on the desktop also asks
-this server. It gives running agents two minutes, and their work continues after the restart.
+this server. It gives running agents 15 seconds, and their work continues after the restart.
 
 Set it up once, as root, from a checkout of this repository on the VPS:
 
@@ -641,6 +641,7 @@ environment of Pokebots, so they can read these values.
 | --- | --- |
 | `XAI_API_KEY`, `CURSOR_API_KEY`, `CLINE_API_KEY` | A provider API key. |
 | `OPENBOT_CODEX_PATH`, `OPENBOT_CLAUDE_PATH`, `OPENBOT_GROK_PATH`, `OPENBOT_OPENCODE_PATH`, `OPENBOT_CURSOR_PATH`, `OPENBOT_CLINE_PATH`, `OPENBOT_KIMI_PATH`, `OPENBOT_DEVIN_PATH`, `OPENBOT_COPILOT_PATH`, `OPENBOT_MISTRAL_PATH`, `OPENBOT_ANTIGRAVITY_PATH`, `OPENBOT_PI_PATH`, `OPENBOT_MUSE_PATH` | Another provider executable. Mount it read-only in the container. |
+| `OPENBOT_NIGHT_UPDATE_HOUR` | The hour, 0 to 23 in the time zone of the container, when the automatic install switch installs an update. The default is 4. A container uses UTC when `TZ` is not set. |
 | `OPENBOT_AUTH_API_URL` | Another account server, for example a [self-hosted account service](self-hosting.md). |
 | `OPENBOT_DISPLAY_SIZE` | The size of the virtual display that computer use reads, as `WIDTHxHEIGHT` from 640x480 to 2576x2576. The default is 1280x800. A value that is not valid writes a warning in `docker logs`, and the container starts with 1280x800. See [Display size](self-hosted-server.md#display-size) for when to use 1920x1080. `docker/instances/compose.yaml` does not pass it, so an instance uses 1280x800. |
 | `OPENBOT_SETUP_PAGE_PORT` | A port from 1024 to 65535 for the [setup page](umbrel.md#the-setup-page), which signs the server in from a browser. The Umbrel app sets it. Publish the port only behind a proxy that asks for a password: any client that reaches it can sign in a server that is signed out. |

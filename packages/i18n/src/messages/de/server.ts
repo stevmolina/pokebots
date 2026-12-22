@@ -623,7 +623,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} lädt jede neue Pokebots-Version herunter, sobald sie erscheint.",
   "server.update.autoInstallTitle": "Updates automatisch installieren",
   "server.update.autoInstallDescription":
-    "{name} startet mit einem heruntergeladenen Update neu, sobald seine Agenten inaktiv sind. Mitglieder werden kurz getrennt und automatisch erneut verbunden.",
+    "{name} installiert die Updates eines Tages zusammen, einmal pro Nacht. Die Agenten machen nach dem Neustart weiter, und Mitglieder werden automatisch erneut verbunden.",
   "server.update.autoProvidersTitle": "Anbieter automatisch aktualisieren",
   "server.update.autoProvidersDescription":
     "Wenn eine neue Version einer Anbieter-CLI, die Pokebots geladen hat, bereit ist, installiert Pokebots sie. Ein laufender Chat endet zuerst. Ihre eigenen CLIs bleiben unverändert.",
@@ -656,7 +656,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Warten auf {reasons}.",
   "server.update.dialog.restartSoon": "Der Neustart beginnt gleich.",
   "server.update.dialog.agentTime":
-    "Die Agenten haben 2 Minuten, um fertig zu werden. Dann startet der Server neu, und sie machen von selbst weiter.",
+    "Die Agenten haben 15 Sekunden, um fertig zu werden. Dann startet der Server neu, und sie machen von selbst weiter.",
   "server.update.dialog.restartRunning": "Pokebots {version} wird gestartet…",
   "server.update.dialog.onlineStep": "Wieder online",
   "server.update.dialog.waitIdle": "Warten, bis die Agenten inaktiv sind",

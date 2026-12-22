@@ -699,7 +699,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} מוריד כל גרסה חדשה של Pokebots כשהיא יוצאת.",
   "server.update.autoInstallTitle": "התקנת עדכונים אוטומטית",
   "server.update.autoInstallDescription":
-    "{name} מופעל מחדש לתוך עדכון שהורד כשהסוכנים שלו לא פעילים. חברים מתנתקים לזמן קצר ומתחברים שוב אוטומטית.",
+    "{name} מתקין את העדכונים של היום יחד, פעם אחת בלילה. הסוכנים שלו ממשיכים לאחר ההפעלה מחדש, והחברים מתחברים שוב אוטומטית.",
   "server.update.autoProvidersTitle": "עדכון ספקים אוטומטי",
   "server.update.autoProvidersDescription":
     "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",
@@ -730,7 +730,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "דחייה והמשך",
   "server.update.dialog.restartWaiting": "ממתין לסיום: {reasons}.",
   "server.update.dialog.restartSoon": "ההפעלה מחדש מתחילה בעוד רגע.",
-  "server.update.dialog.agentTime": "לסוכנים יש 2 דקות לסיים. לאחר מכן השרת יופעל מחדש והם ימשיכו מעצמם.",
+  "server.update.dialog.agentTime": "לסוכנים יש 15 שניות לסיים. לאחר מכן השרת יופעל מחדש והם ימשיכו מעצמם.",
   "server.update.dialog.restartRunning": "מפעיל את Pokebots {version}…",
   "server.update.dialog.onlineStep": "חזרה לפעולה",
   "server.update.dialog.waitIdle": "להמתין עד שהסוכנים לא פעילים",

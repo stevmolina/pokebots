@@ -12,18 +12,26 @@
 //      stops continues one time in the same provider session, before a message that waits, and shows one line.
 //   4. A turn that ended while the server stopped does not run again (Codex, whose history tells it).
 //   5. Control: a restart with no mark, as after a crash, leaves the turn interrupted.
+//   6. The Mac path, with the real update job of the app and the real service: an approved update waits 15
+//      seconds at most for a running turn, a file transfer holds it, a quit that does not start takes the
+//      mark back, and the stopped turn continues one time.
+//   7. The automatic install switch: it installs at night only, once, and stops busy agents after their
+//      time. A hosted server still installs when idle, at any hour.
 // `bun run test:update-resume`. Writes .openbot-build/update-resume-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type UpdateStatus } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AGENT_RESUME_FILE, takeAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { createNightWindow, type NightWindow, nightHourFrom } from "../src/main/night-window";
+import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
 import { RequestedUpdate } from "../src/main/requested-update";
+import { checkRestartReadiness, quitIntoUpdate } from "../src/main/update-readiness";
 import { type InstallPreparation, UpdateOperationFailure } from "../src/main/update-service";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/update-resume-e2e");
@@ -33,7 +41,7 @@ const logPath = join(root, "turns.jsonl");
 const historyPath = join(root, "history.jsonl");
 const fakeCodex = join(root, "codex");
 const fakeOpenCode = join(root, "opencode");
-const NOTE = "The server restarted to install an update";
+const NOTE = "Pokebots restarted to install an update";
 
 // Before the service modules load: the provider processes and the stores read the home folder.
 process.env.HOME = home;
@@ -195,7 +203,12 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 /** A server with an update ready, whose copy and work the check controls. */
-function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
+function updateHost(options: {
+  agentTimeMs: number;
+  installFails?: boolean;
+  night?: NightWindow;
+  clientInUse?: () => boolean;
+}) {
   const status: UpdateStatus = {
     phase: "ready",
     currentVersion: "0.74.0",
@@ -227,7 +240,12 @@ function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
     getAutoDownload: () => true,
     setAutoDownload: () => Effect.void,
   });
-  const preference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false };
+  const preference = {
+    autoDownload: true,
+    allowRemoteUpdates: true,
+    autoInstall: options.night !== undefined,
+    autoUpdateProviders: false,
+  };
   const update = new RequestedUpdate({
     updater,
     describeReadiness: () => ({ safeToRestart: state.reasons.length === 0, reasons: state.reasons }),
@@ -238,6 +256,8 @@ function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
     pollMs: 20,
     graceMs: 5,
     agentTimeMs: options.agentTimeMs,
+    ...(options.night ? { night: options.night } : {}),
+    ...(options.clientInUse ? { clientInUse: options.clientInUse } : {}),
   });
   return { state, update };
 }
@@ -474,6 +494,167 @@ async function checkProvider(provider: Provider) {
   await stop();
 }
 
+/** The request that the update script writes when it holds the lock. The script itself has its own test. */
+function installRequest(directory: string, commit: string, command: "probe" | "quit") {
+  const lock = join(directory, "lock");
+  const token = `${process.pid} ${process.pid} ${commit}`;
+  writeFileSync(join(lock, "install-request"), `${command} ${token}`);
+  rmSync(join(lock, "idle"), { force: true });
+  rmSync(join(lock, "busy"), { force: true });
+  return { idle: () => existsSync(join(lock, "idle")), busy: () => existsSync(join(lock, "busy")) };
+}
+
+async function checkNight() {
+  await check("night: one window each night, not on the night of the start", async () => {
+    let clock = new Date(2026, 11, 22, 18, 0).getTime();
+    const at = (day: number, hour: number, minute = 0) => {
+      clock = new Date(2026, 11, day, hour, minute).getTime();
+    };
+    const night = createNightWindow({ now: () => clock });
+    assert.equal(night.isOpen(), false);
+    assert.equal(night.msUntilNext(), 10 * 3_600_000);
+    at(23, 4);
+    assert.equal(night.isOpen(), true);
+    assert.equal(createNightWindow({ now: () => clock }).isOpen(), false, "An app that started tonight waits a day.");
+    at(23, 5, 59);
+    assert.equal(night.isOpen(), true);
+    at(23, 6);
+    assert.equal(night.isOpen(), false);
+    at(22, 18);
+    const late = createNightWindow({ now: () => clock, hour: 23 });
+    at(23, 0, 30);
+    assert.equal(late.isOpen(), true, "A night goes on after midnight.");
+    assert.deepEqual(["7", "0", "23", "24", "x", undefined].map(nightHourFrom), [7, 0, 23, 4, 4, 4]);
+  });
+
+  await check("night: a ready update waits for the night, then busy agents hold it for their time only", async () => {
+    let open = false;
+    const { state, update } = updateHost({
+      agentTimeMs: 100,
+      night: { isOpen: () => open, msUntilNext: () => 50 },
+    });
+    await runCauseEffect(update.setPreference({ autoInstall: true }));
+    await new Promise((done) => setTimeout(done, 200));
+    assert.equal(update.snapshot().restart, null, "Nothing is scheduled in the day.");
+    assert.equal(state.copies, 0);
+    open = true;
+    await waitFor("the copy at night", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the restart at night", () => state.installs === 1);
+    assert.deepEqual(state.marks, [true], "The agents continue after it.");
+    await runCauseEffect(update.dispose());
+  });
+
+  await check("night: a hosted server installs in the day, when idle", async () => {
+    const { state, update } = updateHost({
+      agentTimeMs: 20,
+      night: { isOpen: () => false, msUntilNext: () => 60_000 },
+      clientInUse: () => false,
+    });
+    await runCauseEffect(update.setPreference({ autoInstall: true }));
+    await new Promise((done) => setTimeout(done, 150));
+    assert.equal(state.copies, 0, "A busy server waits with no limit.");
+    state.reasons = [];
+    await waitFor("the copy", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the restart", () => state.installs === 1);
+    await runCauseEffect(update.dispose());
+  });
+}
+
+async function checkMacUpdate() {
+  const first = await start("codex");
+  const chat = await createAgent("Mac");
+  const directory = join(root, "mac-update");
+  mkdirSync(join(directory, "lock"), { recursive: true });
+  const commit = "a".repeat(40);
+  writeFileSync(join(directory, "lock", "pid"), String(process.pid));
+  for (const name of ["built-commit", "staged-commit", "approved-commit"]) writeFileSync(join(directory, name), commit);
+  const contents = join(directory, "offer", "Pokebots.app", "Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  writeFileSync(join(contents, "Info.plist"), "<plist/>");
+  writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
+  let clock = Date.now();
+  const job = createPokebotsUpdateJob({
+    label: "app.pokebots.update-resume-e2e",
+    stateDirectory: directory,
+    plist: join(directory, "none.plist"),
+    now: () => clock,
+  });
+  let transfers = false;
+  const readiness = () =>
+    checkRestartReadiness({
+      agentWork: first.service.hasActiveWork(),
+      hostBlockers: [],
+      activeBrowserControls: 0,
+      activeFileTransfers: transfers,
+      updaterBusy: false,
+      initializationPending: false,
+    });
+  const resumeAgentsAfterRestart = (resume: boolean) => {
+    first.service.continueTurnsAfterStop(resume);
+    if (resume) writeAgentResume(first.resumeFile);
+    else clearAgentResume(first.resumeFile);
+  };
+  const work = await send(chat.id, "HOLD Mac work");
+  await waitFor("the turn to run", () => current?.mailbox.getDelivery(work)?.delivery.turnId);
+
+  await check(
+    "Mac: a running turn holds an approved update for 15 seconds, and a file transfer for longer",
+    async () => {
+      assert.equal(readiness().safeToRestart, false, "The real service reports its turn.");
+      const probe = installRequest(directory, commit, "probe");
+      assert.equal(job.shouldQuitForInstall(readiness), false);
+      assert.ok(probe.idle() && !probe.busy(), "The copy of the app starts while the agent works.");
+      const quit = installRequest(directory, commit, "quit");
+      clock += 14_900;
+      assert.equal(job.shouldQuitForInstall(readiness), false, "The agent has its time.");
+      assert.equal(quit.busy(), false, "The script keeps waiting.");
+      transfers = true;
+      clock += 100;
+      assert.equal(job.shouldQuitForInstall(readiness), false, "The transfer holds the quit.");
+      assert.equal(quit.busy(), true, "The script asks again later.");
+      transfers = false;
+      installRequest(directory, commit, "quit");
+      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits at the limit.");
+    },
+  );
+
+  await check("Mac: a quit that does not start takes the mark back", async () => {
+    const seen: boolean[] = [];
+    const options = {
+      resumeAgentsAfterRestart,
+      quit: () => void seen.push(existsSync(first.resumeFile)),
+      quitStarted: () => false,
+    };
+    assert.equal(quitIntoUpdate(options), false);
+    assert.deepEqual(seen, [true], "The mark is there before the quit.");
+    assert.equal(existsSync(first.resumeFile), false);
+  });
+
+  await check("Mac: the turn that the quit stops continues one time", async () => {
+    let quitting: Promise<void> | null = null;
+    const started = quitIntoUpdate({
+      resumeAgentsAfterRestart,
+      quit: () => {
+        quitting = stop();
+      },
+      quitStarted: () => quitting !== null,
+    });
+    assert.equal(started, true);
+    await quitting;
+    const mark = allTurns().length;
+    const next = await start("codex");
+    assert.equal(await settled(work), "completed");
+    const after = allTurns().slice(mark);
+    assert.equal(after.length, 1, "One turn runs after the restart.");
+    assert.ok(after[0]?.text.includes(NOTE));
+    assert.equal(after[0]?.sessionId, loggedTurns("HOLD Mac work")[0]?.sessionId, "In the same provider session.");
+    assert.equal(existsSync(next.resumeFile), false, "The mark is used.");
+  });
+  await stop();
+}
+
 try {
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
   await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
@@ -550,6 +731,8 @@ try {
 
   await checkProvider("codex");
   await checkProvider("opencode");
+  await checkMacUpdate();
+  await checkNight();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

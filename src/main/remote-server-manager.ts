@@ -123,6 +123,7 @@ import {
   REMOTE_COMPUTER_USE_CAPABILITY,
   type RemoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
+import { SESSION_RUNNER_PAUSE_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-pause-v1";
 import {
   SESSION_RUNNER_CAPABILITY,
   type SessionRunnerCallEvent,
@@ -1400,6 +1401,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         enabled: this.#store.sharesSessions(server.id),
         supported: this.supportsCapability(server.id, SESSION_RUNNER_CAPABILITY),
         v2: this.supportsCapability(server.id, SESSION_RUNNER_V2_CAPABILITY),
+        pause: this.supportsCapability(server.id, SESSION_RUNNER_PAUSE_CAPABILITY),
         connected: this.#connections.stateFor(server.id) === "online",
       }));
   }

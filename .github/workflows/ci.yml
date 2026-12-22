@@ -604,6 +604,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:update-resume
 
+      - name: Run the session runner restart E2E test
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:session-runner-pause
+
       - name: Run the ACP subagent card E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:acp-subagents

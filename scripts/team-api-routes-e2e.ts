@@ -479,6 +479,10 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
 } from "@pokebots/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import {
+  SESSION_RUNNER_PAUSE_CAPABILITY,
+  SESSION_RUNNER_PAUSE_ROUTES,
+} from "@pokebots/contracts/team-protocol/session-runner-pause-v1";
 import { SESSION_RUNNER_CAPABILITY, SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import {
   SESSION_RUNNER_V2_CAPABILITY,
@@ -2989,6 +2993,10 @@ async function runRouteChecks() {
         record("runnerOut", memberId, sessionId, messages);
         return memberId === runnerOwner && sessionId === runnerSession;
       },
+      pause: (memberId, sessionId, runnerId) => {
+        record("runnerPause", memberId, sessionId, runnerId);
+        return memberId === runnerOwner && sessionId === runnerSession && runnerId === "fixture-runner";
+      },
       independentServers: (memberId) =>
         memberId === runnerOwner
           ? [
@@ -3837,6 +3845,27 @@ async function runRouteChecks() {
         callsOf("runnerState").length === 1 &&
         callsOf("runnerOut").length === 2,
       [summary(absent), summary(registered), summary(accepted), summary(refused)],
+    );
+
+    const pause = (token: string, extra: string[], json: unknown = { runnerId: "fixture-runner" }) =>
+      call("POST", SESSION_RUNNER_PAUSE_ROUTES.pause, {
+        token,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [SESSION_RUNNER_CAPABILITY, ...extra]),
+        json,
+      });
+    const oldClient = await pause(adaToken, []);
+    const paused = await pause(adaToken, [SESSION_RUNNER_PAUSE_CAPABILITY]);
+    const foreign = await pause(bobToken, [SESSION_RUNNER_PAUSE_CAPABILITY]);
+    const malformed = await pause(adaToken, [SESSION_RUNNER_PAUSE_CAPABILITY], {});
+    check(
+      "a runner pause requires its capability and the session of the runner",
+      oldClient.status !== 200 &&
+        paused.status === 200 &&
+        foreign.status === 404 &&
+        malformed.status !== 200 &&
+        callsOf("runnerPause").length === 2,
+      [summary(oldClient), summary(paused), summary(foreign), summary(malformed)],
     );
 
     const placement = { agentId: "agent-ada" };

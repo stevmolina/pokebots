@@ -426,6 +426,7 @@ import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
+import { createNightWindow, nightHourFrom } from "./night-window";
 import { NotificationPreferenceStore } from "./notification-preference-store";
 import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
@@ -540,7 +541,7 @@ import {
   UPDATE_INSTALL_RECORD_FILE,
 } from "./update-install-guard";
 import { readUpdatePreference, UPDATE_PREFERENCE_FILE, writeUpdatePreference } from "./update-preference-store";
-import { checkRestartReadiness, type RestartReadiness } from "./update-readiness";
+import { checkRestartReadiness, type RestartReadiness, RUNNER_WORK_WITHOUT_PAUSE } from "./update-readiness";
 import {
   createDisabledUpdateAdapter,
   electronUpdaterCacheDirectory,
@@ -884,6 +885,8 @@ export interface ApplicationServices {
   updater: UpdateService;
   /** Point-in-time restart safety for host-managed updates. Nothing holds the instance when empty. */
   describeRestartReadiness: () => RestartReadiness;
+  /** Marks that the next start continues the turns that a quit into an update stops, or takes the mark back. */
+  resumeAgentsAfterRestart: (resume: boolean) => void;
   hostUpdateCoordinator: HostUpdateCoordinator;
   /** The update restart that an admin of a joined server asked for (`host-update-v1`). */
   requestedUpdate: RequestedUpdate;
@@ -5008,6 +5011,21 @@ export async function createApplicationServices({
   const isPersonalVps =
     process.env.AGENTS_MACHINE === "ovh" ||
     (await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "")).trim() === "ovh";
+  let localServersForRestart: LocalServers | null = null;
+  let returnsAfterUpdate = false;
+  /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */
+  const resumeAgentsAfterRestart = (resume: boolean): void => {
+    returnsAfterUpdate = resume;
+    service.continueTurnsAfterStop(resume);
+    localServersForRestart?.continueTurnsAfterStop(resume);
+    try {
+      if (resume) writeAgentResume(agentResumeFile);
+      else clearAgentResume(agentResumeFile);
+    } catch (error) {
+      // The restart goes on: the turns that it stops then stay interrupted.
+      logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
+    }
+  };
   const sessionRunnerClient =
     localServerChild || serverModeEnvironment || hostedServer || isPersonalVps
       ? null
@@ -5024,11 +5042,16 @@ export async function createApplicationServices({
     sessionRunnerActiveSince = () => sessionRunnerClient.activeSince();
     remoteServers.on("changed", sessionRunnerClient.reconcile);
     remoteServers.on("sessionRunnerCall", sessionRunnerClient.handleCall);
+    // The provider list follows the start of the providers. A server that waits for this computer after
+    // an update starts its sessions here as soon as it names their provider.
+    service.on("event", (event) => {
+      if (event.type === "status") sessionRunnerClient.reconcile();
+    });
     sessionRunnerClient.start();
     teardown.push(TEARDOWN_ORDER.sessionRunnerClient, "sessions of joined servers", () => {
       remoteServers.off("changed", sessionRunnerClient.reconcile);
       remoteServers.off("sessionRunnerCall", sessionRunnerClient.handleCall);
-      return sessionRunnerClient.dispose();
+      return sessionRunnerClient.dispose({ returnsAfterUpdate });
     });
   }
   performance.mark("openbot:services.plugin-catalog");
@@ -5081,6 +5104,7 @@ export async function createApplicationServices({
         });
   if (localServers) {
     localServersForTeam = localServers;
+    localServersForRestart = localServers;
     teardown.push(TEARDOWN_ORDER.localServers, "the servers on this computer", () =>
       Effect.runPromise(localServers.stop()),
     );
@@ -5126,6 +5150,7 @@ export async function createApplicationServices({
         writeReady: (line) => process.stdout.write(line),
         members: localServerMembers,
         marketplace: localServerMarketplace,
+        continueTurns: resumeAgentsAfterRestart,
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);
         },
@@ -5445,6 +5470,7 @@ export async function createApplicationServices({
       agentWork: [
         ...service.hasActiveWork(),
         ...(sessionRunnerClient?.hasActiveWork() ? ["session-runner"] : []),
+        ...(sessionRunnerClient?.runsWorkWithoutPause() ? [RUNNER_WORK_WITHOUT_PAUSE] : []),
         ...(workflowRuntime.working() ? ["routine-run"] : []),
         ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
       ],
@@ -5484,16 +5510,7 @@ export async function createApplicationServices({
   requestedUpdate = new RequestedUpdate({
     updater,
     describeReadiness: describeRestartReadiness,
-    resumeAgentsAfterRestart: (resume) => {
-      service.continueTurnsAfterStop(resume);
-      try {
-        if (resume) writeAgentResume(agentResumeFile);
-        else clearAgentResume(agentResumeFile);
-      } catch (error) {
-        // The restart goes on: the turns that it stops then stay interrupted.
-        logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
-      }
-    },
+    resumeAgentsAfterRestart,
     preference: updatePreference,
     savePreference: (change) =>
       writeUpdatePreference(updatePreferenceFile, change).pipe(
@@ -5508,6 +5525,7 @@ export async function createApplicationServices({
     announce: (state, version) => host.announceRestart(state, version),
     // boat restores the disk of a woken server lazily, so its start no longer applies a release.
     clientInUse: hostedServer ? clientInUseSinceStart : undefined,
+    night: createNightWindow({ hour: nightHourFrom(process.env.OPENBOT_NIGHT_UPDATE_HOUR) }),
   });
   const remoteUpdate = requestedUpdate;
   teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () =>
@@ -5816,6 +5834,7 @@ export async function createApplicationServices({
     idleRestart,
     requiredUpdate,
     describeRestartReadiness,
+    resumeAgentsAfterRestart,
     sidebarLayout,
     host,
     remoteDesktop,

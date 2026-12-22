@@ -626,7 +626,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} скачивает каждую новую версию Pokebots, как только она выходит.",
   "server.update.autoInstallTitle": "Устанавливать обновления автоматически",
   "server.update.autoInstallDescription":
-    "{name} перезапустится со скачанным обновлением, когда его агенты простаивают. Участники ненадолго отключатся и подключатся снова автоматически.",
+    "{name} устанавливает обновления за день вместе, один раз за ночь. Агенты продолжают работу после перезапуска, а участники подключаются снова автоматически.",
   "server.update.autoProvidersTitle": "Обновлять провайдеров автоматически",
   "server.update.autoProvidersDescription":
     "Когда готова новая версия CLI провайдера, загруженного Pokebots, Pokebots устанавливает её. Текущий чат сначала завершается. Ваши собственные CLI не меняются.",
@@ -659,7 +659,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Ожидание завершения: {reasons}.",
   "server.update.dialog.restartSoon": "Перезапуск скоро начнётся.",
   "server.update.dialog.agentTime":
-    "У агентов есть 2 минуты, чтобы закончить. Затем сервер перезапустится, и они продолжат сами.",
+    "У агентов есть 15 секунд, чтобы закончить. Затем сервер перезапустится, и они продолжат сами.",
   "server.update.dialog.restartRunning": "Запуск Pokebots {version}…",
   "server.update.dialog.onlineStep": "Снова в сети",
   "server.update.dialog.waitIdle": "Дождаться, пока агенты освободятся",

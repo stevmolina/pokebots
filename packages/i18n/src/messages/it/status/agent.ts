@@ -121,6 +121,6 @@ export const messages = {
   "status.agent.compactionContinues":
     "La connessione si è interrotta mentre l'agente compattava il contesto. L'agente continua.",
   "status.agent.providerExitContinues": "L'agente si è fermato prima di finire la risposta. L'agente continua.",
-  "status.agent.updateRestartContinues": "Il server si è riavviato per installare un aggiornamento. L'agente continua.",
+  "status.agent.updateRestartContinues": "Pokebots si è riavviato per installare un aggiornamento. L'agente continua.",
   "status.agent.branchTitle": "Chat ramificata",
 } as const satisfies PartialTranslation<typeof source>;
