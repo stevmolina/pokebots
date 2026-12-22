@@ -10,14 +10,14 @@
 # - The app writes an empty request file to the requests folder, which the container can write.
 #   openbot-vps-update.path sees it and runs `request` as root. `update-stage` stages now, and
 #   `update-prepare` checks that an install can run while the server still serves (see "Prepare").
-#   `update-install` also installs: it stops the container, copies the app state (see "The copy"),
-#   makes the container again from the staged image, and waits until it is online. When it does not
-#   come back, it restores the app state and the old image.
+#   `update-install` also installs: it stops the container, makes it again from the staged image, and
+#   waits until it is online. When it does not come back, it starts the old image again. Only an image
+#   with another database format needs a copy of the app state first (see "The copy").
 #   An install takes the image that staged.ready names, without a new download, so the app installs
 #   the build that its update window shows.
 #
 # Prepare: the app writes `update-prepare` first, while it still serves clients. `request` checks that
-# a staged image is there and that the disk has room for the copy, and writes "ready <time>" or
+# a staged image is there and that the disk has room for a copy that it needs, and writes "ready <time>" or
 # "failed <time>" to status/prepare. The app waits for that, checks again that no work runs, and only
 # then shuts down and writes `update-install`. A failed or missing prepare cancels the restart. `setup`
 # writes the word "update-prepare-v1" to status/capabilities, after the path unit watches the new
@@ -33,9 +33,12 @@
 # (STATE_FILTER). It is a plain copy of a few hundred MB, so it takes seconds. It does NOT have agent
 # folders, provider sign-ins or downloaded CLIs: an update does not touch them, and a rollback leaves
 # them as they are. It is on the same disk, so it does not protect against the loss of the disk.
-# The container is stopped for the copy of an install. When the newest copy is older than
-# BACKUP_MAX_AGE_SECONDS, a stage tick makes one too: it pauses the container for the last changes, so
-# that the copy is consistent, also for SQLite with its -wal and -shm files. The newest BACKUP_KEEP stay.
+# An install copies only when the two images have a different database format, or when one does not say
+# which it has (SCHEMA_LABEL, scripts/state-schema-version.ts). With the same format the old image opens
+# the data again, so a rollback needs no copy and the install is only a restart. The container is stopped
+# for the copy of an install. When the newest copy is older than BACKUP_MAX_AGE_SECONDS, a stage tick
+# makes one: it pauses the container for the last changes, so that the copy is consistent, also for
+# SQLite with its -wal and -shm files. The newest BACKUP_KEEP stay.
 #
 # The container never gets the Docker socket. Root only tests a request file and removes it; it never
 # reads or follows it. Root reports in the status folder, which the container mounts read-only.
@@ -110,6 +113,8 @@ PULL_MIN_FREE_BYTES=${PULL_MIN_FREE_BYTES:-6442450944}
 PULL_SPACE_DIR=${PULL_SPACE_DIR:-/var/lib}
 # The label that each OpenBot image has. prune_images deletes only images with it.
 IMAGE_LABEL=${IMAGE_LABEL:-org.opencontainers.image.title=OpenBot}
+# The label with the versions of the databases that an image writes, such as 69-1.
+SCHEMA_LABEL=run.pokebots.state-schema
 
 DATABASE=.config/OpenBot/openbot.db
 # What a copy has, from the root of the data volume (rsync filter rules, the first match wins). A
@@ -231,6 +236,20 @@ read_build() {
 
 container_image() {
   "$DOCKER" inspect --format '{{.Image}}' "$CONTAINER_NAME" 2>/dev/null || true
+}
+
+# The database format of image $1. Empty when the image does not say it.
+state_schema() {
+  local schema
+  schema=$("$DOCKER" inspect --format "{{index .Config.Labels \"$SCHEMA_LABEL\"}}" "$1" 2>/dev/null || true)
+  if [[ $schema =~ ^[0-9]+(-[0-9]+)*$ ]]; then echo "$schema"; fi
+}
+
+# An update from image $1 to image $2 can change the databases, so it needs a copy to go back to.
+needs_copy() {
+  local running
+  running=$(state_schema "$1")
+  [ -z "$running" ] || [ "$running" != "$(state_schema "$2")" ]
 }
 
 container_running() {
@@ -368,7 +387,7 @@ free_bytes() {
 copy_state() {
   local rule filters=()
   for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
-  rsync --archive --hard-links --numeric-ids --one-file-system --delete --modify-window=-1 \
+  rsync --archive --sparse --hard-links --numeric-ids --one-file-system --delete --modify-window=-1 \
     "${filters[@]}" -- "$1/" "$2/"
 }
 
@@ -399,8 +418,14 @@ paused_copy() (
 
 # Unpauses the container that paused_copy paused. The units also run it after each stop.
 resume() {
+  local paused
   [ -e "$HOST/paused" ] || return 0
-  if [ "$("$DOCKER" inspect --format '{{.State.Paused}}' "$CONTAINER_NAME" 2>/dev/null || true)" = true ]; then
+  # A Docker that does not answer says nothing about the container, so the marker stays.
+  if ! paused=$("$DOCKER" inspect --format '{{.State.Paused}}' "$CONTAINER_NAME" 2>/dev/null); then
+    "$DOCKER" info >/dev/null 2>&1 || { log "CRITICAL: Docker does not answer, so $CONTAINER_NAME can be paused."; return 1; }
+    paused=false
+  fi
+  if [ "$paused" = true ]; then
     "$DOCKER" unpause "$CONTAINER_NAME" >/dev/null || { log "CRITICAL: $CONTAINER_NAME did not unpause."; return 1; }
   fi
   rm -f "$HOST/paused"
@@ -534,7 +559,7 @@ check_compose() {
 # so check again just before changing tags or stopping.
 install_staged() {
   local source=$1
-  local staged_id running_id data online=0 old_previous from to stamp result phases
+  local staged_id running_id data online=0 old_previous from to stamp='' result phases copy=0
   local t_stop t_stopped t_synced t_started t_online
   staged_id=$(cat "$HOST/staged-image" 2>/dev/null || true)
   running_id=$(container_image)
@@ -542,7 +567,8 @@ install_staged() {
   check_compose
   data=$(volume_dir)
   [ -n "$data" ] || fail "The data volume of $CONTAINER_NAME is not known."
-  command -v rsync >/dev/null || fail "rsync is not installed. Run 'apt-get install rsync'."
+  if needs_copy "$running_id" "$staged_id"; then copy=1; fi
+  [ "$copy" -eq 0 ] || command -v rsync >/dev/null || fail "rsync is not installed. Run 'apt-get install rsync'."
   if [ "$(cat "$HOST/server-state" 2>/dev/null || true)" = online ]; then online=1; fi
   read_build "$(labels "$running_id")"
   from="$BUILD_VERSION ${BUILD_REVISION:-?}"
@@ -555,14 +581,18 @@ install_staged() {
   t_stop=$(now_ms)
   "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null
   t_stopped=$(now_ms)
-  log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s. Copying the app state."
-  stamp=$(date -u +%Y%m%dT%H%M%SZ)
-  if ! backup_state "$data" "$stamp" stopped; then
-    "$DOCKER" start "$CONTAINER_NAME" >/dev/null || true
-    fail "The copy failed, so nothing changed. $CONTAINER_NAME runs $from again."
+  log "Stopped $CONTAINER_NAME in $(seconds $((t_stopped - t_stop))) s."
+  if [ "$copy" -eq 1 ]; then
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    if ! backup_state "$data" "$stamp" stopped; then
+      "$DOCKER" start "$CONTAINER_NAME" >/dev/null || true
+      fail "The copy failed, so nothing changed. $CONTAINER_NAME runs $from again."
+    fi
+    log "Copied the app state in $(seconds $(($(now_ms) - t_stopped))) s: $to can change the databases."
+  else
+    log "No copy: $to has the same database format as $from."
   fi
   t_synced=$(now_ms)
-  log "Copied the app state in $(seconds $((t_synced - t_stopped))) s. Starting $to."
   "$DOCKER" tag "$staged_id" "$CURRENT_TAG"
   result=rolled-back
   if compose up -d --pull never "$COMPOSE_SERVICE"; then
@@ -581,20 +611,22 @@ install_staged() {
       "$DOCKER" image rm "$old_previous" >/dev/null 2>&1 || true
     fi
   else
-    log "$CONTAINER_NAME did not come back on $to within $HEALTH_TIMEOUT_SECONDS s. Restoring the app state and $from."
+    log "$CONTAINER_NAME did not come back on $to within $HEALTH_TIMEOUT_SECONDS s. Going back to $from."
     set_state "$HOST/failed-image" "$staged_id"
     rm -f "$STATUS/staged.ready" "$HOST/staged-image"
     "$DOCKER" stop --time 60 "$CONTAINER_NAME" >/dev/null 2>&1 || true
-    if restore_state "$data" "$stamp"; then
+    if [ "$copy" -eq 0 ]; then
+      log "The databases have the same format, so $from opens the data as it is."
+    elif restore_state "$data" "$stamp"; then
       log "Restored the app state of $stamp."
     else
       log "CRITICAL: the restore failed. The copy is in $STATE_DIR/$stamp."
     fi
     "$DOCKER" tag "$running_id" "$CURRENT_TAG"
     if compose up -d --pull never "$COMPOSE_SERVICE" && wait_healthy "$running_id" "$online"; then
-      log "Back on $from with the data from before the install."
+      log "Back on $from."
     else
-      log "CRITICAL: $from did not come back after the restore."
+      log "CRITICAL: $from did not come back. The newest copy of the app state is $(complete_backups | head -n 1)."
     fi
     t_online=$(now_ms)
   fi
@@ -641,7 +673,7 @@ prepare_install() {
     log "Prepare: there is no staged image to prepare for."
   elif [ -z "$data" ]; then
     log "Prepare: the data volume of $CONTAINER_NAME is not known."
-  elif backup_space "$data"; then
+  elif ! needs_copy "$(container_image)" "$(cat "$HOST/staged-image")" || backup_space "$data"; then
     outcome=ready
   fi
   set_state "$STATUS/prepare" "$outcome $(date +%s)"
