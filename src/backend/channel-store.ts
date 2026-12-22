@@ -1002,16 +1002,73 @@ export class ChannelStore {
     );
   }
 
-  /** Whether a file is on a message of a shared room. */
-  sharedAttachment(attachmentId: string): boolean {
+  /** The channels that are shared rooms, archived ones included. One query on a server with none. */
+  #sharedChannels(): Channel[] {
+    return databaseRows(
+      this.database.connection
+        .prepare(
+          "SELECT channel_id FROM projection_channels WHERE json_extract(channel_json, '$.bridge.room') IS NOT NULL",
+        )
+        .all(),
+    )
+      .map((row) => this.get(requiredStringColumn(row, "channel_id")))
+      .filter((channel) => storedSharedRoom(channel) !== null);
+  }
+
+  /** The Rooms ids of the shared rooms on this server. */
+  sharedRoomIds(): Set<string> {
+    return new Set(this.#sharedChannels().flatMap((channel) => channel.bridge?.roomId ?? []));
+  }
+
+  /**
+   * The files of the shared rooms: on the messages of a room, and the copies on the messages of the
+   * execution threads, which have their own ids.
+   */
+  sharedAttachmentIds(): Set<string> {
+    const channels = this.#sharedChannels();
+    const files = new Set<string>();
+    if (channels.length === 0) return files;
+    for (const channel of channels)
+      for (const entry of this.messages(channel.id))
+        for (const attachment of entry.message.attachments ?? []) files.add(attachment.id);
     const rows = databaseRows(
       this.database.connection
-        .prepare("SELECT DISTINCT channel_id FROM projection_channel_messages WHERE instr(message_json, ?) > 0")
-        .all(JSON.stringify(attachmentId)),
+        .prepare("SELECT attachment_id, owner_id FROM projection_attachments WHERE owner_kind = 'thread-message'")
+        .all(),
     );
-    return rows.some((row) => {
-      const channelId = requiredStringColumn(row, "channel_id");
-      return this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
+    const shared = new Map<string, boolean>();
+    for (const row of rows) {
+      const owner = requiredStringColumn(row, "owner_id");
+      const threadId = owner.slice(0, owner.indexOf(":"));
+      const known = shared.get(threadId) ?? this.sharedThread(threadId);
+      shared.set(threadId, known);
+      if (known) files.add(requiredStringColumn(row, "attachment_id").slice(owner.length + 1));
+    }
+    return files;
+  }
+
+  /** Whether a file belongs to a shared room. It stops at the first message that has it. */
+  sharedAttachment(attachmentId: string): boolean {
+    const channels = this.#sharedChannels();
+    if (channels.length === 0) return false;
+    const onMessage = this.database.connection.prepare(
+      "SELECT 1 FROM projection_channel_messages WHERE channel_id = ? AND instr(message_json, ?) > 0 LIMIT 1",
+    );
+    if (channels.some((channel) => onMessage.get(channel.id, JSON.stringify(attachmentId)) !== undefined)) return true;
+    const suffix = `:${attachmentId}`;
+    return databaseRows(
+      this.database.connection
+        .prepare(
+          `SELECT attachment_id, owner_id FROM projection_attachments
+           WHERE owner_kind = 'thread-message' AND instr(attachment_id, ?) > 0`,
+        )
+        .all(suffix),
+    ).some((row) => {
+      const owner = requiredStringColumn(row, "owner_id");
+      return (
+        requiredStringColumn(row, "attachment_id") === `${owner}${suffix}` &&
+        this.sharedThread(owner.slice(0, owner.indexOf(":")))
+      );
     });
   }
 

@@ -294,6 +294,7 @@ const makeListener = () =>
     deliver: (agentId, text, key) =>
       agents.sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" }).pipe(Effect.asVoid),
     stopListening: (agentId) => roomsListening.set({ agentId, listening: false }),
+    ignoredRooms: () => new Set(["r_shared"]),
     turnsPerHour: 3,
   });
 const server = new TeamApiServer({
@@ -433,6 +434,15 @@ try {
   await Bun.sleep(1_500);
   assert.ok(!(await prompts()).some((entry) => entry.text.includes("ROOMS-PAUSED")));
   report.checks.pausedRoomNoTurn = true;
+
+  // A shared room of this server starts no turn here: its channel does that, with the guest setting.
+  plan("Scout Bot", {
+    result: { messages: [roomMessage(9, "r_shared", "@Scout Bot ROOMS-SHARED hello")], rooms, next: "Reply..." },
+  });
+  await waitFor("shared wait", () => (planned.get("Scout Bot")?.length === 0 ? true : undefined));
+  await Bun.sleep(1_500);
+  assert.ok(!(await prompts()).some((entry) => entry.text.includes("ROOMS-SHARED")));
+  report.checks.sharedRoomNoTurn = true;
 
   // The hourly cap (3 in this check): the fourth batch waits.
   for (const [index, tag] of ["ROOMS-CAP-2", "ROOMS-CAP-3", "ROOMS-CAP-4"].entries())

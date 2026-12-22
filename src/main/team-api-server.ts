@@ -1731,7 +1731,7 @@ export class TeamApiServer {
       if ((await routePokebotsIntegrations(context, this.#options.pokebotsIntegrations)) === "handled") return;
       if ((await routeIntegrationStatus(context, this.#options.integrationStatus)) === "handled") return;
       if ((await routeVoiceDictionary(context, this.#options.voiceDictionary)) === "handled") return;
-      if ((await routeRooms(context, this.#options.rooms)) === "handled") return;
+      if ((await routeRooms(context, this.#options.rooms, this.#options.channels)) === "handled") return;
       if ((await routeChannelBridge(context, this.#options.channelBridge, this.#options.channels)) === "handled")
         return;
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
@@ -2111,6 +2111,7 @@ export class TeamApiServer {
       sidebarLayout: this.#options.sidebarLayout,
       libraryFolders: this.#options.libraryFolders,
       duplicateAgent: (agentId, operationId) => this.#duplicateAgent(agentId, operationId),
+      channels: this.#options.channels,
       ...(this.#options.admin?.modelVisibility ? { visibleModels: this.#options.admin.modelVisibility } : {}),
     });
   }

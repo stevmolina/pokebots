@@ -65,6 +65,7 @@ type ErrorKey =
   | "error.team.bridgeWaitingForOwner"
   | "error.team.bridgeInviteOwnerOnly"
   | "error.team.bridgeNotLinked"
+  | "error.team.bridgeRoomLinked"
   | "error.team.sharedRoomAliasTaken"
   | "error.team.sharedRoomFeatureMissing"
   | "error.backend.channelMemberUnavailable"
@@ -231,6 +232,17 @@ export class SharedRoomsService {
     return rooms;
   }
 
+  /** Whether an open bridged channel, not a shared room, is linked to the room. */
+  #bridged(roomId: string): boolean {
+    const store = this.options.channels.store;
+    const archived = store.archivedIds();
+    return store.ids().some((id) => {
+      if (archived.has(id)) return false;
+      const channel = store.get(id);
+      return storedBridge(channel)?.roomId === roomId && !storedSharedRoom(channel);
+    });
+  }
+
   #linked(
     channelId: string,
   ): Effect.Effect<
@@ -300,6 +312,8 @@ export class SharedRoomsService {
   ) {
     const existing = this.#rooms().get(target.id);
     if (existing) return existing;
+    // A channel that "Share across servers" linked to this room stays as it is: a room has one chat here.
+    if (this.#bridged(target.id)) return yield* refused("error.team.bridgeRoomLinked");
     const root = `/rooms/${encodeURIComponent(target.id)}`;
     const detail = yield* this.#ask(decodeRoomDetail, root);
     let joinedThrough = 0;
@@ -388,12 +402,18 @@ export class SharedRoomsService {
     let userId: string;
     if ("contactId" in invitee) userId = invitee.contactId;
     else {
-      const address = contactAddress(invitee.address, account.features.includes("handles"));
+      const [address, other] = contactAddresses(invitee.address, account.features.includes("handles"));
       if (!address) return "not-found";
-      const reply = yield* this.#call("/contacts", address);
+      let used = address;
+      let reply = yield* this.#call("/contacts", used);
+      if (other && reply?.status === 404) {
+        used = other;
+        reply = yield* this.#call("/contacts", used);
+      }
       if (!reply || reply.status >= 400) {
-        // The service answers "cannot add yourself" with 400.
-        return reply?.status === 400 ? "self" : failure(reply?.status ?? 0);
+        // The service answers 400 for "cannot add yourself", and for an ID or an alias it cannot read.
+        if (reply?.status !== 400) return failure(reply?.status ?? 0);
+        return "email" in used || isMe(used, account.me) ? "self" : "not-found";
       }
       userId = (yield* this.#read(decodeContact, reply, "error.team.roomsRequestFailed")).contact.id;
     }
@@ -407,6 +427,11 @@ export class SharedRoomsService {
 
   /** The people, the pending invitations and the live links of a room, read again. */
   readonly #people = Effect.fn("SharedRoomsService.people")(function* (this: SharedRoomsService, channelId: string) {
+    const { features } = yield* this.#requireAccount();
+    // The service can gain or lose features after I joined; the room shows what it can do now.
+    yield* this.sync.patch(channelId, (bridge, record) =>
+      record.features.join() === features.join() ? bridge : { ...bridge, room: { ...record, features } },
+    );
     const { room, root } = yield* this.#linked(channelId);
     yield* this.sync.refreshPeople(channelId);
     let pending: SharedRoomPendingInvite[] = [];
@@ -599,11 +624,15 @@ export class SharedRoomsService {
     owner: Owner,
   ) {
     const { room, root } = yield* this.#linked(channelId);
+    const gone: SharedRoomConnection = "removed";
+    // A service without `members` has no way to leave, and an archived chat would still be a member.
+    const features = room.connection === gone ? room.features : (yield* this.#requireAccount()).features;
+    if (room.connection !== gone && !features.includes("members"))
+      return yield* refused("error.team.sharedRoomFeatureMissing");
     // The chat goes to Deleted channels, which a running task refuses. Say so before I leave.
     if (this.options.channels.store.tasks(channelId).some((task) => task.state === "running"))
       return yield* refused("error.backend.channelArchiveRunning");
-    const gone: SharedRoomConnection = "removed";
-    if (room.connection !== gone && room.features.includes("members")) {
+    if (room.connection !== gone) {
       const reply = yield* this.#call(`${root}/leave`, {});
       // A room that I am not in any more counts as left.
       if (reply && reply.status !== 403 && reply.status !== 404)
@@ -630,17 +659,27 @@ function waitingForOwner(json: unknown): boolean {
   return typeof json === "object" && json !== null && "waiting_for_owner" in json && json.waiting_for_owner === true;
 }
 
-/** What a person typed to name someone: an email, or with `handles` an ID or an alias. */
-function contactAddress(
-  value: string,
-  handles: boolean,
-): { email: string } | { code: string } | { handle: string } | null {
+type ContactAddress = { email: string } | { code: string } | { handle: string };
+
+/**
+ * What a person typed to name someone: an email, or with `handles` an ID or an alias. Eight letters
+ * and digits with no "@" and no dash can be both, so the answer is each form to try, in order.
+ */
+function contactAddresses(value: string, handles: boolean): ContactAddress[] {
   const typed = value.trim();
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(typed)) return { email: typed };
-  if (!handles) return null;
-  if (!typed.startsWith("@") && /^[0-9a-z]{4}-?[0-9a-z]{4}$/iu.test(typed) && /\d|-/u.test(typed))
-    return { code: typed };
-  return { handle: typed.replace(/^@/u, "") };
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(typed)) return [{ email: typed }];
+  if (!handles) return [];
+  if (typed.startsWith("@")) return [{ handle: typed.slice(1) }];
+  if (/^[0-9a-z]{4}-[0-9a-z]{4}$/iu.test(typed)) return [{ code: typed }];
+  // An ID has no "u": its letters are Crockford base32.
+  if (/^[0-9a-tv-z]{8}$/iu.test(typed)) return [{ code: typed }, { handle: typed }];
+  return [{ handle: typed }];
+}
+
+function isMe(address: ContactAddress, me: SharedRoomMe): boolean {
+  const plain = (value: string) => value.replaceAll("-", "").toLowerCase();
+  if ("code" in address) return me.code !== null && plain(address.code) === plain(me.code);
+  return "handle" in address && me.handle !== null && address.handle.toLowerCase() === me.handle.toLowerCase();
 }
 
 /** A channel name from a room name: lower case words with dashes, as a person would type one. */

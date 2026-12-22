@@ -559,6 +559,44 @@ try {
     ),
   );
   source.agents.channels.store.update({ ...longDesk, instructions: "x".repeat(2_500) });
+  // A shared room holds other people's messages and needs this server's Rooms account.
+  const sharedRoom = await runCauseEffect(
+    source.agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId: randomUUID(),
+        draft: {
+          name: "Friends",
+          title: "",
+          instructions: "",
+          members: [{ agentId: writer.id }],
+          leadAgentId: null,
+        },
+      },
+      { id: "local", name: "You" },
+    ),
+  );
+  await runCauseEffect(
+    source.agents.channels.setBridge(sharedRoom.id, () => ({
+      roomId: "r_friends",
+      roomName: "Friends",
+      key: "a1b2c3d4",
+      startAfter: 0,
+      sentAfter: 0,
+      servers: [],
+      paused: false,
+      room: {
+        role: "owner",
+        me: { id: "user-owner", name: "Owner", tag: "aaaa" },
+        settings: { guests: "answer", together: false, togetherLimit: 10, paused: false },
+        people: [],
+        connection: "ok",
+        features: [],
+        joinedThrough: 0,
+      },
+    })),
+  );
   source.agents.createChannelMemory({ channelId: channel.id, text: "Headlines stay under ten words." });
   source.agents.createChannelRoutine({
     channelId: channel.id,
@@ -973,6 +1011,7 @@ try {
   const channels = target.agents.channels.store.ids().map((id) => target.agents.channels.store.get(id));
   const newChannel = channels.find((item) => item.name === "Newsroom");
   pass("the channel moves", newChannel !== undefined);
+  pass("a shared room does not move", !channels.some((item) => item.name === "Friends"));
   const newLongDesk = channels.find((item) => item.name === "Long desk");
   pass(
     "a channel with long stored instructions moves with the first 2,000 characters and a warning",

@@ -660,7 +660,7 @@ export class ChannelService {
         if (input.createdAt) message.message.createdAt = input.createdAt;
         if (input.attachments.length) message.message.attachments = input.attachments;
         const plan = input.quiet
-          ? { tasks: [], guests: [], stopped: false }
+          ? { tasks: [], guests: [], stopped: false, busy: false }
           : this.shared.plan(channel, room, message.id, text, this.shared.decide(channel, room, message));
         message.taskId = plan.tasks[0]?.id ?? null;
         yield* channelSync(() => this.store.update(channel, { messages: [message], tasks: plan.tasks }, operationId));

@@ -214,6 +214,7 @@ type TeamApiAgentMethods = Pick<
   | "compactAgentContext"
   | "compactTaskContext"
   | "agentIdForRequest"
+  | "threadIdForRequest"
   | "pendingApproval"
   | "respondToPrompt"
   | "respondToApproval"

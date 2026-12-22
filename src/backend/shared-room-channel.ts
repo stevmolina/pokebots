@@ -26,10 +26,14 @@ const logger = createOpenBotLogger("shared-rooms");
 
 /** How many messages back the count of agent messages and the prompt of a guest answer read. */
 const HISTORY_WINDOW = 120;
+/** How many messages back the count of guest answers reads. */
+const ANSWER_WINDOW = 2_000;
 const PROMPT_MESSAGES = 30;
 const PROMPT_MESSAGE_CHARACTERS = 2_000;
+/** What another person can start in one room in an hour: guest answers and, with `work`, tasks. */
 export const SHARED_ROOM_GUEST_HOURLY_LIMIT = 30;
 export const SHARED_ROOM_GUEST_WAITING_LIMIT = 4;
+const OPEN_TASK_STATES: ReadonlySet<ChannelTask["state"]> = new Set(["queued", "running", "waiting", "paused"]);
 
 export interface SharedRoomChannelPort {
   store: ChannelStore;
@@ -115,8 +119,19 @@ export class SharedRoomChannel {
       roomPaused: channel.bridge?.paused === true,
       agentsInARow: author.kind === "agent" ? streak.length + 1 : 0,
       askedBy: author.kind === "agent" ? this.#askedBy(room, streak, author, mine) : null,
-      fromGuest: people.some((item) => sharedAuthor(item, room)?.you !== true),
+      fromGuest: people.some((item) => sharedAuthor(item, room)?.you !== true || this.#guestWork(item)),
     });
+  }
+
+  /**
+   * Whether my agent wrote this for another person. A message of mine that arrives while it works
+   * does not make its answer my request.
+   */
+  #guestWork(entry: ChannelMessage): boolean {
+    if (entry.id.startsWith(SHARED_ROOM_GUEST_PREFIX)) return true;
+    if (!entry.taskId) return false;
+    const task = this.port.store.tasks(entry.channelId).find((item) => item.id === entry.taskId);
+    return task?.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX) === true;
   }
 
   /** My agent whose handoff to `author` has no answer yet. */
@@ -146,27 +161,60 @@ export class SharedRoomChannel {
 
   /**
    * The tasks and guest answers of `starts`. The caller stores the tasks with the message, then
-   * calls `after`.
+   * calls `after`. A task for another person counts against the limit of the room.
    */
   plan(channel: Channel, room: StoredSharedRoom, requestId: string, text: string, starts: SharedRoomStarts) {
     const tools = !starts.guest || room.settings.guests === "work";
-    const tasks = tools
-      ? starts.starts.map((start) => this.port.newTask(channel.id, requestId, text, start.agentId))
-      : [];
     const guests = tools ? [] : starts.starts.map((start) => start.agentId);
-    return { tasks, guests, stopped: starts.stopped };
+    const tasks: ChannelTask[] = [];
+    let busy = false;
+    let used = tools && starts.guest ? this.#used(channel.id) : 0;
+    for (const { agentId } of tools ? starts.starts : []) {
+      const task = this.port.newTask(channel.id, requestId, text, agentId);
+      if (!starts.guest) {
+        tasks.push(task);
+        continue;
+      }
+      const open = this.port.store
+        .tasks(channel.id)
+        .filter(
+          (item) =>
+            item.ownerAgentId === agentId &&
+            item.id.startsWith(SHARED_ROOM_GUEST_PREFIX) &&
+            OPEN_TASK_STATES.has(item.state),
+        ).length;
+      // One task runs and at most `SHARED_ROOM_GUEST_WAITING_LIMIT` wait, as for guest answers.
+      if (used >= SHARED_ROOM_GUEST_HOURLY_LIMIT || open > SHARED_ROOM_GUEST_WAITING_LIMIT) {
+        busy = true;
+        continue;
+      }
+      // The id holds the mark and the time, so the count stays after a restart.
+      const id = `${SHARED_ROOM_GUEST_PREFIX}${Date.now()}:${task.id}`;
+      tasks.push({ ...task, id, rootTaskId: id });
+      used += 1;
+      this.#queue(channel.id).refused = false;
+    }
+    return { tasks, guests, stopped: starts.stopped, busy };
   }
 
   readonly after = Effect.fn("SharedRoomChannel.after")(function* (
     this: SharedRoomChannel,
     channelId: string,
     requestId: string,
-    plan: { tasks: ChannelTask[]; guests: string[]; stopped: boolean },
+    plan: { tasks: ChannelTask[]; guests: string[]; stopped: boolean; busy: boolean },
   ) {
     if (plan.stopped) this.#note(channelId, SHARED_ROOM_STOP_PREFIX, sourceText("status.host.sharedRoomStopped"));
+    if (plan.busy) this.#busy(channelId);
     for (const agentId of plan.guests) this.#ask({ channelId, agentId, requestId });
     if (plan.tasks.length) yield* this.port.wake(channelId);
   });
+
+  /** Says one time that a request of another person was not taken, until one is taken again. */
+  #busy(channelId: string): void {
+    const queue = this.#queue(channelId);
+    if (!queue.refused) this.#note(channelId, "shared-busy:", sourceText("status.host.sharedRoomGuestBusy"));
+    queue.refused = true;
+  }
 
   #note(channelId: string, prefix: string, text: string): void {
     if (prefix === SHARED_ROOM_STOP_PREFIX && sharedRoomStopped(this.port.store.messages(channelId, undefined, 30)))
@@ -213,7 +261,7 @@ export class SharedRoomChannel {
           yield* channelSync(() =>
             this.port.store.update(this.port.store.get(channelId), { tasks: plan.tasks }, operationId),
           );
-          if (!plan.tasks.length && !plan.guests.length && !plan.stopped) continue;
+          if (!plan.tasks.length && !plan.guests.length && !plan.stopped && !plan.busy) continue;
           this.port.publish(channelId);
           yield* this.after(channelId, entry.id, plan);
         }
@@ -232,21 +280,31 @@ export class SharedRoomChannel {
     return queue;
   }
 
-  #answeredLastHour(channelId: string): number {
+  /** What other people started in the last hour, from the stored rows: answers and tasks. */
+  #used(channelId: string): number {
     const since = Date.now() - 60 * 60_000;
-    return this.port.store
-      .messages(channelId, undefined, 500)
-      .filter((entry) => entry.id.startsWith(SHARED_ROOM_GUEST_PREFIX) && Date.parse(entry.message.createdAt) > since)
-      .length;
+    const answers = this.port.store
+      .messages(channelId, undefined, ANSWER_WINDOW)
+      .filter((entry) => entry.id.startsWith(SHARED_ROOM_GUEST_PREFIX) && Date.parse(entry.message.createdAt) > since);
+    const tasks = this.port.store
+      .tasks(channelId)
+      .filter(
+        (task) =>
+          task.id.startsWith(SHARED_ROOM_GUEST_PREFIX) &&
+          Number(task.id.slice(SHARED_ROOM_GUEST_PREFIX.length).split(":", 1)[0]) > since,
+      );
+    const queue = this.#queue(channelId);
+    return answers.length + tasks.length + queue.running.size + queue.waiting.length;
   }
 
   #ask(request: GuestRequest): void {
     const queue = this.#queue(request.channelId);
-    const taken = this.#answeredLastHour(request.channelId) + queue.running.size + queue.waiting.length;
     const busy = queue.running.has(request.agentId);
-    if (taken >= SHARED_ROOM_GUEST_HOURLY_LIMIT || (busy && queue.waiting.length >= SHARED_ROOM_GUEST_WAITING_LIMIT)) {
-      if (!queue.refused) this.#note(request.channelId, "shared-busy:", sourceText("status.host.sharedRoomGuestBusy"));
-      queue.refused = true;
+    if (
+      this.#used(request.channelId) >= SHARED_ROOM_GUEST_HOURLY_LIMIT ||
+      (busy && queue.waiting.length >= SHARED_ROOM_GUEST_WAITING_LIMIT)
+    ) {
+      this.#busy(request.channelId);
       return;
     }
     queue.refused = false;
