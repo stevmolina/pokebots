@@ -1,0 +1,250 @@
+import {
+  SHARED_ROOM_TOGETHER_LIMITS,
+  type SharedRoomPerson,
+  type SharedRoomSettings,
+  type SharedRoomView,
+} from "@pokebots/contracts/shared-rooms";
+import { router } from "expo-router";
+import { Spinner, Typography } from "heroui-native";
+import Ellipsis from "lucide-react-native/icons/ellipsis";
+import LogOut from "lucide-react-native/icons/log-out";
+import UserPlus from "lucide-react-native/icons/user-plus";
+import { Alert, View } from "react-native";
+import { useUniwind } from "uniwind";
+import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
+import { RowIcon } from "@/features/settings/components/settings-row-icon";
+import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import { ProfileAvatar } from "@/shared/components/profile-avatar";
+import { haptics } from "@/shared/lib/haptics";
+import { currentText, useText } from "@/shared/lib/text";
+import { useRoomAction } from "../model/use-room-action";
+import { useRoomPeople } from "../model/use-room-people";
+import { GuestsRow } from "./room-bots-choice";
+import { RoomError, RoomSignIn } from "./room-sheet-parts";
+
+/**
+ * The parts of the channel info that only a shared room has: its people, the invitations, what my
+ * agents do there, and leaving. An action whose service feature is missing is not shown.
+ */
+export function RoomSettings({
+  serverId,
+  channelId,
+  room,
+  hasAgents,
+  disabled,
+}: {
+  serverId: string;
+  channelId: string;
+  room: SharedRoomView;
+  /** I have at least one agent in the room. The settings for them show only then. */
+  hasAgents: boolean;
+  disabled: boolean;
+}) {
+  const { t, format } = useText();
+  const { theme } = useUniwind();
+  const { channelStore } = useMobileWorkspaceActions();
+  const { pending: busy, error, run } = useRoomAction();
+  const invited = useRoomPeople(serverId, channelId, room);
+  const members = room.features.includes("members");
+  const removed = room.connection === "removed";
+  const owner = room.role === "owner";
+  const locked = disabled || busy || removed;
+  const settings = room.settings;
+  const change = (next: Partial<SharedRoomSettings>) =>
+    void run(() => channelStore.sharedRooms(serverId, { kind: "settings", channelId, settings: next }));
+
+  function confirm(title: string, body: string | undefined, label: string, action: () => Promise<unknown>) {
+    void haptics.notification("warning");
+    Alert.alert(title, body, [
+      { text: currentText().t("common.cancel"), style: "cancel" },
+      { text: label, style: "destructive", onPress: () => void run(action) },
+    ]);
+  }
+
+  const personRow = (person: SharedRoomPerson) => {
+    const role = person.you
+      ? t("mobile.channel.room.you")
+      : person.role === "owner"
+        ? t("mobile.channel.room.owner")
+        : undefined;
+    const agents = person.agents.map((agent) => agent.name);
+    const detail = [person.online === false ? t("mobile.channel.room.offline") : null, ...agents]
+      .filter((part): part is string => Boolean(part))
+      .join(" · ");
+    const removable = owner && members && !person.you && !removed;
+    return (
+      <SettingsRow
+        key={person.id}
+        leading={<ProfileAvatar neutral name={person.name} size={32} />}
+        supportingText={detail || undefined}
+        disclosure={false}
+        disabled={removable && locked}
+        value={removable ? undefined : role}
+        trailing={removable ? <RowIcon icon={Ellipsis} /> : undefined}
+        accessibilityLabel={removable ? t("mobile.channel.room.personActions", { name: person.name }) : undefined}
+        onPress={
+          removable
+            ? () =>
+                confirm(
+                  t("mobile.channel.room.removeTitle", { name: person.name }),
+                  t("mobile.channel.room.removeBody"),
+                  t("common.remove"),
+                  async () => {
+                    await channelStore.sharedRooms(serverId, { kind: "remove", channelId, personId: person.id });
+                    await invited.refresh();
+                  },
+                )
+            : undefined
+        }
+      >
+        <Typography.Paragraph numberOfLines={1}>{person.name}</Typography.Paragraph>
+      </SettingsRow>
+    );
+  };
+
+  return (
+    <>
+      {room.connection === "signed-out" ? <RoomSignIn serverId={serverId} /> : null}
+      <SettingsSection title={t("mobile.channel.room.people")}>
+        {room.people.map(personRow)}
+        {!removed ? (
+          <SettingsRow
+            leading={<RowIcon icon={UserPlus} tone="accent" />}
+            disabled={locked || room.connection !== "ok"}
+            onPress={() =>
+              router.push({ pathname: "/channel-info/[channelId]/invite", params: { channelId, serverId } })
+            }
+          >
+            <Typography.Paragraph className="text-accent">{t("mobile.channel.room.invitePeople")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
+      </SettingsSection>
+      {invited.loading ? (
+        <View className="items-center" accessibilityLabel={t("common.loading")}>
+          <Spinner size="sm" />
+        </View>
+      ) : null}
+      {invited.pending.length > 0 ? (
+        <SettingsSection title={t("mobile.channel.room.invited")}>
+          {invited.pending.map((invite) => (
+            <SettingsRow
+              key={invite.id}
+              leading={<ProfileAvatar neutral name={invite.person.name} size={32} />}
+              disclosure={false}
+              disabled={locked}
+              trailing={
+                <Typography.Paragraph className="text-danger-text">
+                  {t("mobile.channel.room.revoke")}
+                </Typography.Paragraph>
+              }
+              accessibilityLabel={t("mobile.channel.room.revokeNamed", { name: invite.person.name })}
+              onPress={() =>
+                confirm(
+                  t("mobile.channel.room.revokeNamed", { name: invite.person.name }),
+                  undefined,
+                  t("mobile.channel.room.revoke"),
+                  async () => {
+                    await channelStore.sharedRooms(serverId, { kind: "revoke", channelId, inviteId: invite.id });
+                    await invited.refresh();
+                  },
+                )
+              }
+            >
+              <Typography.Paragraph numberOfLines={1}>{invite.person.name}</Typography.Paragraph>
+            </SettingsRow>
+          ))}
+        </SettingsSection>
+      ) : null}
+      {!removed && (hasAgents || (owner && members)) ? (
+        <SettingsSection>
+          {hasAgents ? (
+            <GuestsRow value={settings.guests} disabled={locked} onChange={(guests) => change({ guests })} />
+          ) : null}
+          {hasAgents ? (
+            <View className="px-4 py-3">
+              <SettingsSwitch
+                value={settings.together}
+                disabled={locked}
+                label={t("mobile.channel.room.together")}
+                dark={theme === "dark"}
+                onValueChange={(together) => change({ together })}
+              />
+            </View>
+          ) : null}
+          {hasAgents && settings.together ? (
+            <SettingsRow
+              trailing={
+                <SettingsPicker
+                  value={settings.togetherLimit}
+                  options={SHARED_ROOM_TOGETHER_LIMITS.map((limit) => ({
+                    value: limit,
+                    label: format.number(limit),
+                  }))}
+                  enabled={!locked}
+                  dark={theme === "dark"}
+                  label={t("mobile.channel.room.limit")}
+                  onChange={(togetherLimit) => change({ togetherLimit })}
+                />
+              }
+            >
+              <Typography.Paragraph>{t("mobile.channel.room.limit")}</Typography.Paragraph>
+            </SettingsRow>
+          ) : null}
+          {hasAgents ? (
+            <View className="px-4 py-3">
+              <SettingsSwitch
+                value={settings.paused}
+                disabled={locked}
+                label={t("mobile.channel.room.pauseMine")}
+                dark={theme === "dark"}
+                onValueChange={(paused) => change({ paused })}
+              />
+            </View>
+          ) : null}
+          {owner && members ? (
+            <View className="px-4 py-3">
+              <SettingsSwitch
+                value={room.paused}
+                disabled={locked}
+                label={t("mobile.channel.room.pauseAll")}
+                dark={theme === "dark"}
+                onValueChange={(paused) =>
+                  void run(() => channelStore.sharedRooms(serverId, { kind: "pause", channelId, paused }))
+                }
+              />
+            </View>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+      {!owner && room.paused ? (
+        <SettingsSection>
+          <SettingsNote>{t("mobile.channel.room.linePaused")}</SettingsNote>
+        </SettingsSection>
+      ) : null}
+      <RoomError message={error} />
+      {members || removed ? (
+        <SettingsSection>
+          <SettingsRow
+            leading={<RowIcon icon={LogOut} tone="danger" />}
+            disabled={disabled || busy}
+            disclosure={false}
+            onPress={() =>
+              confirm(
+                t("mobile.channel.room.leaveTitle"),
+                t("mobile.channel.room.leaveBody"),
+                t("mobile.channel.room.leave"),
+                async () => {
+                  await channelStore.sharedRooms(serverId, { kind: "leave", channelId });
+                  router.back();
+                },
+              )
+            }
+          >
+            <Typography.Paragraph className="text-danger-text">{t("mobile.channel.room.leave")}</Typography.Paragraph>
+          </SettingsRow>
+        </SettingsSection>
+      ) : null}
+    </>
+  );
+}

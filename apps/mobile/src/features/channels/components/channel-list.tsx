@@ -426,7 +426,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography>
-                  {channel.bridge ? <SharedMark color={calmColors.time} /> : null}
+                  {channel.bridge || channel.room ? <SharedMark color={calmColors.time} /> : null}
                 </View>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -462,7 +462,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography.Paragraph>
-                  {channel.bridge ? <SharedMark /> : null}
+                  {channel.bridge || channel.room ? <SharedMark /> : null}
                 </View>
                 <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}

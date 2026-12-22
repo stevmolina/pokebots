@@ -1906,6 +1906,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         );
       }
       if (event.type === "channels-changed") channelStore.changed(serverId, event.channelId);
+      if (event.type === "shared-rooms-changed") {
+        // An invitation or a room changed: the invitation rows and the room settings read again.
+        void queryClient.invalidateQueries({ queryKey: ["shared-rooms", serverId] });
+        return;
+      }
       if (
         event.type === "channels-changed" ||
         event.type === "channel-memories-changed" ||

@@ -11,6 +11,7 @@ import interMedium from "@/assets/fonts/inter/Inter-Medium.ttf";
 import interSemiBold from "@/assets/fonts/inter/Inter-SemiBold.ttf";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { AccountRoomIdentity } from "@/features/rooms-shared/components/account-room-identity";
 import { ProfileActivity } from "@/features/settings/components/profile-activity";
 import { ProfileHeaderActions } from "@/features/settings/components/profile-header-actions";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -195,6 +196,7 @@ export function ProfileSettingsScreen() {
         </Typography.Paragraph>
       ) : null}
       <ProfileActivity activity={activity} />
+      <AccountRoomIdentity />
       <SettingsSection title={t("mobile.settings.profile.security")}>
         <SettingsRow
           leading={<RowIcon icon={MonitorSmartphone} />}

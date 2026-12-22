@@ -1221,6 +1221,8 @@ export interface MobileWorkspaceContextValue {
   canUseRooms: (serverId: string) => boolean;
   /** True when the host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
   canBridgeChannels: (serverId: string) => boolean;
+  /** The host has shared rooms (`shared-rooms-v1`). */
+  canShareRooms: (serverId: string) => boolean;
   canUseBrain: (serverId: string) => boolean;
   /** True when the host advertises agent-tasks-v1. */
   canUseTasks: (serverId: string) => boolean;
@@ -1466,6 +1468,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "servesComputerLiveView"
   | "canUseRooms"
   | "canBridgeChannels"
+  | "canShareRooms"
   | "canUseBrain"
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"

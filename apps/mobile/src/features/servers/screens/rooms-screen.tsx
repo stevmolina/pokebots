@@ -13,6 +13,7 @@ import { FlatList, Pressable, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
+import { useSharedRoomState } from "@/features/rooms-shared/model/use-shared-rooms";
 import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
 import { IntegrationProfiles } from "@/shared/components/integration-profiles";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -62,7 +63,7 @@ function RoomsServerScreen({
   native: boolean;
   onSelect: (native: boolean) => void;
 }) {
-  const { roomsRequest: request, canUseRooms, servers } = useMobileWorkspace();
+  const { roomsRequest: request, canUseRooms, canShareRooms, servers } = useMobileWorkspace();
   const roomsRequest = useCallback(
     (input: RoomsRequest, id: string) => request(input, id, native ? "native" : undefined),
     [request, native],
@@ -121,6 +122,9 @@ function RoomsServerScreen({
     reason: "",
   });
   const server = servers.find((item) => item.id === serverId);
+  // Shared rooms use the linked account of a server that this person owns.
+  const shared = !native && server?.role === "owner" && canShareRooms(serverId);
+  const sharedState = useSharedRoomState(shared ? serverId : undefined).data;
   const supported = canUseRooms(serverId) && (builtIn || server?.role === "owner" || server?.role === "admin");
   const patch = useCallback((value: Partial<typeof state>) => setState((old) => ({ ...old, ...value })), []);
   async function load() {
@@ -139,6 +143,12 @@ function RoomsServerScreen({
     }
   }
   async function open(room: RoomSummary) {
+    // A room with a chat on this server opens that chat: one composer for one room.
+    const channelId = sharedState?.open?.find((item) => item.roomId === room.id)?.channelId;
+    if (channelId) {
+      router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+      return;
+    }
     const detail = await roomsRequest({ kind: "detail", roomId: room.id }, serverId);
     follow.current = true;
     patch({
@@ -344,6 +354,19 @@ function RoomsServerScreen({
           {room ? (
             <View className="gap-1 border-b border-grouped-border px-3 pb-2">
               {failure}
+              {shared && sharedState?.connected ? (
+                <Button
+                  variant="secondary"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/room-invitation",
+                      params: { roomId: room.id, roomName: room.name, serverId },
+                    })
+                  }
+                >
+                  <Button.Label>{t("mobile.channel.room.openWithBots")}</Button.Label>
+                </Button>
+              ) : null}
               {!isIOS && (room.role === "owner" || hasDetails) ? (
                 <View className="flex-row flex-wrap items-center justify-between">
                   {room.role === "owner" ? button(inviteLabel, copyInvite, "secondary") : null}

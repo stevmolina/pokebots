@@ -75,6 +75,8 @@ import { previewSize } from "@/features/design-preview/model/preview-tokens";
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import { useRatingAskGate } from "@/features/rating-ask/model/use-rating-ask-gate";
+import { RoomInvitationRow } from "@/features/rooms-shared/components/room-invitation-row";
+import { useSharedRoomInvitations, useSharedRoomServers } from "@/features/rooms-shared/model/use-shared-rooms";
 import {
   HOME_SEARCH_HEIGHT,
   HomeSearchBar,
@@ -462,8 +464,15 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const channels = useChannels(activeServer.id);
   // "Join a shared channel": a server of this person, owner or admin, that links channels to rooms.
   const canJoinShared = useMobileWorkspaceSelector((current) =>
-    current.servers.some((server) => canAdministerServer(server.role) && current.canBridgeChannels(server.id)),
+    current.servers.some(
+      (server) =>
+        canAdministerServer(server.role) &&
+        current.canBridgeChannels(server.id) &&
+        !(server.role === "owner" && current.canShareRooms(server.id)),
+    ),
   );
+  const roomServer = useSharedRoomServers()[0];
+  const roomInvitations = useSharedRoomInvitations();
   const channelAgents = useMemo(
     () => new Map(agents.filter((agent) => agent.serverId === activeServer.id).map((agent) => [agent.id, agent])),
     [agents, activeServer.id],
@@ -1049,6 +1058,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           { id: "add-agent", title: t("mobile.agent.home.addAgent") },
           ...(sidebar?.layout ? [{ id: "add-section", title: t("mobile.agent.sectionForm.newTitle") }] : []),
           ...(channels.supported ? [{ id: "add-channel", title: t("mobile.agent.home.newChannel") }] : []),
+          ...(roomServer ? [{ id: "new-room", title: t("mobile.channel.room.new") }] : []),
           ...(canJoinShared ? [{ id: "join-shared-channel", title: t("mobile.channel.bridge.joinAction") }] : []),
         ],
       },
@@ -1061,6 +1071,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     canMarkAllRead,
     channels.supported,
     canJoinShared,
+    roomServer,
     sidebar?.layout,
     chatOrder,
     t,
@@ -1070,6 +1081,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     if (event === "add-section") router.push({ pathname: "/section-form", params: { serverId: activeServer.id } });
     if (event === "add-agent") router.push("/add-agent");
     if (event === "add-channel") router.push({ pathname: "/add-channel", params: { serverId: activeServer.id } });
+    if (event === "new-room" && roomServer) router.push({ pathname: "/new-room", params: { serverId: roomServer.id } });
     if (event === "join-shared-channel") router.push("/join-shared-channel");
     if (event === "hidden-chats") router.push("/hidden-chats");
     if (event === "deleted-chats") router.push({ pathname: "/deleted-chats", params: { serverId: activeServer.id } });
@@ -1279,6 +1291,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                             floating buttons. */}
                         <AppUpdateSpacer header={updateHeader} headerHeight={headerHeight} />
                         <View style={{ height: hasPins || heroAgent ? 30 : 12 }} />
+                        {roomInvitations.map((invitation) => (
+                          <RoomInvitationRow key={invitation.id} invitation={invitation} />
+                        ))}
                         {sidebar?.error ? (
                           <View className="gap-2 px-4">
                             <Typography.Paragraph className="text-danger-text">
@@ -1526,6 +1541,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
                       onPress={() => openFromMenu({ pathname: "/add-channel", params: { serverId: activeServer.id } })}
                     >
                       {t("mobile.agent.home.newChannel")}
+                    </Stack.Toolbar.MenuAction>
+                  ) : null}
+                  {roomServer ? (
+                    <Stack.Toolbar.MenuAction
+                      icon="person.2"
+                      onPress={() => openFromMenu({ pathname: "/new-room", params: { serverId: roomServer.id } })}
+                    >
+                      {t("mobile.channel.room.new")}
                     </Stack.Toolbar.MenuAction>
                   ) : null}
                   {canJoinShared ? (

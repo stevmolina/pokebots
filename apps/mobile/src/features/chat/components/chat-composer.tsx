@@ -11,6 +11,7 @@ import Plus from "lucide-react-native/icons/plus";
 import Reply from "lucide-react-native/icons/reply";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import Square from "lucide-react-native/icons/square";
+import Users from "lucide-react-native/icons/users";
 import X from "lucide-react-native/icons/x";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -44,9 +45,10 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useCSSVariable } from "uniwind";
-import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
+import { BloubAvatar, BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
+import type { RoomMention } from "@/features/rooms-shared/model/shared-room";
 import type { BusySendAction, MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
 import {
@@ -62,7 +64,13 @@ import { isAndroid } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { useText } from "@/shared/lib/text";
 import { END_X, fieldDirectionStyle, layoutDirection, MIRROR_IN_RTL, textDirection } from "@/shared/lib/text-direction";
-import { editMentionDraft, insertMention, mentionDraft, mentionQuery } from "../model/chat-mentions";
+import {
+  editMentionDraft,
+  insertMention,
+  insertPlainMention,
+  mentionDraft,
+  mentionQuery,
+} from "../model/chat-mentions";
 import { applyMarkdownListEdit, markdownListReturn } from "../model/composer-lists";
 import { largePastedText } from "../model/composer-paste";
 import { createComposerSendGate } from "../model/composer-send";
@@ -146,6 +154,8 @@ interface ChatComposerProps {
   /** Replaces "Ask {name}", such as while the composer answers a question. */
   placeholder?: string;
   mentionAgents: MobileAgent[];
+  /** A shared room: the open agents of other people and everyone, which a message names in plain text. */
+  roomMentions?: readonly RoomMention[] | undefined;
   /** The skills of the chat's agent and the apps of its server. `@` offers them after the agents. */
   mentionSkills?: readonly MentionSkill[];
   /** The browser tabs and the open threads of the chat's agent. `@` offers them after the agents. */
@@ -266,6 +276,7 @@ export const ChatComposer = memo(function ChatComposer({
   agentName,
   placeholder,
   mentionAgents,
+  roomMentions,
   mentionSkills = NO_SKILLS,
   mentionReferences = NO_REFERENCES,
   skillPickerVersion = 0,
@@ -330,6 +341,10 @@ export const ChatComposer = memo(function ChatComposer({
     : [];
   // The limit comes after the rank, so it never cuts an agent whose name matches.
   const suggestions = query && !skillsOnly ? rankAgentMentions(mentionAgents, query.query).slice(0, 8) : [];
+  const peopleSuggestions =
+    query && !skillsOnly && roomMentions
+      ? roomMentions.filter((mention) => mention.name.toLocaleLowerCase().includes(query.query.trim())).slice(0, 8)
+      : [];
   const referenceSuggestions =
     query && !skillsOnly
       ? mentionReferences
@@ -726,7 +741,7 @@ export const ChatComposer = memo(function ChatComposer({
     }
   }, [disabled, sendGate]);
 
-  const suggestionCount = suggestions.length + tagSuggestions.length;
+  const suggestionCount = suggestions.length + peopleSuggestions.length + tagSuggestions.length;
   // Android takes the focus from the field when its keyboard hides, which a drag in this list does, and
   // when the plus menu that asks for the skills closes. There the list stays while an `@` query is in
   // the text, and closes with a choice or the end of the query. iOS keeps the field focused for both.
@@ -985,6 +1000,41 @@ export const ChatComposer = memo(function ChatComposer({
                 />
                 <Typography.Paragraph numberOfLines={1} className="flex-1">
                   {agent.name}
+                  {roomMentions ? (
+                    <Typography.Paragraph className="text-muted"> {t("mobile.channel.room.you")}</Typography.Paragraph>
+                  ) : null}
+                </Typography.Paragraph>
+              </Button>
+            ))}
+            {peopleSuggestions.map((mention) => (
+              <Button
+                key={mention.key}
+                variant="ghost"
+                className="min-h-12 flex-row justify-start gap-3 rounded-none px-4"
+                accessibilityLabel={t("mobile.chat.composer.mention", { name: mention.name })}
+                onPress={() => {
+                  void haptics.selection();
+                  const next = insertPlainMention(latestTextRef.current, query, mention.name);
+                  latestTextRef.current = next;
+                  onChangeDraft(next);
+                  const position = query.start + mention.name.length + 2;
+                  setCursor(position);
+                  pendingCursor.current = position;
+                  inputRef.current?.focus();
+                }}
+              >
+                {mention.owner === null ? (
+                  <View className="size-7 items-center justify-center rounded-full bg-default">
+                    <Users size={16} color={String(muted)} />
+                  </View>
+                ) : (
+                  <BloubAvatarThumbnail seed={mention.key} hue={null} color={null} size={28} />
+                )}
+                <Typography.Paragraph numberOfLines={1} className="flex-1">
+                  {mention.name}
+                  {mention.owner ? (
+                    <Typography.Paragraph className="text-muted"> {mention.owner}</Typography.Paragraph>
+                  ) : null}
                 </Typography.Paragraph>
               </Button>
             ))}
@@ -994,6 +1044,7 @@ export const ChatComposer = memo(function ChatComposer({
               // A heading when the list shows another group above this one.
               const titled =
                 suggestions.length > 0 ||
+                peopleSuggestions.length > 0 ||
                 tagSuggestions.some((tag) => TAG_GROUPS.findIndex((other) => other.kind === tag.kind) < groupIndex);
               return (
                 <View key={kind}>

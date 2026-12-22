@@ -1136,7 +1136,10 @@ export function projectChannelMessages(
         entry.message.attachments?.length,
     )
     .flatMap((entry) => {
-      const self = entry.author.kind === "member" && entry.author.id === memberId;
+      // In a shared room, a message of this person from another device has a different author ID.
+      const self =
+        entry.author.kind === "member" &&
+        (entry.author.id === memberId || (entry.author.shared?.kind === "person" && entry.author.shared.you === true));
       const cached = projectedChannelMessages.get(entry);
       const latest = latestRuns.has(entry.message.id);
       const progress = showsUpdate(entry);

@@ -1,0 +1,41 @@
+import { Typography } from "heroui-native";
+import Check from "lucide-react-native/icons/check";
+import { useCSSVariable } from "uniwind";
+import { BridgedServerMark } from "@/features/channels/components/bridged-server-mark";
+import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { haptics } from "@/shared/lib/haptics";
+import { useText } from "@/shared/lib/text";
+
+/** The server that gets the room. It shows only when this person owns more than one that can. */
+export function RoomServerSection({
+  servers,
+  value,
+  onChange,
+}: {
+  servers: readonly { id: string; name: string }[];
+  value: string;
+  onChange: (serverId: string) => void;
+}) {
+  const { t } = useText();
+  const accent = String(useCSSVariable("--openbot-accent"));
+  if (servers.length < 2) return null;
+  return (
+    <SettingsSection title={t("mobile.channel.room.server")}>
+      {servers.map((server) => (
+        <SettingsRow
+          key={server.id}
+          checked={server.id === value}
+          disclosure={false}
+          leading={<BridgedServerMark serverKey={`local-${server.id}`} name={server.name} size={24} />}
+          trailing={server.id === value ? <Check size={18} color={accent} strokeWidth={2} /> : null}
+          onPress={() => {
+            void haptics.selection();
+            onChange(server.id);
+          }}
+        >
+          <Typography.Paragraph numberOfLines={1}>{server.name}</Typography.Paragraph>
+        </SettingsRow>
+      ))}
+    </SettingsSection>
+  );
+}

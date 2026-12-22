@@ -235,6 +235,7 @@ import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/ro
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
 import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { SHARED_TABLES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-tables-v1";
 import {
   decodeSideQuestionResponse,
@@ -806,6 +807,7 @@ export function createHostRequestChecks(
       has(serverId, ROOMS_CAPABILITY) ||
       has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canBridgeChannels: (serverId) => has(serverId, CHANNEL_BRIDGE_CAPABILITY),
+    canShareRooms: (serverId) => has(serverId, SHARED_ROOMS_CAPABILITY),
     canUseBrain: (serverId) => has(serverId, BRAIN_CAPABILITY) || has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     canUseTasks: (serverId) => has(serverId, AGENT_TASKS_CAPABILITY),
     // The host grants `agent-tasks-v1` with it, and the phone opens the new thread through those routes.

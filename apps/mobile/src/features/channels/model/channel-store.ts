@@ -23,6 +23,8 @@ import {
   type UpdateChannelRoutineInput,
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import type { SharedRoomsRequest, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import { decodeSharedRoomsResult } from "@pokebots/contracts/shared-rooms-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import {
@@ -31,6 +33,7 @@ import {
 } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
+import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { sourceText } from "@pokebots/i18n/source";
 import type { RemoteFileUpload } from "@pokebots/team-client/remote-peer";
@@ -60,6 +63,8 @@ export interface ChannelState {
   canUseContextActions: boolean;
   /** The host links channels to rooms on Rooms (`channel-bridge-v1`). An owner or admin uses it. */
   canBridge: boolean;
+  /** The host has shared rooms (`shared-rooms-v1`). Only the owner of the server uses them. */
+  canShareRooms: boolean;
   loading: boolean;
   /** The host list has loaded at least once, or the host has no channels to list. */
   listed: boolean;
@@ -75,6 +80,7 @@ const FLAG_KEYS: readonly (keyof ChannelFlags)[] = [
   "canSetPicture",
   "canUseContextActions",
   "canBridge",
+  "canShareRooms",
   "loading",
   "listed",
   "error",
@@ -104,6 +110,7 @@ const EMPTY: ChannelState = {
   canSetPicture: false,
   canUseContextActions: false,
   canBridge: false,
+  canShareRooms: false,
   loading: false,
   listed: false,
   error: null,
@@ -239,6 +246,7 @@ export class MobileChannelStore {
       canSetPicture: capabilities.includes(CHANNEL_PICTURE_CAPABILITY),
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
       canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
+      canShareRooms: capabilities.includes(SHARED_ROOMS_CAPABILITY),
       // A host without channels has its whole list already: none. A kept copy goes.
       ...(supported ? {} : { listed: true, channels: [], pages: new Map() }),
     });
@@ -258,6 +266,7 @@ export class MobileChannelStore {
       canSetPicture: capabilities.includes(CHANNEL_PICTURE_CAPABILITY),
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
       canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
+      canShareRooms: capabilities.includes(SHARED_ROOMS_CAPABILITY),
       channels,
       pages: new Map(pages.filter((page) => ids.has(page.channel.id)).map((page) => [page.channel.id, page])),
     });
@@ -627,6 +636,23 @@ export class MobileChannelStore {
       serverId,
     );
     if (request.kind !== "rooms" && request.kind !== "invite") await this.refresh(serverId);
+    return result;
+  }
+  /**
+   * One request about a shared room (`shared-rooms-v1`), for the owner of the server. A change reads
+   * the list again, so the room of a chat shows at once.
+   */
+  async sharedRooms(serverId: string, request: SharedRoomsRequest): Promise<SharedRoomsResult> {
+    const entry = this.entry(serverId);
+    if (!entry.state.canShareRooms) throw new Error(sourceText("error.team.sharedRoomsUnavailable"));
+    const result = await this.request(
+      "POST",
+      SHARED_ROOMS_ROUTE,
+      decodeSharedRoomsResult,
+      decodeTeamProtocolV2Json(request),
+      serverId,
+    );
+    if (request.kind !== "state" && request.kind !== "contacts") await this.refresh(serverId);
     return result;
   }
   /**

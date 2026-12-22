@@ -820,7 +820,16 @@ const MessageRow = memo(function MessageRow({
   // The author of a channel message: its agent, or a person.
   const speaker = message.kind === "message" && message.speaker ? agentsById.get(message.speaker.id) : undefined;
   // A person or agent on another server, through a linked room: the name, then the server.
-  const speakerOrigin = message.kind === "message" && message.speaker ? bridgedAuthorOrigin(message.speaker) : null;
+  // In a shared room the host names the author and, for an agent, the person who owns it.
+  const sharedAuthor = message.kind === "message" ? message.speaker?.shared : undefined;
+  const speakerOrigin =
+    message.kind === "message" && message.speaker && !sharedAuthor ? bridgedAuthorOrigin(message.speaker) : null;
+  const speakerName =
+    message.kind === "message" && message.speaker
+      ? (sharedAuthor?.name ?? speakerOrigin?.sender ?? message.speaker.name)
+      : "";
+  const speakerOwner =
+    sharedAuthor?.kind === "agent" ? (sharedAuthor.you ? t("mobile.channel.room.you") : sharedAuthor.owner) : undefined;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
@@ -1035,10 +1044,13 @@ const MessageRow = memo(function MessageRow({
               />
             ) : null}
             <Typography.Paragraph type="body-xs" className="shrink text-muted" numberOfLines={1}>
-              {message.superseded
-                ? t("mobile.chat.speaker.superseded", { name: speakerOrigin?.sender ?? message.speaker.name })
-                : (speakerOrigin?.sender ?? message.speaker.name)}
+              {message.superseded ? t("mobile.chat.speaker.superseded", { name: speakerName }) : speakerName}
             </Typography.Paragraph>
+            {speakerOwner ? (
+              <Typography.Paragraph type="body-xs" className="shrink text-muted opacity-70" numberOfLines={1}>
+                {speakerOwner}
+              </Typography.Paragraph>
+            ) : null}
             {speakerOrigin ? (
               <View
                 className="shrink flex-row items-center gap-1"

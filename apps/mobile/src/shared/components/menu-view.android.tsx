@@ -50,6 +50,7 @@ import StarOff from "lucide-react-native/icons/star-off";
 import TextWrap from "lucide-react-native/icons/text-wrap";
 import Trash2 from "lucide-react-native/icons/trash";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
+import UserPlus from "lucide-react-native/icons/user-plus";
 import Users from "lucide-react-native/icons/users";
 import X from "lucide-react-native/icons/x";
 import {
@@ -106,6 +107,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   link: Link,
   "list.bullet": List,
   "person.2": Users,
+  "person.badge.plus": UserPlus,
   pin: Pin,
   "pin.slash": PinOff,
   pencil: Pencil,
