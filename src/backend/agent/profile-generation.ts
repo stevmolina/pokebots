@@ -88,6 +88,8 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   mode: ToollessMode = "text",
   /** Pictures that the turn sends with the prompt, as local paths. */
   images: readonly string[] = [],
+  /** Added to the `thread/start` config. */
+  threadConfig: Readonly<Record<string, boolean>> = {},
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
   const result = yield* Effect.acquireUseRelease(
@@ -108,6 +110,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
         observe,
         mode,
         images,
+        threadConfig,
       ).pipe(Effect.result),
     (cwd) =>
       Effect.gen(function* () {
@@ -285,6 +288,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
   observe?: GenerationObserver,
   mode: ToollessMode = "text",
   images: readonly string[] = [],
+  threadConfig: Readonly<Record<string, boolean>> = {},
 ) {
   const provider: ProviderErrorText = { last: null };
   return yield* Effect.gen(function* () {
@@ -292,7 +296,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
       startImmediately: true,
     });
     yield* prepare;
-    const config = yield* toollessConfig(client, mode);
+    const config = { ...(yield* toollessConfig(client, mode)), ...threadConfig };
     const thread = yield* client
       .request(
         "thread/start",

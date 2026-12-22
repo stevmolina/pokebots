@@ -1,6 +1,7 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import {
   integrationRequest,
   POKEBOTS_BRAIN_ID,
@@ -10173,6 +10174,7 @@ async function runRouteChecks() {
         ...fakeAgents,
         threadIdForRequest: (requestId) => (requestId === 7 ? roomThread : undefined),
       },
+      events: fakeEvents,
       agentAccess,
       rooms: new RoomsService(
         { accessToken: () => Effect.succeed("fixture-rooms-token"), refreshAccessToken: () => Effect.succeed(null) },
@@ -10397,6 +10399,18 @@ async function runRouteChecks() {
           json: { kind: "unlink", channelId: sharedId },
         }),
       ];
+      // An admin is not the owner: a delete by id and the routines of the room answer as a missing channel.
+      const adminDelete = await call("POST", CHANNEL_ROUTES.delete, { ...as(adaToken), json: { channelId: sharedId } });
+      const adminRoutines = await call("POST", EVENTS_ROUTES.listRoutines, {
+        ...as(adaToken),
+        capabilities: [EVENTS_CAPABILITY],
+        json: { owner: { kind: "channel", id: sharedId } },
+      });
+      check(
+        "shared-rooms-v1: an admin cannot delete a shared room by its id or reach its routines",
+        adminDelete.status === 404 && adminRoutines.status === 404 && !pictures.store.get(sharedId).archived,
+        [summary(adminDelete), summary(adminRoutines)],
+      );
       const route = (token: string) =>
         call("POST", SHARED_ROOMS_ROUTE, {
           ...as(token),

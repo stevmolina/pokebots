@@ -19,7 +19,7 @@ export const messages = {
   "status.host.bridgeUnlinkedNote": "{person} отвязывает этот канал от комнаты {room}.",
   "status.host.sharedRoomStopped": "Боты остановились на лимите. Отправьте сообщение, чтобы они продолжили.",
   "status.host.sharedRoomNoToolFree":
-    "Я не могу отвечать в этой комнате. Моя модель не умеет отвечать без инструментов.",
+    "Я не могу отвечать в этой комнате. На этом компьютере я не могу отвечать без инструментов.",
   "status.host.sharedRoomGuestBusy": "Здесь слишком много запросов к ботам. Повторите попытку позже.",
   "status.host.sharedRoomFileUnavailable": "Файл недоступен: {name}",
   "status.host.sharedRoomJoined": "{person} присоединяется к комнате.",

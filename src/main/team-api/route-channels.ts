@@ -183,6 +183,7 @@ export async function routeChannels(
     if (!canAdministerServer(member.role))
       throw new HttpError(403, sourceText("error.team.membersCannotDeleteChannels"));
     const body = await readJson(request);
+    requireVisibleChannel(channels, channelId(body), channelHiddenAgentIds, member.role);
     await runCauseEffect(channels.deleteChannel(channelId(body)));
     return empty(204);
   }

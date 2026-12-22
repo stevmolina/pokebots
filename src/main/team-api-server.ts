@@ -2118,7 +2118,7 @@ export class TeamApiServer {
   }
 
   #routeEvents(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    return routeEvents(context, { events: this.#options.events });
+    return routeEvents(context, { events: this.#options.events, channels: this.#options.channels });
   }
 
   #checkRate(request: IncomingMessage, username: string): void {

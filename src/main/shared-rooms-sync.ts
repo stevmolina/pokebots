@@ -31,6 +31,7 @@ import { type StoredSharedRoom, storedSharedRoom } from "@pokebots/contracts/sha
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Schema } from "effect";
+import { sharedPersonName } from "../backend/channel-history";
 import type { ChannelService } from "../backend/channel-service";
 import type { MailboxStore } from "../backend/mailbox-store";
 import type { SharedRoomTransport } from "./channel-bridge-service";
@@ -293,13 +294,15 @@ export class SharedRoomsSync implements SharedRoomTransport {
       kind: verified.agent ? "a" : "p",
       sender: `${verified.agent ?? ""}|${message.author_id ?? verified.tag}|${verified.name}`,
     });
+    // A person can take the name of another one: then the chat shows the tag of their account too.
+    const personName = (you ? verified.name : sharedPersonName(verified, room)).slice(0, 120);
     const author = {
       kind: base.kind,
       id: base.id,
-      name: (verified.agent ? `${verified.agent} · ${verified.name}` : verified.name).slice(0, 120),
+      name: (verified.agent ? `${verified.agent} · ${personName}` : personName).slice(0, 120),
       shared: {
-        name: (verified.agent ?? verified.name).slice(0, 120),
-        ...(verified.agent ? { owner: verified.name.slice(0, 120) } : {}),
+        name: (verified.agent ?? personName).slice(0, 120),
+        ...(verified.agent ? { owner: personName } : {}),
         kind,
         ...(you ? { you: true } : {}),
       },

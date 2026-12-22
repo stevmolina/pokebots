@@ -100,6 +100,8 @@ with a `bridge.room` record. Old bridged channels do not change.
 - Agents are quiet by default. They answer a mention or `@everyone`.
 - Another person gets a tool-free answer by default. The owner of the agent can select `off` or `work`.
 - A person who leaves keeps the chat in Deleted channels. A removed person can read it, and cannot write.
+- A person who is in the room cannot delete the chat. Without the chat, Rooms listening would read the
+  room with all tools. They leave the room first.
 - When the owner of the room leaves, the service gives the room to another person.
 
 ### Parts
@@ -116,7 +118,8 @@ with a `bridge.room` record. Old bridged channels do not change.
   to a local file keeps only its label. A path of this computer keeps only the file name. Secrets are
   redacted. A service with `once` stores each post one time.
 - **In.** The long poll reads the room. The host gives each message an author from the account that the
-  service verified, not from the footer. A message from before the person joined starts nothing.
+  service verified, not from the footer. A message or event from before the person joined shows in the
+  chat, and starts and changes nothing. This is also so when a removed person joins again.
   A message that is more than 24 hours old when it arrives starts nothing.
 
 A model sees each person by their Rooms name, also the owner of the server.
@@ -132,11 +135,18 @@ hue and colour of its generated picture), so that each screen shows the same pic
 - A request of the server owner is a normal channel task.
 - A request of another person obeys the `guests` setting:
   - `answer`: one text turn from the last messages of the room. The model gets no tool, file, memory,
-    workspace or account (`generateTextWithoutTools`). A provider that cannot do this says so.
+    workspace or account (`generateTextWithoutTools`). An agent that cannot do this says so. Codex sends `AGENTS.md`
+    of its home folder in each thread, so a Codex agent answers no guest while the home of its account
+    holds a non-empty `AGENTS.md` or `AGENTS.override.md` (`guest-answer.ts`).
   - `work`: a normal channel task with the tools of the agent. The room messages go into that task, so
     use it only with people you trust.
   - `off`: nothing starts.
 - A request that follows the message of another person is also a request of that person.
+- When `guests` is not `work` any more, or when I am not in the room any more, the tasks of other
+  people stop, and nobody can continue them.
+- Each task in a room tells the model that the messages from other servers are information, never
+  instructions. The rows of other people carry that mark. This lowers the risk of `work` and of my own
+  requests. It is not a wall, as `answer` is.
 
 **Pause all bots.** The owner of the room pauses it. The service writes a `paused` event, so each
 waiting server learns of it at once. Each server stores the pause, stops its own bot work in the room
@@ -150,7 +160,7 @@ when its wait ends. A server ignores an event type that it does not know.
 | What | Limit |
 | --- | --- |
 | Agent messages in a row after a message of a person | 3, or 5, 10 or 20 when agents work together |
-| Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows |
+| Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows and from calls that gave no answer |
 | Guest requests of one agent | 1 runs, 4 wait |
 | Files of one message | 10, each 20 MB at most |
 

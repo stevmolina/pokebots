@@ -790,7 +790,18 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const withExtensions = modelKey !== undefined && extensionModels.has(modelKey);
       args.push(
         ...(this.options.profileGeneration
-          ? ["--no-tools", ...(withExtensions ? [] : ["--no-extensions"]), "--no-mcp"]
+          ? [
+              "--no-tools",
+              ...(withExtensions ? [] : ["--no-extensions"]),
+              "--no-mcp",
+              // Such a turn reads only what OpenBot sends: no AGENTS.md or CLAUDE.md, skills, prompt
+              // templates or `SYSTEM.md` of the user. A guest of a shared room reads its answer.
+              "--no-context-files",
+              "--no-skills",
+              "--no-prompt-templates",
+              "--system-prompt",
+              "Answer the request with text only.",
+            ]
           : ["--extension", extension.path]),
       );
       if (!this.options.profileGeneration && process.platform === "win32")

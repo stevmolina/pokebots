@@ -1,4 +1,6 @@
 import { isReleasedRoutineSchedule } from "@pokebots/contracts/ipc";
+import { isEventRoutineOwner } from "@pokebots/contracts/ipc-events";
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import {
   ROUTINE_RECOVERY_CAPABILITY,
@@ -15,6 +17,7 @@ import {
 import { WEBHOOK_TESTS_CAPABILITY, WEBHOOK_TESTS_ROUTES } from "@pokebots/contracts/team-protocol/webhook-tests-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
+import type { ChannelService } from "../../backend/channel-service";
 import { type HostEventsApi, HostEventsFailure, hostEventsFailureMessage } from "../host-events-api";
 import {
   parseEventRoutineRef,
@@ -27,12 +30,14 @@ import {
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, requireReleasedSchedule } from "./request-helpers";
+import { requireVisibleChannel } from "./route-channels";
 
 const EVENT_ROUTE_PATHS = new Set<string>(Object.values(EVENTS_ROUTES));
 const RECOVERY_ROUTE_PATHS = new Set<string>(Object.values(ROUTINE_RECOVERY_ROUTES));
 
 export interface EventsRouteDependencies {
   events?: HostEventsApi | undefined;
+  channels?: Pick<ChannelService, "store"> | undefined;
 }
 
 export async function runEventsEffect<A>(operation: Effect.Effect<A, HostEventsFailure>): Promise<A> {
@@ -56,7 +61,7 @@ function parseEventsInput<A>(parse: () => A): A {
 
 export async function routeEvents(
   context: TeamApiRequestContext,
-  { events }: EventsRouteDependencies,
+  { events, channels }: EventsRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
   const path = url.pathname;
@@ -75,6 +80,11 @@ export async function routeEvents(
   }
   requireAdmin(member);
   const body = await readJson(request);
+  // Each route with an input names its routine owner here. A routine of a channel that this peer does
+  // not see, such as a shared room for an admin, answers as a missing channel.
+  const owner = isDynamicRecord(body) ? body.owner : undefined;
+  if (channels && isEventRoutineOwner(owner) && owner.kind === "channel")
+    requireVisibleChannel(channels, owner.id, new Set(), member.role);
   const input = <A>(parse: (value: unknown) => A): A => parseEventsInput(() => parse(body));
   switch (path) {
     case EVENTS_ROUTES.status:

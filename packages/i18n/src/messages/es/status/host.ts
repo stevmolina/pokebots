@@ -18,7 +18,8 @@ export const messages = {
     "{person} vinculó este canal a la sala {room}. Ahora los mensajes de aquí van a cada servidor de la sala.",
   "status.host.bridgeUnlinkedNote": "{person} desvinculó este canal de la sala {room}.",
   "status.host.sharedRoomStopped": "Los bots se detuvieron en el límite. Envía un mensaje para que continúen.",
-  "status.host.sharedRoomNoToolFree": "No puedo responder en esta sala. Mi modelo no puede responder sin herramientas.",
+  "status.host.sharedRoomNoToolFree":
+    "No puedo responder en esta sala. En este equipo no puedo responder sin herramientas.",
   "status.host.sharedRoomGuestBusy": "Hay demasiadas solicitudes para los bots de aquí. Inténtalo más tarde.",
   "status.host.sharedRoomFileUnavailable": "Archivo no disponible: {name}",
   "status.host.sharedRoomJoined": "{person} se unió a la sala.",

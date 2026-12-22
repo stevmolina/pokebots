@@ -2395,7 +2395,7 @@ export class ChannelService {
               .enqueue({
                 sender: { kind: "user" },
                 recipientAgentIds: [assignment.agentId],
-                text: assignmentText(task, request, origin, storedSharedRoom(this.store.get(channelId)) !== null),
+                text: assignmentText(task, request, origin, storedSharedRoom(this.store.get(channelId))),
                 draftIds: task.attachmentDraftIds,
                 sourcePaths,
                 channelId,
