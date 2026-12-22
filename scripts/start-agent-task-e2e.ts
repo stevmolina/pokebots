@@ -455,6 +455,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     });
   if (method === "session/prompt") {
     const text = params.prompt.map((part) => part.text ?? "").join("\\n");
+    if (text.includes("Continue this thread on the new provider."))
+      require("node:fs").appendFileSync(${JSON.stringify(fakeLog)}, JSON.stringify({
+        tag: "MODEL-HANDOFF-RECEIVED", threadId: params.sessionId, turnId: "acp", model, text,
+      }) + "\\n");
     const answer = text.includes("CHECK ACP HOST RULES")
       ? "ACP received proof rule: " + text.includes(${JSON.stringify(proofMarker)})
       : "Ready.";
@@ -1592,11 +1596,13 @@ try {
   await setRuntime({ agentId: target.id, taskId: handoffId, provider: "opencode", model: "opencode/big-pickle" });
   await send(target.id, "Continue this thread on the new provider.", handoffId);
   await writeFile(join(root, "release-MODEL-HANDOFF"), "");
-  await waitFor("the handoff delivery on the new provider", async () =>
-    (await chat(target.id, handoffId)).messages.find(
-      (message) => message.source === "agent" && message.text === "Ready.",
-    ),
-  );
+  const received = await fixtureLog("MODEL-HANDOFF-RECEIVED");
+  assert.equal(received.model, "opencode/big-pickle");
+  assert.ok(received.text?.includes("Continue this thread on the new provider."));
+  await waitFor("the handoff delivery to finish", async () => {
+    const current = await task(target.id, handoffId);
+    return current?.state === "idle" && current.outcome === "completed" ? current : undefined;
+  });
   assert.equal(database.activeProviderSession(thread, "codex"), null);
   assert.ok(database.activeProviderSession(thread, "opencode"));
   report.checks.queuedThreadRuntimeHandsOffToAnotherProvider = true;
