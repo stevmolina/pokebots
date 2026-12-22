@@ -545,6 +545,8 @@ export async function createHome(
         host.detach();
         for (const link of links.values()) link.flags.connected = false;
         for (const link of links.values()) link.client.reconcile();
+        // The app stops other parts before the agents, so a lost runner has time to end a turn.
+        await settle(100);
       }
       for (const link of links.values()) await link.client.dispose().catch(() => {});
       host.stop();
