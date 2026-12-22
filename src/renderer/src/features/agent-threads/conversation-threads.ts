@@ -221,6 +221,24 @@ interface DraftAgentsInput {
   open: (agentId: string, threadId: string) => void;
 }
 
+/** How long a send waits for the host to read the machines of a session before it uses the last list. */
+const PLACEMENT_READ_WAIT_MS = 2000;
+
+/** Waits for `read`, or for `ms`, whichever is first. A failed read ends the wait too. */
+async function waitUpTo(read: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      read.catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The threads of one agent, for the conversation. Read it in a memo: it reads the thread state. */
 export function conversationThreads(input: ConversationThreadsInput): ConversationThreads {
   const { agent, tasks, tabs, approvals, prompts, takeovers, onCompactContext, draftAgents } = input;
@@ -289,11 +307,16 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         check: async () => {
           const before = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
           if (before === null) return { ok: true as const };
-          await placements.refresh(agentId, true);
+          // A host that does not answer must not hold Send. While the link is down, or when the read
+          // is slow, the last known list decides. The host itself refuses a send that it cannot run.
+          if (!input.reconnecting) await waitUpTo(placements.refresh(agentId, true), PLACEMENT_READ_WAIT_MS);
           const runOn = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
           if (runOn === null) return { ok: true as const };
           checkedRunOn = runOn;
-          const machine = placements.machines(agentId).find((candidate) => candidate.id === runOn);
+          const known = placements.machines(agentId);
+          // The list is empty until its first read, so an empty list says nothing about this machine.
+          if (known.length === 0) return { ok: true as const };
+          const machine = known.find((candidate) => candidate.id === runOn);
           if (!machine) return { ok: false as const, reason: "removed" as const, machine: runOn };
           if (!machine.online)
             return { ok: false as const, reason: "offline" as const, machine: placements.machineName(agentId, runOn) };

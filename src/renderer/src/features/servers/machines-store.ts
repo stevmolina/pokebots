@@ -104,6 +104,17 @@ export function serverAcceptsSends(server: ServerSummary): boolean {
   return state !== "offline" && state !== "connecting" && state !== "reconnecting";
 }
 
+/**
+ * Whether a message for this joined server may wait in the outbox while the server is not ready. True
+ * for a server that connects, reconnects or is offline. False for a server that is asleep (waking it is
+ * a choice), has an incompatible version or has failed with an error that no retry fixes.
+ */
+export function serverHoldsSends(server: ServerSummary): boolean {
+  if (server.kind !== "remote") return false;
+  const state = machineState(server);
+  return state !== "incompatible" && state !== "error" && state !== "sleeping";
+}
+
 type ServerRead = "agents" | "reads" | "hiddenIds" | "layout";
 
 type SavedMachineFrame = Pick<RemoteWorkspaceFrame, "agents" | "sidebarLayout" | "hiddenAgents">;

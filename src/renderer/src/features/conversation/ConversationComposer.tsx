@@ -70,6 +70,7 @@ const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<strin
 export function ConversationComposer() {
   const {
     agentReady,
+    canSend,
     providerUpdateRequired,
     attachmentAction,
     attachmentBusy,
@@ -334,7 +335,7 @@ export function ConversationComposer() {
     !editingDeliveryId() &&
     composerHasContent() &&
     voicePhase() === "idle" &&
-    agentReady() &&
+    canSend() &&
     !attachmentBusy() &&
     !uploadFailed() &&
     !submitting()
@@ -487,7 +488,7 @@ export function ConversationComposer() {
         attachmentBusy() ||
         uploadFailed() ||
         submitting() ||
-        !agentReady() ||
+        !canSend() ||
         Boolean(providerUpdateRequired()) ||
         voicePhase() === "preparing" ||
         voicePhase() === "requesting" ||

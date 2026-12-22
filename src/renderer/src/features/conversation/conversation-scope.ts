@@ -155,6 +155,15 @@ export function createConversationViewScope(props: ConversationProps) {
   /** A view shows one agent or one channel for its whole life, so each branch below is fixed. */
   const channel = untrack(() => props.channel);
   const agentReady = () => props.agentStatus.phase === "ready";
+  /**
+   * Whether Send may take a message. A ready agent takes it. While the joined server connects, its
+   * status is old or a placeholder, so a "starting" phase proves nothing and the message waits in the
+   * outbox. A stopped or blocked agent never takes one.
+   */
+  const canSend = () =>
+    agentReady() ||
+    (props.sendsWaitForHost === true &&
+      (props.agentStatus.phase === "starting" || props.agentStatus.phase === "restarting"));
   /** A side thread covers the agent's own chat, which stays mounted under it. */
   const sideThreadOpen = () => props.threads?.open !== undefined;
   /** The one chat that this view shows: the channel, the open side thread, or the agent's own chat. */
@@ -1284,7 +1293,7 @@ export function createConversationViewScope(props: ConversationProps) {
     syncAttachmentImports,
     setPastePreviews,
     attachmentImports: resources.importTargetAgents,
-    agentReady: () => agentReady() && !providerUpdateRequired(),
+    canSend: () => canSend() && !providerUpdateRequired(),
     drafts,
     setDrafts,
     editingAgentId,
@@ -2983,6 +2992,7 @@ export function createConversationViewScope(props: ConversationProps) {
     agentActivity,
     runningTurnRuntime,
     agentReady,
+    canSend,
     providerUpdateRequired,
     agentActivitySpaceReserved,
     activateBrowserTab,

@@ -307,6 +307,9 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (key) updateDraft(key, (current) => ({ ...current, replyToMessageId }));
   }
 
+  /** True while the machine check of a send runs. The draft is still in the box, so another send waits. */
+  let placementCheckPending = false;
+
   /**
    * Sends the draft with the files that it still names and the images of its row, after each import of
    * the draft ended. When the message went, the sent text leaves the draft and each file whose
@@ -325,7 +328,16 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   ): Promise<boolean> {
     // The machine that runs this thread may have gone offline since the menu last read it. Ask again
     // before anything leaves the draft: Cancel keeps the text, "Send on home" moves home, then sends.
-    if (threads.placement?.sendGuard && !(await confirmPlacementSendTarget(threads.placement.sendGuard))) return false;
+    const guard = threads.placement?.sendGuard;
+    if (guard) {
+      // The draft stays in the box while the check runs, so a second Enter would send it twice.
+      if (placementCheckPending) return false;
+      placementCheckPending = true;
+      const allowed = await confirmPlacementSendTarget(guard).finally(() => {
+        placementCheckPending = false;
+      });
+      if (!allowed) return false;
+    }
     // The files of the draft belong to the server on screen now; a switch during the import does not move them (#9123).
     const target = currentConversationTarget(deps.props);
     await importsEnded(key);

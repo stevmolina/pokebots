@@ -2,6 +2,9 @@ import { toast } from "@pokebots/ui";
 import { currentText } from "@pokebots/ui/text";
 import type { ThreadSendGuard } from "../conversation/conversation-types";
 
+/** Ends the question on screen with "do not send". The toast of a new question replaces it, and tells it nothing. */
+let endOpenQuestion: (() => void) | null = null;
+
 /**
  * The explicit fallback when a message goes to a session whose machine cannot run it now. Reads
  * the machines again first, so the question reflects the state at send time. Never moves by
@@ -27,8 +30,15 @@ export async function confirmPlacementSendTarget(guard: ThreadSendGuard): Promis
     const settle = (value: boolean) => {
       if (settled) return;
       settled = true;
+      if (endOpenQuestion === end) endOpenQuestion = null;
       resolve(value);
     };
+    // A move home that already runs gives its own answer.
+    const end = () => {
+      if (!actionPending) settle(false);
+    };
+    endOpenQuestion?.();
+    endOpenQuestion = end;
     toast.warning(title, {
       // One question at a time: a second send replaces the first, and no toast piles up.
       id: "run-on-send-fallback",
