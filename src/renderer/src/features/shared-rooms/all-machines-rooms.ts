@@ -34,7 +34,7 @@ export interface MachineRooms {
   rooms: readonly ChannelSummary[];
 }
 
-export interface MergedInvitation extends SharedRoomInvitation {
+interface MergedInvitation extends SharedRoomInvitation {
   /** The servers that have this invitation, in the order of the server menu. */
   serverIds: string[];
 }

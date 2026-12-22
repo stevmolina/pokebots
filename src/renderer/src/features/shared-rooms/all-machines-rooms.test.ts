@@ -64,10 +64,11 @@ const channel = (id: string, extra: Partial<ChannelSummary> = {}): ChannelSummar
 
 describe("own servers with shared rooms", () => {
   it("takes this computer and a joined server that the account owns and that has the capability", () => {
+    const { compatibility: _compat, ...withoutCompat } = owned;
     expect(ownsSharedRooms(local)).toBe(true);
     expect(ownsSharedRooms(owned)).toBe(true);
     expect(ownsSharedRooms({ ...owned, role: "admin" })).toBe(false);
-    expect(ownsSharedRooms({ ...owned, compatibility: undefined })).toBe(false);
+    expect(ownsSharedRooms(withoutCompat)).toBe(false);
     expect(sharedRoomsReachable({ ...owned, state: "offline" })).toBe(false);
   });
 
@@ -113,7 +114,8 @@ describe("merged shared rooms", () => {
   });
 
   it("lists only joined rooms", () => {
-    const channels = [channel("room"), channel("left", { archived: true }), channel("private", { room: undefined })];
+    const { room: _room, ...privateChannel } = channel("private");
+    const channels = [channel("room"), channel("left", { archived: true }), privateChannel];
     expect(joinedRooms(channels).map((entry) => entry.id)).toEqual(["room"]);
   });
 });

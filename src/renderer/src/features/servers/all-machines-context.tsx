@@ -71,7 +71,7 @@ function save(key: string, value: string): void {
  * A shared room of another server that opens once the switch to that server lands, as
  * `pendingCreateServerId` does for the new agent form.
  */
-export interface PendingRoom {
+interface PendingRoom {
   serverId: string;
   channelId: string;
   /** Open the room settings too. */
