@@ -1,7 +1,6 @@
 import {
   createEffect,
   createMemo,
-  createRoot,
   createSignal,
   createStore,
   onCleanup,
@@ -118,11 +117,6 @@ const AllMachines = createSimpleContext({
       }
       return lists;
     }
-    const serverSourceMemos = new Map<string, { read: () => AllMachinesSource | null; dispose: () => void }>();
-    onCleanup(() => {
-      for (const entry of serverSourceMemos.values()) entry.dispose();
-      serverSourceMemos.clear();
-    });
     createEffect(
       () => ({ account: accountId(), ids: new Set(servers().map((server) => server.id)) }),
       ({ account, ids }) => {
@@ -133,12 +127,6 @@ const AllMachines = createSimpleContext({
         cacheAccount = account;
         for (const id of taskLists.keys()) if (id !== "local" && !ids.has(id)) taskLists.delete(id);
         for (const id of loadedTaskAgents.keys()) if (id !== "local" && !ids.has(id)) loadedTaskAgents.delete(id);
-        for (const [id, cached] of serverSourceMemos) {
-          if (id !== "local" && !ids.has(id)) {
-            cached.dispose();
-            serverSourceMemos.delete(id);
-          }
-        }
       },
     );
     // Keep a known thread list current after the user leaves that server.
@@ -282,57 +270,32 @@ const AllMachines = createSimpleContext({
       },
     );
 
-    /** One memo per server so an activity event on Server A does not rebuild sources for B, C, or D. */
-    function sourceForServer(serverId: string): AllMachinesSource | null {
-      let cached = serverSourceMemos.get(serverId);
-      if (!cached) {
-        cached = createRoot((dispose) => {
-          const serverEntry = createMemo(() => orderedServers().find((candidate) => candidate.id === serverId));
-          const read = createMemo((): AllMachinesSource | null => {
-            if (!active()) return null;
-            const server = serverEntry();
-            if (!server) return null;
-            const entry = store.sidebarEntry(serverId);
-            if (!entry) return null;
-            const agents = entry.agents.map(toAgentProfile);
-            const lists = taskLists.get(serverId)?.[0];
-            const unreadReplies = Object.fromEntries(
-              Object.entries(entry.reads).map(([agentId, readState]) => [agentId, readState.unreadCount]),
-            );
-            const threadActivity = machineAgentActivity({
-              agents,
-              activity: activity.activity(serverId),
-              unreadReplies,
-              lists,
-            });
-            const state = machineState(server);
-            const reconnecting =
-              state === "connecting" ||
-              state === "reconnecting" ||
-              entry.stale ||
-              server.hostRestart?.state === "restarting";
-            return {
-              serverId,
-              agents,
-              ...threadActivity,
-              layout: entry.layout,
-              reconnecting,
-            };
-          });
-          return { read, dispose };
-        });
-        serverSourceMemos.set(serverId, cached);
-      }
-      return cached.read();
-    }
-
     /** The chats and folders of each server but the open one, by server. */
     const otherSources = createMemo(() => {
       const sources = new Map<string, AllMachinesSource>();
       if (!active()) return sources;
       for (const server of orderedServers()) {
-        const source = sourceForServer(server.id);
-        if (source) sources.set(server.id, source);
+        const serverId = server.id;
+        const entry = store.sidebarEntry(serverId);
+        if (!entry) continue;
+        const agents = entry.agents.map(toAgentProfile);
+        const lists = taskLists.get(serverId)?.[0];
+        const unreadReplies = Object.fromEntries(
+          Object.entries(entry.reads).map(([agentId, readState]) => [agentId, readState.unreadCount]),
+        );
+        const threadActivity = machineAgentActivity({
+          agents,
+          activity: activity.activity(serverId),
+          unreadReplies,
+          lists,
+        });
+        const state = machineState(server);
+        const reconnecting =
+          state === "connecting" ||
+          state === "reconnecting" ||
+          entry.stale ||
+          server.hostRestart?.state === "restarting";
+        sources.set(serverId, { serverId, agents, ...threadActivity, layout: entry.layout, reconnecting });
       }
       return sources;
     });
