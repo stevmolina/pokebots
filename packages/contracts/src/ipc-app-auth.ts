@@ -153,7 +153,7 @@ export const UPDATE_RESTART_MODES = ["when-idle", "now"] as const;
 export type UpdateRestartMode = (typeof UPDATE_RESTART_MODES)[number];
 
 /**
- * How a client asks a server to restart. `timed` gives running agents two minutes, then restarts, and
+ * How a client asks a server to restart. `timed` gives running agents 15 seconds, then restarts, and
  * the agents continue by themselves (`host-update-timed-v1`). A server without that capability, and a
  * member who is not an administrator, get `when-idle`.
  */

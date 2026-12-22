@@ -118,6 +118,6 @@ export const messages = {
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.updateRestartContinues":
-    "Serwer uruchomił się ponownie, aby zainstalować aktualizację. Agent kontynuuje.",
+    "Pokebots uruchomił się ponownie, aby zainstalować aktualizację. Agent kontynuuje.",
   "status.agent.branchTitle": "Odgałęziony czat",
 } as const satisfies PartialTranslation<typeof source>;

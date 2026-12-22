@@ -554,6 +554,11 @@ export class LocalServers {
     );
   }
 
+  /** The app quits into an update: each server continues the turns that its stop ends. False takes that back. */
+  continueTurnsAfterStop(resume: boolean): void {
+    for (const id of this.#running.keys()) this.#send(id, { type: "continue-turns", resume });
+  }
+
   /** Writes the account directory of a server to its child, after this app changed one of its members. */
   sendMembers(serverId: string): void {
     const entry = this.#registry.findByServerId(serverId);

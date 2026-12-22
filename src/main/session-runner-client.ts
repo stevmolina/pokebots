@@ -3,9 +3,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import type { SessionRunnerServer, SessionRunnerSession } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { SESSION_RUNNER_PAUSE_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-pause-v1";
 import {
   SESSION_RUNNER_NAME_MAX_LENGTH,
   SESSION_RUNNER_OUT_MAX_MESSAGES,
@@ -59,6 +61,8 @@ const logger = createOpenBotLogger("session-runner-client");
 /** The most UTF-16 units of one `out` body, under the host's 1 MiB body limit. */
 const OUT_BODY_MAX_LENGTH = 800_000;
 const GOODBYE_TIMEOUT_MS = 2_000;
+/** How long a quit into an update waits for the calls that run, then for the messages that wait. */
+const PAUSE_SETTLE_MS = 1_000;
 const TOO_LARGE = "The answer is too large.";
 /** The most sessions of one server that run here at the same time. */
 const MAX_SESSIONS_PER_SERVER = 16;
@@ -115,7 +119,8 @@ type SendBody =
       readiness?: SessionRunnerSnapshot["readiness"];
       busy?: boolean;
     }
-  | { messages: SessionRunnerOutMessage[] };
+  | { messages: SessionRunnerOutMessage[] }
+  | { runnerId: string };
 
 export interface SessionRunnerClientOptions {
   servers: () => readonly SessionRunnerServer[];
@@ -174,6 +179,10 @@ export class SessionRunnerClient {
   #heartbeat: ReturnType<typeof setInterval> | null = null;
   #started = false;
   #disposed = false;
+  /** Quits into an update: a new call gets no answer, and the pause then puts it back in the host's queue. */
+  #leaving = false;
+  /** The servers that keep their turns for this computer. Nothing more goes to them. */
+  readonly #paused = new Set<string>();
   #metrics: SessionRunnerMetrics | null = null;
   #activeTurns = 0;
   #pendingCalls = 0;
@@ -235,6 +244,23 @@ export class SessionRunnerClient {
     return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0;
   }
 
+  /**
+   * Whether a session works for a server that cannot keep it while this computer restarts. Such a server
+   * fails the turn when this computer goes away.
+   */
+  runsWorkWithoutPause(): boolean {
+    const keeps = new Set(
+      this.#options
+        .servers()
+        .filter((server) => server.pause === true)
+        .map((server) => server.serverId),
+    );
+    return [...this.#sessions].some(
+      ([serverId, sessions]) =>
+        !keeps.has(serverId) && [...sessions.values()].some((session) => session.turns > 0 || session.running > 0),
+    );
+  }
+
   /** When the oldest session started, or null while no session of a server runs here. */
   activeSince(): number | null {
     let earliest: number | null = null;
@@ -259,7 +285,7 @@ export class SessionRunnerClient {
   }).bind(this);
 
   readonly handleCall = (serverId: string, event: SessionRunnerCallEvent): void => {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#leaving) return;
     this.#pendingCalls += 1;
     void this.#answer(serverId, event)
       .catch((error) => logger.warn("A session runner call failed.", toLogValue(error)))
@@ -268,7 +294,9 @@ export class SessionRunnerClient {
       });
   };
 
-  async dispose(): Promise<void> {
+  /** `returnsAfterUpdate`: this app restarts into an update, so the servers that can keep their turns do. */
+  async dispose({ returnsAfterUpdate = false }: { returnsAfterUpdate?: boolean } = {}): Promise<void> {
+    if (returnsAfterUpdate) await this.#pause();
     this.#disposed = true;
     this.#started = false;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
@@ -295,6 +323,47 @@ export class SessionRunnerClient {
       Promise.all([...flushes, ...goodbyes]),
       new Promise<void>((resolve) => setTimeout(resolve, GOODBYE_TIMEOUT_MS).unref?.()),
     ]);
+  }
+
+  /**
+   * Tells each server that can keep its turns that this computer comes back, and stops its sessions with no
+   * `exit`. A server that does not answer gets the exits and the goodbye of a usual stop.
+   */
+  async #pause(): Promise<void> {
+    this.#leaving = true;
+    const servers = this.#options
+      .servers()
+      .filter(
+        (server) => server.pause === true && this.#announced.has(server.serverId) && this.#allowed(server.serverId),
+      );
+    if (servers.length === 0) return;
+    // A turn that starts now gets its answer first, so the server knows the turn that it continues.
+    const until = Date.now() + PAUSE_SETTLE_MS;
+    while (this.#pendingCalls > 0 && Date.now() < until) await delay(20);
+    await Promise.all(
+      servers.map(async ({ serverId }) => {
+        const flushing = this.#queues.get(serverId)?.flushing;
+        // From here the server hears nothing of these sessions, so a stopped turn does not look ended.
+        this.#paused.add(serverId);
+        for (const session of this.#sessions.get(serverId)?.values() ?? []) this.#stopClient(session.client);
+        if (flushing) await Promise.race([flushing, delay(PAUSE_SETTLE_MS)]);
+        const kept = await Effect.runPromise(
+          this.#options
+            .send(serverId, SESSION_RUNNER_PAUSE_ROUTES.pause, {
+              runnerId: serverRunnerId(this.#options.runnerId(), serverId),
+            })
+            .pipe(
+              Effect.as(true),
+              Effect.timeoutOrElse({ duration: GOODBYE_TIMEOUT_MS, orElse: () => Effect.succeed(false) }),
+              Effect.catchCause(() => Effect.succeed(false)),
+            ),
+        );
+        if (kept) {
+          this.#sessions.delete(serverId);
+          this.#announced.delete(serverId);
+        } else this.#paused.delete(serverId);
+      }),
+    );
   }
 
   #allowed(serverId: string): SessionRunnerServer | null {
@@ -490,6 +559,7 @@ export class SessionRunnerClient {
   // ---- out queue ----
 
   #enqueue(serverId: string, message: SessionRunnerOutMessage): void {
+    if (this.#paused.has(serverId)) return;
     let item = { ...message, payload: redactSecrets(message.payload) };
     if (item.payload.length > SESSION_RUNNER_PAYLOAD_MAX_LENGTH) {
       if (item.kind !== "reply") {
@@ -691,6 +761,13 @@ export class SessionRunnerClient {
       this.#drop(old);
       this.#stopClient(old.client);
     }
+    // A server that restarted opens the session of this folder again under a new key. Two processes must
+    // not do the same work in one folder.
+    for (const other of [...(this.#sessions.get(serverId)?.values() ?? [])])
+      if (other.workFolder === workFolder) {
+        this.#drop(other);
+        this.#stopClient(other.client);
+      }
     const client = this.#options.createClient(provider);
     const session: Session = {
       serverId,

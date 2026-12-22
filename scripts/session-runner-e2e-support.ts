@@ -14,10 +14,11 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, defaultProviderModel, type SessionRunnerServer } from "@pokebots/contracts/ipc";
+import { SESSION_RUNNER_PAUSE_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-pause-v1";
 import {
   SESSION_RUNNER_ROUTES,
   type SessionRunnerCallEvent,
@@ -30,6 +31,7 @@ import type { ClaudeCliInfo } from "../src/backend/cli";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
+import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import type { SessionRunnerClient } from "../src/main/session-runner-client";
 import type { SessionRunnerHost } from "../src/main/session-runner-host";
 
@@ -38,7 +40,8 @@ export const OTHER_MEMBER = "member-2";
 export const SERVER = "server-1";
 export const CLAUDE_MODEL = defaultProviderModel("claude");
 
-export const root = await mkdtemp(join(tmpdir(), "openbot-session-runner-"));
+// The real path: macOS links its temporary folder, and a process reports the folder it really runs in.
+export const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-session-runner-")));
 export const home = join(root, "home");
 export const userData = join(root, "user-data");
 export const messageLog = join(root, "claude-messages.jsonl");
@@ -352,13 +355,22 @@ export interface Home {
     machineName: string;
     workRoot?: string;
     memberId?: string;
+    /** The Team API session of the runner. An app that restarted signs in with a new one. */
+    sessionId?: string;
+    /** Whether the runner knows that this host has `session-runner-pause-v1` (off by default). */
+    pause?: boolean;
+    /** The providers that the runner names, read at each announcement. */
+    providers?: () => string[];
+    /** Runs in place of a pause that reaches the host, for a host that does not answer it. */
+    pauseFails?: boolean;
     readHistory?: ReadProviderHistory;
     /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
     wrapClient?: (client: AgentClient) => AgentClient;
   }): RunnerLink;
   /** Sends a message and waits for its delivery to end. */
   send(agentId: string, text: string, taskId?: string): Promise<{ status: string; error: string | null }>;
-  close(): Promise<void>;
+  /** `restarts`: the server stops for an update, in the order of the app, and its runners stay. */
+  close(options?: { restarts?: boolean }): Promise<void>;
 }
 
 export const browser: AgentBrowserHost = {
@@ -385,7 +397,9 @@ export const browser: AgentBrowserHost = {
  * The real service on the temporary profile, and a host. `agentsOnlyFor(MEMBER)` names the agents in
  * `agentIds`; any other member gets none. Runners are added with `addRunner`.
  */
-export async function createHome(): Promise<Home> {
+export async function createHome(
+  options: { awayMs?: number; storePath?: string; continueTurns?: boolean; agentIds?: Set<string> } = {},
+): Promise<Home> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -397,9 +411,15 @@ export async function createHome(): Promise<Home> {
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
   });
-  await runCauseEffect(service.initialize());
-  const host = new HostClass();
-  const agentIds = new Set<string>();
+  const host = new HostClass({
+    pairingDir: null,
+    ...(options.storePath ? { storePath: options.storePath } : {}),
+    ...(options.awayMs ? { awayMs: options.awayMs } : {}),
+  });
+  // As the app does: the runners are set before the agents start, and the Team API attaches after it.
+  service.setSessionRunners(host);
+  await runCauseEffect(service.initialize({ continueTurns: options.continueTurns === true }));
+  const agentIds = options.agentIds ?? new Set<string>();
   const links = new Map<string, RunnerLink>();
   host.attach({
     send: (sessionId, event: SessionRunnerCallEvent) => {
@@ -411,10 +431,9 @@ export async function createHome(): Promise<Home> {
     },
     agentsOnlyFor: (memberId) => (memberId === MEMBER ? [...agentIds] : []),
   });
-  service.setSessionRunners(host);
 
   const addRunner: Home["addRunner"] = (options) => {
-    const sessionId = `session-${options.runnerId}`;
+    const sessionId = options.sessionId ?? `session-${options.runnerId}`;
     const memberId = options.memberId ?? MEMBER;
     const workRoot = options.workRoot ?? join(root, `work-${options.runnerId}`);
     const out: SessionRunnerOutMessage[] = [];
@@ -428,6 +447,7 @@ export async function createHome(): Promise<Home> {
         enabled: flags.enabled,
         supported: true,
         connected: flags.connected,
+        ...(options.pause === undefined ? {} : { pause: options.pause }),
       },
     ];
     const client = new ClientClass({
@@ -437,22 +457,25 @@ export async function createHome(): Promise<Home> {
           flags.enabled = false;
         }),
       send: (_serverId, path, body) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           if (path === SESSION_RUNNER_ROUTES.state && "available" in body) {
             states.push(body);
             host.setState(memberId, sessionId, body);
           } else if (path === SESSION_RUNNER_ROUTES.out && "messages" in body) {
             out.push(...body.messages);
             host.receive(memberId, sessionId, body.messages);
+          } else if (path === SESSION_RUNNER_PAUSE_ROUTES.pause && "runnerId" in body) {
+            if (options.pauseFails || !host.pause(memberId, sessionId, body.runnerId))
+              return Effect.fail(new RemoteWorkflowError({ cause: new Error("The host refused the pause.") }));
           }
-          return {};
+          return Effect.succeed({});
         }),
       createClient: () => {
         created.count += 1;
         const made = new ClaudeStandIn(claudeCli, options.readHistory);
         return options.wrapClient ? options.wrapClient(made) : made;
       },
-      providers: () => ["claude"],
+      providers: options.providers ?? (() => ["claude"]),
       machineName: () => options.machineName,
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
@@ -493,7 +516,13 @@ export async function createHome(): Promise<Home> {
     agentIds,
     addRunner,
     send,
-    close: async () => {
+    close: async ({ restarts = false } = {}) => {
+      if (restarts) {
+        service.continueTurnsAfterStop(true);
+        host.detach();
+        for (const link of links.values()) link.flags.connected = false;
+        for (const link of links.values()) link.client.reconcile();
+      }
       for (const link of links.values()) await link.client.dispose().catch(() => {});
       host.stop();
       await runCauseEffect(service.stop()).catch(() => {});

@@ -198,6 +198,7 @@ import { OWNER_SETTLEMENT_KEY } from "./thread-settlement-store";
 import type { TraceFile } from "./trace-file";
 import { setIpcCallObserver } from "./trusted-ipc";
 import { macShipItDirectory, shipItInstallInProgress } from "./update-install-guard";
+import { quitIntoUpdate } from "./update-readiness";
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
@@ -2060,16 +2061,20 @@ if (!hasSingleInstanceLock) {
       ).catch((error) => logger.warn("Unable to start the selected server's connection:", toLogValue(error)));
       if (usesPokebotsUpdateJob(app.getPath("exe"))) {
         const currentVersion = updater.getStatus().currentVersion;
-        const safeToRestart = () => built.describeRestartReadiness().safeToRestart;
         let previous = pokebotsUpdateStatus(currentVersion);
         const poll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(safeToRestart)) {
-            app.quit();
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness)) {
+            // `before-quit` starts the shutdown before `quit` returns.
+            quitIntoUpdate({
+              resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
+              quit: () => app.quit(),
+              quitStarted: () => shutdownStarted,
+            });
             return;
           }
           const next = pokebotsUpdateStatus(currentVersion);
           if (!shutdownStarted && next.phase === "installing") {
-            retryPokebotsUpdateWhenIdle(safeToRestart);
+            retryPokebotsUpdateWhenIdle(built.describeRestartReadiness);
           }
           if (
             next.phase === previous.phase &&

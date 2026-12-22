@@ -875,6 +875,12 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 - **No silent fallback.** The home never starts the provider for a session that has a runner. When the runner is
   offline, or may no longer run that agent, the turn fails with a clear sentence (`SessionRunnerHost.refusal`). The
   menu shows an offline runner greyed out.
+- **Restart into an update.** A desktop that quits into an update sends `session-runner-pause-v1` first. The home
+  puts the running turns back in the queue, and the drain holds them (`runner-away`) for three minutes at most.
+  When the runner names the provider again, each turn continues one time in the same provider session, with the
+  note of an update restart. When it does not come back, the turn fails with the usual offline sentence. The other
+  direction works the same: a home that restarts into an update keeps the turns on its runners open, and its next
+  start waits three minutes for each runner. A runner that only loses its connection still ends its turns.
 - **Who may choose a runner.** Only the member who owns the runner, only for an agent that member manages, and only
   on a server where that member is the only enabled member. An agent at the Workspace only level cannot use a
   runner, because a runner has no such limit (`error.agent.runnerNeedsFullAccess`). Any member who can chat with the
@@ -898,9 +904,10 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
   the provider history there. The runner's provider gets no MCP servers, so it uses only the OpenBot tools and its
   own built-in tools. Voice and other methods outside a session do not run on a runner.
 
-`scripts/session-runner-e2e.ts`, `scripts/session-runner-switch-e2e.ts` and
-`scripts/session-runner-isolation-e2e.ts` test the runner, the switch and the isolation between servers. Run them
-with `bun run test:session-runner`, `test:session-runner-switch` and `test:session-runner-isolation`.
+`scripts/session-runner-e2e.ts`, `scripts/session-runner-switch-e2e.ts`,
+`scripts/session-runner-isolation-e2e.ts` and `scripts/session-runner-pause-e2e.ts` test the runner, the switch,
+the isolation between servers and the restart into an update. Run them with `bun run test:session-runner`,
+`test:session-runner-switch`, `test:session-runner-isolation` and `test:session-runner-pause`.
 
 ## Deleted chat messages
 

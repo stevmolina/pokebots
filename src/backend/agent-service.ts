@@ -334,7 +334,13 @@ import {
   taskTitle,
 } from "./agent-tasks/task-title";
 import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
-import { agentForThread, agentWithThreadRuntime, ownChatSession, threadRuntime } from "./agent-tasks/thread-runtime";
+import {
+  agentForThread,
+  agentWithThreadRuntime,
+  ownChatSession,
+  sessionPlacementOf,
+  threadRuntime,
+} from "./agent-tasks/thread-runtime";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import {
   migrateNativeConversation,
@@ -1296,34 +1302,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             yield* this.#warmGenerations.ownerStopped(client);
             yield* this.#turn.interruptTurnsOf(client);
           }),
-        onAgentClientLost: (agentId, client) =>
+        onAgentClientLost: (agentId, client) => {
+          this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
+          return this.#recoverTurnsOf(agentId, client);
+        },
+        onRunnerAway: (agentId, client) =>
           Effect.gen({ self: this }, function* () {
-            this.#attention.clearPrompts(client);
-            this.#attention.clearBrowserTakeovers(client);
-            this.#attention.clearApprovals(client);
-            this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
-            this.#compaction.clientEnded(client);
-            yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true });
-            // A teammate that asked this agent may hold the other answers until this work ends.
-            const requesters = this.#mailbox
-              .unresolvedDeliveries()
-              .flatMap(({ delivery }) =>
-                delivery.recipientAgentId === agentId && delivery.sender.kind === "agent"
-                  ? [delivery.sender.agentId]
-                  : [],
-              );
-            yield* this.#boot.reconcileUnresolvedDeliveries().pipe(
-              Effect.catch((failure) =>
-                Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
-              ),
-              Effect.ensuring(
-                Effect.sync(() => {
-                  this.#drain.scheduleDrain(agentId);
-                  for (const requester of new Set(requesters)) this.#drain.scheduleDrain(requester);
-                }),
-              ),
-            );
+            this.#codexIdleSessions.clientStopped(client);
+            yield* this.#warmGenerations.ownerStopped(client);
+            this.#boot.continueDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
+            yield* this.#recoverTurnsOf(agentId, client);
           }),
+        restartsIntoUpdate: () => this.#turnsContinueAfterStop,
         sharedRoot: () => this.#store.sharedRoot,
         isStopping: () => this.#stopping,
         isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
@@ -1720,6 +1710,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         postAgentTaskResult: (delivery, text) => this.#postAgentTaskResult(delivery, text),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        expectRunner: (delivery) => {
+          const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+          const threadId = this.#deliveryThreadId(delivery.id) ?? agent?.threadId ?? null;
+          const placement = agent ? sessionPlacementOf(agentForThread(this.#store.database, agent, threadId)) : null;
+          if (placement) this.#sessionRunners?.expect?.(placement.runOn);
+        },
       },
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
@@ -2117,6 +2113,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         isStopping: () => this.#stopping,
         turnsHeldForRestart: () => this.#turnsHeldForRestart(),
+        runnerAway: (agent) => {
+          const placement = sessionPlacementOf(agent);
+          return (
+            placement !== null && this.#sessionRunners?.awaits?.(placement.runOn, providerForAgent(agent)) === true
+          );
+        },
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider) => this.#endpoints.serves(model, provider),
         requeueChannelDelivery: (deliveryId, continueWork) => this.#requeueChannelDelivery(deliveryId, continueWork),
@@ -6599,12 +6601,41 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  /** The process of one agent, or of one session on a runner, is gone: its marked deliveries recover now. */
+  #recoverTurnsOf(agentId: string, client: AgentClient): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.#attention.clearPrompts(client);
+      this.#attention.clearBrowserTakeovers(client);
+      this.#attention.clearApprovals(client);
+      this.#compaction.clientEnded(client);
+      yield* this.#turn.interruptTurnsOf(client, { keepRecoverable: true });
+      // A teammate that asked this agent may hold the other answers until this work ends.
+      const requesters = this.#mailbox
+        .unresolvedDeliveries()
+        .flatMap(({ delivery }) =>
+          delivery.recipientAgentId === agentId && delivery.sender.kind === "agent" ? [delivery.sender.agentId] : [],
+        );
+      yield* this.#boot.reconcileUnresolvedDeliveries().pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#drain.scheduleDrain(agentId);
+            for (const requester of new Set(requesters)) this.#drain.scheduleDrain(requester);
+          }),
+        ),
+      );
+    });
+  }
+
   /**
    * Before a restart into an update: the turns that `stop` ends stay open in the database, so the next
    * start continues them. False puts back the usual stop, when that restart does not happen.
    */
   continueTurnsAfterStop(resume: boolean): void {
     this.#turnsContinueAfterStop = resume;
+    if (!resume) this.#providers.updateRestartCancelled();
   }
 
   #turnsHeldForRestart(): boolean {
@@ -7985,6 +8016,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   setSessionRunners(port: SessionRunnerPort | null): void {
     this.#sessionRunners = port;
     this.#providers.setSessionRunners(port);
+    port?.onAwaitedChanged?.(() => {
+      if (this.#initialized && !this.#stopping) this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id));
+    });
     port?.setLocalActiveTurnCounter?.(() => {
       const seen = new Set<string>();
       let count = 0;

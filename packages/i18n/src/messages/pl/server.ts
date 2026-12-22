@@ -693,7 +693,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Restart czeka na: {reasons}.",
   "server.update.dialog.restartSoon": "Restart rozpocznie się za chwilę.",
   "server.update.dialog.agentTime":
-    "Agenci mają 2 minuty na dokończenie. Potem serwer uruchomi się ponownie, a oni sami będą kontynuować.",
+    "Agenci mają 15 sekund na dokończenie. Potem serwer uruchomi się ponownie, a oni sami będą kontynuować.",
   "server.update.dialog.restartRunning": "Uruchamianie Pokebots {version}…",
   "server.update.dialog.onlineStep": "Ponownie online",
   "server.update.dialog.waitIdle": "Poczekaj, aż agenci będą bezczynni",

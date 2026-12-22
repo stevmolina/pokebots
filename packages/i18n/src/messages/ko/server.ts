@@ -697,7 +697,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "{reasons}이(가) 끝나기를 기다리는 중이에요.",
   "server.update.dialog.restartSoon": "곧 다시 시작돼요.",
   "server.update.dialog.agentTime":
-    "에이전트는 2분 안에 작업을 마칠 수 있어요. 그다음 서버가 다시 시작하고 에이전트가 스스로 계속해요.",
+    "에이전트는 15초 안에 작업을 마칠 수 있어요. 그다음 서버가 다시 시작하고 에이전트가 스스로 계속해요.",
   "server.update.dialog.restartRunning": "Pokebots {version} 시작하는 중…",
   "server.update.dialog.onlineStep": "다시 온라인",
   "server.update.dialog.waitIdle": "에이전트가 대기 상태가 될 때까지 기다리기",

@@ -274,7 +274,7 @@ try {
   const afterClick = await rows();
   const reason = (await row("Studio").locator(".sidebar-updates-row-status").getAttribute("title")) ?? "";
   await shot("2-after-click");
-  check("the server that this session thought up to date is checked and starts with the two minute limit", () => {
+  check("the server that this session thought up to date is checked and starts with the timed restart", () => {
     assert.deepEqual(hosts.missed?.calls, ["check", "start:timed"]);
     assert.deepEqual(hosts.known?.calls, ["start:timed"]);
     return { missed: hosts.missed?.calls, known: hosts.known?.calls };

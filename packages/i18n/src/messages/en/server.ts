@@ -811,7 +811,7 @@ export const messages = defineMessages("server", {
   "server.update.dialog.restartWaiting": "Waiting for {reasons} to finish.",
   "server.update.dialog.restartSoon": "The restart starts in a moment.",
   "server.update.dialog.agentTime":
-    "Agents get 2 minutes to finish. Then the server restarts, and they continue by themselves.",
+    "Agents get 15 seconds to finish. Then the server restarts, and they continue by themselves.",
   "server.update.dialog.restartRunning": "Starting Pokebots {version}…",
   "server.update.dialog.onlineStep": "Back online",
   "server.update.dialog.waitIdle": "Wait until agents are idle",

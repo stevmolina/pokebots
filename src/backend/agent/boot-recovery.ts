@@ -65,6 +65,8 @@ export interface BootRecoveryHooks {
    * delivery of no channel, and false when the task ended or changed.
    */
   requeueChannelWork?(deliveryId: string): boolean;
+  /** Waits for the runner of this delivery, when its session runs on one: it left with the previous run. */
+  expectRunner?(delivery: UnresolvedDelivery): void;
   /** Whether a turn of the agent's own chat that a provider exit cut may continue, as a plan does. */
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
 }
@@ -172,6 +174,18 @@ export class BootRecovery {
   orphanDeliveriesOf(owns: (delivery: UnresolvedDelivery) => boolean): void {
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
       if (owns(delivery)) this.#orphanedDeliveryIds.add(delivery.id);
+    }
+  }
+
+  /**
+   * The runner of these turns restarts into an update and comes back, so they continue as after a restart
+   * of this process. A delivery with no turn is still starting, and its failed start puts it back.
+   */
+  continueDeliveriesOf(owns: (delivery: UnresolvedDelivery) => boolean): void {
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      if (!delivery.turnId || !owns(delivery)) continue;
+      this.#orphanedDeliveryIds.add(delivery.id);
+      this.#restartedDeliveryIds.add(delivery.id);
     }
   }
 
@@ -335,6 +349,10 @@ export class BootRecovery {
     };
     yield* recoveryStep(() => {
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
+      // Only a turn that a runner ran is still open here: a start of this process closed the others.
+      const closed = this.#closedMessages(agent.id, threadId, turnId);
+      replaceMessages(snapshot, closed);
+      snapshot.activeTurnId = null;
       this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
       const request = snapshot.messages.find((message) => message.id === delivery.id);
       // The deliveries of one turn share one line.
@@ -344,7 +362,11 @@ export class BootRecovery {
         agentId: agent.id,
         threadId,
         activeTurnId: null,
-        changedMessages: [...(request ? [request] : []), ...(shown ? [] : [line])],
+        changedMessages: [
+          ...closed.filter((message) => message.id !== request?.id),
+          ...(request ? [request] : []),
+          ...(shown ? [] : [line]),
+        ],
         eventType: "turn.continued-after-update",
         detail: { turnId },
       });
@@ -540,11 +562,34 @@ export class BootRecovery {
     });
   });
 
+  /** The messages of a turn that lost its process, as they end: no open question, text or subagent. */
+  #closedMessages(agentId: string, threadId: string, turnId: string | null): ConversationMessage[] {
+    return this.#store.database.readConversationRecoveryMessages(agentId, threadId, turnId).flatMap((message) => {
+      const changed = structuredClone(message);
+      if (changed.questionPrompt?.resolution === null) {
+        changed.questionPrompt.resolution = { status: "expired" };
+        // An ask_ui block is a question prompt; it freezes with its question.
+        if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
+      }
+      if (turnId && changed.turnId === turnId && changed.status === "streaming") {
+        changed.status = "interrupted";
+        markIncompleteMediaGeneration(changed, "interrupted");
+      }
+      // A background subagent ran in the provider process, which ended with the previous run.
+      const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
+      return stopped || changed.questionPrompt?.resolution?.status === "expired" || changed.status === "interrupted"
+        ? [changed]
+        : [];
+    });
+  }
+
   /** `continueTurns`: a restart into an update stopped the turns, so they continue. */
   recoverPersistedTurns(continueTurns = false): void {
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
       this.#orphanedDeliveryIds.add(delivery.id);
-      if (continueTurns) this.#restartedDeliveryIds.add(delivery.id);
+      if (!continueTurns) continue;
+      this.#restartedDeliveryIds.add(delivery.id);
+      this.#hooks.expectRunner?.(delivery);
     }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
@@ -553,25 +598,7 @@ export class BootRecovery {
       // A running turn that is not the thread's active turn has no writer left, and no turn of
       // this process runs yet, so the recovery write below closes it too (#2214).
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
-      const changedMessages = this.#store.database
-        .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
-        .flatMap((message) => {
-          const changed = structuredClone(message);
-          if (changed.questionPrompt?.resolution === null) {
-            changed.questionPrompt.resolution = { status: "expired" };
-            // An ask_ui block is a question prompt; it freezes with its question.
-            if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
-          }
-          if (turnId && changed.turnId === turnId && changed.status === "streaming") {
-            changed.status = "interrupted";
-            markIncompleteMediaGeneration(changed, "interrupted");
-          }
-          // A background subagent ran in the provider process, which ended with the previous run.
-          const stopped = stopRunningSubagents(changed.subagents, new Date().toISOString(), { background: true });
-          return stopped || changed.questionPrompt?.resolution?.status === "expired" || changed.status === "interrupted"
-            ? [changed]
-            : [];
-        });
+      const changedMessages = this.#closedMessages(agent.id, agent.threadId, turnId);
       const changed = turnId !== null || changedMessages.length > 0 || staleTurns.length > 0;
       if (!changed) continue;
       const revision = this.#store.database.persistConversationChanges({
@@ -583,8 +610,7 @@ export class BootRecovery {
         detail: { turnId },
       });
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, agent.threadId));
-      const changedById = new Map(changedMessages.map((message) => [message.id, message]));
-      snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
+      replaceMessages(snapshot, changedMessages);
       snapshot.activeTurnId = null;
       snapshot.revision = revision;
       this.#conversation.setSnapshot(agent.id, snapshot);
@@ -728,6 +754,11 @@ export class BootRecovery {
     const signature = conversationContentSignature(published);
     if (!live || signature !== previousSignature) this.#conversation.publishConversation(published, signature);
   }
+}
+
+function replaceMessages(snapshot: { messages: ConversationMessage[] }, changed: readonly ConversationMessage[]): void {
+  const changedById = new Map(changed.map((message) => [message.id, message]));
+  snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
 }
 
 class BootRecoveryFailed extends Schema.TaggedError<BootRecoveryFailed>()("BootRecoveryFailed", {

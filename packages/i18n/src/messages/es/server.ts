@@ -650,7 +650,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Esperando a que termine {reasons}.",
   "server.update.dialog.restartSoon": "El reinicio empieza en un momento.",
   "server.update.dialog.agentTime":
-    "Los agentes tienen 2 minutos para terminar. Luego el servidor se reinicia y ellos continúan solos.",
+    "Los agentes tienen 15 segundos para terminar. Luego el servidor se reinicia y ellos continúan solos.",
   "server.update.dialog.restartRunning": "Iniciando Pokebots {version}…",
   "server.update.dialog.onlineStep": "De nuevo en línea",
   "server.update.dialog.waitIdle": "Esperar a que los agentes estén inactivos",
