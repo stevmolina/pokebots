@@ -134,6 +134,7 @@ export const ChatHeader = memo(function ChatHeader({
             members: target.members.map((member) => ({ agentId: member.id })),
             icon: target.icon,
             imageUrl: target.imageUrl,
+            ...(target.room ? { room: target.room } : {}),
           }
         : { members: [] },
     [target],

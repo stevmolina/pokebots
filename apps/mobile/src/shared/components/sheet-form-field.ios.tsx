@@ -32,6 +32,7 @@ export function SheetFormField({
   hideLabel = false,
   textAlign,
   onChangeText,
+  onFocus,
   onSubmitEditing,
   placeholder,
   returnKeyType,
@@ -110,6 +111,7 @@ export function SheetFormField({
               fieldTexts.current = [text, ...fieldTexts.current.slice(0, RECENT_FIELD_TEXTS - 1)];
               onChangeText(text);
             }}
+            onFocus={onFocus}
             onSubmitEditing={onSubmitEditing}
           />
         </Host>
