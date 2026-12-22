@@ -98,7 +98,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             <span class="agent-row-title">
               <strong dir="auto">{name()}</strong>
               <Show when={rowProps.channel.bridge || rowProps.channel.room}>
-                <ChannelSharedMark />
+                <ChannelSharedMark room={Boolean(rowProps.channel.room)} />
               </Show>
               <Show when={title()}>
                 {(label) => (

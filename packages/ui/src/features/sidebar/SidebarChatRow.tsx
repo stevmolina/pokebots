@@ -224,7 +224,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     server: undefined,
     avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
     mark: () => null,
-    nameMark: () => (channel().bridge || channel().room ? <ChannelSharedMark /> : null),
+    nameMark: () => (channel().bridge || channel().room ? <ChannelSharedMark room={Boolean(channel().room)} /> : null),
     menu: () => <SidebarChannelContextMenu channel={channel()} pinned={pinned()} />,
     open: () => props.onSelectChannel?.(channel().id),
   };

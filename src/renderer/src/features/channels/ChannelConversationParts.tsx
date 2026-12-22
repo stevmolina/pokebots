@@ -6,7 +6,7 @@
 
 import type { ChannelPage } from "@pokebots/contracts/ipc";
 import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
-import { Button, ErrorReference, Globe2, IconButton, UserPlus } from "@pokebots/ui";
+import { Button, ErrorReference, Globe2, IconButton, UserPlus, Users } from "@pokebots/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@pokebots/ui/components/SettingsPanel";
 import { ChannelAvatar } from "@pokebots/ui/features/channels/ChannelAvatar";
 import { ChannelSharedBadge } from "@pokebots/ui/features/channels/ChannelBridgeParts";
@@ -111,7 +111,7 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
               <Show when={current().channel.room}>
                 {(room) => (
                   <span class="channel-header-title shared-header-people" title={peopleSummary(room(), t, format)}>
-                    <Globe2 aria-hidden="true" />
+                    <Users aria-hidden="true" />
                     <span class="sr-only">{t("sharedRooms.shared")}</span>
                     <span>{peopleSummary(room(), t, format)}</span>
                   </span>
