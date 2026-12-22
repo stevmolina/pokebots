@@ -183,7 +183,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Sabitlenen sohbet {position}/{total} konumuna taşındı.",
   "sidebar.announce.personFallback": "kişi",
   "sidebar.announce.chatFallback": "sohbet",
-  "sidebar.mobileApp.title": "Mobil için Pokebots",
+  "sidebar.mobileApp.title": "Telefon bağla",
   "sidebar.storage.lowTitle": "Depolama neredeyse dolu",
   "sidebar.storage.fullTitle": "Depolama dolu",
   "sidebar.storage.body": "{server} üzerinde {total} alanın {used} kadarı kullanılıyor.",

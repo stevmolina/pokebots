@@ -336,7 +336,7 @@ export const messages = {
   "settings.tab.profile.title": "Профиль",
   "settings.tab.profile.description": "Как вы выглядите в Pokebots.",
   "settings.tab.mobileConnect.title": "Mobile Connect",
-  "settings.tab.mobileConnect.description": "Безопасный вход на телефоне.",
+  "settings.tab.mobileConnect.description": "Подключите телефон с помощью одноразового QR-кода.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "Когда показывать панель и какого она размера.",
   "settings.tab.agentDock.title": "Док агентов",

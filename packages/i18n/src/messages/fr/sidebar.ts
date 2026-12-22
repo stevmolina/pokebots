@@ -189,7 +189,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Discussion épinglée déplacée en position {position} sur {total}.",
   "sidebar.announce.personFallback": "personne",
   "sidebar.announce.chatFallback": "discussion",
-  "sidebar.mobileApp.title": "Pokebots sur mobile",
+  "sidebar.mobileApp.title": "Connecter un téléphone",
   "sidebar.storage.lowTitle": "Stockage presque plein",
   "sidebar.storage.fullTitle": "Stockage plein",
   "sidebar.storage.body": "{used} sur {total} utilisés sur {server}.",

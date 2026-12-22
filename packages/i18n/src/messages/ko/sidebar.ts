@@ -183,7 +183,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "고정된 채팅을 {total}개 중 {position}번째로 이동했어요.",
   "sidebar.announce.personFallback": "사람",
   "sidebar.announce.chatFallback": "채팅",
-  "sidebar.mobileApp.title": "모바일용 Pokebots",
+  "sidebar.mobileApp.title": "휴대전화 연결",
   "sidebar.storage.lowTitle": "저장 공간이 거의 찼어요",
   "sidebar.storage.fullTitle": "저장 공간이 가득 찼어요",
   "sidebar.storage.body": "{server}에서 {total} 중 {used}를 사용 중이에요.",

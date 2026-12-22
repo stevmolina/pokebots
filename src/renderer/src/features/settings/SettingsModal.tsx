@@ -141,6 +141,8 @@ export interface SettingsModalProps {
   initialTab?: SettingsTab | undefined;
   /** The tab shown each time the modal opens. Without it, the modal shows the tab that was open last. */
   openTab?: SettingsTab | undefined;
+  mobileSignInRequest?: number | undefined;
+  onMobileSignInRequestHandled?: (() => void) | undefined;
   /** Where the settings page shows, or nothing while the page is not on screen. */
   page: SettingsPagePlacement | undefined;
 }
@@ -471,6 +473,8 @@ export function SettingsModal(props: SettingsModalProps) {
         <TabPanel tab="mobile-connect">
           <SettingsMobileConnectTab
             store={mobileConnect}
+            signInRequest={props.open ? props.mobileSignInRequest : undefined}
+            onSignInRequestHandled={props.onMobileSignInRequestHandled}
             canCreateTicket={Boolean(props.onCreateMobileConnect)}
             canCancelTicket={Boolean(props.onCancelMobileConnect)}
             canManageLink={Boolean(props.onCreateMobileConnectLink && props.onRevokeMobileConnectLink)}

@@ -248,7 +248,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Закреплённый чат перемещён на позицию {position} из {total}.",
   "sidebar.announce.personFallback": "человек",
   "sidebar.announce.chatFallback": "чат",
-  "sidebar.mobileApp.title": "Pokebots для телефона",
+  "sidebar.mobileApp.title": "Подключить телефон",
   "sidebar.storage.lowTitle": "Хранилище почти заполнено",
   "sidebar.storage.fullTitle": "Хранилище заполнено",
   "sidebar.storage.body": "Занято {used} из {total} на {server}.",

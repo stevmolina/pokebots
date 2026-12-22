@@ -201,7 +201,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Der angeheftete Chat wurde an Position {position} von {total} verschoben.",
   "sidebar.announce.personFallback": "Person",
   "sidebar.announce.chatFallback": "Chat",
-  "sidebar.mobileApp.title": "Pokebots für Mobilgeräte",
+  "sidebar.mobileApp.title": "Handy verbinden",
   "sidebar.storage.lowTitle": "Speicher fast voll",
   "sidebar.storage.fullTitle": "Speicher voll",
   "sidebar.storage.body": "{used} von {total} belegt auf {server}.",

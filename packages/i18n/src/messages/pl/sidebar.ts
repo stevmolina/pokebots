@@ -248,7 +248,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Przeniesiono przypięty czat na pozycję {position} z {total}.",
   "sidebar.announce.personFallback": "osoba",
   "sidebar.announce.chatFallback": "czat",
-  "sidebar.mobileApp.title": "Pokebots na telefon",
+  "sidebar.mobileApp.title": "Połącz telefon",
   "sidebar.storage.lowTitle": "Pamięć prawie pełna",
   "sidebar.storage.fullTitle": "Pamięć pełna",
   "sidebar.storage.body": "Zajęto {used} z {total} na {server}.",

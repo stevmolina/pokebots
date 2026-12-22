@@ -329,7 +329,7 @@ export const messages = {
   "settings.tab.profile.title": "프로필",
   "settings.tab.profile.description": "Pokebots에서 내가 표시되는 방식을 관리해요.",
   "settings.tab.mobileConnect.title": "모바일 연결",
-  "settings.tab.mobileConnect.description": "휴대폰에서 안전하게 로그인해요.",
+  "settings.tab.mobileConnect.description": "일회용 QR 코드로 휴대전화를 연결하세요.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "아일랜드가 표시되는 시점과 크기를 선택해요.",
   "settings.tab.agentDock.title": "에이전트 독",

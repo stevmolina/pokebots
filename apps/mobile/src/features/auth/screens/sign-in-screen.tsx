@@ -23,6 +23,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Line, Path, Rect } from "react-native-svg";
 
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import {
@@ -491,11 +492,29 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
                   entering={FadeIn.duration(200).delay(reduced ? 0 : 650)}
                   pointerEvents="none"
                   className="absolute items-center"
-                  style={{ top: insets.top + 15, left: insets.left + 64, right: insets.right + 64 }}
+                  style={{ top: insets.top + 15, left: insets.left + 60, right: insets.right + 60 }}
                 >
-                  <Typography.Paragraph align="center" className="font-semibold text-white">
-                    {t("mobile.auth.scanner.scanDesktop")}
-                  </Typography.Paragraph>
+                  <View className="items-center gap-2 rounded-xl bg-black/80 p-3">
+                    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      <Svg width={80} height={46} viewBox="0 0 80 46" fill="none" stroke="white" strokeWidth={2}>
+                        <Rect x={1} y={1} width={78} height={44} rx={5} />
+                        <Line x1={30} y1={2} x2={30} y2={44} />
+                        <Rect x={6} y={32} width={18} height={7} rx={2} fill="white" />
+                        <Path d="M24 31l10 2-5 3-2 5z" fill="black" />
+                      </Svg>
+                    </View>
+                    <View className="gap-1">
+                      <Typography.Paragraph type="body-sm" className="text-white">
+                        {t("mobile.auth.signIn.helpStep1")}
+                      </Typography.Paragraph>
+                      <Typography.Paragraph type="body-sm" className="text-white">
+                        {t("mobile.auth.signIn.helpStep2")}
+                      </Typography.Paragraph>
+                      <Typography.Paragraph type="body-sm" className="text-white">
+                        {t("mobile.auth.signIn.helpStep3")}
+                      </Typography.Paragraph>
+                    </View>
+                  </View>
                 </Animated.View>
               ) : null
             }

@@ -183,7 +183,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "ピン留めしたチャットを {total} 件中 {position} 番目に移動しました。",
   "sidebar.announce.personFallback": "ユーザー",
   "sidebar.announce.chatFallback": "チャット",
-  "sidebar.mobileApp.title": "モバイル版 Pokebots",
+  "sidebar.mobileApp.title": "スマートフォンを接続",
   "sidebar.storage.lowTitle": "ストレージがほぼいっぱいです",
   "sidebar.storage.fullTitle": "ストレージがいっぱいです",
   "sidebar.storage.body": "{server} で {total} 中 {used} を使用中です。",

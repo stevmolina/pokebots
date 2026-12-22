@@ -330,7 +330,7 @@ export const messages = {
   "settings.tab.profile.title": "プロフィール",
   "settings.tab.profile.description": "Pokebots での自分の表示を設定します。",
   "settings.tab.mobileConnect.title": "Mobile Connect",
-  "settings.tab.mobileConnect.description": "スマートフォンで安全にサインインします。",
+  "settings.tab.mobileConnect.description": "ワンタイムQRコードでスマートフォンを接続します。",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "アイランドを表示するタイミングと大きさを選びます。",
   "settings.tab.agentDock.title": "エージェントドック",

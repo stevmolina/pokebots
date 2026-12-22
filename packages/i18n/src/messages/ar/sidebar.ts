@@ -288,7 +288,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "تم نقل الدردشة المثبّتة إلى الموضع {position} من {total}.",
   "sidebar.announce.personFallback": "شخص",
   "sidebar.announce.chatFallback": "دردشة",
-  "sidebar.mobileApp.title": "Pokebots للهاتف المحمول",
+  "sidebar.mobileApp.title": "توصيل الهاتف",
   "sidebar.storage.lowTitle": "التخزين ممتلئ تقريبًا",
   "sidebar.storage.fullTitle": "التخزين ممتلئ",
   "sidebar.storage.body": "تم استخدام {used} من {total} على {server}.",

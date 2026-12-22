@@ -317,7 +317,7 @@ export const messages = {
   "settings.tab.profile.title": "个人资料",
   "settings.tab.profile.description": "管理你在 Pokebots 中的显示方式。",
   "settings.tab.mobileConnect.title": "手机连接",
-  "settings.tab.mobileConnect.description": "在手机上安全登录。",
+  "settings.tab.mobileConnect.description": "使用一次性二维码配对手机。",
   "settings.tab.dynamicIsland.title": "灵动岛",
   "settings.tab.dynamicIsland.description": "选择灵动岛何时显示及其大小。",
   "settings.tab.agentDock.title": "智能体停靠栏",
