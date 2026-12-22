@@ -127,11 +127,21 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
           docker load --input "openbot-custom-$short.tar.gz"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # GHCR sometimes answers "unknown blob" after it accepts each layer. A second push then works.
+          push() {
+            local try
+            for try in 1 2 3 4; do
+              if docker push "$1"; then return 0; fi
+              echo "::warning::Push $try of $1 failed."
+              sleep $((try * 10))
+            done
+            return 1
+          }
           docker tag "openbot-custom:$short" "$image:sha-$short"
-          docker push "$image:sha-$short"
+          push "$image:sha-$short"
           if [ "${GITHUB_REF:-}" = "refs/heads/main" ]; then
             docker tag "openbot-custom:$short" "$image:main"
             docker tag "openbot-custom:$short" "$image:latest"
-            docker push "$image:main"
-            docker push "$image:latest"
+            push "$image:main"
+            push "$image:latest"
           fi
