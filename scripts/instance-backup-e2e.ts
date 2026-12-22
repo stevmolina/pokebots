@@ -15,6 +15,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -74,6 +75,12 @@ function running(): boolean {
 
 function completeBackups(): string[] {
   const out = shell('for f in /backups/main/*Z; do [ -f "$f/manifest.json" ] && basename "$f"; done; true').stdout;
+  return out.split("\n").filter(Boolean);
+}
+
+/** The copies of the app state that `backup --state` or an update made. */
+function stateCopies(): string[] {
+  const out = shell('for f in /backups/main/*Z; do [ -f "$f/state.json" ] && basename "$f"; done; true').stdout;
   return out.split("\n").filter(Boolean);
 }
 
@@ -145,10 +152,11 @@ ARG VERSION=0.40.0
 ARG SERVER=online
 ARG REVISION=
 ARG CREATED=
-LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot org.opencontainers.image.revision=$REVISION org.opencontainers.image.created=$CREATED
+ARG STATE_SCHEMA=
+LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot org.opencontainers.image.revision=$REVISION org.opencontainers.image.created=$CREATED run.pokebots.state-schema=$STATE_SCHEMA
 ENV OPENBOT_IMAGE_REVISION=$REVISION
 RUN printf "#!/bin/sh\\necho version=$VERSION; echo server=$SERVER; if [ -e /tmp/busy ]; then echo restart_ready=false; echo restart_blockers=agent-turn; else echo restart_ready=true; fi\\n" >/usr/bin/curl && chmod 0755 /usr/bin/curl
-RUN if [ $SERVER = offline ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
+RUN if [ "$STATE_SCHEMA" = 70-1 ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
 RUN printf '#!/bin/sh\\ntrap "date > /data/.e2e-clean-stop; exit 0" TERM\\ndate >> /data/.e2e-starts\\n. /migrate\\nwhile true; do sleep 1 & wait $!; done\\n' >/app && chmod 0755 /app
 USER 1000:1000
 ENTRYPOINT ["/app"]
@@ -157,9 +165,9 @@ ENTRYPOINT ["/app"]
 /** An update of the timer: one that works, then one that does not come back online. */
 async function autoUpdate(): Promise<void> {
   const image = "localhost:5000/pokebots";
-  const publish = (version: string, server: string) =>
+  const publish = (version: string, server: string, schema = "") =>
     must(
-      `docker build --quiet --build-arg VERSION=${version} --build-arg SERVER=${server} --tag ${image}:latest /stand-in >/dev/null && docker push --quiet ${image}:latest >/dev/null`,
+      `docker build --quiet --build-arg STATE_SCHEMA=${schema} --build-arg VERSION=${version} --build-arg SERVER=${server} --tag ${image}:latest /stand-in >/dev/null && docker push --quiet ${image}:latest >/dev/null`,
     );
   // What `setup` makes on a host: the units, the network and the log socket. systemd is a stand-in,
   // without LXCFS.
@@ -181,13 +189,16 @@ async function autoUpdate(): Promise<void> {
   await waitForStart();
   const [, startsBefore] = state();
 
-  publish("0.41.0", "online");
+  publish("0.41.0", "online", "69-1");
+  const fullBackups = completeBackups().join();
   let result = instance("auto-update", "main");
   await waitForStart();
   const [updated, startsAfter] = state();
   check(
-    "an automatic update makes a backup and stops the server once",
+    "an update from an image without a database format makes a small copy and stops the server once",
     result.status === 0 &&
+      stateCopies().length === 1 &&
+      completeBackups().join() === fullBackups &&
       updated === "0.41.0 true" &&
       Number(startsAfter) === Number(startsBefore) + 1 &&
       /updated to 0\.41\.0/u.test(result.stdout),
@@ -196,12 +207,15 @@ async function autoUpdate(): Promise<void> {
 
   const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
   const before = hash();
-  publish("0.42.0", "offline");
+  must(`echo kept >${data}/OpenBot/Agents/E2E/kept.md && chown 1000:1000 ${data}/OpenBot/Agents/E2E/kept.md`);
+  publish("0.42.0", "offline", "70-1");
   result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
   await waitForStart();
   check(
-    "an update that does not come back gives back the old version and data",
+    "a failed update that changed the database gives back the old version and data, and leaves the agent files",
     result.status !== 0 &&
+      stateCopies().length === 2 &&
+      must(`cat ${data}/OpenBot/Agents/E2E/kept.md`) === "kept" &&
       state()[0] === "0.41.0 true" &&
       hash() === before &&
       shell(`test -e ${data}/.config/OpenBot/made-by-new-version`).status !== 0 &&
@@ -215,14 +229,42 @@ async function autoUpdate(): Promise<void> {
     `${state()[0]}, exit ${result.status}`,
   );
 
-  // A backup that fails before the update: the server that it stopped runs again.
+  // A copy that fails before the update: the server that it stopped runs again.
   must("rm /srv/openbot/main/auto-update-failed");
-  must("printf '#!/bin/sh\\nexit 2\\n' >/usr/local/bin/tar && chmod 0755 /usr/local/bin/tar");
+  must("printf '#!/bin/sh\\nexit 2\\n' >/usr/local/bin/rsync && chmod 0755 /usr/local/bin/rsync");
   result = instance("auto-update", "main");
-  must("rm /usr/local/bin/tar");
   check(
-    "a failed backup cancels the update and starts the server again",
-    result.status !== 0 && /the backup failed, so nothing changed/u.test(result.stdout) && state()[0] === "0.41.0 true",
+    "a failed copy cancels the update and starts the server again",
+    result.status !== 0 &&
+      /the copy failed, so nothing changed/u.test(result.stdout) &&
+      state()[0] === "0.41.0 true" &&
+      hash() === before &&
+      stateCopies().length === 2,
+    `${state()[0]}, ${summary(result)}`,
+  );
+
+  // The same database format: no copy, also when the new version fails. rsync is still broken here.
+  must(`echo later >>${data}/.config/OpenBot/openbot.db`);
+  const latest = hash();
+  publish("0.43.0", "offline", "69-1");
+  result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
+  await waitForStart();
+  check(
+    "a failed update with the same database format starts the old version on the same data, without a copy",
+    result.status !== 0 &&
+      /back on 0\.41\.0/u.test(result.stdout) &&
+      state()[0] === "0.41.0 true" &&
+      hash() === latest &&
+      stateCopies().length === 2,
+    `${state()[0]}, database ${hash() === latest ? "same" : "changed"}, ${summary(result)}`,
+  );
+  publish("0.44.0", "online", "69-1");
+  result = instance("auto-update", "main");
+  await waitForStart();
+  must("rm /usr/local/bin/rsync");
+  check(
+    "an update with the same database format is only a restart",
+    result.status === 0 && state()[0] === "0.44.0 true" && hash() === latest && stateCopies().length === 2,
     `${state()[0]}, ${summary(result)}`,
   );
 }
@@ -234,10 +276,10 @@ async function autoUpdate(): Promise<void> {
  */
 async function updateFromApp(): Promise<void> {
   const image = "localhost:5000/pokebots";
-  const publish = (revision: string, created: string, server = "online") =>
+  const publish = (revision: string, created: string, server = "online", schema = "69-1") =>
     must(
       `before=$(docker image inspect --format '{{.Id}}' ${image}:latest)
-       docker build --quiet --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null
+       docker build --quiet --build-arg STATE_SCHEMA=${schema} --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null
        docker push --quiet ${image}:latest >/dev/null
        docker tag "$before" ${image}:latest`,
     );
@@ -272,15 +314,12 @@ async function updateFromApp(): Promise<void> {
   );
 
   publish("ccccccccc", "2026-12-22T12:00:00Z");
-  const backupsBefore = completeBackups().at(-1);
+  const copiesBefore = stateCopies().join();
   result = request("install");
   await waitForStart();
   check(
-    "an install takes the build that the app showed, after a backup",
-    result.status === 0 &&
-      revision() === "bbbbbbbbb true" &&
-      staged() === "" &&
-      completeBackups().at(-1) !== backupsBefore,
+    "an install takes the build that the app showed, without a copy",
+    result.status === 0 && revision() === "bbbbbbbbb true" && staged() === "" && stateCopies().join() === copiesBefore,
     `runs ${revision()}, ${summary(result)}`,
   );
 
@@ -290,7 +329,7 @@ async function updateFromApp(): Promise<void> {
 
   const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
   const before = hash();
-  publish("eeeeeeeee", "2026-12-22T13:00:00Z", "offline");
+  publish("eeeeeeeee", "2026-12-22T13:00:00Z", "offline", "70-1");
   request("stage");
   const offered = staged();
   result = request("install");
@@ -305,6 +344,72 @@ async function updateFromApp(): Promise<void> {
       staged() === "",
     `runs ${revision()}, database ${hash() === before ? "same" : "changed"}, staged "${staged()}", ${summary(result)}`,
   );
+}
+
+/** The daily copy: small, without a stop, also while an agent works. */
+async function dailyCopy(): Promise<void> {
+  const list = (path: string) => /# What a copy has[\s\S]*?\n\)\n/u.exec(readFileSync(resolve(path), "utf8"))?.[0];
+  check(
+    "both host scripts copy the same app state",
+    list("docker/instances/openbot-instance") !== undefined &&
+      list("docker/instances/openbot-instance") === list("docker/vps-update/openbot-vps-update"),
+    "STATE_FILTER",
+  );
+  const starts = () => must(`wc -l < ${data}/.e2e-starts`);
+  const startsBefore = starts();
+  const paused = () => must("docker inspect --format '{{.State.Paused}}' openbot-main") === "true";
+  must(`docker exec openbot-main touch /tmp/busy
+    mkdir -p /secret && echo root >/secret/file && ln -sfn /secret ${data}/OpenBot/Shared/Data/link`);
+  let result = instance("backup", "main", "--state", "--if-due");
+  const first = stateCopies()[0] ?? "";
+  const files = must(`cd /backups/main/${first} && find . -type f | sort`).split("\n");
+  check(
+    "the daily copy has the databases and keys only, and stops no agent",
+    result.status === 0 &&
+      first !== "" &&
+      starts() === startsBefore &&
+      running() &&
+      !paused() &&
+      [".config/OpenBot/openbot.db", ".local/share/keyrings/login.keyring", "OpenBot/Shared/Data/agent-data.db"].every(
+        (path) => files.includes(`./data/${path}`),
+      ) &&
+      !files.some((path) => /Agents|provider-runtimes|link/u.test(path)) &&
+      must(`readlink /backups/main/${first}/data/OpenBot/Shared/Data/link; stat --format=%a /backups/main/${first}`) ===
+        "/secret\n700",
+    `${files.length} files, ${summary(result)}`,
+  );
+  result = instance("backup", "main", "--state", "--if-due");
+  check("a young copy is enough", result.status === 0 && stateCopies().length === 1, summary(result));
+
+  must("docker pause openbot-main >/dev/null && touch /srv/openbot/main/backup-status/paused");
+  result = instance("resume", "main");
+  check("resume unpauses the instance of a killed copy", result.status === 0 && !paused(), `paused=${paused()}`);
+  must("printf '#!/bin/sh\\nsleep 20\\n' >/usr/local/bin/rsync && chmod 0755 /usr/local/bin/rsync");
+  result = shell(`PAUSE_LIMIT_SECONDS=1 ${script} backup main --state`);
+  must("rm /usr/local/bin/rsync");
+  check(
+    "a pause that takes too long ends without a copy",
+    result.status !== 0 &&
+      !paused() &&
+      running() &&
+      stateCopies().length === 1 &&
+      must("find /backups -name '*.partial' | wc -l") === "0",
+    summary(result),
+  );
+
+  const saved = must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
+  must(`echo damaged >${data}/.config/OpenBot/openbot.db && echo new >${data}/OpenBot/Agents/E2E/new.md`);
+  result = instance("restore", "main", first, "--replace");
+  check(
+    "a restore of the daily copy gives back the databases and leaves the agent files",
+    result.status === 0 &&
+      !running() &&
+      must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`) === saved &&
+      must(`cat ${data}/OpenBot/Agents/E2E/new.md`) === "new" &&
+      must(`cat ${data}/${providerCli}`) === "newer",
+    summary(result),
+  );
+  must(`rm -rf /backups/main/${first} ${data}/OpenBot/Shared/Data/link && docker start openbot-main >/dev/null`);
 }
 
 /** Waits until the stand-in wrote its start, so that the number of starts is final. */
@@ -343,6 +448,7 @@ async function main(): Promise<void> {
       "findutils",
       "sqlite",
       "zstd",
+      "rsync",
       "tar",
       "e2fsprogs",
       "gzip",
@@ -729,6 +835,7 @@ async function main(): Promise<void> {
     );
     must("docker start openbot-main >/dev/null");
     check("instance starts on the restored data", running(), `running=${running()}`);
+    await dailyCopy();
     await autoUpdate();
     await updateFromApp();
   } finally {

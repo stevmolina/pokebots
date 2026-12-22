@@ -271,9 +271,9 @@ hosted server. The container never gets the Docker socket. Pokebots writes an em
 reads or follows it. It pulls the image of the instance and writes its build (version, commit and commit
 time) to `update-status` only when it is newer than the container. All Pokebots images of one release
 have the same version, so the commit time tells the builds apart. For an install, it takes that image
-without a new download, backs up `/data`, and makes the container again. When the new build does not
-come back, it restores the backup and the old image, and does not offer that build again. An instance
-without `OPENBOT_BACKUP_DIR` updates without a backup. It writes the state of the request to `update-status`, which the container mounts
+without a new download, and makes the container again, see [Copy before an update](#copy-before-an-update).
+When the new build does not come back, it starts the old image again and does not offer that build
+again. An instance without `OPENBOT_BACKUP_DIR` updates without a copy and without a rollback. It writes the state of the request to `update-status`, which the container mounts
 read-only.
 
 `setup` installs the units. `create`, `up` and `upgrade` make the folders, add the tmpfs of the
@@ -285,8 +285,7 @@ its env file keeps that tag and offers no update in the app. An instance made be
 ### Automatic updates (Pokebots)
 
 `openbot-instance-auto-update.timer` runs `openbot-instance auto-update --all` every 10 minutes, so
-each instance updates by itself, about once a day. An update disconnects the clients two times: for
-the backup and for the new container. So the images of a day go in together, 20 hours or more after the
+each instance updates by itself, about once a day. An update disconnects the clients once. So the images of a day go in together, 20 hours or more after the
 last update. `OPENBOT_AUTO_UPDATE_HOURS` in the env file changes the time; `0` installs each image.
 An update from the app and `openbot-instance upgrade <name>` do not wait. A push to `main` publishes
 `ghcr.io/stevmolina/pokebots:latest`, the default image of the instances. For each instance it:
@@ -294,17 +293,32 @@ An update from the app and `openbot-instance upgrade <name>` do not wait. A push
 1. pulls the image and stops when the container already runs it, or when it is older than the
    container (an older Pokebots cannot open a database that a newer one migrated);
 2. waits while agents work (`restart_ready` of `/v1/status`, or agent processes on older images);
-3. stops the container, backs up `/data` to `OPENBOT_BACKUP_DIR` and verifies the backup. When that
+3. copies the app state when the new image has another database format, see below. When the copy
    fails, the old container starts again and nothing changes;
 4. makes the container again from the new image, so the clients lose the connection once, and waits until it answers with the new version, and is online again
    when it was online before;
-5. when it does not come back, restores the backup, starts the old image again
+5. when it does not come back, puts the copy back when there is one, starts the old image again
    (`openbot-instance-rollback:<name>`), and skips that image until a newer one is published.
 
 `create` writes `OPENBOT_BACKUP_DIR=/srv/openbot-backups` (3 kept). It skips an instance without `OPENBOT_BACKUP_DIR`, with `OPENBOT_TAG`, or with
 `OPENBOT_AUTO_UPDATE=off`. `journalctl -u openbot-instance-auto-update` shows what it did.
 
+#### Copy before an update
+
+Most updates do not change the databases. The image says which database format it writes, in the label
+`run.pokebots.state-schema` (`<openbot.db>-<shared tables>`, such as `69-1`, from
+`scripts/state-schema-version.ts`). When the running and the new image have the same value, an update is
+only a restart: it makes no copy, and when the new image does not work, the old one starts on the same
+data. When the values differ, or an image has no label, the update stops the container and first copies
+the app state: the databases, the settings, the attachments, the browser cookies, the keyring and the
+shared tables (`STATE_FILTER`, the same list as on a [VPS](#updates-from-the-app-on-a-vps-pokebots)). A
+rollback then puts that copy back. It leaves the agent folders and the provider sign-ins as they are.
+
 ### Backups
+
+The daily copy is small: `openbot-instance backup <name> --state` pauses the container for a moment and
+copies the app state to `OPENBOT_BACKUP_DIR/<name>/<UTC time>/data`. No agent stops. It does not have the
+agent folders, so it does not bring back a file that an agent deleted. A full backup, by hand, does.
 
 `openbot-instance backup <name>` copies `/data` of an instance into one archive: the
 conversations, attachments, agents, routines, memories, skills, workspaces, `Shared` with the shared
@@ -325,11 +339,11 @@ echo OPENBOT_BACKUP_DIR=/var/backups/openbot >>/opt/openbot-docker/instances/mai
 | Setting | Use |
 | --- | --- |
 | `OPENBOT_BACKUP_DIR` | The folder of the backups. Each instance has the folder `<name>` in it. It must not be in the data of an instance, because a backup has the keys of the instance. Use another disk, or copy the folder to another computer. |
-| `OPENBOT_BACKUP_KEEP` | The number of complete backups to keep. The default is 7. An older backup is deleted only after a new one is complete, and with `--verify` only after the new one is verified. |
+| `OPENBOT_BACKUP_KEEP` | The number of full backups to keep, and of copies of the app state. The default is 7. An older backup is deleted only after a new one is complete, and with `--verify` only after the new one is verified. |
 | `OPENBOT_BACKUP_MAX_AGE` | Hours. When the newest complete backup is older, `backups` shows it as overdue and exits with 1. |
 | `OPENBOT_BACKUP_WORK` | The folder where `verify` unpacks a backup. The default is `/var/tmp`. It needs free space for the data, and the user of the data must be able to reach it. |
 
-A backup stops the container, waits until Pokebots closes its databases, writes the archive and starts
+A full backup stops the container, waits until Pokebots closes its databases, writes the archive and starts
 the container again. The instance is offline while the archive is written. The output and the status
 show how long. A running turn stops, as on a restart. Each backup is a folder `<UTC time>` with:
 
@@ -364,15 +378,16 @@ example when it was killed or the host restarted. It exits with 1 when the last 
 failed or stopped, or the newest backup is overdue. Root keeps the state in
 `/srv/openbot/<name>/backup-status`.
 
-A daily backup, with a verification after it. `create` turns it on. For an instance made before
+A daily copy of the app state. `create` turns it on. For an instance made before
 2026-12-22, turn it on once:
 
 ```sh
 systemctl enable --now openbot-instance-backup@main.timer
 ```
 
-The timer runs `backup main --verify --if-due` each hour. That does nothing while the newest backup is
-under 20 hours old, such as the one of an automatic update, or while an agent works.
+The timer runs `backup main --state --if-due` each hour. That does nothing while the newest copy is
+under 20 hours old. A pause lasts 30 s at most (`PAUSE_LIMIT_SECONDS`); a copy that needs more fails and
+the container runs again. The timer made full backups before 2026-12-23. They stay until you delete them.
 
 The timer runs outside the container, so it also backs up an instance that does not work. `setup`
 installs the units. Backups, verifications, restores, updates, `up`, `down`, `restart` and `upgrade` of
@@ -386,7 +401,8 @@ openbot-instance restore main 20261014T040000Z --replace
 openbot-instance up main
 ```
 
-`restore` checks the checksums and verifies the backup in a temporary folder before it stops the
+With a copy of the app state, `restore` stops the container and puts back only what the copy has. The
+rest of this section is about a full backup. `restore` checks the checksums and verifies the backup in a temporary folder before it stops the
 container. It uses the same checks and temporary space as `verify`, even if the backup was verified
 before. Thus `restore` also needs `sqlite3` 3.37 or later on the host. A failed verification keeps
 the target in its current state and its data unchanged. The verification status records the failure
@@ -471,7 +487,10 @@ list. A copy does **not** have:
 So a copy undoes an update. It does not bring back a file that an agent deleted, and it does not
 protect against the loss of the disk.
 
-Each install makes a copy while the container is stopped. When the newest copy is older than
+An install copies only when the staged image has another database format than the running one, or when one
+of them does not say its format (the label `run.pokebots.state-schema`, see
+[Copy before an update](#copy-before-an-update)). That was 2 of 190 updates in December 2026. Every other
+install is only a restart, and a rollback starts the old image on the same data. When the newest copy is older than
 `BACKUP_MAX_AGE_SECONDS` (72000, 20 hours), a stage tick makes one too, which gives one copy a day. It
 copies while the server runs, then pauses the container (`docker pause`) and copies the changes since,
 so that the databases are consistent, also with their `-wal` and `-shm` files. A pause lasts
@@ -481,13 +500,13 @@ so that the databases are consistent, also with their `-wal` and `-shm` files. A
 When a person selects Install, the server keeps serving until the host can install. The app:
 
 1. writes `update-prepare` while it still serves. The host checks that a staged image is there and that
-   the disk has room for the copy, and reports in the status folder: `state` says `preparing` while it
+   the disk has room for a copy that it needs, and reports in the status folder: `state` says `preparing` while it
    runs, and `prepare` says `ready <time>` or `failed <time>` after. If preparation fails or times out,
    the server stays online, reports an install failure and waits for a new request.
 2. checks again that no work runs, as it did before it asked. When work started, the restart waits for idle again and never interrupts a turn. For an
    admin who chose "restart now", it does not wait;
 3. tells the clients that the server restarts, stops its work and writes `update-install`. The server
-   is offline from this step only, for the copy and the start.
+   is offline from this step only.
 
 The app does not exit while it waits for the host (`CONTAINER_INSTALL_TIMEOUT_MS`, 45 minutes, the
 time that the host allows a request). The host stops the container itself (`docker stop --time 60`).
@@ -502,11 +521,11 @@ The host then:
    (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
    image and checks that it is a newer build; when it is not, it only restarts the container;
 2. tags the running image `openbot-vps:previous` and stops the container;
-3. copies the app state. A failed copy starts the old container again and changes nothing;
+3. copies the app state when the database format changes. A failed copy starts the old container again and changes nothing;
 4. moves `openbot-vps:current` to the new image, makes the container again and waits until that
    container runs the staged image (it compares the image ID, not only the status) and answers, and
    is online when it was online before;
-5. when it does not come back, restores the app state from the copy and the old image, and skips that
+5. when it does not come back, starts the old image, with the copy put back when there is one, and skips that
    image until a newer one is published. Everything that a copy does not have stays on the volume.
 
 On the Personal VPS (39 GB, 1.1 million files), the copy is 448 MB and took 5 s on 2026-12-22. The

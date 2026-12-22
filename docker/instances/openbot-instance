@@ -13,17 +13,18 @@
 # The owner can update an instance from the app. OpenBot writes an empty request file to
 # /srv/openbot/<name>/update-requests, which the container can write, and
 # openbot-instance-update@<name>.path runs `update-request <name>` as root. That pulls the image, and
-# for an install backs up /data and makes the container again, as an automatic update does. Root reports in /srv/openbot/<name>/update-status, which
+# for an install makes the container again, as an automatic update does. Root reports in /srv/openbot/<name>/update-status, which
 # the container can only read. The container never gets the Docker socket.
 #
 # Pokebots: `auto-update --all`, which openbot-instance-auto-update.timer runs every 10 minutes,
 # updates each instance by itself as the Mac app and the main VPS server do. It waits until no agent
-# works, backs up /data, makes the container again and checks that it comes back; when it does not,
-# it restores the backup and the old image.
+# works, makes the container again and checks that it comes back; when it does not, it starts the old
+# image again. When the new image has another database format (SCHEMA_LABEL), it first copies the small
+# app state (STATE_FILTER), and puts that copy back when the new image does not work.
 #
-# `backup` stops an instance, copies /data without downloads and caches (BACKUP_EXCLUDES) into one
-# archive in OPENBOT_BACKUP_DIR, and starts it again. With --if-due it does that at most once a day, and
-# only when no agent works. `verify` unpacks a backup into a folder that no container mounts and checks it. `restore`
+# `backup --state` copies that app state while the container is paused for a moment, so no agent stops.
+# The daily timer runs it. `backup` stops an instance, copies /data without downloads and caches
+# (BACKUP_EXCLUDES) into one archive in OPENBOT_BACKUP_DIR, and starts it again. `verify` unpacks a backup into a folder that no container mounts and checks it. `restore`
 # replaces /data with a backup and does not start the instance. Root never opens a database or
 # unpacks an archive: agents can change every file in /data, so the user of the data does that.
 set -euo pipefail
@@ -58,6 +59,48 @@ BACKUP_EXCLUDES=(
 )
 # The label of the OpenBot images, so the auto-update deletes no image of another program.
 IMAGE_LABEL=org.opencontainers.image.title=OpenBot
+# The label with the versions of the databases that an image writes, such as 69-1
+# (scripts/state-schema-version.ts).
+SCHEMA_LABEL=run.pokebots.state-schema
+# The same list as in docker/vps-update/openbot-vps-update (scripts/instance-backup-e2e.ts compares them).
+# What a copy has, from the root of the data volume (rsync filter rules, the first match wins). A
+# folder that no rule includes is not copied, and a restore leaves it alone. The rules start at the
+# root, so rsync copies a link that an agent made as a link and never follows it.
+STATE_FILTER=(
+  # Downloads and caches of OpenBot and Chromium. OpenBot makes them again.
+  "- /.config/OpenBot/provider-runtimes/"
+  "- /.config/OpenBot/runtimes/"
+  "- /.config/OpenBot/logs/"
+  "- /.config/OpenBot/Crashpad/"
+  "- /.config/OpenBot/*Cache*/"
+  # Sessions and sign-ins of the provider CLIs. The CLIs write them, not an update, and a restore of an
+  # old sign-in token can sign a provider out.
+  "- /.config/OpenBot/provider-state/"
+  "- /.config/OpenBot/provider-accounts/"
+  # The browser profiles: the files with cookies and settings, not the caches and site data.
+  "+ /.config/OpenBot/Partitions/*/Network/"
+  "+ /.config/OpenBot/Partitions/*/Local Storage/"
+  "- /.config/OpenBot/Partitions/*/*/"
+  "+ /.config/"
+  "+ /.config/OpenBot/***"
+  "+ /.config/openbot-container/***"
+  "- /.config/*"
+  "+ /.local/"
+  "+ /.local/share/"
+  "+ /.local/share/keyrings/***"
+  "- /.local/share/*"
+  "- /.local/*"
+  "+ /OpenBot/"
+  "+ /OpenBot/Shared/"
+  "+ /OpenBot/Shared/Data/***"
+  "- /OpenBot/Shared/*"
+  "- /OpenBot/*"
+  "- /*"
+)
+# A container stays paused for at most this long. The copy fails when it needs more.
+PAUSE_LIMIT_SECONDS=${PAUSE_LIMIT_SECONDS:-30}
+# The disk must keep this much free space after a copy of the app state.
+STATE_MIN_FREE_BYTES=${STATE_MIN_FREE_BYTES:-268435456}
 
 fail() {
   echo "$*" >&2
@@ -79,8 +122,8 @@ Usage: openbot-instance <command>
   upgrade <name> | --all      Pull the image and make the container again.
   update-request <name>       Run by openbot-instance-update@<name>.service when the app asks
                               for an update.
-  auto-update <name> | --all  Update to a newer image when no agent works, with a backup first
-                              and a restore when the new container does not come back. Needs
+  auto-update <name> | --all  Update to a newer image when no agent works, and go back to the old
+                              one when the new container does not come back. Needs
                               OPENBOT_BACKUP_DIR; skips an instance with OPENBOT_TAG or
                               OPENBOT_AUTO_UPDATE=off. openbot-instance-auto-update.timer runs it.
   run <name> <command>        Run `openbot <command>` in the instance, for example
@@ -89,10 +132,14 @@ Usage: openbot-instance <command>
                               Stop the instance, copy /data to OPENBOT_BACKUP_DIR, and start it
                               again. With --verify, then verify the new backup. With --if-due, do
                               nothing when an agent works or the newest backup is under 20 hours old.
+  backup <name> --state [--if-due]
+                              Copy only the databases, settings and keys. The instance is paused for
+                              a moment and no agent stops.
   verify <name> [<backup>]    Unpack a backup, the newest when none is given, into a temporary
                               folder and check its databases and keys.
   restore <name> <backup> [--replace]
-                              Replace /data with a backup. The instance stays stopped.
+                              Replace /data with a backup, or only the app state with a copy that
+                              `backup --state` made. The instance stays stopped.
   backups <name> [--json]     Show the backups and the last backup and verification. Exits with
                               1 when the last one failed or stopped, or the newest backup is
                               overdue.
@@ -657,13 +704,14 @@ lock_instance() {
 
 backup() {
   [ "$#" -ge 1 ] || fail "Give the name of the instance."
-  local name=$1 verify_after=0 if_due=0 newest status made final
+  local name=$1 verify_after=0 if_due=0 state=0 newest status made final
   shift
   check_name "$name"
   while [ "$#" -gt 0 ]; do
     case $1 in
       --verify) verify_after=1 ;;
       --if-due) if_due=1 ;;
+      --state) state=1 ;;
       *) fail "Unknown option $1." ;;
     esac
     shift
@@ -674,7 +722,20 @@ backup() {
   install -d -m 0700 "$status"
   # Updates use the same lock, so a backup never stops a container that an update makes again.
   lock_instance "$name"
-  # An update makes a backup too, so an instance that updated today is not stopped a second time.
+  if [ "$state" -eq 1 ]; then
+    [ "$verify_after" -eq 0 ] || fail "--verify is for a full backup."
+    resume "$name"
+    if [ "$if_due" -eq 1 ]; then
+      newest=$(state_copies "$(backup_root "$name")" | tail -n 1)
+      if [ -n "$newest" ] && [ -n "$(find "$newest/state.json" -mmin -1200)" ]; then return 0; fi
+    fi
+    made=$(mktemp)
+    # shellcheck disable=SC2064 # The value is fixed now.
+    trap "rm -f -- '$made'" EXIT
+    run_step "$status" backup state_steps "$name" "$made"
+    prune_state_copies "$name" "$(cat "$made")"
+    return
+  fi
   if [ "$if_due" -eq 1 ]; then
     newest=$(complete_backups "$(backup_root "$name")" | tail -n 1)
     if [ -n "$newest" ] && [ -n "$(find "$newest/manifest.json" -mmin -1200)" ]; then return 0; fi
@@ -683,7 +744,7 @@ backup() {
   made=$(mktemp)
   # shellcheck disable=SC2064 # The value is fixed now.
   trap "rm -f -- '$made'" EXIT
-  run_step "$status" backup backup_steps "$name" "$made" restart
+  run_step "$status" backup backup_steps "$name" "$made"
   final=$(cat "$made")
   # Old backups go only after the new one is complete, and verified when --verify is given. When the
   # verification fails, they all stay.
@@ -697,11 +758,9 @@ backup_cleanup() {
   [ "$RESTART" -eq 0 ] || docker start "$CONTAINER" >/dev/null || echo "$CONTAINER did not start again." >&2
 }
 
-# Runs in a subshell, so its globals end with it. Each failure ends it, and the trap cleans up. $3 is
-# "restart", or "stay-stopped" for an update, which makes the container again after the backup: then
-# the clients lose the connection once, not twice.
+# Runs in a subshell, so its globals end with it. Each failure ends it, and the trap cleans up.
 backup_steps() {
-  local name=$1 made_file=$2 after=$3 details_file=$4 data=$DATA/$1/data root used available stamp final archive
+  local name=$1 made_file=$2 details_file=$3 data=$DATA/$1/data root used available stamp final archive
   local pattern excludes=(--anchored --no-wildcards-match-slash --exclude=./lost+found) version image image_id was_running=false exit_code=null stopped_at downtime=0 archive_bytes
   local archive_sha locations excluded compressor=(gzip -1)
   CONTAINER=openbot-$1
@@ -765,9 +824,8 @@ backup_steps() {
     >"$PARTIAL/required.sha256"
   for pattern in "${DOWNLOADS[@]}" "${BACKUP_EXCLUDES[@]}"; do excludes+=("--exclude=./$pattern"); done
   tar --create --file=- --directory="$data" --numeric-owner --sparse --one-file-system \
-    "${excludes[@]}" . | "${compressor[@]}" >"$PARTIAL/$archive" ||
-    fail "The archive of $data was not written." # An update runs this where `set -e` is off.
-  if $was_running && [ "$after" = restart ]; then
+    "${excludes[@]}" . | "${compressor[@]}" >"$PARTIAL/$archive"
+  if $was_running; then
     RESTART=0
     docker start "$CONTAINER" >/dev/null
     downtime=$(($(date +%s) - stopped_at))
@@ -804,6 +862,137 @@ prune_backups() {
   if [ "${#existing[@]}" -ge "$keep" ]; then
     rm -rf -- "${existing[@]:0:${#existing[@]}-keep+1}"
   fi
+}
+
+# The complete copies of the app state in folder $1, oldest first. A copy has no manifest.json, so the
+# commands for full backups do not see it.
+state_copies() {
+  local folder
+  for folder in "$1"/[0-9]*T[0-9]*Z; do
+    [ -f "$folder/state.json" ] && echo "$folder"
+  done
+  return 0
+}
+
+# Keeps the newest OPENBOT_BACKUP_KEEP copies of the app state, and always the new one $2.
+prune_state_copies() {
+  local keep existing
+  keep=$(backup_keep "$1")
+  mapfile -t existing < <(state_copies "$(backup_root "$1")" | grep -vxF -- "$2")
+  if [ "${#existing[@]}" -ge "$keep" ]; then
+    rm -rf --one-file-system -- "${existing[@]:0:${#existing[@]}-keep+1}"
+  fi
+}
+
+# Copies the app state of folder $1 to folder $2, and deletes the app state in $2 that is not in $1.
+# The container must be stopped or paused: then no agent can swap a file for a link while root copies,
+# and rsync copies a link as a link. --modify-window=-1 compares times in nanoseconds. $3 is a limit in
+# seconds, or 0.
+copy_state() {
+  local rule filters=()
+  for rule in "${STATE_FILTER[@]}"; do filters+=("--filter=$rule"); done
+  timeout --kill-after=5 "$3" rsync --archive --hard-links --numeric-ids --one-file-system --delete \
+    --modify-window=-1 "${filters[@]}" -- "$1/" "$2/"
+}
+
+# Unpauses the container of instance $1 that state_steps paused. The unit of the daily copy also runs it
+# after each stop, for a copy that was killed.
+resume() {
+  local marker=$DATA/$1/backup-status/paused
+  [ -e "$marker" ] || return 0
+  if [ "$(docker inspect --format '{{.State.Paused}}' "openbot-$1" 2>/dev/null || true)" = true ]; then
+    docker unpause "openbot-$1" >/dev/null || { echo "CRITICAL: openbot-$1 did not unpause." >&2; return 1; }
+  fi
+  rm -f "$marker"
+}
+
+state_cleanup() {
+  resume "$1"
+  rm -rf --one-file-system -- "$2"
+}
+
+# Copies the app state of instance $1 to a new folder of its backups, and writes that folder to file $2.
+# A container that runs is paused for the copy; an update stops it before. Each step checks its own
+# result, because an update runs this where `set -e` is off.
+state_steps() {
+  local name=$1 made_file=$2 details_file=$3 data=$DATA/$1/data container=openbot-$1 root parent file
+  local need=$STATE_MIN_FREE_BYTES available stamp partial final limit=0 started paused version
+  command -v rsync >/dev/null || fail "Install rsync for the copy of the app state."
+  root=$(backup_root "$name") && backup_keep "$name" >/dev/null || exit 1
+  mountpoint -q "$data" || fail "$data is not mounted."
+  install -d -m 0700 "$root" || exit 1
+  for file in "$data/.config/OpenBot/openbot.db" "$data/.config/OpenBot/openbot.db-wal"; do
+    if [ -f "$file" ]; then need=$((need + $(stat --format=%s -- "$file"))); fi
+  done
+  available=$(df --block-size=1 --output=avail "$root" | tail -n 1 | tr -d ' ')
+  [ "$available" -gt "$need" ] ||
+    fail "The copy needs $(human_bytes "$need") in $root, which has $(human_bytes "$available") free."
+  rm -rf --one-file-system -- "$root"/*.partial
+  stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  while [ -e "$root/$stamp" ]; do
+    sleep 1
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+  done
+  final=$root/$stamp
+  partial=$final.partial
+  version=$(release_version "$container")
+  # shellcheck disable=SC2064 # The values are fixed now.
+  trap "state_cleanup '$name' '$partial'" EXIT
+  install -d -m 0700 "$partial" "$partial/data" || exit 1
+  started=$(date +%s%3N)
+  if container_running "$container"; then
+    limit=$PAUSE_LIMIT_SECONDS
+    touch "$DATA/$name/backup-status/paused" || exit 1
+    docker pause "$container" >/dev/null || fail "$container did not pause."
+  fi
+  copy_state "$data" "$partial/data" "$limit" || fail "The app state of $name was not copied (code $?)."
+  resume "$name" || exit 1
+  paused=$(($(date +%s%3N) - started))
+  check_required_files "$partial/data"
+  printf '{\n  "format": "openbot-instance-state",\n  "formatVersion": 1,\n  "instance": "%s",\n  "createdAt": "%s",\n  "openbotVersion": "%s"\n}\n' \
+    "$name" "$(utc_now)" "$version" >"$partial/state.json" || exit 1
+  mv -T -- "$partial" "$final" || exit 1
+  trap - EXIT
+  echo "$final" >"$made_file"
+  printf ',\n  "backup": %s,\n  "copyMilliseconds": %s' "$(json_string "$final")" "$paused" >"$details_file"
+  echo "Copied the app state of $name to $final: $(du -sh "$final" | cut -f 1) in $paused ms."
+}
+
+# Puts the copy $2 of the app state back into /data of instance $1. Everything that a copy does not have
+# stays. The container is stopped.
+restore_state() {
+  ! container_running "openbot-$1" || fail "openbot-$1 did not stop."
+  check_required_files "$2/data"
+  copy_state "$2/data" "$DATA/$1/data" 0
+}
+
+# `restore` with a copy that `backup --state` made.
+restore_copy() {
+  local name=$1 copy=$2 version target
+  [ "$3" -eq 1 ] || fail "Add --replace to replace the databases and settings of $name with $copy."
+  version=$(json_value "$copy/state.json" openbotVersion)
+  target=$(release_version "$(instance_image "$name")")
+  if [ -n "$version" ] && [ -n "$target" ] && ! version_at_least "$target" "$version"; then
+    fail "The copy is from OpenBot $version, and the image of $name is $target. Pull a newer image first."
+  fi
+  lock_instance "$name"
+  if container_running "openbot-$name"; then docker stop "openbot-$name" >/dev/null; fi
+  restore_state "$name" "$copy"
+  echo "Restored the app state of $copy to $name. It stays stopped. Then: openbot-instance up $name"
+}
+
+# The database format of an image or a container. Empty when the image does not say it.
+state_schema() {
+  local schema
+  schema=$(docker inspect --format "{{index .Config.Labels \"$SCHEMA_LABEL\"}}" "$1" 2>/dev/null || true)
+  if [[ $schema =~ ^[0-9]+(-[0-9]+)*$ ]]; then echo "$schema"; fi
+}
+
+# An update from image $1 to image $2 can change the databases, so it needs a copy to go back to.
+needs_copy() {
+  local running
+  running=$(state_schema "$1")
+  [ -z "$running" ] || [ "$running" != "$(state_schema "$2")" ]
 }
 
 auto_log() {
@@ -853,7 +1042,7 @@ wait_healthy() {
         return 0
       fi
     fi
-    sleep 5
+    sleep "${OPENBOT_UPDATE_POLL_SECONDS:-0.5}"
   done
   return 1
 }
@@ -927,13 +1116,14 @@ auto_update_one() {
   replace_container "$name" "$before"
 }
 
-# Makes the container of instance $1 again from the image that is on the host: backs up /data, starts the
-# new image and checks that it comes back. When it does not, it restores the backup and the old image,
-# and notes the image, so that nothing installs it again. $2 is the status before the update. The
+# Makes the container of instance $1 again from the image that is on the host, and checks that it comes
+# back. When it does not, it starts the old image again and notes the new one, so that nothing installs it
+# again. With the same database format in both images, the old one opens the data as it is, so the update
+# is only a restart. Otherwise it copies the app state first, and puts it back with the old image. $2 is the status before the update. The
 # caller holds the lock of the instance.
 replace_container() {
   local name=$1 before=$2 folder=$DATA/$1 failed=$DATA/$1/auto-update-failed image pulled_id running_id
-  local running pulled online=0 made final archive rollback
+  local running pulled online=0 made final='' rollback
   image=$(instance_image "$name")
   pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
   running_id=$(docker inspect --format '{{.Image}}' "openbot-$name")
@@ -946,24 +1136,24 @@ replace_container() {
   [ "$(status_field "$before" server)" != online ] || online=1
 
   auto_log "$name" "updating from $running to $pulled ($image)."
-  install -d -m 0700 "$folder/backup-status"
-  made=$(mktemp)
-  # shellcheck disable=SC2064 # The value is fixed now.
-  trap "rm -f -- '$made'" EXIT
-  # The container stays stopped from here until `start` makes it again from the new image.
-  # shellcheck disable=SC2064 # The value is fixed now.
-  trap "rm -f -- '$made'; if ! container_running 'openbot-$name'; then docker start 'openbot-$name' >/dev/null; fi" EXIT
-  (run_step "$folder/backup-status" backup backup_steps "$name" "$made" stay-stopped) ||
-    { auto_log "$name" "the backup failed, so nothing changed."; return 1; }
-  final=$(cat "$made")
-  (verify_locked "$name" "$final") ||
-    { auto_log "$name" "the backup $final did not verify, so nothing changed."; return 1; }
-  prune_backups "$name" "$final"
   rollback=openbot-instance-rollback:$name
-  docker tag "$running_id" "$rollback"
-  # From here a stopped container is started by the update or the restore only.
-  # shellcheck disable=SC2064 # The value is fixed now.
-  trap "rm -f -- '$made'" EXIT
+  docker tag "$running_id" "$rollback" || { auto_log "$name" "the old image has no tag, so nothing changed."; return 1; }
+  if needs_copy "$running_id" "$pulled_id"; then
+    install -d -m 0700 "$folder/backup-status"
+    made=$(mktemp)
+    # The container stays stopped from here until `start` makes it again from the new image.
+    # shellcheck disable=SC2064 # The value is fixed now.
+    trap "rm -f -- '$made'; if ! container_running 'openbot-$name'; then docker start 'openbot-$name' >/dev/null; fi" EXIT
+    docker stop "openbot-$name" >/dev/null || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
+    (run_step "$folder/backup-status" backup state_steps "$name" "$made") ||
+      { auto_log "$name" "the copy failed, so nothing changed."; return 1; }
+    final=$(cat "$made")
+    [ -f "$final/state.json" ] || { auto_log "$name" "the copy is missing, so nothing changed."; return 1; }
+    prune_state_copies "$name" "$final"
+    # From here a stopped container is started by the update or the rollback only.
+    # shellcheck disable=SC2064 # The value is fixed now.
+    trap "rm -f -- '$made'" EXIT
+  fi
 
   if (start "$name") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
     rm -f "$failed"
@@ -971,17 +1161,20 @@ replace_container() {
     return 0
   fi
 
-  auto_log "$name" "did not come back on $pulled; restoring $final and $running."
+  auto_log "$name" "did not come back on $pulled; going back to $running."
   set_state "$failed" "$pulled_id"
-  archive=$(backup_archive "$final")
-  (restore_steps "$name" "$final" "$archive") || { auto_log "$name" "CRITICAL: the restore failed."; return 1; }
+  if [ -n "$final" ]; then
+    docker stop "openbot-$name" >/dev/null 2>&1 || true
+    (restore_state "$name" "$final") || { auto_log "$name" "CRITICAL: the restore of $final failed."; return 1; }
+    auto_log "$name" "restored the app state of $final."
+  fi
   # The compose file names the new image, so the old one runs under its own tag. `up` goes to the
   # new image again; the auto-update skips it until a newer one is published.
   # Variables of the environment come before the env file in compose.
   (export OPENBOT_IMAGE=${rollback%:*} OPENBOT_TAG=${rollback#*:} && start "$name") &&
     wait_healthy "$name" "$running" "$online" 300 ||
-    { auto_log "$name" "CRITICAL: $running did not come back after the restore."; return 1; }
-  auto_log "$name" "back on $running with the data from before the update."
+    { auto_log "$name" "CRITICAL: $running did not come back."; return 1; }
+  auto_log "$name" "back on $running."
   return 1
 }
 
@@ -1119,6 +1312,10 @@ restore() {
   data=$DATA/$name/data
   mountpoint -q "$data" || fail "$data is not mounted."
   root=$(backup_root "$name")
+  if [ -f "$root/$wanted/state.json" ]; then
+    restore_copy "$name" "$root/$wanted" "$replace"
+    return
+  fi
   backup=$(find_backup "$root" "$wanted")
   archive=$(backup_archive "$backup")
   (cd "$backup" && sha256sum --check --quiet --strict SHA256SUMS) || fail "The files of $backup do not match their checksums."
@@ -1207,7 +1404,7 @@ restore_steps() {
 
 backups() {
   [ "$#" -ge 1 ] || fail "Give the name of the instance."
-  local name=$1 json=0 status root max_age backup_state verify_state finished overdue=false failed=0 folder list='' file key
+  local name=$1 json=0 status root max_age backup_state verify_state finished overdue=false failed=0 folder list='' copies='' file key
   local state
   check_name "$name"
   [ "${2:-}" != --json ] || json=1
@@ -1231,8 +1428,11 @@ backups() {
     while IFS= read -r folder; do
       list+="$(json_string "$(basename "$folder")"), "
     done < <(complete_backups "$root")
-    printf '{\n"instance": "%s",\n"backups": [%s],\n"overdue": %s,\n"lastBackup": %s,\n"lastVerify": %s,\n' \
-      "$name" "${list%, }" "$overdue" "$(json_string "${backup_state:-none}")" "$(json_string "${verify_state:-none}")"
+    while IFS= read -r folder; do
+      copies+="$(json_string "$(basename "$folder")"), "
+    done < <(state_copies "$root")
+    printf '{\n"instance": "%s",\n"backups": [%s],\n"stateCopies": [%s],\n"overdue": %s,\n"lastBackup": %s,\n"lastVerify": %s,\n' \
+      "$name" "${list%, }" "${copies%, }" "$overdue" "$(json_string "${backup_state:-none}")" "$(json_string "${verify_state:-none}")"
     for key in backup-attempt backup-success verify-attempt verify-success; do
       file=$status/$key.json
       printf '"%s": %s%s\n' "$key" "$([ -f "$file" ] && cat "$file" || echo null)" "$([ "$key" = verify-success ] || echo ,)"
@@ -1245,6 +1445,9 @@ backups() {
         "$(human_bytes "$(json_value "$folder/manifest.json" archiveBytes)")" \
         "$(json_value "$folder/verified.json" verifiedAt 2>/dev/null || true)"
     done < <(complete_backups "$root")
+    while IFS= read -r folder; do
+      printf '%-18s %-10s %s\n' "$(basename "$folder")" "$(du -sh "$folder" | cut -f 1)" "app state"
+    done < <(state_copies "$root")
     for key in backup verify; do
       file=$status/$key-attempt.json
       state=$backup_state
@@ -1292,6 +1495,7 @@ case $command in
   update-request) update_request "${1:-}" ;;
   auto-update) auto_update "${1:-}" ;;
   backup) backup "$@" ;;
+  resume) lock_instance "${1:-}"; resume "$1" ;;
   verify) verify "$@" ;;
   restore) restore "$@" ;;
   backups) backups "$@" ;;
