@@ -145,4 +145,11 @@ export const messages = {
   "status.agent.providerExitContinues": "助手在完成回答前停止了。助手将继续工作。",
   "status.agent.updateRestartContinues": "Pokebots 已重启以安装更新。助手将继续工作。",
   "status.agent.branchTitle": "分支聊天",
+  "status.agent.sharedRoomAction":
+    "在房间 {room} 中收到 {person} 的消息后，{agent} 想要执行此操作。在你批准之前不会运行任何内容。",
+  "status.agent.sharedRoomActionFromBot":
+    "{person} 的智能体 {bot} 在房间 {room} 中提出了请求，{agent} 想要执行此操作。在你批准之前不会运行任何内容。",
+  "status.agent.sharedRoomActionFromMine":
+    "你的智能体 {bot} 在房间 {room} 中转达了另一个人的请求，{agent} 想要执行此操作。在你批准之前不会运行任何内容。",
+  "status.agent.sharedRoomResult": "{agent} 的这个结果只有你能看到。要在房间 {room} 中分享吗？",
 } as const satisfies PartialTranslation<typeof source>;

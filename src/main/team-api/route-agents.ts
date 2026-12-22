@@ -133,7 +133,7 @@ export async function routeAgents(
   function requireOwnerForSharedRequest(requestId: string | number): void {
     if (member.role === "owner") return;
     const threadId = agents.threadIdForRequest(requestId);
-    if (threadId !== undefined && channels?.store.sharedThread(threadId))
+    if (threadId !== undefined && channels?.store.ownerThread(threadId))
       throw new HttpError(409, sourceText("error.backend.approvalInactive"));
   }
 

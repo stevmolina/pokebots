@@ -31,7 +31,14 @@ import { type ChannelOperationError, channelSync } from "./channel-effects";
 import { oneLine, sharedPersonName, sharedSpeaker } from "./channel-history";
 import type { ChannelStore } from "./channel-store";
 import { type SharedRoomStarts, sharedRoomMentions, sharedRoomStarts } from "./shared-room-addressing";
+import { readSharedRoomDecision, sharedRoomDecisionRules, sharedRoomLookupRules } from "./shared-room-decision";
 import { readSharedRoomJudgement, type SharedRoomJudgeAgent, sharedRoomJudgePrompt } from "./shared-room-judge";
+import {
+  type SharedRoomAsker,
+  type SharedRoomLaunchMark,
+  type SharedRoomOwnerPort,
+  SharedRoomProposals,
+} from "./shared-room-proposals";
 import { byThread, inThread, recentSpeech } from "./shared-room-threads";
 
 const logger = createOpenBotLogger("shared-rooms");
@@ -79,6 +86,21 @@ export interface SharedRoomChannelPort {
   /** Whether a turn on the model of this agent would be refused now, such as on a spent plan. */
   held?: (agentId: string) => boolean;
   answerWithoutTools?: (agent: AgentSummary, prompt: string) => Effect.Effect<string | null, unknown>;
+  /** Public web lookups for a guest answer. They have no sign-in and never reach this computer. */
+  web?: {
+    read: (url: string) => Effect.Effect<{ url: string; text: string }, unknown>;
+    search: (query: string) => Effect.Effect<string, unknown>;
+    canSearch: () => boolean;
+  };
+  /** The owner's approvals and the task of an approved action. Absent: no agent can ask. */
+  owner?: SharedRoomOwnerPort;
+}
+
+/** A guest answer before its last lines, and who asked for it. */
+interface GuestPrompt {
+  lines: string[];
+  owner: string;
+  asker: SharedRoomAsker;
 }
 
 interface GuestRequest {
@@ -117,8 +139,29 @@ export class SharedRoomChannel {
   readonly #scope = Scope.makeUnsafe();
   readonly #queues = new Map<string, GuestQueue>();
   readonly #judging = new Map<string, JudgeQueue>();
+  readonly proposals: SharedRoomProposals | null;
 
-  constructor(private readonly port: SharedRoomChannelPort) {}
+  constructor(private readonly port: SharedRoomChannelPort) {
+    this.proposals = port.owner
+      ? new SharedRoomProposals({
+          owner: port.owner,
+          thread: (channelId, agentId) => port.store.context(channelId, agentId).threadId,
+          member: (channelId, agentId) => {
+            const open = this.#open(channelId);
+            return open ? (this.#mine(open.channel).find((agent) => agent.id === agentId) ?? null) : null;
+          },
+          roomName: (channelId) => {
+            const channel = port.store.get(channelId);
+            return channel.title || channel.name;
+          },
+          agentName: (agentId) => port.agents().find((agent) => agent.id === agentId)?.name ?? "",
+          note: (channelId, text, thread) => {
+            if (port.store.exists(channelId)) this.#note(channelId, "shared-action:", text, thread);
+          },
+          share: (channelId, agent, id, text, thread) => this.#post(channelId, agent, id, text, thread),
+        })
+      : null;
+  }
 
   readonly close = () => Scope.close(this.#scope, Exit.void);
 
@@ -549,8 +592,9 @@ export class SharedRoomChannel {
     this.#next(request.channelId);
   }
 
-  /** Drops the answers that wait or run: the owner paused all bots of the room. */
+  /** Drops the answers that wait or run, and what waits for the owner: the owner paused all bots of the room. */
   paused(channelId: string): void {
+    this.proposals?.drop(channelId);
     this.#judging.get(channelId)?.waiting.splice(0);
     const queue = this.#queue(channelId);
     queue.waiting.length = 0;
@@ -597,37 +641,134 @@ export class SharedRoomChannel {
     if (!open || !agent) return;
     const prompt = this.#prompt(open.channel, open.room, agent, request.requestId);
     if (prompt === null) return;
+    // Read before the turn: the owner can delete the request while the model works.
+    const thread = this.#thread(request.channelId, request.requestId);
     const queue = this.#queue(request.channelId);
     const { pauses } = queue;
-    // An empty answer, a provider error or an answer that is not posted used the model too.
-    const answer = this.port.answerWithoutTools
-      ? yield* this.port
-          .answerWithoutTools(agent, prompt)
-          .pipe(Effect.onError(() => Effect.sync(() => queue.unanswered.push(Date.now()))))
-      : null;
-    const text = answer === null ? sourceText("status.host.sharedRoomNoToolFree") : answer.trim();
-    const current = this.#open(request.channelId);
-    if (!current || !text || queue.pauses !== pauses) {
+    const stillOpen = () => queue.pauses === pauses && this.#open(request.channelId) !== null;
+    const answer = yield* this.#decided(request.channelId, agent, prompt, stillOpen);
+    // An empty answer or an answer that is not posted used the model too.
+    if (!answer?.text || !stillOpen()) {
       queue.unanswered.push(Date.now());
       return;
     }
-    const author = { kind: "agent" as const, id: agent.id, name: agent.name };
-    const message = inThread(
-      this.port.message(request.channelId, null, author, text),
-      this.#thread(request.channelId, request.requestId),
+    let { text } = answer;
+    if (answer.action) {
+      const proposal = this.proposals?.propose(request.channelId, agent, prompt.asker, answer.action, thread);
+      if (proposal)
+        Effect.runSync(
+          Effect.forkIn(this.#logged(request.channelId, proposal), this.#scope, { startImmediately: false }),
+        );
+      else text = sourceText("status.host.sharedRoomOwnerWaiting");
+    }
+    yield* this.#post(request.channelId, agent, randomUUID(), text, thread);
+  });
+
+  /**
+   * What the agent wants to do for another person: its answer, or an action for the owner with the
+   * fixed line that the room reads. Text that cannot be read starts nothing, and the room gets a fixed
+   * line. Null when the answer is empty or the room closed.
+   */
+  readonly #decided = Effect.fn("SharedRoomChannel.decided")(function* (
+    this: SharedRoomChannel,
+    channelId: string,
+    agent: AgentSummary,
+    prompt: GuestPrompt,
+    stillOpen: () => boolean,
+  ) {
+    const { answerWithoutTools, web } = this.port;
+    const queue = this.#queue(channelId);
+    const turn = (closing: string[]) =>
+      answerWithoutTools
+        ? answerWithoutTools(agent, [...prompt.lines, ...closing].join("\n")).pipe(
+            Effect.onError(() => Effect.sync(() => queue.unanswered.push(Date.now()))),
+          )
+        : Effect.succeed(null);
+    const can = { read: web !== undefined, search: web?.canSearch() === true, ask: this.proposals !== null };
+    const output = yield* turn(sharedRoomDecisionRules(prompt.owner, can));
+    if (output === null) return { text: sourceText("status.host.sharedRoomNoToolFree"), action: null };
+    const decision = readSharedRoomDecision(output);
+    if (decision?.do === "reply") return { text: decision.text, action: null };
+    if (decision?.do === "ask" && can.ask)
+      return { text: sourceText("status.host.sharedRoomAskedOwner"), action: decision.action };
+    const unreadable = (text: string) => {
+      if (!text.trim()) return null;
+      logger.warn("A guest answer could not be read, so it starts nothing.", { channelId, provider: agent.provider });
+      return { text: sourceText("status.host.sharedRoomUnreadable"), action: null };
+    };
+    if (!stillOpen()) return null;
+    if (!web || (decision?.do !== "read" && decision?.do !== "search")) return unreadable(output);
+    // A lookup counts as one more request of the hour.
+    const allowed = this.#used(channelId) <= SHARED_ROOM_GUEST_HOURLY_LIMIT && (decision.do === "read" || can.search);
+    if (allowed) queue.unanswered.push(Date.now());
+    const found = !allowed
+      ? null
+      : yield* (
+          decision.do === "read"
+            ? web.read(decision.url).pipe(Effect.map(({ url, text }) => ({ source: url, text })))
+            : web.search(decision.query).pipe(Effect.map((text) => ({ source: decision.query, text })))
+        ).pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => {
+              logger.info("A web lookup for a guest answer gave nothing.", { channelId, reason: String(failure) });
+              return null;
+            }),
+          ),
+        );
+    if (!stillOpen()) return null;
+    const asked = decision.do === "read" ? decision.url : decision.query;
+    const second = yield* turn(
+      sharedRoomLookupRules(found?.source ?? asked, found?.text || "(This could not be read.)"),
     );
-    message.id = `${SHARED_ROOM_GUEST_PREFIX}${randomUUID()}`;
+    // The page can hold orders, so this turn can only answer.
+    const reply = second === null ? null : readSharedRoomDecision(second);
+    return reply?.do === "reply" ? { text: reply.text, action: null } : unreadable(second ?? "");
+  });
+
+  #logged(channelId: string, work: Effect.Effect<void, unknown>): Effect.Effect<void> {
+    return work.pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => logger.warn("An action for a room failed.", { channelId, cause: String(cause) })),
+      ),
+    );
+  }
+
+  /** The end of an action that the owner approved. It waits for the owner beside the turn that ended. */
+  actionEnded(mark: SharedRoomLaunchMark, agentId: string, result: { completed: boolean; text: string }) {
+    if (!this.proposals) return;
+    Effect.runSync(
+      Effect.forkIn(this.#logged(mark.channelId, this.proposals.result(mark, agentId, result)), this.#scope, {
+        startImmediately: false,
+      }),
+    );
+  }
+
+  /** Posts an answer that keeps the mark of guest work, once for each id. */
+  readonly #post = Effect.fn("SharedRoomChannel.post")(function* (
+    this: SharedRoomChannel,
+    channelId: string,
+    agent: AgentSummary,
+    id: string,
+    text: string,
+    thread: string | undefined,
+  ) {
+    const open = this.#open(channelId);
+    const messageId = `${SHARED_ROOM_GUEST_PREFIX}${id}`;
+    if (!open || this.port.store.message(channelId, messageId)) return;
+    const author = { kind: "agent" as const, id: agent.id, name: agent.name };
+    const message = inThread(this.port.message(channelId, null, author, text), thread);
+    message.id = messageId;
     message.message = { ...message.message, id: message.id, author: "assistant", itemType: "final_answer" };
-    this.port.store.update(current.channel, { messages: [message] });
-    this.port.publish(request.channelId);
-    yield* this.settle(request.channelId);
+    this.port.store.update(open.channel, { messages: [message] });
+    this.port.publish(channelId);
+    yield* this.settle(channelId);
   });
 
   /**
    * What a guest answer reads: the agent's name and title, the room, who is in it, and its recent
    * messages. Never the agent's description, instructions or memories.
    */
-  #prompt(channel: Channel, room: StoredSharedRoom, agent: AgentSummary, requestId: string): string | null {
+  #prompt(channel: Channel, room: StoredSharedRoom, agent: AgentSummary, requestId: string): GuestPrompt | null {
     const thread = this.#thread(channel.id, requestId);
     const speech = this.port.store
       .conversation(channel.id, thread ?? null, undefined, HISTORY_WINDOW)
@@ -655,7 +796,15 @@ export class SharedRoomChannel {
         .filter((item) => !item.you)
         .flatMap((item) => item.agents.map((bot) => `${oneLine(bot.name)} (${person(item)})`)),
     ];
-    return [
+    const author = sharedAuthor(request, room);
+    const from = author && sharedSpeaker(request.author, author, room);
+    const asker: SharedRoomAsker =
+      author?.kind !== "agent"
+        ? { kind: "person", person: from?.name ?? "?" }
+        : author.you
+          ? { kind: "mine", bot: from?.name ?? "?" }
+          : { kind: "agent", bot: from?.name ?? "?", person: from?.owner ?? "?" };
+    const lines = [
       `You are ${agent.name}${agent.title ? `, ${agent.title}` : ""}, an AI agent of ${myName}.`,
       `You are in the shared room "${oneLine(channel.title || channel.name)}". People and agents on other computers read your answer.`,
       "Answer the last request from the messages of the room only. You have no tools, files, memory or accounts here.",
@@ -672,7 +821,7 @@ export class SharedRoomChannel {
       ),
       "</room>",
       `The request is from ${label(request)}: ${plain(request.message.text)}`,
-      "Reply with your message only.",
-    ].join("\n");
+    ];
+    return { lines, owner: myName, asker };
   }
 }

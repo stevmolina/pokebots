@@ -10,7 +10,7 @@ import type { AgentModelOption } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
-import { generateTextWithoutTools } from "./profile-generation";
+import { generateTextWithoutTools, type ToollessMode } from "./profile-generation";
 
 const CODEX_INSTRUCTION_FILES = ["AGENTS.md", "AGENTS.override.md"];
 
@@ -81,6 +81,8 @@ export const generateGuestAnswer = Effect.fn("Agent.generateGuestAnswer")(functi
   ) => Effect.Effect<A, E, R>;
   model: AgentModelOption;
   prompt: string;
+  /** `webSearch` gives the turn the web search of Codex and no other tool. */
+  mode?: Extract<ToollessMode, "text" | "webSearch">;
 }) {
   const turn = (client: AgentClient, cancelled: () => boolean) =>
     generateTextWithoutTools(
@@ -89,7 +91,7 @@ export const generateGuestAnswer = Effect.fn("Agent.generateGuestAnswer")(functi
       input.prompt,
       cancelled,
       undefined,
-      "text",
+      input.mode ?? "text",
       [],
       input.codex ? CODEX_GUEST_CONFIG : {},
     );

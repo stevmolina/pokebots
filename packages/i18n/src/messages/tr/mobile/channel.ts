@@ -190,7 +190,7 @@ export const messages = {
   "mobile.channel.room.server": "Odanın ekleneceği yer",
   "mobile.channel.room.yourBots": "Botlarınız",
   "mobile.channel.room.guests": "Diğerleri şunu yapabilir",
-  "mobile.channel.room.guestsAnswer": "Soru sorma",
+  "mobile.channel.room.guestsAnswer": "Sormak, botlarınız karar verir",
   "mobile.channel.room.guestsWork": "Görev verme",
   "mobile.channel.room.guestsOff": "Hiçbir şey",
   "mobile.channel.room.guestsWorkWarning": "Bu durumda botlarınız, başkalarının istekleri için araçlarını kullanır.",

@@ -14,6 +14,7 @@ import {
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import { extractJsonObject } from "../structured-output";
 import type { UserBrowsingLog, UserBrowsingStep } from "../user-browsing-log";
 import type { AgentMemories } from "./agent-memories";
@@ -159,6 +160,8 @@ export class MemoryReview {
     counts: boolean,
     memoryCommitted: boolean,
   ) {
+    // Every member who can use the agent reads its memories, so work for the owner only gets no review.
+    if (threadId !== null && isOwnerThread(threadId)) return;
     const conversation = yield* this.#conversation(agentId, threadId);
     yield* this.#stopIdle(conversation);
     this.#flush(conversation);

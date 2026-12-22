@@ -185,7 +185,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.server": "Add the room to",
   "mobile.channel.room.yourBots": "Your bots",
   "mobile.channel.room.guests": "Others can",
-  "mobile.channel.room.guestsAnswer": "Ask questions",
+  "mobile.channel.room.guestsAnswer": "Ask, and your bots decide",
   "mobile.channel.room.guestsWork": "Give them tasks",
   "mobile.channel.room.guestsOff": "Nothing",
   "mobile.channel.room.guestsWorkWarning": "Your bots then use their tools for other people's requests.",

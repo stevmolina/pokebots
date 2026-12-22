@@ -20,7 +20,7 @@ export const messages = {
   "sharedRooms.searchBots": "Bot ara",
   "sharedRooms.noBots": "Bot bulunamadı.",
   "sharedRooms.othersCan": "Diğerleri şunu yapabilir",
-  "sharedRooms.guests.answer": "Soru sorma",
+  "sharedRooms.guests.answer": "Sormak, botlarınız karar verir",
   "sharedRooms.guests.work": "Görev verme",
   "sharedRooms.guests.off": "Hiçbir şey",
   "sharedRooms.guests.workWarning": "Bu durumda botlarınız, başkalarının istekleri için araçlarını kullanır.",

@@ -20,7 +20,7 @@ export const messages = {
   "sharedRooms.searchBots": "搜索机器人",
   "sharedRooms.noBots": "未找到机器人。",
   "sharedRooms.othersCan": "其他人可以",
-  "sharedRooms.guests.answer": "提问",
+  "sharedRooms.guests.answer": "提问，由你的机器人决定",
   "sharedRooms.guests.work": "给它们布置任务",
   "sharedRooms.guests.off": "无",
   "sharedRooms.guests.workWarning": "这样，你的机器人会用自己的工具处理其他人的请求。",

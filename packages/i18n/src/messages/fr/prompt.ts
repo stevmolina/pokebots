@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Autoriser",
   "prompt.approval.alwaysAllow": "Toujours autoriser",
   "prompt.approval.deny": "Refuser",
+  "prompt.approval.room.actionTitle": "Approuver cette action ?",
+  "prompt.approval.room.approve": "Approuver",
+  "prompt.approval.room.decline": "Refuser",
+  "prompt.approval.room.resultTitle": "Partager ce résultat ?",
+  "prompt.approval.room.share": "Partager dans le salon",
+  "prompt.approval.room.keep": "Garder privé",
   "prompt.approval.cut":
     "Cette carte n’affiche que le début de la demande : elle propose donc seulement Refuser. Si Autoriser n’apparaît pas bientôt, mettez à jour Pokebots sur le serveur.",
   "prompt.approval.report.bugHeadline": "Un bug ? Corrigeons-le.",

@@ -1,5 +1,6 @@
 import { type BugReport, type FeatureRequest, type Feedback, feedbackPreview } from "@pokebots/contracts/feedback";
 import type { AgentApproval } from "@pokebots/contracts/ipc";
+import { SHARED_ROOM_ACTION_REQUEST, SHARED_ROOM_RESULT_REQUEST } from "@pokebots/contracts/shared-room-approvals";
 import { sourceText } from "@pokebots/i18n/source";
 import { ApprovalCard } from "@pokebots/ui/features/conversation/ConversationPrompts";
 import { fn } from "storybook/test";
@@ -137,6 +138,33 @@ const feedbackApproval = (text: string, reason = sourceText("status.agent.report
   cwd: null,
   reason,
 });
+/** An agent asks its owner after a message of another person in a shared room. */
+export const SharedRoomAction: Story = {
+  args: {
+    agentName: "Researcher",
+    onAlwaysAllow: async () => true,
+    approval: {
+      ...feedbackApproval(
+        "Read the file May report.pdf in my workspace and write a summary of three lines for Ana, with no salaries.",
+        sourceText("status.agent.sharedRoomAction", { agent: "Researcher", person: "Ana", room: "Launch week" }),
+      ),
+      requestId: `${SHARED_ROOM_ACTION_REQUEST}story`,
+    },
+  },
+};
+/** The result of that action. Only the owner reads it until Share. */
+export const SharedRoomResult: Story = {
+  args: {
+    agentName: "Researcher",
+    approval: {
+      ...feedbackApproval(
+        "Sales grew 8% in May.\nThe new plan brought 41 teams.\nSupport answers in two hours on average.",
+        sourceText("status.agent.sharedRoomResult", { agent: "Researcher", room: "Launch week" }),
+      ),
+      requestId: `${SHARED_ROOM_RESULT_REQUEST}story`,
+    },
+  },
+};
 /** The card text, with the host's notes in English as the host writes them. */
 const preview = (feedback: Feedback) =>
   feedbackPreview(feedback, {

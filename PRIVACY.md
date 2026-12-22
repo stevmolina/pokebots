@@ -1484,6 +1484,11 @@ Network traffic can also occur when:
   servers, and stores them in the channel as channel messages. Attachments, other chats, memories
   and files stay on this computer. Unlink stops both directions; messages already in the room stay
   there, and the room's own history is not copied into the channel.
+- In a shared room, a bot can look something up on the public web to answer another person. The host
+  then reads one public page from this computer, with no cookie or sign-in, or sends one search to
+  OpenAI through your Codex sign-in. The site sees the address of this computer, and the page or the
+  results go to the provider of the bot. A bot has no private data in that turn. An action that a bot
+  proposes for another person, and its result, stay on this computer until you approve or share them.
 
 ## Webhook routines
 

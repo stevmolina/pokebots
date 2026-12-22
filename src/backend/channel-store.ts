@@ -27,6 +27,7 @@ import {
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import { changesModelContent } from "./channel-history";
 import { deleteAggregateHistory, deleteReceiptsOf, deleteThreadAttachments } from "./database/database-core";
 import {
@@ -166,6 +167,11 @@ export class ChannelStore {
   sharedThread(threadId: string): boolean {
     const channelId = this.channelForThread(threadId);
     return channelId !== null && this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
+  }
+
+  /** Whether only the owner of the server reads a thread: work in a shared room, or an approved action for one. */
+  ownerThread(threadId: string): boolean {
+    return isOwnerThread(threadId) || this.sharedThread(threadId);
   }
 
   ids(): string[] {
@@ -1081,7 +1087,6 @@ export class ChannelStore {
   sharedAttachmentIds(): Set<string> {
     const channels = this.#sharedChannels();
     const files = new Set<string>();
-    if (channels.length === 0) return files;
     for (const channel of channels)
       for (const entry of this.messages(channel.id))
         for (const attachment of entry.message.attachments ?? []) files.add(attachment.id);
@@ -1094,17 +1099,16 @@ export class ChannelStore {
     for (const row of rows) {
       const owner = requiredStringColumn(row, "owner_id");
       const threadId = owner.slice(0, owner.indexOf(":"));
-      const known = shared.get(threadId) ?? this.sharedThread(threadId);
+      const known = shared.get(threadId) ?? this.ownerThread(threadId);
       shared.set(threadId, known);
       if (known) files.add(requiredStringColumn(row, "attachment_id").slice(owner.length + 1));
     }
     return files;
   }
 
-  /** Whether a file belongs to a shared room. It stops at the first message that has it. */
+  /** Whether a file belongs to a shared room, or to an action approved for one, also when that room is gone. It stops at the first message that has it. */
   sharedAttachment(attachmentId: string): boolean {
     const channels = this.#sharedChannels();
-    if (channels.length === 0) return false;
     const onMessage = this.database.connection.prepare(
       "SELECT 1 FROM projection_channel_messages WHERE channel_id = ? AND instr(message_json, ?) > 0 LIMIT 1",
     );
@@ -1121,7 +1125,7 @@ export class ChannelStore {
       const owner = requiredStringColumn(row, "owner_id");
       return (
         requiredStringColumn(row, "attachment_id") === `${owner}${suffix}` &&
-        this.sharedThread(owner.slice(0, owner.indexOf(":")))
+        this.ownerThread(owner.slice(0, owner.indexOf(":")))
       );
     });
   }

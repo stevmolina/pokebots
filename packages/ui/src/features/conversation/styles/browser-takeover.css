@@ -205,6 +205,14 @@
   overflow-wrap: anywhere;
 }
 
+/* What an agent wants to do for a shared room, or its result: words to read, all of them. */
+.approval-command-block code.approval-room-text {
+  max-height: 18rem;
+  overflow-y: auto;
+  color: var(--openbot-text-primary);
+  font-family: inherit;
+}
+
 .approval-cwd {
   border-bottom: 1px solid var(--openbot-border);
   padding: var(--openbot-space-2) var(--openbot-space-3);

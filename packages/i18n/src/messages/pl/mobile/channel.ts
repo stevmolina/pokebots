@@ -214,7 +214,7 @@ export const messages = {
   "mobile.channel.room.server": "Dodaj pokój do",
   "mobile.channel.room.yourBots": "Twoje boty",
   "mobile.channel.room.guests": "Inni mogą",
-  "mobile.channel.room.guestsAnswer": "Zadawać pytania",
+  "mobile.channel.room.guestsAnswer": "Pytać, a Twoje boty decydują",
   "mobile.channel.room.guestsWork": "Zlecać im zadania",
   "mobile.channel.room.guestsOff": "Nic",
   "mobile.channel.room.guestsWorkWarning": "Twoje boty używają wtedy swoich narzędzi na prośby innych osób.",

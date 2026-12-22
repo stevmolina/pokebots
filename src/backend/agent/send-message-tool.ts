@@ -4,6 +4,7 @@ import { isString } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import type { AgentTasks } from "../agent-tasks/agent-tasks";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { MailboxStore } from "../mailbox-store";
 import { type DynamicToolCallParams, isRecord } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -69,6 +70,10 @@ function sentDelivery(
 
 const SAME_THREAD_ERROR =
   'Cannot message the current thread. Pass newThread: true, another open taskId, or taskId: "main" from a side thread.';
+
+/** Every member who can use the recipient reads its other chats, and this work is for the owner of the server only. */
+const OWNER_THREAD_ERROR =
+  "Only the owner of this server reads this thread. Pass newThread: true, so that the recipient works in a thread that only the owner reads.";
 
 export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
   function* (
@@ -157,9 +162,14 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       .map(({ delivery }) => host.mailbox.messagingOrigin(delivery.id))
       .find((origin) => origin !== null);
     // A request from a side thread: the teammate's answer goes back to that thread.
-    const senderTaskId = turnDeliveries
-      .map(({ delivery }) => host.mailbox.taskIdForDelivery(delivery.id))
-      .find((taskId) => taskId !== null);
+    const senderThreadId = host.conversation.publicThreadId(senderAgentId, params.threadId);
+    const ownerOnly = isOwnerThread(senderThreadId);
+    // A turn that the provider started itself has no delivery. In a thread for the owner only, the thread
+    // names the task, so the message and its answer stay out of the own chat, which other members read.
+    const senderTaskId =
+      turnDeliveries
+        .map(({ delivery }) => host.mailbox.taskIdForDelivery(delivery.id))
+        .find((taskId) => taskId !== null) ?? (ownerOnly ? host.tasks.taskForThread(senderThreadId) : null);
     // Another session of this agent is allowed. The session that is running this call is not:
     // that delivery would answer itself.
     if (recipientValues.includes(senderAgentId)) {
@@ -237,6 +247,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
               idempotencyKey,
             })
             .pipe(toToolOperationFailed),
+        ownerOnly,
       );
       if (!opened.ok) return openBotToolFailure(opened.error);
       const deliveries = yield* Effect.forEach(
@@ -283,6 +294,9 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     } else if (requestedTaskId) {
       const [singleRecipient] = recipientValues;
       if (!singleRecipient) throw new Error(sourceText("error.backend.recipientRequired"));
+      // Any member can ask an agent to send this, so a thread for the owner only does not exist here.
+      if (isOwnerThread(requestedTaskId) && !ownerOnly)
+        return openBotToolFailure(sourceText("error.backend.threadNotFound"));
       const target = host.tasks.validateMessageTarget(singleRecipient, requestedTaskId);
       if (!target.ok) return openBotToolFailure(target.error);
       taskId = target.task.taskId;
@@ -318,6 +332,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       // The same rule for a request from a Slack thread or another external conversation (#5517).
       messaging = host.mailbox.answerReturn(answeredRequestIds, recipientValues);
     }
+    if (ownerOnly && !(taskId && isOwnerThread(taskId))) return openBotToolFailure(OWNER_THREAD_ERROR);
 
     const receipt = yield* host.mailbox
       .enqueue({

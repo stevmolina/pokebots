@@ -162,7 +162,7 @@ function withoutSharedRooms(usage: StorageUsage, channels: Pick<ChannelService, 
   const files = channels.store.sharedAttachmentIds();
   return {
     ...usage,
-    conversations: usage.conversations.filter((row) => !channels.store.sharedThread(row.id)),
+    conversations: usage.conversations.filter((row) => !channels.store.ownerThread(row.id)),
     files: usage.files.filter((file) => !files.has(file.id)),
   };
 }

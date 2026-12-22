@@ -1,11 +1,20 @@
 // Runs the real host and Team API on a temporary profile. A Codex app-server fixture calls tools
 // and holds turns until the test releases or stops them. Run: bun scripts/start-agent-task-e2e.ts.
+
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, isAgentTask, isAgentTasksSnapshot, isConversationSnapshot } from "@pokebots/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentApproval,
+  isAgentTask,
+  isAgentTasksSnapshot,
+  isConversationSnapshot,
+} from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { sharedRoomApproval } from "@pokebots/contracts/shared-room-approvals";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -35,6 +44,8 @@ import {
   HOME_AGENT_RULES_V2_ROUTES,
 } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import { teamHttpCodec } from "@pokebots/contracts/team-protocol/http-codecs";
+import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { THREAD_MESSAGE_SEARCH_ROUTES } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
@@ -569,6 +580,7 @@ const server = new TeamApiServer({
   hiddenAgents: agents,
   agentAccess,
   agentTasks: agents,
+  channels: agents.channels,
   admin: { homeAgentRules },
 });
 
@@ -632,9 +644,10 @@ const fixtureEntry = z.object({
 
 async function fixtureEntries() {
   const log = await readFile(fakeLog, "utf8").catch(() => "");
+  // The fixture can be in the middle of the last line.
   return log
-    .trim()
     .split("\n")
+    .slice(0, -1)
     .filter(Boolean)
     .map((line) => fixtureEntry.parse(JSON.parse(line)));
 }
@@ -646,7 +659,8 @@ async function fixtureLog(tag: string) {
 type TaskToolArguments = z.input<
   typeof startAgentTaskToolSchema | typeof startTaskToolSchema | typeof stopAgentTaskToolSchema
 >;
-const command = (tag: string, tool: string, args: TaskToolArguments | Record<string, never>) =>
+type MessageToolArguments = { recipientAgentIds: string[]; text: string; newThread?: boolean; taskId?: string };
+const command = (tag: string, tool: string, args: TaskToolArguments | MessageToolArguments | Record<string, string>) =>
   `<<CALL${JSON.stringify({ tag, tool, args })}CALL>>`;
 const launchInfo = z.object({ threadId: z.string(), agentId: z.string() });
 
@@ -1606,6 +1620,191 @@ try {
   assert.equal(database.activeProviderSession(thread, "codex"), null);
   assert.ok(database.activeProviderSession(thread, "opencode"));
   report.checks.queuedThreadRuntimeHandsOffToAnotherProvider = true;
+  // An action that a bot proposed for another person of a shared room: the owner's card, the task, its result.
+  const roomOwner = { id: "test-owner", name: "Owner" };
+  const roomId = `channel-${crypto.randomUUID()}`;
+  const roomBot = await create("Roombot");
+  const cards: AgentApproval[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "approval") cards.push(event.approval);
+  });
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: "room-create",
+        channelId: roomId,
+        draft: {
+          name: "room",
+          title: "Room",
+          instructions: "",
+          members: [{ agentId: roomBot.id }],
+          leadAgentId: roomBot.id,
+        },
+      },
+      roomOwner,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.setBridge(roomId, () => ({
+      roomId: "r_fixture",
+      roomName: "Room",
+      servers: [],
+      paused: false,
+      key: "fixture",
+      startAfter: 0,
+      sentAfter: 0,
+      room: {
+        role: "owner",
+        me: { id: "me", name: "Owner", tag: "" },
+        settings: SHARED_ROOM_DEFAULT_SETTINGS,
+        people: [],
+        connection: "ok",
+        features: [],
+        joinedThrough: 0,
+      },
+    })),
+  );
+  const roomTexts = () => agents.channels.store.messages(roomId).map((entry) => entry.message.text);
+  const { proposals } = agents.channels.shared;
+  assert.ok(proposals);
+  const propose = async (tag: string) => {
+    const proposal = proposals.propose(roomId, roomBot, { kind: "person", person: "Guest" }, `RUN ${tag}`);
+    assert.ok(proposal);
+    const count = cards.length;
+    const done = Effect.runPromise(proposal);
+    const card = await waitFor("the action card", async () => cards[count]);
+    assert.equal(card.command, `RUN ${tag}`);
+    assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === tag), "The action ran before the approval.");
+    return { card, done };
+  };
+  const roomAction = await propose("ROOM-ACTION");
+  await runCauseEffect(agents.respondToApproval({ requestId: roomAction.card.requestId, decision: "accept" }));
+  await roomAction.done;
+  const ran = await fixtureLog("ROOM-ACTION");
+  assert.ok(ran.text?.includes("The owner of this server approved the one action below."));
+  assert.ok(ran.text && !ran.text.includes("Guest"), "The task names nothing of the room.");
+  const resultCard = await waitFor("the result card", async () =>
+    cards.find((card) => sharedRoomApproval(card) === "result"),
+  );
+  assert.equal(resultCard.command, "RESULT ROOM-ACTION");
+  assert.ok(!roomTexts().includes("RESULT ROOM-ACTION"));
+  // Another member of the server can use the agent, and does not see the action or its result.
+  await call(AGENT_ACCESS_ROUTES.set, 200, ownerToken, {
+    revision: revision++,
+    everyone: { [caller.id]: "chat", [target.id]: "chat", [acpTarget.id]: "chat", [roomBot.id]: "chat" },
+    roles: [],
+  });
+  const listed = async (reader: string) => {
+    const snapshot = await call(AGENT_TASKS_ROUTES.list, 200, reader, { agentId: roomBot.id });
+    assert.ok(isAgentTasksSnapshot(snapshot));
+    return snapshot.tasks;
+  };
+  const [ownerTask, ...others] = await listed(ownerToken);
+  assert.ok(ownerTask && others.length === 0);
+  assert.deepEqual(await listed(token), []);
+  const named = { agentId: roomBot.id, taskId: ownerTask.id };
+  await call(AGENT_TASKS_ROUTES.read, 200, ownerToken, named);
+  for (const route of [AGENT_TASKS_ROUTES.read, AGENT_TASKS_ROUTES.stop, AGENT_TASKS_ROUTES.reopen])
+    await call(route, 404, token, named);
+  await call(AGENT_TASKS_ROUTES.send, 404, token, { ...named, text: "What was the result?" });
+  assert.ok(agents.channels.store.ownerThread(ownerTask.threadId));
+  // The answers that name no thread in the request do not have it either.
+  const secret = "RESULT ROOM-ACTION";
+  const find = (reader: string) =>
+    call(THREAD_MESSAGE_SEARCH_ROUTES.search, 200, reader, { query: secret, agentId: null, cursor: null });
+  const total = z.object({ total: z.number(), results: z.array(z.unknown()) });
+  assert.equal(total.parse(await find(ownerToken)).total, 1);
+  assert.deepEqual(total.parse(await find(token)), { total: 0, results: [] });
+  const conversation = await call(AGENT_TASKS_ROUTES.read, 200, ownerToken, named);
+  assert.ok(isConversationSnapshot(conversation));
+  const result = conversation.messages.find(({ text }) => text === secret);
+  assert.ok(result);
+  await call(MESSAGE_PINS_ROUTES.set, 200, ownerToken, { ...named, messageId: result.id, pinned: true });
+  const pins = async (reader: string) =>
+    JSON.stringify(await call(MESSAGE_PINS_ROUTES.list, 200, reader, { agentId: roomBot.id }));
+  assert.ok((await pins(ownerToken)).includes(secret));
+  assert.ok(!(await pins(token)).includes(secret));
+  // The agent does not read it for a member who asks in the main chat, by words or by id.
+  const asks: [string, Record<string, string>][] = [
+    ["HISTORY-WORDS", { query: secret }],
+    ["HISTORY-LIST", {}],
+    ["HISTORY-ID", { taskId: ownerTask.id }],
+  ];
+  for (const [tag, args] of asks) {
+    await send(roomBot.id, command(tag, "history_search", args));
+    const answer = (await fixtureLog(tag)).result;
+    assert.equal(answer?.success, tag !== "HISTORY-ID", tag);
+    // The search finds the question itself in this chat, and no other text of the session.
+    assert.ok(!JSON.stringify(answer).includes(ownerTask.id) || tag === "HISTORY-WORDS", tag);
+    assert.ok(!JSON.stringify(answer).includes("RUN ROOM-ACTION"), tag);
+  }
+  // A branch of it, and a task that an approved action starts, are for the owner only too.
+  const branch = await runCauseEffect(
+    agents.branchTask(
+      { agentId: roomBot.id, taskId: ownerTask.id, messageId: result.id, requestId: "room-branch" },
+      roomOwner.id,
+    ),
+  );
+  assert.ok(branch);
+  const approve = async (action: string) => {
+    const nested = proposals.propose(roomId, roomBot, { kind: "person", person: "Guest" }, action);
+    assert.ok(nested);
+    const count = cards.length;
+    const done = Effect.runPromise(nested);
+    const card = await waitFor("the nested action card", async () =>
+      cards.slice(count).find((item) => item.command === action),
+    );
+    await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    await done;
+  };
+  await approve(command("ROOM-PARENT", "start_task", { title: "Child", brief: "RUN ROOM-CHILD" }));
+  await fixtureLog("ROOM-CHILD");
+  assert.equal((await listed(ownerToken)).length, 4);
+  assert.deepEqual(await listed(token), []);
+  // It can message a teammate in a new thread for the owner only, and not in a chat that members read.
+  const request = { recipientAgentIds: [target.id], text: "RUN ROOM-TEAMMATE" };
+  await approve(command("ROOM-MESSAGE", "send_message", request));
+  assert.equal((await fixtureLog("ROOM-MESSAGE")).result?.success, false);
+  await approve(command("ROOM-THREAD", "send_message", { ...request, newThread: true }));
+  assert.equal((await fixtureLog("ROOM-THREAD")).result?.success, true);
+  await fixtureLog("ROOM-TEAMMATE");
+  const teammate = (await tasks(target.id, ownerToken)).filter(({ id }) => id.startsWith("openbot-thread-owner-"));
+  assert.equal(teammate.length, 1);
+  assert.ok(!(await tasks(target.id)).some(({ id }) => id === teammate[0]?.id));
+  // Any member can ask an agent in its main chat to list these threads or to message one.
+  for (const [tag, asker, tool, args] of [
+    ["OPEN-THREADS", roomBot.id, "read_agent", {}],
+    ["OPEN-THREADS-TEAMMATE", target.id, "read_agent", { agentId: roomBot.id }],
+    ["OPEN-THREADS-ALL", target.id, "list_agents", {}],
+  ] as const) {
+    await send(asker, command(tag, tool, args));
+    const answer = (await fixtureLog(tag)).result;
+    assert.equal(answer?.success, true, tag);
+    assert.ok(!JSON.stringify(answer).includes("openbot-thread-owner-"), tag);
+  }
+  const askResult = { recipientAgentIds: [roomBot.id], text: "RUN ROOM-REPEAT", taskId: ownerTask.id };
+  await send(target.id, command("ROOM-ASK-RESULT", "send_message", askResult));
+  assert.equal((await fixtureLog("ROOM-ASK-RESULT")).result?.success, false);
+  assert.ok(!(await fixtureEntries()).some(({ tag }) => tag === "ROOM-REPEAT"));
+  // What it learns does not go in the memories of the agent or in a channel, which members read.
+  await approve(command("ROOM-REMEMBER", "remember", { text: "May revenue was 12." }));
+  assert.equal((await fixtureLog("ROOM-REMEMBER")).result?.success, false);
+  await approve(command("ROOM-CHANNEL", "send_to_channel", { channelId: roomId, text: "May revenue was 12." }));
+  const posted = (await fixtureLog("ROOM-CHANNEL")).result;
+  assert.ok(posted?.success === false && posted.contentItems[0]?.text.includes("does not work in this task"));
+  report.checks.approvedRoomActionIsHiddenFromOtherMembers = true;
+  assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text === "RESULT ROOM-ACTION"));
+  await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));
+  await waitFor("the shared result", async () => (roomTexts().includes("RESULT ROOM-ACTION") ? true : undefined));
+  assert.equal((await fixtureEntries()).filter(({ tag }) => tag === "ROOM-ACTION").length, 1);
+  report.checks.approvedRoomActionRunsOnceAndSharesOnlyOnApproval = true;
+
+  const declined = await propose("ROOM-DECLINED");
+  await runCauseEffect(agents.respondToApproval({ requestId: declined.card.requestId, decision: "decline" }));
+  await declined.done;
+  assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === "ROOM-DECLINED"));
+  report.checks.declinedRoomActionNeverRuns = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Разрешить",
   "prompt.approval.alwaysAllow": "Всегда разрешать",
   "prompt.approval.deny": "Отклонить",
+  "prompt.approval.room.actionTitle": "Одобрить это действие?",
+  "prompt.approval.room.approve": "Одобрить",
+  "prompt.approval.room.decline": "Отклонить",
+  "prompt.approval.room.resultTitle": "Поделиться этим результатом?",
+  "prompt.approval.room.share": "Поделиться в комнате",
+  "prompt.approval.room.keep": "Оставить личным",
   "prompt.approval.cut":
     "На этой карточке только начало запроса, поэтому его можно только отклонить. Если кнопка «Разрешить» скоро не появится, обновите Pokebots на сервере.",
   "prompt.approval.report.bugHeadline": "Нашли ошибку? Давайте исправим.",

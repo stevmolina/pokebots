@@ -21,6 +21,15 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "אינני יכול לענות כאן עדיין. הבעלים שלי יכול לשנות זאת: בהגדרות, לפתוח את ספקים ולחבר את Claude, ChatGPT, DeepSeek או OpenRouter.",
   "status.host.sharedRoomGuestBusy": "יש כאן יותר מדי בקשות לבוטים. נסו שוב מאוחר יותר.",
+  "status.host.sharedRoomAskedOwner": "שאלתי את הבעלים שלי.",
+  "status.host.sharedRoomOwnerWaiting": "אני עדיין מחכה לתשובה מהבעלים שלי. אפשר לשאול אותי שוב מאוחר יותר.",
+  "status.host.sharedRoomActionStarted": "{agent} עובד על הפעולה שאישרת. התוצאה תגיע רק אליך.",
+  "status.host.sharedRoomActionFailed": "{agent} לא השלים את הפעולה שאישרת. הסיבה מוצגת בסשן שלו.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} לא התחיל את הפעולה שאישרת. ייתכן שיש לו יותר מדי הפעלות פתוחות, או שהוא כבר לא בחדר הזה.",
+  "status.host.sharedRoomActionKept":
+    "{agent} סיים את הפעולה שאישרת, אבל הוא לא יכול לענות בחדר הזה כרגע. התוצאה נמצאת בהפעלה שלו.",
+  "status.host.sharedRoomUnreadable": "לא הצלחתי לענות על זה. אפשר לשאול אותי שוב בדרך אחרת.",
   "status.host.sharedRoomFileUnavailable": "הקובץ לא זמין: {name}",
   "status.host.sharedRoomJoined": "{person} הצטרף לחדר.",
   "status.host.sharedRoomLeft": "{person} עזב את החדר.",

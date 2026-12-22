@@ -353,6 +353,7 @@ import {
   requireNativeWriter,
   type StageConversation,
 } from "./agent-threads/independent-migration";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -368,6 +369,7 @@ import { HistoryReferenceUnavailable } from "./database/agent-history-queries";
 import type { ProviderSession } from "./database/provider-sessions";
 import { reportOriginalFailure } from "./effect-boundary";
 import { encodedModelId } from "./encoded-model-id";
+import { readGuestWebPage } from "./guest-web";
 import type { HostMemory } from "./host-memory";
 import type { IntegrationCredential } from "./integration-credential";
 import type { SignInRegion } from "./kimi-region";
@@ -402,6 +404,7 @@ import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SessionRunnerPort } from "./session-runner/session-runner-port";
+import { readSharedRoomLaunchMark } from "./shared-room-proposals";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import type { UserBrowsingLog } from "./user-browsing-log";
@@ -712,6 +715,9 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 const MAX_SECTION_TEAMMATES = 32;
 /** How long an archive waits for the provider to end the turn that it stopped. After it, the archive is refused. */
 const TASK_STOP_WAIT_MS = 15_000;
+/** A web search for another person of a shared room: how long it can run, and how much of it is read. */
+const GUEST_SEARCH_MS = 60_000;
+const GUEST_SEARCH_CHARACTERS = 8_000;
 /** How long a chat whose last turn left open steps in its plan shows as work. After it, the plan counts as left behind. */
 const UNFINISHED_PLAN_WAIT_MS = 24 * 60 * 60_000;
 /** The side threads whose linked pull requests the automatic archive keeps in memory. */
@@ -1751,6 +1757,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
       agents: () => this.listAgents(),
       answerWithoutTools: (agent, prompt) => this.#answerWithoutTools(agent, prompt),
+      sharedRoomWeb: {
+        read: (url) => readGuestWebPage(url),
+        search: (query) => this.#guestSearch(query),
+        canSearch: () => this.#guestSearchModel() !== null,
+      },
+      // Read late: the attention registry is built further up or down this constructor.
+      sharedRoomOwner: {
+        approve: (approval) => Effect.suspend(() => this.#attention.awaitOwnerApproval(approval)),
+        cancel: (requestId) => this.#attention.cancelOwnerApproval(requestId),
+        start: (agentId, mark, action) => Effect.suspend(() => this.#tasks.launchApproved(agentId, mark, action)),
+      },
       generate: (lead, prompt, fallbacks = [], background = false) =>
         Effect.gen({ self: this }, function* () {
           const modelOf = (agent: AgentSummary) =>
@@ -2368,6 +2385,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.gen({ self: this }, function* () {
             // A deleted agent takes no message, so its questions that wait for one expire.
             this.#attention.expireDetached(agentId, null);
+            this.#attention.cancelOwnerApprovals(agentId);
             const threadIds = yield* lifecycleStep("list agent tasks", () => this.#tasks.threadIdsForAgent(agentId));
             for (const threadId of threadIds) yield* this.#forgetExecutionThread(threadId);
             yield* lifecycleStep("delete agent tasks", () => this.#tasks.deleteForAgent(agentId));
@@ -3422,6 +3440,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return this.#profileClients.run(client, (cancelled) => generate(client, cancelled));
       },
     });
+  });
+
+  /** The model of a web search for a guest answer, or null when Codex cannot run one now. */
+  #guestSearchModel(): AgentModelOption | null {
+    const model = this.#sideCodexModel();
+    return model && this.#usageLimitReady({ provider: "codex", model: model.id }) ? model : null;
+  }
+
+  /** A web search for another person of a shared room: a turn with no tool but the search of Codex. */
+  readonly #guestSearch = Effect.fn("AgentService.guestSearch")(function* (this: AgentService, query: string) {
+    yield* this.#providers.ensureProvider("codex");
+    const model = this.#guestSearchModel();
+    const failed = () => new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.webSearchFailed")) });
+    if (!model) return yield* failed();
+    const answer = yield* generateGuestAnswer({
+      codex: true,
+      codexHome: this.#providers.codexHome(),
+      model,
+      prompt: query,
+      mode: "webSearch",
+      run: (codexHome, generate) => {
+        const client = this.#providers.createProfileClient("codex", undefined, codexHome);
+        return this.#profileClients.run(client, (cancelled) => generate(client, cancelled));
+      },
+    }).pipe(Effect.timeoutOrElse({ duration: GUEST_SEARCH_MS, orElse: () => Effect.fail(failed()) }));
+    return answer === null ? yield* failed() : answer.slice(0, GUEST_SEARCH_CHARACTERS);
   });
 
   /** The invitations or the shared rooms of this server changed. Only the owner hears it. */
@@ -5373,6 +5417,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #postAgentTaskResult(context: DeliveryContext, text: string): boolean {
+    const mark = readSharedRoomLaunchMark(context.agentTaskRequest?.messageId);
+    if (mark) {
+      const status = this.#mailbox.getDelivery(context.delivery.id)?.delivery.status;
+      this.channels.shared.actionEnded(mark, context.delivery.recipientAgentId, {
+        completed: status === "completed",
+        text: this.#mcp.redact(text),
+      });
+      return true;
+    }
     // A terminal provider turn won't return again. Retry just its idempotent write once.
     // Explicit stops have their own retry path in stopLaunchedTask.
     const attempts = this.#mailbox.agentTaskStopRequested(context.delivery.id) ? 1 : 2;
@@ -6860,8 +6913,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     cursor?: string,
     limit?: number,
     includeSideThreads = false,
+    ownerThreads = true,
   ): ConversationSearchPage {
-    return this.#reader.search(query, agentId, cursor, limit, includeSideThreads);
+    return this.#reader.search(query, agentId, cursor, limit, includeSideThreads, ownerThreads);
   }
 
   searchConversationFiles(query: string, cursor?: string, limit?: number): ConversationFileSearchPage {
@@ -8751,13 +8805,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * another agent's tab shares nothing.
    */
   #tagReferences(agentId: string, threadId: string | null): TagReferenceSource {
+    // Any member can write in another chat, so work for the owner only reads as deleted there.
+    const closed = (id: string) => isOwnerThread(id) && !(threadId && isOwnerThread(threadId));
     return {
       tab: (tabId) => {
+        const owner = this.#browser.listTabs().find((tab) => tab.id === tabId)?.ownerThreadId ?? null;
+        if (owner !== null && closed(owner)) return null;
         if (threadId) this.#browser.shareTab(tabId, { agentId, threadId });
         return this.#browser.agentTab(tabId, agentId);
       },
       thread: (taskId) => {
-        if (!this.#tasks.has(agentId, taskId)) return null;
+        if (!this.#tasks.has(agentId, taskId) || closed(taskId)) return null;
         const task = this.#tasks.publicTask(this.#tasks.require(agentId, taskId));
         const redact = (text: string | null | undefined) => (text ? this.#mcp.redact(text) : null);
         if (task.state === "running") return { title: task.title, state: "working", detail: redact(task.progress) };

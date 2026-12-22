@@ -22,6 +22,16 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "아직 여기서 답할 수 없습니다. 제 소유자가 바꿀 수 있습니다. 설정에서 제공자를 열고 Claude, ChatGPT, DeepSeek 또는 OpenRouter를 연결하세요.",
   "status.host.sharedRoomGuestBusy": "여기 봇에 대한 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+  "status.host.sharedRoomAskedOwner": "소유자에게 물어봤습니다.",
+  "status.host.sharedRoomOwnerWaiting": "아직 소유자의 답을 기다리고 있습니다. 나중에 다시 물어봐 주세요.",
+  "status.host.sharedRoomActionStarted": "{agent}이(가) 승인한 작업을 하고 있습니다. 결과는 나에게만 전달됩니다.",
+  "status.host.sharedRoomActionFailed":
+    "{agent}이(가) 승인한 작업을 끝내지 못했습니다. 세션에서 이유를 볼 수 있습니다.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent}이(가) 승인한 작업을 시작하지 못했습니다. 열린 세션이 너무 많거나 더 이상 이 방에 없을 수 있습니다.",
+  "status.host.sharedRoomActionKept":
+    "{agent}이(가) 승인한 작업을 끝냈지만 지금은 이 방에서 답할 수 없습니다. 결과는 해당 세션에 있습니다.",
+  "status.host.sharedRoomUnreadable": "그 질문에는 답하지 못했습니다. 다른 방식으로 다시 물어봐 주세요.",
   "status.host.sharedRoomFileUnavailable": "파일을 사용할 수 없음: {name}",
   "status.host.sharedRoomJoined": "{person}님이 방에 참여했습니다.",
   "status.host.sharedRoomLeft": "{person}님이 방에서 나갔습니다.",

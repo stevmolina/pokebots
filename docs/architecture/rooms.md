@@ -114,6 +114,10 @@ with a `bridge.room` record. Old bridged channels do not change.
   reads no model.
 - `src/backend/shared-room-judge.ts` holds the prompt and the reader for a message with no address.
 - `src/backend/shared-room-channel.ts` runs guest answers, the limits and the notes in the chat.
+- `src/backend/shared-room-decision.ts` holds the rules of the prompt and the strict reader of what an agent
+  decides for another person.
+- `src/backend/guest-web.ts` reads one public web page for a guest answer.
+- `src/backend/shared-room-proposals.ts` holds the actions and results that wait for the owner.
 - `src/main/channel-bridge-service.ts` owns the link, the outbound posts and the long poll.
 
 ### Message flow
@@ -155,6 +159,7 @@ hue and colour of its generated picture), so that each screen shows the same pic
     `AGENTS.override.md`, the turn runs in a new home folder that holds only the sign-in, without its
     refresh token, and that is removed after the turn (`guest-answer.ts`). A home whose sign-in is not in
     a file, such as in the keychain, gives the turn to the next provider then.
+    The agent can also ask the host for one thing: see [What an agent does for a guest](#what-an-agent-does-for-a-guest).
   - `work`: a normal channel task with the tools of the agent. The room messages go into that task, so
     use it only with people you trust.
   - `off`: nothing starts.
@@ -165,9 +170,48 @@ hue and colour of its generated picture), so that each screen shows the same pic
   instructions. The rows of other people carry that mark. This lowers the risk of `work` and of my own
   requests. It is not a wall, as `answer` is.
 
+### What an agent does for a guest
+
+The guest turn has no tools, so its text is all that comes back. The host reads the text as one of these:
+
+| Decision | What the host does | Approval |
+| --- | --- | --- |
+| An answer | Posts it in the room | None |
+| `{"do":"search","query"}` | Runs a Codex turn that has only web search, for 60 seconds at most. Absent when Codex is not ready | None |
+| `{"do":"read","url"}` | Reads one public page (`guest-web.ts`) | None |
+| `{"do":"ask","action"}` | Shows the owner a card with the exact action. The room reads only "I asked my owner." | The owner |
+
+Text that looks like a decision and is not exactly one starts nothing, and the room reads only a fixed line.
+
+**Web.** One lookup for each request. The result goes into a second turn without tools, as untrusted text, and
+that turn can only answer: an order in a page cannot ask the owner for anything. A page read is a GET of
+`http` or `https` on port 80 or 443, with no cookie or sign-in, 15 seconds and 512 KB at most. The host
+resolves the name, refuses each address that is not public, and connects to the address that it checked. It
+does this again for each of at most 3 redirects.
+
+**Ask my owner.** The card uses the approvals of the app (`AttentionRegistry`), in the thread of the agent in
+the room, so only the owner reads and answers it. Full access and "always allow" do not answer it. After
+Approve, the host starts one agent task with the text of the card and nothing else: no message of the room is
+in it. The approvals of the provider still apply in that task. Only the owner of the server sees the task: for
+other members it is not in a list, a search, an event or a notification, and a request that names it finds nothing
+(`owner-tasks.ts`). The id of its thread starts with `openbot-thread-owner-` (`owner-thread.ts`), and so do the ids
+of the tasks that it starts and of its branches. The history tools of the agent do not read these threads from
+another chat, because any member can ask the agent there. Such a task cannot
+wait for a later event, and it can message a teammate only in a new thread, which is for the owner only too. Its
+session gets no memory review, cannot change memories or post in a channel, and stays out of an export of the server.
+An agent does not list it, cannot message it from another chat, and sends no result of it to one. The result does not go in the channel, because
+a channel row reaches the room and later prompts. The owner reads it in a second card and presses **Share in
+the room** or **Keep private**. For a request in a thread, the answer, the notes and the shared result stay in
+that thread: the mark of the task holds its first message, also after a restart.
+
+An open card ends after 24 hours, on a pause, when `guests` is not `answer` any more, when the chat is
+archived, and when the server restarts. A task that already runs finds its room again after a restart, from
+the mark of its launch. An older client shows the same card with its normal buttons, so there is no new
+capability.
+
 **Pause all bots.** The owner of the room pauses it. The service writes a `paused` event, so each
 waiting server learns of it at once. Each server stores the pause, stops its own bot work in the room
-and drops the answers that wait or run. A person can continue a stopped task after the pause. A bot
+and drops the answers that wait or run, and the cards that wait for its owner. A person can continue a stopped task after the pause. A bot
 answer that was not in the room when the pause arrived stays on its own server and is never posted.
 A `resumed` event ends the pause. An older service writes no event, so a server learns of the pause
 when its wait ends. A server ignores an event type that it does not know.
@@ -201,6 +245,9 @@ A person can answer a message of a room in a thread. Only shared rooms have thre
 | Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows and from calls that gave no answer |
 | Reads of new messages by the small model, in one room | 120 each hour. After that only an address starts an agent |
 | Guest requests of one agent | 1 runs, 4 wait |
+| Web lookups for one guest request | 1 |
+| Actions that wait for the owner | 1 for each agent, 3 for each room, 600 characters each |
+| A result that the owner can share | 6,900 characters, so that the room gets all of it. The whole result stays in the task |
 | Files of one message | 10, each 20 MB at most |
 
 The chat says one time that a request was not taken. Requests of the server owner have no hourly limit.

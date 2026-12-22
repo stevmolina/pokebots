@@ -5,6 +5,7 @@ import type {
   BrowserTakeoverRequest,
   LocalBrowserSecretResponse,
 } from "@pokebots/contracts/ipc";
+import { sharedRoomApproval } from "@pokebots/contracts/shared-room-approvals";
 import { type FeedbackApproval, feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { approvalIsCut } from "@pokebots/team-client/runtime-attention";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -40,6 +41,8 @@ export function ApprovalCard(props: {
   const [confirmingAlways, setConfirmingAlways] = createSignal(false);
   let alwaysAllowButton: HTMLButtonElement | undefined;
   const report = createMemo(() => feedbackApproval(props.approval));
+  // What an agent wants to do for another person of a shared room, or its result. Each needs its own answer.
+  const room = createMemo(() => sharedRoomApproval(props.approval));
   // A runtime snapshot cut the request. Allow must not cover text that the user cannot see, so the card
   // offers only Deny until the whole copy comes.
   const cut = () => approvalIsCut(props.approval);
@@ -81,7 +84,13 @@ export function ApprovalCard(props: {
           <UiBlockCard
             class="approval-card"
             status="pending"
-            title={t(approvalTitle(props.approval))}
+            title={
+              room() === "action"
+                ? t("prompt.approval.room.actionTitle")
+                : room() === "result"
+                  ? t("prompt.approval.room.resultTitle")
+                  : t(approvalTitle(props.approval))
+            }
             subtitle={props.approval.reason ? sourceText(props.approval.reason) : undefined}
             busy={submitting()}
             waiting
@@ -96,9 +105,13 @@ export function ApprovalCard(props: {
                   data-cuelume-emphasis="normal"
                   onClick={() => void submit("decline")}
                 >
-                  {t("prompt.approval.deny")}
+                  {room() === "action"
+                    ? t("prompt.approval.room.decline")
+                    : room() === "result"
+                      ? t("prompt.approval.room.keep")
+                      : t("prompt.approval.deny")}
                 </Button>
-                <Show when={props.onAlwaysAllow && !cut()}>
+                <Show when={props.onAlwaysAllow && !cut() && !room()}>
                   <Button
                     ref={alwaysAllowButton}
                     variant="secondary"
@@ -118,7 +131,11 @@ export function ApprovalCard(props: {
                     disabled={submitting()}
                     onClick={() => void submit("accept")}
                   >
-                    {t("prompt.approval.allow")}
+                    {room() === "action"
+                      ? t("prompt.approval.room.approve")
+                      : room() === "result"
+                        ? t("prompt.approval.room.share")
+                        : t("prompt.approval.allow")}
                   </Button>
                 </Show>
               </>
@@ -130,7 +147,7 @@ export function ApprovalCard(props: {
                   <Show when={props.approval.cwd}>
                     <div class="approval-cwd">{props.approval.cwd}</div>
                   </Show>
-                  <code>{command()}</code>
+                  <code class={{ "approval-room-text": room() !== null }}>{command()}</code>
                 </div>
               )}
             </Show>
@@ -140,7 +157,7 @@ export function ApprovalCard(props: {
                 <strong>{props.approval.grantRoot ?? t("prompt.approval.agentWorkspace")}</strong>
               </div>
             </Show>
-            <Show when={props.approval.kind === "permissions"}>
+            <Show when={props.approval.kind === "permissions" && !room()}>
               <PermissionDetails permissions={props.approval.permissions} />
             </Show>
             <Show when={cut()}>

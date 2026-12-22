@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Zezwól",
   "prompt.approval.alwaysAllow": "Zawsze zezwalaj",
   "prompt.approval.deny": "Odrzuć",
+  "prompt.approval.room.actionTitle": "Zatwierdzić to działanie?",
+  "prompt.approval.room.approve": "Zatwierdź",
+  "prompt.approval.room.decline": "Odrzuć",
+  "prompt.approval.room.resultTitle": "Udostępnić ten wynik?",
+  "prompt.approval.room.share": "Udostępnij w pokoju",
+  "prompt.approval.room.keep": "Zachowaj prywatnie",
   "prompt.approval.cut":
     "Ta karta pokazuje tylko początek żądania, więc można je tylko odrzucić. Jeśli przycisk Zezwól nie pojawi się wkrótce, zaktualizuj Pokebots na serwerze.",
   "prompt.approval.report.bugHeadline": "Znalazłeś błąd? Naprawmy go.",

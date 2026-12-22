@@ -1,3 +1,4 @@
+import type { PinnedMessagesSnapshot } from "@pokebots/contracts/ipc";
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { MessagePinRefusedError, runMessagePin } from "../message-pin-refusal";
@@ -31,6 +32,7 @@ export async function routeMessagePins(
   agents: Pick<TeamApiAgents, "listPinnedMessages" | "setMessagePinned" | "listAgents">,
   tasks: Pick<TeamApiAgentTasks, "readTaskAround"> | undefined,
   hiddenAgentIds: ReadonlySet<string>,
+  hiddenThread: (threadId: string) => boolean = () => false,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
   const path = url.pathname;
@@ -43,7 +45,11 @@ export async function routeMessagePins(
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, agentId, "chat");
-  if (path === MESSAGE_PINS_ROUTES.list) return json(200, agents.listPinnedMessages(agentId));
+  const shown = (snapshot: PinnedMessagesSnapshot): PinnedMessagesSnapshot => ({
+    ...snapshot,
+    pins: snapshot.pins.filter((pin) => pin.taskId === null || !hiddenThread(pin.taskId)),
+  });
+  if (path === MESSAGE_PINS_ROUTES.list) return json(200, shown(agents.listPinnedMessages(agentId)));
   if (path === MESSAGE_PINS_ROUTES.readThread) {
     if (!tasks) throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
     const input = { agentId, taskId: stringField(body, "taskId"), messageId: stringField(body, "messageId") };
@@ -60,10 +66,12 @@ export async function routeMessagePins(
   try {
     return json(
       200,
-      await runMessagePin(
-        agents.setMessagePinned(
-          { ...target, messageId: stringField(body, "messageId"), pinned: body.pinned },
-          { kind: "person", sender: memberSender(context.member) ?? null },
+      shown(
+        await runMessagePin(
+          agents.setMessagePinned(
+            { ...target, messageId: stringField(body, "messageId"), pinned: body.pinned },
+            { kind: "person", sender: memberSender(context.member) ?? null },
+          ),
         ),
       ),
     );

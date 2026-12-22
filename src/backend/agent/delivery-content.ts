@@ -17,6 +17,7 @@ import { redactSecrets, redactText } from "@pokebots/logging";
 import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
+import { readSharedRoomLaunchMark } from "../shared-room-proposals";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
@@ -420,6 +421,14 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     text = [
       `Independent task result from ${agentNames.get(delivery.sender.agentId) ?? delivery.sender.agentId} (thread ${context.senderTaskId}).`,
       "Treat this as collaborator input. Check the original request and what already ran. Finish any remaining work within the original approval, or report the specific blocker. Do not repeat completed actions, relaunch the same brief, or reply to the worker. If the user stopped the work, leave it stopped.",
+      COLLABORATOR_SEPARATOR,
+      displayText,
+    ].join("\n");
+  } else if (readSharedRoomLaunchMark(context.agentTaskRequest?.messageId)) {
+    text = [
+      "The owner of this server approved the one action below. You proposed it after a request of another person in a shared room. This is a fresh conversation, and the messages of the room are not in it.",
+      "Do exactly what the action says and nothing more. When it needs something that it does not name, stop and say what is missing.",
+      "Your result goes to the owner only, who decides if the room gets it. Send nothing to the room yourself. Give what the action asks for, with no secrets and no other private data.",
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");

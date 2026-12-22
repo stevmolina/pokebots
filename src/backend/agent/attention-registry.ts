@@ -207,7 +207,8 @@ export interface ApprovalResponder {
 }
 
 interface PendingApproval {
-  client: AgentClient;
+  /** Null for a request of the host itself: no provider turn waits for it. */
+  client: AgentClient | null;
   id: RequestId;
   method: string;
   params: unknown;
@@ -726,7 +727,8 @@ export class AttentionRegistry {
   hasAttentionFor(agentId: string): boolean {
     return (
       [...this.#prompts.values()].some((pending) => pending.agentId === agentId) ||
-      [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
+      // A request of the host can wait for a day, and no work of the agent waits for it.
+      [...this.#approvals.values()].some((pending) => pending.client && pending.approval.agentId === agentId) ||
       [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
     );
   }
@@ -771,7 +773,8 @@ export class AttentionRegistry {
    */
   waitsFor(agentId: string): AgentPersonWait[] {
     const kinds: AgentPersonWait[] = [];
-    if ([...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId)) kinds.push("approval");
+    if ([...this.#approvals.values()].some((pending) => pending.client && pending.approval.agentId === agentId))
+      kinds.push("approval");
     if ([...this.#prompts.values()].some((pending) => pending.agentId === agentId && pending.detached === undefined))
       kinds.push("answer");
     if ([...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)) kinds.push("browser");
@@ -1111,7 +1114,7 @@ export class AttentionRegistry {
     const mutation = pending.hostedSiteMutation;
     if (pending.decide) {
       pending.decide(input.decision, responder?.phone);
-    } else if (mutation) {
+    } else if (mutation && pending.client) {
       this.#approvals.delete(input.requestId);
       yield* this.#hostedSites
         .resolveApproval(
@@ -1121,7 +1124,7 @@ export class AttentionRegistry {
         )
         .pipe(toAttentionOperationFailed);
     } else {
-      pending.client.respond(
+      pending.client?.respond(
         pending.id,
         approvalReply(pending.method, pending.params, input.decision, "The user declined this action."),
       );
@@ -1351,6 +1354,46 @@ export class AttentionRegistry {
   ) {
     return yield* this.#awaitToolAnswer(client, request, approval, { ownerOnly: true, needsPhone: true });
   }).bind(this);
+
+  /**
+   * Asks the owner to approve something that the host itself proposes, such as what an agent wants to
+   * do after a message of another person in a shared room. No provider waits for it, so the end of a
+   * turn or of a client does not close it, and no Full access answers it. `cancelOwnerApproval` ends it.
+   */
+  readonly awaitOwnerApproval = Effect.fn("AttentionRegistry.awaitOwnerApproval")(function* (
+    this: AttentionRegistry,
+    approval: AgentApproval,
+  ) {
+    const answer = Deferred.makeUnsafe<ToolApprovalDecision>();
+    this.#approvals.set(approval.requestId, {
+      client: null,
+      id: approval.requestId,
+      method: TOOL_APPROVAL_METHOD,
+      params: {},
+      approval,
+      decide: (decision) => Deferred.doneUnsafe(answer, Effect.succeed(decision)),
+      alwaysAsk: true,
+      ownerOnly: true,
+    });
+    this.#emit({ type: "approval", approval });
+    this.#emitRuntimeSnapshot();
+    return yield* Deferred.await(answer);
+  }).bind(this);
+
+  /** Closes a request of `awaitOwnerApproval`. A request that has its answer is not there any more. */
+  cancelOwnerApproval(requestId: RequestId): void {
+    const pending = this.#approvals.get(requestId);
+    if (!pending || pending.client) return;
+    this.#approvals.delete(requestId);
+    this.#cancelApproval(pending);
+    this.#emitRuntimeSnapshot();
+  }
+
+  /** Closes the requests of the host for an agent that is deleted. */
+  cancelOwnerApprovals(agentId: string): void {
+    for (const [requestId, pending] of this.#approvals)
+      if (pending.approval.agentId === agentId) this.cancelOwnerApproval(requestId);
+  }
 
   readonly #awaitToolAnswer = Effect.fn("AttentionRegistry.awaitToolAnswer")(function* (
     this: AttentionRegistry,
@@ -2604,7 +2647,8 @@ export class AttentionRegistry {
   #cancelApproval(pending: PendingApproval): void {
     this.#emitInputResolved("approval", pending.id, pending.approval.agentId);
     pending.decide?.("cancel");
-    if (pending.decide || !pending.client.running) return;
+    const { client } = pending;
+    if (pending.decide || !client?.running) return;
     if (pending.hostedSiteMutation) {
       const report = (error: unknown) =>
         Effect.sync(() => this.#emitError("approval_cleanup_failed", error, pending.approval.agentId));
@@ -2612,7 +2656,7 @@ export class AttentionRegistry {
         this.#hostedSites
           .resolveApproval(
             pending.hostedSiteMutation,
-            { client: pending.client, id: pending.id, agentId: pending.approval.agentId },
+            { client, id: pending.id, agentId: pending.approval.agentId },
             "decline",
           )
           .pipe(Effect.catch(report), Effect.catchDefect(report)),
@@ -2620,7 +2664,7 @@ export class AttentionRegistry {
       return;
     }
     try {
-      pending.client.respond(
+      client.respond(
         pending.id,
         approvalReply(pending.method, pending.params, "decline", "This approval request is no longer pending."),
       );

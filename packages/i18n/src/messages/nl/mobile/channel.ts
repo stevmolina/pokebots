@@ -192,7 +192,7 @@ export const messages = {
   "mobile.channel.room.server": "Ruimte toevoegen aan",
   "mobile.channel.room.yourBots": "Jouw bots",
   "mobile.channel.room.guests": "Anderen mogen",
-  "mobile.channel.room.guestsAnswer": "Vragen stellen",
+  "mobile.channel.room.guestsAnswer": "Vragen, en je bots beslissen",
   "mobile.channel.room.guestsWork": "Ze taken geven",
   "mobile.channel.room.guestsOff": "Niets",
   "mobile.channel.room.guestsWorkWarning": "Je bots gebruiken dan hun tools voor verzoeken van anderen.",

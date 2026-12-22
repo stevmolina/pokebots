@@ -98,6 +98,7 @@ import {
   stopAgentTaskToolSchema,
 } from "../agent-tasks/agent-tasks";
 import { codingComputer } from "../agent-tasks/coding-computer";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
@@ -339,6 +340,14 @@ const SHARED_ROOM_REFUSED_TOOLS: ReadonlySet<string> = new Set([
   "list_memories",
   "set_memory_inclusion",
   "forget_memory",
+]);
+
+/** The tools that put words where other members read them: the memories of the agent and the channels. */
+const OWNER_THREAD_REFUSED_TOOLS: ReadonlySet<string> = new Set([
+  "remember",
+  "forget_memory",
+  "set_memory_inclusion",
+  "send_to_channel",
 ]);
 
 /** What `pin_message` tells the agent when the host refuses its pin. */
@@ -931,6 +940,8 @@ export class OpenBotToolRouter {
             // messaging chat is neither: other people can write there, and must not read the owner's chats.
             const mainThreadId = this.#store.list().find((agent) => agent.id === scope.agentId)?.threadId ?? null;
             const ownsThread = (threadId: string) => {
+              // A person who asks in another chat must not read an action that the owner approved for a shared room.
+              if (isOwnerThread(threadId) && !isOwnerThread(scope.threadId)) return false;
               const task = this.#tasks.taskForThread(threadId);
               return threadId === mainThreadId || (task !== null && this.#tasks.has(scope.agentId, task));
             };
@@ -954,7 +965,9 @@ export class OpenBotToolRouter {
                   ? null
                   : taskId === MAIN_CHAT_TASK_ID
                     ? mainThreadId
-                    : typeof taskId === "string" && this.#tasks.has(scope.agentId, taskId)
+                    : typeof taskId === "string" &&
+                        this.#tasks.has(scope.agentId, taskId) &&
+                        ownsThread(this.#tasks.require(scope.agentId, taskId).threadId)
                       ? this.#tasks.require(scope.agentId, taskId).threadId
                       : null;
             const browse = isHistoryBrowse(params.tool, params.arguments);
@@ -2372,6 +2385,10 @@ export class OpenBotToolRouter {
         taskChannelId: channelId,
       });
     }
+    if (OWNER_THREAD_REFUSED_TOOLS.has(params.tool) && isOwnerThread(executionThreadId))
+      return openBotToolFailure(
+        "This tool does not work in this task, because other members can read what it saves or posts. Put the result in your final answer: only the owner reads it.",
+      );
     if (params.tool === "send_to_channel") {
       if (channelId) return openBotToolFailure("Use channel_assign or channel_transfer for channel work.");
       // A channel result does not come back, so the person in the external chat would get no answer (#6160).
@@ -2795,15 +2812,17 @@ export class OpenBotToolRouter {
     const callerTaskId = this.#tasks.taskForThread(callerThreadId);
     const caller = {
       agentId: senderAgentId,
+      threadId: callerThreadId,
       inExecutionThread:
         this.#conversation.isExecutionThread(callerThreadId) &&
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
     };
     // A side thread waits as the agent's own chat does: the run that wakes the wait runs in it. A channel or
-    // messaging task has no thread of the agent, so it cannot wait.
+    // messaging task has no thread of the agent, so it cannot wait. An approved action of a shared room runs one
+    // time, and all members of the server see the waits.
     const waitResult = this.#waits.handleTool(params, {
       ...caller,
-      inExecutionThread: caller.inExecutionThread && callerTaskId === null,
+      inExecutionThread: caller.inExecutionThread && (callerTaskId === null || isOwnerThread(callerThreadId)),
     });
     if (waitResult) return waitResult;
 

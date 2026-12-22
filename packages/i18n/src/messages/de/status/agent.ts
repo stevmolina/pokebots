@@ -127,4 +127,11 @@ export const messages = {
   "status.agent.updateRestartContinues":
     "Pokebots wurde neu gestartet, um ein Update zu installieren. Der Agent macht weiter.",
   "status.agent.branchTitle": "Abgezweigter Chat",
+  "status.agent.sharedRoomAction":
+    "Nach einer Nachricht von {person} im Raum {room} möchte {agent} dies tun. Nichts läuft, bevor du zustimmst.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot}, der Agent von {person}, hat im Raum {room} etwas angefragt, und {agent} möchte dies tun. Nichts läuft, bevor du zustimmst.",
+  "status.agent.sharedRoomActionFromMine":
+    "Dein Agent {bot} hat im Raum {room} die Anfrage einer anderen Person weitergegeben, und {agent} möchte dies tun. Nichts läuft, bevor du zustimmst.",
+  "status.agent.sharedRoomResult": "Nur du siehst dieses Ergebnis von {agent}. Möchtest du es im Raum {room} teilen?",
 } as const satisfies PartialTranslation<typeof source>;

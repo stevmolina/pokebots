@@ -213,7 +213,7 @@ export const messages = {
   "mobile.channel.room.server": "Добавить комнату на",
   "mobile.channel.room.yourBots": "Ваши боты",
   "mobile.channel.room.guests": "Другие могут",
-  "mobile.channel.room.guestsAnswer": "Задавать вопросы",
+  "mobile.channel.room.guestsAnswer": "Спрашивать, а ваши боты решают",
   "mobile.channel.room.guestsWork": "Давать им задачи",
   "mobile.channel.room.guestsOff": "Ничего",
   "mobile.channel.room.guestsWorkWarning": "Тогда ваши боты используют свои инструменты для чужих запросов.",

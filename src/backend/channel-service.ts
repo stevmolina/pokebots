@@ -115,6 +115,9 @@ export interface ChannelHooks {
   contextCharacters?(agentId: string, threadId: string): number;
   /** A guest answer of a shared room: no tools. Null when the agent's provider cannot run without them. */
   answerWithoutTools?: SharedRoomChannelPort["answerWithoutTools"];
+  /** What an agent can do for another person of a shared room besides an answer. */
+  sharedRoomWeb?: SharedRoomChannelPort["web"];
+  sharedRoomOwner?: SharedRoomChannelPort["owner"];
   /** How long the messages of a shared room gather before a model reads them. For tests. */
   sharedRoomDelay?: number;
   /** Whether a background generation may start and still leave one for the user's own. */
@@ -329,6 +332,8 @@ export class ChannelService {
       wake: (channelId) => this.wake(channelId),
       serialize: (channelId, operation) => this.#serialize(channelId, operation),
       ...(hooks.answerWithoutTools ? { answerWithoutTools: hooks.answerWithoutTools } : {}),
+      ...(hooks.sharedRoomWeb ? { web: hooks.sharedRoomWeb } : {}),
+      ...(hooks.sharedRoomOwner ? { owner: hooks.sharedRoomOwner } : {}),
       judge: (agent, prompt) => hooks.generate(agent, prompt, [], true),
       held: (agentId) => hooks.usageLimited?.(agentId) === true,
       ...(hooks.sharedRoomDelay === undefined ? {} : { judgeDelay: hooks.sharedRoomDelay }),
@@ -474,6 +479,7 @@ export class ChannelService {
   ) {
     let pausedNow = false;
     let guestsOut = false;
+    let answersOut = false;
     const changed = yield* this.#serialize(
       channelId,
       channelSync(() => {
@@ -487,6 +493,10 @@ export class ChannelService {
           after !== undefined &&
           ((before.settings.guests === "work" && after.settings.guests !== "work") ||
             (before.connection !== "removed" && after.connection === "removed"));
+        answersOut =
+          before?.settings.guests === "answer" &&
+          before.settings.paused !== true &&
+          (after?.settings.guests !== "answer" || after.settings.paused === true);
         if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
         const { bridge: _previous, ...rest } = channel;
         const updated: Channel = next ? { ...rest, bridge: next } : rest;
@@ -498,6 +508,7 @@ export class ChannelService {
     );
     if (pausedNow && storedSharedRoom(changed)) yield* this.#stopSharedWork(channelId);
     else if (guestsOut) yield* this.#stopSharedWork(channelId, { guestsOnly: true });
+    else if (answersOut) this.shared.paused(channelId);
     return changed;
   });
 
@@ -1217,6 +1228,7 @@ export class ChannelService {
         ),
       );
       this.publish(channel.id);
+      if (command.type === "archive" && storedSharedRoom(channel)) this.shared.paused(channel.id);
       yield* this.interruptTasks(channel.id, tasks);
       return result;
     }

@@ -196,7 +196,7 @@ export const messages = {
   "mobile.channel.room.server": "הוספת החדר אל",
   "mobile.channel.room.yourBots": "הבוטים שלך",
   "mobile.channel.room.guests": "אחרים יכולים",
-  "mobile.channel.room.guestsAnswer": "לשאול שאלות",
+  "mobile.channel.room.guestsAnswer": "לשאול, והבוטים שלך מחליטים",
   "mobile.channel.room.guestsWork": "לתת להם משימות",
   "mobile.channel.room.guestsOff": "כלום",
   "mobile.channel.room.guestsWorkWarning": "במצב הזה הבוטים שלך משתמשים בכלים שלהם גם לבקשות של אחרים.",

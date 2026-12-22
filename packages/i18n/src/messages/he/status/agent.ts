@@ -151,4 +151,11 @@ export const messages = {
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
   "status.agent.updateRestartContinues": "Pokebots הופעל מחדש כדי להתקין עדכון. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
+  "status.agent.sharedRoomAction":
+    "אחרי הודעה מאת {person} בחדר {room}, {agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot}, הסוכן של {person}, ביקש משהו בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
+  "status.agent.sharedRoomActionFromMine":
+    "הסוכן שלך {bot} העביר בקשה של אדם אחר בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
+  "status.agent.sharedRoomResult": "רק לך מוצגת התוצאה הזאת של {agent}. לשתף אותה בחדר {room}?",
 } as const satisfies PartialTranslation<typeof source>;

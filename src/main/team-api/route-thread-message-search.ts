@@ -47,7 +47,8 @@ export function searchPageWithinFrame(
 
 /**
  * The messages of the agent chats of this host and of their side threads that contain the query,
- * newest first. Any member can search them, as any member can read these chats. The agent id is in
+ * newest first. Any member can search them, as any member can read these chats. Only the owner finds
+ * the threads that are for the owner. The agent id is in
  * the body, so the router's check of the path does not see it, and this module refuses an agent
  * hidden from the caller. The response projection in the router removes each result of a hidden
  * agent. Frozen by `thread-message-search-v1`.
@@ -73,7 +74,7 @@ export async function routeThreadMessageSearch(
     ? Math.min(Math.max(body.limit, 1), THREAD_MESSAGE_SEARCH_PAGE_LIMIT)
     : DEFAULT_PAGE_SIZE;
   const page = searchPageWithinFrame(
-    (size) => agents.searchConversationMessages(query, agentId, cursor, size, true),
+    (size) => agents.searchConversationMessages(query, agentId, cursor, size, true, context.member.role === "owner"),
     limit,
   );
   // The wire names no task as null. The few bytes that this adds fit in the rest of the frame budget.

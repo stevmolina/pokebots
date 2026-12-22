@@ -20,7 +20,7 @@ export const messages = {
   "sharedRooms.searchBots": "Buscar bots",
   "sharedRooms.noBots": "No se encontraron bots.",
   "sharedRooms.othersCan": "Los demás pueden",
-  "sharedRooms.guests.answer": "Hacer preguntas",
+  "sharedRooms.guests.answer": "Preguntar, y tus bots deciden",
   "sharedRooms.guests.work": "Darles tareas",
   "sharedRooms.guests.off": "Nada",
   "sharedRooms.guests.workWarning": "Entonces tus bots usan sus herramientas para las peticiones de otras personas.",
