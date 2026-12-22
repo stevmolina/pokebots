@@ -79,10 +79,17 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
   const replies = new Map<string, string>();
   const noTools = new Set<string>();
   let routed = 0;
+  /** What the small model says about who answers a message with no mention. */
+  const judge: { answer: string; prompts: string[] } = { answer: '{"replies":[]}', prompts: [] };
   const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
   const channels = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
     agents: () => summaries,
-    generate: (lead) => {
+    sharedRoomDelay: 50,
+    generate: (lead, prompt) => {
+      if (prompt.startsWith("You decide which bots answer")) {
+        judge.prompts.push(prompt);
+        return Effect.succeed(judge.answer);
+      }
       routed += 1;
       return Effect.succeed(JSON.stringify({ agentIds: [lead.id] }));
     },
@@ -134,6 +141,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     bridge,
     shared,
     asked,
+    judge,
     replies,
     noTools,
     scheduled,
@@ -146,7 +154,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     find: (channelId: string, start: string) =>
       host.messages(channelId).find((entry) => entry.message.text.startsWith(start)),
     tasks: (channelId: string) => channels.store.tasks(channelId),
-    send: (channelId: string, text: string, attachmentDraftIds: string[] = []) =>
+    send: (channelId: string, text: string, attachmentDraftIds: string[] = [], replyToMessageId?: string) =>
       runCauseEffect(
         channels.command(
           {
@@ -155,7 +163,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
             channelId,
             text,
             recipientAgentId: null,
-            replyToMessageId: null,
+            replyToMessageId: replyToMessageId ?? null,
             attachmentDraftIds,
           },
           owner,
@@ -372,7 +380,7 @@ async function fullService(service: RoomsUnderTest) {
     );
     await quiet();
     check(
-      "People talking starts no agent and no routing call on any server",
+      "People talking to each other starts no agent and no routing call on any server",
       [ana, ben].every((host) => host.asked.length === 0 && host.scheduled.length === 0 && host.routed() === 0) &&
         ana.tasks(a).length + ben.tasks(b).length === 0,
     );
@@ -418,6 +426,69 @@ async function fullService(service: RoomsUnderTest) {
       ana.tasks(a).length === 1 && ana.tasks(a)[0]?.ownerAgentId === "ana-designer" && ben.asked.length === 0,
     );
     await ana.finish(a, "ana-designer", "The banner is done.");
+    await until("Ben reads the banner", () => ben.find(b, "The banner is done."));
+
+    // A room from before the default: its record has no mark, and its agents do not work together.
+    await runCauseEffect(
+      ana.channels.setBridge(a, (link) => {
+        if (!link?.room) return link;
+        const { defaults: _mark, ...old } = link.room;
+        return { ...link, room: { ...old, settings: { ...old.settings, together: false, togetherLimit: 5 } } };
+      }),
+    );
+    await Effect.runPromise(ana.shared.start());
+    const upgraded = storedSharedRoom(ana.channels.store.get(a))?.settings;
+    await ana.run({ kind: "settings", channelId: a, settings: { together: false } });
+    await Effect.runPromise(ana.shared.start());
+    const kept = storedSharedRoom(ana.channels.store.get(a))?.settings;
+    await ana.run({ kind: "settings", channelId: a, settings: { together: true } });
+    check(
+      "An older room gets agents that work together one time, and a later choice of the person stays",
+      upgraded?.together === true && upgraded.togetherLimit === 10 && kept?.together === false,
+      { upgraded, kept },
+    );
+
+    ana.judge.prompts.length = 0;
+    ana.judge.answer = '{"replies":[{"bot":"b1","to":"m1"}]}';
+    const before = ana.tasks(a).length;
+    await ana.send(a, "but show it to them");
+    const follow = await until("The follow-up starts the Designer", () => ana.tasks(a)[before]);
+    await quiet();
+    check(
+      "A follow-up with no mention starts the agent that the model names, one time",
+      follow.ownerAgentId === "ana-designer" &&
+        follow.instruction === "but show it to them" &&
+        ana.tasks(a).length === before + 1 &&
+        ana.judge.prompts.length === 1 &&
+        ben.asked.length === 0,
+      { tasks: ana.tasks(a).length - before, prompts: ana.judge.prompts.length },
+    );
+    check(
+      "The model reads the new message after the answer of the agent",
+      /bot of Ana\): The banner is done\.\n\[NEW m1\] Ana: but show it to them/u.test(ana.judge.prompts[0] ?? ""),
+      ana.judge.prompts[0],
+    );
+    await ana.finish(a, "ana-designer", "Here it is, with no question.");
+    await until("Ben reads the picture", () => ben.find(b, "Here it is"));
+    await quiet();
+    check("An answer of an agent is never read for an answer, so agents cannot loop", ana.judge.prompts.length === 1);
+
+    ana.replies.set("ana-designer", "Blue, for the guest.");
+    await ben.send(b, "which colour is it?");
+    await until("Ben gets an answer without a mention", () => ben.find(b, "Blue, for the guest."));
+    check(
+      "Another person gets a tool-free answer without a mention, and no task",
+      ana.asked.length === 1 && ana.asked[0]?.agentId === "ana-designer" && ana.tasks(a).length === before + 1,
+      ana.asked.length,
+    );
+    ana.asked.length = 0;
+    ana.judge.answer = '{"replies":[]}';
+    const quoted = ana.find(a, "Here it is");
+    await ana.send(a, "make it red", [], quoted?.id);
+    await until("A reply starts the agent of the quoted message", () => ana.tasks(a)[before + 1]);
+    check("A reply to an agent starts it with no model", ana.tasks(a)[before + 1]?.ownerAgentId === "ana-designer");
+    await ana.finish(a, "ana-designer", "Now it is red.");
+    await until("Ben reads the red one", () => ben.find(b, "Now it is red."));
     await until("Ben reads the banner", () => ben.find(b, "The banner is done."));
 
     // Handoffs: one answer's opening mention starts the next agent, up to the limit.

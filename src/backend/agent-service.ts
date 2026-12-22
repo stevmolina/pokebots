@@ -3366,16 +3366,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return yield* new ProfileGenerationFailed({
         cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
       });
-    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
-    return yield* this.#profileClients.run(client, (cancelled) =>
-      generateGuestAnswer(
-        client,
-        { ...model, defaultReasoningEffort: agent.reasoningEffort },
-        prompt,
-        cancelled,
-        this.#providers.codexHome(agent.providerAccountId),
-      ),
-    );
+    return yield* generateGuestAnswer({
+      codex: agent.provider === "codex",
+      codexHome: this.#providers.codexHome(agent.providerAccountId),
+      model: { ...model, defaultReasoningEffort: agent.reasoningEffort },
+      prompt,
+      run: (codexHome, generate) => {
+        const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId, codexHome);
+        return this.#profileClients.run(client, (cancelled) => generate(client, cancelled));
+      },
+    });
   });
 
   /** The invitations or the shared rooms of this server changed. Only the owner hears it. */

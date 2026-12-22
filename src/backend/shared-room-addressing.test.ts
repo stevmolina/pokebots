@@ -18,6 +18,7 @@ const request = (change: Partial<SharedRoomRequest> = {}): SharedRoomRequest => 
   settings: { guests: "answer", together: false, togetherLimit: 10, paused: false },
   roomPaused: false,
   agentsInARow: 0,
+  repliesTo: null,
   askedBy: null,
   fromGuest: false,
   ...change,
@@ -30,6 +31,30 @@ describe("who starts in a shared room", () => {
   it("starts nothing without a mention", () => {
     expect(started(request({ text: "The Writer and the Designer did well." }))).toEqual([]);
     expect(started(request({ text: "writer@example.com", author: ben }))).toEqual([]);
+  });
+
+  it("leaves a message of a person with no address to the model, and never one of an agent", () => {
+    const open = (change: Partial<SharedRoomRequest>) => sharedRoomStarts(request(change)).open;
+    expect(open({ text: "but show them" })).toBe(true);
+    expect(open({ text: "but show them", author: ben })).toBe(true);
+    expect(open({ text: "but show them", author: benAgent })).toBe(false);
+    expect(open({ text: "@Writer show them" })).toBe(false);
+    expect(open({ text: "@Analyst show them" })).toBe(false);
+    expect(open({ text: "show them", mine: [] })).toBe(false);
+    expect(open({ text: "show them", roomPaused: true })).toBe(false);
+    const off = { guests: "off", together: true, togetherLimit: 10, paused: false } as const;
+    expect(open({ text: "show them", author: ben, settings: off })).toBe(false);
+    expect(open({ text: "show them", settings: off })).toBe(true);
+  });
+
+  it("starts the agent that a reply quotes, and leaves a reply to another agent alone", () => {
+    const reply = (repliesTo: SharedRoomRequest["repliesTo"]) =>
+      sharedRoomStarts(request({ text: "and the colours?", repliesTo }));
+    expect(reply({ agentId: "ana-writer" })).toMatchObject({
+      starts: [{ agentId: "ana-writer", reason: "reply" }],
+      open: false,
+    });
+    expect(reply({ agentId: null })).toMatchObject({ starts: [], open: false });
   });
 
   it("starts my agent for a mention anywhere in a message of a person", () => {

@@ -1,8 +1,12 @@
 /**
  * Who starts when a message is in a shared room, and why. Pure, so that one rule serves messages
- * written here and messages from the room. No model reads the message to decide.
+ * written here and messages from the room.
  *
- * - A person starts my agent only with a mention of it, anywhere in the text, or with `@everyone`.
+ * - A person starts my agent with a mention of it, anywhere in the text, with `@everyone`, or with a
+ *   reply to its message.
+ * - A message of a person that addresses no agent is `open`: a small model reads it and names my
+ *   agent that answers, or none (`shared-room-judge.ts`). A message of an agent is never open, so
+ *   agents cannot keep each other awake.
  * - An agent starts my agent only when its answer opens with a mention of it (a handoff).
  * - "@Name (Owner)" names the agent of that person. A plain "@Name" from here names mine. A plain
  *   "@Name" from another person names mine only when that person has no agent of that name.
@@ -44,6 +48,8 @@ export interface SharedRoomRequest {
   roomPaused: boolean;
   /** Agent messages in a row since the last person message, this one included. */
   agentsInARow: number;
+  /** The agent whose message this one replies to: mine by id, or another person's. Null for none. */
+  repliesTo: { agentId: string | null } | null;
   /** My agent whose handoff this message answers, or null. */
   askedBy: string | null;
   /** Another person wrote this message or one that led to it since the last person message. */
@@ -52,7 +58,8 @@ export interface SharedRoomRequest {
 
 interface SharedRoomStart {
   agentId: string;
-  reason: "mention" | "everyone" | "handoff" | "reply";
+  /** `open`: a model chose the agent for a message with no address. */
+  reason: "mention" | "everyone" | "handoff" | "reply" | "open";
 }
 
 export interface SharedRoomStarts {
@@ -61,6 +68,8 @@ export interface SharedRoomStarts {
   guest: boolean;
   /** An agent would start, but the agents are at the limit. */
   stopped: boolean;
+  /** A person wrote it and addressed no agent: a model decides who answers. */
+  open: boolean;
 }
 
 const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
@@ -113,7 +122,7 @@ export function sharedRoomMentions(
 
 export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   const guest = input.fromGuest || !input.author.isMe;
-  const none = { starts: [], guest, stopped: false };
+  const none = { starts: [], guest, stopped: false, open: false };
   if (input.settings.paused || input.roomPaused) return none;
   const agent = input.author.kind === "agent";
   const tagged = new Set(chatTagReferences(input.text).flatMap((tag) => (tag.kind === "agent" ? [tag.id] : [])));
@@ -135,11 +144,16 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   }
   // A tag that was picked here names one agent of mine, whatever its name is.
   if (input.author.isMe && !agent) for (const bot of input.mine) if (tagged.has(bot.id)) starts.set(bot.id, "mention");
+  const reply = agent || mentions.length || starts.size ? null : input.repliesTo;
+  if (reply?.agentId && input.mine.some((bot) => bot.id === reply.agentId)) starts.set(reply.agentId, "reply");
   if (agent && input.settings.together && input.askedBy && !mentions.length) starts.set(input.askedBy, "reply");
   const wanted = [...starts].map(([agentId, reason]) => ({ agentId, reason }));
   if (guest && input.settings.guests === "off") return none;
-  if (!agent) return { starts: wanted, guest, stopped: false };
+  if (!agent) {
+    const open = !wanted.length && !mentions.length && !tagged.size && !reply && input.mine.length > 0;
+    return { starts: wanted, guest, stopped: false, open };
+  }
   const limit = input.settings.together ? input.settings.togetherLimit : SHARED_ROOM_HANDOFF_LIMIT;
-  if (input.agentsInARow >= limit) return { starts: [], guest, stopped: wanted.length > 0 };
-  return { starts: wanted, guest, stopped: false };
+  if (input.agentsInARow >= limit) return { starts: [], guest, stopped: wanted.length > 0, open: false };
+  return { starts: wanted, guest, stopped: false, open: false };
 }

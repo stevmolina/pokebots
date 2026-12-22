@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { readdirSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentModelOption } from "@pokebots/contracts/ipc";
@@ -82,21 +82,39 @@ describe("a text turn without tools", () => {
 });
 
 describe("a guest answer of Codex", () => {
-  const answer = async (file?: string) => {
+  const answer = async (files: Record<string, string> = {}) => {
     const home = await mkdtemp(join(tmpdir(), "codex-home-"));
     const client = new RecordingCodex();
+    const used: { home: string | undefined; files: string[]; signIn: string }[] = [];
     try {
-      if (file) await writeFile(join(home, file), "My private rules.");
-      const text = await Effect.runPromise(generateGuestAnswer(client, model, "Prompt.", () => false, home));
-      return { text, client };
+      for (const [name, text] of Object.entries(files)) await writeFile(join(home, name), text);
+      const text = await Effect.runPromise(
+        generateGuestAnswer({
+          codex: true,
+          codexHome: home,
+          model,
+          prompt: "Prompt.",
+          run: (codexHome, generate) =>
+            Effect.gen(function* () {
+              const signIn = codexHome
+                ? yield* Effect.promise(() => readFile(join(codexHome, "auth.json"), "utf8"))
+                : "";
+              const names = codexHome ? yield* Effect.promise(() => readdir(codexHome)) : [];
+              used.push({ home: codexHome, files: names, signIn });
+              return yield* generate(client, () => false);
+            }),
+        }),
+      );
+      return { text, client, used };
     } finally {
       await rm(home, { recursive: true, force: true });
     }
   };
 
   it("answers from a clean home, without skill, app, path or permission text", async () => {
-    const { text, client } = await answer();
+    const { text, client, used } = await answer();
     expect(text).toBe("");
+    expect(used).toEqual([{ home: undefined, files: [], signIn: "" }]);
     expect(client.sent.get("thread/start")).toMatchObject({
       config: {
         "skills.include_instructions": false,
@@ -108,8 +126,18 @@ describe("a guest answer of Codex", () => {
     });
   });
 
-  it.each(["AGENTS.md", "AGENTS.override.md"])("gives none when the home holds %s", async (file) => {
-    const { text, client } = await answer(file);
+  it.each(["AGENTS.md", "AGENTS.override.md"])("runs in an empty home with the sign-in only for %s", async (file) => {
+    const signIn = JSON.stringify({ tokens: { access_token: "access", refresh_token: "refresh" } });
+    const { text, used } = await answer({ [file]: "My private rules.", "auth.json": signIn, "config.toml": "" });
+    expect(text).toBe("");
+    expect(used[0]?.files).toEqual(["auth.json"]);
+    // A refresh from the copy would sign the real home out.
+    expect(JSON.parse(used[0]?.signIn ?? "")).toEqual({ tokens: { access_token: "access", refresh_token: "" } });
+    await expect(access(used[0]?.home ?? "")).rejects.toThrow();
+  });
+
+  it("gives none when the home has instructions and no sign-in file", async () => {
+    const { text, client } = await answer({ "AGENTS.md": "My private rules." });
     expect(text).toBeNull();
     expect(client.sent.size).toBe(0);
   });

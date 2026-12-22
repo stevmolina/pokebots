@@ -97,7 +97,9 @@ with a `bridge.room` record. Old bridged channels do not change.
 - One server is one person: its owner. Only the owner sees and uses a shared room. Admins and members
   do not see it.
 - A person joins with an invitation (alias, ID or email) or with an invite link.
-- Agents are quiet by default. They answer a mention or `@everyone`.
+- A person does not need a mention. A small model reads each message with no address and names the agent
+  that answers, or nobody. A mention, `@everyone` and a reply to an agent start at once, with no model.
+- Agents work together by default. The host turns it on one time in a room from before this default.
 - Another person gets a tool-free answer by default. The owner of the agent can select `off` or `work`.
 - A person who leaves keeps the chat in Deleted channels. A removed person can read it, and cannot write.
 - A person who is in the room cannot delete the chat. Without the chat, Rooms listening would read the
@@ -108,7 +110,9 @@ with a `bridge.room` record. Old bridged channels do not change.
 
 - `src/main/shared-rooms-service.ts` runs the owner's requests (`shared-rooms-v1`, `POST /v1/shared-rooms`).
 - `src/main/shared-rooms-sync.ts` translates between room messages and channel messages.
-- `src/backend/shared-room-addressing.ts` decides who starts. It is pure and reads no model.
+- `src/backend/shared-room-addressing.ts` decides who starts from the addresses in a message. It is pure and
+  reads no model.
+- `src/backend/shared-room-judge.ts` holds the prompt and the reader for a message with no address.
 - `src/backend/shared-room-channel.ts` runs guest answers, the limits and the notes in the chat.
 - `src/main/channel-bridge-service.ts` owns the link, the outbound posts and the long poll.
 
@@ -128,7 +132,14 @@ hue and colour of its generated picture), so that each screen shows the same pic
 
 ### Who starts what
 
-- A person starts an agent with a mention in any place of the message, or with `@everyone`.
+- A person starts an agent with a mention in any place of the message, with `@everyone`, or with a reply to
+  its message.
+- A message of a person with no address goes to a small model (`judge`). Messages that come within one second
+  go together. Each server asks only about its own agents, and the prompt gives a question for nobody in
+  particular to the agents of the person who wrote it, so two servers do not both answer. The model can only
+  name an agent and a new message. The rules below, `guests` too, then apply as for a mention. A model that
+  fails or gives no readable answer starts nobody. A room with one person and one agent asks no model.
+- A message of an agent never goes to that model, so agents cannot keep each other awake.
 - An agent starts another agent only when its answer opens with the mention. An agent cannot use
   `@everyone`.
 - `@Name (Owner)` names the agent of that person.
@@ -136,8 +147,10 @@ hue and colour of its generated picture), so that each screen shows the same pic
 - A request of another person obeys the `guests` setting:
   - `answer`: one text turn from the last messages of the room. The model gets no tool, file, memory,
     workspace or account (`generateTextWithoutTools`). An agent that cannot do this says so. Codex sends `AGENTS.md`
-    of its home folder in each thread, so a Codex agent answers no guest while the home of its account
-    holds a non-empty `AGENTS.md` or `AGENTS.override.md` (`guest-answer.ts`).
+    of its home folder in each thread. When the home of its account holds a non-empty `AGENTS.md` or
+    `AGENTS.override.md`, the turn runs in a new home folder that holds only the sign-in, without its
+    refresh token, and that is removed after the turn (`guest-answer.ts`). A home whose sign-in is not in
+    a file, such as in the keychain, still gives no guest answer then.
   - `work`: a normal channel task with the tools of the agent. The room messages go into that task, so
     use it only with people you trust.
   - `off`: nothing starts.
@@ -161,6 +174,7 @@ when its wait ends. A server ignores an event type that it does not know.
 | --- | --- |
 | Agent messages in a row after a message of a person | 10. A room of an older version can hold 5 or 20, or 3 when its agents do not work together |
 | Guest answers and tasks of other people, in one room | 30 each hour, counted from stored rows and from calls that gave no answer |
+| Reads of new messages by the small model, in one room | 120 each hour. After that only an address starts an agent |
 | Guest requests of one agent | 1 runs, 4 wait |
 | Files of one message | 10, each 20 MB at most |
 

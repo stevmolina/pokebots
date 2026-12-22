@@ -108,6 +108,7 @@ export class SharedRoomsService {
 
   /** Starts the watch for invitations. It asks the service only when this computer has a sign-in. */
   readonly start = Effect.fn("SharedRoomsService.start")(function* (this: SharedRoomsService) {
+    yield* this.#applyDefaults();
     const interval = this.options.timing?.invitations ?? INVITATION_POLL_MS;
     const poll = Effect.gen({ self: this }, function* () {
       for (;;) {
@@ -120,6 +121,25 @@ export class SharedRoomsService {
       }
     });
     yield* Effect.forkIn(poll, this.#scope);
+  });
+
+  /** Rooms from before agents worked together by default get it once. A later change by the person stays. */
+  readonly #applyDefaults = Effect.fn("SharedRoomsService.applyDefaults")(function* (this: SharedRoomsService) {
+    const { together, togetherLimit } = SHARED_ROOM_DEFAULT_SETTINGS;
+    for (const channel of this.options.channels.store.list("")) {
+      const room = storedSharedRoom(channel);
+      if (!room || room.defaults) continue;
+      yield* this.sync
+        .patch(channel.id, (bridge, stored) => ({
+          ...bridge,
+          room: {
+            ...stored,
+            defaults: 1,
+            settings: stored.settings.together ? stored.settings : { ...stored.settings, together, togetherLimit },
+          },
+        }))
+        .pipe(Effect.ignore);
+    }
   });
 
   readonly stop = () => Scope.close(this.#scope, Exit.void);
@@ -440,6 +460,7 @@ export class SharedRoomsService {
       role: detail.room.role === "owner" ? "owner" : "member",
       me: { id: account.me.id, name: account.me.name, tag: account.me.tag },
       settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, guests },
+      defaults: 1,
       people: [],
       connection: "ok",
       features: account.features,
