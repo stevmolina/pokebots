@@ -39,11 +39,19 @@ const WAIT_MS = 30_000;
 const OLD_VERSION = "0.0.1";
 const VERSION = "999.0.0";
 const MEGABYTE = 1024 * 1024;
-/** The speed of the fake link, and the size of each archive, so a full-speed download takes 1 s. */
+/** The speed of the fake link, and the size of each archive, so a full-speed download takes under 1 s. */
 const LINK_BYTES_PER_SECOND = 8 * MEGABYTE;
-const ARCHIVE_BYTES = 8 * MEGABYTE;
-/** The product rule with short measures: a quarter of the link. */
-const PACE = { settleMs: 50, measureMs: 200, probeEveryMs: 60_000, share: 0.25, floorBytesPerSecond: 8 * 1024 };
+const ARCHIVE_BYTES = 5 * MEGABYTE;
+/** The product rule with short pieces: a quarter of the link. */
+const PACE = {
+  pieceMs: 400,
+  minPieceBytes: 16 * 1024,
+  maxPieceBytes: 8 * 1024 * 1024,
+  share: 0.25,
+  floorBytesPerSecond: 8 * 1024,
+};
+/** The size of the small Grok binary of the cases that do not measure speed. */
+const SMALL_BYTES = 2 * 1024 * 1024;
 /** A slow link, and the same link later. */
 const SLOW_LINK = 100 * 1024;
 const FASTER_LINK = 1_000 * 1024;
@@ -93,13 +101,14 @@ const lock = {
 
 /** Downloads of a whole archive from its first byte, by provider. */
 const fullDownloads = { codex: 0, grok: 0 };
-/** The bytes of the archive that the server handed to the socket, for the last download. */
-let sent = 0;
 let corrupt = false;
-/** Closes the connection of the next download after this many bytes. */
-let cutAfter: number | null = null;
-/** Requests that asked for the rest of a file. */
-let resumed = 0;
+/** Closes the connection of the download that reaches this position, once. */
+let cutAt: number | null = null;
+/** Each download request: the range asked for, with `null` for the rest of the file. */
+const requests: { offset: number; length: number | null }[] = [];
+/** The link becomes slow at the next request for this much or more, which this then holds. */
+let slowAtLength: number | null = null;
+const slowedPieces: { offset: number; length: number }[] = [];
 
 const server = createServer((request, response) => {
   const url = request.url ?? "";
@@ -112,30 +121,37 @@ const server = createServer((request, response) => {
     response.writeHead(206, { "content-range": `bytes 0-0/${body.length}`, "content-length": "1" });
     return void response.end(body.subarray(0, 1));
   }
-  const offset = Number(/^bytes=(\d+)-$/u.exec(request.headers.range ?? "")?.[1] ?? 0);
+  const range = /^bytes=(\d+)-(\d*)$/u.exec(request.headers.range ?? "");
+  const offset = Number(range?.[1] ?? 0);
+  const last = range?.[2] ? Number(range[2]) : body.length - 1;
   if (offset === 0) fullDownloads[provider] += 1;
-  else resumed += 1;
-  const cut = cutAfter;
-  cutAfter = null;
+  const asked = range?.[2] ? last + 1 - offset : null;
+  requests.push({ offset, length: asked });
+  if (slowAtLength !== null && asked !== null && asked >= slowAtLength) {
+    slowAtLength = null;
+    slowedPieces.push({ offset, length: asked });
+    link = SLOW_LINK;
+  }
   const data = corrupt ? Buffer.alloc(body.length, "x") : body;
-  corrupt = false;
-  response.writeHead(offset > 0 ? 206 : 200, {
-    "content-length": String(data.length - offset),
-    ...(offset > 0 ? { "content-range": `bytes ${offset}-${data.length - 1}/${data.length}` } : {}),
+  if (last === body.length - 1) corrupt = false;
+  response.writeHead(range ? 206 : 200, {
+    "content-length": String(last + 1 - offset),
+    ...(range ? { "content-range": `bytes ${offset}-${last}/${data.length}` } : {}),
   });
   // Two downloads at once each keep their own place.
   let position = offset;
-  sent = offset;
   void (async () => {
     // When the next chunk is due, so a change of the link's speed takes effect at once.
     let next = performance.now();
-    while (position < data.length && !response.destroyed) {
-      if (cut !== null && position - offset >= cut) return void response.destroy();
+    while (position <= last && !response.destroyed) {
+      if (cutAt !== null && position >= cutAt) {
+        cutAt = null;
+        return void response.destroy();
+      }
       const size = Math.min(64 * 1024, Math.ceil(link / 20));
-      const end = Math.min(position + size, data.length);
+      const end = Math.min(position + size, last + 1);
       const chunk = data.subarray(position, end);
       position = end;
-      sent = end;
       // The callback comes when the socket took the chunk, so a client that stops reading stops this.
       await new Promise((done) => response.write(chunk, done));
       next = Math.max(next, performance.now() - 100) + (chunk.length * 1_000) / link;
@@ -238,13 +254,20 @@ const timedOut = (provider: string) => sourceText("error.provider.cliTimedOut", 
 interface Report {
   passed: boolean;
   delay?: { downloadsBefore: number; mostAtOnce: number; totalMs: number };
-  speed?: { automaticMs: number; manualMs: number; mostBytesSentAhead: number };
-  takeover?: { restMs: number; newDownloads: number };
+  speed?: {
+    automaticMs: number;
+    manualMs: number;
+    pieces: number;
+    manualRequests: number;
+    ratesKbPerSecond: number[];
+  };
+  takeover?: { restMs: number; newDownloads: number; lastRequestLength: number | null };
   timeouts?: { provider: string; downloads: number; installKept: boolean; archiveKept: boolean; left: string[] }[];
   badCopy?: { automaticDownloads: number; installKept: boolean; left: string[]; afterRetry: number };
-  closed?: { fullDownloads: number; rangeRequests: number; errors: number };
-  slowLink?: { share: number };
-  fasterLink?: { share: number };
+  closed?: { fullDownloads: number; wasCut: boolean; errors: number };
+  slowLink?: { share: number; ratesKbPerSecond: number[] };
+  fasterLink?: { share: number | null; ratesKbPerSecond: number[] };
+  slowerLink?: { pieceBytes: number; arrivedBytes: number; nextPieceBytes: number | null; ratesKbPerSecond: number[] };
   mismatch?: { left: string[]; downloads: number };
   cleanup?: { replaced: boolean; keptForRetry: boolean; goneWhenOff: boolean; stale: boolean; recent: boolean };
   error?: string;
@@ -267,41 +290,51 @@ try {
   assert.equal(most, 1, "one automatic download at a time");
 
   // 2. An automatic download takes a part of the link. The user's takes all of it.
-  const automatic = await start("automatic", ["grok"]);
+  const speedFrom = requests.length;
   let started = performance.now();
-  let mostAhead = 0;
+  const automaticRates: number[] = [];
+  const measured = (into: number[]) => (bytesPerSecond: number) => into.push(Math.round(bytesPerSecond / 1024));
+  const automatic = await start("automatic", ["grok"], {
+    automaticDownloadPace: { ...PACE, measured: measured(automaticRates) },
+  });
   automatic.manager.startUpdateChecks();
-  await until(automatic.manager, "the download", (s) => s.providers.grok.phase === "downloading");
-  const watch = setInterval(() => {
-    const partial = automatic.archives().find((file) => file.endsWith(".partial"));
-    if (partial) mostAhead = Math.max(mostAhead, sent - statSync(join(automatic.downloads, partial)).size);
-  }, 50);
   await ready(automatic.manager, "grok");
-  clearInterval(watch);
   const automaticMs = Math.round(performance.now() - started);
+  const pieces = requests.slice(speedFrom);
   const manual = await start("manual", ["grok"], { autoUpdateProviders: () => false });
   await runCauseEffect(manual.manager.checkForUpdates()).catch(() => undefined);
+  const manualFrom = requests.length;
   started = performance.now();
   await runCauseEffect(manual.manager.download("grok"));
   await ready(manual.manager, "grok");
   const manualMs = Math.round(performance.now() - started);
-  report.speed = { automaticMs, manualMs, mostBytesSentAhead: mostAhead };
+  report.speed = {
+    automaticMs,
+    manualMs,
+    pieces: pieces.length,
+    manualRequests: requests.length - manualFrom,
+    ratesKbPerSecond: automaticRates,
+  };
   assert.ok(automaticMs > manualMs * 2, "an automatic download is much slower than the user's");
-  assert.ok(mostAhead < ARCHIVE_BYTES * 0.75, "a pause stops the read, and the server stops sending");
+  assert.ok(pieces.length > 1 && pieces.every((piece) => piece.length !== null), "each request is for one piece");
+  assert.deepEqual(requests.slice(manualFrom), [{ offset: 0, length: null }]);
 
-  // 3. The user takes over a running automatic download: it goes to full speed.
+  // 3. The user takes over a running automatic download: the rest comes in one request, at full speed.
   const takeover = await start("takeover", ["grok"], {
-    automaticDownloadPace: { ...PACE, share: 0.02, floorBytesPerSecond: 64 * 1024 },
+    automaticDownloadPace: { ...PACE, share: 0.03 },
   });
   takeover.manager.startUpdateChecks();
-  await until(takeover.manager, "slow progress", (s) => (s.providers.grok.progress ?? 0) >= 30);
+  await until(takeover.manager, "slow progress", (s) => (s.providers.grok.progress ?? 0) >= 10);
   started = performance.now();
   const before = fullDownloads.grok;
   await runCauseEffect(takeover.manager.download("grok"));
   await ready(takeover.manager, "grok");
-  report.takeover = { restMs: Math.round(performance.now() - started), newDownloads: fullDownloads.grok - before };
-  assert.ok(performance.now() - started < 5_000, "the rest arrives at full speed");
-  assert.equal(fullDownloads.grok, before, "the same download goes on");
+  const restMs = Math.round(performance.now() - started);
+  const rest = requests.at(-1)?.length ?? null;
+  report.takeover = { restMs, newDownloads: fullDownloads.grok - before, lastRequestLength: rest };
+  assert.ok(restMs < 5_000, "the rest arrives at full speed");
+  assert.deepEqual([fullDownloads.grok - before, rest], [0, null], "the same download goes on, in one request");
+  grokBinary = grokOfSize(SMALL_BYTES);
 
   // 4. The new copy answers too late. The automatic retry installs it from the kept archive.
   for (const provider of ["grok", "codex"] as const) {
@@ -350,52 +383,91 @@ try {
   // 7. A connection that closes in an automatic download goes on with `Range`, with no failure.
   const cut = await start("cut", ["grok"]);
   count = fullDownloads.grok;
-  const rangesBefore = resumed;
   let errors = 0;
   cut.manager.on("status", (s) => {
     if (s.providers.grok.phase === "download-error") errors += 1;
   });
-  cutAfter = ARCHIVE_BYTES / 2;
+  cutAt = SMALL_BYTES / 2;
   cut.manager.startUpdateChecks();
   await ready(cut.manager, "grok");
-  report.closed = { fullDownloads: fullDownloads.grok - count, rangeRequests: resumed - rangesBefore, errors };
-  assert.deepEqual(report.closed, { fullDownloads: 1, rangeRequests: 1, errors: 0 });
+  report.closed = { fullDownloads: fullDownloads.grok - count, wasCut: cutAt === null, errors };
+  assert.deepEqual(report.closed, { fullDownloads: 1, wasCut: true, errors: 0 });
 
   // 8. A slow link gets a slow download: it takes about a quarter, with no floor that fills the link.
-  grokBinary = grokOfSize(320 * 1024);
+  grokBinary = grokOfSize(200 * 1024);
   link = SLOW_LINK;
-  const slow = await start("slow", ["grok"], {
-    automaticDownloadPace: { ...PACE, settleMs: 100, measureMs: 500, probeEveryMs: 8_000 },
-  });
+  const slowRates: number[] = [];
+  const slow = await start("slow", ["grok"], { automaticDownloadPace: { ...PACE, measured: measured(slowRates) } });
   slow.manager.startUpdateChecks();
   await until(slow.manager, "the slow download", (s) => s.providers.grok.phase === "downloading");
   const slowFrom = performance.now();
   await ready(slow.manager, "grok");
   const slowShare = grokBinary.length / ((performance.now() - slowFrom) / 1_000) / SLOW_LINK;
-  report.slowLink = { share: Number(slowShare.toFixed(2)) };
-  assert.ok(slowShare > 0.15 && slowShare < 0.5, `a slow link gives about a quarter, not ${slowShare}`);
+  report.slowLink = { share: Number(slowShare.toFixed(2)), ratesKbPerSecond: slowRates };
+  assert.ok(slowShare > 0.15 && slowShare < 0.45, `a slow link gives about a quarter, not ${slowShare}`);
 
-  // 9. The link speeds up: the next measure raises the limit.
-  grokBinary = grokOfSize(3 * MEGABYTE);
+  // 9. The link speeds up: the pieces grow and the download still takes about a quarter.
+  grokBinary = grokOfSize(2 * MEGABYTE);
+  const fasterRates: number[] = [];
+  /** Where the download was when a piece first measured the faster link. */
+  const fast: { bytes: number; at: number }[] = [];
   const faster = await start("faster", ["grok"], {
-    automaticDownloadPace: { ...PACE, settleMs: 100, measureMs: 500, probeEveryMs: 3_000 },
+    automaticDownloadPace: {
+      ...PACE,
+      measured: (bytesPerSecond) => {
+        measured(fasterRates)(bytesPerSecond);
+        if (bytesPerSecond > SLOW_LINK * 3) fast.push({ bytes: saved(faster), at: performance.now() });
+      },
+    },
   });
   faster.manager.startUpdateChecks();
-  await until(faster.manager, "the download on the slow link", () => saved(faster) > 0);
-  await pause(1_500);
+  await until(faster.manager, "the download on the slow link", () => fasterRates.length > 0);
   link = FASTER_LINK;
-  // The next measure starts at most 3.6 s later.
-  await pause(3_800);
-  const from = saved(faster);
-  const fromAt = performance.now();
   await ready(faster.manager, "grok");
-  const fasterShare = (grokBinary.length - from) / ((performance.now() - fromAt) / 1_000) / FASTER_LINK;
-  report.fasterLink = { share: Number(fasterShare.toFixed(2)) };
-  assert.ok(fasterShare > 0.15 && fasterShare < 0.6, `the limit follows the link, not ${fasterShare}`);
-  link = LINK_BYTES_PER_SECOND;
-  grokBinary = grokOfSize(ARCHIVE_BYTES);
+  const since = fast[0];
+  const fasterShare = since
+    ? (grokBinary.length - since.bytes) / ((performance.now() - since.at) / 1_000) / FASTER_LINK
+    : null;
+  report.fasterLink = {
+    share: fasterShare === null ? null : Number(fasterShare.toFixed(2)),
+    ratesKbPerSecond: fasterRates,
+  };
+  // Stuck at the slow limit this is 0.03, and with no limit 1.
+  assert.ok(fasterShare !== null && fasterShare > 0.1 && fasterShare < 0.5, `the limit follows, not ${fasterShare}`);
 
-  // 10. Kept archives go: a newer version replaces one, the provider is turned off, or it gets old.
+  // 10. The link slows down as a large piece starts: the piece is cut, and the next one is small.
+  grokBinary = grokOfSize(ARCHIVE_BYTES);
+  link = LINK_BYTES_PER_SECOND;
+  const slowerRates: number[] = [];
+  const slower = await start("slower", ["grok"], {
+    automaticDownloadPace: { ...PACE, measured: measured(slowerRates) },
+  });
+  const slowerFrom = requests.length;
+  slowAtLength = 512 * 1024;
+  slower.manager.startUpdateChecks();
+  /** The request after the slowed piece. */
+  const following = () => {
+    const at = requests.findIndex((piece, index) => index >= slowerFrom && piece.offset === slowedPieces[0]?.offset);
+    return at === -1 ? undefined : requests[at + 1];
+  };
+  const limit = performance.now() + 15_000;
+  while (!following() && performance.now() < limit) await pause(50);
+  const slowed = slowedPieces[0];
+  const next = following();
+  assert.ok(slowed && next, "a large piece met the slow link, and another request followed");
+  report.slowerLink = {
+    pieceBytes: slowed.length,
+    arrivedBytes: next.offset - slowed.offset,
+    nextPieceBytes: next.length,
+    ratesKbPerSecond: slowerRates,
+  };
+  assert.ok(next.offset - slowed.offset < slowed.length, "the slowed piece is cut before its end");
+  assert.ok(next.length !== null && next.length < slowed.length, "the next piece is smaller");
+  link = LINK_BYTES_PER_SECOND;
+  await runCauseEffect(slower.manager.download("grok"));
+  await ready(slower.manager, "grok");
+
+  // 11. Kept archives go: a newer version replaces one, the provider is turned off, or it gets old.
   const kept = await start("kept", ["grok", "codex"], { autoUpdateProviders: () => false });
   mkdirSync(kept.downloads, { recursive: true });
   const older = "grok-linux-x64-0.1.0.partial";

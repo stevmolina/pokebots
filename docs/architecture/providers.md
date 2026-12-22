@@ -595,12 +595,11 @@ Automatic updates leave the link to the user:
 - None starts in the first 2 minutes after `startUpdateChecks`, so the workspace connects first. The
   release check still runs at once. A repair of a copy that failed its check waits too.
 - Each one takes a quarter of the link, and never less than 8 KB/s (`provider-download-pace.ts`). It
-  reads at full speed for 1.5 s at the start and then once a minute to measure the link, so the limit
-  follows a link that gets faster or slower. The first 0.5 s of a measure is not counted: it holds the
-  bytes that waited in the buffers. The wait stops the read, so TCP backpressure slows the server;
-  nothing is buffered. On a slow link a CLI takes hours, and the partial file resumes after a restart.
-- An automatic download whose connection closes or stalls asks again at once with `Range`, as long as
-  each request makes the file longer.
+  asks for a piece that takes about 1.5 s with `Range`, reads it at full speed, then waits three times
+  as long as it took. Each piece measures the link, so the next follows a faster or slower link, and
+  a piece that takes four times too long is cut. Slowing the read of one long response does not work:
+  megabytes collect in the socket buffers, and a later full-speed read measures memory, not the link.
+  On a slow link a CLI takes hours, and the partial file resumes after a restart.
 - A first install, a repair and a download that the user asks for run at full speed. A request for a
   CLI whose automatic download runs takes that download over, at full speed.
 

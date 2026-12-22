@@ -193,6 +193,8 @@ const AUTOMATIC_RETRY_WAITS_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60
 const LASTING_FAILURE_MS = 24 * 60 * 60 * 1000;
 /** The wait before an automatic download asks again after its connection closed. */
 const RECONNECT_WAIT_MS = 1_000;
+/** The longest one sleep of a paused download, so one that the user takes over goes on at once. */
+const PAUSE_STEP_MS = 250;
 /** How long a first install waits for the release check before it takes the pinned version. */
 const RELEASE_CHECK_WAIT_MS = 10_000;
 
@@ -1491,23 +1493,38 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         }
         this.#stages.set(spec.runtime, "download");
       }
+      // An automatic download takes the file in pieces and waits between them (`createDownloadPace`).
+      // Read again on each step: a user who presses Update takes the download over at full speed.
+      const limited = () => !signal.aborted && this.#automatic.has(spec.runtime);
+      const pace = createDownloadPace(this.#automaticDownloadPace);
+      let inPieces = true;
       let resume = previous;
       let furthest = previous.offset;
       let etag: string | null = null;
       while (true) {
-        const transfer = yield* Effect.result(this.#transferEffect(spec, signal, resume).pipe(Effect.scoped));
+        const piece = inPieces && limited() ? pace.pieceBytes() : null;
+        const startedAt = performance.now();
+        const cutPiece = () => limited() && performance.now() - startedAt > pace.longestPieceMs;
+        const transfer = yield* Effect.result(
+          this.#transferEffect(spec, signal, resume, piece, cutPiece).pipe(Effect.scoped),
+        );
         const size = yield* fileSize(partialPath);
-        // A paced download holds its connection for a long time, and one that closes goes on from the
-        // bytes saved. Only a longer file than ever before earns another request, so this ends.
-        if (size < spec.downloadBytes && size > furthest && !signal.aborted && this.#automatic.has(spec.runtime)) {
-          furthest = size;
+        // Only a longer file than ever before earns another request, so this ends.
+        const more = size < spec.downloadBytes && size > furthest && !signal.aborted;
+        if (Result.isSuccess(transfer)) {
+          etag = transfer.success.etag;
+          // A server that does not answer with the piece asked for sends the whole file from then on.
+          if (piece !== null && !transfer.success.inPieces) inPieces = false;
+          if (!(more && piece !== null)) break;
+          const wait = pace.pauseAfter(size - transfer.success.offset, performance.now() - startedAt);
+          yield* pauseWhile(wait, limited);
+        } else {
+          // A download that takes hours can lose a connection. It goes on from the bytes saved.
+          if (!(more && limited())) return yield* transfer.failure;
           yield* Effect.sleep(RECONNECT_WAIT_MS);
-          resume = yield* readPartialState(partialPath, metadataPath, spec);
-          continue;
         }
-        if (Result.isFailure(transfer)) return yield* transfer.failure;
-        etag = transfer.success;
-        break;
+        furthest = size;
+        resume = yield* readPartialState(partialPath, metadataPath, spec);
       }
 
       this.#setFinishing(spec.runtime);
@@ -1540,22 +1557,29 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     }).pipe(Effect.scoped, Effect.mapError(diskFullFailure));
   }
 
-  /** Asks for the bytes that the partial file lacks and appends them. Answers the response's `etag`. */
+  /**
+   * Asks for the bytes that the partial file lacks, or for the next `piece` of them, and appends
+   * them. Answers where the bytes start, the response's `etag`, and whether the server sent only the
+   * piece. `cutPiece` ends a piece early.
+   */
   #transferEffect(
     spec: RuntimeSpec,
     signal: AbortSignal,
     previous: { offset: number; metadata: PartialMetadata | null },
-  ): Effect.Effect<string | null, ProviderRuntimeFailure, Scope.Scope> {
+    piece: number | null,
+    cutPiece: () => boolean,
+  ): Effect.Effect<{ offset: number; etag: string | null; inPieces: boolean }, ProviderRuntimeFailure, Scope.Scope> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<
-      string | null,
+      { offset: number; etag: string | null; inPieces: boolean },
       ProviderRuntimeFailure,
       Scope.Scope
     > {
       const partialPath = this.#partialPath(spec);
       const metadataPath = this.#partialMetadataPath(spec);
       let offset = previous.offset;
+      let end = piece === null ? null : Math.min(offset + piece, spec.downloadBytes) - 1;
       let response = yield* Effect.acquireRelease(
-        this.#fetchRuntimeEffect(spec, signal, offset, previous.metadata?.etag ?? null),
+        this.#fetchRuntimeEffect(spec, signal, offset, previous.metadata?.etag ?? null, end),
         releaseDownloadResponse,
       );
       if (
@@ -1565,12 +1589,18 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         yield* runtimeIO(async () => await response.body?.cancel().catch(() => undefined));
         yield* this.#removePartialEffect(spec);
         offset = 0;
+        end = null;
         response = yield* Effect.acquireRelease(
-          this.#fetchRuntimeEffect(spec, signal, 0, null),
+          this.#fetchRuntimeEffect(spec, signal, 0, null, null),
           releaseDownloadResponse,
         );
       }
-      if (!response.ok || (offset > 0 && response.status !== 206)) {
+      const inPieces = end !== null && response.status === 206;
+      if (
+        !response.ok ||
+        (offset > 0 && response.status !== 206) ||
+        (inPieces && offset === 0 && !isValidPartialResponse(response, 0, spec.downloadBytes, null))
+      ) {
         return yield* new ProviderRuntimeFailure({
           cause: new Error(sourceText("error.provider.downloadHttp", { status: response.status })),
         });
@@ -1587,12 +1617,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
             { mode: 0o600 },
           ),
       );
-      // Read on each chunk: a user who presses Update takes the download over at full speed.
-      const pace = createDownloadPace(
-        () => !signal.aborted && this.#automatic.has(spec.runtime),
-        this.#automaticDownloadPace,
-      );
-      yield* streamResponse(response, partialPath, offset, signal, pace, (received) => {
+      const enough = inPieces ? cutPiece : () => false;
+      yield* streamResponse(response, partialPath, offset, signal, enough, (received) => {
         const progress = Math.min(99, Math.floor((received / spec.downloadBytes) * 100));
         if (progress !== this.#statuses[spec.runtime].progress) {
           this.#setStatus(spec.runtime, {
@@ -1603,7 +1629,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           });
         }
       });
-      return etag;
+      return { offset, etag, inPieces };
     });
   }
 
@@ -1832,6 +1858,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     signal: AbortSignal,
     offset: number,
     etag: string | null,
+    /** The last byte to ask for, or `null` for the rest of the file. */
+    end: number | null,
   ): Effect.Effect<Response, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<Response, ProviderRuntimeFailure> {
       return yield* runtimeIO((effectSignal) =>
@@ -1840,7 +1868,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           redirect: "follow",
           headers: {
             "User-Agent": "OpenBot-runtime-installer",
-            ...(offset > 0 ? { Range: `bytes=${offset}-`, ...(etag ? { "If-Range": etag } : {}) } : {}),
+            ...(offset > 0 || end !== null ? { Range: `bytes=${offset}-${end ?? ""}` } : {}),
+            ...(offset > 0 && etag ? { "If-Range": etag } : {}),
           },
         }),
       ).pipe(
@@ -2547,7 +2576,7 @@ const streamResponse = Effect.fn("ProviderRuntime.streamResponse")(function* (
   path: string,
   offset: number,
   signal: AbortSignal,
-  pace: (bytes: number) => Effect.Effect<void>,
+  enough: () => boolean,
   onProgress: (received: number) => void,
 ) {
   const body = response.body;
@@ -2573,9 +2602,7 @@ const streamResponse = Effect.fn("ProviderRuntime.streamResponse")(function* (
           });
           received += chunk.value.byteLength;
           onProgress(received);
-          // Nothing reads during the wait, so the socket fills and the server stops sending. The
-          // wait is outside the stall deadline of the read.
-          yield* pace(chunk.value.byteLength);
+          if (enough()) break;
         }
         yield* Effect.callback<void, ProviderRuntimeFailure>((resume) => {
           const onError = (cause: Error) => resume(Effect.fail(new ProviderRuntimeFailure({ cause })));
@@ -2668,6 +2695,13 @@ function emptyStatus(message: string | null = null): ProviderRuntimeStatus {
 function readyStatus(version: string): ProviderRuntimeStatus {
   return { phase: "ready", progress: 100, message: null, version };
 }
+
+/** Waits `ms`, in short steps, and ends the wait as soon as `limited` is false. */
+const pauseWhile = Effect.fn("ProviderRuntime.pauseWhile")(function* (ms: number, limited: () => boolean) {
+  const until = performance.now() + ms;
+  for (let left = ms; left > 0 && limited(); left = until - performance.now())
+    yield* Effect.sleep(Math.min(left, PAUSE_STEP_MS));
+});
 
 /** Whether a new copy failed only because it, or the computer, answered too late. */
 function isSlowStart(error: unknown, depth = 0): boolean {
