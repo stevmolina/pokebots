@@ -56,7 +56,7 @@ export async function routeStorage(
     const { channelId, force } = await readJson(request);
     if (!isString(channelId)) throw new HttpError(400, sourceText("error.team.storageUnsupported"));
     const body = parseGetStorageUsageInput({ scope: "channel", channelId, force });
-    requireVisibleChannel(channels, channelId, canAdministerServer(member.role) ? new Set() : hiddenAgentIds);
+    requireVisibleChannel(channels, channelId, canAdministerServer(member.role) ? new Set() : hiddenAgentIds, member.role);
     try {
       const usage = await runCauseEffect(storage.usage(body));
       // As on the channel read route, a message of an agent hidden from this peer is not shown, and its

@@ -149,6 +149,7 @@ interface HostServiceOptions {
   bitwardenConnector?: ForwardedApiOptions["bitwardenConnector"];
   rooms?: ForwardedApiOptions["rooms"];
   channelBridge?: ForwardedApiOptions["channelBridge"];
+  sharedRooms?: ForwardedApiOptions["sharedRooms"];
   pokebotsIntegrations?: ForwardedApiOptions["pokebotsIntegrations"];
   integrationStatus?: ForwardedApiOptions["integrationStatus"];
   voiceDictionary?: ForwardedApiOptions["voiceDictionary"];
@@ -479,6 +480,7 @@ export class HostService extends EventEmitter<HostEvents> {
             const member = options.store.getMember(memberId);
             return member !== null && !member.disabled;
           },
+          hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
           sideThreadOfTurn: (agentId, turnId) =>
             options.agentTasks?.listTasks(agentId).tasks.find((task) => task.activeTurnId === turnId)?.threadId ?? null,
           logger,
@@ -526,6 +528,7 @@ export class HostService extends EventEmitter<HostEvents> {
             liveActivityShows: (sessionId, subject, alert, startedAt) =>
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
             channelForThread: (threadId) => this.channelForThread(threadId),
+            hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
             logger,
           })
         : undefined;
@@ -546,6 +549,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.bitwardenConnector === undefined ? {} : { bitwardenConnector: options.bitwardenConnector }),
       ...(options.rooms === undefined ? {} : { rooms: options.rooms }),
       ...(options.channelBridge === undefined ? {} : { channelBridge: options.channelBridge }),
+      ...(options.sharedRooms === undefined ? {} : { sharedRooms: options.sharedRooms }),
       ...(options.pokebotsIntegrations ? { pokebotsIntegrations: options.pokebotsIntegrations } : {}),
       ...(options.integrationStatus === undefined ? {} : { integrationStatus: options.integrationStatus }),
       ...(options.voiceDictionary === undefined ? {} : { voiceDictionary: options.voiceDictionary }),
@@ -2386,6 +2390,14 @@ export class HostService extends EventEmitter<HostEvents> {
   /** The channel list as the host user reads it, as the IPC list does. Empty without channels. */
   listChannels(): ChannelSummary[] {
     return this.#options.channels?.store.list(this.channelActor().id, true) ?? [];
+  }
+
+  /** A thread of a shared room is the server owner's only: no other member is told about it. */
+  #hiddenThread(memberId: string, threadId: string): boolean {
+    return (
+      memberId !== this.#options.store.getOwnerMemberId() &&
+      (this.#options.channels?.store.sharedThread(threadId) ?? false)
+    );
   }
 
   /** The channel whose execution thread `threadId` is, or null for an agent's own thread. */

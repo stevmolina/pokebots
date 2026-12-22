@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAvatarMimeType, isValidAvatarImage } from "@pokebots/contracts/avatar-images";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
+  type Channel,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
@@ -24,6 +25,7 @@ import {
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
+import { isSharedRoomChannel } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -50,6 +52,8 @@ import {
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
+
+type MemberRole = Parameters<typeof canAdministerServer>[0];
 
 /**
  * The settings half of a channel is served from `AgentService`, the same object the IPC handlers
@@ -102,12 +106,12 @@ export async function routeChannels(
       200,
       channels.store
         .list(member.id)
-        .filter((channel) => seesChannel(channel.members, channelHiddenAgentIds))
+        .filter((channel) => seesSharedRoom(member.role, channel) && seesChannel(channel.members, channelHiddenAgentIds))
         .map(peerChannel),
     );
   if (read) {
     const input = parseChannelRead(channelRequest(url.pathname, await readJson(request)));
-    requireVisibleChannel(channels, input.channelId, channelHiddenAgentIds);
+    requireVisibleChannel(channels, input.channelId, channelHiddenAgentIds, member.role);
     // The codec drops the field for a peer without the capability, so the frame budget leaves it out too.
     const seenSubtasks = capabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY);
     const taskWaits = capabilities.has(CHANNEL_TASK_WAITS_CAPABILITY) && input.beforeSequence === undefined;
@@ -120,7 +124,11 @@ export async function routeChannels(
         ? channels.store.withSeenDependencies(input.channelId, newest.tasks)
         : newest.tasks;
     const waits = taskWaits
-      ? visibleWaits(channels, channels.taskWaits(input.channelId, newest.tasks), hiddenAgentIds, channelHiddenAgentIds)
+      ? visibleWaits(channels, channels.taskWaits(input.channelId, newest.tasks), {
+          hiddenAgentIds,
+          channelHiddenAgentIds,
+          role: member.role,
+        })
       : [];
     // channel-task-waits-v1 names only tasks of the page.
     const withWaits = <Page extends { tasks: ChannelTask[] }>(value: Page): Page & { waits?: ChannelTaskWait[] } => {
@@ -180,7 +188,7 @@ export async function routeChannels(
   // `readJson` has already run the body through the channel wire codec, with the `isolated` of a peer
   // that advertises channel-isolation-v1. A second pass through channels-v1 would drop it.
   const input = parseChannelCommand(await readJson(request));
-  requireVisibleChannel(channels, input.channelId, channelHiddenAgentIds);
+  requireVisibleChannel(channels, input.channelId, channelHiddenAgentIds, member.role);
   if (input.type === "archive" && !canAdministerServer(member.role))
     throw new HttpError(403, sourceText("error.team.membersCannotArchiveChannels"));
   // A restore undoes a delete, so only the people who can delete a channel can restore it.
@@ -202,6 +210,14 @@ export async function routeChannels(
 }
 
 /**
+ * A shared room is the server owner's only. No other person sees it in a route, an event or a
+ * notification (`shared-rooms-v1`).
+ */
+export function seesSharedRoom(role: MemberRole, channel: Channel): boolean {
+  return role === "owner" || !isSharedRoomChannel(channel);
+}
+
+/**
  * A channel that has members, all of them agents this peer cannot see, is not in the list of this
  * peer: it has no agent there that it can use or read.
  */
@@ -216,14 +232,14 @@ function seesChannel(members: readonly { agentId: string }[], hiddenAgentIds: Re
 function visibleWaits(
   channels: Pick<ChannelService, "store">,
   waits: readonly ChannelTaskWait[],
-  hiddenAgentIds: ReadonlySet<string>,
-  channelHiddenAgentIds: ReadonlySet<string>,
+  viewer: { hiddenAgentIds: ReadonlySet<string>; channelHiddenAgentIds: ReadonlySet<string>; role: MemberRole },
 ): ChannelTaskWait[] {
-  return waits.filter(
-    (wait) =>
-      !hiddenAgentIds.has(wait.agentId) &&
-      (wait.reason !== "agent-busy" || seesChannel(channels.store.get(wait.channelId).members, channelHiddenAgentIds)),
-  );
+  return waits.filter((wait) => {
+    if (viewer.hiddenAgentIds.has(wait.agentId)) return false;
+    if (wait.reason !== "agent-busy") return true;
+    const other = channels.store.get(wait.channelId);
+    return seesSharedRoom(viewer.role, other) && seesChannel(other.members, viewer.channelHiddenAgentIds);
+  });
 }
 
 /** A channel that the list leaves out answers as a channel that does not exist. */
@@ -231,9 +247,11 @@ export function requireVisibleChannel(
   channels: Pick<ChannelService, "store">,
   channelId: string,
   hiddenAgentIds: ReadonlySet<string>,
+  role: MemberRole,
 ): void {
-  if (hiddenAgentIds.size === 0 || !channels.store.exists(channelId)) return;
-  if (!seesChannel(channels.store.get(channelId).members, hiddenAgentIds))
+  if ((hiddenAgentIds.size === 0 && role === "owner") || !channels.store.exists(channelId)) return;
+  const channel = channels.store.get(channelId);
+  if (!seesSharedRoom(role, channel) || !seesChannel(channel.members, hiddenAgentIds))
     throw new HttpError(404, sourceText("error.backend.channelNotFound"));
 }
 
@@ -344,7 +362,7 @@ async function routeChannelSettings(
   // `readJson` has already run the body through the channel wire codec, so every field below is
   // decoded and bounded before the IPC parsers see it.
   const body = await readJson(request);
-  requireVisibleChannel(channels, channelId(body), hiddenAgentIds);
+  requireVisibleChannel(channels, channelId(body), hiddenAgentIds, context.member.role);
   switch (url.pathname) {
     case CHANNEL_ROUTES.memories:
       return json(200, agents.listChannelMemories(channelId(body)));
@@ -403,7 +421,7 @@ async function routeChannelImage(
   const id = url.searchParams.get("channelId") ?? "";
   if (!id || id.length > INPUT_LIMITS.identifier) throw new HttpError(400, "channelId is required.");
   if (!channels.store.exists(id)) throw new HttpError(404, sourceText("error.backend.channelNotFound"));
-  requireVisibleChannel(channels, id, hiddenAgentIds);
+  requireVisibleChannel(channels, id, hiddenAgentIds, context.member.role);
   if (method === "GET") {
     const file = channels.images.resolve(channels.store.get(id));
     if (!file || file.version !== url.searchParams.get("v"))

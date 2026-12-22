@@ -59,10 +59,31 @@ export interface RoomsCallInput {
   body?: object;
   agent?: string;
   timeoutMs?: number;
+  /**
+   * The name of one send, so the service stores it once (`key` in the Rooms body). It is added after
+   * the redaction of the body, which takes every field with that name for a secret.
+   */
+  once?: string;
 }
 export interface RoomsCallReply {
   status: number;
   json: unknown;
+}
+/** A file of a shared room: `bytes` uploads it raw; without `bytes` it downloads. */
+export interface RoomsFileInput {
+  path: string;
+  bytes?: Uint8Array;
+  maxBytes: number;
+}
+export interface RoomsFileReply {
+  status: number;
+  bytes: Buffer;
+}
+
+/** The redacted JSON of a request, with the name of a once-only send. */
+function requestBody(body: object, once: string | undefined): string {
+  const redacted = redactSecrets(JSON.stringify(body));
+  return once === undefined ? redacted : JSON.stringify({ ...JSON.parse(redacted), key: once });
 }
 
 /** Fixed origin, no redirects, bounded replies, and no upstream error text or credentials in replies. */
@@ -168,7 +189,7 @@ export class RoomsService {
               method: input.body ? "POST" : "GET",
               redirect: "error",
               headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-              ...(input.body ? { body: redactSecrets(JSON.stringify(input.body)) } : {}),
+              ...(input.body ? { body: requestBody(input.body, input.once) } : {}),
               signal: AbortSignal.any([signal, AbortSignal.timeout(input.timeoutMs ?? 25000)]),
             }),
           catch: failed,
@@ -206,6 +227,35 @@ export class RoomsService {
     return result;
   });
 
+  /** A file upload or download with the host's Rooms sign-in: no redirects, a bounded reply. */
+  readonly file = Effect.fn("RoomsService.file")(function* (
+    this: RoomsService,
+    input: RoomsFileInput,
+    credential?: IntegrationCredential<"rooms">,
+  ): Effect.fn.Return<RoomsFileReply | null, RoomsError> {
+    const token = credential
+      ? Redacted.value(yield* credential.bearer.pipe(Effect.mapError(failed)))
+      : yield* this.oauth.accessToken(ROOMS_MCP_URL).pipe(Effect.mapError(failed));
+    if (credential && token) registerSecretValue(token);
+    if (!token) return null;
+    const response = yield* Effect.tryPromise({
+      try: (signal) =>
+        this.fetcher(`${this.baseUrl}${input.path}`, {
+          method: input.bytes ? "POST" : "GET",
+          redirect: "error",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(input.bytes ? { "Content-Type": "application/octet-stream" } : {}),
+          },
+          ...(input.bytes ? { body: new Uint8Array(input.bytes) } : {}),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+        }),
+      catch: failed,
+    });
+    const bytes = yield* readLimitedBody(response, input.maxBytes, failed);
+    return { status: response.status, bytes };
+  });
+
   private readonly executePart = Effect.fn("RoomsService.executePart")(function* (
     this: RoomsService,
     roomId: string,
@@ -241,6 +291,20 @@ type BridgeCredential = IntegrationCredential<"rooms"> & {
  * Bridged channels keep an existing Rooms sign-in. The integration token is used only when this
  * host has never signed in to Rooms. A null factory (the dev fixture) skips the sign-in check.
  */
+export function fileBridgedRooms(
+  rooms: RoomsService,
+  credentialFactory: (() => BridgeCredential | undefined) | null,
+  input: RoomsFileInput,
+) {
+  return Effect.gen(function* () {
+    if (credentialFactory && !(yield* rooms.hasStoredSignIn())) {
+      const current = credentialFactory();
+      if (current) return yield* rooms.file(input, current);
+    }
+    return yield* rooms.file(input);
+  });
+}
+
 export function callBridgedRooms(
   rooms: RoomsService,
   credentialFactory: (() => BridgeCredential | undefined) | null,

@@ -85,7 +85,8 @@ import { NativeIntegrationAccess } from "./native-integration-access";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
-import { callBridgedRooms, RoomsService } from "./rooms-service";
+import { callBridgedRooms, fileBridgedRooms, RoomsService } from "./rooms-service";
+import { SharedRoomsService } from "./shared-rooms-service";
 import { initialPreferredProvider, needsServerDefaultCliDownload } from "./server-default-provider-clis";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
 /**
@@ -865,6 +866,7 @@ export interface ApplicationServices {
   bitwardenConnector: BitwardenConnectorService;
   rooms: RoomsService;
   channelBridge: ChannelBridgeService;
+  sharedRooms: SharedRoomsService;
   agentComputer: AgentComputerService;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
@@ -2956,6 +2958,20 @@ export async function createApplicationServices({
     personName: (personId, storedName) => host.channelPersonName(personId, storedName),
   });
   teardown.push(TEARDOWN_ORDER.channelBridge, "bridged channels", () => Effect.runPromise(channelBridge.stop()));
+  // Shared rooms: the owner's channels that people on other servers talk in, on the same bridge.
+  const sharedRooms = new SharedRoomsService({
+    bridge: channelBridge,
+    rooms: {
+      call: (input) => callBridgedRooms(bridgeRooms, bridgeCredential ? () => bridgeCredential.current() : null, input),
+      file: (input) => fileBridgedRooms(bridgeRooms, bridgeCredential ? () => bridgeCredential.current() : null, input),
+    },
+    channels: service.channels,
+    mailbox,
+    agents: () => service.listAgents(),
+    privateRoots: () => [app.getPath("userData"), store.sharedRoot],
+    notify: () => service.sharedRoomsChanged(),
+  });
+  teardown.push(TEARDOWN_ORDER.channelBridge, "shared rooms", () => Effect.runPromise(sharedRooms.stop()));
   teardown.push(TEARDOWN_ORDER.threadAutoArchive, "the automatic thread archive", () =>
     Effect.runPromise(threadAutoArchiveScheduler.close()),
   );
@@ -4289,6 +4305,8 @@ export async function createApplicationServices({
     rooms,
     // Present, so the host advertises `channel-bridge-v1`: owners and admins link channels to rooms.
     channelBridge,
+    // Present, so the host advertises `shared-rooms-v1`: only the owner uses it.
+    sharedRooms,
     // Present, so the host advertises `agent-computer-v1`. An owner or admin connects it with an API key.
     agentComputer,
     // Present, so the host advertises `computer-live-view-v1`: the Open live view button of a chat card.
@@ -5407,6 +5425,7 @@ export async function createApplicationServices({
       yield* eventsRuntime.start();
       roomsListener?.start();
       yield* channelBridge.start();
+      yield* sharedRooms.start();
       yield* automation.sync();
       // Picks up the flows a restart stopped between one agent's answer and the next agent's message.
       yield* routineFlowRuntime.sweep();
@@ -5724,6 +5743,7 @@ export async function createApplicationServices({
     bitwardenConnector,
     rooms,
     channelBridge,
+    sharedRooms,
     agentComputer,
     passwordManagers,
     vault,

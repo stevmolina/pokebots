@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import {
   type AgentSummary,
   AVATAR_HUES,
@@ -286,7 +287,9 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   const { channelId, archived, imagePath, ...draftChange } = args;
   if (channelId === taskChannelId) throw new Error(OWN_CHANNEL_IN_TASK);
   const image = yield* picture(imagePath);
-  if (!channels.store.exists(channelId)) throw new Error(UNKNOWN_CHANNEL);
+  // People on other servers read a shared room, so only its owner changes it, in the app.
+  if (!channels.store.exists(channelId) || storedSharedRoom(channels.store.get(channelId)))
+    throw new Error(UNKNOWN_CHANNEL);
   const actor = channels.agentActor(senderAgentId);
   const changesDraft = Object.values(draftChange).some((value) => value !== undefined);
   // A restore comes before the other changes and an archive after them, so an archived channel

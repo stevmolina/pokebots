@@ -9,6 +9,7 @@ import {
   withBridgedServer,
 } from "@pokebots/contracts/channel-bridge";
 import { chatTagReferences, leadingAddress } from "@pokebots/contracts/chat-tag-references";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentAccessLevel,
@@ -24,6 +25,8 @@ import {
   type ChannelDraft,
   type ChannelMemory,
   type ChannelMessage,
+  type AttachmentSummary,
+  type ChannelSharedAuthor,
   type ChannelPage,
   type ChannelRoutingConversationEventAction,
   type ChannelTask,
@@ -77,6 +80,7 @@ import { type ChannelAssignment, type ChannelContext, ChannelStore } from "./cha
 import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
+import { SharedRoomChannel, type SharedRoomChannelPort } from "./shared-room-channel";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
 
 const logger = createOpenBotLogger("channel-service");
@@ -107,6 +111,8 @@ export interface ChannelHooks {
   /** Whether a provider error passes over this agent's model, and a backup model is ready now. */
   failedOver?(agentId: string): boolean;
   contextCharacters?(agentId: string, threadId: string): number;
+  /** A guest answer of a shared room: no tools. Null when the agent's provider cannot run without them. */
+  answerWithoutTools?: SharedRoomChannelPort["answerWithoutTools"];
   /** Whether a background generation may start and still leave one for the user's own. */
   spareGeneration?(): boolean;
   /**
@@ -239,6 +245,7 @@ function channelHandoffAuthorId(agentId: string): string {
 export class ChannelService {
   readonly store: ChannelStore;
   readonly memories: ChannelMemoryStore;
+  readonly shared: SharedRoomChannel;
   readonly #history: ChannelHistory;
   #scope = Scope.makeUnsafe();
   readonly #pumps = new Map<string, Fiber.Fiber<void>>();
@@ -309,6 +316,16 @@ export class ChannelService {
     this.store = new ChannelStore(database);
     this.memories = new ChannelMemoryStore(database);
     this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
+    this.shared = new SharedRoomChannel({
+      store: this.store,
+      agents: () => hooks.agents(),
+      newTask: (channelId, messageId, instruction, owner) => this.newTask(channelId, messageId, instruction, owner),
+      message: (channelId, taskId, author, text, id) => this.message(channelId, taskId, author, text, id),
+      publish: (channelId) => this.publish(channelId),
+      wake: (channelId) => this.wake(channelId),
+      serialize: (channelId, operation) => this.#serialize(channelId, operation),
+      answerWithoutTools: hooks.answerWithoutTools,
+    });
   }
 
   /**
@@ -335,9 +352,12 @@ export class ChannelService {
         const next = beforeApply(command);
         return next ? this.apply(next, actor) : channelSync(() => this.store.get(command.channelId));
       });
-      return command.type === "stop" || command.type === "archive"
-        ? operation
-        : this.#serialize(command.channelId, operation);
+      const run =
+        command.type === "stop" || command.type === "archive"
+          ? operation
+          : this.#serialize(command.channelId, operation);
+      // A command answers a client: a shared room goes out as its view.
+      return run.pipe(Effect.map((channel) => (channel ? this.store.client(channel) : channel)));
     },
   );
 
@@ -356,6 +376,8 @@ export class ChannelService {
       .ids()
       .filter((id) => archived.has(id) === archivedOnly)
       .map((id) => this.store.get(id))
+      // People on other servers read a shared room, so no agent sends work into one.
+      .filter((channel) => storedSharedRoom(channel) === null)
       .map((channel) => ({
         id: channel.id,
         name: channel.name,
@@ -391,6 +413,8 @@ export class ChannelService {
       senderAgentId: input.senderAgentId,
     };
     const actor = this.agentActor(input.senderAgentId);
+    if (this.store.exists(input.channelId) && storedSharedRoom(this.store.get(input.channelId)))
+      return yield* channelFailure(new Error(sourceText("error.backend.channelNotFound")));
     return yield* this.#serialize(
       input.channelId,
       Effect.suspend(() => this.apply(command, actor)),
@@ -545,6 +569,116 @@ export class ChannelService {
       }),
     );
     return result;
+  });
+
+  /**
+   * A message of the server's owner in a shared room. Only a mention of one of their agents, or
+   * `@everyone`, starts work: no lead and no routing turn.
+   */
+  readonly #sendShared = Effect.fn("ChannelService.sendShared")(function* (
+    this: ChannelService,
+    channel: Channel,
+    command: Extract<ChannelServiceCommand, { type: "send" }>,
+    actor: { id: string; name: string },
+    operationId: string,
+  ) {
+    const removed = () => storedSharedRoom(this.store.get(channel.id))?.connection === "removed";
+    if (removed()) return yield* channelFailure(new Error(sourceText("error.team.sharedRoomRemoved")));
+    const id = randomUUID();
+    const committed = command.attachmentDraftIds.length
+      ? yield* this.mailbox
+          .commitChannelAttachments({
+            channelId: channel.id,
+            messageId: id,
+            text: command.text,
+            draftIds: command.attachmentDraftIds,
+            assertOpen: () => {
+              if (this.store.get(channel.id).archived) throw new Error(sourceText("error.backend.channelArchived"));
+            },
+          })
+          .pipe(Effect.mapError(channelFailure))
+      : null;
+    const current = yield* channelSync(() => this.store.get(channel.id));
+    const room = storedSharedRoom(current);
+    if (!room) return yield* channelFailure(new Error(sourceText("error.backend.channelNotFound")));
+    const text = committed?.text ?? command.text;
+    const message = this.message(current.id, null, { kind: "member", ...actor }, text, id);
+    message.message.replyToMessageId = command.replyToMessageId;
+    if (committed) message.message.attachments = committed.attachments;
+    const starts = this.shared.decide(current, room, message);
+    const named = command.recipientAgentId;
+    if (named && !starts.starts.some((start) => start.agentId === named) && !room.settings.paused && !current.bridge?.paused)
+      starts.starts.push({ agentId: named, reason: "mention" });
+    const plan = this.shared.plan(current, room, id, text, starts);
+    message.taskId = plan.tasks[0]?.id ?? null;
+    const result = yield* channelSync(() =>
+      this.store.update(current, { messages: [message], tasks: plan.tasks }, operationId),
+    );
+    this.publish(current.id);
+    yield* this.shared.after(current.id, id, plan);
+    return result;
+  });
+
+  /**
+   * Shows a message of a shared room that another server or the room itself wrote. The caller took
+   * the author from the verified room author. `quiet` messages start nothing: old ones, and those
+   * from before I joined.
+   */
+  readonly receiveShared = Effect.fn("ChannelService.receiveShared")(function* (
+    this: ChannelService,
+    input: {
+      channelId: string;
+      roomMessageId: number;
+      author: ChannelMessage["author"] & { shared: ChannelSharedAuthor };
+      text: string;
+      createdAt: string | null;
+      attachments: AttachmentSummary[];
+      messageId: string;
+      quiet: boolean;
+    },
+  ) {
+    yield* this.#serialize(
+      input.channelId,
+      Effect.gen({ self: this }, function* () {
+        const operationId = `bridge-in:${input.channelId}:${input.roomMessageId}`;
+        if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) return;
+        const channel = this.store.get(input.channelId);
+        const room = storedSharedRoom(channel);
+        if (!room || channel.archived) return;
+        const text = input.text.slice(0, INPUT_LIMITS.messageText);
+        const message = this.message(channel.id, null, input.author, text, input.messageId);
+        message.roomMessageId = input.roomMessageId;
+        if (input.author.kind === "agent")
+          message.message = { ...message.message, author: "assistant", itemType: "final_answer" };
+        if (input.createdAt) message.message.createdAt = input.createdAt;
+        if (input.attachments.length) message.message.attachments = input.attachments;
+        const plan = input.quiet
+          ? { tasks: [], guests: [], stopped: false }
+          : this.shared.plan(channel, room, message.id, text, this.shared.decide(channel, room, message));
+        message.taskId = plan.tasks[0]?.id ?? null;
+        yield* channelSync(() => this.store.update(channel, { messages: [message], tasks: plan.tasks }, operationId));
+        this.publish(channel.id);
+        yield* this.shared.after(channel.id, message.id, plan);
+      }),
+    );
+  });
+
+  /** A line of the room about a person or its name. Once for each room message. */
+  readonly sharedNote = Effect.fn("ChannelService.sharedNote")(function* (
+    this: ChannelService,
+    input: { channelId: string; roomMessageId: number; text: string },
+  ) {
+    yield* this.#serialize(
+      input.channelId,
+      channelSync(() => {
+        const operationId = `bridge-in:${input.channelId}:${input.roomMessageId}`;
+        if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) return;
+        const note = this.bridgeNote(input.channelId, { id: "shared-room", name: "" }, input.text);
+        note.roomMessageId = input.roomMessageId;
+        this.store.update(this.store.get(input.channelId), { messages: [note] }, operationId);
+        this.publish(input.channelId);
+      }),
+    );
   });
 
   readonly #serialize = Effect.fn("ChannelService.serialize")(
@@ -1015,6 +1149,7 @@ export class ChannelService {
     if (command.type === "send") {
       const recipientAgentId = command.recipientAgentId;
       if (recipientAgentId) yield* channelSync(() => this.requireMember(channel, recipientAgentId));
+      if (storedSharedRoom(channel)) return yield* this.#sendShared(channel, command, actor, operationId);
       const id = randomUUID();
       // The files are committed here, not at the dispatch: a channel dispatches when a member is
       // free, which can be after a restart, and a restart clears every draft with its files. The
@@ -2192,7 +2327,7 @@ export class ChannelService {
               .enqueue({
                 sender: { kind: "user" },
                 recipientAgentIds: [assignment.agentId],
-                text: assignmentText(task, request, origin),
+                text: assignmentText(task, request, origin, storedSharedRoom(this.store.get(channelId)) !== null),
                 draftIds: task.attachmentDraftIds,
                 sourcePaths,
                 channelId,
@@ -4504,7 +4639,24 @@ export class ChannelService {
     this.hooks.changed(channelId, this.store.get(channelId).revision);
     for (const listener of this.#changeListeners) listener(channelId);
     this.#syncQueueHolds(channelId);
+    this.#settleSharedRoom(channelId);
   }
+
+  /**
+   * The answers of the agents in a shared room can start other agents. They are read after the change
+   * that stored them, one time for a burst of changes.
+   */
+  #settleSharedRoom(channelId: string): void {
+    if (this.#stopped || this.#settling.has(channelId) || !storedSharedRoom(this.store.get(channelId))) return;
+    this.#settling.add(channelId);
+    const settle = Effect.suspend(() => {
+      this.#settling.delete(channelId);
+      return this.shared.settle(channelId);
+    }).pipe(Effect.ignoreCause({ log: true }));
+    Effect.runSync(Effect.forkIn(settle, this.#scope, { startImmediately: false }));
+  }
+
+  readonly #settling = new Set<string>();
 
   /**
    * A queue snapshot names the channel work it waits behind, read at the moment the queue is
@@ -4554,6 +4706,7 @@ export class ChannelService {
       ...this.#interrupts.values(),
       ...this.#commandFibers.values(),
     ]);
+    yield* this.shared.close();
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);
 }

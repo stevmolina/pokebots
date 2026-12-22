@@ -24,6 +24,7 @@ import { Effect, Exit, Schema, Scope } from "effect";
 import type { PushNotificationSubject } from "./push-notifications";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import type { markerExclusionsForCapabilities } from "./team-api/request-helpers";
+import { withoutThreads } from "./shared-room-events";
 
 /** Events come in bursts, such as a streamed reply. One update covers each burst. */
 const EVENT_DELAY_MS = 1_000;
@@ -51,6 +52,8 @@ export interface LiveActivityPushOptions {
   randomBytes(size: number): Uint8Array;
   /** Whether the member is still a member and not disabled. A removed member gets no more updates. */
   memberActive(memberId: string): boolean;
+  /** Whether the member must not hear about this thread: it works in a shared room of another person. */
+  hiddenThread?(memberId: string, threadId: string): boolean;
   /**
    * The thread of the side thread of the agent that runs the turn, or null when the turn is of the
    * agent's own chat. The link of a view that shows this work then opens that thread.
@@ -360,7 +363,10 @@ export class LiveActivityPushService {
   #read(registration: Registration) {
     const { value, viewer, coordinator } = registration;
     const hidden = viewer.hiddenAgentIds();
-    const snapshot = visibleSnapshot(this.#options.agents.getRuntimeSnapshot(), hidden);
+    const snapshot = withoutThreads(
+      visibleSnapshot(this.#options.agents.getRuntimeSnapshot(), hidden),
+      (threadId) => this.#options.hiddenThread?.(viewer.memberId, threadId) ?? false,
+    );
     coordinator.applyEvent({ serverId: value.serverId, event: { type: "runtime-snapshot", snapshot } }, value.serverId);
     const reads = this.#options.agents.listConversationReads(viewer.memberId, viewer.readOptions);
     const counts = new Map(

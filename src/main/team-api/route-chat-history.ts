@@ -66,7 +66,7 @@ export async function routeChatHistory(
     if (!channels.store.exists(channelId)) throw new HttpError(404, sourceText("error.backend.channelNotFound"));
     const admin = canAdministerServer(member.role);
     // Owners and admins see every channel, as in the channel list.
-    requireVisibleChannel(channels, channelId, admin ? new Set() : hiddenAgentIds);
+    requireVisibleChannel(channels, channelId, admin ? new Set() : hiddenAgentIds, member.role);
     if (path === CHAT_HISTORY_ROUTES.channelClear)
       await runCauseEffect(
         agents.clearChannelContext(channelId, { id: member.id, name: member.name ?? "Team member" }),

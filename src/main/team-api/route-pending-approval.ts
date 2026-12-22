@@ -1,3 +1,4 @@
+import type { ChannelService } from "../../backend/channel-service";
 import {
   PENDING_APPROVAL_CAPABILITY,
   PENDING_APPROVAL_ROUTES,
@@ -19,6 +20,7 @@ export async function routePendingApproval(
   context: TeamApiRequestContext,
   agents: Pick<TeamApiAgents, "pendingApproval" | "listAgents">,
   hiddenAgentIds: ReadonlySet<string>,
+  channels?: Pick<ChannelService, "store">,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
   if (method !== "POST" || url.pathname !== PENDING_APPROVAL_ROUTES.read) return "unmatched";
@@ -35,6 +37,9 @@ export async function routePendingApproval(
     typeof requestId === "string" || typeof requestId === "number" ? agents.pendingApproval(requestId) : undefined;
   // 409, as an answer to a closed request gets. A request of another agent is refused the same way, so a
   // member cannot read past the agent check.
-  if (!approval || approval.agentId !== agentId) throw new HttpError(409, sourceText("error.backend.approvalInactive"));
+  // An approval of work in a shared room is the server owner's only.
+  const shared =
+    approval !== undefined && context.member.role !== "owner" && channels?.store.sharedThread(approval.threadId);
+  if (!approval || shared || approval.agentId !== agentId) throw new HttpError(409, sourceText("error.backend.approvalInactive"));
   return json(200, { approval });
 }

@@ -20,6 +20,12 @@ import {
 } from "@pokebots/contracts/ipc";
 import { markdownPreviewText } from "@pokebots/contracts/markdown-preview-text";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import {
+  clientSharedChannel,
+  sharedAuthor,
+  sharedRoomStopped,
+  storedSharedRoom,
+} from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { changesModelContent } from "./channel-history";
 import { deleteAggregateHistory, deleteReceiptsOf, deleteThreadAttachments } from "./database/database-core";
@@ -148,6 +154,19 @@ export class ChannelStore {
    * works by id as well. `list` would read every message of every channel to answer either. The order
    * is the order of `list`: the layout places the channels it has no order for in it, as the sidebar does.
    */
+  /** A channel as a client reads it: a shared room carries its `room` view (`shared-rooms-stored.ts`). */
+  client<T extends Channel>(channel: T): T {
+    return storedSharedRoom(channel)
+      ? clientSharedChannel(channel, sharedRoomStopped(this.messages(channel.id, undefined, 30)))
+      : channel;
+  }
+
+  /** Whether a thread is an execution thread of a shared room. */
+  sharedThread(threadId: string): boolean {
+    const channelId = this.channelForThread(threadId);
+    return channelId !== null && this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
+  }
+
   ids(): string[] {
     return databaseRows(
       this.database.connection.prepare("SELECT channel_id FROM projection_channels ORDER BY rowid").all(),
@@ -248,7 +267,7 @@ export class ChannelStore {
             })()
           : undefined;
       return {
-        ...channel,
+        ...this.client(channel),
         unreadCount: Number(row.unread ?? 0),
         activeTasks: Number(row.running ?? 0),
         openTasks: Number(row.open ?? 0),
@@ -484,10 +503,17 @@ export class ChannelStore {
     const messages = this.messages(channelId, before, limit + 1);
     const hasOlder = messages.length > limit;
     if (hasOlder) messages.shift();
+    const channel = this.get(channelId);
+    const room = storedSharedRoom(channel);
     return {
-      channel: this.get(channelId),
+      channel: this.client(channel),
       tasks: this.tasks(channelId),
-      messages,
+      messages: room
+        ? messages.map((entry) => {
+            const shared = sharedAuthor(entry, room);
+            return shared ? { ...entry, author: { ...entry.author, shared } } : entry;
+          })
+        : messages,
       olderCursor: hasOlder ? (messages[0]?.sequence ?? null) : null,
       throughSequence: this.latestSequence(channelId),
     };
@@ -974,6 +1000,19 @@ export class ChannelStore {
         return null;
       },
     );
+  }
+
+  /** Whether a file is on a message of a shared room. */
+  sharedAttachment(attachmentId: string): boolean {
+    const rows = databaseRows(
+      this.database.connection
+        .prepare("SELECT DISTINCT channel_id FROM projection_channel_messages WHERE instr(message_json, ?) > 0")
+        .all(JSON.stringify(attachmentId)),
+    );
+    return rows.some((row) => {
+      const channelId = requiredStringColumn(row, "channel_id");
+      return this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
+    });
   }
 
   channelForThread(threadId: string): string | null {

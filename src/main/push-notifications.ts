@@ -49,6 +49,7 @@ import type { PushNotificationStore, PushTarget, StoredPushRegistration } from "
 import type { TeamApiAgents } from "./team-api/dependencies";
 import { markerExclusionsForCapabilities } from "./team-api/request-helpers";
 import { decodeWebPushKeys, encryptWebPush } from "./web-push-encryption";
+import { agentEventThread } from "./shared-room-events";
 
 /** The answer of a turn is among the last messages of the conversation. */
 const ANSWER_PAGE_SIZE = 20;
@@ -129,6 +130,8 @@ interface PushNotificationOptions {
   ): boolean;
   /** The channel whose execution thread `threadId` is, or `null` for an agent's own thread. */
   channelForThread?(threadId: string): AgentNotificationChannel | null;
+  /** Whether the member must not hear about this thread: it works in a shared room of another person. */
+  hiddenThread?(memberId: string, threadId: string): boolean;
   randomBytes(size: number): Uint8Array;
   now?: () => number;
   logger?: { warn(message: string, ...values: unknown[]): void };
@@ -391,6 +394,8 @@ export class PushNotificationService {
       }
       if (this.#options.hiddenAgentIds(protocol, registration.capabilities, memberId).has(subject.agentId))
         return false;
+      const threadId = agentEventThread(received);
+      if (threadId !== null && this.#options.hiddenThread?.(memberId, threadId)) return false;
       // A member at a desktop app sees the event there, and the phone would only repeat it. No desktop
       // notifies about a side thread turn that is not a routine's. So for it, input on the computer in
       // another app does not count: only the use of OpenBot does, and the host computer gets the

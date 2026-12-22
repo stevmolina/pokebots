@@ -12,6 +12,7 @@ import { sortConversationMessages } from "@pokebots/contracts/conversation-order
 import { developmentStartingModel } from "@pokebots/contracts/development-defaults";
 import type { FeedbackFacts } from "@pokebots/contracts/feedback";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import type {
   AgentAccessLevel,
   AgentAnalyticsInput,
@@ -722,6 +723,16 @@ export type AgentUpdate = UpdateAgentInput & {
   /** Only the local `agentFolders` handler sets it, like `additionalFolders`. */
   excludedFolders?: string[];
 };
+
+/** The providers whose side turn starts with no tools at all (`generateTextWithoutTools`). */
+const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
+  "codex",
+  "claude",
+  "pi",
+  "inception",
+  "deepseek",
+  "openrouter",
+]);
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
@@ -1659,6 +1670,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelThread: (threadId) => this.channels.store.channelForThread(threadId) !== null,
+      sharedRoomChannel: (channelId) =>
+        this.channels.store.exists(channelId) && storedSharedRoom(this.channels.store.get(channelId)) !== null,
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       hooks: {
@@ -1724,6 +1737,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
       agents: () => this.listAgents(),
+      answerWithoutTools: (agent, prompt) => this.#answerWithoutTools(agent, prompt),
       generate: (lead, prompt, fallbacks = [], background = false) =>
         Effect.gen({ self: this }, function* () {
           const modelOf = (agent: AgentSummary) =>
@@ -3316,6 +3330,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * The models one agent can run: the catalogue, and the models that only the agent's account after
    * the first serves (#5217).
    */
+  /**
+   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Null for a
+   * provider that cannot run so: the others have tools of their own that need no permission.
+   */
+  readonly #answerWithoutTools = Effect.fn("AgentService.answerWithoutTools")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    prompt: string,
+  ) {
+    if (!TOOL_FREE_PROVIDERS.has(agent.provider)) return null;
+    yield* this.#providers.ensureProvider(agent.provider);
+    const model = this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model);
+    if (!model)
+      return yield* new ProfileGenerationFailed({
+        cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
+      });
+    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+    return yield* this.#profileClients.run(client, (cancelled) =>
+      generateTextWithoutTools(
+        client,
+        { ...model, defaultReasoningEffort: agent.reasoningEffort },
+        prompt,
+        cancelled,
+        () => {},
+      ),
+    );
+  });
+
+  /** The invitations or the shared rooms of this server changed. Only the owner hears it. */
+  sharedRoomsChanged(): void {
+    this.#emit({ type: "shared-rooms-changed" });
+  }
+
   #agentModels(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): AgentModelOption[] {
     const models = this.#endpoints.available();
     const own = this.#providers
