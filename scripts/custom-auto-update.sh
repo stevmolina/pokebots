@@ -143,11 +143,6 @@ main() {
   for _ in 1 2 3; do
     write_status building "$newest" "Building $(describe "$newest")."
     if ! build_and_serve_offer "$newest"; then
-      if [[ -f "$state/superseded" ]]; then
-        rm -f "$state/superseded"
-        write_status interrupted "$newest" "A newer commit replaced this build. The next check builds it."
-        return 0
-      fi
       record_build_failure "$newest"
       return 1
     fi
@@ -411,7 +406,6 @@ build() {
   git -C "$worktree" clean -fdq || return 1
   say "Building $(describe "$commit")."
   [[ "$(git -C "$worktree" rev-parse HEAD)" == "$commit" ]] || return 1
-  rm -f "$state/superseded"
   local cloud=0
   build_cloud "$commit" || cloud=$?
   [[ "$cloud" == 2 ]] || return "$cloud"
@@ -430,13 +424,26 @@ cloud_run() {
     --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion // "none")"'
 }
 
+# True when run $1 saved the app. The run itself can still wait for the machine that is not needed.
+cloud_app_ready() {
+  [[ "$(gh api "repos/stevmolina/pokebots/actions/runs/$1/artifacts?name=pokebots-everyday-mac" \
+    --jq '[.artifacts[] | select(.expired | not)] | length')" == 1 ]]
+}
+
+# True when a machine ran the build of run $1 and a step failed. GitHub also reports "failure" for a run
+# that got no machine; such a job has no steps.
+cloud_build_broke() {
+  [[ "$(gh api "repos/stevmolina/pokebots/actions/runs/$1/jobs" \
+    --jq '[.jobs[] | select(.conclusion == "failure" and (.steps | length) > 0)] | length')" != 0 ]]
+}
+
 # Waits for GitHub's build of commit $1, then downloads and signs it. Returns 0 when the app is in
-# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A build that GitHub cancelled
-# for a newer commit leaves `superseded`. One failed run starts again once for each call, so Retry in
-# the app also starts it again.
+# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A run that got no
+# machine starts again until the 45 minutes end. A broken build starts again once for each call, so
+# Retry in the app also starts it again.
 build_cloud() {
   local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
-  local started=$SECONDS answered=$SECONDS waited=0 rerun=0 active=0
+  local started=$SECONDS answered=$SECONDS waited=0 rerun=0
   while true; do
     if run="$(cloud_run "$commit")"; then
       answered=$SECONDS
@@ -457,31 +464,26 @@ build_cloud() {
       continue
     fi
     read -r id status conclusion <<<"$run"
-    case "$status:$conclusion" in
-      completed:success) break ;;
-      completed:cancelled)
-        if [[ "$active" == 1 ]]; then
-          touch "$state/superseded"
+    if cloud_app_ready "$id"; then break; fi
+    if [[ "$status" != in_progress ]] && ((waited >= ${POKEBOTS_CLOUD_QUEUE:-2700})); then
+      echo "GitHub had no free Mac."
+      return 2
+    fi
+    if [[ "$status" == completed ]]; then
+      if [[ "$conclusion" == success ]]; then
+        echo "GitHub no longer has the app of this build."
+        return 2
+      fi
+      if [[ "$conclusion" != cancelled ]] && cloud_build_broke "$id"; then
+        if [[ "$rerun" == 1 ]]; then
+          echo "The build on GitHub failed: https://github.com/stevmolina/pokebots/actions/runs/$id"
           return 1
         fi
-        ;;
-      completed:*) ;;
-      in_progress:*) active=1 ;;
-      *)
-        active=1
-        if ((waited >= ${POKEBOTS_CLOUD_QUEUE:-2700})); then
-          echo "GitHub had no free Mac."
-          return 2
-        fi
-        ;;
-    esac
-    if [[ "$status" == completed ]]; then
-      if [[ "$rerun" == 1 ]] || ! gh run rerun "$id" --repo stevmolina/pokebots; then
-        echo "The build on GitHub failed: https://github.com/stevmolina/pokebots/actions/runs/$id"
-        return 1
+        rerun=1
       fi
-      echo "The build on GitHub did not finish. Started it again."
-      rerun=1 active=0
+      if gh run rerun "$id" --repo stevmolina/pokebots; then
+        echo "The build on GitHub ended with \"$conclusion\". Started it again."
+      fi
     fi
     sleep "$poll"
   done
