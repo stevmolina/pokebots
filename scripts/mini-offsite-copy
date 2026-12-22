@@ -1,0 +1,79 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+backup_root="${1:?Pass the Mac backup directory}"
+tools="$backup_root/.backup-tools"
+original_receipt="$backup_root/.personal-restic-complete"
+source_dir=/srv/poke-snapshots/personal
+ssh_options=(-o ProxyJump=none -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15
+             -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+password_command="\"$tools/restic-keychain\" read"
+
+# Let the original copy finish before creating new generations.
+[[ -s "$original_receipt" ]] || exit 0
+"$tools/restic-keychain" read >/dev/null
+
+source_state() {
+    /usr/bin/ssh "${ssh_options[@]}" contabo \
+        'sudo -n sha256sum /srv/poke-snapshots/personal/verified.json' | /usr/bin/awk '{print $1}'
+}
+
+catalog_hash="$(source_state)"
+[[ "$catalog_hash" =~ ^[a-f0-9]{64}$ ]]
+generation="$backup_root/personal-restic-refresh-$catalog_hash"
+[[ ! -e "$generation" ]] || exit 0
+
+stage="$backup_root/.personal-restic-refresh-$catalog_hash"
+mkdir -p "$stage"
+# A separate directory keeps interrupted transfers away from verified backups.
+base="$(find "$backup_root" -mindepth 1 -maxdepth 1 -type d -name 'personal-restic-*' \
+    -exec test -f '{}/verified.json' \; -print | while IFS= read -r path; do
+        printf '%s %s\n' "$(stat -f %m "$path")" "$path"
+    done | sort -nr | sed -n '1s/^[0-9]* //p')"
+[[ -n "$base" ]]
+
+free_kib="$(df -Pk "$backup_root" | awk 'NR == 2 {print $4}')"
+source_kib="$(/usr/bin/ssh "${ssh_options[@]}" contabo \
+    'sudo -n du -sk /srv/poke-snapshots/personal/repo' | /usr/bin/awk '{print $1}')"
+[[ "$source_kib" =~ ^[0-9]+$ ]]
+(( free_kib >= source_kib + 20 * 1024 * 1024 )) || {
+    printf 'Insufficient Mac disk space for the encrypted copy\n' >&2
+    exit 1
+}
+
+transport="/usr/bin/ssh ${ssh_options[*]}"
+options=(-rt --partial --bwlimit=6144 --link-dest="$base" --include=/repo/ --include=/verified.json
+         --include=/last-success --exclude='/repo/locks/*' --exclude='/*' -e "$transport")
+/usr/bin/rsync "${options[@]}" --rsync-path='sudo -n /usr/bin/rsync' \
+    "contabo:$source_dir/" "$stage/"
+
+# Limit the time we can block a source job while checking the last changes.
+/usr/bin/rsync "${options[@]}" \
+    --rsync-path="sudo -n /usr/bin/timeout -k 5 90 /usr/bin/flock -w 3 $source_dir/lock /usr/bin/rsync" \
+    "contabo:$source_dir/" "$stage/"
+
+copy_hash="$(/usr/bin/shasum -a 256 "$stage/verified.json" | /usr/bin/awk '{print $1}')"
+[[ "$copy_hash" == "$catalog_hash" && "$(source_state)" == "$catalog_hash" ]]
+restic=("$tools/restic" --no-cache --no-lock --repo "$stage/repo" --password-command "$password_command")
+"${restic[@]}" check >/dev/null 2>&1 || {
+    printf 'Encrypted copy failed the Restic consistency check\n' >&2
+    exit 1
+}
+
+"${restic[@]}" snapshots --json 2>/dev/null | /usr/bin/python3 -c '
+import json
+import sys
+from pathlib import Path
+
+present = {row["id"] for row in json.load(sys.stdin)}
+expected = {row["id"] for row in json.loads(Path(sys.argv[1]).read_text())}
+if not expected or not expected <= present:
+    sys.exit("The local copy does not contain the verified snapshot catalog")
+' "$stage/verified.json"
+
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+/usr/bin/python3 "$script_dir/mini-offsite-recovery.py" "$stage" "${TMPDIR:-/tmp}" \
+    --restic "$tools/restic" --password-command "$password_command" > "$stage/drill.json"
+mv "$stage" "$generation"
+printf 'Verified encrypted Mac backup and SQLite recovery at %s\n' "$(date -u '+%FT%TZ')"
