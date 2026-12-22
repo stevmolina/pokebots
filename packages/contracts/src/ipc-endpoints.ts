@@ -25,6 +25,7 @@ import type {
   UpdateSessionPlacementInput,
 } from "./ipc-session-runner";
 import type { RoomsRequest, RoomsResult } from "./rooms";
+import type { SharedRoomsRequest, SharedRoomsResult } from "./shared-rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
 // The one channel list. Each endpoint holds its wire value, the group it belongs to, and whether it
@@ -1704,6 +1705,10 @@ export const IPC_ENDPOINTS = {
   channelBridge: {
     execute: scopedRequest<ChannelBridgeRequest, ChannelBridgeResult, "required">()("channel-bridge:execute"),
   },
+  // Shared rooms (`shared-rooms-v1` on a joined server). Only the server's owner can use them.
+  sharedRooms: {
+    execute: scopedRequest<SharedRoomsRequest, SharedRoomsResult, "required">()("shared-rooms:execute"),
+  },
   independent: {
     request: request<
       {
@@ -2734,6 +2739,7 @@ export const IPC_GROUP_PATHS = {
   onePasswordConnector: "onePasswordConnector",
   rooms: "rooms",
   channelBridge: "channelBridge",
+  sharedRooms: "sharedRooms",
   independent: "independent",
   agentComputer: "agentComputer",
   device: "device",

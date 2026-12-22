@@ -200,6 +200,7 @@ export const messages = {
   "error.team.roomsListeningUnsupported": "此服务器不支持 Rooms 监听。",
   "error.team.integrationStatusUnsupported": "此服务器不报告其 Pokebots 集成。",
   "error.team.bridgeUnavailable": "此服务器无法与其他服务器共享频道。请将它更新到最新的 Pokebots。",
+  "error.team.sharedRoomsUnavailable": "此服务器不支持共享房间。",
   "error.team.bridgeRoomLinked": "此服务器上的另一个频道已链接到该房间。",
   "error.team.bridgeInviteOwnerOnly": "只有房间的所有者才能创建邀请链接。",
   "error.team.bridgeWaitingForOwner": "需要房间所有者先批准你。批准后请重试。",
@@ -209,4 +210,7 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "此频道已链接到房间。",
   "error.team.bridgeNotLinked": "此频道未链接到房间。",
   "error.team.sessionRunnerCallNotFound": "该会话请求已不再打开。",
+  "error.team.sharedRoomRemoved": "你已不在此房间中。",
+  "error.team.sharedRoomAliasTaken": "该别名已被使用。",
+  "error.team.sharedRoomFeatureMissing": "Rooms 暂时无法执行此操作。",
 } as const satisfies PartialTranslation<typeof source>;

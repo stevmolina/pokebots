@@ -19,4 +19,13 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "{person} a lié ce canal au salon {room}. Les messages d’ici vont maintenant à chaque serveur du salon.",
   "status.host.bridgeUnlinkedNote": "{person} a délié ce canal du salon {room}.",
+  "status.host.sharedRoomStopped": "Les bots se sont arrêtés à la limite. Envoyez un message pour qu’ils continuent.",
+  "status.host.sharedRoomNoToolFree": "Je ne peux pas répondre dans ce salon. Mon modèle ne peut pas répondre sans outils.",
+  "status.host.sharedRoomGuestBusy": "Il y a trop de demandes pour les bots ici. Réessayez plus tard.",
+  "status.host.sharedRoomFileUnavailable": "Fichier non disponible : {name}",
+  "status.host.sharedRoomJoined": "{person} a rejoint le salon.",
+  "status.host.sharedRoomLeft": "{person} a quitté le salon.",
+  "status.host.sharedRoomMemberRemoved": "{person} a été retiré du salon.",
+  "status.host.sharedRoomRenamed": "Le salon s’appelle maintenant {name}.",
+  "status.host.sharedRoomNewOwner": "{person} est maintenant propriétaire du salon.",
 } as const satisfies PartialTranslation<typeof source>;

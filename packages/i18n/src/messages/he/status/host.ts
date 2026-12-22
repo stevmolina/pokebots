@@ -17,4 +17,13 @@ export const messages = {
   "status.host.bridgeLeftNote": "{server} עזב את החדר.",
   "status.host.bridgeLinkedNote": "{person} קישר/ה את הערוץ לחדר {room}. מעכשיו הודעות כאן נשלחות לכל שרת בחדר.",
   "status.host.bridgeUnlinkedNote": "{person} ביטל/ה את קישור הערוץ לחדר {room}.",
+  "status.host.sharedRoomStopped": "הבוטים נעצרו במגבלה. שלחו הודעה כדי שימשיכו.",
+  "status.host.sharedRoomNoToolFree": "אינני יכול לענות בחדר הזה. המודל שלי לא יכול לענות בלי כלים.",
+  "status.host.sharedRoomGuestBusy": "יש כאן יותר מדי בקשות לבוטים. נסו שוב מאוחר יותר.",
+  "status.host.sharedRoomFileUnavailable": "הקובץ לא זמין: {name}",
+  "status.host.sharedRoomJoined": "{person} הצטרף לחדר.",
+  "status.host.sharedRoomLeft": "{person} עזב את החדר.",
+  "status.host.sharedRoomMemberRemoved": "{person} הוסר מהחדר.",
+  "status.host.sharedRoomRenamed": "שם החדר הוא עכשיו {name}.",
+  "status.host.sharedRoomNewOwner": "{person} הוא עכשיו הבעלים של החדר.",
 } as const satisfies PartialTranslation<typeof source>;

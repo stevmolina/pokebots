@@ -17,4 +17,13 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "{person} łączy ten kanał z pokojem {room}. Wiadomości stąd trafiają teraz do każdego serwera w pokoju.",
   "status.host.bridgeUnlinkedNote": "{person} odłącza ten kanał od pokoju {room}.",
+  "status.host.sharedRoomStopped": "Boty zatrzymały się na limicie. Wyślij wiadomość, aby mogły kontynuować.",
+  "status.host.sharedRoomNoToolFree": "Nie mogę odpowiadać w tym pokoju. Mój model nie potrafi odpowiadać bez narzędzi.",
+  "status.host.sharedRoomGuestBusy": "Jest tu zbyt wiele próśb do botów. Spróbuj później.",
+  "status.host.sharedRoomFileUnavailable": "Plik niedostępny: {name}",
+  "status.host.sharedRoomJoined": "{person} dołącza do pokoju.",
+  "status.host.sharedRoomLeft": "{person} opuszcza pokój.",
+  "status.host.sharedRoomMemberRemoved": "{person} – usunięto z pokoju.",
+  "status.host.sharedRoomRenamed": "Pokój nazywa się teraz {name}.",
+  "status.host.sharedRoomNewOwner": "{person} jest teraz właścicielem pokoju.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -209,6 +209,7 @@ export const messages = {
   "error.team.integrationStatusUnsupported": "Bu sunucu Pokebots entegrasyonlarını bildirmiyor.",
   "error.team.bridgeUnavailable":
     "Bu sunucu kanalları diğer sunucularla paylaşamaz. En yeni Pokebots sürümüne güncelle.",
+  "error.team.sharedRoomsUnavailable": "Paylaşılan odalar bu sunucuda kullanılamıyor.",
   "error.team.bridgeRoomLinked": "Bu sunucudaki başka bir kanal o odaya bağlı.",
   "error.team.bridgeInviteOwnerOnly": "Davet bağlantısını yalnızca odanın sahibi oluşturabilir.",
   "error.team.bridgeWaitingForOwner": "Önce odanın sahibi seni onaylamalı. Onayladıktan sonra tekrar dene.",
@@ -218,4 +219,7 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "Bu kanal zaten bir odaya bağlı.",
   "error.team.bridgeNotLinked": "Bu kanal bir odaya bağlı değil.",
   "error.team.sessionRunnerCallNotFound": "Bu oturum isteği artık açık değil.",
+  "error.team.sharedRoomRemoved": "Artık bu odada değilsiniz.",
+  "error.team.sharedRoomAliasTaken": "Bu takma ad alınmış.",
+  "error.team.sharedRoomFeatureMissing": "Rooms bunu henüz yapamıyor.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -208,6 +208,7 @@ export const messages = {
   "error.team.integrationStatusUnsupported": "このサーバーは Pokebots の連携の状態を報告しません。",
   "error.team.bridgeUnavailable":
     "このサーバーは他のサーバーとチャンネルを共有できません。最新の Pokebots に更新してください。",
+  "error.team.sharedRoomsUnavailable": "このサーバーでは共有ルームを利用できません。",
   "error.team.bridgeRoomLinked": "このサーバーの別のチャンネルがそのルームにリンクされています。",
   "error.team.bridgeInviteOwnerOnly": "招待リンクを作れるのはルームのオーナーだけです。",
   "error.team.bridgeWaitingForOwner": "まずルームのオーナーの承認が必要です。承認後にもう一度お試しください。",
@@ -217,4 +218,7 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "このチャンネルはすでにルームにリンクされています。",
   "error.team.bridgeNotLinked": "このチャンネルはルームにリンクされていません。",
   "error.team.sessionRunnerCallNotFound": "そのセッションのリクエストはもう開いていません。",
+  "error.team.sharedRoomRemoved": "このルームにはもう参加していません。",
+  "error.team.sharedRoomAliasTaken": "そのエイリアスは使われています。",
+  "error.team.sharedRoomFeatureMissing": "Rooms はまだこの操作に対応していません。",
 } as const satisfies PartialTranslation<typeof source>;

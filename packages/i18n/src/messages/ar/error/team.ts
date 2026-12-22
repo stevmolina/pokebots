@@ -207,6 +207,7 @@ export const messages = {
   "error.team.roomsListeningUnsupported": "هذا الخادم لا يدعم الاستماع إلى Rooms.",
   "error.team.integrationStatusUnsupported": "لا يُبلغ هذا الخادم عن تكاملات Pokebots الخاصة به.",
   "error.team.bridgeUnavailable": "لا يمكن لهذا الخادم مشاركة القنوات مع خوادم أخرى. حدّثه إلى أحدث إصدار من Pokebots.",
+  "error.team.sharedRoomsUnavailable": "الغرف المشتركة غير متاحة على هذا الخادم.",
   "error.team.bridgeRoomLinked": "قناة أخرى على هذا الخادم مرتبطة بتلك الغرفة.",
   "error.team.bridgeInviteOwnerOnly": "يمكن لمالك الغرفة فقط إنشاء رابط دعوة.",
   "error.team.bridgeWaitingForOwner": "يجب أن يوافق مالك الغرفة عليك أولًا. حاول مرة أخرى بعد موافقته.",
@@ -216,4 +217,7 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "هذه القناة مرتبطة بغرفة بالفعل.",
   "error.team.bridgeNotLinked": "هذه القناة غير مرتبطة بغرفة.",
   "error.team.sessionRunnerCallNotFound": "طلب الجلسة هذا لم يعد مفتوحًا.",
+  "error.team.sharedRoomRemoved": "لم تعد في هذه الغرفة.",
+  "error.team.sharedRoomAliasTaken": "هذا الاسم المستعار مستخدم.",
+  "error.team.sharedRoomFeatureMissing": "لا يمكن لـ Rooms فعل ذلك بعد.",
 } as const satisfies PartialTranslation<typeof source>;

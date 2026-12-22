@@ -76,4 +76,13 @@ export const messages = defineMessages("status.host", {
   "status.host.peer.TurnFailed": "The local provider could not finish this turn. Check its installation and sign-in.",
   "status.host.peer.Interrupted": "The server restarted during this turn. Check the workspace before you retry.",
   "status.host.peer.SaveFailed": "Save failed.",
+  "status.host.sharedRoomStopped": "The bots stopped at the limit. Send a message to let them continue.",
+  "status.host.sharedRoomNoToolFree": "I cannot answer in this room. My model cannot answer without tools.",
+  "status.host.sharedRoomGuestBusy": "There are too many requests for the bots here. Try again later.",
+  "status.host.sharedRoomFileUnavailable": "File not available: {name}",
+  "status.host.sharedRoomJoined": "{person} joined the room.",
+  "status.host.sharedRoomLeft": "{person} left the room.",
+  "status.host.sharedRoomMemberRemoved": "{person} was removed from the room.",
+  "status.host.sharedRoomRenamed": "The room is now called {name}.",
+  "status.host.sharedRoomNewOwner": "{person} is now the owner of the room.",
 });

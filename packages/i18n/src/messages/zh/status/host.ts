@@ -17,4 +17,13 @@ export const messages = {
   "status.host.bridgeLeftNote": "{server} 已离开此房间。",
   "status.host.bridgeLinkedNote": "{person} 把这个频道链接到了房间 {room}。现在这里的消息会发到房间里的每台服务器。",
   "status.host.bridgeUnlinkedNote": "{person} 取消了此频道与房间 {room} 的链接。",
+  "status.host.sharedRoomStopped": "机器人已达到上限而停止。发送一条消息让它们继续。",
+  "status.host.sharedRoomNoToolFree": "我无法在此房间回答。我的模型无法在没有工具的情况下回答。",
+  "status.host.sharedRoomGuestBusy": "这里向机器人发出的请求过多。请稍后再试。",
+  "status.host.sharedRoomFileUnavailable": "文件不可用:{name}",
+  "status.host.sharedRoomJoined": "{person} 加入了房间。",
+  "status.host.sharedRoomLeft": "{person} 离开了房间。",
+  "status.host.sharedRoomMemberRemoved": "{person} 已被移出房间。",
+  "status.host.sharedRoomRenamed": "房间现在名为 {name}。",
+  "status.host.sharedRoomNewOwner": "{person} 现在是房间所有者。",
 } as const satisfies PartialTranslation<typeof source>;

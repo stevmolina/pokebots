@@ -5,6 +5,8 @@ import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { type ConversationMessage, isConversationMessage } from "./ipc-conversation-messages";
 import { optionalHistoryExtent } from "./ipc-decoding";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "./runtime-values";
+import type { SharedRoomView } from "./shared-rooms";
+import { isSharedRoomView } from "./shared-rooms-decoding";
 
 export const CHANNEL_CHATS_CAPABILITY = "channel-chats-v1";
 export const CHANNEL_DELETE_CAPABILITY = "channel-delete-v1";
@@ -148,6 +150,22 @@ export interface Channel extends ChannelDraft {
    * more fields (`ChannelBridge`); a client reads only these.
    */
   bridge?: ChannelBridgeView;
+  /**
+   * A shared room (`shared-rooms.ts`), as this server's owner sees it. Only the host builds it, and a
+   * joined server sends it with `shared-rooms-v1`. It is never stored.
+   */
+  room?: SharedRoomView;
+}
+
+/**
+ * Who wrote a message of a shared room, so that a client shows it without reading a name. `owner` is
+ * the person who owns an agent. `you`: this person or this person's agent.
+ */
+export interface ChannelSharedAuthor {
+  name: string;
+  owner?: string;
+  kind: "person" | "agent";
+  you?: boolean;
 }
 
 export interface SetChannelImageInput {
@@ -185,7 +203,7 @@ export interface ChannelMessage {
   id: string;
   channelId: string;
   sequence: number;
-  author: { kind: "member" | "agent" | "coordinator"; id: string; name: string };
+  author: { kind: "member" | "agent" | "coordinator"; id: string; name: string; shared?: ChannelSharedAuthor };
   taskId: string | null;
   superseded: boolean;
   message: ConversationMessage;
@@ -324,9 +342,16 @@ export function normalizeChannelDraft(value: unknown): DynamicRecord | undefined
  * with such an icon is still refused.
  */
 function normalizeSavedChannel(value: unknown): DynamicRecord | undefined {
-  const channel = readableBridge(readableLead(readableBrowser(normalizeChannelDraft(value))));
+  const channel = readableRoom(readableBridge(readableLead(readableBrowser(normalizeChannelDraft(value)))));
   if (!channel || channel.icon === undefined || channel.icon === null || isChannelIcon(channel.icon)) return channel;
   const { icon: _unreadable, ...rest } = channel;
+  return rest;
+}
+
+/** A room this version cannot read is left out, so the channel stays readable. */
+function readableRoom(channel: DynamicRecord | undefined): DynamicRecord | undefined {
+  if (!channel || channel.room === undefined || isSharedRoomView(channel.room)) return channel;
+  const { room: _unreadable, ...rest } = channel;
   return rest;
 }
 
@@ -446,7 +471,8 @@ export function isChannel(value: unknown): value is Channel {
     sequence(value.revision) &&
     isBoundedString(value.createdAt, 80) &&
     (value.imageUrl === undefined || value.imageUrl === null || isBoundedString(value.imageUrl, 2048)) &&
-    (value.bridge === undefined || isChannelBridgeView(value.bridge))
+    (value.bridge === undefined || isChannelBridgeView(value.bridge)) &&
+    (value.room === undefined || isSharedRoomView(value.room))
   );
 }
 

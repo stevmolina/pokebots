@@ -18,4 +18,13 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "{person}님이 이 채널을 {room} 방에 연결했습니다. 이제 여기의 메시지는 방의 모든 서버로 갑니다.",
   "status.host.bridgeUnlinkedNote": "{person}님이 이 채널과 {room} 방의 연결을 해제했습니다.",
+  "status.host.sharedRoomStopped": "봇이 한도에서 멈췄습니다. 계속하려면 메시지를 보내세요.",
+  "status.host.sharedRoomNoToolFree": "이 방에서는 답할 수 없습니다. 제 모델은 도구 없이 답할 수 없습니다.",
+  "status.host.sharedRoomGuestBusy": "여기 봇에 대한 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+  "status.host.sharedRoomFileUnavailable": "파일을 사용할 수 없음: {name}",
+  "status.host.sharedRoomJoined": "{person}님이 방에 참여했습니다.",
+  "status.host.sharedRoomLeft": "{person}님이 방에서 나갔습니다.",
+  "status.host.sharedRoomMemberRemoved": "{person}님이 방에서 제거되었습니다.",
+  "status.host.sharedRoomRenamed": "방 이름이 {name}(으)로 바뀌었습니다.",
+  "status.host.sharedRoomNewOwner": "{person}님이 이제 방 소유자입니다.",
 } as const satisfies PartialTranslation<typeof source>;

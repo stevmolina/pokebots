@@ -206,6 +206,7 @@ export const messages = {
   "error.team.roomsListeningUnsupported": "이 서버는 Rooms 듣기를 지원하지 않습니다.",
   "error.team.integrationStatusUnsupported": "이 서버는 Pokebots 연동 상태를 알려 주지 않습니다.",
   "error.team.bridgeUnavailable": "이 서버는 다른 서버와 채널을 공유할 수 없습니다. 최신 Pokebots로 업데이트하세요.",
+  "error.team.sharedRoomsUnavailable": "이 서버에서는 공유 룸을 사용할 수 없습니다.",
   "error.team.bridgeRoomLinked": "이 서버의 다른 채널이 그 방에 연결되어 있습니다.",
   "error.team.bridgeInviteOwnerOnly": "방 소유자만 초대 링크를 만들 수 있습니다.",
   "error.team.bridgeWaitingForOwner": "먼저 방 소유자의 승인이 필요합니다. 승인 후 다시 시도하세요.",
@@ -215,4 +216,7 @@ export const messages = {
   "error.team.bridgeAlreadyLinked": "이 채널은 이미 방에 연결되어 있습니다.",
   "error.team.bridgeNotLinked": "이 채널은 방에 연결되어 있지 않습니다.",
   "error.team.sessionRunnerCallNotFound": "그 세션 요청은 이미 열려 있지 않아요.",
+  "error.team.sharedRoomRemoved": "이 방에 더 이상 참여하고 있지 않습니다.",
+  "error.team.sharedRoomAliasTaken": "이미 사용 중인 별칭입니다.",
+  "error.team.sharedRoomFeatureMissing": "Rooms에서는 아직 할 수 없습니다.",
 } as const satisfies PartialTranslation<typeof source>;
