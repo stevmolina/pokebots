@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Run an offline Mini on a disposable Linux Docker host.
+set -euo pipefail
+export LC_ALL=C
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+[[ $# -ge 2 && $# -le 3 ]] || fail "Usage: mini-isolation provision NAME LOCAL_IMAGE_ID | start|stop|suspend|resume|status NAME"
+operation=$1
+name=$2
+[[ $name =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || fail "Invalid Mini name."
+[[ $(uname -s) == Linux && $EUID == 0 ]] || fail "Run as root on the disposable Linux host."
+case $operation in
+  provision) [[ ${3:-} =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Use a local immutable image ID." ;;
+  start|stop|suspend|resume|status) [[ $# == 2 ]] || fail "Expected a Mini name." ;;
+  *) fail "Unknown Mini operation." ;;
+esac
+
+# Use only the local daemon. A Docker CLI context can point to a live host.
+unset DOCKER_CONTEXT DOCKER_HOST DOCKER_TLS DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+export DOCKER_HOST=unix:///var/run/docker.sock
+umask 077
+root=/var/lib/pokebots-mini-disposable
+install -d -m 0700 "$root"
+exec 9>"$root/lock"
+flock 9
+
+tenant="$root/$name"
+container="pokebots-mini-disposable-$name"
+disk="$tenant/data.img"
+mount_at="$tenant/data"
+
+mount_data() {
+  if ! mountpoint -q "$mount_at"; then
+    mount -o loop,nodev,nosuid,nodiscard,X-fstrim.notrim "$disk" "$mount_at"
+  fi
+  device=$(findmnt --noheadings --output SOURCE --mountpoint "$mount_at")
+  [[ $device =~ ^/dev/loop[0-9]+$ ]] || fail "Unexpected Mini data mount."
+  read -r backing <"/sys/class/block/${device#/dev/}/loop/backing_file"
+  [[ $backing == "$disk" ]] || fail "Wrong Mini data disk."
+}
+
+inspect() {
+  docker container inspect --format "$1" "$container"
+}
+
+check_owner() {
+  [[ $(inspect '{{index .Config.Labels "dev.pokebots.mini.disposable"}}') == "$name" ]] ||
+    fail "The container does not belong to this Mini."
+}
+
+stop_container() {
+  if [[ $(inspect '{{.State.Running}}') == true ]]; then
+    docker container stop --time 60 "$container" >/dev/null
+  fi
+}
+
+if [[ $operation == provision ]]; then
+  [[ $(docker image inspect --format '{{.Id}}' "$3") == "$3" ]] || fail "Local image is missing."
+  volumes=$(docker image inspect --format '{{range $path, $options := .Config.Volumes}}{{println $path}}{{end}}' "$3")
+  [[ -z $volumes || $volumes == /data ]] || fail "The image declares additional writable volumes."
+  [[ $(docker info --format '{{.CgroupVersion}}') == 2 ]] || fail "The Mini requires cgroup v2."
+  if inspect '{{.Id}}' >/dev/null 2>&1; then
+    fail "The Mini container already exists."
+  fi
+  # mkdir fails if a previous attempt left any data. Keep that data for inspection.
+  mkdir "$tenant"
+  mkdir "$mount_at"
+  fallocate --length 5000000000 "$disk"
+  mkfs.ext4 -q -m 0 -E nodiscard "$disk"
+  mount_data
+  install -d -m 0700 -o 1000 -g 1000 "$mount_at/workspace"
+  docker container create --pull never --name "$container" \
+    --label "dev.pokebots.mini.disposable=$name" \
+    --network none --restart no --read-only --user 1000:1000 \
+    --security-opt no-new-privileges=true --cap-drop ALL \
+    --cpus 1 --memory 2000000000 --memory-swap 2000000000 --pids-limit 512 \
+    --log-driver local --log-opt max-size=5m --log-opt max-file=2 \
+    --tmpfs /tmp:exec,mode=1777,size=256m \
+    --tmpfs /var/tmp:exec,mode=1777,size=64m \
+    --tmpfs /run/openbot:mode=0700,uid=1000,gid=1000,size=16m \
+    --mount "type=bind,src=$mount_at/workspace,dst=/data" "$3" >/dev/null
+  touch "$tenant/provisioned"
+  exit
+fi
+
+[[ -f $tenant/provisioned ]] || fail "The Mini is not provisioned."
+check_owner
+case $operation in
+  start)
+    [[ ! -e $tenant/suspended ]] || fail "The Mini is suspended."
+    mount_data
+    docker container start "$container" >/dev/null
+    ;;
+  stop) stop_container ;;
+  suspend)
+    touch "$tenant/suspended"
+    sync "$tenant/suspended" "$tenant"
+    stop_container
+    ;;
+  resume)
+    if [[ -e $tenant/suspended ]]; then
+      stop_container
+      mv -f "$tenant/suspended" "$tenant/last-suspension"
+      sync "$tenant"
+    fi
+    ;;
+  status)
+    running=$(inspect '{{.State.Running}}')
+    if [[ -e $tenant/suspended ]]; then
+      printf '{"suspended":true,"running":%s}\n' "$running"
+    else
+      printf '{"suspended":false,"running":%s}\n' "$running"
+    fi
+    ;;
+esac
