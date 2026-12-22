@@ -1343,6 +1343,7 @@ export const messages = {
   "mobile.server.providers.openPage": "فتح صفحة تسجيل الدخول",
   "mobile.server.providers.copy": "نسخ",
   "mobile.server.providers.copyCode": "نسخ الرمز",
+  "mobile.server.providers.copyLink": "نسخ الرابط",
   "mobile.server.providers.paste": "لصق",
   "mobile.server.providers.codeStepChatgpt":
     "في ChatGPT على كمبيوتر، افتح إعدادات الأمان وفعّل تسجيل الدخول برمز الجهاز لـ Codex. في حساب العمل، يفعّله مسؤول مساحة العمل.",

@@ -86,6 +86,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "このコードを入力",
   "provider.codeLogin.codeLabel": "ログインコード {code}",
   "provider.codeLogin.copyCode": "コードをコピー",
+  "provider.codeLogin.copyLink": "リンクをコピー",
   "provider.codeLogin.expired": "このコードは期限切れです。",
   "provider.codeLogin.expiresIn": "待機しています。コードの有効期限は残り {time} です。",
   "provider.codeLogin.verifying": "コードを確認しました。{name} へのサインインを完了しています…",

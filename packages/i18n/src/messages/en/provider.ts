@@ -92,6 +92,7 @@ export const messages = defineMessages("provider", {
   "provider.codeLogin.enterCode": "Enter this code",
   "provider.codeLogin.codeLabel": "Login code {code}",
   "provider.codeLogin.copyCode": "Copy code",
+  "provider.codeLogin.copyLink": "Copy link",
   "provider.codeLogin.expired": "This code has expired.",
   "provider.codeLogin.expiresIn": "Waiting for you. The code expires in {time}.",
   "provider.codeLogin.verifying": "Code accepted. Finishing the {name} sign-in…",

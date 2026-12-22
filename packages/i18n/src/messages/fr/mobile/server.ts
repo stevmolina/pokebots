@@ -1083,6 +1083,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Ouvrir la page de connexion",
   "mobile.server.providers.copy": "Copier",
   "mobile.server.providers.copyCode": "Copier le code",
+  "mobile.server.providers.copyLink": "Copier le lien",
   "mobile.server.providers.paste": "Coller",
   "mobile.server.providers.codeStepChatgpt":
     "Dans ChatGPT sur un ordinateur, ouvrez les paramètres de sécurité et activez la connexion par code d’appareil pour Codex. Pour un compte professionnel, l’administrateur de votre espace de travail l’active.",

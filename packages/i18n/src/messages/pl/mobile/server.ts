@@ -1162,6 +1162,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Otwórz stronę logowania",
   "mobile.server.providers.copy": "Kopiuj",
   "mobile.server.providers.copyCode": "Kopiuj kod",
+  "mobile.server.providers.copyLink": "Kopiuj link",
   "mobile.server.providers.paste": "Wklej",
   "mobile.server.providers.codeStepChatgpt":
     "W ChatGPT na komputerze otwórz ustawienia bezpieczeństwa i włącz logowanie kodem urządzenia dla Codex. Na koncie służbowym włącza je administrator obszaru roboczego.",

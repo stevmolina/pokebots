@@ -50,6 +50,9 @@ export function providerConnectRoute(
 ): ProviderConnectRoute {
   if (!place) return NO_ROUTE;
   if (place.kind === "computer") {
+    // A link sign-in (Cursor) runs as Connect: its browser sign-in gives Pokebots no link when
+    // the browser does not open, and the dialog's Open button covers the browser case.
+    if (agentProviderDescriptor(provider).localCodeSignIn === "link") return { connect: "code", alternative: null };
     return {
       connect: "browser",
       alternative: localCodeSignInProviders(place.platform).includes(provider) ? "code" : null,

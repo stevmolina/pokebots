@@ -199,6 +199,8 @@ export interface AgentTasksOptions {
  * It never imports the agent service facade.
  */
 export class AgentTasks implements TaskLanes {
+  /** The last check of the plan of each side thread, by thread id, for `unfinishedPlans`. */
+  readonly #planChecks = new Map<string, { updatedAt: string; open: boolean }>();
   readonly #codingJobs: CodingJobs | undefined;
   readonly #store: AgentThreadStore;
   readonly #mailbox: MailboxStore;
@@ -806,6 +808,28 @@ export class AgentTasks implements TaskLanes {
       times: this.#store.settlementTimes(threadId),
       unfinishedPlan: this.#store.hasUnfinishedPlan(threadId),
     };
+  }
+
+  /**
+   * The side threads of these agents whose last turn completed with open steps in its plan, with the time
+   * it ended. The agent said that the work is not done. After `since`, the plan counts as left behind.
+   */
+  unfinishedPlans(
+    agentIds: ReadonlySet<string>,
+    since: string,
+  ): Array<{ agentId: string; taskId: string; since: number }> {
+    return [...agentIds].flatMap((agentId) =>
+      this.#store.list(agentId).flatMap((task) => {
+        if (task.closedAt !== null || task.outcome !== "completed" || task.updatedAt < since) return [];
+        // Each runtime snapshot asks this, so a thread is read again only after it changed.
+        let plan = this.#planChecks.get(task.threadId);
+        if (plan?.updatedAt !== task.updatedAt) {
+          plan = { updatedAt: task.updatedAt, open: this.#store.hasUnfinishedPlan(task.threadId) };
+          this.#planChecks.set(task.threadId, plan);
+        }
+        return plan.open ? [{ agentId, taskId: task.taskId, since: Date.parse(task.updatedAt) || 0 }] : [];
+      }),
+    );
   }
 
   /** When a newer chat that the agent started took over the work of a side thread that ended. */

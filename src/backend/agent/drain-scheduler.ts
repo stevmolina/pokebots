@@ -1351,7 +1351,7 @@ export class DrainScheduler {
         snapshot.messages.push({
           id: item.id,
           author: item.sender.kind === "agent" ? "agent" : "user",
-          source: item.sender.kind === "agent" ? "agent" : "user",
+          source: item.sender.kind === "user" ? "user" : item.sender.kind,
           ...(item.sender.kind === "agent" ? { senderAgentId: item.sender.agentId } : {}),
           replyToMessageId: item.replyToMessageId,
           attachments: item.attachments,

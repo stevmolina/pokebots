@@ -29,7 +29,7 @@ export interface ThreadSettlementState {
   agentId: string;
   threadId: string;
   pinned?: boolean;
-  /** The chat is settled. New work after this time wakes it. */
+  /** The chat is settled. New work after this time wakes it, but not a chat that the user settled (see the rule). */
   settledAt?: number;
   settledBy?: ThreadSettledBy;
   /** The user reopened the chat. The host settles it again only after a new turn completes. */
@@ -179,7 +179,8 @@ export function threadSettlementKey(agentId: string, threadId: string): string {
  *   turn of the chat. Output that does not count as unread (a quiet routine answer, an exchange
  *   between agents) is not activity: it does not wake a settled chat.
  * - `completedAt`: the end of the last turn, when it completed.
- * - `userAt`: the latest message of a person in the chat.
+ * - `userAt`: the latest message of a person in the chat. A routine run or another agent is not a person.
+ * - `askedAt`: while a question, an approval or a browser takeover waits, when the latest one came.
  * - `replacedAt`: for a chat that failed or was interrupted, the time a newer chat of the agent took
  *   over its work and named it. Null when no chat did.
  */
@@ -190,6 +191,7 @@ export interface ThreadSettlementFacts {
   activityAt: number;
   completedAt: number | null;
   userAt: number;
+  askedAt?: number | null | undefined;
   replacedAt?: number | null | undefined;
 }
 
@@ -241,8 +243,9 @@ export function hasValues(state: ThreadSettlementState): boolean {
  * The automatic rule for one chat of one member. It is a pure function of what the host knows, so a
  * restart, a second device or a sweep that runs twice gives the same result.
  *
- * 1. New work after a settle wakes the chat: a settle never hides newer work. A turn that runs wakes
- *    it, and so does a question to the user in a chat that the host settled.
+ * 1. A chat that the user settled stays settled until a person writes in it or the agent asks the user
+ *    something new. Its own follow-ups, a routine run, a report of another agent and an open plan do not
+ *    bring it back. A chat that the host settled wakes on any new work, a running turn or a question.
  * 2. A snooze ends at its time, or at a new message of a person, or when the chat asks for the user.
  * 3. The host settles a chat that is not pinned, snoozed, running, queued, waiting for the user or
  *    limited, and that the member read: the read mark covers all output that counts as unread.
@@ -271,14 +274,14 @@ export function decideThreadSettlement(input: {
 }): ThreadSettlementDecision {
   const { now, facts, state, read, idleMs } = input;
   if (state?.settledAt !== undefined) {
-    // New work wakes the chat. A turn that runs counts too, so work that came in the same millisecond
-    // as the settle is not hidden. A question to the user wakes a chat that the host settled; a chat
-    // that the user settled while it waited stays until new work. A failed or interrupted turn with no
+    // The user's settle is a decision, so only a person's message or a question that came after it wakes
+    // the chat. The host's settle is a guess: any new work wakes it. A turn that runs counts too, so work
+    // that came in the same millisecond as the settle is not hidden. A failed or interrupted turn with no
     // new output does not wake a chat: the host settles such chats too.
     const woken =
-      facts.activityAt > state.settledAt ||
-      facts.status === "busy" ||
-      (state.settledBy !== "user" && facts.status === "needs-user");
+      state.settledBy === "user"
+        ? facts.userAt > state.settledAt || (facts.status === "needs-user" && (facts.askedAt ?? 0) > state.settledAt)
+        : facts.activityAt > state.settledAt || facts.status === "busy" || facts.status === "needs-user";
     if (woken) return { kind: "change", next: withoutSettle(state), reason: "wake" };
     return { kind: "none", dueAt: null, needsMerge: false };
   }

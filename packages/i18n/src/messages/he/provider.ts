@@ -84,6 +84,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "יש להזין את הקוד הזה",
   "provider.codeLogin.codeLabel": "קוד התחברות {code}",
   "provider.codeLogin.copyCode": "העתקת הקוד",
+  "provider.codeLogin.copyLink": "העתקת קישור",
   "provider.codeLogin.expired": "תוקף הקוד הזה פג.",
   "provider.codeLogin.expiresIn": "ממתין לך. תוקף הקוד יפוג בעוד {time}.",
   "provider.codeLogin.verifying": "הקוד התקבל. משלים את ההתחברות ל-{name}…",

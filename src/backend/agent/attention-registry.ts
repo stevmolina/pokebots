@@ -224,6 +224,27 @@ interface PendingApproval {
   needsPhone?: boolean;
 }
 
+/** The open requests of one kind, with the time each one came. An update of a request keeps its time. */
+class RequestMap<Request> extends Map<RequestId, Request> {
+  // Made at the first request: a field initializer runs too late for a `set` of the Map constructor.
+  #times: Map<RequestId, number> | undefined;
+
+  override set(id: RequestId, request: Request): this {
+    this.#times ??= new Map();
+    if (!this.has(id)) this.#times.set(id, Date.now());
+    return super.set(id, request);
+  }
+
+  askedAt(id: RequestId): number {
+    return this.#times?.get(id) ?? 0;
+  }
+
+  override delete(id: RequestId): boolean {
+    this.#times?.delete(id);
+    return super.delete(id);
+  }
+}
+
 export type ToolApprovalDecision = "accept" | "decline" | "cancel";
 
 const TOOL_APPROVAL_METHOD = "openbot/tool-approval";
@@ -645,9 +666,9 @@ export class AttentionRegistry {
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
-  readonly #prompts = new Map<RequestId, PendingPrompt>();
-  readonly #approvals = new Map<RequestId, PendingApproval>();
-  readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
+  readonly #prompts = new RequestMap<PendingPrompt>();
+  readonly #approvals = new RequestMap<PendingApproval>();
+  readonly #takeovers = new RequestMap<PendingBrowserTakeover>();
   /** By tab id. */
   readonly #heldTakeoverResults = new Map<string, HeldTakeoverResult>();
 
@@ -728,6 +749,22 @@ export class AttentionRegistry {
         (pending) => pending.request.agentId === agentId && pending.request.threadId === publicThreadId,
       )
     );
+  }
+
+  /** When the latest open question, approval or browser takeover of this thread came, in milliseconds, or null. */
+  latestAttentionAt(agentId: string, publicThreadId: string): number | null {
+    const times = [
+      ...[...this.#prompts].flatMap(([id, pending]) =>
+        pending.agentId === agentId && pending.publicThreadId === publicThreadId ? [this.#prompts.askedAt(id)] : [],
+      ),
+      ...[...this.#approvals].flatMap(([id, { approval }]) =>
+        approval.agentId === agentId && approval.threadId === publicThreadId ? [this.#approvals.askedAt(id)] : [],
+      ),
+      ...[...this.#takeovers].flatMap(([id, { request }]) =>
+        request.agentId === agentId && request.threadId === publicThreadId ? [this.#takeovers.askedAt(id)] : [],
+      ),
+    ];
+    return times.length > 0 ? Math.max(...times) : null;
   }
 
   /**
