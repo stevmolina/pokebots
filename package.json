@@ -349,6 +349,7 @@
     "test:provider-update-after-app-upgrade": "bun scripts/provider-update-after-app-upgrade-e2e.ts",
     "test:provider-automatic-update-retry": "bun scripts/provider-automatic-update-retry-e2e.ts",
     "test:provider-update-retry": "bun scripts/provider-update-retry-e2e.ts",
+    "test:provider-quiet-download": "bun scripts/provider-quiet-download-e2e.ts",
     "test:provider-runtime-remove": "bun scripts/provider-runtime-remove-e2e.ts",
     "test:provider-exit-session": "bun scripts/provider-exit-session-e2e.ts",
     "test:codex-hung-app-server": "bun scripts/codex-hung-app-server-e2e.ts",
