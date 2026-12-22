@@ -79,7 +79,6 @@ export function roomLine(room: SharedRoomView): MobileTextKey | null {
   if (room.connection === "signed-out") return "mobile.channel.room.lineSignedOut";
   if (room.connection === "offline") return "mobile.channel.room.lineOffline";
   if (room.paused || room.settings.paused) return "mobile.channel.room.linePaused";
-  if (room.stopped) return "mobile.channel.room.lineStopped";
   return null;
 }
 

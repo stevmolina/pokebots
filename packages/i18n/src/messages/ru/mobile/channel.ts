@@ -247,7 +247,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Вы вышли из Rooms. Войдите в настройках комнаты.",
   "mobile.channel.room.lineOffline": "Сообщения отправятся, когда связь восстановится.",
   "mobile.channel.room.linePaused": "Боты приостановлены в этой комнате.",
-  "mobile.channel.room.lineStopped": "Боты дошли до лимита. Отправьте сообщение, чтобы продолжить.",
   "mobile.channel.room.invitePeople": "Пригласить людей",
   "mobile.channel.room.personActions": "{name}, действия",
   "mobile.channel.room.removeTitle": "Удалить {name}?",

@@ -211,7 +211,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "已退出 Rooms。请在房间设置中登录。",
   "mobile.channel.room.lineOffline": "连接恢复后将发送消息。",
   "mobile.channel.room.linePaused": "此房间中的机器人已暂停。",
-  "mobile.channel.room.lineStopped": "机器人已达上限。发送消息即可继续。",
   "mobile.channel.room.invitePeople": "邀请成员",
   "mobile.channel.room.personActions": "{name}，选项",
   "mobile.channel.room.removeTitle": "移除 {name}？",

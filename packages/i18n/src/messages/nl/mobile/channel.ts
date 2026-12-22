@@ -221,7 +221,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Uitgelogd bij Rooms. Log in via de ruimte-instellingen.",
   "mobile.channel.room.lineOffline": "Berichten worden verzonden zodra de verbinding terug is.",
   "mobile.channel.room.linePaused": "Bots zijn gepauzeerd in deze ruimte.",
-  "mobile.channel.room.lineStopped": "Bots zijn bij de limiet gestopt. Stuur een bericht om door te gaan.",
   "mobile.channel.room.invitePeople": "Mensen uitnodigen",
   "mobile.channel.room.personActions": "{name}, opties",
   "mobile.channel.room.removeTitle": "{name} verwijderen?",

@@ -215,7 +215,6 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.lineSignedOut": "Signed out of Rooms. Sign in from the room settings.",
   "mobile.channel.room.lineOffline": "Messages send when the connection is back.",
   "mobile.channel.room.linePaused": "Bots are paused in this room.",
-  "mobile.channel.room.lineStopped": "Bots stopped at the limit. Send a message to continue.",
   "mobile.channel.room.invitePeople": "Invite people",
   "mobile.channel.room.personActions": "{name}, options",
   "mobile.channel.room.removeTitle": "Remove {name}?",

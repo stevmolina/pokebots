@@ -256,7 +256,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "سُجّل خروجك من Rooms. سجّل الدخول من إعدادات الغرفة.",
   "mobile.channel.room.lineOffline": "تُرسل الرسائل عند عودة الاتصال.",
   "mobile.channel.room.linePaused": "الروبوتات متوقفة مؤقتًا في هذه الغرفة.",
-  "mobile.channel.room.lineStopped": "توقفت الروبوتات عند الحد. أرسل رسالة للمتابعة.",
   "mobile.channel.room.invitePeople": "دعوة أشخاص",
   "mobile.channel.room.personActions": "{name}، خيارات",
   "mobile.channel.room.removeTitle": "إزالة {name}؟",

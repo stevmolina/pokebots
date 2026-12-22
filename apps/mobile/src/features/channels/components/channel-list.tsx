@@ -35,7 +35,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { currentText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import { ChannelAvatar } from "./channel-avatar";
+import { ChannelAvatar, hasOwnPicture } from "./channel-avatar";
 
 function useChannelMenuActions(channel: ChannelSummary, serverId: string) {
   const { t } = useText();
@@ -333,9 +333,12 @@ export const ChannelListRow = memo(function ChannelListRow({
   // picture first. The swipe and the menu mount when the list stops.
   const rowChrome = useListRowChrome(!pinned, scrolling, index);
   const chrome = pinned || rowChrome;
-  const openLabel = title
+  const openName = title
     ? t("mobile.channel.list.openWithTitle", { name: channel.name, title })
     : t("mobile.channel.list.open", { name: channel.name });
+  const openLabel = channel.room ? `${openName}, ${t("mobile.channel.room.shared")}` : openName;
+  // A shared room with no picture of its own already shows two people, so it gets no second mark.
+  const marked = channel.room ? hasOwnPicture(channel) : Boolean(channel.bridge);
   // The calm look of Settings > Appearance > New design: the row of the design preview.
   const calm = useCalmRows() && !pinned;
   const calmColors = useCalmColors();
@@ -426,7 +429,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography>
-                  {channel.bridge || channel.room ? <SharedMark color={calmColors.time} /> : null}
+                  {marked ? <SharedMark color={calmColors.time} /> : null}
                 </View>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -462,7 +465,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography.Paragraph>
-                  {channel.bridge || channel.room ? <SharedMark /> : null}
+                  {marked ? <SharedMark /> : null}
                 </View>
                 <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}

@@ -217,7 +217,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Rooms からサインアウトしています。ルーム設定からサインインしてください。",
   "mobile.channel.room.lineOffline": "接続が戻るとメッセージが送信されます。",
   "mobile.channel.room.linePaused": "このルームのボットは一時停止中です。",
-  "mobile.channel.room.lineStopped": "ボットが上限で停止しました。メッセージを送ると再開します。",
   "mobile.channel.room.invitePeople": "メンバーを招待",
   "mobile.channel.room.personActions": "{name}、操作",
   "mobile.channel.room.removeTitle": "{name} さんを削除しますか？",

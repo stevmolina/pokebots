@@ -223,7 +223,6 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Sin sesión en Rooms. Inicia sesión desde los ajustes de la sala.",
   "mobile.channel.room.lineOffline": "Los mensajes se envían cuando vuelva la conexión.",
   "mobile.channel.room.linePaused": "Los bots están en pausa en esta sala.",
-  "mobile.channel.room.lineStopped": "Los bots llegaron al límite. Envía un mensaje para continuar.",
   "mobile.channel.room.invitePeople": "Invitar personas",
   "mobile.channel.room.personActions": "{name}, opciones",
   "mobile.channel.room.removeTitle": "¿Quitar a {name}?",
