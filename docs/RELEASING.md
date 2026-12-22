@@ -62,11 +62,36 @@ The inherited workflows stay disabled. None of these commands publishes a GitHub
   verify the ZIP checksum against latest-mac.yml. Only publish the stapled DMG, ZIP, ZIP
   blockmap and update metadata from dist-apple to the matching stevmolina/pokebots release.
   Do not publish a DMG blockmap generated before stapling.
-- TestFlight: run `POKEBOTS_BUILD_NUMBER=1 bash scripts/apple-release.sh ios` with an unused
-  build number, then `bash scripts/apple-release.sh testflight` for the reviewed archive.
+- TestFlight: run `POKEBOTS_BUILD_NUMBER=<number> bash scripts/apple-release.sh ios` with a number
+  above the last TestFlight build and below the next GitHub run's, then `bash scripts/apple-release.sh testflight` for the reviewed archive.
   Apple distributes updates. This single-target beta omits push, widgets, share extensions,
   shortcuts and universal links. No Expo update server or upstream project is attached.
   Submit only to external beta review. Check public enrollment before linking it.
+
+### Build them on GitHub
+
+**Actions → Pokebots Apple release → Run workflow**, on `main`. No Mac of ours takes part.
+
+- Mac: builds, signs, notarizes and checks Pokebots Desktop. Download the DMG, ZIP and update
+  metadata from the run. The workflow publishes no GitHub release.
+- iPhone: builds, signs, asks Apple to validate, then uploads to TestFlight. The build number is the
+  run number times 100 plus the attempt. It grows with each run of this workflow file, so do not
+  rename the file.
+
+The keys are secrets of the `apple-release` environment, which only `main` can use: `APPLE_MAC_P12`
+and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`,
+`APPLE_IOS_PROFILE` (App Store profile), `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID` and
+`APPLE_API_ISSUER` (App Store Connect key). The build steps get no key. They
+do share the machine with the later signing steps, so a harmful dependency could still reach a key.
+
+The iPhone certificate and profile expire on 2027-12-18 and the Mac certificate on 2028-01-17. Replace
+the secret before then. A new app right, such as push, also needs a new profile: the signing step
+stops and says so.
+
+The iPhone job uses Xcode 26. From April 2027 Apple accepts only builds from Xcode 27, so move the job
+to the `xcode-27` runner before then.
+
+A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it again.
 
 ## Pokebots versions and tags
 
