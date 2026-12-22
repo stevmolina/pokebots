@@ -78,12 +78,6 @@ export interface SharedRoomsHost {
   privateRoots: () => readonly string[];
 }
 
-/** Whether a message was in the room when I joined it. */
-function beforeJoin(room: StoredSharedRoom, message: RoomMessage): boolean {
-  if (message.id <= room.joinedThrough) return true;
-  return room.joinedAt !== undefined && message.at != null && Date.parse(message.at) <= room.joinedAt;
-}
-
 /** A URL stays as it is: its path is not a path of this computer. */
 const URL_PATTERN = /([a-z][a-z0-9+.-]+:\/\/[^\s"'`<>)\]]*)/giu;
 /** The usual private places, a drive letter and the home shortcut. Each needs a separator after it. */
@@ -255,7 +249,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
     const event = message.event;
     const person = event?.user;
     // An event from before the join, such as an earlier removal, never changes my state.
-    if (!event || beforeJoin(room, message)) return;
+    if (!event || message.id <= room.joinedThrough) return;
     if (event.type === "removed" && person?.id === room.me.id) return yield* this.state(channel.id, "removed");
     if (event.type === "renamed") {
       return yield* this.host.channels.sharedNote({
@@ -327,7 +321,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
       text: shown,
       createdAt: Number.isNaN(at) ? null : new Date(at).toISOString(),
       attachments: files.attachments,
-      quiet: beforeJoin(room, message) || Date.now() - at > LATE_MS,
+      quiet: message.id <= room.joinedThrough || Date.now() - at > LATE_MS,
     });
   });
 

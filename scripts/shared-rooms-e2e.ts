@@ -39,7 +39,8 @@ import { outgoingSharedText } from "../src/main/shared-rooms-sync";
 import { LATE_MARK, type RoomsUnderTest, realService, startRooms } from "./shared-rooms-e2e-service";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/shared-rooms-e2e");
-const WAIT_MS = 30_000;
+/** The real service takes 30 posts a minute from one account, so a post can wait for the next minute. */
+const WAIT_MS = realService() ? 90_000 : 30_000;
 
 const checks: string[] = [];
 const check = (name: string, ok: boolean, detail?: unknown) => {
@@ -68,13 +69,7 @@ function agentSummary(root: string, id: string, name: string): AgentSummary {
   };
 }
 
-async function openHost(
-  service: RoomsUnderTest,
-  directory: string,
-  person: string,
-  agents: Array<[string, string]>,
-  historyPages?: number,
-) {
+async function openHost(service: RoomsUnderTest, directory: string, person: string, agents: Array<[string, string]>) {
   const database = new OpenBotDatabase(directory);
   await Effect.runPromise(database.initialize());
   const summaries = agents.map(([id, name]) => agentSummary(directory, id, name));
@@ -124,7 +119,7 @@ async function openHost(
     notify: () => {
       notified += 1;
     },
-    timing: { invitations: 150, cache: 0, ...(historyPages ? { historyPages } : {}) },
+    timing: { invitations: 150, cache: 0 },
   });
   await Effect.runPromise(bridge.start());
   await Effect.runPromise(shared.start());
@@ -775,8 +770,7 @@ async function guestLimit(service: RoomsUnderTest) {
     const note = sourceText("status.host.sharedRoomGuestBusy");
     const ask = async (count: number) => {
       await ana.send(a, `@Analyst request ${count}`);
-      // The real service takes 30 posts a minute from one account, so a post can wait for the next one.
-      await until(`Ben reads request ${count}`, () => ben.find(b, `@Analyst request ${count}`), 90_000);
+      await until(`Ben reads request ${count}`, () => ben.find(b, `@Analyst request ${count}`));
     };
     // Each task ends before the next request, so that only the hourly limit can refuse one.
     for (let count = 1; count <= 30; count += 1) {
@@ -815,15 +809,14 @@ async function guestLimit(service: RoomsUnderTest) {
 /** Deleting, joining again, a long history, lost rights, two opens at once and outgoing paths. */
 async function hardening(service: RoomsUnderTest) {
   const hosts: Host[] = [];
-  const open = async (person: string, agents: Array<[string, string]>, historyPages?: number) => {
-    const host = await openHost(service, join(root, `hard-${person}`), person, agents, historyPages);
+  const open = async (person: string, agents: Array<[string, string]>) => {
+    const host = await openHost(service, join(root, `hard-${person}`), person, agents);
     hosts.push(host);
     return host;
   };
   try {
     const ana = await open("ana", []);
-    // One page of history at a join, so that a short room is already too long to read to its end.
-    const ben = await open("ben", [["ben-analyst", "Analyst"]], 1);
+    const ben = await open("ben", [["ben-analyst", "Analyst"]]);
     const cara = await open("cara", []);
     const make = async (name: string, email: string) => {
       const made = await ana.run({
@@ -941,10 +934,10 @@ async function hardening(service: RoomsUnderTest) {
       const id = joined.channelId ?? "";
       await until("Ben reads the old request", () => ben.find(id, "@Analyst an old request"));
       await quiet();
-      check("A message from before the join starts nothing, past the pages that are read", ben.asked.length === 0);
+      check("A message from before the join starts nothing, also in a long room", ben.asked.length === 0);
       await ana.send(long.a, "@Analyst a new request");
       await until("a new request starts", () => ben.asked.length === 1);
-      check("A message after the join still starts the bot", true);
+      check("A message right after the join starts the bot", true);
     }
 
     const roots = ["/data", "/Users/ana/Library/Application Support/Pokebots"];
@@ -1073,10 +1066,10 @@ async function roomSecurity(service: RoomsUnderTest) {
     for (let count = 1; count <= 24; count += 1) {
       ben.replies.set("ben-analyst", count % 2 ? "" : "PROVIDER-ERROR");
       await ana.send(a, `@Analyst silent ${count}`);
-      await until(`silent call ${count}`, () => ben.asked.length === count, 90_000);
+      await until(`silent call ${count}`, () => ben.asked.length === count);
     }
     await ana.send(a, "@Analyst one too many");
-    await until("the busy note", () => ben.texts(b).includes(sourceText("status.host.sharedRoomGuestBusy")), 90_000);
+    await until("the busy note", () => ben.texts(b).includes(sourceText("status.host.sharedRoomGuestBusy")));
     check("Empty and failed answers count toward the guest limit, one time each", ben.asked.length === 24);
     check(
       "A line break in a message cannot write the line of another person",

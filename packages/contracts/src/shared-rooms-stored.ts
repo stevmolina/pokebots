@@ -26,8 +26,6 @@ export interface StoredSharedRoom {
   features: SharedRoomFeature[];
   /** Room messages up to this id came before I joined. They show, and they start nothing. */
   joinedThrough: number;
-  /** Set when the history was too long to read to its end: a message at or before this time starts nothing. */
-  joinedAt?: number;
 }
 
 /** A coordinator note with this id prefix says that the bots stopped at the limit. */

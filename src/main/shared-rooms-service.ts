@@ -56,7 +56,6 @@ const STATE_CACHE_MS = 10_000;
 const INVITATION_POLL_MS = 60_000;
 const LINK_USES = 25;
 const LINK_HOURS = 24 * 7;
-const HISTORY_PAGES = 20;
 const NAME_LIMIT = 80;
 
 type ErrorKey =
@@ -88,7 +87,7 @@ export interface SharedRoomsServiceOptions extends SharedRoomsHost {
   bridge: ChannelBridgeService;
   /** Tells the clients that the invitations or the rooms changed. */
   notify: () => void;
-  timing?: { invitations?: number; cache?: number; historyPages?: number };
+  timing?: { invitations?: number; cache?: number };
 }
 
 export class SharedRoomsService {
@@ -323,16 +322,20 @@ export class SharedRoomsService {
     });
   }
 
-  /** Where the history of a room ends now. What it holds shows in the chat, and starts nothing. */
+  /**
+   * The last message of a room now. What the room holds shows in the chat, and starts nothing.
+   * The service gives only the messages after a position, so the step doubles until it is past the end
+   * and then halves back: a few small reads, also in a long room, and no clock to compare.
+   */
   readonly #joinPoint = Effect.fn("SharedRoomsService.joinPoint")(function* (this: SharedRoomsService, root: string) {
-    let joinedThrough = 0;
-    for (let page = 0; page < (this.options.timing?.historyPages ?? HISTORY_PAGES); page += 1) {
-      const messages = (yield* this.#ask(decodeMessages, `${root}/messages?since=${joinedThrough}&limit=100`)).messages;
-      if (!messages.length) return { joinedThrough };
-      joinedThrough = Math.max(joinedThrough, ...messages.map((message) => message.id));
+    let last = 0;
+    let growing = true;
+    for (let step = 1; step >= 1; step = growing ? step * 2 : step / 2) {
+      const next = (yield* this.#ask(decodeMessages, `${root}/messages?since=${last + step - 1}&limit=1`)).messages[0];
+      if (next && next.id > last) last = next.id;
+      else growing = false;
     }
-    // The history goes on: the time of the join covers the rest.
-    return { joinedThrough, joinedAt: Date.now() };
+    return last;
   });
 
   /** The chat of a room that I joined again: my state starts new, and old events do not change it. */
@@ -346,11 +349,11 @@ export class SharedRoomsService {
   ) {
     const { root, channel } = yield* this.#linked(channelId);
     const detail = yield* this.#ask(decodeRoomDetail, root);
-    const since = yield* this.#joinPoint(root);
-    yield* this.sync.patch(channelId, (bridge, { joinedAt: _joinedAt, ...room }) => {
+    const joinedThrough = yield* this.#joinPoint(root);
+    yield* this.sync.patch(channelId, (bridge, room) => {
       const next: StoredSharedRoom = {
         ...room,
-        ...since,
+        joinedThrough,
         me: { id: account.me.id, name: account.me.name, tag: account.me.tag },
         role: detail.room.role === "owner" ? "owner" : "member",
         settings: { ...room.settings, guests },
@@ -411,7 +414,7 @@ export class SharedRoomsService {
     if (this.#bridged(target.id)) return yield* refused("error.team.bridgeRoomLinked");
     const root = `/rooms/${encodeURIComponent(target.id)}`;
     const detail = yield* this.#ask(decodeRoomDetail, root);
-    const since = fresh ? { joinedThrough: 0 } : yield* this.#joinPoint(root);
+    const joinedThrough = fresh ? 0 : yield* this.#joinPoint(root);
     const channelId = randomUUID();
     const name = detail.room.name.slice(0, NAME_LIMIT);
     yield* this.options.channels
@@ -439,7 +442,7 @@ export class SharedRoomsService {
       people: [],
       connection: "ok",
       features: account.features,
-      ...since,
+      joinedThrough,
     };
     const people = this.sync.people(detail, stored);
     const sentAfter = this.options.channels.store.messages(channelId, undefined, 1).at(-1)?.sequence ?? 0;
