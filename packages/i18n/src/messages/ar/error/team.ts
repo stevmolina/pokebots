@@ -219,7 +219,8 @@ export const messages = {
   "error.team.sessionRunnerCallNotFound": "طلب الجلسة هذا لم يعد مفتوحًا.",
   "error.team.sharedRoomRemoved": "لم تعد في هذه الغرفة.",
   "error.team.sharedRoomLeaveBeforeDelete": "غادر هذه الغرفة المشتركة قبل حذف المحادثة.",
-  "error.team.sharedRoomGuestToolsOff": "لم يعد بإمكان الآخرين استخدام بوتاتك مع أدواتها في هذه الغرفة. اسمح بذلك قبل متابعة هذه المهمة.",
+  "error.team.sharedRoomGuestToolsOff":
+    "لم يعد بإمكان الآخرين استخدام بوتاتك مع أدواتها في هذه الغرفة. اسمح بذلك قبل متابعة هذه المهمة.",
   "error.team.sharedRoomAliasTaken": "هذا الاسم المستعار مستخدم.",
   "error.team.sharedRoomFeatureMissing": "لا يمكن لـ Rooms فعل ذلك بعد.",
 } as const satisfies PartialTranslation<typeof source>;

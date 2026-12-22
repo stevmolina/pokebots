@@ -220,7 +220,8 @@ export const messages = {
   "error.team.sessionRunnerCallNotFound": "そのセッションのリクエストはもう開いていません。",
   "error.team.sharedRoomRemoved": "このルームにはもう参加していません。",
   "error.team.sharedRoomLeaveBeforeDelete": "チャットを削除する前に、この共有ルームから退出してください。",
-  "error.team.sharedRoomGuestToolsOff": "このルームでは、他の人はあなたのボットのツールを使えなくなりました。このタスクを続けるには、先に許可してください。",
+  "error.team.sharedRoomGuestToolsOff":
+    "このルームでは、他の人はあなたのボットのツールを使えなくなりました。このタスクを続けるには、先に許可してください。",
   "error.team.sharedRoomAliasTaken": "そのエイリアスは使われています。",
   "error.team.sharedRoomFeatureMissing": "Rooms はまだこの操作に対応していません。",
 } as const satisfies PartialTranslation<typeof source>;

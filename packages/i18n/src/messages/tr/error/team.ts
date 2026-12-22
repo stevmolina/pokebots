@@ -221,7 +221,8 @@ export const messages = {
   "error.team.sessionRunnerCallNotFound": "Bu oturum isteği artık açık değil.",
   "error.team.sharedRoomRemoved": "Artık bu odada değilsiniz.",
   "error.team.sharedRoomLeaveBeforeDelete": "Sohbeti silmeden önce bu paylaşılan odadan ayrılın.",
-  "error.team.sharedRoomGuestToolsOff": "Diğer kişiler artık bu odada botlarınızı araçlarla kullanamaz. Bu göreve devam etmeden önce buna izin verin.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Diğer kişiler artık bu odada botlarınızı araçlarla kullanamaz. Bu göreve devam etmeden önce buna izin verin.",
   "error.team.sharedRoomAliasTaken": "Bu takma ad alınmış.",
   "error.team.sharedRoomFeatureMissing": "Rooms bunu henüz yapamıyor.",
 } as const satisfies PartialTranslation<typeof source>;

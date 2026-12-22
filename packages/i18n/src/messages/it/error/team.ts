@@ -242,7 +242,8 @@ export const messages = {
   "error.team.sessionRunnerCallNotFound": "Questa richiesta di sessione non è più aperta.",
   "error.team.sharedRoomRemoved": "Non sei più in questa stanza.",
   "error.team.sharedRoomLeaveBeforeDelete": "Esci da questa stanza condivisa prima di eliminare la chat.",
-  "error.team.sharedRoomGuestToolsOff": "Le altre persone non possono più usare gli strumenti dei tuoi bot in questa stanza. Consentilo prima di continuare questa attività.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Le altre persone non possono più usare gli strumenti dei tuoi bot in questa stanza. Consentilo prima di continuare questa attività.",
   "error.team.sharedRoomAliasTaken": "Questo alias è già in uso.",
   "error.team.sharedRoomFeatureMissing": "Rooms non può ancora farlo.",
 } as const satisfies PartialTranslation<typeof source>;

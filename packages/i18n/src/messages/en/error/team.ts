@@ -229,7 +229,8 @@ export const messages = defineMessages("error.team", {
   "error.team.sessionRunnerCallNotFound": "That session request is not open.",
   "error.team.sharedRoomRemoved": "You are not in this room anymore.",
   "error.team.sharedRoomLeaveBeforeDelete": "Leave this shared room before you delete the chat.",
-  "error.team.sharedRoomGuestToolsOff": "Other people can no longer use your bots with tools in this room. Allow it before you continue this task.",
+  "error.team.sharedRoomGuestToolsOff":
+    "Other people can no longer use your bots with tools in this room. Allow it before you continue this task.",
   "error.team.sharedRoomAliasTaken": "That alias is taken.",
   "error.team.sharedRoomFeatureMissing": "Rooms cannot do this yet.",
 });
