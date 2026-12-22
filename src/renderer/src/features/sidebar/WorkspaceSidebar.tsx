@@ -54,6 +54,7 @@ import { createActiveThreadPreferences, sidebarMainThreadActivity } from "./side
 import { useSidebar } from "./sidebar-context";
 import { sidebarPort } from "./sidebar-port";
 import { createServerThreadSettlement } from "./sidebar-thread-settlement";
+import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "./sidebar-top-orders";
 
 /**
  * The list of Agents and people. It reads the most domains of any pane, and every
@@ -403,6 +404,8 @@ export function WorkspaceSidebar(props: {
    * pins and people belong to one server, so the view has none of them.
    */
   const allMachinesOn = () => allMachines.active();
+  const topOrders = createSidebarTopOrders("openbot:sidebar-top-order");
+  const topOrderView = () => (allMachinesOn() ? ALL_MACHINES_VIEW : activeServerId());
   const allMachinesSidebar = createMemo(() => {
     if (!allMachinesOn()) return undefined;
     const hidden = userHiddenAgentIds();
@@ -651,6 +654,8 @@ export function WorkspaceSidebar(props: {
             ? allMachinesFoldersServerIds().size > 0
             : activeServerSupportsCapability("sidebar-folders-v1")
         }
+        topOrder={topOrders.topOrder(topOrderView())}
+        onTopOrderChange={(order) => topOrders.saveTopOrder(topOrderView(), order)}
         collapsedSectionIds={allMachinesOn() ? allMachines.collapsedSectionIds() : collapsedSidebarSectionIds()}
         onMutateLayout={mutateSidebarLayoutForView}
         sectionDuplicateSupported={

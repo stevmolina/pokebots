@@ -2,7 +2,7 @@
  * The folders of the open chat list.
  *
  * Under the Working section, the list shows each folder at the top of the layout in the layout order,
- * then "No folder". Every bot stays in its folder whatever the state of its chats, so this part does
+ * then "No folder", Recent and Settled, which the user can drag among the folders. Every bot stays in its folder whatever the state of its chats, so this part does
  * not reorder when an agent starts or finishes work. People, the hidden agents and the deleted channels
  * follow the chats of "No folder".
  *
@@ -13,19 +13,20 @@
  */
 
 import { SIDEBAR_PEOPLE_SECTION_ID, SIDEBAR_UNASSIGNED_SECTION_ID } from "@pokebots/contracts/ipc";
-import { Button } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
+import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatRow } from "./SidebarChatRow";
-import { SidebarDockHeadContent } from "./SidebarDockHead";
+import { type SidebarChatSectionsModel, SidebarRecentSection, SidebarSettledSection } from "./SidebarChatSections";
 import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarSectionResolver } from "./sidebar-agent-order";
 import { useSidebarScope } from "./sidebar-scope";
+import { isSidebarBuiltInSection, SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
 import type { SidebarChatItem } from "./sidebar-types";
 
 /** Rows of the open list, in the order given. */
@@ -111,24 +112,15 @@ function SidebarDockUnassigned(groupProps: {
       data-dock-group={SIDEBAR_UNASSIGNED_SECTION_ID}
     >
       <header>
-        <Button
-          variant="ghost"
-          type="button"
-          class="sidebar-section-toggle sidebar-dock-head"
-          aria-expanded={open() ? "true" : "false"}
-          aria-controls={`sidebar-section-body-${SIDEBAR_UNASSIGNED_SECTION_ID}`}
-          data-cuelume-open={open() ? undefined : ""}
-          data-cuelume-close={open() ? "" : undefined}
-          data-cuelume-emphasis="subtle"
-          onClick={() => groupProps.onToggle()}
-        >
-          <SidebarDockHeadContent
-            name={t("sidebar.dock.noFolder")}
-            count={groupProps.chats.length}
-            open={open()}
-            unread={groupProps.chats.some(unread)}
-          />
-        </Button>
+        <SidebarBuiltInHead
+          sectionId={SIDEBAR_UNASSIGNED_SECTION_ID}
+          bodyId={`sidebar-section-body-${SIDEBAR_UNASSIGNED_SECTION_ID}`}
+          name={t("sidebar.dock.noFolder")}
+          count={groupProps.chats.length}
+          open={open()}
+          unread={groupProps.chats.some(unread)}
+          onToggle={() => groupProps.onToggle()}
+        />
       </header>
       <SidebarChatBody id={SIDEBAR_UNASSIGNED_SECTION_ID} open={open()}>
         <SidebarChatRows chats={groupProps.chats} />
@@ -299,47 +291,86 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
   return { folderIds, unassigned, unassignedShown, isOpen: dockGroupIsOpen, toggle: toggleDockGroup };
 }
 
-/** The folders of the list, under the Working section. They scroll with the rows. It hides while it has no group. */
-export function SidebarChatDock(dockProps: { groups: SidebarChatDockGroups; open: SidebarDockOpenState }) {
-  const { pending, props } = useSidebarScope();
+/** Where the editor of a new top folder shows in the list: after the last folder. */
+const DRAFT_ENTRY = "draft";
+
+/**
+ * The list under the Working section: the folders, "No folder", Recent and Settled, in the order of this
+ * device. They scroll with the rows. It hides while it has no group.
+ */
+export function SidebarChatDock(dockProps: {
+  groups: SidebarChatDockGroups;
+  open: SidebarDockOpenState;
+  sections: SidebarChatSectionsModel;
+}) {
+  const { pending, props, setBuiltInSectionIsShown, topOrder } = useSidebarScope();
   const { t } = useText();
   const open = () => dockProps.open;
   const draftShown = () => {
     const target = pending.sectionEditor?.target;
     return target?.kind === "create" && (target.parentId ?? null) === null;
   };
+  const chatsShown = () => {
+    const { recent, snoozed, settled } = dockProps.sections.groups();
+    return recent.length + snoozed.length + settled.length > 0;
+  };
+  setBuiltInSectionIsShown((sectionId) => {
+    if (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return open().unassignedShown();
+    return dockProps.sections.groups()[sectionId === SIDEBAR_RECENT_SECTION_ID ? "recent" : "settled"].length > 0;
+  });
+  const entries = createMemo(() => {
+    const order = topOrder();
+    const last = order.findLastIndex((id) => !isSidebarBuiltInSection(id));
+    const place = last < 0 ? order.indexOf(SIDEBAR_UNASSIGNED_SECTION_ID) : last + 1;
+    return [...order.slice(0, place), DRAFT_ENTRY, ...order.slice(place)];
+  });
+  const folder = (sectionId: string) => (
+    <SidebarDockFolder
+      sectionId={sectionId}
+      groups={dockProps.groups}
+      open={open().isOpen(sectionId)}
+      onToggle={() => open().toggle(sectionId)}
+    />
+  );
+  const unassigned = () => (
+    <Show when={open().unassignedShown()}>
+      <SidebarDockUnassigned
+        chats={open().unassigned()}
+        open={open().isOpen(SIDEBAR_UNASSIGNED_SECTION_ID)}
+        onToggle={() => open().toggle(SIDEBAR_UNASSIGNED_SECTION_ID)}
+      >
+        <SidebarPeopleSection sectionId={SIDEBAR_PEOPLE_SECTION_ID} />
+        <SidebarHiddenGroup />
+        <Show when={props.showingArchivedChannels}>
+          <section class="sidebar-chat-group sidebar-section" aria-label={t("sidebar.deletedChannels.title")}>
+            <h2 class="sidebar-section-name">{t("sidebar.deletedChannels.title")}</h2>
+            <For each={props.deletedChannels} fallback={<p>{t("sidebar.deletedChannels.empty")}</p>}>
+              {(channel) => <SidebarChannelRow channel={channel} />}
+            </For>
+          </section>
+        </Show>
+      </SidebarDockUnassigned>
+    </Show>
+  );
   return (
-    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown()}>
+    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown() || chatsShown()}>
       <div class="sidebar-dock">
-        <For each={open().folderIds()}>
-          {(sectionId) => (
-            <SidebarDockFolder
-              sectionId={sectionId}
-              groups={dockProps.groups}
-              open={open().isOpen(sectionId)}
-              onToggle={() => open().toggle(sectionId)}
-            />
+        <For each={entries()}>
+          {(entry) => (
+            <Switch fallback={folder(entry)}>
+              <Match when={entry === DRAFT_ENTRY}>
+                <SidebarSectionDraft parentId={null} />
+              </Match>
+              <Match when={entry === SIDEBAR_UNASSIGNED_SECTION_ID}>{unassigned()}</Match>
+              <Match when={entry === SIDEBAR_RECENT_SECTION_ID}>
+                <SidebarRecentSection sections={dockProps.sections} />
+              </Match>
+              <Match when={entry === SIDEBAR_SETTLED_SECTION_ID}>
+                <SidebarSettledSection sections={dockProps.sections} />
+              </Match>
+            </Switch>
           )}
         </For>
-        <SidebarSectionDraft parentId={null} />
-        <Show when={open().unassignedShown()}>
-          <SidebarDockUnassigned
-            chats={open().unassigned()}
-            open={open().isOpen(SIDEBAR_UNASSIGNED_SECTION_ID)}
-            onToggle={() => open().toggle(SIDEBAR_UNASSIGNED_SECTION_ID)}
-          >
-            <SidebarPeopleSection sectionId={SIDEBAR_PEOPLE_SECTION_ID} />
-            <SidebarHiddenGroup />
-            <Show when={props.showingArchivedChannels}>
-              <section class="sidebar-chat-group sidebar-section" aria-label={t("sidebar.deletedChannels.title")}>
-                <h2 class="sidebar-section-name">{t("sidebar.deletedChannels.title")}</h2>
-                <For each={props.deletedChannels} fallback={<p>{t("sidebar.deletedChannels.empty")}</p>}>
-                  {(channel) => <SidebarChannelRow channel={channel} />}
-                </For>
-              </section>
-            </Show>
-          </SidebarDockUnassigned>
-        </Show>
       </div>
     </Show>
   );
