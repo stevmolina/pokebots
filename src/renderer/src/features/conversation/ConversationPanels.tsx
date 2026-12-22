@@ -882,7 +882,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
             <ShiplyPickerDialog
               target={target()}
               serverName={props.server?.name}
-              threadId={props.threads?.open?.id}
+              threadId={props.threads?.open?.threadId ?? props.agent?.threadId ?? undefined}
               openUrl={(url) => void conversationRuntime(props).openUrl(url)}
               onOpenSession={(session) =>
                 showShiplyPane({ kind: "session", task: session.task, lease: session.lease, control: false })

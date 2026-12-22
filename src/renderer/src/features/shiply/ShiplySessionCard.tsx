@@ -54,7 +54,11 @@ export default function ShiplySessionCard(props: {
   const { t, format } = useText();
   const statusText = useSessionStatus();
   const calls = props.target.calls;
-  const read = createShiplyRead(calls, () => calls.session({ task: props.session.task, lease: props.session.lease }));
+  const read = createShiplyRead(
+    calls,
+    () => calls.session({ task: props.session.task, lease: props.session.lease }),
+    false,
+  );
   const visibility = createVisible();
   const [stopping, setStopping] = createSignal(false);
   const [stopFailed, setStopFailed] = createSignal(false);
@@ -75,11 +79,22 @@ export default function ShiplySessionCard(props: {
   createEffect(
     () => read.failed() && session() === undefined,
     (missing) => {
-      if (!missing) return;
+      if (!missing) {
+        setHidden(false);
+        return;
+      }
+      let current = true;
       void calls.sessions().then(
-        () => setHidden(true),
-        () => setHidden(false),
+        () => {
+          if (current) setHidden(true);
+        },
+        () => {
+          if (current) setHidden(false);
+        },
       );
+      return () => {
+        current = false;
+      };
     },
   );
   createEffect(

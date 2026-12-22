@@ -4,7 +4,8 @@ import type { messages as source } from "../../en/error/shiply";
 export const messages = {
   "error.shiply.agentExternalChat": "لا يمكن لمحادثة من تطبيق آخر استخدام الأجهزة.",
   "error.shiply.agentNotLinked": "الشخص الذي طلب لا يملك حساب Shiply مرتبطًا. يمكنه ربط حساب من الأجهزة.",
-  "error.shiply.agentSeveralPeople": "طلب عدة أشخاص في هذا الدور، لذا لا يمكن للوكيل استخدام حساب Shiply. يجب أن يرسل شخص واحد الطلب.",
+  "error.shiply.agentSeveralPeople":
+    "طلب عدة أشخاص في هذا الدور، لذا لا يمكن للوكيل استخدام حساب Shiply. يجب أن يرسل شخص واحد الطلب.",
   "error.shiply.badAnswer": "أرسل Shiply ردًا لا يستطيع هذا التطبيق قراءته.",
   "error.shiply.codeExpired": "انتهت صلاحية رمز الربط. ابدأ الربط من جديد.",
   "error.shiply.costChanged": "تغيرت تكلفة الجهاز. اقرأها مرة أخرى قبل الموافقة.",

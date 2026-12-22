@@ -3,8 +3,10 @@ import type { messages as source } from "../../en/error/shiply";
 
 export const messages = {
   "error.shiply.agentExternalChat": "Czat z innej aplikacji nie może używać urządzeń.",
-  "error.shiply.agentNotLinked": "Osoba, która o to prosi, nie ma połączonego konta Shiply. Może je połączyć w sekcji Urządzenia.",
-  "error.shiply.agentSeveralPeople": "W tej turze prosiło kilka osób, więc agent nie może użyć konta Shiply. Prośbę musi wysłać jedna osoba.",
+  "error.shiply.agentNotLinked":
+    "Osoba, która o to prosi, nie ma połączonego konta Shiply. Może je połączyć w sekcji Urządzenia.",
+  "error.shiply.agentSeveralPeople":
+    "W tej turze prosiło kilka osób, więc agent nie może użyć konta Shiply. Prośbę musi wysłać jedna osoba.",
   "error.shiply.badAnswer": "Shiply wysłało odpowiedź, której ta aplikacja nie może odczytać.",
   "error.shiply.codeExpired": "Kod łączenia wygasł. Rozpocznij łączenie od nowa.",
   "error.shiply.costChanged": "Koszt urządzenia się zmienił. Przeczytaj go ponownie przed zatwierdzeniem.",

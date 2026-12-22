@@ -20,7 +20,7 @@
 // its `requestId` and the `maxCents` that they saw. The host approves at Shiply and starts the
 // device. The approval token stays in the host. No agent tool can approve.
 
-import { isDynamicRecord, isString } from "../runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "../runtime-values";
 import { type AdminDecoder, adminRoute, type OptionalRouteCodec } from "./admin-wire";
 
 export const SHIPLY_CAPABILITY = "shiply-v1";
@@ -46,7 +46,7 @@ export const SHIPLY_ROUTES = {
 
 export const SHIPLY_MAX_DEVICES = 200;
 export const SHIPLY_MAX_SESSIONS = 100;
-export const SHIPLY_MAX_GOAL = 2_000;
+export const SHIPLY_MAX_GOAL = 512;
 export const SHIPLY_MAX_TEXT_INPUT = 2_000;
 /** The base64 text of one frame. A JSON frame of the tunnel is at most 2 MiB. */
 export const SHIPLY_MAX_FRAME_BASE64 = 1_500_000;
@@ -271,7 +271,7 @@ export type ShiplyHostOfferInput = { enabled: boolean };
 // Each decoder builds a new value from the fields that it names, so an unknown field, such as a
 // token, does not pass.
 
-type Raw = Record<string, unknown>;
+type Raw = DynamicRecord;
 
 function invalid(): never {
   throw new Error("Invalid Shiply data.");
@@ -398,7 +398,7 @@ export function decodeShiplyRouteInput(value: unknown): ShiplyRouteInput {
     goal: id(raw.goal, SHIPLY_MAX_GOAL),
     ...(raw.platform === undefined ? {} : { platform: choice(raw.platform, SHIPLY_PLATFORMS) }),
     ...(raw.device === undefined ? {} : { device: id(raw.device) }),
-    ...(raw.minutes === undefined ? {} : { minutes: integer(raw.minutes, 1, 120) }),
+    ...(raw.minutes === undefined ? {} : { minutes: integer(raw.minutes, 1, 15) }),
   };
 }
 
@@ -406,7 +406,7 @@ export function decodeShiplyStartInput(value: unknown): ShiplyStartInput {
   const raw = object(value);
   return {
     ...decodeShiplyRouteInput(raw),
-    key: id(raw.key, 128),
+    key: id(raw.key, 80),
     ...(raw.threadId === undefined ? {} : { threadId: id(raw.threadId, 128) }),
   };
 }
@@ -533,7 +533,7 @@ export function decodeShiplyRequestInput(value: unknown): ShiplyRequestInput {
 
 export function decodeShiplySessionsInput(value: unknown): ShiplySessionsInput {
   const raw = object(value);
-  return raw.limit === undefined ? {} : { limit: integer(raw.limit, 1, SHIPLY_MAX_SESSIONS) };
+  return raw.limit === undefined ? {} : { limit: integer(raw.limit, 1, 50) };
 }
 
 export function decodeShiplySessionList(value: unknown): ShiplySessionList {

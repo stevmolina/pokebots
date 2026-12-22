@@ -3,8 +3,10 @@ import type { messages as source } from "../../en/error/shiply";
 
 export const messages = {
   "error.shiply.agentExternalChat": "Başka bir uygulamadan gelen sohbet cihazları kullanamaz.",
-  "error.shiply.agentNotLinked": "İsteyen kişinin bağlı bir Shiply hesabı yok. Cihazlar bölümünden bir hesap bağlayabilir.",
-  "error.shiply.agentSeveralPeople": "Bu turda birkaç kişi istekte bulundu, bu yüzden ajan bir Shiply hesabı kullanamaz. İsteği tek bir kişi göndermeli.",
+  "error.shiply.agentNotLinked":
+    "İsteyen kişinin bağlı bir Shiply hesabı yok. Cihazlar bölümünden bir hesap bağlayabilir.",
+  "error.shiply.agentSeveralPeople":
+    "Bu turda birkaç kişi istekte bulundu, bu yüzden ajan bir Shiply hesabı kullanamaz. İsteği tek bir kişi göndermeli.",
   "error.shiply.badAnswer": "Shiply bu uygulamanın okuyamadığı bir yanıt gönderdi.",
   "error.shiply.codeExpired": "Bağlantı kodunun süresi doldu. Bağlamayı yeniden başlatın.",
   "error.shiply.costChanged": "Cihazın ücreti değişti. Onaylamadan önce yeniden okuyun.",

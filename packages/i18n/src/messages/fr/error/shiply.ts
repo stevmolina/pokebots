@@ -3,8 +3,10 @@ import type { messages as source } from "../../en/error/shiply";
 
 export const messages = {
   "error.shiply.agentExternalChat": "Une discussion venant d’une autre application ne peut pas utiliser les appareils.",
-  "error.shiply.agentNotLinked": "La personne qui a fait la demande n’a pas de compte Shiply associé. Elle peut en associer un dans Appareils.",
-  "error.shiply.agentSeveralPeople": "Plusieurs personnes ont fait une demande dans ce tour : l’agent ne peut donc pas utiliser de compte Shiply. Une seule personne doit envoyer la demande.",
+  "error.shiply.agentNotLinked":
+    "La personne qui a fait la demande n’a pas de compte Shiply associé. Elle peut en associer un dans Appareils.",
+  "error.shiply.agentSeveralPeople":
+    "Plusieurs personnes ont fait une demande dans ce tour : l’agent ne peut donc pas utiliser de compte Shiply. Une seule personne doit envoyer la demande.",
   "error.shiply.badAnswer": "Shiply a envoyé une réponse que cette application ne peut pas lire.",
   "error.shiply.codeExpired": "Le code d’association a expiré. Relancez l’association.",
   "error.shiply.costChanged": "Le coût de l’appareil a changé. Relisez-le avant d’approuver.",

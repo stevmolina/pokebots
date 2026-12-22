@@ -1,4 +1,3 @@
-import { deviceSessionEvent } from "@pokebots/contracts/ipc";
 import { feedbackSentIssue } from "@pokebots/contracts/feedback";
 import { serverInstallEvent } from "@pokebots/contracts/hosted-servers";
 import type {
@@ -15,6 +14,7 @@ import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   computerLiveViewEvent,
+  deviceSessionEvent,
   hostedSiteConversationEvent,
   isChannelChangeMarker,
   isContextResetMarker,

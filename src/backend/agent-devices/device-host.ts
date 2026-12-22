@@ -1,3 +1,4 @@
+import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 // What the device tools need from the host. `ShiplyService` of the main process is one; the backend
 // does not import it. Each call takes the member key, so an agent uses the link of the person who
 // asked and no other. There is no call that approves a paid device.
@@ -24,6 +25,12 @@ export interface AgentDeviceOrigin {
   threadId: string;
 }
 
+export type AgentDeviceAction = ShiplyInputAction
+  | { type: "screen" | "inspect" | "elements" }
+  | { type: "open-url"; url: string }
+  | { type: "install-url"; url: string; appId: string }
+  | { type: "launch"; appId: string };
+
 export interface AgentDeviceHost {
   /** The member key of a person. Null: the person at this computer, or the owner of the host. */
   memberKey(memberId: string | null): string;
@@ -37,13 +44,13 @@ export interface AgentDeviceHost {
   act(
     member: string,
     ref: ShiplySessionRef,
-    action: ShiplyInputAction | Record<string, unknown>,
-  ): Effect.Effect<Record<string, unknown>, AgentDeviceFailure>;
+    action: AgentDeviceAction,
+  ): Effect.Effect<DynamicRecord, AgentDeviceFailure>;
   session(member: string, ref: ShiplySessionRef): Effect.Effect<ShiplySession, AgentDeviceFailure>;
   sessions(member: string): Effect.Effect<ShiplySessionList, AgentDeviceFailure>;
   next(
     member: string,
     input: { task: string; key: string; outcome: "passed" | "app_defect" | "infrastructure" },
-  ): Effect.Effect<{ answer: Record<string, unknown>; session: ShiplySession | null }, AgentDeviceFailure>;
+  ): Effect.Effect<{ answer: DynamicRecord; session: ShiplySession | null }, AgentDeviceFailure>;
   stopSession(member: string, ref: ShiplySessionRef): Effect.Effect<ShiplyStopResult, AgentDeviceFailure>;
 }

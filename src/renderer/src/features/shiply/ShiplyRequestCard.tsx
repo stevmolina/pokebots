@@ -17,7 +17,7 @@ export default function ShiplyRequestCard(props: {
 }) {
   const { t, errorMessage } = useText();
   const calls = props.target.calls;
-  const read = createShiplyRead(calls, () => calls.request(props.requestId));
+  const read = createShiplyRead(calls, () => calls.request(props.requestId), false);
   const [hiddenNow, setHiddenNow] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>(undefined);

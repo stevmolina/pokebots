@@ -44,7 +44,7 @@ export const DeviceApprovalCard = memo(function DeviceApprovalCard({
       return !state.state.error && (request?.state === "pending" || request?.state === "starting") ? 5_000 : false;
     },
   });
-  const request = query.data;
+  const request = isShiplyNotFound(query.error) ? undefined : query.data;
 
   if (request?.state === "started" && request.session)
     return <DeviceSessionCard serverId={serverId} task={request.session.task} lease={request.session.lease} />;

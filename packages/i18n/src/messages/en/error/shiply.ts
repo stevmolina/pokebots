@@ -4,7 +4,8 @@ export const messages = defineMessages("error.shiply", {
   // Shiply device link, approval and agent tool errors.
   "error.shiply.agentExternalChat": "A chat from another app cannot use devices.",
   "error.shiply.agentNotLinked": "The person who asked has no linked Shiply account. They can link one under Devices.",
-  "error.shiply.agentSeveralPeople": "Several people asked in this turn, so the agent cannot use a Shiply account. One person must send the request.",
+  "error.shiply.agentSeveralPeople":
+    "Several people asked in this turn, so the agent cannot use a Shiply account. One person must send the request.",
   "error.shiply.badAnswer": "Shiply sent an answer that this app cannot read.",
   "error.shiply.codeExpired": "The link code ended. Start the link again.",
   "error.shiply.costChanged": "The cost of the device changed. Read it again before you approve.",

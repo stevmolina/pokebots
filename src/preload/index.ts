@@ -1,18 +1,5 @@
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
-  decodeShiplyControlFromMain,
-  decodeShiplyDeviceListFromMain,
-  decodeShiplyFrameFromMain,
-  decodeShiplyReplayFromMain,
-  decodeShiplyRequestFromMain,
-  decodeShiplyRouteFromMain,
-  decodeShiplySessionFromMain,
-  decodeShiplySessionListFromMain,
-  decodeShiplyStartFromMain,
-  decodeShiplyStatusFromMain,
-  decodeShiplyStopFromMain,
-} from "./shiply-decoding";
-import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
   decodeAddedAgent,
@@ -374,6 +361,19 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import {
+  decodeShiplyControlFromMain,
+  decodeShiplyDeviceListFromMain,
+  decodeShiplyFrameFromMain,
+  decodeShiplyReplayFromMain,
+  decodeShiplyRequestFromMain,
+  decodeShiplyRouteFromMain,
+  decodeShiplySessionFromMain,
+  decodeShiplySessionListFromMain,
+  decodeShiplyStartFromMain,
+  decodeShiplyStatusFromMain,
+  decodeShiplyStopFromMain,
+} from "./shiply-decoding";
 import {
   decodeAgentInstallation,
   decodeAgentPublicationPreview,

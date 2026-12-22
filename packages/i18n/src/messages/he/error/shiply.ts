@@ -4,7 +4,8 @@ import type { messages as source } from "../../en/error/shiply";
 export const messages = {
   "error.shiply.agentExternalChat": "צ'אט מאפליקציה אחרת לא יכול להשתמש במכשירים.",
   "error.shiply.agentNotLinked": "לאדם שביקש אין חשבון Shiply מקושר. אפשר לקשר חשבון תחת מכשירים.",
-  "error.shiply.agentSeveralPeople": "כמה אנשים ביקשו בתור הזה, ולכן הסוכן לא יכול להשתמש בחשבון Shiply. אדם אחד צריך לשלוח את הבקשה.",
+  "error.shiply.agentSeveralPeople":
+    "כמה אנשים ביקשו בתור הזה, ולכן הסוכן לא יכול להשתמש בחשבון Shiply. אדם אחד צריך לשלוח את הבקשה.",
   "error.shiply.badAnswer": "Shiply שלח תשובה שהאפליקציה הזו לא יכולה לקרוא.",
   "error.shiply.codeExpired": "תוקף קוד הקישור פג. התחילו את הקישור מחדש.",
   "error.shiply.costChanged": "עלות המכשיר השתנתה. קראו אותה שוב לפני האישור.",

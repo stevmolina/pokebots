@@ -42,7 +42,7 @@ export default function ShiplySettings(props: { calls: ShiplyCalls; openUrl: (ur
                     calls={calls}
                     status={value()}
                     onStatus={status.accept}
-                    onReload={() => void status.reload()}
+                    onReload={() => void list.reload().then(status.reload)}
                     openUrl={props.openUrl}
                   />
                 }

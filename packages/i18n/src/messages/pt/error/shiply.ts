@@ -3,8 +3,10 @@ import type { messages as source } from "../../en/error/shiply";
 
 export const messages = {
   "error.shiply.agentExternalChat": "Um chat de outro app não pode usar dispositivos.",
-  "error.shiply.agentNotLinked": "A pessoa que pediu não tem uma conta Shiply vinculada. Ela pode vincular uma em Dispositivos.",
-  "error.shiply.agentSeveralPeople": "Várias pessoas pediram nesta vez, então o agente não pode usar uma conta Shiply. Uma só pessoa deve enviar o pedido.",
+  "error.shiply.agentNotLinked":
+    "A pessoa que pediu não tem uma conta Shiply vinculada. Ela pode vincular uma em Dispositivos.",
+  "error.shiply.agentSeveralPeople":
+    "Várias pessoas pediram nesta vez, então o agente não pode usar uma conta Shiply. Uma só pessoa deve enviar o pedido.",
   "error.shiply.badAnswer": "O Shiply enviou uma resposta que este app não consegue ler.",
   "error.shiply.codeExpired": "O código de vinculação expirou. Inicie a vinculação novamente.",
   "error.shiply.costChanged": "O custo do dispositivo mudou. Leia de novo antes de aprovar.",

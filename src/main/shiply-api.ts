@@ -1,7 +1,7 @@
 // The HTTP transport to Shiply. One fixed origin, no redirects, bounded answers. It never logs a
 // request or an answer: a link answer holds tokens. The callers decide what each status means.
 
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
@@ -110,9 +110,9 @@ export class ShiplyApi {
   }
 }
 
-export function parseJson(response: ShiplyResponse): Record<string, unknown> {
+export function parseJson(response: ShiplyResponse): DynamicRecord {
   try {
-    const value: unknown = JSON.parse(response.bytes.toString("utf8"));
+    const value = JSON.parse(response.bytes.toString("utf8"));
     if (isDynamicRecord(value)) return value;
   } catch {
     // Not JSON: the same as an answer that says nothing.

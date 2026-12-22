@@ -1,7 +1,7 @@
 // Reads the answers of Shiply into the `shiply-v1` types. It clips long text, keeps only the fields
 // that it names, and turns the devices of this computer into `local:` devices.
 
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
   decodeShiplyConnection,
   decodeShiplyDevice,
@@ -22,7 +22,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { redactSecrets } from "@pokebots/logging";
 import { shiplyFailure } from "./shiply-api";
 
-export type ShiplyRecord = Record<string, unknown>;
+export type ShiplyRecord = DynamicRecord;
 
 export function badAnswer() {
   return shiplyFailure("BAD_ANSWER", sourceText("error.shiply.badAnswer"), 200);

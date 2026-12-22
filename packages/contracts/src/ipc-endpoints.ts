@@ -2,29 +2,6 @@ import type { BrainRequest, BrainResponse } from "./brain";
 import type { ChannelBridgeRequest, ChannelBridgeResult } from "./channel-bridge";
 import type { ParsedEntityLink } from "./entity-links";
 import type {
-  ShiplyApproveInput,
-  ShiplyControlInput,
-  ShiplyControlResult,
-  ShiplyDeviceList,
-  ShiplyFrameInput,
-  ShiplyFrameResult,
-  ShiplyHostOfferInput,
-  ShiplyReplayChunk,
-  ShiplyReplayInput,
-  ShiplyRequest,
-  ShiplyRequestInput,
-  ShiplyRoute,
-  ShiplyRouteInput,
-  ShiplySession,
-  ShiplySessionList,
-  ShiplySessionRef,
-  ShiplySessionsInput,
-  ShiplyStartInput,
-  ShiplyStartResult,
-  ShiplyStatus,
-  ShiplyStopResult,
-} from "./team-protocol/shiply-v1";
-import type {
   AcpRegistryEntry,
   AcpRegistryInstallation,
   AcpRegistryInstallInput,
@@ -50,6 +27,29 @@ import type {
 import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
+import type {
+  ShiplyApproveInput,
+  ShiplyControlInput,
+  ShiplyControlResult,
+  ShiplyDeviceList,
+  ShiplyFrameInput,
+  ShiplyFrameResult,
+  ShiplyHostOfferInput,
+  ShiplyReplayChunk,
+  ShiplyReplayInput,
+  ShiplyRequest,
+  ShiplyRequestInput,
+  ShiplyRoute,
+  ShiplyRouteInput,
+  ShiplySession,
+  ShiplySessionList,
+  ShiplySessionRef,
+  ShiplySessionsInput,
+  ShiplyStartInput,
+  ShiplyStartResult,
+  ShiplyStatus,
+  ShiplyStopResult,
+} from "./team-protocol/shiply-v1";
 // The one channel list. Each endpoint holds its wire value, the group it belongs to, and whether it
 // is a request the renderer invokes or an event the main process sends. That is what lets a
 // registrar bind its handlers as an object keyed by endpoint, so a channel with no handler, and a

@@ -38,7 +38,7 @@ export function DeviceLiveScreen() {
   const insets = useSafeAreaInsets();
   const { online, reconnecting } = useShiplyServer(serverId);
   const query = useShiplySession(serverId, ref);
-  const session = query.data;
+  const session = isShiplyNotFound(query.error) ? undefined : query.data;
   const ready = session?.state === "ready";
   const focused = useIsFocused();
   const foreground = useAppForeground();

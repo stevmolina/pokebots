@@ -34,7 +34,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { registerSecretValues } from "@pokebots/logging";
 import { Effect } from "effect";
-import type { AgentDeviceOrigin } from "../backend/agent-devices/device-host";
+import type { AgentDeviceAction, AgentDeviceOrigin } from "../backend/agent-devices/device-host";
 import type { DeviceSource } from "./device-service";
 import { type ShiplyAccounts, toShiplyFailed } from "./shiply-accounts";
 import { parseJson, type ShiplyFailed, shiplyFailure } from "./shiply-api";
@@ -73,8 +73,10 @@ export interface ShiplyServiceOptions {
   devices: DeviceSource | null;
   /** True when this computer can offer its simulators. */
   offerSupported: boolean;
+  owner: () => string;
   /** True while Shiply accepts the polls of the host bridge. */
   offerConnected?: () => boolean;
+  frameSize: (bytes: Uint8Array) => { width: number; height: number };
   /** Makes a picture that is too large for a client smaller. */
   shrinkFrame?: ((bytes: Uint8Array, maxWidth: number) => Uint8Array) | undefined;
   now?: () => number;
@@ -83,6 +85,7 @@ export interface ShiplyServiceOptions {
 export class ShiplyService {
   readonly #options: ShiplyServiceOptions;
   readonly #requests = new Map<string, PendingRequest>();
+  readonly #sizes = new Map<string, { width: number; height: number }>();
   readonly #replays = new Map<string, { id: string; mime: string }>();
   readonly #changed = new Set<(member: string) => void>();
   readonly #used = new Set<(member: string) => void>();
@@ -131,8 +134,8 @@ export class ShiplyService {
       hostOffer: options.owner
         ? {
             supported: this.#options.offerSupported,
-            enabled: this.accounts.store.hostOffer,
-            connected: this.#options.offerConnected?.() ?? false,
+            enabled: this.accounts.linked(member) && this.accounts.store.hostOffer(member),
+            connected: member === this.#options.owner() && (this.#options.offerConnected?.() ?? false),
           }
         : null,
     };
@@ -163,7 +166,9 @@ export class ShiplyService {
       if (!options.owner) throw shiplyFailure("OWNER_ONLY", sourceText("error.shiply.ownerOnly"), 403);
       if (enabled && !this.#options.offerSupported)
         throw shiplyFailure("UNSUPPORTED", sourceText("error.shiply.offerUnsupported"), 400);
-      await Effect.runPromise(this.accounts.store.setHostOffer(enabled));
+      if (enabled && !this.accounts.hasHostScope(member))
+        throw shiplyFailure("NOT_LINKED", sourceText("error.shiply.notLinked"), 409);
+      await Effect.runPromise(this.accounts.store.setHostOffer(member, enabled));
       this.notify(member);
       return this.status(member, options);
     });
@@ -187,7 +192,10 @@ export class ShiplyService {
           if (failure.code === "BAD_ANSWER" || failure.code === "INTERNAL") throw failure;
         }
       }
-      return { ...remote, devices: await this.#merged(remote.devices) };
+      return {
+        ...remote,
+        devices: member === this.#options.owner() ? await this.#merged(remote.devices) : remote.devices,
+      };
     });
   }
 
@@ -201,7 +209,10 @@ export class ShiplyService {
   start(member: string, input: ShiplyStartInput, origin: AgentDeviceOrigin | null = null) {
     return this.#effect(async (): Promise<ShiplyStartResult> => {
       this.#use(member);
-      if (input.device?.startsWith("local:") && !this.accounts.store.hostOffer)
+      if (
+        input.device?.startsWith("local:") &&
+        (member !== this.#options.owner() || !this.accounts.store.hostOffer(member))
+      )
         return { state: "unavailable", reason: sourceText("error.shiply.offerOff"), action: null };
       const known = this.#requestByKey(member, input.key);
       if (known?.value.state === "started" && known.value.session) {
@@ -291,12 +302,8 @@ export class ShiplyService {
   frame(member: string, input: ShiplyFrameInput) {
     return this.#effect(async (): Promise<ShiplyFrameResult> => {
       this.#use(member);
-      const response = await this.accounts.call(member, {
-        method: "GET",
-        path: `/api/v1/session/frame?${query(input)}`,
-        maxBytes: 8 * 1024 * 1024,
-        ...(input.etag ? { headers: { "if-none-match": input.etag } } : {}),
-      });
+      const response = await this.#upstreamFrame(member, input, input.etag);
+      if (response.bytes.length) this.#rememberSize(member, input, response.bytes);
       if (response.status === 304) return { frame: null, unchanged: true };
       if (response.status === 204 || response.bytes.length === 0) return { frame: null, unchanged: false };
       const etag =
@@ -319,11 +326,13 @@ export class ShiplyService {
   control(member: string, input: ShiplyControlInput) {
     return this.#effect(async (): Promise<ShiplyControlResult> => {
       this.#use(member);
-      const answer = await this.#post(member, "/api/v1/session/control", input);
+      const body =
+        input.op === "input" ? { ...input, action: await this.#pixelAction(member, input, input.action) } : input;
+      const answer = await this.#post(member, "/api/v1/session/control", body);
       if (input.op === "take" || input.op === "resume") this.notify(member);
       const holder = answer.control;
       if (holder === "agent" || holder === "you" || holder === "person") return { control: holder };
-      return { control: input.op === "resume" ? "agent" : "you" };
+      throw badAnswer();
     });
   }
 
@@ -338,7 +347,7 @@ export class ShiplyService {
   }
 
   /** One action of an agent on its device. Shiply refuses it while a person has control. */
-  act(member: string, ref: ShiplySessionRef, action: ShiplyInputAction | Record<string, unknown>) {
+  act(member: string, ref: ShiplySessionRef, action: AgentDeviceAction) {
     return this.#effect(async () => {
       this.#use(member);
       return this.#operation(member, "device_act", { task: ref.task, lease: ref.lease, action });
@@ -394,6 +403,36 @@ export class ShiplyService {
         done: input.offset + data.length >= size || data.length === 0,
       };
     });
+  }
+
+  #upstreamFrame(member: string, ref: ShiplySessionRef, etag?: string) {
+    return this.accounts.call(member, {
+      method: "GET",
+      path: `/api/v1/session/frame?${query(ref)}`,
+      maxBytes: 8 * 1024 * 1024,
+      ...(etag ? { headers: { "if-none-match": etag } } : {}),
+    });
+  }
+
+  #rememberSize(member: string, ref: ShiplySessionRef, bytes: Uint8Array) {
+    const size = this.#options.frameSize(bytes);
+    if (!size.width || !size.height) return null;
+    this.#sizes.set(JSON.stringify([member, ref.task, ref.lease]), size);
+    if (this.#sizes.size > 50) this.#sizes.delete(this.#sizes.keys().next().value ?? "");
+    return size;
+  }
+
+  async #pixelAction(member: string, ref: ShiplySessionRef, action: ShiplyInputAction) {
+    if (action.type === "type" || action.type === "press-key") return action;
+    const size =
+      this.#sizes.get(JSON.stringify([member, ref.task, ref.lease])) ??
+      this.#rememberSize(member, ref, (await this.#upstreamFrame(member, ref)).bytes);
+    if (!size) throw shiplyFailure("FRAME_NOT_READY", sourceText("error.shiply.unavailable"), 409);
+    const point = (fraction: number, length: number) => Math.round(fraction * (length - 1));
+    const position = { x: point(action.x, size.width), y: point(action.y, size.height) };
+    return action.type === "drag"
+      ? { ...action, ...position, endX: point(action.endX, size.width), endY: point(action.endY, size.height) }
+      : { ...action, ...position };
   }
 
   #startResult(
@@ -467,9 +506,7 @@ export class ShiplyService {
   /** The devices of this computer come first. One that Shiply also lists appears once, as local. */
   async #merged(remote: ShiplyDevice[]): Promise<ShiplyDevice[]> {
     const source = this.#options.devices;
-    const own = source?.available
-      ? await Effect.runPromise(source.list().pipe(Effect.orElseSucceed(() => [])))
-      : [];
+    const own = source?.available ? await Effect.runPromise(source.list().pipe(Effect.orElseSucceed(() => []))) : [];
     const byId = new Map(remote.map((device) => [device.id, device]));
     const local = own
       .filter((device) => device.source === "simulator")
@@ -507,11 +544,11 @@ export class ShiplyService {
     return session;
   }
 
-  #operation(member: string, name: string, body: object): Promise<ShiplyRecord> {
+  #operation(member: string, name: string, body: ShiplyRecord): Promise<ShiplyRecord> {
     return this.#post(member, `/api/v1/${name}`, body);
   }
 
-  async #post(member: string, path: string, body: object): Promise<ShiplyRecord> {
+  async #post(member: string, path: string, body: ShiplyRecord): Promise<ShiplyRecord> {
     const response = await this.accounts.call(member, {
       method: "POST",
       path,
@@ -552,8 +589,7 @@ export class ShiplyService {
   }
 
   #forget(member: string): void {
-    for (const [requestId, pending] of this.#requests)
-      if (pending.member === member) this.#requests.delete(requestId);
+    for (const [requestId, pending] of this.#requests) if (pending.member === member) this.#requests.delete(requestId);
     for (const key of this.#replays.keys()) if (key.startsWith(`${member}\n`)) this.#replays.delete(key);
   }
 

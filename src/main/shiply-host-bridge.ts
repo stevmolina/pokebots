@@ -7,13 +7,13 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { DeviceSummary, DeviceViewInput, DeviceViewKey } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { decodeShiplyInputAction, type ShiplyInputAction } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { DeviceSource, DeviceWatch } from "./device-service";
-import { type ShiplyAccounts, type ShiplyWait, waitFor } from "./shiply-accounts";
+import { type ShiplyAccounts, type ShiplyWait, shiplyLabel, waitFor } from "./shiply-accounts";
 import { parseJson } from "./shiply-api";
 
 const logger = createOpenBotLogger("shiply-host-bridge");
@@ -41,6 +41,7 @@ interface Lease {
   task: string | null;
   watch: DeviceWatch;
   frame: Uint8Array | null;
+  sentSize: { width: number; height: number } | null;
   waiting: Set<() => void>;
   recording: ShiplyRecording | null;
   until: number;
@@ -50,7 +51,7 @@ interface Lease {
 interface Reply {
   id: string;
   ok: boolean;
-  data?: { base64: string; mime: string };
+  data?: string;
   error?: string;
 }
 
@@ -61,6 +62,7 @@ export interface ShiplyHostBridgeOptions {
   owner: () => string;
   computerName: () => string;
   record?: ShiplyRecorder | undefined;
+  frameSize: (bytes: Uint8Array) => { width: number; height: number };
   shrinkFrame?: ((bytes: Uint8Array, maxWidth: number) => Uint8Array) | undefined;
   wait?: ShiplyWait | undefined;
   /** The offer or the link changed what `connected` answers. */
@@ -93,7 +95,8 @@ export class ShiplyHostBridge {
   readonly sync = (): void => {
     const { accounts } = this.#options;
     const member = this.#options.owner();
-    const wanted = !this.#stopped && this.supported && accounts.store.hostOffer && accounts.hasHostScope(member);
+    const wanted =
+      !this.#stopped && this.supported && accounts.store.hostOffer(member) && accounts.hasHostScope(member);
     if (this.#loop && (!wanted || member !== this.#member)) {
       this.#loop.abort();
       this.#loop = null;
@@ -120,6 +123,7 @@ export class ShiplyHostBridge {
     let replies: Reply[] = [];
     let failures = 0;
     while (!signal.aborted) {
+      if (member !== this.#options.owner()) break;
       try {
         const devices = await this.#offered();
         const sent = replies;
@@ -127,7 +131,10 @@ export class ShiplyHostBridge {
           method: "POST",
           path: "/api/v1/host/poll",
           json: {
-            host: { id: this.#options.accounts.store.hostId, name: this.#options.computerName().slice(0, 100) },
+            host: {
+              id: this.#options.accounts.store.hostId,
+              name: shiplyLabel(this.#options.computerName(), "Pokebots"),
+            },
             devices,
             replies: sent,
           },
@@ -138,10 +145,12 @@ export class ShiplyHostBridge {
         failures = 0;
         this.#setConnected(member, true);
         const answer = parseJson(response);
-        await this.#keepLeases(member, records(answer.leases));
+        const leases = records(answer.leases);
+        await this.#keepLeases(member, leases);
         for (const command of records(answer.commands)) {
           if (signal.aborted) break;
-          replies.push(await this.#command(command));
+          const lease = leases.find((entry) => entry.lease === command.lease);
+          replies.push(await this.#command(member, { ...command, task: lease?.task ?? command.task }));
         }
         // A server that answers at once must not make a busy loop.
         if (replies.length === 0) await wait(250, signal);
@@ -162,20 +171,21 @@ export class ShiplyHostBridge {
     if (!source) return [];
     const devices: DeviceSummary[] = await Effect.runPromise(source.list().pipe(Effect.orElseSucceed(() => [])));
     return devices
-      .filter((device) => device.source === "simulator")
+      .filter((device) => device.source === "simulator" && /^[A-Za-z0-9_.:-]{1,100}$/u.test(device.id))
+      .slice(0, 64)
       .map((device) => ({
         id: device.id,
-        name: device.name,
+        name: shiplyLabel(device.name, "Simulator"),
         os: device.platform,
         kind: "simulator",
         model: null,
-        osVersion: device.osVersion,
+        osVersion: device.osVersion?.slice(0, 40) ?? null,
         capabilities: ["screen", "tap", "input"],
       }));
   }
 
   /** Ends each held lease that Shiply no longer names, or whose time is over. */
-  async #keepLeases(member: string, named: Record<string, unknown>[]): Promise<void> {
+  async #keepLeases(member: string, named: DynamicRecord[]): Promise<void> {
     for (const lease of [...this.#leases.values()]) {
       const current = named.find((entry) => entry.lease === lease.id);
       if (current && typeof current.until === "number") lease.until = current.until;
@@ -184,7 +194,7 @@ export class ShiplyHostBridge {
     }
   }
 
-  async #command(command: Record<string, unknown>): Promise<Reply> {
+  async #command(member: string, command: DynamicRecord): Promise<Reply> {
     const id = String(command.id);
     const fail = (error: string): Reply => ({ id, ok: false, error });
     const { device, lease: leaseId, action, deadline } = command;
@@ -193,7 +203,7 @@ export class ShiplyHostBridge {
     try {
       if (action.type === "stop") {
         const lease = this.#leases.get(leaseId);
-        if (lease) await this.#finish(this.#member ?? this.#options.owner(), lease);
+        if (lease) await this.#finish(member, lease);
         return { id, ok: true };
       }
       if (action.type === "start") {
@@ -208,12 +218,16 @@ export class ShiplyHostBridge {
         const frame = await this.#frame(lease);
         if (!frame) return fail("unavailable");
         const scaled = this.#options.shrinkFrame?.(frame, FRAME_WIDTH) ?? frame;
-        return { id, ok: true, data: { base64: Buffer.from(scaled).toString("base64"), mime: "image/jpeg" } };
+        if (scaled.byteLength > 4 * 1024 * 1024) return fail("unavailable");
+        lease.sentSize = this.#options.frameSize(scaled);
+        return { id, ok: true, data: Buffer.from(scaled).toString("base64") };
       }
       if (this.#options.devices?.personDriving?.(device)) return fail("busy");
       let input: ShiplyInputAction;
       try {
-        input = decodeShiplyInputAction(action);
+        const frame = lease.frame;
+        const size = lease.sentSize ?? (frame ? this.#options.frameSize(frame) : null);
+        input = decodeShiplyInputAction(atFractions(action, size));
       } catch {
         return fail("unsupported");
       }
@@ -232,7 +246,7 @@ export class ShiplyHostBridge {
     const source = this.#options.devices;
     if (!source) throw new Error("No devices.");
     const waiting = new Set<() => void>();
-    const state = { frame: null as Uint8Array | null, gone: false };
+    const state: Pick<Lease, "frame" | "gone"> = { frame: null, gone: false };
     let lease: Lease | null = null;
     const watch = await Effect.runPromise(
       source.watch(
@@ -262,6 +276,7 @@ export class ShiplyHostBridge {
       task,
       watch,
       frame: state.frame,
+      sentSize: null,
       waiting,
       recording: recording ?? null,
       until: 0,
@@ -333,12 +348,12 @@ export class ShiplyHostBridge {
     if (!recording) return;
     try {
       const file = await recording.stop();
-      if (!file || !this.#options.accounts.linked(member)) return;
+      if (!file || !lease.task || !this.#options.accounts.linked(member)) return;
       if ((await stat(file)).size > MAX_REPLAY_UPLOAD_BYTES) {
         logger.warn("A simulator video is too large to upload.");
         return;
       }
-      const query = new URLSearchParams(lease.task ? { task: lease.task, lease: lease.id } : { lease: lease.id });
+      const query = new URLSearchParams({ task: lease.task, lease: lease.id });
       await this.#options.accounts.call(member, {
         method: "POST",
         path: `/api/v1/host/replay?${query.toString()}`,
@@ -359,15 +374,24 @@ export class ShiplyHostBridge {
   }
 }
 
+function atFractions(action: DynamicRecord, size: Lease["sentSize"]): DynamicRecord {
+  if (action.type !== "tap" && action.type !== "drag" && action.type !== "scroll") return action;
+  if (!size?.width || !size.height) return {};
+  const at = (value: unknown, length: number) =>
+    typeof value === "number" && Number.isInteger(value) ? clamp(value / Math.max(1, length - 1)) : value;
+  const points = { x: at(action.x, size.width), y: at(action.y, size.height) };
+  return action.type === "drag"
+    ? { ...action, ...points, endX: at(action.endX, size.width), endY: at(action.endY, size.height) }
+    : { ...action, ...points };
+}
+
 /** Records a booted simulator with `simctl`. SIGINT makes it write a complete file. */
 export const recordSimulator: ShiplyRecorder = async (deviceId) => {
   const folder = await mkdtemp(join(tmpdir(), "pokebots-shiply-"));
   const file = join(folder, "replay.mp4");
-  const child = spawn(
-    "/usr/bin/xcrun",
-    ["simctl", "io", deviceId, "recordVideo", "--codec", "h264", "--force", file],
-    { stdio: "ignore" },
-  );
+  const child = spawn("/usr/bin/xcrun", ["simctl", "io", deviceId, "recordVideo", "--codec", "h264", "--force", file], {
+    stdio: "ignore",
+  });
   const exited = new Promise<void>((resolve) => {
     child.once("exit", () => resolve());
     child.once("error", () => resolve());
@@ -398,7 +422,7 @@ const KEYS: ReadonlyMap<string, DeviceViewKey> = new Map([
   ["down", "ArrowDown"],
 ]);
 
-function records(value: unknown): Record<string, unknown>[] {
+function records(value: unknown): DynamicRecord[] {
   return Array.isArray(value) ? value.filter(isDynamicRecord) : [];
 }
 

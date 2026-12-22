@@ -222,7 +222,6 @@ import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "@pokebots/contracts/team-protocol/custom-provider-harness-v1";
 import { DEVICE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/device-view-v1";
-import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@pokebots/contracts/team-protocol/focus-use-v1";
 import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@pokebots/contracts/team-protocol/github-skills-v1";
@@ -291,6 +290,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
+import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
@@ -453,7 +453,6 @@ import { routeConversationUnreadFrom } from "./team-api/route-conversation-unrea
 import { routeCrm } from "./team-api/route-crm";
 import { routeCustomAgents } from "./team-api/route-custom-agents";
 import { routeDevices } from "./team-api/route-devices";
-import { routeShiply } from "./team-api/route-shiply";
 import { routeDirect } from "./team-api/route-direct";
 import { routeDiscordAccess } from "./team-api/route-discord-access";
 import { routeEvents } from "./team-api/route-events";
@@ -526,6 +525,7 @@ import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-session-runner";
 import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
 import { routeSharedTables } from "./team-api/route-shared-tables";
+import { routeShiply } from "./team-api/route-shiply";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
 import { routeSidebarPins } from "./team-api/route-sidebar-pins";
@@ -1753,7 +1753,7 @@ export class TeamApiServer {
       if ((await routeChannelBridge(context, this.#options.channelBridge)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
-      if ((await routeShiply(context, this.#options.shiply)) === "handled") return;
+      if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeAgentComputer(
           context,

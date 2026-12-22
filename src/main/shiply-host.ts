@@ -8,13 +8,13 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentDeviceHost, AgentDeviceOrigin } from "../backend/agent-devices/device-host";
 import type { DeviceSource } from "./device-service";
+import type { SecretCipher } from "./provider-credential-store";
 import { ShiplyAccounts, type ShiplyWait } from "./shiply-accounts";
 import { ShiplyApi, type ShiplyFetch } from "./shiply-api";
 import { recordSimulator, ShiplyHostBridge, type ShiplyRecorder } from "./shiply-host-bridge";
 import { ShiplyLinkStore } from "./shiply-link-store";
 import { ShiplyLive } from "./shiply-live";
 import { ShiplyService } from "./shiply-service";
-import type { SecretCipher } from "./provider-credential-store";
 
 const logger = createOpenBotLogger("shiply-host");
 /** The member key of a person at this computer who is signed out. */
@@ -30,6 +30,7 @@ export interface ShiplyHostOptions {
   url?: string | undefined;
   fetch?: ShiplyFetch | undefined;
   computerName?: () => string;
+  frameSize: (bytes: Uint8Array) => { width: number; height: number };
   shrinkFrame?: ((bytes: Uint8Array, maxWidth: number) => Uint8Array) | undefined;
   record?: ShiplyRecorder | undefined;
   wait?: ShiplyWait | undefined;
@@ -58,6 +59,7 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
     owner: options.owner,
     computerName,
     record: options.record ?? recordSimulator,
+    frameSize: options.frameSize,
     shrinkFrame: options.shrinkFrame,
     wait: options.wait,
     onStateChanged: (member) => service.notify(member),
@@ -66,7 +68,9 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
     accounts,
     devices: options.devices,
     offerSupported: bridge.supported,
+    owner: options.owner,
     offerConnected: () => bridge.connected(),
+    frameSize: options.frameSize,
     shrinkFrame: options.shrinkFrame,
     ...(options.now ? { now: options.now } : {}),
   });

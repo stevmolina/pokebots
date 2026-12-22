@@ -3,8 +3,10 @@ import type { messages as source } from "../../en/error/shiply";
 
 export const messages = {
   "error.shiply.agentExternalChat": "Een chat uit een andere app kan geen apparaten gebruiken.",
-  "error.shiply.agentNotLinked": "De persoon die dit vroeg heeft geen gekoppeld Shiply-account. Er kan er een worden gekoppeld onder Apparaten.",
-  "error.shiply.agentSeveralPeople": "Meerdere mensen vroegen iets in deze beurt, dus de agent kan geen Shiply-account gebruiken. Eén persoon moet het verzoek sturen.",
+  "error.shiply.agentNotLinked":
+    "De persoon die dit vroeg heeft geen gekoppeld Shiply-account. Er kan er een worden gekoppeld onder Apparaten.",
+  "error.shiply.agentSeveralPeople":
+    "Meerdere mensen vroegen iets in deze beurt, dus de agent kan geen Shiply-account gebruiken. Eén persoon moet het verzoek sturen.",
   "error.shiply.badAnswer": "Shiply stuurde een antwoord dat deze app niet kan lezen.",
   "error.shiply.codeExpired": "De koppelcode is verlopen. Start de koppeling opnieuw.",
   "error.shiply.costChanged": "De kosten van het apparaat zijn veranderd. Lees ze opnieuw voordat je goedkeurt.",

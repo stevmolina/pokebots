@@ -97,11 +97,13 @@ function ReplayView({ onRetry }: { onRetry: () => void }) {
   const { t, format } = useText();
   const { serverId, task, lease } = useLocalSearchParams<{ serverId: string; task: string; lease: string }>();
   const replay = useReplayFile(serverId, task, lease);
-  const session = useShiplySession(serverId, { task, lease }).data;
+  const query = useShiplySession(serverId, { task, lease });
+  const privateSession = isShiplyNotFound(query.error);
+  const session = privateSession ? undefined : query.data;
   const { scope, online } = useShiplyServer(serverId);
   const queryClient = useQueryClient();
 
-  if (replay.state === "ready" && videoPlayer)
+  if (!privateSession && replay.state === "ready" && videoPlayer)
     return (
       <View className="flex-1 bg-black">
         <videoPlayer.ReplayPlayer uri={replay.uri} />
@@ -112,15 +114,17 @@ function ReplayView({ onRetry }: { onRetry: () => void }) {
   return (
     <View className="flex-1 items-center justify-center gap-4 bg-background px-8">
       <Typography.Paragraph align="center" accessibilityRole="alert">
-        {!online
-          ? t("mobile.shiply.serverOffline")
-          : replay.state === "loading"
-            ? `${t("mobile.shiply.replayLoading")} ${format.percent(replay.share, { maximumFractionDigits: 0 })}`
-            : replay.state === "unsupported"
-              ? t("mobile.shiply.replayUnsupported")
-              : replay.state === "failed" && replay.missing
-                ? t("mobile.shiply.private")
-                : t("mobile.shiply.replayFailed")}
+        {privateSession
+          ? t("mobile.shiply.private")
+          : !online
+            ? t("mobile.shiply.serverOffline")
+            : replay.state === "loading"
+              ? `${t("mobile.shiply.replayLoading")} ${format.percent(replay.share, { maximumFractionDigits: 0 })}`
+              : replay.state === "unsupported"
+                ? t("mobile.shiply.replayUnsupported")
+                : replay.state === "failed" && replay.missing
+                  ? t("mobile.shiply.private")
+                  : t("mobile.shiply.replayFailed")}
       </Typography.Paragraph>
       {replay.state === "failed" && !replay.missing ? (
         <Button

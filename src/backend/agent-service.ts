@@ -1,4 +1,3 @@
-import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -184,6 +183,7 @@ import { CLAUDE_API_KEY_ACCOUNT_ID } from "@pokebots/contracts/team-protocol/cla
 import { ContextCompactRefusedError } from "@pokebots/contracts/team-protocol/context-compact-v1";
 import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context-reset-v1";
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
+import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
@@ -290,7 +290,6 @@ import {
   type ToolUsageSignal,
 } from "./agent/thread-items";
 import { ThreadLifecycle } from "./agent/thread-lifecycle";
-import type { AgentDeviceHost, AgentDeviceOrigin } from "./agent-devices/device-host";
 import { showAgentComputerTools, showDeviceTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -313,6 +312,7 @@ import type { AgentApiKeys } from "./agent-api-keys";
 import type { AgentClient, AgentProvider } from "./agent-client";
 import { AgentComputerApi } from "./agent-computer/agent-computer-api";
 import type { AgentTables } from "./agent-data/agent-tables";
+import type { AgentDeviceHost, AgentDeviceOrigin } from "./agent-devices/device-host";
 import {
   AgentHistoryTransfer,
   AgentHistoryTransferFailed,
@@ -8936,9 +8936,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }).pipe(Effect.asVoid);
   }
 
+  /** Resolves a public chat id for a device card. Closed and external chats do not receive cards. */
+  deviceConversation(threadId: string): AgentDeviceOrigin | null {
+    if (this.channels.store.channelForThread(threadId) || this.messaging.store.linkForThread(threadId)) return null;
+    const main = this.#store.list().find((agent) => agent.threadId === threadId);
+    if (main) return { agentId: main.id, threadId };
+    const side = this.#tasks.openExecutionThreads().find((thread) => thread.threadId === threadId);
+    return side && !this.#tasks.isRoutineThreadId(threadId) ? { agentId: side.id, threadId } : null;
+  }
+
+  /** A person's picker added an approval request to the chat. */
+  deviceSessionRequested(origin: AgentDeviceOrigin, requestId: string): void {
+    if (this.deviceConversation(origin.threadId)?.agentId === origin.agentId)
+      this.#tools.noteDeviceRequest(origin, requestId);
+  }
+
   /** A person approved the paid device that an agent asked for. */
   deviceSessionApproved(member: string, origin: AgentDeviceOrigin, session: ShiplySession): void {
-    this.#tools.noteDeviceSession(member, origin, session);
+    if (this.deviceConversation(origin.threadId)?.agentId === origin.agentId)
+      this.#tools.noteDeviceSession(member, origin, session);
   }
 
   /**

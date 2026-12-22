@@ -111,16 +111,24 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
       setBusy(false);
     }
   };
+  let attempt: { goal: string; device: string; key: string } | undefined;
   const start = () => {
+    if (busy()) return;
     const device = selected();
-    void finish(() =>
-      calls.start({
-        goal: goal().trim() || t("shiply.picker.defaultGoal"),
-        key: randomKey(),
+    const text = goal().trim() || t("shiply.picker.defaultGoal");
+    if (!attempt || attempt.goal !== text || attempt.device !== device)
+      attempt = { goal: text, device, key: randomKey() };
+    const key = attempt.key;
+    void finish(async () => {
+      const result = await calls.start({
+        goal: text,
+        key,
         ...(device === AUTO ? {} : { device }),
         ...(props.threadId ? { threadId: props.threadId } : {}),
-      }),
-    );
+      });
+      attempt = undefined;
+      return result;
+    });
   };
 
   const DeviceRow = (rowProps: { device: ShiplyDevice; selected: boolean; onSelect: () => void }) => (
@@ -170,7 +178,7 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
                   calls={calls}
                   status={value()}
                   onStatus={status.accept}
-                  onReload={() => void status.reload()}
+                  onReload={() => void list.reload().then(status.reload)}
                   openUrl={props.openUrl}
                 />
                 <Show when={localDevices().length > 0}>

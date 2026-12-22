@@ -2,9 +2,9 @@
 // joined server's `shiply-v1` routes. A joined server takes the member from the Team session, and
 // this computer from its signed-in person, so no payload names a member.
 
+import type { TeamCurrentCapability } from "@pokebots/contracts/team-protocol/current";
 import * as shiply from "@pokebots/contracts/team-protocol/shiply-v1";
 import { SHIPLY_CAPABILITY, SHIPLY_ROUTES } from "@pokebots/contracts/team-protocol/shiply-v1";
-import type { TeamCurrentCapability } from "@pokebots/contracts/team-protocol/current";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -13,11 +13,13 @@ import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteWorkflowError } from "../remote-service-effects";
 import type { ShiplyFailed } from "../shiply-api";
 import type { ShiplyService } from "../shiply-service";
+import type { ShiplyConversations } from "../team-api/route-shiply";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
 export interface ShiplyIpcDependencies {
   shiply: ShiplyService;
+  conversations: ShiplyConversations;
   /** The member key of the person at this computer. */
   member: () => string;
   remoteServers: {
@@ -36,10 +38,11 @@ const OWNER = { owner: true };
 
 export function shiplyIpcHandlers({
   shiply: service,
+  conversations,
   member,
   remoteServers,
 }: ShiplyIpcDependencies): Pick<IpcGroupHandlers, "shiply"> {
-  function post<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: object = {}) {
+  function post<T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: RemoteRequestInit["body"] = {}) {
     if (!remoteServers.supportsCapability(serverId, SHIPLY_CAPABILITY))
       throw new Error(sourceText("error.shiply.unavailable"));
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
@@ -80,7 +83,16 @@ export function shiplyIpcHandlers({
         remote: (input, serverId) => post(serverId, SHIPLY_ROUTES.route, shiply.decodeShiplyRoute, input),
       }),
       start: scopedHandler(shiply.decodeShiplyStartInput, {
-        local: (input) => run(service.start(member(), input)),
+        local: async (input) => {
+          const person = member();
+          const origin = input.threadId ? conversations.deviceConversation(input.threadId) : null;
+          if (input.threadId && !origin) throw new Error(sourceText("error.backend.threadNotFound"));
+          const result = await run(service.start(person, input, origin));
+          if (origin && result.state === "ready") conversations.deviceSessionApproved(person, origin, result.session);
+          if (origin && result.state === "approval_required")
+            conversations.deviceSessionRequested(origin, result.request.requestId);
+          return result;
+        },
         remote: (input, serverId) => post(serverId, SHIPLY_ROUTES.start, shiply.decodeShiplyStartResult, input),
       }),
       approve: scopedHandler(shiply.decodeShiplyApproveInput, {

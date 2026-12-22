@@ -28,7 +28,7 @@ export type ShiplyLinkRecord = typeof recordSchema.Type;
 const fileSchema = Schema.Struct({
   version: Schema.Literal(1),
   hostId: Schema.String,
-  hostOffer: Schema.Boolean,
+  hostOfferLink: Schema.optional(Schema.String),
   links: Schema.Record(Schema.String, Schema.String),
 });
 type StoredFile = typeof fileSchema.Type;
@@ -41,7 +41,7 @@ export class ShiplyLinkStore {
   readonly #path: string;
   readonly #cipher: SecretCipher;
   readonly #queue = Semaphore.makeUnsafe(1);
-  #file: StoredFile = { version: 1, hostId: randomUUID(), hostOffer: false, links: {} };
+  #file: StoredFile = { version: 1, hostId: randomUUID(), links: {} };
   /** A record that this process read or wrote. A link that does not decrypt stays in the file. */
   readonly #records = new Map<string, ShiplyLinkRecord>();
 
@@ -54,8 +54,9 @@ export class ShiplyLinkStore {
     return this.#file.hostId;
   }
 
-  get hostOffer(): boolean {
-    return this.#file.hostOffer;
+  hostOffer(member: string): boolean {
+    const link = this.get(member);
+    return !!link?.linkId && link.reconnectReason === null && this.#file.hostOfferLink === link.linkId;
   }
 
   keys(): string[] {
@@ -101,27 +102,28 @@ export class ShiplyLinkStore {
 
   /** Saves the link of one member, or deletes it with null. */
   set(member: string, record: ShiplyLinkRecord | null) {
-    return this.#write((file) => {
-      const links = { ...file.links };
-      if (record) links[member] = this.#cipher.encrypt(JSON.stringify(record)).toString("base64");
-      else delete links[member];
-      return { ...file, links };
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          // Kept in memory also when the disk failed: a used refresh token must not come back.
-          if (record) this.#records.set(member, record);
-          else this.#records.delete(member);
-        }),
-      ),
+    return this.#write(
+      (file) => {
+        const links = { ...file.links };
+        if (record) links[member] = this.#cipher.encrypt(JSON.stringify(record)).toString("base64");
+        else delete links[member];
+        return { ...file, links };
+      },
+      () => {
+        if (record) this.#records.set(member, record);
+        else this.#records.delete(member);
+      },
     );
   }
 
-  setHostOffer(enabled: boolean) {
-    return this.#write((file) => ({ ...file, hostOffer: enabled }));
+  setHostOffer(member: string, enabled: boolean) {
+    return this.#write((file) => ({
+      ...file,
+      hostOfferLink: enabled ? this.get(member)?.linkId : undefined,
+    }));
   }
 
-  #write(change: (file: StoredFile) => StoredFile) {
+  #write(change: (file: StoredFile) => StoredFile, committed?: () => void) {
     return Effect.gen({ self: this }, function* () {
       const next = yield* Effect.try({
         try: () => change(this.#file),
@@ -131,6 +133,7 @@ export class ShiplyLinkStore {
         Effect.mapError(({ cause }) => new ShiplyStoreFailed({ cause })),
       );
       this.#file = next;
+      committed?.();
     }).pipe(this.#queue.withPermit.bind(this.#queue), Effect.uninterruptible);
   }
 }

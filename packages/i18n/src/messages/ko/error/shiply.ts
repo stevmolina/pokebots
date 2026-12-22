@@ -4,7 +4,8 @@ import type { messages as source } from "../../en/error/shiply";
 export const messages = {
   "error.shiply.agentExternalChat": "다른 앱에서 온 채팅은 기기를 사용할 수 없습니다.",
   "error.shiply.agentNotLinked": "요청한 사람에게 연결된 Shiply 계정이 없습니다. '기기'에서 연결할 수 있습니다.",
-  "error.shiply.agentSeveralPeople": "이번 차례에 여러 사람이 요청하여 에이전트가 Shiply 계정을 사용할 수 없습니다. 한 사람이 요청을 보내야 합니다.",
+  "error.shiply.agentSeveralPeople":
+    "이번 차례에 여러 사람이 요청하여 에이전트가 Shiply 계정을 사용할 수 없습니다. 한 사람이 요청을 보내야 합니다.",
   "error.shiply.badAnswer": "Shiply가 이 앱에서 읽을 수 없는 응답을 보냈습니다.",
   "error.shiply.codeExpired": "연결 코드가 만료되었습니다. 연결을 다시 시작하세요.",
   "error.shiply.costChanged": "기기 비용이 변경되었습니다. 승인하기 전에 다시 확인하세요.",

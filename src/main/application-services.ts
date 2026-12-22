@@ -358,7 +358,6 @@ import { InterfaceSizeService } from "./interface-size-service";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
 import { LibraryFoldersService } from "./library-folders-service";
-import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { combineDeviceSources, LimrunDeviceSource, limrunCredentialsPresent } from "./limrun-device-source";
 import { LinkAccountService } from "./link-account-service";
 import { LinkAccountStore } from "./link-account-store";
@@ -508,6 +507,7 @@ import {
 import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
 import { SessionRunnerHost } from "./session-runner-host";
 import { readSetupState, writeSetupState } from "./setup-store";
+import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -2643,6 +2643,7 @@ export async function createApplicationServices({
     owner: () => shiplyOwnerHost?.conversationSender()?.id ?? shiplyTeamOwner() ?? SHIPLY_LOCAL_MEMBER,
     url: process.env.OPENBOT_SHIPLY_URL,
     fetch: accountServiceFetch,
+    frameSize: (bytes) => nativeImage.createFromBuffer(Buffer.from(bytes)).getSize(),
     shrinkFrame: scaleDeviceFrame,
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));

@@ -1,5 +1,4 @@
 import type { Effect } from "effect";
-import type { TeamApiShiply } from "./route-shiply";
 import type { BrainService } from "../../backend/brain-service";
 import type { ChannelService } from "../../backend/channel-service";
 import type { AcpRegistry } from "../acp-registry";
@@ -47,6 +46,7 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { PokebotsIntegrationRoutes } from "./route-pokebots-integrations";
+import type { ShiplyConversations, TeamApiShiply } from "./route-shiply";
 import type { TeamApiVoiceDictionary } from "./route-voice-dictionary";
 // What `TeamApiServer` needs from the rest of the main process, and nothing else.
 //
@@ -221,11 +221,12 @@ type TeamApiAgentMethods = Pick<
   | "respondToBrowserTakeover"
 >;
 
-export type TeamApiAgents = TeamApiAgentMethods & {
-  /** With `memberId`, the event is only for the connections of that member. */
-  on: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
-  off: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
-};
+export type TeamApiAgents = TeamApiAgentMethods &
+  Partial<ShiplyConversations> & {
+    /** With `memberId`, the event is only for the connections of that member. */
+    on: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
+    off: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
+  };
 
 /**
  * The MCP half of `AgentService`, kept as its own option rather than folded into `TeamApiAgents`:

@@ -6,7 +6,7 @@
 
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 
 export const FIXTURE_PAID_DEVICE = "cloud:namespace:ios.simulator";
 export const FIXTURE_FREE_DEVICE = "linux:chromium";
@@ -16,7 +16,12 @@ export const FIXTURE_REPLAY = randomBytes(2 * 1024 * 1024);
 /** The frame of each session: the PNG signature and a mark. */
 export const FIXTURE_FRAME = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from("frame")]);
 
-type Body = Record<string, unknown>;
+type Body = DynamicRecord;
+
+const label = (value: unknown) =>
+  typeof value === "string" && value.length > 0 && value.length <= 80 && !/[\p{Cc}\p{Cf}]/u.test(value);
+const uuid = (value: unknown) =>
+  typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value);
 
 interface Link {
   id: string;
@@ -60,6 +65,7 @@ export async function startShiplyFixture() {
   /** Every secret that the fixture made. None may reach a client, an agent or a log. */
   const secrets: string[] = [];
   const hostPolls: Body[] = [];
+  const controls: Body[] = [];
   const hostReplies: Body[] = [];
   const hostReplays: { query: string; bytes: Buffer }[] = [];
   const hostCommands: HostCommand[] = [];
@@ -249,7 +255,11 @@ export async function startShiplyFixture() {
     if (name === "session_get") return send(response, 200, current.value);
     if (name === "device_act") {
       const action = isDynamicRecord(body.action) ? body.action : {};
-      return send(response, 200, action.type === "screen" ? { base64: FIXTURE_FRAME.toString("base64") } : { ok: true });
+      return send(
+        response,
+        200,
+        action.type === "screen" ? { base64: FIXTURE_FRAME.toString("base64") } : { ok: true },
+      );
     }
     if (name === "device_release" || name === "device_next") {
       Object.assign(current.value, {
@@ -270,13 +280,15 @@ export async function startShiplyFixture() {
     for await (const chunk of request) chunks.push(chunk);
     const raw = Buffer.concat(chunks);
     const body = (): Body => {
-      const value: unknown = raw.length ? JSON.parse(raw.toString("utf8")) : {};
+      const value = raw.length ? JSON.parse(raw.toString("utf8")) : {};
       return isDynamicRecord(value) ? value : {};
     };
     if (offline) return send(response, 503, { error: "unavailable" });
 
     if (url.pathname === "/link/device_authorization") {
       const input = body();
+      if (!isDynamicRecord(input.client) || !label(input.client.name) || !uuid(input.client.instance))
+        return send(response, 400, { error: "invalid_request" });
       const flow: Pending = {
         deviceCode: secret("dev_"),
         userCode: `CODE-${pending.length + links.length + 1}`,
@@ -325,6 +337,14 @@ export async function startShiplyFixture() {
     if (url.pathname === "/api/v1/session/control") {
       const input = body();
       if (!session(link.email, input)) return send(response, 404, { error: { code: "NOT_FOUND" } });
+      if (!uuid(input.holder)) return send(response, 400, { error: "BAD_HOLDER" });
+      if (
+        isDynamicRecord(input.action) &&
+        input.action.type === "tap" &&
+        (!Number.isInteger(input.action.x) || !Number.isInteger(input.action.y))
+      )
+        return send(response, 400, { error: "BAD_COORDINATE" });
+      controls.push(input);
       return send(response, 200, { control: input.op === "resume" ? "agent" : "you" });
     }
     if (url.pathname.startsWith("/api/v1/replays/")) {
@@ -352,6 +372,18 @@ export async function startShiplyFixture() {
     if (url.pathname === "/api/v1/host/poll") {
       if (!link.scopes.includes("host")) return send(response, 403, { error: { code: "SCOPE" } });
       const input = body();
+      if (
+        !isDynamicRecord(input.host) ||
+        !label(input.host.name) ||
+        !uuid(input.host.id) ||
+        !Array.isArray(input.devices) ||
+        input.devices.some((device) => !isDynamicRecord(device) || !label(device.name)) ||
+        !Array.isArray(input.replies) ||
+        input.replies.some(
+          (reply) => !isDynamicRecord(reply) || (reply.data !== undefined && typeof reply.data !== "string"),
+        )
+      )
+        return send(response, 400, { error: "BAD_HOST_POLL" });
       hostPolls.push({ ...input, email: link.email });
       if (Array.isArray(input.replies)) hostReplies.push(...input.replies.filter(isDynamicRecord));
       // Held a short time, as the real poll is, so that the host does not spin.
@@ -382,6 +414,7 @@ export async function startShiplyFixture() {
     secrets,
     counts,
     hostPolls,
+    controls,
     hostReplies,
     hostReplays,
     hostCommands,

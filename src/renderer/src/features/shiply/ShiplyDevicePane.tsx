@@ -29,9 +29,13 @@ export default function ShiplyDevicePane(props: {
   const { t, format, errorMessage } = useText();
   const calls = props.target.calls;
   const ref = { task: props.session.task, lease: props.session.lease };
-  // One holder for each view. `crypto.randomUUID` needs a secure context, which not each client has.
-  const holder = createTeamRequestId((size) => crypto.getRandomValues(new Uint8Array(size)));
-  const read = createShiplyRead(calls, () => calls.session(ref));
+  // `getRandomValues` works on a local HTTP client as well as over HTTPS.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = createTeamRequestId(() => bytes);
+  const holder = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  const read = createShiplyRead(calls, () => calls.session(ref), false);
   const visibility = createVisible();
   const [holding, setHolding] = createSignal(false);
   const [busy, setBusy] = createSignal(false);

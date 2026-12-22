@@ -68,9 +68,10 @@ export function useShiplyFrame(
   intervalMs: number,
   visible?: () => Promise<boolean>,
 ) {
-  const { api } = useShiplyServer(serverId);
-  const [uri, setUri] = useState<string | null>(null);
-  const etag = useRef<string | null>(null);
+  const { api, scope } = useShiplyServer(serverId);
+  const key = JSON.stringify([scope, serverId, ref.task, ref.lease]);
+  const [frame, setFrame] = useState<{ key: string; uri: string } | null>(null);
+  const etag = useRef<{ key: string; value: string } | null>(null);
   const shows = useRef(visible);
   shows.current = visible;
   const { task, lease } = ref;
@@ -88,11 +89,14 @@ export function useShiplyFrame(
       let delay = intervalMs;
       try {
         if (!shows.current || (await shows.current())) {
-          const result = await api.frame({ task, lease, ...(etag.current ? { etag: etag.current } : {}) }, serverId);
+          const result = await api.frame(
+            { task, lease, ...(etag.current?.key === key ? { etag: etag.current.value } : {}) },
+            serverId,
+          );
           if (stopped) return;
           if (result.frame) {
-            etag.current = result.frame.etag;
-            setUri(`data:${result.frame.mime};base64,${result.frame.data}`);
+            etag.current = { key, value: result.frame.etag };
+            setFrame({ key, uri: `data:${result.frame.mime};base64,${result.frame.data}` });
           }
         }
       } catch {
@@ -110,8 +114,8 @@ export function useShiplyFrame(
       wake.current = () => undefined;
       clearTimeout(timer);
     };
-  }, [active, api, intervalMs, lease, serverId, task]);
-  return { uri, refresh: useCallback(() => wake.current(), []) };
+  }, [active, api, intervalMs, key, lease, serverId, task]);
+  return { uri: frame?.key === key ? frame.uri : null, refresh: useCallback(() => wake.current(), []) };
 }
 
 /**

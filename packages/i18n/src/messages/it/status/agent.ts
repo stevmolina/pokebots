@@ -113,7 +113,8 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Memorie: {saved} salvate, {updated} aggiornate, {forgotten} dimenticate, {notChanged} non modificate perché un altro thread le ha modificate prima.",
   "status.agent.mcpToolCall": "Eseguire lo strumento {tool} del server MCP {name}.",
-  "status.agent.deviceApproval": "L’agente chiede un dispositivo a pagamento. Una persona deve approvarlo in Dispositivi.",
+  "status.agent.deviceApproval":
+    "L’agente chiede un dispositivo a pagamento. Una persona deve approvarlo in Dispositivi.",
   "status.agent.deviceSession": "L’agente ha avviato un dispositivo. Aprilo in Dispositivi.",
   "status.agent.uiBlockClosedByMessage": "Chiuso da un nuovo messaggio",
   "status.agent.nextStepContinues":

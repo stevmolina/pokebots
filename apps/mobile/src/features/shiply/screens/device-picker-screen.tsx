@@ -1,4 +1,5 @@
 import type { ShiplyDevice } from "@pokebots/contracts/team-protocol/shiply-v1";
+import { SHIPLY_MAX_GOAL } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -46,6 +47,7 @@ export function DevicePickerScreen() {
   const [note, setNote] = useState<string | null>(null);
   const [requestId, setRequestId] = useState<string | null>(null);
   const locked = useRef(false);
+  const attempt = useRef<{ goal: string; device: string | null; key: string } | null>(null);
   const key = (part: string, ...more: string[]) => queryKeys.shiply(scope, serverId, part, ...more);
 
   useEffect(() => {
@@ -100,16 +102,19 @@ export function DevicePickerScreen() {
   function start() {
     void haptics.impact("medium");
     void act(async () => {
+      const text = goal.trim() || t("mobile.shiply.defaultGoal");
+      if (!attempt.current || attempt.current.goal !== text || attempt.current.device !== selected)
+        attempt.current = { goal: text, device: selected, key: Crypto.randomUUID() };
       const result = await api.start(
         {
-          goal: goal.trim() || t("mobile.shiply.defaultGoal"),
-          // One key for one press, so a repeated request never books twice.
-          key: Crypto.randomUUID(),
+          goal: text,
+          key: attempt.current.key,
           ...(selected ? { device: selected } : {}),
           ...(threadId ? { threadId } : {}),
         },
         serverId,
       );
+      attempt.current = null;
       if (result.state === "approval_required") {
         queryClient.setQueryData(key("request", result.request.requestId), result.request);
         setRequestId(result.request.requestId);
@@ -225,7 +230,11 @@ export function DevicePickerScreen() {
           <Button
             variant="primary"
             isDisabled={busy}
-            onPress={() => (account.state === "offline" ? void status.refetch() : link(() => api.linkStart(serverId)))}
+            onPress={() =>
+              account.state === "offline"
+                ? void devices.refetch().then(() => status.refetch())
+                : link(() => api.linkStart(serverId))
+            }
           >
             <Button.Label>
               {t(
@@ -287,7 +296,7 @@ export function DevicePickerScreen() {
       <SheetFormField
         label={t("mobile.shiply.goal")}
         placeholder={t("mobile.shiply.goalHint")}
-        maxLength={2_000}
+        maxLength={SHIPLY_MAX_GOAL}
         value={goal}
         onChangeText={setGoal}
       />

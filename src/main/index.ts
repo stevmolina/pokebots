@@ -71,7 +71,6 @@ import { accountIpcHandlers } from "./ipc/account-handlers";
 import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
 import { agentComputerIpcHandlers } from "./ipc/agent-computer-handlers";
-import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
 import { agentDockIpcHandlers } from "./ipc/agent-dock-handlers";
 import { agentFolderIpcHandlers } from "./ipc/agent-folder-handlers";
 import { agentIpcHandlers } from "./ipc/agent-handlers";
@@ -125,6 +124,7 @@ import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
+import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
 import { teamIpcHandlers } from "./ipc/team-handlers";
@@ -1153,7 +1153,7 @@ function registerIpcHandlers({
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
-    ...shiplyIpcHandlers({ shiply: shiply.service, member: shiply.member, remoteServers }),
+    ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
@@ -1881,8 +1881,7 @@ if (!hasSingleInstanceLock) {
       service.on("event", (event) => forwardAgentEvent("local", event));
       // Not an agent service event: a joined member gets only their own, from the Team API server.
       shiply.service.onChanged((member) => {
-        if (member === shiply.member())
-          forwardAgentEvent("local", { type: "shiply-changed" });
+        if (member === shiply.member()) forwardAgentEvent("local", { type: "shiply-changed" });
       });
       // A routine or its owner can be deleted outside the events API. Its route is then revoked here.
       // Turns and channel messages also send these events, so only a deleted owner starts a sync.

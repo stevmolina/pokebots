@@ -62,6 +62,8 @@ import {
   channelAllowsBrowser,
   channelBrowserAgent,
   computerLiveViewItemType,
+  type DeviceSessionEvent,
+  deviceSessionItemType,
   isMessageReaction,
   isSettingLinkId,
   marketplaceSuggestionItemType,
@@ -84,10 +86,9 @@ import type { AgentApiKeys, SavedApiKey } from "../agent-api-keys";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentComputerApi } from "../agent-computer/agent-computer-api";
 import { handleAgentComputerTool, isAgentComputerTool } from "../agent-computer/agent-computer-tools";
-import { type DeviceSessionEvent, deviceSessionItemType } from "@pokebots/contracts/ipc";
+import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentDeviceHost, AgentDeviceOrigin } from "../agent-devices/device-host";
 import { handleDeviceTool, isDeviceTool } from "../agent-devices/device-tools";
-import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
 import {
   type AgentTasks,
@@ -3360,15 +3361,15 @@ export class OpenBotToolRouter {
   ) {
     const agentId = this.#conversation.agentForThread(params.threadId);
     const host = this.#agentDevices;
-    if (!agentId || !isDeviceTool(params.tool))
-      return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (!agentId || !isDeviceTool(params.tool)) return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
     if (!host) return openBotToolFailure(sourceText("error.shiply.unavailable"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const [requester, another] = this.#turnRequesters(agentId, params.turnId);
     if (another) return openBotToolFailure(sourceText("error.shiply.agentSeveralPeople"));
     if (this.#servesExternalChat(agentId, params.turnId, threadId))
       return openBotToolFailure(sourceText("error.shiply.agentExternalChat"));
-    const member = host.memberKey(requester ?? null);
+    if (!requester) return openBotToolFailure(sourceText("error.shiply.agentNotLinked"));
+    const member = host.memberKey(requester);
     const origin: AgentDeviceOrigin = { agentId, threadId };
     const result = yield* handleDeviceTool(host, {
       tool: params.tool,
@@ -3383,6 +3384,10 @@ export class OpenBotToolRouter {
     if (!result.success) this.#rememberToolFailure(params.threadId, params.tool, result);
     return result;
   });
+
+  noteDeviceRequest(origin: AgentDeviceOrigin, requestId: string): void {
+    this.#postDeviceCard(origin, randomUUID(), { kind: "request", requestId });
+  }
 
   /** A session of an agent started: the chat shows its card, and a stop of the chat releases it. */
   noteDeviceSession(

@@ -2,7 +2,7 @@
 // active session. An event says that something changed, never the data. A broken stream retries with
 // a longer wait each time, and a slow poll of the sessions takes its place while it is broken.
 
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -58,7 +58,7 @@ export class ShiplyLive {
     if (this.#stopped || !this.#options.service.accounts.linked(member)) return null;
     let reader = this.#readers.get(member);
     if (!reader) {
-      reader = { abort: new AbortController(), usedAt: 0, active: new Map(), since: null, digest: null };
+      reader = { abort: new AbortController(), usedAt: this.#now(), active: new Map(), since: null, digest: null };
       this.#readers.set(member, reader);
       void this.#run(member, reader);
     }
@@ -156,9 +156,7 @@ export class ShiplyLive {
 
   async #poll(member: string, reader: Reader): Promise<void> {
     const used = reader.usedAt;
-    const list = await Effect.runPromise(
-      this.#options.service.sessions(member).pipe(Effect.orElseSucceed(() => null)),
-    );
+    const list = await Effect.runPromise(this.#options.service.sessions(member).pipe(Effect.orElseSucceed(() => null)));
     // A poll of the host itself is not a use by a person.
     reader.usedAt = used;
     if (!list) return;
@@ -172,9 +170,9 @@ export class ShiplyLive {
   }
 }
 
-function parse(text: string): Record<string, unknown> | null {
+function parse(text: string): DynamicRecord | null {
   try {
-    const value: unknown = JSON.parse(text);
+    const value = JSON.parse(text);
     return isDynamicRecord(value) ? value : null;
   } catch {
     return null;

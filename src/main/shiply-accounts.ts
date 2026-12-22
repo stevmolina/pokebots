@@ -3,15 +3,17 @@
 // for a signed-out person at this computer. A method reads only the link of the key that it gets.
 // Tokens stay here and in the encrypted store. They do not go to a renderer, a member or an agent.
 
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { ShiplyStatus } from "@pokebots/contracts/team-protocol/shiply-v1";
-import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, registerSecretValues } from "@pokebots/logging";
 import { Effect } from "effect";
+import { readLimitedBody } from "../backend/limited-body";
 import {
   isTransient,
   parseJson,
   responseFailure,
+  SHIPLY_MAX_JSON_BYTES,
   type ShiplyApi,
   ShiplyFailed,
   type ShiplyRequestOptions,
@@ -24,6 +26,18 @@ const logger = createOpenBotLogger("shiply-accounts");
 const REFRESH_EARLY_MS = 60_000;
 const SCOPES = ["devices", "replays", "control", "spend"];
 const HOST_SCOPE = "host";
+const STUDIO_ORIGIN = "https://shiply.mcpbox.dev";
+
+/** Shiply accepts labels of at most 80 characters without control or format characters. */
+export function shiplyLabel(name: string, fallback: string): string {
+  return (
+    name
+      .replace(/[\p{Cc}\p{Cf}]/gu, "")
+      .trim()
+      .slice(0, 80)
+      .trim() || fallback
+  );
+}
 
 export type ShiplyWait = (ms: number, signal: AbortSignal) => Promise<void>;
 
@@ -60,7 +74,9 @@ export interface ShiplyAccountsOptions {
 export class ShiplyAccounts {
   readonly #options: ShiplyAccountsOptions;
   readonly #pending = new Map<string, Pending>();
+  readonly #linkStarting = new Map<string, AbortController>();
   readonly #refreshing = new Map<string, Promise<ShiplyLinkRecord>>();
+  readonly #unlinked = new Set<string>();
   /** Grows at each link and unlink, so a late answer of an older link does not come back. */
   readonly #generation = new Map<string, number>();
   readonly #offline = new Set<string>();
@@ -89,7 +105,7 @@ export class ShiplyAccounts {
   /** A link that works as far as this host knows. */
   linked(member: string): boolean {
     const record = this.store.get(member);
-    return record !== null && record.reconnectReason === null;
+    return !this.#unlinked.has(member) && record !== null && record.reconnectReason === null;
   }
 
   linkedMembers(): string[] {
@@ -98,7 +114,14 @@ export class ShiplyAccounts {
 
   /** `host` when the person allowed this computer to offer its devices. */
   hasHostScope(member: string): boolean {
-    return this.linked(member) && (this.store.get(member)?.scope.split(/[\s,]+/u).includes(HOST_SCOPE) ?? false);
+    return (
+      this.linked(member) &&
+      (this.store
+        .get(member)
+        ?.scope.split(/[\s,]+/u)
+        .includes(HOST_SCOPE) ??
+        false)
+    );
   }
 
   status(member: string): Omit<ShiplyStatus, "hostOffer"> {
@@ -109,7 +132,8 @@ export class ShiplyAccounts {
       return { ...empty, state: "linking", userCode, verificationUrl, expiresAt };
     }
     const record = this.store.get(member);
-    if (!record) return { ...empty, state: "unlinked", reason: this.#linkFailure.get(member) ?? null };
+    if (!record || this.#unlinked.has(member))
+      return { ...empty, state: "unlinked", reason: this.#linkFailure.get(member) ?? null };
     const person = { ...empty, email: record.email || null, name: record.name || null };
     if (record.reconnectReason !== null) return { ...person, state: "reconnect", reason: record.reconnectReason };
     if (this.#offline.has(member)) return { ...person, state: "offline", reason: sourceText("error.shiply.offline") };
@@ -119,37 +143,49 @@ export class ShiplyAccounts {
   /** Starts the device authorization flow and polls until the person approves, denies, or the code ends. */
   linkStart(member: string, options: { host: boolean }): Effect.Effect<void, ShiplyFailed> {
     return this.#effect(async () => {
+      if (this.linked(member)) return;
       this.#cancelPending(member);
       this.#linkFailure.delete(member);
-      const response = await this.api.send({
-        method: "POST",
-        path: "/link/device_authorization",
-        json: {
-          client: { app: "pokebots", name: this.#options.computerName().slice(0, 100), instance: this.store.hostId },
-          scopes: options.host ? [...SCOPES, HOST_SCOPE] : SCOPES,
-        },
-      });
-      if (response.status !== 200) throw responseFailure(response);
-      const body = parseJson(response);
-      const deviceCode = body.device_code;
-      const userCode = body.user_code;
-      const url = body.verification_uri_complete ?? body.verification_uri;
-      if (typeof deviceCode !== "string" || typeof userCode !== "string" || typeof url !== "string")
-        throw shiplyFailure("BAD_ANSWER", sourceText("error.shiply.badAnswer"), response.status);
-      const link = new URL(url);
-      if (link.protocol !== "https:" && !this.api.origin.startsWith("http:"))
-        throw shiplyFailure("BAD_ANSWER", sourceText("error.shiply.badAnswer"), response.status);
-      registerSecretValues([deviceCode]);
-      const pending: Pending = {
-        userCode: userCode.slice(0, 32),
-        verificationUrl: link.href,
-        expiresAt: this.#now() + seconds(body.expires_in, 600) * 1_000,
-        abort: new AbortController(),
-      };
-      this.#cancelPending(member);
-      this.#pending.set(member, pending);
-      this.#changed(member);
-      void this.#poll(member, pending, deviceCode, seconds(body.interval, 5));
+      const abort = new AbortController();
+      this.#linkStarting.set(member, abort);
+      try {
+        const response = await this.api.send({
+          method: "POST",
+          path: "/link/device_authorization",
+          json: {
+            client: {
+              app: "pokebots",
+              name: shiplyLabel(this.#options.computerName(), "Pokebots"),
+              instance: this.store.hostId,
+            },
+            scopes: options.host ? [...SCOPES, HOST_SCOPE] : SCOPES,
+          },
+          signal: abort.signal,
+        });
+        if (abort.signal.aborted) return;
+        if (response.status !== 200) throw responseFailure(response);
+        const body = parseJson(response);
+        const deviceCode = body.device_code;
+        const userCode = body.user_code;
+        const url = body.verification_uri_complete ?? body.verification_uri;
+        const verificationUrl = typeof url === "string" ? this.#verificationUrl(url) : null;
+        if (typeof deviceCode !== "string" || typeof userCode !== "string" || !verificationUrl)
+          throw shiplyFailure("BAD_ANSWER", sourceText("error.shiply.badAnswer"), response.status);
+        registerSecretValues([deviceCode]);
+        const pending: Pending = {
+          userCode: userCode.slice(0, 32),
+          verificationUrl,
+          expiresAt: this.#now() + seconds(body.expires_in, 600) * 1_000,
+          abort,
+        };
+        this.#pending.set(member, pending);
+        this.#changed(member);
+        void this.#poll(member, pending, deviceCode, seconds(body.interval, 5));
+      } catch (error) {
+        if (!abort.signal.aborted) throw error;
+      } finally {
+        if (this.#linkStarting.get(member) === abort) this.#linkStarting.delete(member);
+      }
     });
   }
 
@@ -167,10 +203,15 @@ export class ShiplyAccounts {
       this.#linkFailure.delete(member);
       this.#bump(member);
       this.#offline.delete(member);
+      this.#unlinked.add(member);
       const record = this.store.get(member);
-      await Effect.runPromise(this.store.set(member, null));
-      this.#changed(member);
-      if (record?.refreshToken) await this.#revoke(record.refreshToken);
+      try {
+        await Effect.runPromise(this.store.set(member, null));
+        this.#unlinked.delete(member);
+      } finally {
+        this.#changed(member);
+        if (record?.refreshToken) await this.#revoke(record.refreshToken);
+      }
     });
   }
 
@@ -188,59 +229,79 @@ export class ShiplyAccounts {
 
   /** The event stream of a member. The caller cancels the response. */
   async open(member: string, options: { path: string; signal: AbortSignal }): Promise<Response> {
-    const opened = await this.#authorized(member, async (token) => {
-      const answer = await this.api.stream({
-        method: "GET",
-        path: options.path,
-        token,
-        signal: options.signal,
-        headers: { accept: "text/event-stream" },
-      });
-      if (answer.status === 200) return { status: 200, answer, failure: null };
-      const bytes = Buffer.from(await answer.arrayBuffer());
-      return {
-        status: answer.status,
-        answer,
-        failure: responseFailure({ status: answer.status, headers: answer.headers, bytes }),
-      };
-    });
+    const opened = await this.#authorized(
+      member,
+      async (token) => {
+        const answer = await this.api.stream({
+          method: "GET",
+          path: options.path,
+          token,
+          signal: options.signal,
+          headers: { accept: "text/event-stream" },
+        });
+        if (answer.status === 200) return { status: 200, answer, failure: null };
+        const bytes = await Effect.runPromise(
+          readLimitedBody(answer, SHIPLY_MAX_JSON_BYTES, () =>
+            shiplyFailure("NETWORK", sourceText("error.shiply.offline")),
+          ),
+        );
+        return {
+          status: answer.status,
+          answer,
+          failure: responseFailure({ status: answer.status, headers: answer.headers, bytes }),
+        };
+      },
+      (result) => void result.answer.body?.cancel().catch(() => undefined),
+    );
     return opened.answer;
   }
 
   async #authorized<T extends { status: number; failure: ShiplyFailed | null }>(
     member: string,
     run: (token: string) => Promise<T>,
+    dispose?: (result: T) => void,
   ): Promise<T> {
+    const generation = this.#generationOf(member);
+    const send = async (record: ShiplyLinkRecord) => {
+      this.#checkGeneration(member, generation);
+      const result = await run(record.accessToken);
+      if (this.#generationOf(member) !== generation) {
+        dispose?.(result);
+        throw this.#notLinked();
+      }
+      return result;
+    };
     try {
       let record = await this.#fresh(member, false);
-      let result = await run(record.accessToken);
-      if (result.failure?.status === 401 && result.failure.code !== "LINK_REVOKED") {
+      let result = await send(record);
+      if (result.failure?.status === 401 && result.failure.code === "TOKEN_EXPIRED") {
         record = await this.#fresh(member, true, record.accessToken);
-        result = await run(record.accessToken);
+        result = await send(record);
       }
       if (result.failure) {
-        if (result.failure.status === 401)
-          await this.#refused(member, this.#generationOf(member), result.failure.code);
+        if (result.failure.status === 401) await this.#refused(member, generation, result.failure.code);
         throw result.failure;
       }
       this.#online(member);
       return result;
     } catch (error) {
-      if (error instanceof ShiplyFailed && isTransient(error)) this.#unreachable(member);
+      if (this.#generationOf(member) === generation && error instanceof ShiplyFailed && isTransient(error))
+        this.#unreachable(member);
       throw error;
     }
   }
 
   /** Stops every poll. The links stay. */
   readonly stop = (): void => {
-    for (const member of [...this.#pending.keys()]) this.#cancelPending(member);
+    for (const member of new Set([...this.#pending.keys(), ...this.#linkStarting.keys()])) this.#cancelPending(member);
   };
 
   async #fresh(member: string, force: boolean, usedToken?: string): Promise<ShiplyLinkRecord> {
+    if (this.#unlinked.has(member)) throw this.#notLinked();
     const running = this.#refreshing.get(member);
     if (running) return running;
     const record = this.store.get(member);
-    if (!record) throw shiplyFailure("NOT_LINKED", sourceText("error.shiply.notLinked"), 401);
+    if (!record) throw this.#notLinked();
     if (record.reconnectReason !== null) throw shiplyFailure("RECONNECT", record.reconnectReason, 401);
     // A call that another call already refreshed for uses the new token and does not refresh again.
     if (force && usedToken !== undefined && record.accessToken !== usedToken) return record;
@@ -269,9 +330,10 @@ export class ShiplyAccounts {
     const next = this.#tokens(parseJson(response), record);
     if (this.#generationOf(member) !== generation) {
       await this.#revoke(next.refreshToken);
-      throw shiplyFailure("NOT_LINKED", sourceText("error.shiply.notLinked"), 401);
+      throw this.#notLinked();
     }
     await Effect.runPromise(this.store.set(member, next));
+    this.#checkGeneration(member, generation);
     return next;
   }
 
@@ -279,9 +341,7 @@ export class ShiplyAccounts {
   async #refused(member: string, generation: number, code: string): Promise<void> {
     const record = this.store.get(member);
     if (!record || record.reconnectReason !== null || this.#generationOf(member) !== generation) return;
-    const reason = sourceText(
-      code === "LINK_REVOKED" ? "error.shiply.linkRevoked" : "error.shiply.linkExpired",
-    );
+    const reason = sourceText(code === "LINK_REVOKED" ? "error.shiply.linkRevoked" : "error.shiply.linkExpired");
     await Effect.runPromise(
       this.store.set(member, {
         ...record,
@@ -294,7 +354,7 @@ export class ShiplyAccounts {
     this.#changed(member);
   }
 
-  #tokens(body: Record<string, unknown>, previous: ShiplyLinkRecord | null): ShiplyLinkRecord {
+  #tokens(body: DynamicRecord, previous: ShiplyLinkRecord | null): ShiplyLinkRecord {
     const access = body.access_token;
     const refresh = body.refresh_token;
     if (typeof access !== "string" || typeof refresh !== "string" || !access || !refresh)
@@ -302,12 +362,15 @@ export class ShiplyAccounts {
     registerSecretValues([access, refresh]);
     const link = isDynamicRecord(body.link) ? body.link : {};
     const value = (input: unknown, fallback: string) => (typeof input === "string" ? input.slice(0, 320) : fallback);
+    const linkId = value(link.id, previous?.linkId ?? "");
+    if (!linkId || (previous && previous.linkId !== linkId))
+      throw shiplyFailure("BAD_ANSWER", sourceText("error.shiply.badAnswer"), 200);
     return {
       accessToken: access,
       refreshToken: refresh,
       accessExpiresAt: this.#now() + seconds(body.expires_in, 3_600) * 1_000,
       scope: value(body.scope, previous?.scope ?? ""),
-      linkId: value(link.id, previous?.linkId ?? ""),
+      linkId,
       name: value(link.name, previous?.name ?? ""),
       email: value(link.email, previous?.email ?? ""),
       reconnectReason: null,
@@ -321,6 +384,7 @@ export class ShiplyAccounts {
     while (!pending.abort.signal.aborted && this.#now() < pending.expiresAt) {
       await wait(delay * 1_000, pending.abort.signal);
       if (pending.abort.signal.aborted) return;
+      if (this.#now() >= pending.expiresAt) break;
       let response: ShiplyResponse;
       try {
         response = await this.api.send({
@@ -337,7 +401,18 @@ export class ShiplyAccounts {
           if (pending.abort.signal.aborted) return await this.#revoke(record.refreshToken);
           this.#bump(member);
           this.#offline.delete(member);
-          await Effect.runPromise(this.store.set(member, record));
+          try {
+            await Effect.runPromise(this.store.set(member, record));
+          } catch (error) {
+            await this.#revoke(record.refreshToken);
+            throw error;
+          }
+          if (pending.abort.signal.aborted) {
+            if (this.store.get(member) === record) await Effect.runPromise(this.store.set(member, null));
+            await this.#revoke(record.refreshToken);
+            return;
+          }
+          this.#unlinked.delete(member);
           failure = null;
         } catch {
           failure = sourceText("error.shiply.linkFailed");
@@ -367,11 +442,13 @@ export class ShiplyAccounts {
   }
 
   #cancelPending(member: string): boolean {
+    const starting = this.#linkStarting.get(member);
     const pending = this.#pending.get(member);
-    if (!pending) return false;
-    pending.abort.abort();
+    starting?.abort();
+    pending?.abort.abort();
+    this.#linkStarting.delete(member);
     this.#pending.delete(member);
-    return true;
+    return starting !== undefined || pending !== undefined;
   }
 
   #online(member: string): void {
@@ -382,6 +459,24 @@ export class ShiplyAccounts {
     if (!this.linked(member) || this.#offline.has(member)) return;
     this.#offline.add(member);
     this.#changed(member);
+  }
+
+  #verificationUrl(value: string): string | null {
+    try {
+      const url = new URL(value);
+      const allowed = url.origin === STUDIO_ORIGIN || url.origin === this.api.origin;
+      return allowed && !url.username && !url.password && url.pathname === "/dashboard" ? url.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  #notLinked(): ShiplyFailed {
+    return shiplyFailure("NOT_LINKED", sourceText("error.shiply.notLinked"), 401);
+  }
+
+  #checkGeneration(member: string, generation: number): void {
+    if (this.#generationOf(member) !== generation) throw this.#notLinked();
   }
 
   #generationOf(member: string): number {
@@ -414,4 +509,3 @@ export function toShiplyFailed(error: unknown): ShiplyFailed {
 function seconds(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
 }
-

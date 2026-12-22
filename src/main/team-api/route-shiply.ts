@@ -1,12 +1,13 @@
-import { SHIPLY_CAPABILITY, SHIPLY_CODECS, SHIPLY_ROUTES } from "@pokebots/contracts/team-protocol/shiply-v1";
 import * as shiply from "@pokebots/contracts/team-protocol/shiply-v1";
+import { SHIPLY_CAPABILITY, SHIPLY_CODECS, SHIPLY_ROUTES } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Result } from "effect";
+import type { AgentService } from "../../backend/agent-service";
 import type { ShiplyFailed } from "../shiply-api";
 import type { ShiplyService } from "../shiply-service";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { readJson, requireAgentLevel } from "./request-helpers";
 
 export type TeamApiShiply = Pick<
   ShiplyService,
@@ -32,13 +33,19 @@ export type TeamApiShiply = Pick<
 // A 401 or 403 of Shiply must not look like the end of the Team session to the client.
 const PASSED_STATUSES = new Set([400, 404, 409, 413, 429]);
 
-async function run<T>(effect: Effect.Effect<T, ShiplyFailed>): Promise<T> {
+async function run<T>(effect: Effect.Effect<T, ShiplyFailed>, privateRead = false): Promise<T> {
   const result = await Effect.runPromise(Effect.result(effect));
   if (Result.isSuccess(result)) return result.success;
   const { code, status, message } = result.failure;
+  if (privateRead && status === 401) throw new HttpError(404, sourceText("shiply.card.private"));
   const answer = code === "OWNER_ONLY" ? 403 : PASSED_STATUSES.has(status) ? status : 400;
   throw new HttpError(answer, message);
 }
+
+export type ShiplyConversations = Pick<
+  AgentService,
+  "deviceConversation" | "deviceSessionApproved" | "deviceSessionRequested"
+>;
 
 /**
  * `shiply-v1`: the Shiply devices of the member who asks. The member comes from the Team session and
@@ -47,6 +54,8 @@ async function run<T>(effect: Effect.Effect<T, ShiplyFailed>): Promise<T> {
 export async function routeShiply(
   context: TeamApiRequestContext,
   service: TeamApiShiply | undefined,
+  conversations: Partial<ShiplyConversations>,
+  hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
   if (method !== "POST" || !SHIPLY_CODECS.has(url.pathname)) return "unmatched";
@@ -72,8 +81,18 @@ export async function routeShiply(
         return run(service.devices(id));
       case SHIPLY_ROUTES.route:
         return run(service.route(id, shiply.decodeShiplyRouteInput(body)));
-      case SHIPLY_ROUTES.start:
-        return run(service.start(id, shiply.decodeShiplyStartInput(body)));
+      case SHIPLY_ROUTES.start: {
+        const input = shiply.decodeShiplyStartInput(body);
+        const origin = input.threadId ? conversations.deviceConversation?.(input.threadId) : null;
+        if (input.threadId && (!origin || hiddenAgentIds.has(origin.agentId)))
+          throw new HttpError(404, sourceText("error.backend.threadNotFound"));
+        if (origin) requireAgentLevel(context, origin.agentId, "chat");
+        const result = await run(service.start(id, input, origin));
+        if (origin && result.state === "ready") conversations.deviceSessionApproved?.(id, origin, result.session);
+        if (origin && result.state === "approval_required")
+          conversations.deviceSessionRequested?.(origin, result.request.requestId);
+        return result;
+      }
       case SHIPLY_ROUTES.approve:
         return run(service.approve(id, shiply.decodeShiplyApproveInput(body)));
       case SHIPLY_ROUTES.request:
@@ -81,15 +100,15 @@ export async function routeShiply(
       case SHIPLY_ROUTES.sessions:
         return run(service.sessions(id, shiply.decodeShiplySessionsInput(body)));
       case SHIPLY_ROUTES.session:
-        return run(service.session(id, shiply.decodeShiplySessionRef(body)));
+        return run(service.session(id, shiply.decodeShiplySessionRef(body)), true);
       case SHIPLY_ROUTES.frame:
-        return run(service.frame(id, shiply.decodeShiplyFrameInput(body)));
+        return run(service.frame(id, shiply.decodeShiplyFrameInput(body)), true);
       case SHIPLY_ROUTES.control:
         return run(service.control(id, shiply.decodeShiplyControlInput(body)));
       case SHIPLY_ROUTES.stop:
         return run(service.stopSession(id, shiply.decodeShiplySessionRef(body)));
       case SHIPLY_ROUTES.replay:
-        return run(service.replay(id, shiply.decodeShiplyReplayInput(body)));
+        return run(service.replay(id, shiply.decodeShiplyReplayInput(body)), true);
       default:
         throw new HttpError(404, sourceText("error.shiply.unavailable"));
     }

@@ -4,7 +4,8 @@ import type { messages as source } from "../../en/error/shiply";
 export const messages = {
   "error.shiply.agentExternalChat": "別のアプリからのチャットではデバイスを使えません。",
   "error.shiply.agentNotLinked": "依頼した人は Shiply アカウントをリンクしていません。「デバイス」でリンクできます。",
-  "error.shiply.agentSeveralPeople": "このターンでは複数の人が依頼したため、エージェントは Shiply アカウントを使えません。1 人が依頼を送ってください。",
+  "error.shiply.agentSeveralPeople":
+    "このターンでは複数の人が依頼したため、エージェントは Shiply アカウントを使えません。1 人が依頼を送ってください。",
   "error.shiply.badAnswer": "Shiply の応答をこのアプリで読み取れませんでした。",
   "error.shiply.codeExpired": "リンクコードの有効期限が切れました。もう一度リンクを始めてください。",
   "error.shiply.costChanged": "デバイスの料金が変わりました。承認する前にもう一度確認してください。",

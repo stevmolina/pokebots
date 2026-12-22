@@ -11,6 +11,7 @@
 // Run: `bun run test:shiply`. Writes .openbot-build/shiply-e2e/report.json.
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,8 +40,12 @@ import {
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { plugin } from "bun";
 import { Effect } from "effect";
-import { DEVICE_TOOL_DEFINITIONS, type DeviceToolName, handleDeviceTool } from "../src/backend/agent-devices/device-tools";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import {
+  DEVICE_TOOL_DEFINITIONS,
+  type DeviceToolName,
+  handleDeviceTool,
+} from "../src/backend/agent-devices/device-tools";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -115,16 +120,11 @@ plugin({
 const logged: string[] = [];
 for (const stream of [process.stdout, process.stderr]) {
   const write = stream.write.bind(stream);
-  stream.write = ((chunk: string | Uint8Array) => {
+  stream.write = (chunk, encodingOrCallback?, callback?) => {
     logged.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
-    return write(chunk);
-  }) as typeof stream.write;
-}
-for (const level of ["log", "info", "warn", "error", "debug"] as const) {
-  const write = console[level].bind(console);
-  console[level] = (...values: unknown[]) => {
-    logged.push(JSON.stringify(values));
-    write(...values);
+    return typeof encodingOrCallback === "function"
+      ? write(chunk, encodingOrCallback)
+      : write(chunk, encodingOrCallback, callback);
   };
 }
 
@@ -133,7 +133,7 @@ const { TeamStore } = await import("../src/main/team-store");
 const { createShiplyHost } = await import("../src/main/shiply-host");
 const { waitFor } = await import("../src/main/shiply-accounts");
 
-const report: { passed: boolean; unverified: string[]; steps: Record<string, unknown>[] } = {
+const report: { passed: boolean; unverified: string[]; steps: { name: string; passed: boolean; error?: string }[] } = {
   passed: false,
   unverified: [
     "The released Shiply server. The fixture follows docs/pokebots.md of Shiply.",
@@ -167,11 +167,13 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
 
 /** Waits for a state that another process or a background loop makes. */
 async function until<T>(read: () => T | undefined | false | Promise<T | undefined | false>): Promise<T> {
-  for (;;) {
+  const deadline = performance.now() + STEP_DEADLINE_MS - 100;
+  while (performance.now() < deadline) {
     const value = await read();
     if (value) return value;
     await Bun.sleep(5);
   }
+  throw new Error("The requested state did not arrive.");
 }
 
 const unused = () => Effect.die(new Error("Not used by this check."));
@@ -234,7 +236,9 @@ function standInDevices() {
         watcher.frame(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]));
         return {
           input: (input) => void inputs.push(input),
-          stop: () => Effect.sync(() => void (state.watchers -= 1)),
+          stop: () => Effect.sync(() => {
+            state.watchers -= 1;
+          }),
         };
       }),
     personDriving: () => state.personDriving,
@@ -268,7 +272,8 @@ const startHost = () =>
     devices: devices.source,
     owner: () => team.getOwnerMemberId() ?? "local",
     url: fixture.url,
-    computerName: () => "E2E Mac",
+    computerName: () => `E2E Mac\u0000 ${"test ".repeat(20)}`,
+    frameSize: () => ({ width: 100, height: 100 }),
     wait: (ms, signal) => waitFor(Math.min(ms, 20), signal),
     now: () => Date.now() + clockOffset,
     record: async () => {
@@ -366,7 +371,7 @@ async function events(token: string, capabilities: readonly string[]) {
   socket.addEventListener("message", (message) => {
     const text = String(message.data);
     bodies.push(text);
-    const value: unknown = JSON.parse(text);
+    const value = JSON.parse(text);
     if (isDynamicRecord(value) && value.type === "shiply-changed") {
       assert.deepEqual(Object.keys(value), ["type"], "The event carries data.");
       received.count += 1;
@@ -401,7 +406,7 @@ async function tool(member: string, name: DeviceToolName, args: unknown) {
   bodies.push(JSON.stringify(result));
   const first = result.contentItems[0];
   assert.ok(first?.type === "inputText");
-  const value: unknown = JSON.parse(first.text);
+  const value = JSON.parse(first.text);
   assert.ok(isDynamicRecord(value));
   return { success: result.success, value, items: result.contentItems, cards, approvals };
 }
@@ -487,13 +492,19 @@ try {
     assert.deepEqual(Buffer.from(frame.frame.data, "base64"), FIXTURE_FRAME);
     const same = await call(SHIPLY_ROUTES.frame, owner, decodeShiplyFrameResult, { ...ref, etag: frame.frame.etag });
     assert.deepEqual(same, { frame: null, unchanged: true });
+    const holder = randomUUID();
     for (const op of ["take", "beat", "input", "resume"] as const) {
       const response = await wire(SHIPLY_ROUTES.control, {
         token: owner,
-        body: { ...ref, holder: "view-1", op, ...(op === "input" ? { action: { type: "tap", x: 0, y: 1 } } : {}) },
+        body: { ...ref, holder, op, ...(op === "input" ? { action: { type: "tap", x: 0, y: 1 } } : {}) },
       });
       assert.equal(response.status, 200, JSON.stringify(response.body));
     }
+    assert.deepEqual(fixture.controls.find((control) => control.op === "input")?.action, {
+      type: "tap",
+      x: 0,
+      y: 99,
+    });
     return ref;
   });
 
@@ -504,7 +515,7 @@ try {
     assert.equal(before.email, null);
     assert.deepEqual(await sessionsOf(member), { sessions: [], requests: [] });
     const own = await devicesOf(member);
-    assert.ok(own.devices.every((device) => device.where === "local" && device.shiplyId === null));
+    assert.deepEqual(own.devices, []);
     for (const path of [SHIPLY_ROUTES.session, SHIPLY_ROUTES.frame, SHIPLY_ROUTES.stop]) {
       assert.notEqual((await wire(path, { token: member, body: run })).status, 200, path);
     }
@@ -516,7 +527,7 @@ try {
       [SHIPLY_ROUTES.frame, run],
       [SHIPLY_ROUTES.stop, run],
       [SHIPLY_ROUTES.replay, { ...run, offset: 0 }],
-      [SHIPLY_ROUTES.control, { ...run, holder: "view-2", op: "take" }],
+      [SHIPLY_ROUTES.control, { ...run, holder: randomUUID(), op: "take" }],
     ] as const) {
       assert.equal((await wire(path, { token: member, body })).status, 404, path);
     }
@@ -527,13 +538,11 @@ try {
 
   await step("Events go only to the devices of the member who changed, and only with the capability", async () => {
     await until(() => fixture.streams(OWNER_EMAIL) > 0);
-    process.stdout.write("  stream open\n");
     const before = { owner: ownerEvents.count, member: memberEvents.count };
     // Let the changes of the member's link end before the count.
     await sessionsOf(member);
     const memberBefore = memberEvents.count;
     fixture.emit(OWNER_EMAIL);
-    process.stdout.write(`  counts ${JSON.stringify(before)} ${ownerEvents.count} ${memberEvents.count}\n`);
     await until(() => ownerEvents.count > before.owner);
     assert.equal(memberEvents.count, memberBefore);
     assert.equal(oldEvents.count, 0);
@@ -632,12 +641,14 @@ try {
     const agent = await runCauseEffect(
       service.createAgentProfile({ name: "Tester", description: "Tester", avatarSeed: "tester", avatarHue: null }),
     );
-    const { threadId } = await runCauseEffect(service.readConversation(agent.id));
-    const started = await call(SHIPLY_ROUTES.start, owner, decodeShiplyStartResult, { goal: "Card", key: "card" });
-    assert.ok(started.state === "ready" && threadId);
-    const origin = { agentId: agent.id, threadId };
-    service.deviceSessionApproved(ownerId, origin, started.session);
-    service.deviceSessionApproved(ownerId, origin, started.session);
+    const threadId = agentStore.ensureThreadIdNow(agent.id);
+    const input = { goal: "Card", key: "card", threadId };
+    const missing = await wire(SHIPLY_ROUTES.start, { token: owner, body: { ...input, threadId: "missing" } });
+    assert.equal(missing.status, 404);
+    const started = await call(SHIPLY_ROUTES.start, owner, decodeShiplyStartResult, input);
+    assert.equal(started.state, "ready");
+    const repeated = await call(SHIPLY_ROUTES.start, owner, decodeShiplyStartResult, input);
+    assert.ok(repeated.state === "ready" && repeated.session.lease === started.session.lease);
     const itemType = deviceSessionItemType({ kind: "session", ...started.session });
     const cards = (await runCauseEffect(service.readConversation(agent.id))).messages.filter(
       (message) => message.itemType === itemType,
@@ -661,20 +672,20 @@ try {
     const lease = "host-lease";
     fixture.hostLeases.push({ lease, device, until: Date.now() + 600_000, task: "host-task" });
     let number = 0;
-    const command = async (action: Record<string, unknown>) => {
+    const command = async (action: Parameters<typeof fixture.hostCommands.push>[0]["action"]) => {
       const id = `command-${++number}`;
       fixture.hostCommands.push({ id, device, lease, action, deadline: Date.now() + 20_000, task: "host-task" });
       return until(() => fixture.hostReplies.find((reply) => reply.id === id));
     };
     assert.equal((await command({ type: "start" })).ok, true);
     const screen = await command({ type: "screen" });
-    assert.ok(screen.ok === true && isDynamicRecord(screen.data) && typeof screen.data.base64 === "string");
-    assert.equal((await command({ type: "tap", x: 0.5, y: 0.5 })).ok, true);
+    assert.ok(screen.ok === true && typeof screen.data === "string");
+    assert.equal((await command({ type: "tap", x: 50, y: 50 })).ok, true);
     assert.equal((await command({ type: "type", text: "hello" })).ok, true);
     assert.equal((await command({ type: "press-key", key: "enter" })).ok, true);
     assert.equal(devices.inputs.length, 4);
     devices.state.personDriving = true;
-    const busy = await command({ type: "tap", x: 0.1, y: 0.1 });
+    const busy = await command({ type: "tap", x: 10, y: 10 });
     assert.deepEqual([busy.ok, busy.error], [false, "busy"]);
     devices.state.personDriving = false;
     assert.equal((await command({ type: "stop" })).ok, true);

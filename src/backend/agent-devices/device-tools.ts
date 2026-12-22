@@ -4,6 +4,7 @@
 
 import { createHash } from "node:crypto";
 import {
+  SHIPLY_MAX_GOAL,
   SHIPLY_PLATFORMS,
   type ShiplySession,
   type ShiplySessionRef,
@@ -19,15 +20,23 @@ const RULES =
 
 const task = z.string().trim().min(1).max(64).describe("`task` of the session.");
 const lease = z.string().trim().min(1).max(64).describe("`lease` of the session.");
-const goal = z.string().trim().min(1).max(2_000).describe("What you must check on the device, in one or two sentences.");
-const key = z.string().trim().min(1).max(128);
-const coordinate = z.number().min(0).max(1);
+const goal = z
+  .string()
+  .trim()
+  .min(1)
+  .max(SHIPLY_MAX_GOAL)
+  .describe("What you must check on the device, in one or two sentences.");
+const key = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_.-]{1,80}$/u);
+const coordinate = z.number().int().min(0).max(16_000);
 
 const startSchema = z.strictObject({
   goal,
   device: z.string().trim().min(1).max(200).optional().describe("An id from device_list. Leave out for Auto."),
   platform: z.enum(SHIPLY_PLATFORMS).optional(),
-  minutes: z.number().int().min(1).max(120).optional(),
+  minutes: z.number().int().min(1).max(15).optional(),
   key: key
     .optional()
     .describe("Leave out on the first call. Send the returned key to repeat a start: the same key never books twice."),
@@ -66,7 +75,7 @@ const actSchema = z.strictObject({
       z.strictObject({ type: z.literal("inspect") }),
       z.strictObject({ type: z.literal("elements") }),
     ])
-    .describe("x and y are fractions of the screen from 0 to 1; 0,0 is the top left."),
+    .describe("x and y are screen pixels. 0,0 is the top left."),
 });
 const statusSchema = z.strictObject({ task: task.optional(), lease: lease.optional() });
 const nextSchema = z.strictObject({
@@ -81,7 +90,8 @@ const refSchema = z.strictObject({ task, lease });
 export const DEVICE_TOOL_DEFINITIONS = [
   {
     name: "device_list",
-    description: "List the devices that you can use: this computer's simulators, linked computers, Linux and cloud. Read-only.",
+    description:
+      "List the devices that you can use: this computer's simulators, linked computers, Linux and cloud. Read-only.",
     shape: {},
   },
   {
@@ -91,12 +101,14 @@ export const DEVICE_TOOL_DEFINITIONS = [
   },
   {
     name: "device_act",
-    description: "Use a ready device: see the screen, tap, drag, scroll, type, press a key, open a URL, install or launch an app, or read the elements.",
+    description:
+      "Use a ready device: see the screen, tap, drag, scroll, type, press a key, open a URL, install or launch an app, or read the elements.",
     shape: actSchema.shape,
   },
   {
     name: "device_status",
-    description: "The state of one session (task and lease), or your recent sessions and approvals that wait. Read-only.",
+    description:
+      "The state of one session (task and lease), or your recent sessions and approvals that wait. Read-only.",
     shape: statusSchema.shape,
   },
   {
@@ -141,7 +153,10 @@ export const handleDeviceTool = Effect.fn("DeviceTools.handle")(function* (
         return result({
           linked: host.linked(member),
           policy: list.policy,
-          devices: list.devices.map(({ shiplyId: _shiplyId, capabilities, ...device }) => ({ ...device, capabilities })),
+          devices: list.devices.map(({ shiplyId: _shiplyId, capabilities, ...device }) => ({
+            ...device,
+            capabilities,
+          })),
           connections: list.connections.map(({ name, state, message }) => ({ name, state, message })),
         });
       }
