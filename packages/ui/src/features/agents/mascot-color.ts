@@ -23,7 +23,7 @@ function hue(r: number, g: number, b: number, range: number) {
 
 // Find the dominant fur hue and its median brightness. Map shadows and highlights
 // separately so a light dye preserves both the pile and the edge of the silhouette.
-export function tintFur(data: Uint8ClampedArray, width: number, seed: string, color: string) {
+function tintFur(data: Uint8ClampedArray, width: number, seed: string, color: string) {
   const counts = new Uint32Array(36);
   const hues = new Float32Array(data.length / 4).fill(-1);
   const light = new Uint8Array(hues.length);
