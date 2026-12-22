@@ -3,7 +3,7 @@
 //
 // The script is read-only. It reads three sources on the server:
 //   - /var/lib/openbot-vps-update/host/installs.log: one NDJSON line per host install, with the
-//     downtime and the seconds of each phase (stop, finalSync, start, online).
+//     downtime and the seconds of each phase (stop, copy, start, online).
 //   - the `pokebots-uptime-alert` journal: one line per minute with the probe of each service.
 //   - the docker journal and the current container: when the host container was created or started.
 // It never restarts a container, never writes on the server, and never prints a token.
@@ -63,7 +63,8 @@ interface Install {
   phases: Record<string, number>;
 }
 
-const PHASES = ["stop", "finalSync", "start", "online"] as const;
+/** Records before 2026-12-22 call the copy `finalSync`. */
+const PHASES = ["stop", "copy", "start", "online"] as const;
 
 const isRecord = isDynamicRecord;
 
@@ -82,7 +83,7 @@ function readInstalls(): Install[] {
     const phases: Record<string, number> = {};
     if (isRecord(value.phases))
       for (const phase of PHASES) {
-        const seconds = value.phases[phase];
+        const seconds = value.phases[phase] ?? (phase === "copy" ? value.phases.finalSync : undefined);
         if (typeof seconds === "number") phases[phase] = seconds;
       }
     installs.push({
@@ -198,9 +199,8 @@ const report = {
       total: downtimes.reduce((total, value) => total + value, 0),
     },
     phases: phaseStats,
-    // The install whose stopped copy took the longest, so the precopy lag can be judged.
-    slowestFinalSync:
-      [...installs].sort((left, right) => (right.phases.finalSync ?? 0) - (left.phases.finalSync ?? 0))[0] ?? null,
+    // The install whose stopped copy took the longest.
+    slowestCopy: [...installs].sort((left, right) => (right.phases.copy ?? 0) - (left.phases.copy ?? 0))[0] ?? null,
     all: installs,
   },
   probeFailures,

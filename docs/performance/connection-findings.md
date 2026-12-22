@@ -60,7 +60,8 @@ case per dead attempt before the retry waits of cause 2 begin.
 
 ## Ranked fixes
 
-1. Fix the install precopy so `finalSync` returns to about 10 s. Server script, outside this
+1. Done on 2026-12-22: an install copies only the app state (about 450 MB), so there is no precopy.
+   Before: fix the install precopy so `finalSync` returns to about 10 s. Server script, outside this
    repo's client code; the server-events script already proves the gain.
 2. Keep the workspace usable from cache during a reconnect on every client. Desktop already
    shows the saved frame; mobile records `cached`/`blocked` now, so the next change can gate

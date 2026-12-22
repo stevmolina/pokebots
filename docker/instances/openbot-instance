@@ -21,8 +21,9 @@
 # works, backs up /data, makes the container again and checks that it comes back; when it does not,
 # it restores the backup and the old image.
 #
-# `backup` stops an instance, copies all of /data into one archive in OPENBOT_BACKUP_DIR, and starts
-# it again. `verify` unpacks a backup into a folder that no container mounts and checks it. `restore`
+# `backup` stops an instance, copies /data without downloads and caches (BACKUP_EXCLUDES) into one
+# archive in OPENBOT_BACKUP_DIR, and starts it again. With --if-due it does that at most once a day, and
+# only when no agent works. `verify` unpacks a backup into a folder that no container mounts and checks it. `restore`
 # replaces /data with a backup and does not start the instance. Root never opens a database or
 # unpacks an archive: agents can change every file in /data, so the user of the data does that.
 set -euo pipefail
@@ -47,6 +48,14 @@ LXCFS_DROP_IN=/etc/systemd/system/lxcfs.service.d/openbot.conf
 # The files without which a backup cannot open: the database and the keyring with its password.
 REQUIRED_FILES=(.config/OpenBot/openbot.db .local/share/keyrings/login.keyring .config/openbot-container/keyring-password)
 SHARED_DATABASE=OpenBot/Shared/Data/agent-data.db
+# The provider CLIs that OpenBot downloads. They are nearly all of the data of most instances. A backup
+# leaves them out, and a restore keeps the ones that the instance has.
+DOWNLOADS=(.config/OpenBot/provider-runtimes .config/OpenBot/runtimes)
+# Caches that a backup leaves out too (tar patterns, from the root of /data). Each one comes back by itself.
+BACKUP_EXCLUDES=(
+  '.config/OpenBot/*Cache*' '.config/OpenBot/Partitions/*/*Cache*' .config/OpenBot/logs
+  .bun/install/cache .npm/_cacache .npm/_npx .npm/_logs .cache .cargo/registry .rustup/downloads .rustup/tmp
+)
 # The label of the OpenBot images, so the auto-update deletes no image of another program.
 IMAGE_LABEL=org.opencontainers.image.title=OpenBot
 
@@ -76,8 +85,10 @@ Usage: openbot-instance <command>
                               OPENBOT_AUTO_UPDATE=off. openbot-instance-auto-update.timer runs it.
   run <name> <command>        Run `openbot <command>` in the instance, for example
                               status, login, mobile-connect or name.
-  backup <name> [--verify]    Stop the instance, copy /data to OPENBOT_BACKUP_DIR, and start it
-                              again. With --verify, then verify the new backup.
+  backup <name> [--verify] [--if-due]
+                              Stop the instance, copy /data to OPENBOT_BACKUP_DIR, and start it
+                              again. With --verify, then verify the new backup. With --if-due, do
+                              nothing when an agent works or the newest backup is under 20 hours old.
   verify <name> [<backup>]    Unpack a backup, the newest when none is given, into a temporary
                               folder and check its databases and keys.
   restore <name> <backup> [--replace]
@@ -585,12 +596,13 @@ lock_instance() {
 
 backup() {
   [ "$#" -ge 1 ] || fail "Give the name of the instance."
-  local name=$1 verify_after=0 status made final
+  local name=$1 verify_after=0 if_due=0 newest status made final
   shift
   check_name "$name"
   while [ "$#" -gt 0 ]; do
     case $1 in
       --verify) verify_after=1 ;;
+      --if-due) if_due=1 ;;
       *) fail "Unknown option $1." ;;
     esac
     shift
@@ -601,10 +613,16 @@ backup() {
   install -d -m 0700 "$status"
   # Updates use the same lock, so a backup never stops a container that an update makes again.
   lock_instance "$name"
+  # An update makes a backup too, so an instance that updated today is not stopped a second time.
+  if [ "$if_due" -eq 1 ]; then
+    newest=$(complete_backups "$(backup_root "$name")" | tail -n 1)
+    if [ -n "$newest" ] && [ -n "$(find "$newest/manifest.json" -mmin -1200)" ]; then return 0; fi
+    if container_running "openbot-$name"; then instance_idle "$name" "$(instance_status "$name")" || return 0; fi
+  fi
   made=$(mktemp)
   # shellcheck disable=SC2064 # The value is fixed now.
   trap "rm -f -- '$made'" EXIT
-  run_step "$status" backup backup_steps "$name" "$made"
+  run_step "$status" backup backup_steps "$name" "$made" restart
   final=$(cat "$made")
   # Old backups go only after the new one is complete, and verified when --verify is given. When the
   # verification fails, they all stay.
@@ -618,11 +636,13 @@ backup_cleanup() {
   [ "$RESTART" -eq 0 ] || docker start "$CONTAINER" >/dev/null || echo "$CONTAINER did not start again." >&2
 }
 
-# Runs in a subshell, so its globals end with it. Each failure ends it, and the trap cleans up.
+# Runs in a subshell, so its globals end with it. Each failure ends it, and the trap cleans up. $3 is
+# "restart", or "stay-stopped" for an update, which makes the container again after the backup: then
+# the clients lose the connection once, not twice.
 backup_steps() {
-  local name=$1 made_file=$2 details_file=$3 data=$DATA/$1/data root used available stamp final archive
-  local version image image_id was_running=false exit_code=null stopped_at downtime=0 archive_bytes
-  local archive_sha locations compressor=(gzip -1)
+  local name=$1 made_file=$2 after=$3 details_file=$4 data=$DATA/$1/data root used available stamp final archive
+  local pattern excludes=(--anchored --no-wildcards-match-slash --exclude=./lost+found) version image image_id was_running=false exit_code=null stopped_at downtime=0 archive_bytes
+  local archive_sha locations excluded compressor=(gzip -1)
   CONTAINER=openbot-$1
   RESTART=0
   OWNER=$(data_owner)
@@ -682,22 +702,26 @@ backup_steps() {
   (cd "$data" && as_owner sha256sum -- "${REQUIRED_FILES[@]}" &&
     if [ -f "$SHARED_DATABASE" ] && [ ! -L "$SHARED_DATABASE" ]; then as_owner sha256sum -- "$SHARED_DATABASE"; fi) \
     >"$PARTIAL/required.sha256"
+  for pattern in "${DOWNLOADS[@]}" "${BACKUP_EXCLUDES[@]}"; do excludes+=("--exclude=./$pattern"); done
   tar --create --file=- --directory="$data" --numeric-owner --sparse --one-file-system \
-    --exclude=./lost+found . | "${compressor[@]}" >"$PARTIAL/$archive"
-  if $was_running; then
+    "${excludes[@]}" . | "${compressor[@]}" >"$PARTIAL/$archive" ||
+    fail "The archive of $data was not written." # An update runs this where `set -e` is off.
+  if $was_running && [ "$after" = restart ]; then
     RESTART=0
     docker start "$CONTAINER" >/dev/null
     downtime=$(($(date +%s) - stopped_at))
     echo "Started $CONTAINER again after $downtime s."
   fi
 
+  excluded='"lost+found"'
+  for pattern in "${DOWNLOADS[@]}" "${BACKUP_EXCLUDES[@]}"; do excluded+=", $(json_string "$pattern")"; done
   # Read the archive again from the destination, so that the checksum is of what was written.
   archive_sha=$(sha256sum "$PARTIAL/$archive" | cut -d ' ' -f 1)
   archive_bytes=$(stat --format=%s "$PARTIAL/$archive")
   cp "$(env_file "$name")" "$PARTIAL/instance.env"
-  printf '{\n  "format": "openbot-instance-backup",\n  "formatVersion": 1,\n  "instance": "%s",\n  "createdAt": "%s",\n  "openbotVersion": "%s",\n  "image": %s,\n  "imageId": %s,\n  "archive": "%s",\n  "archiveBytes": %s,\n  "archiveSha256": "%s",\n  "dataBytes": %s,\n  "locations": [%s],\n  "excluded": ["lost+found"],\n  "wasRunning": %s,\n  "stopExitCode": %s,\n  "downtimeSeconds": %s\n}\n' \
+  printf '{\n  "format": "openbot-instance-backup",\n  "formatVersion": 1,\n  "instance": "%s",\n  "createdAt": "%s",\n  "openbotVersion": "%s",\n  "image": %s,\n  "imageId": %s,\n  "archive": "%s",\n  "archiveBytes": %s,\n  "archiveSha256": "%s",\n  "dataBytes": %s,\n  "locations": [%s],\n  "excluded": [%s],\n  "wasRunning": %s,\n  "stopExitCode": %s,\n  "downtimeSeconds": %s\n}\n' \
     "$name" "$(utc_now)" "$version" "$(json_string "$image")" "$(json_string "$image_id")" "$archive" \
-    "$archive_bytes" "$archive_sha" "$used" "${locations%, }" "$was_running" "$exit_code" "$downtime" \
+    "$archive_bytes" "$archive_sha" "$used" "${locations%, }" "$excluded" "$was_running" "$exit_code" "$downtime" \
     >"$PARTIAL/manifest.json"
   (cd "$PARTIAL" && sha256sum -- "$archive" required.sha256 instance.env) >"$PARTIAL/SHA256SUMS"
   sync --file-system "$PARTIAL/SHA256SUMS"
@@ -825,7 +849,10 @@ auto_update_one() {
   made=$(mktemp)
   # shellcheck disable=SC2064 # The value is fixed now.
   trap "rm -f -- '$made'" EXIT
-  (run_step "$folder/backup-status" backup backup_steps "$name" "$made") ||
+  # The container stays stopped from here until `start` makes it again from the new image.
+  # shellcheck disable=SC2064 # The value is fixed now.
+  trap "rm -f -- '$made'; if ! container_running 'openbot-$name'; then docker start 'openbot-$name' >/dev/null; fi" EXIT
+  (run_step "$folder/backup-status" backup backup_steps "$name" "$made" stay-stopped) ||
     { auto_log "$name" "the backup failed, so nothing changed."; return 1; }
   final=$(cat "$made")
   (verify_locked "$name" "$final") ||
@@ -833,6 +860,9 @@ auto_update_one() {
   prune_backups "$name" "$final"
   rollback=openbot-instance-rollback:$name
   docker tag "$running_id" "$rollback"
+  # From here a stopped container is started by the update or the restore only.
+  # shellcheck disable=SC2064 # The value is fixed now.
+  trap "rm -f -- '$made'" EXIT
 
   if (start "$name") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
     rm -f "$failed"
@@ -1054,6 +1084,15 @@ restore_steps() {
   # shellcheck disable=SC2064 # The value is fixed now.
   trap "echo 'The restore stopped while it moved files. The old data is in $replaced, the backup in $stage.' >&2" EXIT
   cd "$data"
+  # The backup has no downloads, so the ones of the instance stay. The user of the data moves them, so
+  # a link that an agent made cannot make root write outside /data.
+  for entry in "${DOWNLOADS[@]}"; do
+    # shellcheck disable=SC2016 # The inner shell expands them.
+    if [ -d "$entry" ] && [ ! -e "${stage##*/}/$entry" ]; then
+      as_owner sh -c 'mkdir -p -- "$(dirname -- "$2")" && mv -- "$1" "$2"' _ "$entry" "${stage##*/}/$entry" ||
+        echo "$entry did not move. Download the provider CLIs again in Settings." >&2
+    fi
+  done
   find . -mindepth 1 -maxdepth 1 ! -name lost+found ! -name "${stage##*/}" ! -name "${replaced##*/}" -print0 |
     while IFS= read -r -d '' entry; do mv -- "$entry" "$replaced/"; done
   find "$stage" -mindepth 1 -maxdepth 1 -print0 |

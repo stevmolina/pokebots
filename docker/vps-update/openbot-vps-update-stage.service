@@ -8,3 +8,5 @@ Requires=docker.service
 Type=oneshot
 ExecStart=/usr/local/sbin/openbot-vps-update stage
 TimeoutStartSec=30min
+# A copy that was killed can leave the container paused.
+ExecStopPost=-/usr/local/sbin/openbot-vps-update resume

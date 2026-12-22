@@ -7,25 +7,23 @@
 // It checks that:
 // - the bash rule (`newer_build`) and the app rule (`isNewerServerBuild`) give the same answers;
 // - `stage` writes the version, commit and time of a newer build, and nothing for an older one;
-// - `stage` starts the pre-copy, which fills the mirror while the container runs, without the
-//   download caches and with the user data;
+// - `stage` makes one small copy of the app state a day, while the server runs. It pauses the container
+//   for the last changes, and the copy leaves out agent folders, downloads and provider sign-ins;
+// - a copy that was killed does not leave the container paused;
 // - the app offers the staged build as "0.73.0+<commit>", and never an older build;
 // - when the host stages a newer build after the download, the app names that build when it
 //   installs, and the install takes the staged image without a new download;
-// - an install request stops the container, then syncs the mirror (also a change in the same
-//   second as the pre-copy) without the node_modules folders of agent folders, moves
-//   openbot-vps:current and makes the container again;
-// - after the install, a background job copies those node_modules folders to the mirror, compresses
-//   the mirror to an archive, and only the newest archives stay;
-// - an image that does not come back is rolled back to the old image and the data of the mirror,
-//   and the caches and the agent node_modules folders on the volume stay;
+// - an install request stops the container, copies the app state, moves openbot-vps:current and makes
+//   the container again, in that order, and only the newest copies stay;
+// - an image that does not come back is rolled back to the old image and the copied app state, and
+//   everything that a copy does not have stays as it is on the volume;
+// - an install that cannot copy the app state changes nothing and starts the server again;
 // - a shell install defers when work starts, readiness is unknown, or there is no newer build;
 // - only an app request with nothing newer restarts the container;
 // - the prepare step: the app asks the host for `update-prepare` while the server still serves, and
-//   the host makes the mirror fresh with a slow live copy. The container is not stopped, and the app
-//   does not shut down before the host reports "ready". Work that starts during the copy makes the
-//   restart wait for idle again. The install that follows runs no second pre-copy, and its record
-//   in installs.log has the time that the app was unavailable;
+//   the host checks the disk space. The container is not stopped, and the app does not shut down
+//   before the host reports "ready". Work that starts during the check makes the restart wait for
+//   idle again. The record of the install in installs.log has the time that the app was unavailable;
 // - an old host (no capability) and an old app (no prepare request) install as before, a prepare
 //   that the host never takes ends and removes its request, and the wait for the new build compares
 //   the image, not only "online".
@@ -37,7 +35,7 @@
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
@@ -70,33 +68,41 @@ const NEXT = { id: "sha256:eeee", labels: "0.74.0-custom|f1f1f1f1f|2026-11-28T08
 const LATER = { id: "sha256:ffff", labels: "0.73.0-custom|a1b2c3d4e|2026-11-26T20:00:00Z" };
 /** The build of the prepare scenario: newer than LATER, older than BROKEN. */
 const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z" };
-/** A package that an agent installs after the pre-copy. The final sync leaves it out. */
-const LATE_PACKAGE = "OpenBot/Agents/alpha/node_modules/late-pkg/index.js";
-
-/** Download caches: the mirror and the archives leave them out, and a rollback keeps them on the volume. */
-const CACHE_FILES = [
+/** The app state: a copy has it, and a rollback restores it. */
+const STATE_FILES = [
+  ".config/OpenBot/openbot.db-wal",
+  ".config/OpenBot/settings.json",
+  ".config/OpenBot/attachments/picture.png",
+  ".config/OpenBot/Partitions/openbot-browser/Cookies",
+  ".config/OpenBot/Partitions/openbot-browser/Network/Cookies",
+  ".config/OpenBot/Partitions/openbot-browser/Local Storage/leveldb/000003.log",
+  ".config/openbot-container/keyring-password",
+  ".local/share/keyrings/login.keyring",
+  "OpenBot/Shared/Data/agent-data.db",
+];
+/** What an update does not change or what can be downloaded again: no copy has it, and a rollback leaves it. */
+const OTHER_FILES = [
   ".bun/install/cache/left-pad@1.3.0/package.json",
   ".npm/_cacache/index-v5/aa/bb",
   ".cache/ms-playwright/chromium-1200/chrome",
+  ".claude/settings.json",
+  ".config/gh/hosts.yml",
   ".config/OpenBot/Cache/Cache_Data/data_0",
   ".config/OpenBot/Partitions/openbot-browser/Cache/Cache_Data/data_1",
   ".config/OpenBot/Partitions/openbot-browser/Code Cache/js/index",
-];
-/** User data: the mirror and the archives keep it. */
-const USER_FILES = [
-  ".config/OpenBot/openbot.db-wal",
-  ".config/OpenBot/provider-state/claude.json",
-  ".config/OpenBot/provider-runtimes/claude/bin/claude",
-  ".config/OpenBot/Partitions/openbot-browser/Cookies",
   ".config/OpenBot/Partitions/openbot-browser/Service Worker/CacheStorage/entry",
-  ".claude/settings.json",
-  "OpenBot/Agents/alpha/node_modules/left-pad/index.js",
+  ".config/OpenBot/provider-accounts/claude/token.json",
+  ".config/OpenBot/provider-runtimes/claude/bin/claude",
+  ".config/OpenBot/provider-state/claude.json",
+  ".config/OpenBot/runtimes/node/bin/node",
+  ".local/share/pnpm/store/index",
   "OpenBot/Agents/alpha/README.md",
-  "OpenBot/Agents/beta/project/src/index.ts",
+  "OpenBot/Agents/alpha/node_modules/left-pad/index.js",
+  "OpenBot/Shared/Files/report.pdf",
 ];
 const DATABASE = ".config/OpenBot/openbot.db";
-const MIRROR = "/work/backups/openbot-e2e-mirror";
-const ARCHIVE = /^openbot-e2e-\d{8}T\d{6}Z\.tgz$/u;
+const COPIES = "/work/backups/openbot-e2e-state";
+const COPY = /^\d{8}T\d{6}Z$/u;
 
 function check(name: string, ok: boolean, detail: string): void {
   results.push({ name, ok, detail });
@@ -132,18 +138,21 @@ function present(folder: string, paths: string[]): string[] {
   return result.stdout.split("\n").filter(Boolean);
 }
 
-/** A file in the Ubuntu container, read as root: the mirror is root only. */
+/** A file in the Ubuntu container, read as root: the copies are root only. */
 function readIn(path: string): string {
   return shell(`cat ${JSON.stringify(path)} 2>/dev/null || true`).stdout.trim();
 }
 
-async function archives(): Promise<string[]> {
-  return (await readdir(join(work, "backups"))).filter((name) => ARCHIVE.test(name)).sort();
+/** The complete copies of the app state, oldest first. */
+function copies(): string[] {
+  return shell(`ls ${COPIES} 2>/dev/null || true`)
+    .stdout.split("\n")
+    .filter((name) => COPY.test(name))
+    .sort();
 }
 
 /** The stand-in for `docker`: images, tags and one container, as files in /work/fake. */
 const FAKE_DOCKER = String.raw`#!/bin/bash
-LATE_PACKAGE=${LATE_PACKAGE}
 F=/work/fake
 echo "$*" >>"$F/log"
 tagfile() { echo "$F/tags/$(printf '%s' "$1" | tr '/:' '__')"; }
@@ -166,6 +175,7 @@ case "$1" in
     case "$3" in
       *Labels*) id=$(resolve "$4") || exit 1; cat "$F/images/$id" ;;
       *State.Running*) cat "$F/running" ;;
+      *State.Paused*) if [ -e "$F/paused" ]; then echo true; else echo false; fi ;;
       *Mounts*) echo /work/data ;;
       *Image*) [ -f "$F/container" ] || exit 1; cat "$F/container" ;;
     esac ;;
@@ -186,17 +196,27 @@ case "$1" in
   # OpenBot writes its last changes when it stops, as SQLite does when it closes.
   stop) echo false >"$F/running"; echo "stopped $(cat "$F/container")" >>/work/data/.config/OpenBot/shutdown.log ;;
   start|restart) echo true >"$F/running" ;;
+  # The server writes until it is paused: here a change of the same size, in the same second.
+  pause)
+    touch "$F/paused"
+    if [ -e "$F/write-at-pause" ]; then
+      printf 'DATABASE\n' >/work/data/.config/OpenBot/openbot.db
+      touch -d @1764000000.200000000 /work/data/.config/OpenBot/openbot.db
+    fi ;;
+  unpause) rm "$F/paused" ;;
   compose)
     case "$2" in
       config) echo openbot-vps:current ;;
       up)
         cat "$(tagfile openbot-vps:current)" >"$F/container"
         echo true >"$F/running"
-        # Whether the final sync copied the package that an agent installed after the pre-copy.
-        if [ -e "/work/backups/openbot-e2e-mirror/data/${LATE_PACKAGE}" ]; then echo yes; else echo no; fi >>"$F/packages-at-start"
+        ls "/work/backups/openbot-e2e-state" >"$F/copies-at-start"
         # A new version changes its data when it starts, as a migration does.
         if grep -qxF "$(cat "$F/container")" "$F/offline-images" 2>/dev/null; then
-          echo migrated >/work/data/marker
+          echo migrated >/work/data/.config/OpenBot/openbot.db
+          echo migrated >/work/data/.config/OpenBot/settings.json
+          rm /work/data/.local/share/keyrings/login.keyring
+          echo changed >/work/data/.config/OpenBot/provider-state/claude.json
           echo new >/work/data/.config/OpenBot/made-by-new-version
           mkdir -p /work/data/OpenBot/Agents/alpha/made-by-new-version && echo new >/work/data/OpenBot/Agents/alpha/made-by-new-version/file
         fi ;;
@@ -323,23 +343,17 @@ async function main(): Promise<void> {
   await writeFile(join(fake, "offline-images"), `${BROKEN.id}\n`);
   await writeFile(join(fake, "tags", "openbot-vps_current"), `${OLD.id}\n`);
   await mkdir(join(work, "bin"), { recursive: true });
-  // A live copy (rsync with --stats) takes 4 s while /work/slow-rsync exists, so that the test can
-  // look at the server during a prepare. Only the path unit loop has this folder in its PATH.
+  // The disk is full while /work/no-space exists, and looking at it takes 4 s while /work/slow-disk
+  // exists, so that the test can look at the server during a prepare. Only the path unit loop has this
+  // folder in its PATH.
   await writeFile(
-    join(work, "bin", "rsync"),
-    '#!/bin/bash\nif [ -e /work/fail-rsync ]; then exit 23; fi\nif [ -e /work/slow-rsync ] && [[ " $* " == *" --stats "* ]]; then sleep 4; fi\nexec /usr/bin/rsync "$@"\n',
+    join(work, "bin", "df"),
+    '#!/bin/bash\nif [ -e /work/slow-disk ]; then sleep 4; fi\nif [ -e /work/no-space ]; then printf "Avail\\n1\\n"; exit; fi\nexec /usr/bin/df "$@"\n',
   );
-  await chmod(join(work, "bin", "rsync"), 0o755);
+  await chmod(join(work, "bin", "df"), 0o755);
   await writeFile(join(fake, "docker"), FAKE_DOCKER);
   await chmod(join(fake, "docker"), 0o755);
-  await writeFile(join(work, "data", "marker"), "original\n");
-  for (const path of [
-    ...CACHE_FILES,
-    ...USER_FILES,
-    DATABASE,
-    ".config/OpenBot/shutdown.log",
-    "OpenBot/Agents/alpha/old-worktree/file",
-  ]) {
+  for (const path of [...STATE_FILES, ...OTHER_FILES, DATABASE, ".config/OpenBot/shutdown.log"]) {
     await mkdir(join(work, "data", path, ".."), { recursive: true });
     await writeFile(join(work, "data", path), path === DATABASE ? "database\n" : `${path}\n`);
   }
@@ -364,12 +378,10 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   );
-  // Three older backups of this stack, and one of another stack that must stay.
-  for (const stamp of ["20261101T000000Z", "20261102T000000Z", "20261103T000000Z"]) {
-    await writeFile(join(work, "backups", `openbot-e2e-${stamp}.tgz`), "old\n");
-    await writeFile(join(work, "backups", `openbot-e2e-${stamp}.tgz.sha256`), "old\n");
-  }
-  await writeFile(join(work, "backups", "openbot-renzo-server-20261101T000000Z.tgz"), "other\n");
+  // An agent can make links in the volume. A copy keeps them as links, and never follows them.
+  await mkdir(join(work, "outside"), { recursive: true });
+  await writeFile(join(work, "outside", "secret"), "root only\n");
+  await symlink("/work/outside", join(work, "data/OpenBot/Shared/Data/link"));
 
   const started = run("docker", [
     "run",
@@ -390,7 +402,7 @@ async function main(): Promise<void> {
       "apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends rsync >/dev/null",
     );
     if (rsync.status !== 0) throw new Error(`rsync did not install: ${rsync.stderr}`);
-    // A whole second plus 0.1 s, so that the change before the install is in the same second.
+    // A whole second plus 0.1 s, so that the change at the pause is in the same second.
     shell(`touch -d @1764000000.100000000 /work/data/${DATABASE}`);
     await ruleParity();
 
@@ -408,7 +420,9 @@ async function main(): Promise<void> {
       `exit ${full.status}: ${full.stderr.trim().split("\n").at(-1)}`,
     );
 
-    // `stage` with a newer build of the same version.
+    // `stage` with a newer build of the same version. There is no copy yet, so it makes one.
+    await writeFile(join(fake, "write-at-pause"), "");
+    const logAtDaily = (await fakeLog()).length;
     let result = script("stage");
     check(
       "stage writes a newer build",
@@ -427,36 +441,74 @@ async function main(): Promise<void> {
       "the container still runs the old image",
     );
 
-    // The staged build starts the pre-copy job in the background, while the container runs.
-    const precopied = await waitFor("the pre-copy", async () => readIn(`${MIRROR}/state`).startsWith("live "));
+    await rm(join(fake, "write-at-pause"));
+    const daily = copies();
+    const pauseLog = (await fakeLog()).slice(logAtDaily).filter((line) => /^(pause|unpause|stop)/u.test(line));
     check(
-      "pre-copy fills the mirror while the server runs",
-      precopied &&
-        (await read(join(fake, "running"))) === "true" &&
-        !(await fakeLog()).some((line) => line.startsWith("stop")),
-      `mirror state "${readIn(`${MIRROR}/state`)}", ${(await read(join(work, "update/precopy.log"))).split("\n").at(-1)}`,
+      "stage makes the daily copy while the server runs, with one short pause",
+      daily.length === 1 &&
+        pauseLog.join() === "pause openbot-openbot-1,unpause openbot-openbot-1" &&
+        (await read(join(fake, "running"))) === "true",
+      `copies ${daily.join()}, ${pauseLog.join()}, ${result.stderr.split("\n").find((line) => line.includes("Paused")) ?? "no pause line"}`,
     );
-    const mirroredCaches = present(`${MIRROR}/data`, CACHE_FILES);
-    check("the mirror leaves out the download caches", mirroredCaches.length === 0, `in the mirror: ${mirroredCaches}`);
-    const mirroredData = present(`${MIRROR}/data`, [...USER_FILES, DATABASE]);
+    const first = `${COPIES}/${daily[0]}`;
     check(
-      "the mirror keeps the user data",
-      mirroredData.length === USER_FILES.length + 1,
-      `${mirroredData.length} of ${USER_FILES.length + 1} files`,
+      "the copy has the change from just before the pause",
+      readIn(`${first}/${DATABASE}`) === "DATABASE",
+      `${DATABASE}: "${readIn(`${first}/${DATABASE}`)}"`,
+    );
+    const copiedState = present(first, STATE_FILES);
+    const copiedOther = present(first, OTHER_FILES);
+    check(
+      "the copy has the app state and nothing else",
+      copiedState.length === STATE_FILES.length && copiedOther.length === 0,
+      `${copiedState.length} of ${STATE_FILES.length} state files, others: ${copiedOther.join() || "none"}`,
+    );
+    const link = shell(
+      `cd ${first}/OpenBot/Shared/Data && readlink link; find ${first} -name secret | wc -l; stat -c %a ${COPIES}`,
+    );
+    check(
+      "the copy does not follow a link that an agent made, and only root can read it",
+      link.stdout.trim() === "/work/outside\n0\n700",
+      link.stdout.trim().replaceAll("\n", ","),
     );
 
-    // The same staged build on the next tick must not start another full pre-copy.
-    result = script("stage");
+    // The next tick finds a young copy. An old one makes it copy again.
+    script("stage");
+    const young = copies().length;
+    result = shell(
+      "sleep 1; BACKUP_MAX_AGE_SECONDS=1 OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update stage",
+    );
     check(
-      "a later stage skips the pre-copy while the mirror is young",
-      result.status === 0 && result.stderr.includes("Pre-copy skipped (stage):"),
-      `exit ${result.status}: ${
-        result.stderr
-          .trim()
-          .split("\n")
-          .filter((line) => line.includes("Pre-copy"))
-          .at(-1) ?? result.stderr.trim().split("\n").at(-1)
-      }`,
+      "a later stage copies again only when the newest copy is old",
+      young === 1 && copies().length === 2,
+      `${young} with a young copy, ${copies().length} with an old one`,
+    );
+
+    // A copy that is killed in its pause: the unit runs `resume` after it.
+    shell("touch /work/fake/paused /work/update/host/paused");
+    const heldLock = shell(
+      `flock /work/lock sleep 2 & sleep 0.3; OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update resume; if [ -e /work/fake/paused ]; then echo paused; fi; wait`,
+    );
+    result = script("resume");
+    const fakeFiles = await readdir(fake);
+    check(
+      "resume unpauses the container of a killed copy, and leaves the pause of a running one",
+      heldLock.stdout.trim() === "paused" && result.status === 0 && !fakeFiles.includes("paused"),
+      `with the lock held "${heldLock.stdout.trim()}", then ${fakeFiles.includes("paused") ? "paused" : "running"}`,
+    );
+    // A pause that takes too long ends without a copy, and the server runs again.
+    result = shell(
+      `printf '#!/bin/bash\nif [ -e /work/fake/paused ]; then sleep 20; fi\nexec /usr/bin/rsync "$@"\n' >/usr/local/bin/rsync && chmod 0755 /usr/local/bin/rsync; PAUSE_LIMIT_SECONDS=1 OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update backup; code=$?; exit $code`,
+    );
+    shell("rm /usr/local/bin/rsync");
+    check(
+      "a pause that takes too long ends, without a copy",
+      result.status !== 0 &&
+        copies().length === 2 &&
+        !(await readdir(fake)).includes("paused") &&
+        shell(`ls ${COPIES}`).stdout.split("\n").filter(Boolean).length === 2,
+      `exit ${result.status}, ${result.stderr.trim().split("\n").at(-1)}`,
     );
 
     // `stage` with an older build removes the offer.
@@ -543,16 +595,8 @@ async function main(): Promise<void> {
       `exit ${result.status}, readyVersion ${readyVersion}`,
     );
 
-    // A change after the pre-copy, with the same size and in the same second. An agent also removes
-    // one folder and makes another.
-    shell(
-      [
-        `printf 'DATABASE\\n' >/work/data/${DATABASE} && touch -d @1764000000.200000000 /work/data/${DATABASE}`,
-        "rm -rf /work/data/OpenBot/Agents/alpha/old-worktree",
-        "mkdir -p /work/data/OpenBot/Agents/alpha/new-worktree && echo new >/work/data/OpenBot/Agents/alpha/new-worktree/file",
-        `mkdir -p /work/data/${LATE_PACKAGE.replace(/\/[^/]+$/u, "")} && echo late >/work/data/${LATE_PACKAGE}`,
-      ].join(" && "),
-    );
+    // The state changed after the daily copy.
+    await writeFile(join(work, "data", DATABASE), "newest\n");
 
     // Install, as the app does after its shutdown. The registry has a newer image now, which the
     // install must not download: it installs the image that the app named.
@@ -584,61 +628,25 @@ async function main(): Promise<void> {
       !installLog.some((line) => line.startsWith("pull")),
       JSON.stringify(installLog.filter((line) => line.startsWith("pull"))),
     );
-    const packagesAtStart = (await read(join(fake, "packages-at-start"))).split("\n").at(-1);
+    const beforeStart = (await read(join(fake, "copies-at-start"))).split("\n").filter((name) => COPY.test(name));
+    const installCopy = `${COPIES}/${beforeStart.at(-1)}`;
     check(
-      "the final sync leaves out the agent node_modules folders",
-      packagesAtStart === "no",
-      `the mirror had ${LATE_PACKAGE} at the start: ${packagesAtStart}`,
-    );
-    const mirrorState = readIn(`${MIRROR}/state`);
-    check(
-      "the final sync runs after the stop",
-      /^stopped \d+ \d{8}T\d{6}Z$/u.test(mirrorState) &&
-        readIn(`${MIRROR}/data/.config/OpenBot/shutdown.log`).endsWith(`stopped ${OLD.id}`),
-      `mirror state "${mirrorState}", shutdown.log "${readIn(`${MIRROR}/data/.config/OpenBot/shutdown.log`)}"`,
-    );
-    const mirroredDatabase = readIn(`${MIRROR}/data/${DATABASE}`);
-    check(
-      "the final sync copies a change in the same second as the pre-copy",
-      mirroredDatabase === "DATABASE",
-      `mirror ${DATABASE}: "${mirroredDatabase}"`,
-    );
-    const agentFolders = present(`${MIRROR}/data/OpenBot/Agents/alpha`, ["old-worktree/file", "new-worktree/file"]);
-    check(
-      "the final sync removes and adds agent folders",
-      agentFolders.length === 1 && agentFolders[0] === "new-worktree/file",
-      `in the mirror: ${agentFolders}`,
+      "the copy runs after the stop and before the new container",
+      beforeStart.length === 3 &&
+        readIn(`${installCopy}/${DATABASE}`) === "newest" &&
+        readIn(`${installCopy}/.config/OpenBot/shutdown.log`).endsWith(`stopped ${OLD.id}`),
+      `${beforeStart.length} copies at the start, database "${readIn(`${installCopy}/${DATABASE}`)}", shutdown.log "${readIn(`${installCopy}/.config/OpenBot/shutdown.log`).split("\n").at(-1)}"`,
     );
     const installRecord = JSON.parse((await read(join(work, "update/host/installs.log"))).split("\n").at(-1) ?? "{}");
     check(
       "install records the downtime and its phases",
       typeof installRecord.downtimeSeconds === "number" &&
         installRecord.to === "0.73.0 a1b2c3d4e" &&
-        ["stop", "finalSync", "start", "online"].every((phase) => typeof installRecord.phases?.[phase] === "number") &&
-        installRecord.mirror === mirrorState.split(" ")[2],
+        ["stop", "copy", "start", "online"].every((phase) => typeof installRecord.phases?.[phase] === "number") &&
+        installRecord.backup === beforeStart.at(-1),
       JSON.stringify(installRecord),
     );
 
-    // After the install, a background job compresses the mirror and keeps the newest 3 archives.
-    const newArchive = `openbot-e2e-${mirrorState.split(" ")[2]}.tgz`;
-    const archived = await waitFor("the archive", async () => (await archives()).includes(newArchive));
-    const kept = await archives();
-    check(
-      "the archive is made after the install and only 3 stay",
-      archived &&
-        kept.length === 3 &&
-        !kept.includes("openbot-e2e-20261101T000000Z.tgz") &&
-        (await readdir(join(work, "backups"))).includes("openbot-renzo-server-20261101T000000Z.tgz") &&
-        (await read(join(work, "update/host/archives.log"))).includes(newArchive),
-      kept.join(", "),
-    );
-    const listed = shell(`tar --list --gzip --file=/work/backups/${newArchive}`).stdout;
-    check(
-      "the archive has the user data, also the agent node_modules folders, and no caches",
-      [...USER_FILES, DATABASE, LATE_PACKAGE].every((path) => listed.includes(`./${path}\n`)) &&
-        CACHE_FILES.every((path) => !listed.includes(`./${path}\n`)),
-      `${listed.split("\n").filter(Boolean).length} entries`,
-    );
     check(
       "install clears the offer",
       (await read(join(work, "update/status/staged.ready"))) === "",
@@ -683,7 +691,7 @@ async function main(): Promise<void> {
     );
 
     // The prepare step. A new host says so in status/capabilities, after its path unit watches
-    // `update-prepare`. The app asks first and installs after, so the server serves during the copy.
+    // `update-prepare`. The app asks first and installs after, so the server serves during the check.
     await setRegistry(PREP);
     result = script("stage");
     await writeFile(join(work, "update/status/capabilities"), `${PREPARE_CAPABILITY}\n`);
@@ -748,13 +756,13 @@ async function main(): Promise<void> {
       pollMs: 200,
       graceMs: 50,
     });
-    // A failed copy must end the request before shutdown, even for an immediate install.
-    shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/fail-rsync`);
+    // A full disk must end the request before shutdown, even for an immediate install.
+    await writeFile(join(work, "no-space"), "");
     await Effect.runPromise(requested.start({ id: "member-1", name: "Renzo" }, "now"));
     const failed = await waitFor("the failed prepare", async () => requested.snapshot().errorCode === "install_failed");
     const failedStatus = requested.snapshot();
     check(
-      "a failed backup cancels the restart and leaves the server online for another request",
+      "a disk without room for the copy cancels the restart and leaves the server online for another request",
       failed &&
         failedStatus.restart === null &&
         failedStatus.phase === "ready" &&
@@ -764,10 +772,8 @@ async function main(): Promise<void> {
         (await read(join(work, "update/status/prepare"))).startsWith("failed "),
       `shutdowns ${shutdowns.length}, error ${failedStatus.errorCode}, announced ${announced.join(",")}`,
     );
-    shell("rm -f /work/fail-rsync");
-    // The mirror is old, and the live copy is slow, as on a large volume.
-    shell(`printf 'live 1000\\n' >${MIRROR}/state && touch /work/slow-rsync`);
-    const pathLogAtPrepare = (await read(join(work, "path-unit.log"))).split("\n").length;
+    await rm(join(work, "no-space"));
+    await writeFile(join(work, "slow-disk"), "");
     await Effect.runPromise(requested.start({ id: "member-1", name: "Renzo" }, "when-idle"));
     const preparing = await waitFor(
       "the prepare to start",
@@ -784,7 +790,7 @@ async function main(): Promise<void> {
       waitingFor: requested.snapshot().restart?.waitingFor.join() ?? null,
     };
     check(
-      "while the host copies, the server serves and the app has not shut down",
+      "while the host prepares, the server serves and the app has not shut down",
       prepReady &&
         preparing &&
         whilePreparing.running === "true" &&
@@ -793,7 +799,7 @@ async function main(): Promise<void> {
         !whilePreparing.announced.includes("restarting") &&
         whilePreparing.phase === "ready" &&
         whilePreparing.message === "Preparing a backup copy for the update. The server keeps working." &&
-        // Clients show the copy as what the restart waits for.
+        // Clients show the backup as what the restart waits for.
         whilePreparing.waitingFor === "backup",
       JSON.stringify(whilePreparing),
     );
@@ -802,29 +808,29 @@ async function main(): Promise<void> {
       async () => (await read(join(work, "update/status/prepare"))).startsWith("ready "),
       40_000,
     );
-    shell("rm -f /work/slow-rsync");
+    await rm(join(work, "slow-disk"));
+    // The host writes the record just after the result that the app reads.
+    await waitFor("the prepare record", async () =>
+      (await read(join(work, "update/host/prepares.log"))).includes('"ready"'),
+    );
     const prepareRecord = JSON.parse((await read(join(work, "update/host/prepares.log"))).split("\n").at(-1) ?? "{}");
     check(
-      "the prepare copies the mirror live and reports ready",
+      "the prepare reports ready without a stop, a pause or a copy",
       prepared &&
         prepareRecord.result === "ready" &&
         prepareRecord.seconds >= 3 &&
-        readIn(`${MIRROR}/state`).startsWith("live ") &&
-        (await read(join(work, "path-unit.log")))
-          .split("\n")
-          .slice(pathLogAtPrepare)
-          .join("\n")
-          .includes("Pre-copy before install:"),
-      `${JSON.stringify(prepareRecord)}, mirror "${readIn(`${MIRROR}/state`)}"`,
+        copies().join() === beforeStart.join() &&
+        !(await fakeLog()).slice(logAtPrepare).some((line) => /^(pause|stop)/u.test(line)),
+      `${JSON.stringify(prepareRecord)}, copies ${copies().length}`,
     );
-    // Work started during the copy. The restart waits for idle again, and shuts nothing down.
+    // Work started during the prepare. The restart waits for idle again, and shuts nothing down.
     await waitFor(
       "the idle recheck",
       async () => requested.snapshot().restart?.waitingFor.includes("agent-turn") === true,
     );
     const held = requested.snapshot();
     check(
-      "work that starts during the copy makes the restart wait for idle again",
+      "work that starts during the prepare makes the restart wait for idle again",
       shutdowns.length === 0 &&
         held.phase === "ready" &&
         held.restart?.waitingFor.join() === "agent-turn" &&
@@ -837,12 +843,11 @@ async function main(): Promise<void> {
       "the install after the prepare",
       async () =>
         (await read(join(fake, "container"))) === PREP.id &&
-        (await read(join(work, "update/host/installs.log"))).split("\n").at(-1)?.includes('"installed"') === true,
+        (await read(join(work, "update/host/installs.log"))).includes('"to":"0.73.0 7a7a7a7a7","result":"installed"'),
       60_000,
     );
     const afterLog = (await fakeLog()).slice(logAtPrepare);
     const prepInstall = JSON.parse((await read(join(work, "update/host/installs.log"))).split("\n").at(-1) ?? "{}");
-    const pathLog = (await read(join(work, "path-unit.log"))).split("\n").slice(pathLogAtPrepare).join("\n");
     check(
       "the app shuts down only after the prepare, and the host stops the container once",
       prepInstalled &&
@@ -854,11 +859,11 @@ async function main(): Promise<void> {
         announced.at(-1) === "restarting",
       `shutdowns ${JSON.stringify(shutdowns)}, stops ${afterLog.filter((line) => line.startsWith("stop")).length}, announced ${announced.join(",")}`,
     );
+    await waitFor("the old copy to go", async () => copies().length === 3);
     check(
-      "the install after a prepare runs no second pre-copy",
-      (pathLog.match(/Pre-copy before install:/gu) ?? []).length === 1 &&
-        pathLog.includes("Pre-copy skipped (install):"),
-      `${(pathLog.match(/Pre-copy before install:/gu) ?? []).length} copy, skipped ${pathLog.includes("Pre-copy skipped (install):")}`,
+      "only the newest 3 copies stay",
+      copies().length === 3 && !copies().includes(beforeStart[0] ?? "") && copies().at(-1) === prepInstall.backup,
+      copies().join(", "),
     );
     check(
       "the install after a prepare records the time that the app was unavailable",
@@ -915,18 +920,7 @@ async function main(): Promise<void> {
       `prepareInstall ${silent}, requests ${(await readdir(join(work, "update/requests"))).join(",") || "none"}`,
     );
 
-    // An image that does not come back online is rolled back with the data from before. An agent
-    // installed packages after the last copy: the rollback keeps them, also a node_modules folder
-    // at the root of an agent folder.
-    const newPackages = [
-      "OpenBot/Agents/alpha/node_modules/after-copy/index.js",
-      "OpenBot/Agents/beta/node_modules/root-pkg/index.js",
-    ];
-    shell(
-      newPackages
-        .map((path) => `mkdir -p /work/data/${path.replace(/\/[^/]+$/u, "")} && echo new >/work/data/${path}`)
-        .join(" && "),
-    );
+    // An image that does not come back online is rolled back with the app state from before.
     await setRegistry(BROKEN);
     await writeFile(join(work, "update/host/server-state"), "online\n");
     result = script("stage");
@@ -947,53 +941,48 @@ async function main(): Promise<void> {
       );
     }
     await writeFile(join(fake, "readiness"), "idle");
-    // This install first runs the pre-copy in its own process (the mirror counts as old). It must
-    // give the mirror lock back, or the final sync finds the lock held and stops the install.
-    result = shell(
-      "MIRROR_INSTALL_SECONDS=0 OPENBOT_VPS_UPDATE_CONFIG=/work/env /opt/vps-update/openbot-vps-update install",
-    );
+    // Without the database there is nothing to go back to, so nothing changes.
+    const copiesBefore = copies().join();
+    shell(`mv /work/data/${DATABASE} /work/database`);
+    result = script("install");
+    shell(`mv /work/database /work/data/${DATABASE}`);
     check(
-      "an install with an old mirror copies first and then continues",
-      result.stderr.includes("Pre-copy before install:") && !result.stderr.includes("did not stop"),
-      result.stderr
-        .trim()
-        .split("\n")
-        .filter((line) => line.includes("Pre-copy") || line.includes("mirror"))
-        .slice(0, 3)
-        .join(" | "),
-    );
-    const rolledBack = (await read(join(fake, "container"))) === PREP.id;
-    const marker = await read(join(work, "data", "marker"));
-    check(
-      "a failed install rolls back image and data",
+      "an install that cannot copy the database changes nothing and starts the server again",
       result.status !== 0 &&
-        rolledBack &&
-        marker === "original" &&
-        (await read(join(work, "update/host/failed-image"))) === BROKEN.id,
-      `exit ${result.status}, container ${await read(join(fake, "container"))}, marker ${marker}`,
+        (await read(join(fake, "container"))) === PREP.id &&
+        (await read(join(fake, "running"))) === "true" &&
+        copies().join() === copiesBefore &&
+        (await read(join(work, "update/status/staged.ready"))) === offered,
+      `exit ${result.status}, ${result.stderr.trim().split("\n").at(-1)}`,
     );
-    const cachesAfterRollback = present("/work/data", CACHE_FILES);
+
+    const stateBefore = shell(
+      `cd /work/data && sha256sum ${[DATABASE, ...STATE_FILES].map((path) => JSON.stringify(path)).join(" ")}`,
+    ).stdout;
+    result = script("install");
+    const stateAfter = shell(
+      `cd /work/data && sha256sum ${[DATABASE, ...STATE_FILES].map((path) => JSON.stringify(path)).join(" ")}`,
+    ).stdout;
     check(
-      "the rollback restores the mirror and keeps the caches on the volume",
-      present("/work/data", [".config/OpenBot/made-by-new-version", "OpenBot/Agents/alpha/made-by-new-version/file"])
-        .length === 0 &&
-        present("/work/data", ["OpenBot/Agents/alpha/new-worktree/file", ...USER_FILES]).length ===
-          USER_FILES.length + 1 &&
-        cachesAfterRollback.length === CACHE_FILES.length &&
-        present("/work/data", [...newPackages, LATE_PACKAGE]).length === newPackages.length + 1 &&
-        result.stderr.includes("Restored the data of") &&
+      "a failed install rolls back the image and the app state",
+      result.status !== 0 &&
+        (await read(join(fake, "container"))) === PREP.id &&
+        stateBefore !== "" &&
+        stateAfter === stateBefore &&
+        present("/work/data", [".config/OpenBot/made-by-new-version"]).length === 0 &&
+        result.stderr.includes("Restored the app state of") &&
+        (await read(join(work, "update/host/failed-image"))) === BROKEN.id &&
         (await read(join(work, "update/host/installs.log"))).split("\n").at(-1)?.includes('"rolled-back"') === true,
-      `caches ${cachesAfterRollback.length} of ${CACHE_FILES.length}, ${result.stderr.split("\n").find((line) => line.includes("Restored")) ?? "no restore line"}`,
+      `exit ${result.status}, container ${await read(join(fake, "container"))}, state ${stateAfter === stateBefore ? "same" : "changed"}, ${result.stderr.split("\n").find((line) => line.includes("Restored")) ?? "no restore line"}`,
     );
-    // The archive of the data from before the failed install.
-    const rollbackArchive = `openbot-e2e-${readIn(`${MIRROR}/state`).split(" ")[2]}.tgz`;
-    const rollbackArchived = await waitFor("the archive after the rollback", async () =>
-      (await archives()).includes(rollbackArchive),
-    );
+    const others = present("/work/data", OTHER_FILES);
     check(
-      "the rollback copy is archived too, and 3 stay",
-      rollbackArchived && (await archives()).length === 3,
-      (await archives()).join(", "),
+      "the rollback leaves everything else on the volume",
+      others.length === OTHER_FILES.length &&
+        present("/work/data", ["OpenBot/Agents/alpha/made-by-new-version/file"]).length === 1 &&
+        (await read(join(work, "data/.config/OpenBot/provider-state/claude.json"))) === "changed" &&
+        copies().length === 3,
+      `${others.length} of ${OTHER_FILES.length} files, copies ${copies().length}`,
     );
     result = script("stage");
     check(
@@ -1024,7 +1013,7 @@ async function main(): Promise<void> {
       JSON.stringify(restartLog.filter((line) => /^(restart|compose)/u.test(line))),
     );
   } finally {
-    for (const log of ["path-unit.log", "update/precopy.log", "update/archive.log"])
+    for (const log of ["path-unit.log"])
       await writeFile(join(reportRoot, log.split("/").at(-1) ?? log), await read(join(work, log)));
     run("docker", ["rm", "--force", container]);
   }
