@@ -1,3 +1,9 @@
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decoding";
+import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
+import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
+import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
+import { Toaster } from "@pokebots/ui";
 import { onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
@@ -5,9 +11,15 @@ import {
   InvitePeopleDialogView,
   JoinRoomDialogView,
 } from "../src/features/shared-rooms/SharedRoomDialogViews";
+import { WebWorkspace } from "../src/features/web-client/WebWorkspace";
+import type { WebRuntimeFactory } from "../src/features/web-client/web-client-context";
+import { mockAccountCatalogFetch } from "../src/preview/mock-account-catalog";
+import { createMockOpenBot } from "../src/preview/mock-openbot";
 import type { MockSharedRoomsScenario } from "../src/preview/mock-shared-rooms";
+import { mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENTS } from "./fixtures";
+import "../src/features/web-client/web-client.css";
 
 const SELECTION_KEY = "openbot:selected-channel:v1";
 /** The first chat that the mock makes for a room. */
@@ -24,6 +36,39 @@ function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean }) 
   });
   return <OpenBotPlayground options={{ sharedRooms: props.scenario ?? true }} />;
 }
+
+/** Two rooms of the account: the one that is open as a chat, and one that is not. */
+const ACCOUNT_ROOMS = [
+  { id: "r_launch_week", name: "Launch week", notice: "", paused: false, role: "owner", unread: 0 },
+  { id: "r_design", name: "Design review", notice: "", paused: false, role: "member", unread: 0 },
+];
+
+/** The browser composition on a host that has shared rooms and Rooms. */
+const webRuntime: WebRuntimeFactory = (_accountId, events) => {
+  const mock = createMockOpenBot({ sharedRooms: true });
+  const base = mockWebRuntimeFor(mock, events);
+  const request: TeamApiRequest = async (_method, path, decode, body) => {
+    if (path === SHARED_ROOMS_ROUTE) return decode(await mock.api.sharedRooms.execute(decodeSharedRoomsRequest(body)));
+    if (path !== ROOMS_ROUTE) throw new Error(`No preview answer for ${path}.`);
+    const field = isDynamicRecord(body) ? body : {};
+    if (field.kind === "wait") return new Promise(() => {});
+    const roomId = field.roomId;
+    return decode({
+      connected: true,
+      rooms: ACCOUNT_ROOMS,
+      room: ACCOUNT_ROOMS.find((entry) => entry.id === roomId),
+      messages: [],
+      memory: null,
+      agents: [],
+      tasks: [],
+    });
+  };
+  return {
+    ...base,
+    connect: async (...args) => [...(await base.connect(...args)), SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY],
+    admin: { request, download: request, team: mock.api.host },
+  };
+};
 
 const meta = {
   title: "Conversation/Shared rooms",
@@ -48,6 +93,7 @@ export const Removed: Story = room({ room: { connection: "removed" } });
 export const BotsStopped: Story = room({ room: { stopped: true } });
 export const Paused: Story = room({ room: { paused: true } });
 export const Member: Story = room({ room: { role: "member" } });
+export const BotsPaused: Story = room({ botsPaused: true });
 export const LongNames: Story = room({ longNames: true });
 export const LongNamesLight: Story = { ...room({ longNames: true }), globals: light };
 
@@ -74,6 +120,25 @@ const create: Story = {
   ),
 };
 export const NewRoomDialog: Story = create;
+
+/** A request that the host refuses, or that it has not answered yet. */
+const createWith = (onCreate: () => Promise<void>): Story => ({
+  render: () => (
+    <CreateRoomDialogView
+      {...people}
+      bots={bots}
+      server={server}
+      initialAgentIds={[]}
+      onCreate={onCreate}
+      onJoinLink={onCreate}
+      onClose={() => undefined}
+    />
+  ),
+});
+export const NewRoomDialogRefused: Story = createWith(async () => {
+  throw new Error("Connect your Rooms account to use this room.");
+});
+export const NewRoomDialogBusy: Story = createWith(() => new Promise<void>(() => undefined));
 export const NewRoomDialogLight: Story = { ...create, globals: light };
 
 const invitation: Story = {
@@ -115,3 +180,24 @@ const invite = (failed: boolean): Story => ({
 export const InviteDialog: Story = invite(false);
 export const InviteDialogErrors: Story = invite(true);
 export const InviteDialogErrorsLight: Story = { ...invite(true), globals: light };
+
+const accountFetch = mockAccountCatalogFetch();
+export const Web: Story = {
+  render: () => (
+    <div class="web-app">
+      <Toaster />
+      <WebWorkspace
+        accountId="preview-account"
+        accountEmail="you@example.com"
+        accountName="Preview User"
+        accountFetch={accountFetch}
+        onSessionCheck={async () => {}}
+        onLogout={async () => {}}
+        createRuntime={webRuntime}
+        language="system"
+        onChangeLanguage={() => {}}
+      />
+    </div>
+  ),
+};
+export const WebLight: Story = { ...Web, globals: light };
