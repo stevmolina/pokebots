@@ -15,11 +15,6 @@ export interface SidebarDockHeadProps {
   open: boolean;
   /** A chat in the group, or in a folder in it, has a reply that the user did not read. */
   unread: boolean;
-  /**
-   * The machine of a folder, as muted text after the count. The list gives it only when the folders on
-   * screen come from more than one machine.
-   */
-  server?: { name: string } | undefined;
 }
 
 export function SidebarDockHeadContent(headProps: SidebarDockHeadProps) {
@@ -32,13 +27,6 @@ export function SidebarDockHeadContent(headProps: SidebarDockHeadProps) {
       >
         <span class="sidebar-dock-name">{headProps.name}</span>
         <span class="sidebar-dock-count ui-group-label-count">{format.number(headProps.count)}</span>
-        <Show when={headProps.server}>
-          {(server) => (
-            <span class="sidebar-dock-machine" dir="auto">
-              {server().name}
-            </span>
-          )}
-        </Show>
       </span>
       <Show when={!headProps.open && headProps.unread}>
         <span class="sr-only">{t("sidebar.chat.unread")}</span>

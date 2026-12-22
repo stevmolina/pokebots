@@ -32,7 +32,6 @@ import {
 import { createMemo, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { SidebarDockHeadContent } from "./SidebarDockHead";
-import { useSidebarMachineMarks } from "./SidebarMachineFilter";
 import { SidebarSectionEditor } from "./SidebarSectionEditor";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -76,7 +75,6 @@ export function SidebarSectionHeader(headerProps: {
     visibleSectionIds,
   } = useSidebarScope();
   const { t } = useText();
-  const marks = useSidebarMachineMarks();
   const editing = () => {
     const target = pending.sectionEditor?.target;
     return target?.kind === "rename" && target.sectionId === headerProps.sectionId;
@@ -189,7 +187,6 @@ export function SidebarSectionHeader(headerProps: {
                   count={dock().count}
                   unread={dock().unread}
                   open={!collapsed()}
-                  server={marks.section(headerProps.sectionId)}
                 />
               )}
             </Show>
