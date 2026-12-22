@@ -288,8 +288,9 @@ each instance updates by itself, as the Mac app does. A push to `main` publishes
 1. pulls the image and stops when the container already runs it, or when it is older than the
    container (an older Pokebots cannot open a database that a newer one migrated);
 2. waits while agents work (`restart_ready` of `/v1/status`, or agent processes on older images);
-3. backs up `/data` to `OPENBOT_BACKUP_DIR` and verifies the backup;
-4. makes the container again and waits until it answers with the new version, and is online again
+3. stops the container, backs up `/data` to `OPENBOT_BACKUP_DIR` and verifies the backup. When that
+   fails, the old container starts again and nothing changes;
+4. makes the container again from the new image, so the clients lose the connection once, and waits until it answers with the new version, and is online again
    when it was online before;
 5. when it does not come back, restores the backup, starts the old image again
    (`openbot-instance-rollback:<name>`), and skips that image until a newer one is published.
@@ -299,9 +300,12 @@ each instance updates by itself, as the Mac app does. A push to `main` publishes
 
 ### Backups
 
-`openbot-instance backup <name>` copies all of `/data` of an instance into one archive: the
+`openbot-instance backup <name>` copies `/data` of an instance into one archive: the
 conversations, attachments, agents, routines, memories, skills, workspaces, `Shared` with the shared
-tables, both databases, the provider sign-ins and the keyring with its password. A restore of this
+tables, both databases, the provider sign-ins and the keyring with its password. It leaves out what
+comes back by itself: the provider CLIs that Pokebots downloads (about 2.4 GB, nearly all of the data of
+most instances) and the caches (`DOWNLOADS` and `BACKUP_EXCLUDES` in the script). A restore keeps the
+provider CLIs that the instance has. On a new host, download them again in Settings. A restore of this
 archive gives back the same instance, with the same agent, conversation and memory IDs. It is not a
 [transfer](architecture/agents.md#instance-transfer), which adds agents with new IDs to another server.
 
@@ -325,8 +329,8 @@ show how long. A running turn stops, as on a restart. Each backup is a folder `<
 
 | File | Contents |
 | --- | --- |
-| `data.tar.zst` | `/data` without `lost+found`. With `gzip` (`data.tar.gz`) when the host has no `zstd`. |
-| `manifest.json` | The Pokebots version and image, the size, the checksum of the archive, the folders in `/data`, the stop and the time offline. |
+| `data.tar.zst` | `/data` without `lost+found`, the provider CLIs and the caches. With `gzip` (`data.tar.gz`) when the host has no `zstd`. |
+| `manifest.json` | The Pokebots version and image, the size, the checksum of the archive, the folders in `/data`, what was left out, the stop and the time offline. |
 | `required.sha256` | The checksums of `openbot.db`, the keyring, its password and `agent-data.db`. |
 | `instance.env` | A copy of the env file of the instance. |
 | `SHA256SUMS` | The checksums of the other files. |
@@ -354,12 +358,14 @@ example when it was killed or the host restarted. It exits with 1 when the last 
 failed or stopped, or the newest backup is overdue. Root keeps the state in
 `/srv/openbot/<name>/backup-status`.
 
-A daily backup at 04:00, with a verification after it:
+A daily backup, with a verification after it:
 
 ```sh
 systemctl enable --now openbot-instance-backup@main.timer
-systemctl edit openbot-instance-backup@main.timer   # another time: OnCalendar= under [Timer]
 ```
+
+The timer runs `backup main --verify --if-due` each hour. That does nothing while the newest backup is
+under 20 hours old, such as the one of an automatic update, or while an agent works.
 
 The timer runs outside the container, so it also backs up an instance that does not work. `setup`
 installs the units. Backups, verifications, restores, updates, `up`, `down`, `restart` and `upgrade` of
@@ -427,11 +433,11 @@ sudo BACKUP_NAME=resorsi docker/vps-update/openbot-vps-update setup --recreate
 it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes the old automatic swap
 (`openbot-vps-auto-update`). It adds `compose.update.yaml` to the stack through `COMPOSE_FILE` in its
 `.env`. `--recreate` makes the container again once, with the update folders; clients reconnect.
-`setup` needs `rsync`. At its end, it starts the first pre-copy (see below) in the background.
+`setup` needs `rsync`.
 
 | Part | What it does |
 | --- | --- |
-| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
+| `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. It also makes the daily copy of the app state (see below). Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
 | `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage`, `update-prepare` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
 | `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. |
 | `status/enabled` | Pokebots offers updates from the app only when this file is there. |
@@ -443,77 +449,66 @@ its time (`org.opencontainers.image.created`, the commit time) must be later. An
 offered: an older Pokebots cannot open a database that a newer one migrated. The app shows the build
 as `0.73.0+<commit>`, and "Update ready: build <commit>".
 
-The backup is a mirror of the data volume, `BACKUP_DIR/openbot-<BACKUP_NAME>-mirror/data` (root
-only), on the same disk. It needs about as much free space as the volume. While a build is staged, a
-background job (`openbot-vps-update precopy`, the transient unit `openbot-vps-update-precopy`) copies
-the volume to the mirror with rsync while the server runs. A stage tick starts that job only when the
-mirror has no complete copy, or the copy is older than `MIRROR_REFRESH_SECONDS` (21600, 6 hours). A
-younger mirror logs one skip line. One new staged build therefore causes at most one pre-copy, plus
-one refresh each 6 hours while it waits. Both durations can be set in the environment. The live
-rsync runs under `ionice -c 3` and `nice -n 19` when those tools exist. The first copy takes minutes;
-later copies take only the changes. The mirror leaves out download caches, such as the Bun, npm and Playwright
-caches and the Chromium caches (`BACKUP_EXCLUDES` in the script has the list and the reasons). It
-keeps all user data: agent folders, databases, provider state, sessions and browser logins.
+The backup is a small copy of the app state: the databases (chats, agents, routines, memories), the
+settings, the attachments, the cookies of the browser, the keyring and the shared tables. It is a plain
+folder, `BACKUP_DIR/openbot-<BACKUP_NAME>-state/<time>/` (root only), on the same disk, and the newest
+`BACKUP_KEEP` stay. It is a few hundred MB, so it takes seconds. `STATE_FILTER` in the script has the
+list. A copy does **not** have:
 
-When a person selects Install, the server keeps serving until the backup copy is fresh. The app:
+- agent folders, `Shared` files and the home folder of the agents. An update does not change them, and a
+  rollback leaves them as they are;
+- the sign-ins and sessions of the provider CLIs. A rollback leaves them too: an old sign-in token can
+  sign a provider out;
+- downloaded CLIs and caches.
 
-1. writes `update-prepare` while it still serves. The host runs one pre-copy when the mirror is older
-   than `MIRROR_INSTALL_SECONDS` (600) and reports in the status folder: `state` says `preparing`
-   while it runs, and `prepare` says `ready <time>` or `failed <time>` after. The app shows "Preparing
-   a backup copy for the update. The server keeps working." and tells no client about a restart yet.
-   It waits at most 30 minutes. If a background copy or archive holds the mirror lock, the host
-   waits up to 25 minutes for it and checks the mirror again. If preparation fails or times out,
+So a copy undoes an update. It does not bring back a file that an agent deleted, and it does not
+protect against the loss of the disk.
+
+Each install makes a copy while the container is stopped. When the newest copy is older than
+`BACKUP_MAX_AGE_SECONDS` (72000, 20 hours), a stage tick makes one too, which gives one copy a day. It
+copies while the server runs, then pauses the container (`docker pause`) and copies the changes since,
+so that the databases are consistent, also with their `-wal` and `-shm` files. A pause lasts
+`PAUSE_LIMIT_SECONDS` (30) at most; a copy that needs more fails and the server runs again.
+`sudo openbot-vps-update backup` makes a copy now.
+
+When a person selects Install, the server keeps serving until the host can install. The app:
+
+1. writes `update-prepare` while it still serves. The host checks that a staged image is there and that
+   the disk has room for the copy, and reports in the status folder: `state` says `preparing` while it
+   runs, and `prepare` says `ready <time>` or `failed <time>` after. If preparation fails or times out,
    the server stays online, reports an install failure and waits for a new request.
-2. checks again that no work runs, as it did before it asked (a copy of minutes gives work time to
-   start). When work started, the restart waits for idle again and never interrupts a turn. For an
+2. checks again that no work runs, as it did before it asked. When work started, the restart waits for idle again and never interrupts a turn. For an
    admin who chose "restart now", it does not wait;
-3. tells the clients that the server restarts, stops its work and writes `update-install`. The host
-   finds a fresh mirror, skips the second pre-copy and logs the reason. The server is offline from
-   this step only, for the stopped final sync and the start.
+3. tells the clients that the server restarts, stops its work and writes `update-install`. The server
+   is offline from this step only, for the copy and the start.
 
 The app does not exit while it waits for the host (`CONTAINER_INSTALL_TIMEOUT_MS`, 45 minutes, the
 time that the host allows a request). The host stops the container itself (`docker stop --time 60`).
-Before 2026-12-11 the app exited after 5 minutes, and Docker started the old build in the middle of a
-long pre-copy, so clients reconnected and were dropped again.
 
 A host without `status/capabilities` (an older script) does not get `update-prepare`. The app then
-installs in the old order: shut down, `update-install`, and the host runs its pre-copy while the app
-is stopped. It is slower, but it works, and the app now waits for the host instead of exiting. An
-older app writes only `update-install`, and the new host handles it as before.
+installs in the old order: shut down, then `update-install`. An older app writes only
+`update-install`, and the new host handles it as before.
 
 The host then:
 
 1. takes the staged image without a new download, so it installs the build that the app showed
    (the app reads `staged.ready` again when the install starts). When nothing is staged, it pulls the
    image and checks that it is a newer build; when it is not, it only restarts the container;
-2. stops a pre-copy or archive job that runs, tags the running image `openbot-vps:previous` and stops
-   the container;
-3. syncs the changes since the pre-copy to the mirror (the final sync). The container is stopped, so
-   the copy is consistent, also for SQLite with its `-wal` and `-shm` files. The final sync stays at
-   normal priority. It runs one rsync for
-   each folder in `OpenBot/Agents/<agent>/`, one for each other folder at the root of the volume and
-   one for the rest, `SYNC_JOBS` (the CPU count) at once. It leaves out the `node_modules` folders in
-   agent folders: only a package manager that an agent runs writes them, never Pokebots, and they are
-   most of the files. A failed sync starts the old container again and changes nothing;
+2. tags the running image `openbot-vps:previous` and stops the container;
+3. copies the app state. A failed copy starts the old container again and changes nothing;
 4. moves `openbot-vps:current` to the new image, makes the container again and waits until that
    container runs the staged image (it compares the image ID, not only the status) and answers, and
    is online when it was online before;
-5. when it does not come back, restores the data from the mirror (the caches and the agent
-   `node_modules` folders on the volume stay) and the old image, and skips that image until a newer
-   one is published;
-6. starts a background job (`openbot-vps-update archive`) that copies the agent `node_modules`
-   folders to the mirror, then compresses the mirror to
-   `BACKUP_DIR/openbot-<BACKUP_NAME>-<time>.tar.zst` (or `.tgz`), with a `.sha256` file, and keeps
-   the newest `BACKUP_KEEP` archives. It writes one line to `/var/lib/openbot-vps-update/host/archives.log`.
+5. when it does not come back, restores the app state from the copy and the old image, and skips that
+   image until a newer one is published. Everything that a copy does not have stays on the volume.
 
-On the Personal VPS (20 GB, 1.5 million files, 1.2 million of them in agent `node_modules` folders),
-the old install stopped the server for 288 s to make the archive. A final sync of all files took
-about 9 s there; without the agent `node_modules` folders it walks about 1.6 s. The script checks a
-starting container every 0.25 s (`POLL_SECONDS`).
+On the Personal VPS (39 GB, 1.1 million files), the copy is 448 MB and took 5 s on 2026-12-22. The
+mirror of the whole volume that this replaced took 20 minutes to make, and then 178 s with the server
+stopped. The script checks a starting container every 0.25 s (`POLL_SECONDS`).
 
-`sudo openbot-vps-update status` shows the running and the staged build, the mirror, and the last
-install and archive. `sudo openbot-vps-update install` checks `restart_ready` before preparation
-and again after the live copy. A busy or unreachable server leaves the build staged and returns
+`sudo openbot-vps-update status` shows the running and the staged build, the copies, and the last
+install. `sudo openbot-vps-update install` checks `restart_ready` first
+and again just before the stop. A busy or unreachable server leaves the build staged and returns
 exit code 75. Run the command again when the server is idle. A shell install with no newer build
 leaves the server running. An app request still completes the shutdown that the app started. Each
 install writes one line to `/var/lib/openbot-vps-update/host/installs.log`, with the seconds from the
@@ -522,11 +517,10 @@ install request file to online (`unavailableSeconds`) and of each phase. The app
 before it writes that file, so `unavailableSeconds` leaves out those few seconds of shutdown. Each
 prepare writes one line to `host/prepares.log`. A rolled back install has `"result":"rolled-back"`;
 the app then runs the old build again, and nothing reports a success.
-`journalctl -u openbot-vps-update -u openbot-vps-update-stage -u 'openbot-vps-update-precopy*' -u
-'openbot-vps-update-archive*'` shows what the host did. To restore an archive by hand, stop the
-container, empty the volume folder and extract the archive into it with `tar --numeric-owner`.
-`scripts/vps-update-e2e.ts` checks the request flow, the prepare step, the build rule, the mirror and
-the rollback.
+`journalctl -u openbot-vps-update -u openbot-vps-update-stage` shows what the host did. To restore a
+copy by hand, stop the container and put the files of the copy back with
+`rsync --archive --numeric-ids <copy>/ <volume folder>/`. `scripts/vps-update-e2e.ts` checks the request
+flow, the prepare step, the build rule, the copies and the rollback.
 
 Roll out a new script to each VPS, as root, from an updated checkout of this repository, without
 `--recreate` (the container keeps running):
@@ -541,11 +535,13 @@ This installs the new script and units, restarts `openbot-vps-update.path` and w
 `status/capabilities`. The app and the host roll out in any order: a new app with an old host installs
 in the old order, and an old app with a new host sends only `update-install`. The slow, double
 disconnect is gone only when both are new. Before reverting to a script without prepare support,
-remove `status/capabilities` so the app uses the old install order.
+remove `status/capabilities` so the app uses the old install order. A script before 2026-12-22 kept a
+mirror of the whole volume (`BACKUP_DIR/openbot-<BACKUP_NAME>-mirror`) and archives of it
+(`openbot-<BACKUP_NAME>-<time>.tar.zst`). Nothing uses them now, and `setup` does not delete them.
 
 To undo it: `systemctl disable --now openbot-vps-update.path openbot-vps-update-stage.timer`, remove
 `COMPOSE_FILE` from the `.env` of the stack and the requests line from `/etc/fstab`, then
-`docker compose up -d`. Remove the mirror folder to free its disk space.
+`docker compose up -d`.
 
 ### Update automation
 

@@ -111,8 +111,8 @@
       "reason": "The released data folder ~/OpenBot."
     },
     {
-      "pattern": "\\.config/OpenBot\\b|OpenBot/(?:Agents|Shared)\\b",
-      "reason": "The released data folders ~/.config/OpenBot and ~/OpenBot/Agents, as paths in the server data volume (docker/vps-update)."
+      "pattern": "\\.config/OpenBot\\b|OpenBot/(?:Agents|Shared)\\b|[+-] /OpenBot/",
+      "reason": "The released data folders ~/.config/OpenBot and ~/OpenBot, as paths in the server data volume (docker/vps-update)."
     },
     {
       "pattern": "OpenBot Safe Storage|OpenBot Dev\\b",

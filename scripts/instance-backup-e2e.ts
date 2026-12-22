@@ -4,6 +4,8 @@
 // a small stand-in container with the release label of an OpenBot image, not the OpenBot image: the
 // check is of the script, its archive and its failure paths. The data has an `openbot.db` of the
 // latest schema and a shared tables database, which the verification opens with sqlite3.
+// At the end, `auto-update` installs a newer stand-in from a registry in that container, and then one
+// that does not come back online, which must give back the old image and data.
 //
 //   bun scripts/instance-backup-e2e.ts
 //
@@ -22,6 +24,15 @@ const dind = `openbot-backup-e2e-${randomBytes(4).toString("hex")}`;
 const script = "/opt/openbot-docker/instances/openbot-instance";
 const data = "/srv/openbot/main/data";
 const agentId = "agent-e2e-1";
+/** A provider CLI that OpenBot downloaded: no backup has it, and a restore keeps the one of the instance. */
+const providerCli = ".config/OpenBot/provider-runtimes/claude/bin/claude";
+/** Caches: no backup has them. */
+const caches = [
+  ".cache/uv/archive",
+  ".npm/_cacache/index",
+  ".config/OpenBot/Code Cache/js/index",
+  ".config/OpenBot/Partitions/main/Cache/data_0",
+];
 const results: Array<{ name: string; ok: boolean; detail: string }> = [];
 
 interface Run {
@@ -120,16 +131,104 @@ async function writeFixture(root: string): Promise<void> {
   });
   await writeFile(join(root, "OpenBot/Agents/E2E/notes.md"), "Saved before the backup.\n");
   await writeFile(join(root, "OpenBot/Agents/E2E/attachment.bin"), randomBytes(256 * 1024));
+  for (const path of [providerCli, ...caches]) {
+    await mkdir(join(root, path, ".."), { recursive: true });
+    await writeFile(join(root, path), "downloaded\n");
+  }
 }
 
 // The stand-in for the OpenBot image: it has the release label, runs as UID 1000, and writes a file
 // when it gets the stop signal, as OpenBot closes its database.
 const standIn = `FROM alpine:3.22
-LABEL org.opencontainers.image.version=0.40.0
-RUN printf '#!/bin/sh\\ntrap "date > /data/.e2e-clean-stop; exit 0" TERM\\ndate >> /data/.e2e-starts\\nwhile true; do sleep 1 & wait $!; done\\n' >/app && chmod 0755 /app
+ARG VERSION=0.40.0
+ARG SERVER=online
+LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot
+RUN printf "#!/bin/sh\\necho version=$VERSION; echo server=$SERVER; if [ -e /tmp/busy ]; then echo restart_ready=false; echo restart_blockers=agent-turn; else echo restart_ready=true; fi\\n" >/usr/bin/curl && chmod 0755 /usr/bin/curl
+RUN if [ $SERVER = offline ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
+RUN printf '#!/bin/sh\\ntrap "date > /data/.e2e-clean-stop; exit 0" TERM\\ndate >> /data/.e2e-starts\\n. /migrate\\nwhile true; do sleep 1 & wait $!; done\\n' >/app && chmod 0755 /app
 USER 1000:1000
 ENTRYPOINT ["/app"]
 `;
+
+/** An update of the timer: one that works, then one that does not come back online. */
+async function autoUpdate(): Promise<void> {
+  const image = "localhost:5000/pokebots";
+  const publish = (version: string, server: string) =>
+    must(
+      `docker build --quiet --build-arg VERSION=${version} --build-arg SERVER=${server} --tag ${image}:latest /stand-in >/dev/null && docker push --quiet ${image}:latest >/dev/null`,
+    );
+  // What `setup` makes on a host: the units, the network and the log socket. systemd is a stand-in,
+  // without LXCFS.
+  must(`apk add --quiet socat
+    printf '#!/bin/sh\\ncase "$*" in *lxcfs*) exit 1 ;; esac\\n' >/usr/local/bin/systemctl && chmod 0755 /usr/local/bin/systemctl
+    mkdir -p /etc/systemd/system /var/lib/openbot-docker/dev && touch "/etc/systemd/system/openbot-instance-update@.service"
+    (socat -u UNIX-RECV:/var/lib/openbot-docker/dev/log /dev/null >/dev/null 2>&1 &)
+    docker network create openbot >/dev/null
+    docker run --detach --name registry --publish 5000:5000 registry:2 >/dev/null
+    echo OPENBOT_IMAGE=${image} >>/opt/openbot-docker/instances/main.env
+    docker rm --force openbot-main >/dev/null
+    until docker run --rm --network host alpine:3.22 wget -qO- http://localhost:5000/v2/ >/dev/null 2>&1; do sleep 0.5; done`);
+  publish("0.40.0", "online");
+  must(`docker pull --quiet ${image}:latest >/dev/null; ${script} up main`);
+  const state = () =>
+    must(
+      `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}} {{.State.Running}}' openbot-main; wc -l <${data}/.e2e-starts`,
+    ).split("\n");
+  await waitForStart();
+  const [, startsBefore] = state();
+
+  publish("0.41.0", "online");
+  let result = instance("auto-update", "main");
+  await waitForStart();
+  const [updated, startsAfter] = state();
+  check(
+    "an automatic update makes a backup and stops the server once",
+    result.status === 0 &&
+      updated === "0.41.0 true" &&
+      Number(startsAfter) === Number(startsBefore) + 1 &&
+      /updated to 0\.41\.0/u.test(result.stdout),
+    `${updated}, ${Number(startsAfter) - Number(startsBefore)} start, ${summary(result)}`,
+  );
+
+  const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
+  const before = hash();
+  publish("0.42.0", "offline");
+  result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
+  await waitForStart();
+  check(
+    "an update that does not come back gives back the old version and data",
+    result.status !== 0 &&
+      state()[0] === "0.41.0 true" &&
+      hash() === before &&
+      shell(`test -e ${data}/.config/OpenBot/made-by-new-version`).status !== 0 &&
+      must(`cat ${data}/${providerCli}`) === "newer",
+    `${state()[0]}, database ${hash() === before ? "same" : "changed"}, ${summary(result)}`,
+  );
+  result = instance("auto-update", "main");
+  check(
+    "the failed version is not installed again",
+    result.status === 0 && state()[0] === "0.41.0 true",
+    `${state()[0]}, exit ${result.status}`,
+  );
+
+  // A backup that fails before the update: the server that it stopped runs again.
+  must("rm /srv/openbot/main/auto-update-failed");
+  must("printf '#!/bin/sh\\nexit 2\\n' >/usr/local/bin/tar && chmod 0755 /usr/local/bin/tar");
+  result = instance("auto-update", "main");
+  must("rm /usr/local/bin/tar");
+  check(
+    "a failed backup cancels the update and starts the server again",
+    result.status !== 0 && /the backup failed, so nothing changed/u.test(result.stdout) && state()[0] === "0.41.0 true",
+    `${state()[0]}, ${summary(result)}`,
+  );
+}
+
+/** Waits until the stand-in wrote its start, so that the number of starts is final. */
+async function waitForStart(): Promise<void> {
+  must(
+    `for i in $(seq 50); do [ "$(docker exec openbot-main cat /proc/1/comm)" = app ] && break; sleep 0.2; done; sleep 1`,
+  );
+}
 
 async function main(): Promise<void> {
   await mkdir(reportRoot, { recursive: true });
@@ -170,7 +269,7 @@ async function main(): Promise<void> {
     const fixtureCopied = run("docker", ["cp", `${fixture}/.`, `${dind}:/fixture`]);
     if (fixtureCopied.status !== 0) throw new Error(`The instance fixture did not copy: ${fixtureCopied.stderr}`);
     must(`mkdir -p /stand-in && cat >/stand-in/Dockerfile <<'EOF'\n${standIn}EOF`);
-    must("docker build --quiet --tag ghcr.io/nightly-labs/openbot:latest /stand-in >/dev/null");
+    must("docker build --quiet --tag ghcr.io/stevmolina/pokebots:latest /stand-in >/dev/null");
 
     // The layout of `openbot-instance create`, without systemd: an ext4 image mounted as /data.
     must(`mkdir -p /srv/openbot/main/data /backups
@@ -179,7 +278,7 @@ async function main(): Promise<void> {
       mount -o loop /srv/openbot/main/data.img ${data}
       cp -a /fixture/. ${data}/ && chown -R 1000:1000 ${data} && chmod 0700 ${data}
       printf 'OPENBOT_NAME=main\\nOPENBOT_CPUS=1\\nOPENBOT_MEM=1g\\nOPENBOT_DISK=256M\\nOPENBOT_BACKUP_DIR=/backups\\nOPENBOT_BACKUP_KEEP=2\\nOPENBOT_BACKUP_MAX_AGE=24\\n' >/opt/openbot-docker/instances/main.env
-      docker run --detach --name openbot-main --stop-timeout 20 -v ${data}:/data ghcr.io/nightly-labs/openbot:latest >/dev/null`);
+      docker run --detach --name openbot-main --stop-timeout 20 -v ${data}:/data ghcr.io/stevmolina/pokebots:latest >/dev/null`);
     const dataHash = must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
 
     let result = instance("backups", "main");
@@ -206,6 +305,40 @@ async function main(): Promise<void> {
         downtime: manifest.downtimeSeconds,
       }),
     );
+    const listed = must(
+      `cd /backups/main/${first} && zstd --decompress --stdout ${manifest.archive} | tar --list`,
+    ).split("\n");
+    check(
+      "the backup leaves out downloads and caches, and has the agent files",
+      [providerCli, ...caches].every((path) => !listed.includes(`./${path}`)) &&
+        listed.includes("./OpenBot/Agents/E2E/notes.md") &&
+        manifest.excluded.includes(".config/OpenBot/provider-runtimes"),
+      `${listed.length} entries, excluded ${manifest.excluded.length} patterns`,
+    );
+    // The hourly timer: a young backup, then an old one while an agent works, then an old one when idle.
+    const startsBeforeDue = must(`wc -l < ${data}/.e2e-starts`);
+    const youngBackup = instance("backup", "main", "--if-due");
+    must(`touch -d '21 hours ago' /backups/main/${first}/manifest.json`);
+    must("docker exec openbot-main touch /tmp/busy");
+    const busyBackup = instance("backup", "main", "--if-due");
+    check(
+      "--if-due does not stop an instance with a young backup or a working agent",
+      youngBackup.status === 0 &&
+        busyBackup.status === 0 &&
+        /busy \(agent-turn\)/u.test(busyBackup.stdout) &&
+        completeBackups().length === 1 &&
+        must(`wc -l < ${data}/.e2e-starts`) === startsBeforeDue,
+      summary(busyBackup),
+    );
+    must("docker exec openbot-main rm /tmp/busy");
+    const dueBackup = instance("backup", "main", "--if-due");
+    const dueName = completeBackups().find((name) => name !== first) ?? "";
+    check(
+      "--if-due backs up an idle instance with an old backup",
+      dueBackup.status === 0 && dueName !== "",
+      summary(dueBackup),
+    );
+    must(`rm -rf /backups/main/${dueName} && touch /backups/main/${first}/manifest.json`);
     const verified = JSON.parse(must(`cat /backups/main/${first}/verified.json`));
     check(
       "verification counts the saved data",
@@ -439,7 +572,7 @@ async function main(): Promise<void> {
       `sed -n 's/^  "openbotVersion": "\\(.*\\)",$/\\1/p' /backups/main/${removedBackup}/manifest.json`,
     );
     must(
-      `docker run --detach --name openbot-main --stop-timeout 20 -v ${data}:/data ghcr.io/nightly-labs/openbot:latest >/dev/null`,
+      `docker run --detach --name openbot-main --stop-timeout 20 -v ${data}:/data ghcr.io/stevmolina/pokebots:latest >/dev/null`,
     );
     check(
       "a backup without a container has the version of the image",
@@ -456,7 +589,9 @@ async function main(): Promise<void> {
     check("down waits for the lock of the instance", waited === "124" && running(), `timeout exit ${waited}`);
 
     // Restore: the data changes after the backup, and the restore gives back the backup.
-    must(`echo changed > ${data}/OpenBot/Agents/E2E/after-backup.md && rm ${data}/OpenBot/Agents/E2E/notes.md`);
+    must(
+      `echo newer > ${data}/${providerCli} && echo changed > ${data}/OpenBot/Agents/E2E/after-backup.md && rm ${data}/OpenBot/Agents/E2E/notes.md`,
+    );
     // An agent can leave links with the names of the restore folders. Root must not follow them.
     must(
       `mkdir -p /trap && ln -s /trap ${data}/.openbot-replaced && ln -s /trap ${data}/.openbot-restore && ln -s /trap ${data}/.openbot-replaced.x && chown -h 1000:1000 ${data}/.openbot-*`,
@@ -494,6 +629,11 @@ async function main(): Promise<void> {
     );
     check("restored data is the backup", restored === dataHash, `openbot.db ${restored.slice(0, 12)}`);
     check(
+      "a restore keeps the provider CLIs of the instance",
+      must(`cat ${data}/${providerCli}`) === "newer",
+      must(`stat --format='%U %n' ${data}/${providerCli}`),
+    );
+    check(
       "restore does not follow links that an agent made",
       must("ls -A /trap | wc -l") === "0",
       "the link target stays empty",
@@ -505,6 +645,7 @@ async function main(): Promise<void> {
     );
     must("docker start openbot-main >/dev/null");
     check("instance starts on the restored data", running(), `running=${running()}`);
+    await autoUpdate();
   } finally {
     run("docker", ["rm", "--force", "--volumes", dind]);
     await rm(fixture, { recursive: true, force: true });
