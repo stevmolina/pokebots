@@ -20,7 +20,7 @@ import { ChannelBridgeSection } from "@/features/channels/components/channel-bri
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { CopyLinkRow } from "@/features/links/components/copy-link-row";
-import { RoomSettings } from "@/features/rooms-shared/components/room-settings";
+import { RoomLeave, RoomSettings } from "@/features/rooms-shared/components/room-settings";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -251,6 +251,7 @@ function ChannelForm({
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
+      {!create && room ? <Stack.Screen options={{ title: t("mobile.channel.room.settings") }} /> : null}
       <SheetSaveAction
         dirty={dirty}
         canSave={valid && !disabled}
@@ -399,6 +400,9 @@ function ChannelForm({
           available={available && !saving && !finished}
           canDeleteHistory={canAdministerServer(role)}
         />
+      ) : null}
+      {!create && room && !channel?.archived ? (
+        <RoomLeave serverId={serverId} channelId={channelId} room={room} disabled={!available || saving || finished} />
       ) : null}
       {!create && channel && !channel.archived && !room && bridgeSupported ? (
         <ChannelBridgeSection
