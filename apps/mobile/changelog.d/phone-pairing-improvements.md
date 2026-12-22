@@ -1,1 +1,3 @@
-See how to open the sign-in QR code on your Mac from the phone scanner.
+### Changed
+
+- The sign-in scanner shows where to find the QR code on your Mac.

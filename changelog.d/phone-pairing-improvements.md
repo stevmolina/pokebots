@@ -1,1 +1,3 @@
-Open a one-time phone sign-in QR code from the desktop sidebar. Find Mobile Connect in Settings by searching for QR, phone, pair or mobile.
+### Added
+
+- Choose Connect phone in the sidebar to show a one-time sign-in QR code. Search Settings for QR, phone, pair or mobile to find Mobile Connect.
