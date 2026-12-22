@@ -1385,7 +1385,7 @@ export const messages = {
   "mobile.server.update.autoDownloadDescription": "{name}, Pokebots'un her yeni sürümü çıktığında indirir.",
   "mobile.server.update.autoInstallTitle": "Güncellemeleri otomatik olarak yükle",
   "mobile.server.update.autoInstallDescription":
-    "{name}, ajanları boşta olduğunda indirilen güncellemeyle yeniden başlar. Üyelerin bağlantısı kısa bir süre için kesilir ve otomatik olarak tekrar bağlanır.",
+    "{name}, bir günün güncellemelerini gecede bir kez birlikte yükler. Ajanları yeniden başlatmadan sonra devam eder ve üyeler otomatik olarak tekrar bağlanır.",
   "mobile.server.update.autoProvidersTitle": "Sağlayıcıları otomatik güncelle",
   "mobile.server.update.autoProvidersDescription":
     "Pokebots'un indirdiği bir sağlayıcı CLI'sinin yeni sürümü hazır olduğunda Pokebots onu yükler. Devam eden bir sohbet önce biter. Kendi CLI'leriniz olduğu gibi kalır.",

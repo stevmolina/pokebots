@@ -560,7 +560,7 @@ export const messages = {
   "settings.updates.actionFailed": "Pokebots을 업데이트할 수 없어요.",
   "settings.updates.autoInstall.title": "업데이트 자동 설치",
   "settings.updates.autoInstall.description":
-    "에이전트가 유휴 상태일 때 Pokebots이 다운로드한 업데이트로 다시 시작해요. 서버 멤버의 연결이 잠시 끊겨요.",
+    "Pokebots이 하루 동안의 업데이트를 모아 매일 밤 한 번 설치해요. 에이전트는 다시 시작한 후 작업을 이어가요. 서버 멤버의 연결이 잠시 끊겨요.",
   "settings.updates.autoUpdateProviders.title": "공급자 자동 업데이트",
   "settings.updates.autoUpdateProviders.description":
     "Pokebots가 다운로드한 공급자 CLI의 새 버전이 준비되면 Pokebots가 설치합니다. 진행 중인 채팅이 먼저 끝납니다. 직접 설치한 CLI는 그대로 유지됩니다.",

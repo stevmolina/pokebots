@@ -26,6 +26,7 @@ import type { HostRestartState } from "@pokebots/contracts/team-protocol/host-up
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Exit, Schema, Scope } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
+import type { NightWindow } from "./night-window";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { holdsTimedRestart, type RestartReadiness, TIMED_RESTART_AGENT_TIME_MS } from "./update-readiness";
 import type { InstallPreparation } from "./update-service";
@@ -95,6 +96,8 @@ export interface RequestedUpdateOptions {
    * before, and the automatic restart also waits until no client uses the server.
    */
   clientInUse?: (() => boolean) | undefined;
+  /** When the automatic install switch installs an update. Without it, at any time. */
+  night?: NightWindow | undefined;
 }
 
 interface Schedule {
@@ -111,6 +114,8 @@ interface Schedule {
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
+/** A timer can fire just before its time. */
+const NIGHT_TIMER_MARGIN_MS = 1_000;
 /** The `waitingFor` reason while the host copies its data before the restart. Older clients show it as other work. */
 const BACKUP_REASON = "backup";
 
@@ -130,6 +135,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #autoInstall: boolean;
   #autoUpdateProviders: boolean;
   readonly #clientInUse: (() => boolean) | null;
+  readonly #night: NightWindow | null;
+  #nightTimer: ReturnType<typeof setTimeout> | null = null;
   /** This version is below the lowest one that the account service supports. */
   #required = false;
   /** The version whose restart was cancelled, or whose automatic restart failed. The next version schedules again. */
@@ -161,6 +168,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#autoInstall = options.preference.autoInstall;
     this.#autoUpdateProviders = options.preference.autoUpdateProviders;
     this.#clientInUse = options.clientInUse ?? null;
+    this.#night = options.night ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
     this.#agentTimeMs = options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS;
@@ -332,6 +340,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#updater.off("status", this.#onStatus);
     this.#schedule = null;
     this.#clearTimer();
+    if (this.#nightTimer) clearTimeout(this.#nightTimer);
     yield* Scope.close(this.#workScope, Exit.void);
   }).bind(this);
 
@@ -369,13 +378,34 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
+      // The switch installs the updates of a day together, at night. Agents get a short time then, because
+      // a server that always works would never be idle. A hosted server or a version that is no longer
+      // supported installs at any time, when idle.
+      const nightly = this.#night !== null && this.#clientInUse === null && !this.#required;
+      if (nightly && !this.#night?.isOpen()) {
+        this.#waitForNight();
+        return;
+      }
       this.#installError = null;
-      this.#schedule = this.#newSchedule(null, "when-idle");
+      this.#schedule = this.#newSchedule(null, nightly ? "timed" : "when-idle");
       this.#log(`Scheduled the automatic restart into ${status.availableVersion}.`);
       this.#publish();
       this.#scheduleAttempt(this.#graceMs);
     }
   });
+
+  /** A computer that slept through the night fires this late, so the next check decides again. */
+  #waitForNight(): void {
+    if (!this.#night) return;
+    if (this.#nightTimer) clearTimeout(this.#nightTimer);
+    this.#nightTimer = setTimeout(() => {
+      this.#nightTimer = null;
+      Effect.runFork(
+        Effect.forkIn(this.#advance(this.#updater.getStatus()), this.#workScope, { startImmediately: true }),
+      );
+    }, this.#night.msUntilNext() + NIGHT_TIMER_MARGIN_MS);
+    this.#nightTimer.unref?.();
+  }
 
   // Report existing work in the first response. The checks before and after preparation
   // still decide whether it is safe to restart.

@@ -425,6 +425,7 @@ import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
+import { createNightWindow, nightHourFrom } from "./night-window";
 import { NotificationPreferenceStore } from "./notification-preference-store";
 import { OnePasswordConnectorService } from "./onepassword-connector-service";
 import { OnePasswordConnectorStore } from "./onepassword-connector-store";
@@ -5542,6 +5543,7 @@ export async function createApplicationServices({
     announce: (state, version) => host.announceRestart(state, version),
     // boat restores the disk of a woken server lazily, so its start no longer applies a release.
     clientInUse: hostedServer ? clientInUseSinceStart : undefined,
+    night: createNightWindow({ hour: nightHourFrom(process.env.OPENBOT_NIGHT_UPDATE_HOUR) }),
   });
   const remoteUpdate = requestedUpdate;
   teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () =>

@@ -1331,8 +1331,13 @@ host user can turn the routes off with "Allow updates from server members" (`ope
 default on) and can cancel a restart that waits. The host still advertises the capability when the
 setting is off, so the client can show why. A Host Manager tenant refuses the routes. The client
 reads the status again every second while a check, a download or a restart runs. An admin can also
-set the host's automatic download and automatic install when idle through the settings route; an
-automatic install is a schedule with no requester.
+set the host's automatic download and automatic install through the settings route; an
+automatic install is a schedule with no requester. It installs at night (`src/main/night-window.ts`):
+from 4:00 in the time zone of the host, for two hours, or from the hour in
+`OPENBOT_NIGHT_UPDATE_HOUR`. Working agents get 15 seconds and continue after the restart. A night
+brings one update at most, so the versions of a day go in together. The Mac app of the update job
+approves its build in the same hours, when nobody used the Mac for 10 minutes. A hosted server and a
+version below the lowest supported one do not wait for the night: they install when idle.
 
 `server-update-flow.tsx` reads the update status once on each connection of a member with update access.
 The sidebar header then shows an update button next to the server name. Each time the user enters a server
@@ -1755,7 +1760,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   Electron replaces `process.stdin` with a stream that only ends (#4868). Teardown step 57 stops
   all children before the joined-server connections close (step 60). The sibling scan before an
   update leaves out the child PIDs. The desktop installs the update for its children too, so a
-  restart when idle and the automatic install also wait while an agent of a child works (the
+  restart when idle also waits, and the automatic install gives its 15 seconds, while an agent of a child works (the
   child's `OPENBOT_LOCAL_SERVER_WORKING` line, reason `agent-turn`). After an unexpected exit, the desktop starts the child again
   after 5 seconds, at most 3 times in 10 minutes. The owner password is registered for redaction
   and is never logged.

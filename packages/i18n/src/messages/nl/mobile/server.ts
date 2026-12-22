@@ -1364,7 +1364,7 @@ export const messages = {
   "mobile.server.update.autoDownloadDescription": "{name} downloadt elke nieuwe versie van Pokebots zodra die uitkomt.",
   "mobile.server.update.autoInstallTitle": "Updates automatisch installeren",
   "mobile.server.update.autoInstallDescription":
-    "{name} herstart met een gedownloade update als de agents inactief zijn. Leden worden kort losgekoppeld en maken automatisch opnieuw verbinding.",
+    "{name} installeert de updates van een dag samen, één keer per nacht. De agents gaan na de herstart verder en leden verbinden automatisch opnieuw.",
   "mobile.server.update.autoProvidersTitle": "Providers automatisch bijwerken",
   "mobile.server.update.autoProvidersDescription":
     "Als een nieuwe versie van een provider-CLI die Pokebots heeft gedownload klaar is, installeert Pokebots die. Een lopende chat eindigt eerst. Je eigen CLI's blijven zoals ze zijn.",

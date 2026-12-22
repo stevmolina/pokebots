@@ -1897,7 +1897,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.autoDownloadDescription": "{name} downloads each new version of Pokebots when it comes out.",
   "mobile.server.update.autoInstallTitle": "Install updates automatically",
   "mobile.server.update.autoInstallDescription":
-    "{name} restarts into a downloaded update when its agents are idle. Members are disconnected for a short time and connect again automatically.",
+    "{name} installs the updates of a day together, once a night. Its agents continue after the restart, and members connect again automatically.",
   "mobile.server.update.autoProvidersTitle": "Update providers automatically",
   "mobile.server.update.autoProvidersDescription":
     "When a newer version of a provider CLI that Pokebots downloaded is ready, Pokebots installs it. A running chat finishes first. Your own CLIs stay as they are.",
