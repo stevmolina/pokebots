@@ -35,13 +35,18 @@ case_() {
           # The app is there when the last answer said "app".
           [[ -f "$root/app-ready" ]] && echo 1 || echo 0
           ;;
+        "api "*/jobs)
+          # "failure" is a broken build; "failure nomac" got no machine.
+          [[ -f "$root/no-machine" ]] && echo 0 || echo 1
+          ;;
         "api "*)
           [[ "$2" == *"head_sha=abc"*"branch=main"*"event=push"* ]] || { echo badquery >>"$CALLS"; return 1; }
           local answer
           answer="$(head -n 1 "$root/answers")"
           (($(wc -l <"$root/answers") > 1)) && { tail -n +2 "$root/answers" >"$root/a" && mv "$root/a" "$root/answers"; }
           [[ "$answer" == offline ]] && return 1
-          rm -f "$root/app-ready"
+          rm -f "$root/app-ready" "$root/no-machine"
+          [[ "$answer" == *" nomac" ]] && { touch "$root/no-machine"; answer="${answer% nomac}"; }
           [[ "$answer" == *" app" ]] && { touch "$root/app-ready"; answer="${answer% app}"; }
           [[ "$answer" == none ]] || echo "$answer"
           ;;
@@ -75,6 +80,7 @@ case_ "a build that fails twice is a failure, not a local build" 1 "rerun" "7 co
 case_ "the app is taken while the other machine still waits" 0 "download sign" "7 queued none" "7 in_progress none" "7 in_progress none app"
 case_ "the app is taken when the other machine never came" 0 "download sign" "7 completed cancelled app"
 case_ "a run that got no machine starts again each time" 0 "rerun rerun download sign" "7 completed cancelled" "7 queued none" "7 completed cancelled" "7 completed success app"
+case_ "a failure without a machine is not a broken build" 0 "rerun rerun download sign" "7 completed failure nomac" "7 completed failure nomac" "7 completed success app"
 case_ "an expired app: this Mac builds" 2 "" "7 completed success"
 POKEBOTS_CLOUD_MISSING=1 case_ "no build of the commit: this Mac builds" 2 "" none
 POKEBOTS_CLOUD_QUEUE=1 case_ "no free Mac at GitHub: this Mac builds" 2 "" "7 queued none"

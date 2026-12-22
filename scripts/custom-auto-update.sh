@@ -430,9 +430,16 @@ cloud_app_ready() {
     --jq '[.artifacts[] | select(.expired | not)] | length')" == 1 ]]
 }
 
+# True when a machine ran the build of run $1 and a step failed. GitHub also reports "failure" for a run
+# that got no machine; such a job has no steps.
+cloud_build_broke() {
+  [[ "$(gh api "repos/stevmolina/pokebots/actions/runs/$1/jobs" \
+    --jq '[.jobs[] | select(.conclusion == "failure" and (.steps | length) > 0)] | length')" != 0 ]]
+}
+
 # Waits for GitHub's build of commit $1, then downloads and signs it. Returns 0 when the app is in
-# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. GitHub cancels a run that got
-# no machine: it starts again until the 45 minutes end. A failed run starts again once for each call, so
+# `dist-custom`, 1 when the build failed, and 2 when this Mac must build. A run that got no
+# machine starts again until the 45 minutes end. A broken build starts again once for each call, so
 # Retry in the app also starts it again.
 build_cloud() {
   local commit="$1" poll="${POKEBOTS_CLOUD_POLL:-20}" run id status conclusion
@@ -467,7 +474,7 @@ build_cloud() {
         echo "GitHub no longer has the app of this build."
         return 2
       fi
-      if [[ "$conclusion" != cancelled ]]; then
+      if [[ "$conclusion" != cancelled ]] && cloud_build_broke "$id"; then
         if [[ "$rerun" == 1 ]]; then
           echo "The build on GitHub failed: https://github.com/stevmolina/pokebots/actions/runs/$id"
           return 1
