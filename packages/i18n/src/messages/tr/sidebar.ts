@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "Güncelleme başarısız",
   "sidebar.updates.status.retrying": "Başarısız. Yakında yeniden denenecek",
   "sidebar.updates.status.updating": "Güncelleniyor",
+  "sidebar.updates.status.offline": "Yeniden çevrimiçi olunca güncellenir",
+  "sidebar.updates.status.updated": "Güncellendi",
   "sidebar.updates.status.current": "Güncel",
   "sidebar.updates.action.updateAll": "Tümünü güncelle",
   "sidebar.updates.action.update": "Güncelle",

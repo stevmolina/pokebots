@@ -658,6 +658,8 @@ export const messages = {
   "server.update.dialog.declineApproval": "Отклонить и продолжить",
   "server.update.dialog.restartWaiting": "Ожидание завершения: {reasons}.",
   "server.update.dialog.restartSoon": "Перезапуск скоро начнётся.",
+  "server.update.dialog.agentTime":
+    "У агентов есть 2 минуты, чтобы закончить. Затем сервер перезапустится, и они продолжат сами.",
   "server.update.dialog.restartRunning": "Запуск Pokebots {version}…",
   "server.update.dialog.onlineStep": "Снова в сети",
   "server.update.dialog.waitIdle": "Дождаться, пока агенты освободятся",

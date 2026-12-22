@@ -103,6 +103,7 @@ import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/h
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TURN_LIMITS_ROUTES } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOSTED_SITES_CAPABILITY } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_CAPABILITY } from "@pokebots/contracts/team-protocol/instance-transfer-full-copy-v1";
@@ -2130,9 +2131,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ),
     startUpdate: async (restart, serverId) =>
       runTeamEffect(
-        startHostUpdate(hostRequest(serverId), restart, memberUpdateAccess()).pipe(
-          Effect.mapError((error) => error.cause),
-        ),
+        startHostUpdate(
+          hostRequest(serverId),
+          restart,
+          memberUpdateAccess(),
+          workspace.state.capabilities.includes(HOST_UPDATE_TIMED_CAPABILITY),
+        ).pipe(Effect.mapError((error) => error.cause)),
       ),
     cancelUpdate: async (serverId) =>
       runTeamEffect(cancelHostUpdate(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
@@ -2448,6 +2452,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               serverId: active.id,
               name: active.name,
               canManage: serverRoleCanAdminister(active),
+              timed: workspace.state.capabilities.includes(HOST_UPDATE_TIMED_CAPABILITY),
               calls: hostUpdateCalls,
             }
           : null,
@@ -3982,8 +3987,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             id: row.serverId,
             name: target?.name ?? row.name,
             state: row.state,
+            detail: row.detail,
             onAction:
-              row.state === "current"
+              row.state === "current" || row.state === "updated"
                 ? undefined
                 : (button: HTMLButtonElement) =>
                     row.opensHere
@@ -4055,7 +4061,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       onUpdateAll:
         webActionableServerIds().length > 0
           ? async () => {
-              await Promise.allSettled(webActionableServerIds().map((id) => startServerUpdate(id, "when-idle")));
+              await Promise.allSettled(webActionableServerIds().map((id) => startServerUpdate(id)));
             }
           : undefined,
     },

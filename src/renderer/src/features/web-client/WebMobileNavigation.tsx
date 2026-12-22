@@ -60,6 +60,7 @@ export function WebMobileNavigation(props: WebMobileNavigationProps) {
             servers={updates().servers}
             onUpdateAll={updates().onUpdateAll}
             actionableCount={updates().actionableCount}
+            updateAllNames={updates().updateAllNames}
             class="web-phone-update-button"
             placement="top-start"
           />

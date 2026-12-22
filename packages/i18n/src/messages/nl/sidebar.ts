@@ -43,6 +43,8 @@ export const messages = {
   "sidebar.updates.status.failed": "Update mislukt",
   "sidebar.updates.status.retrying": "Mislukt. Nieuwe poging volgt",
   "sidebar.updates.status.updating": "Bezig met bijwerken",
+  "sidebar.updates.status.offline": "Wordt bijgewerkt zodra hij weer online is",
+  "sidebar.updates.status.updated": "Bijgewerkt",
   "sidebar.updates.status.current": "Bijgewerkt",
   "sidebar.updates.action.updateAll": "Alles bijwerken",
   "sidebar.updates.action.update": "Bijwerken",

@@ -174,7 +174,7 @@ import type {
   UpdateAgentTaskLimitInput,
   UpdateAgentTaskRuntimeInput,
   UpdateBrowserProfileInput,
-  UpdateRestartMode,
+  UpdateRestartRequest,
   UpdateRoutineInput,
   UpdateSessionPlacementInput,
   VaultHostImportResult,
@@ -839,11 +839,14 @@ export interface MobileWorkspaceContextValue {
   loadServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
   /** The host starts the check and answers at once. Read the status again for the outcome. */
   checkServerUpdate: (serverId: string, access: ServerUpdateAccess) => Promise<HostUpdateStatus>;
-  /** A member's update always waits for idle agents. A second start replaces the restart mode. */
+  /**
+   * A member's update always waits for idle agents, and so does `timed` on a host without
+   * `host-update-timed-v1`. A second start replaces the restart mode.
+   */
   startServerUpdate: (
     serverId: string,
     access: ServerUpdateAccess,
-    restart: UpdateRestartMode,
+    restart: UpdateRestartRequest,
   ) => Promise<HostUpdateStatus>;
   /** Owners and admins only. */
   cancelServerUpdate: (serverId: string) => Promise<HostUpdateStatus>;

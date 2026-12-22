@@ -5,6 +5,10 @@ import {
 } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_RELEASE_CAPABILITY, HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import {
+  HOST_UPDATE_TIMED_CAPABILITY,
+  HOST_UPDATE_TIMED_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-update-timed-v1";
+import {
   HOST_UPDATE_CAPABILITY,
   HOST_UPDATE_RESTART_MODES,
   HOST_UPDATE_ROUTES,
@@ -20,12 +24,13 @@ import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin } from "./request-helpers";
 
 const MEMBER_ROUTES = new Set<string>(Object.values(HOST_MEMBER_UPDATE_ROUTES));
-const ROUTES = new Set<string>(Object.values(HOST_UPDATE_ROUTES));
+const ROUTES = new Set<string>([...Object.values(HOST_UPDATE_ROUTES), HOST_UPDATE_TIMED_ROUTES.start]);
 const WAIT_REASONS = new Set<string>(HOST_UPDATE_WAIT_REASONS);
 
 /**
  * The app update of this computer, asked for from a joined server. The update is the one the local
  * user runs; the restart waits for idle unless the admin asks for `now`. Frozen by `host-update-v1`.
+ * `host-update-timed-v1` adds a restart that waits for running agents for a short time only.
  */
 export async function routeHostUpdate(
   context: TeamApiRequestContext,
@@ -47,8 +52,14 @@ export async function routeHostUpdate(
   }
   const memberRoute = MEMBER_ROUTES.has(url.pathname);
   if (method !== "POST" || (!memberRoute && !ROUTES.has(url.pathname))) return "unmatched";
+  const timedRoute = url.pathname === HOST_UPDATE_TIMED_ROUTES.start;
   const update = admin?.update;
-  if (!update || !capabilities.has(memberRoute ? HOST_MEMBER_UPDATE_CAPABILITY : HOST_UPDATE_CAPABILITY))
+  const capability = memberRoute
+    ? HOST_MEMBER_UPDATE_CAPABILITY
+    : timedRoute
+      ? HOST_UPDATE_TIMED_CAPABILITY
+      : HOST_UPDATE_CAPABILITY;
+  if (!update || !capabilities.has(capability))
     throw new HttpError(400, sourceText("error.team.hostUpdateUnsupported"));
   if (!memberRoute) requireAdmin(member);
   try {
@@ -75,7 +86,7 @@ export async function routeHostUpdate(
         200,
         wireSnapshot(await runCauseEffect(update.changeSettings(settingsChange(body.autoDownload, body.autoInstall)))),
       );
-    const mode = restartMode(body.restart);
+    const mode = timedRoute ? "timed" : restartMode(body.restart);
     const name = (member.name ?? member.username).slice(0, 128);
     return json(200, wireSnapshot(await runCauseEffect(update.start({ id: member.id, name }, mode))));
   } catch (error) {

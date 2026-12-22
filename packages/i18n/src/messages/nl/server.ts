@@ -699,6 +699,8 @@ export const messages = {
   "server.update.dialog.declineApproval": "Weigeren en verder",
   "server.update.dialog.restartWaiting": "Wacht tot {reasons} klaar is.",
   "server.update.dialog.restartSoon": "Het herstarten begint zo.",
+  "server.update.dialog.agentTime":
+    "Agents krijgen 2 minuten om klaar te zijn. Daarna start de server opnieuw en gaan ze vanzelf verder.",
   "server.update.dialog.restartRunning": "Pokebots {version} starten…",
   "server.update.dialog.onlineStep": "Weer online",
   "server.update.dialog.waitIdle": "Wacht tot agents inactief zijn",

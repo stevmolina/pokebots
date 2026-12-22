@@ -1,4 +1,4 @@
-import type { AgentApproval, HostUpdateStatus, UpdateRestartMode } from "@pokebots/contracts/ipc";
+import type { AgentApproval, HostUpdateStatus, UpdateRestartMode, UpdateRestartRequest } from "@pokebots/contracts/ipc";
 import { toast } from "@pokebots/ui";
 import {
   type ServerUpdateApproval,
@@ -11,7 +11,7 @@ import {
 } from "@pokebots/ui/features/servers/ServerUpdateDialog";
 import { restartReasonKey } from "@pokebots/ui/features/updates/restart-reasons";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createRoot, createSignal, createStore, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, createStore, flush, onSettled, untrack } from "solid-js";
 import type { HostRestartView } from "../updates/host-restart-toast";
 import { statusAlertsShown } from "../updates/status-alerts";
 import type { HostUpdateCalls } from "./ServerUpdatePanel";
@@ -28,7 +28,16 @@ export interface ServerUpdateTarget {
   name: string;
   /** A member can only request an update that waits for idle agents. */
   canManage: boolean;
-  calls: Pick<HostUpdateCalls, "getUpdateStatus" | "startUpdate" | "cancelUpdate">;
+  /** The host has `host-update-timed-v1`: its agents get a short time, then continue after the restart. */
+  timed?: boolean;
+  calls: Pick<HostUpdateCalls, "getUpdateStatus" | "checkForUpdate" | "startUpdate" | "cancelUpdate">;
+}
+
+interface ServerUpdateOutcome {
+  name: string;
+  state: "updated" | "failed";
+  /** Why it failed. */
+  detail: string | null;
 }
 
 interface Flow {
@@ -43,6 +52,8 @@ interface Flow {
   /** The host announced the restart, or its connection dropped while the update ran. */
   restarting: boolean;
   wentDown: boolean;
+  /** The restart gives running agents a short time only. */
+  timed: boolean;
   result: "online" | "failed" | null;
   failure: ServerUpdateFailure | null;
   busy: ServerUpdateBusy | null;
@@ -67,6 +78,8 @@ const OFFER_POLL_MS = 15_000;
 const RETRY_MS = 5000;
 /** A host that is not back online by then did not restart. */
 const RESTART_LIMIT_MS = 10 * 60_000;
+/** How many times the answer of a check for a new version is read, one second apart. */
+const CHECK_READS = 30;
 
 const [flows, setFlows] = createStore<Record<string, Flow>>({});
 const [openId, setOpenId] = createSignal<string | null>(null);
@@ -81,6 +94,8 @@ const [available, setAvailable] = createStore<Record<string, string>>({});
 const [checked, setChecked] = createStore<Record<string, { name: string; failed: boolean }>>({});
 /** The calls and the last status of each server in `available`, so the header can open its update. */
 const known = new Map<string, { target: ServerUpdateTarget; status: HostUpdateStatus }>();
+/** How the last update of each server ended in this session, for the Updates list. */
+const [outcomes, setOutcomes] = createStore<Record<string, ServerUpdateOutcome>>({});
 /** The server that the user entered last. An offer for an earlier server is dropped. */
 let entered: string | null = null;
 
@@ -168,7 +183,9 @@ export function serverUpdateBadge(serverId: string): { version: string; running:
 export interface ServerUpdateRow {
   serverId: string;
   name: string;
-  state: "available" | "updating" | "failed" | "current";
+  state: "available" | "updating" | "updated" | "failed" | "current";
+  /** Why the last update failed, when this session knows it. */
+  detail: string | null;
   /** True when `showServerUpdate` opens the update here. Otherwise Server Settings > Updates holds it. */
   opensHere: boolean;
 }
@@ -179,20 +196,38 @@ export interface ServerUpdateRow {
  * holds no server that the user cannot update.
  */
 export function serverUpdateRows(): ServerUpdateRow[] {
-  return Object.entries(checked).map(([serverId, entry]) => {
+  return [...new Set([...Object.keys(checked), ...Object.keys(outcomes)])].map((serverId) => {
+    const entry = checked[serverId];
+    const outcome = outcomes[serverId];
     const flow = flows[serverId];
-    const opensHere = runtimes.has(serverId) || known.has(serverId);
-    if (flow?.result === "failed" || (!flow && entry.failed))
-      return { serverId, name: entry.name, state: "failed", opensHere };
-    if (flow && running(flow)) return { serverId, name: entry.name, state: "updating", opensHere };
-    if (available[serverId]) return { serverId, name: entry.name, state: "available", opensHere };
-    return { serverId, name: entry.name, state: "current", opensHere };
+    const row = {
+      serverId,
+      name: entry?.name ?? outcome?.name ?? "",
+      detail: outcome?.detail ?? null,
+      opensHere: runtimes.has(serverId) || known.has(serverId),
+    };
+    if (flow && running(flow)) return { ...row, detail: null, state: "updating" };
+    if (flow?.result === "failed" || outcome?.state === "failed" || (!flow && entry?.failed))
+      return { ...row, state: "failed" };
+    if (available[serverId]) return { ...row, state: "available" };
+    return { ...row, state: outcome?.state ?? "current" };
   });
 }
 
-/** Reads the update status of a joined server for the header, with no dialog. */
+function setOutcome(serverId: string, outcome: ServerUpdateOutcome | null): void {
+  setOutcomes((draft) => {
+    if (outcome) draft[serverId] = outcome;
+    else delete draft[serverId];
+  });
+}
+
+/**
+ * Reads the update status of a joined server for the header, with no dialog. An update that a person
+ * asked for and that still runs is followed again, as after a restart of this app.
+ */
 export async function checkServerUpdate(target: ServerUpdateTarget): Promise<void> {
-  await readStatus(target);
+  const status = await readStatus(target);
+  if (status?.restart?.requestedBy && !runtimes.has(target.serverId)) begin(target, status, false);
 }
 
 /**
@@ -234,34 +269,109 @@ export async function showServerUpdate(serverId: string): Promise<void> {
 }
 
 /**
- * Starts the update of `serverId` directly without opening its confirmation dialog (used by the
- * sidebar's Update all action). Defaults to `when-idle` so active agent turns are not interrupted
- * and permitted members can trigger it too.
+ * Starts the update of `serverId` directly without opening its confirmation dialog. Only a server whose
+ * last status had a new version starts.
  */
-export async function startServerUpdate(serverId: string, mode: UpdateRestartMode = "when-idle"): Promise<boolean> {
-  if (!runtimes.has(serverId)) {
-    const entry = known.get(serverId);
-    if (!entry) return false;
-    const status = await readStatus(entry.target);
-    if (!status || !updatable(status)) return false;
-    if (!runtimes.has(serverId)) begin(entry.target, status, false);
+export async function startServerUpdate(serverId: string, mode: UpdateRestartRequest = "timed"): Promise<boolean> {
+  const entry = known.get(serverId);
+  if (!entry) {
+    const flow = flows[serverId];
+    return flow !== undefined && running(flow);
   }
-  const flow = flows[serverId];
+  const status = await readStatus(entry.target);
+  return status !== null && installable(status) && launch(entry.target, status, mode);
+}
+
+/**
+ * What a server answered to a request to update:
+ * - `started`: the host downloads or restarts, and the notice follows it.
+ * - `current`: the host has no newer version now.
+ * - `refused`: the host cannot update this way. The Updates list says why.
+ * - `unreachable`: no answer, or the host could not look for a new version. Ask again later.
+ */
+export type ServerUpdateAnswer = "started" | "current" | "refused" | "unreachable";
+
+/**
+ * Asks the host for a new version now and starts it, whatever this session read before. The last read can
+ * be hours old, so a server can be out of date with no sign of it here.
+ */
+export async function requestServerUpdate(target: ServerUpdateTarget): Promise<ServerUpdateAnswer> {
+  const id = target.serverId;
+  const flow = flows[id];
+  if (flow && running(flow)) return "started";
+  const refuse = (detail: string): "refused" => {
+    setOutcome(id, { name: target.name, state: "failed", detail });
+    return "refused";
+  };
+  try {
+    let status = await target.calls.getUpdateStatus(id);
+    const { t } = currentText();
+    if (status.phase === "unsupported") return refuse(t("server.update.unsupportedTitle", { name: target.name }));
+    if (status.remoteUpdates !== "allowed")
+      return refuse(
+        t(status.remoteUpdates === "managed" ? "server.update.managedTitle" : "server.update.disabledTitle"),
+      );
+    if (!installable(status) && status.phase !== "checking") status = await target.calls.checkForUpdate(id);
+    for (let reads = 0; status.phase === "checking" && reads < CHECK_READS; reads += 1) {
+      await new Promise((done) => setTimeout(done, POLL_MS));
+      status = await target.calls.getUpdateStatus(id);
+    }
+    note(target, status);
+    if (installable(status)) return (await launch(target, status, "timed")) ? "started" : "unreachable";
+    if (status.errorCode === "install_failed")
+      return refuse(t("server.update.status.installFailed", { name: target.name }));
+    return status.phase === "up-to-date" ? "current" : "unreachable";
+  } catch {
+    // A host that restarts or goes offline cannot answer.
+    return "unreachable";
+  }
+}
+
+/** True when a start installs a version. A host whose backup copy failed keeps the version and tries again. */
+function installable(status: HostUpdateStatus): boolean {
+  return updatable(status.phase === "ready" ? { ...status, errorCode: null } : status);
+}
+
+async function launch(target: ServerUpdateTarget, status: HostUpdateStatus, mode: UpdateRestartRequest) {
+  const id = target.serverId;
+  if (!runtimes.has(id)) begin(target, status, false);
+  // A store write shows after a flush only, and the start reads the new flow.
+  flush();
+  const flow = flows[id];
   if (!flow) return false;
-  if (running(flow)) return true;
-  if (flow.result)
-    setFlows((draft) => {
-      const current = draft[serverId];
-      if (!current) return;
-      current.result = null;
-      current.failure = null;
-      current.wentDown = false;
-      current.restarting = false;
-    });
-  await act(serverId, "start", (runtime) => runtime.calls.startUpdate(mode, serverId), { autoHide: true });
-  const next = flows[serverId];
-  if (next && running(next) && openId() !== serverId) hide(serverId, next);
-  return Boolean(!next?.error && next?.result !== "failed");
+  if ((flow.restarting || flow.wentDown) && !flow.result) return true;
+  setOutcome(id, null);
+  reopen(id);
+  setFlows((draft) => {
+    const current = draft[id];
+    if (current) current.timed = mode === "timed" && target.timed === true;
+  });
+  flush();
+  await act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id), { autoHide: true });
+  flush();
+  const next = flows[id];
+  if (!next) return false;
+  if (next.error) setOutcome(id, { name: target.name, state: "failed", detail: next.error });
+  const started = running(next);
+  // An offer that did not start has no notice to end it.
+  if (openId() !== id) {
+    if (started) hide(id, next);
+    else end(id);
+  }
+  return started;
+}
+
+/** A retry after a failure starts a new update. */
+function reopen(id: string): void {
+  if (!flows[id]?.result) return;
+  setFlows((draft) => {
+    const current = draft[id];
+    if (!current) return;
+    current.result = null;
+    current.failure = null;
+    current.wentDown = false;
+    current.restarting = false;
+  });
 }
 
 function begin(target: ServerUpdateTarget, status: HostUpdateStatus, openDialog = true): void {
@@ -283,6 +393,7 @@ function begin(target: ServerUpdateTarget, status: HostUpdateStatus, openDialog 
     elapsedSeconds: 0,
     restarting: false,
     wentDown: false,
+    timed: false,
     result: null,
     failure: null,
     busy: null,
@@ -468,11 +579,16 @@ function finish(id: string, result: "online" | "failed", failure: ServerUpdateFa
     current.failure = failure;
     current.busy = null;
   });
-  if (openId() === id) return;
-  // The dialog is hidden, so its notice reports the result.
   const name = flow.name;
   const version = flow.version;
   const description = failureText({ ...flow, failure });
+  setOutcome(id, {
+    name,
+    state: result === "online" ? "updated" : "failed",
+    detail: result === "online" ? null : (description ?? null),
+  });
+  if (openId() === id) return;
+  // The dialog is hidden, so its notice reports the result.
   end(id);
   setTimeout(() => {
     const { t } = currentText();
@@ -552,12 +668,23 @@ function hide(id: string, flow: Flow | undefined = flows[id]): void {
       duration: Number.POSITIVE_INFINITY,
       action: { label: t("server.update.dialog.show"), onClick: () => show(id) },
       onDismiss: () => {
-        // The user closed the notice: the restart notices tell the rest.
-        if (runtime.disposeNotice === parts.dispose) end(id);
+        // Closing the notice hides it only. The Updates list still shows the update and its result.
+        if (runtime.disposeNotice !== parts.dispose) return;
+        runtime.disposeNotice = undefined;
+        parts.dispose();
       },
     });
   }, 0);
 }
+
+/** The work that a timed restart gives a short time only. */
+const AGENT_WORK: ReadonlySet<string> = new Set([
+  "agent-turn",
+  "queued-delivery",
+  "drain-task",
+  "routine-run",
+  "channel-work",
+]);
 
 function noticeLine(id: string): string {
   const flow = flows[id];
@@ -565,7 +692,10 @@ function noticeLine(id: string): string {
   const { t, format } = currentText();
   switch (stageOf(flow)) {
     case "waiting":
-      if (flow.status.restart?.mode === "when-idle" && approvalServers().has(id))
+      // A timed restart does not wait for an approval: the agent asks again after it.
+      if (flow.timed && flow.status.restart?.waitingFor.some((reason) => AGENT_WORK.has(reason)))
+        return t("server.update.dialog.agentTime");
+      if (!flow.timed && flow.status.restart?.mode === "when-idle" && approvalServers().has(id))
         return t("sidebar.state.waitingApproval");
       return flow.status.restart?.waitingFor.length
         ? t("server.update.dialog.restartWaiting", {
@@ -622,18 +752,9 @@ async function act(
 }
 
 function start(id: string, mode: UpdateRestartMode, autoHide: boolean): void {
-  const flow = flows[id];
-  if (!flow) return;
-  // A retry after a failure starts a new update.
-  if (flow.result)
-    setFlows((draft) => {
-      const current = draft[id];
-      if (!current) return;
-      current.result = null;
-      current.failure = null;
-      current.wentDown = false;
-      current.restarting = false;
-    });
+  if (!flows[id]) return;
+  setOutcome(id, null);
+  reopen(id);
   void act(id, "start", (runtime) => runtime.calls.startUpdate(mode, id), { autoHide });
 }
 

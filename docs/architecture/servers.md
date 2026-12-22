@@ -1013,6 +1013,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
+| `host-update-timed-v1` | Update with a restart that gives running agents two minutes, after which their turns continue (`/v1/admin/host/update/start-timed`). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-provider-update-v1` | Read and set the host's "Update providers automatically" switch (`/v1/admin/host/update/providers`; an empty body reads). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
@@ -1886,6 +1887,30 @@ requests always wait for idle time and preserve any existing schedule. Host rest
 apply. Cancellation, preferences, and forced restarts stay on the administrator-only
 `host-update-v1` routes. Desktop and web clients show member controls only after this capability
 is negotiated; older hosts keep the administrator-only panel.
+
+### Update all servers with one click
+
+**Update all** in the sidebar updates this app and each joined server that the user owns or administers.
+`update-all-servers.ts` saves one request for each server in the storage of the app, then asks each online
+server for a new version at that moment, because the last read can be from before the release. A server
+that is offline keeps its request and gets it when it connects again, also after the app restarted into
+its own update. The app waits at most 10 s for the answers before it restarts. A request ends when the
+server starts the update, when it refuses, after one hour with no newer version, or after 7 days. The web
+client is connected to one server at a time, so it asks that server only.
+
+These requests use `host-update-timed-v1` (Pokebots only). A `when-idle` restart can wait for hours on a
+busy server. A timed restart makes the backup copy while the agents work, gives them two minutes, then
+restarts. It still waits for a file transfer. The snapshot reports `when-idle`, because the mode list of
+`host-update-v1` is frozen. A client falls back to `when-idle` for a host without the capability.
+
+Before a timed restart, `agent-resume-file.ts` writes `agent-resume.json`, and the agent service keeps
+the messages of the running turns open in place of marking them failed. The next start reads the mark
+once (24 h at most). `boot-recovery.ts` then sends each stopped turn again with a note that tells the
+agent to check what it finished before it continues, and the chat shows that it continues. A turn that
+waited for an approval asks again. A command that ran, such as a build, stopped with the restart. Work
+that an agent left in the background after its turn ended does not start again. A crash has no mark, so
+its turns stay interrupted. `bun run test:update-resume` and `bun run test:update-all-servers` check both
+parts.
 
 ### Update providers automatically from a joined server
 

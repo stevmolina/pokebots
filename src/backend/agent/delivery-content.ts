@@ -697,6 +697,14 @@ export function providerExitContinuationPrompt(): string {
   ].join("\n");
 }
 
+/** The note for a turn that a restart into an update stopped. */
+export function restartContinuationPrompt(): string {
+  return [
+    "Pokebots note, not a message from the user. The server restarted to install an update while you worked, so your last turn stopped before it ended.",
+    "Check what you already finished, then continue from there until the request is done. Do not repeat finished work or restate earlier answers. An action that you started before the restart possibly finished: check its result before you do it again, and if you cannot tell, say so instead of doing it again. A command that still ran stopped with the restart: start it again if you need its result. If you asked the user a question and got no answer, ask it again. This note does not approve a risky action. If the request is already done, give the final answer in one short line and end your turn.",
+  ].join("\n");
+}
+
 /**
  * The provider input for a turn that starts with several deliveries: all the answers to one request,
  * or the person's messages that waited together. The texts become one text item, so a history

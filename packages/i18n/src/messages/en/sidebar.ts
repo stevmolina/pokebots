@@ -52,6 +52,8 @@ export const messages = defineMessages("sidebar", {
   "sidebar.updates.status.failed": "Update failed",
   "sidebar.updates.status.retrying": "Update failed. Retrying soon",
   "sidebar.updates.status.updating": "Updating",
+  "sidebar.updates.status.offline": "Updates when it is back online",
+  "sidebar.updates.status.updated": "Updated",
   "sidebar.updates.status.current": "Up to date",
   "sidebar.updates.action.updateAll": "Update all",
   "sidebar.updates.action.update": "Update",

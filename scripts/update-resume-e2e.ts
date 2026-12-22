@@ -1,0 +1,557 @@
+// Checks a `timed` update restart: running agents get a short time, the restart then stops them, and
+// each stopped turn continues by itself after it.
+// Runs the real `RequestedUpdate` with an updater that installs nothing, and the real agent service on a
+// temporary profile with a fake Codex app-server and a fake OpenCode. A message with HOLD starts a turn
+// that never ends, so only the restart ends it. A turn that gets the restart note ends at once.
+// Checks:
+//   1. The schedule: agents work during the backup copy, get their time after it, and are then stopped.
+//      A file transfer still holds the restart. An idle server restarts at once. A failed install
+//      removes the resume mark.
+//   2. The mark: it is used once, and an old or damaged one is not used.
+//   3. For each provider: the turn of an own chat, of a side thread and of a channel task that the restart
+//      stops continues one time in the same provider session, before a message that waits, and shows one line.
+//   4. A turn that ended while the server stopped does not run again (Codex, whose history tells it).
+//   5. Control: a restart with no mark, as after a crash, leaves the turn interrupted.
+// `bun run test:update-resume`. Writes .openbot-build/update-resume-e2e/report.json.
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS, type UpdateStatus } from "@pokebots/contracts/ipc";
+import { Effect } from "effect";
+import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { AGENT_RESUME_FILE, takeAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { RequestedUpdate } from "../src/main/requested-update";
+import { type InstallPreparation, UpdateOperationFailure } from "../src/main/update-service";
+
+const OUT = resolve(import.meta.dirname, "../.openbot-build/update-resume-e2e");
+const root = await mkdtemp(join(tmpdir(), "pokebots-update-resume-"));
+const home = join(root, "home");
+const logPath = join(root, "turns.jsonl");
+const historyPath = join(root, "history.jsonl");
+const fakeCodex = join(root, "codex");
+const fakeOpenCode = join(root, "opencode");
+const NOTE = "The server restarted to install an update";
+
+// Before the service modules load: the provider processes and the stores read the home folder.
+process.env.HOME = home;
+process.env.CODEX_HOME = join(home, ".codex");
+process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_OPENCODE_PATH = fakeOpenCode;
+mkdirSync(home, { recursive: true });
+
+const { AgentService } = await import("../src/backend/agent-service");
+const { AgentStore } = await import("../src/backend/agent-store");
+const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+
+const FAKE_START = `#!/usr/bin/env node
+const fs = require("node:fs");
+const NL = String.fromCharCode(10);
+const NOTE = ${JSON.stringify(NOTE)};
+const LOG = ${JSON.stringify(logPath)};
+const HISTORY = ${JSON.stringify(historyPath)};
+const append = (path, entry) => fs.appendFileSync(path, JSON.stringify(entry) + NL);
+const log = (entry) => append(LOG, { pid: process.pid, ...entry });
+const current = (text) => text.split("--- current message ---").at(-1);
+/** How a turn ends: with an answer, not at all, or only in the provider history. */
+const ending = (text) => text.includes(NOTE) ? "answer" : current(text).includes("HOLD") ? "never" : current(text).includes("SILENT") ? "history" : "answer";
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let index;
+  while ((index = buffer.indexOf(NL)) >= 0) {
+    const line = buffer.slice(0, index);
+    buffer = buffer.slice(index + 1);
+    if (line.trim()) handle(JSON.parse(line));
+  }
+});
+process.stdout.on("error", () => process.exit(0));
+let turns = 0;
+let sessions = 0;
+`;
+
+// It keeps the state of each turn in a file, as the real one does, so a new process answers for a turn
+// of the process before it.
+const FAKE_CODEX = `${FAKE_START}
+if (process.argv.includes("--version")) { process.stdout.write("codex-cli 0.160.1" + NL); process.exit(0); }
+const write = (message) => process.stdout.write(JSON.stringify(message) + NL);
+const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
+const history = (threadId) => {
+  const states = new Map();
+  if (fs.existsSync(HISTORY))
+    for (const line of fs.readFileSync(HISTORY, "utf8").split(NL).filter(Boolean)) {
+      const turn = JSON.parse(line);
+      if (turn.threadId === threadId) states.set(turn.id, turn.status);
+    }
+  return [...states].map(([id, status]) => ({ id, status, items: [] })).reverse();
+};
+function handle(message) {
+  const params = message.params || {};
+  if (message.id === undefined || !message.method) return;
+  const result = (value) => write({ id: message.id, result: value });
+  switch (message.method) {
+    case "initialize": return result({});
+    case "account/read": return result({ account: { type: "chatgpt", email: "codex@example.com" } });
+    case "account/rateLimits/read": return result({ rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null });
+    case "model/list": return result({ data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] });
+    case "plugin/list": return result({ marketplaces: [] });
+    case "config/read": return result(config);
+    case "thread/name/set":
+    case "config/batchWrite": return result({});
+    case "thread/start": return result({ thread: { id: "thread-" + process.pid + "-" + (++sessions), turns: [] } });
+    case "thread/resume":
+    case "thread/read": return result({ thread: { id: params.threadId, turns: [] } });
+    case "thread/unsubscribe": return result({ status: "Unsubscribed" });
+    case "thread/turns/list": return result({ data: history(params.threadId), nextCursor: null });
+    case "thread/items/list": return result({ data: [], nextCursor: null });
+    case "turn/start": {
+      const id = "turn-" + process.pid + "-" + (++turns);
+      const threadId = params.threadId;
+      const text = (params.input || []).map((item) => item.text || "").join(NL);
+      if (!text.startsWith("Write a concise 3 to 6 word title")) log({ sessionId: threadId, text });
+      // A turn that a stopped process did not end reads as interrupted.
+      append(HISTORY, { threadId, id, status: "interrupted" });
+      result({ turn: { id, status: "inProgress", items: [] } });
+      write({ method: "turn/started", params: { threadId, turn: { id } } });
+      const how = ending(text);
+      if (how === "never") return;
+      append(HISTORY, { threadId, id, status: "completed" });
+      if (how === "history") return;
+      setTimeout(() => {
+        const item = { type: "agentMessage", id: "message-" + id, text: "Done.", phase: "final_answer" };
+        write({ method: "item/completed", params: { threadId, turnId: id, item } });
+        write({ method: "turn/completed", params: { threadId, turn: { id, status: "completed" } } });
+      }, 20);
+      return;
+    }
+    case "turn/interrupt": {
+      result({});
+      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
+    }
+    default: return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+  }
+}
+`;
+
+const FAKE_OPENCODE = `${FAKE_START}
+if (process.argv.includes("--version")) { process.stdout.write("1.19.3" + NL); process.exit(0); }
+const write = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + NL);
+const MODEL = "opencode/big-pickle";
+const setup = (sessionId) => ({ sessionId, models: { availableModels: [{ modelId: MODEL, name: "Big Pickle" }], currentModelId: MODEL } });
+const open = new Map();
+function handle(message) {
+  const params = message.params || {};
+  if (message.method === "session/cancel") {
+    const id = open.get(params.sessionId);
+    if (id !== undefined) write({ id, result: { stopReason: "cancelled" } });
+    return;
+  }
+  if (message.id === undefined || !message.method) return;
+  const result = (value) => write({ id: message.id, result: value });
+  switch (message.method) {
+    case "initialize": return result({ protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { list: {}, resume: {} } } });
+    case "session/new": return result(setup("ses-" + process.pid + "-" + (++sessions)));
+    case "session/resume":
+    case "session/load": return result(setup(params.sessionId));
+    case "session/list": return result({ sessions: [] });
+    case "session/prompt": {
+      const text = (params.prompt || []).map((item) => item.text || "").join(NL);
+      if (!text.startsWith("Write a concise 3 to 6 word title")) log({ sessionId: params.sessionId, text });
+      if (ending(text) !== "answer") return open.set(params.sessionId, message.id);
+      write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
+      return result({ stopReason: "end_turn" });
+    }
+    default: return result({});
+  }
+}
+setInterval(() => {}, 1000);
+`;
+
+const report: { checks: { name: string; detail?: unknown }[]; passed: boolean; checkedAt?: string; error?: string } = {
+  checks: [],
+  passed: false,
+};
+
+async function check(name: string, run: () => Promise<unknown>) {
+  const detail = await run();
+  report.checks.push({ name, detail });
+}
+
+async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = read();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+/** A server with an update ready, whose copy and work the check controls. */
+function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
+  const status: UpdateStatus = {
+    phase: "ready",
+    currentVersion: "0.74.0",
+    availableVersion: "0.75.0",
+    progress: null,
+    checkedAt: null,
+    message: null,
+    errorCode: null,
+  };
+  const marks: boolean[] = [];
+  const state = { reasons: ["agent-turn"], copies: 0, copyEnds: () => {}, installs: 0, marks };
+  const updater = Object.assign(new EventEmitter(), {
+    getStatus: () => status,
+    checkForUpdates: () => Effect.succeed(status),
+    downloadUpdate: () => Effect.succeed(status),
+    prepareInstall: () =>
+      Effect.callback<InstallPreparation>((resume) => {
+        state.copies += 1;
+        state.copyEnds = () => resume(Effect.succeed("ready"));
+      }),
+    installUpdate: () =>
+      Effect.suspend(() => {
+        state.installs += 1;
+        return options.installFails
+          ? Effect.fail(new UpdateOperationFailure({ cause: new Error("The installer did not start.") }))
+          : Effect.void;
+      }),
+    setScheduledRestart: () => undefined,
+    getAutoDownload: () => true,
+    setAutoDownload: () => Effect.void,
+  });
+  const preference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false };
+  const update = new RequestedUpdate({
+    updater,
+    describeReadiness: () => ({ safeToRestart: state.reasons.length === 0, reasons: state.reasons }),
+    preference,
+    savePreference: (change) => Effect.succeed({ ...preference, ...change }),
+    resumeAgentsAfterRestart: (resume) => state.marks.push(resume),
+    log: () => undefined,
+    pollMs: 20,
+    graceMs: 5,
+    agentTimeMs: options.agentTimeMs,
+  });
+  return { state, update };
+}
+
+const unused = () => Effect.die(new Error("Not used by this check."));
+const browser: AgentBrowserHost = {
+  listTabs: () => [],
+  beginTakeover: unused,
+  endTakeover: () => {},
+  userControlTabFor: () => null,
+  awaitUserControlRelease: unused,
+  resolveUploadTarget: unused,
+  handleDynamicTool: unused,
+  onChanged: () => () => {},
+  onControlChanged: () => () => {},
+  onDocumentChanged: () => () => {},
+  clearControls: () => {},
+  endControl: () => {},
+  close: () => Effect.void,
+  clearAgentSession: () => Effect.void,
+  shareTab: () => undefined,
+  unshareThread: () => undefined,
+  agentTab: () => null,
+};
+
+type Provider = "codex" | "opencode";
+
+function openService(provider: Provider) {
+  const userData = join(root, `user-data-${provider}`);
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const service = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: provider,
+    hostTurnLimits: { turnLimit: () => "unlimited", agentTaskLimit: () => 4 },
+    offProviders: AGENT_PROVIDERS.filter((candidate) => candidate !== provider),
+  });
+  return { database, mailbox, service, resumeFile: join(userData, AGENT_RESUME_FILE) };
+}
+
+let current: ReturnType<typeof openService> | null = null;
+
+async function start(provider: Provider) {
+  const next = openService(provider);
+  current = next;
+  await runCauseEffect(next.service.initialize({ continueTurns: takeAgentResume(next.resumeFile, () => {}) }));
+  return next;
+}
+
+async function stop() {
+  const last = current;
+  current = null;
+  if (!last) return;
+  await runCauseEffect(last.service.stop());
+  last.database.close();
+}
+
+interface LoggedTurn {
+  sessionId: string;
+  text: string;
+}
+
+const loggedTurns = (about: string): LoggedTurn[] =>
+  (existsSync(logPath) ? readFileSync(logPath, "utf8") : "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line): LoggedTurn => JSON.parse(line))
+    .filter((turn) => turn.text.includes(about));
+
+const allTurns = () => loggedTurns("");
+const noteTurns = () => loggedTurns(NOTE);
+const isDone = (status: string | undefined) =>
+  status === "completed" || status === "failed" || status === "interrupted" || status === "cancelled";
+
+async function createAgent(name: string) {
+  assert.ok(current);
+  const { service } = current;
+  const agent = await runCauseEffect(
+    service.createAgent({
+      name,
+      description: "Checks the restart into an update.",
+      avatarSeed: name.toLowerCase(),
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor(`${name}'s first turn`, () => {
+    const { deliveries } = service.listQueue(agent.id);
+    return deliveries.length > 0 && deliveries.every((delivery) => isDone(delivery.status));
+  });
+  await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: null }));
+  return agent;
+}
+
+async function send(agentId: string, text: string): Promise<string> {
+  assert.ok(current);
+  const receipt = await runCauseEffect(current.service.sendMessage({ agentId, text }));
+  const id = receipt.deliveries[0]?.id;
+  assert.ok(id);
+  return id;
+}
+
+const settled = (id: string) =>
+  waitFor(`delivery ${id} to end`, () => {
+    const status = current?.mailbox.getDelivery(id)?.delivery.status;
+    return isDone(status) ? status : null;
+  });
+
+const restartLines = (messages: readonly { id: string }[]) =>
+  messages.filter((message) => message.id.endsWith(":restart-continuation")).length;
+
+async function checkProvider(provider: Provider) {
+  const first = await start(provider);
+  const chat = await createAgent("Chat");
+  const threads = await createAgent("Threads");
+  const lead = await createAgent("Lead");
+  const ended = provider === "codex" ? await createAgent("Ended") : null;
+
+  await check(`${provider}: the turns that the restart stops continue one time`, async () => {
+    const before = allTurns().length;
+    const work = await send(chat.id, `HOLD own chat work ${provider}`);
+    const task = await runCauseEffect(
+      first.service.startTask({ agentId: threads.id, text: `HOLD side thread work ${provider}` }),
+    );
+    const channelId = crypto.randomUUID();
+    const person = { id: "local", name: "Ada" };
+    await runCauseEffect(
+      first.service.channels.command(
+        {
+          type: "save",
+          operationId: crypto.randomUUID(),
+          channelId,
+          draft: {
+            name: "Release",
+            title: "",
+            instructions: "",
+            members: [{ agentId: lead.id }],
+            leadAgentId: lead.id,
+          },
+        },
+        person,
+      ),
+    );
+    await runCauseEffect(
+      first.service.channels.command(
+        {
+          type: "send",
+          operationId: crypto.randomUUID(),
+          channelId,
+          text: `HOLD channel work ${provider}`,
+          recipientAgentId: lead.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        person,
+      ),
+    );
+    const silent = ended ? await send(ended.id, "SILENT work that ends in the history") : null;
+    const running = ended ? 4 : 3;
+    await waitFor("the turns to run", () => allTurns().length === before + running);
+    await waitFor("the own chat turn to be running", () => {
+      const delivery = first.mailbox.getDelivery(work)?.delivery;
+      return delivery?.status === "running" && delivery.turnId;
+    });
+    const waiting = await send(chat.id, `Second message ${provider}`);
+    const mark = allTurns().length;
+
+    writeAgentResume(first.resumeFile);
+    first.service.continueTurnsAfterStop(true);
+    await stop();
+    const next = await start(provider);
+
+    assert.equal(await settled(work), "completed");
+    assert.equal(await settled(waiting), "completed");
+    await waitFor("the side thread to end", () =>
+      next.service.readTask(threads.id, task.id).messages.some((message) => message.text === "Done."),
+    );
+    const page = await waitFor("the channel task to end", () => {
+      const value = next.service.channels.page(channelId);
+      return value.tasks.at(-1)?.state === "completed" && value;
+    });
+    if (silent) assert.equal(await settled(silent), "completed");
+
+    const after = allTurns().slice(mark);
+    const notes = after.filter((turn) => turn.text.includes(NOTE));
+    assert.equal(notes.length, 3, "Each stopped turn continues one time.");
+    assert.equal(after.length, 4, "Only the stopped turns and the waiting message run.");
+    const [stopped] = loggedTurns(`HOLD own chat work ${provider}`);
+    const own = after.filter((turn) => turn.sessionId === stopped?.sessionId);
+    assert.equal(own.length, 2, "The own chat keeps its provider session.");
+    assert.ok(own[0]?.text.includes(NOTE) && own[1]?.text.includes(`Second message ${provider}`), "In this order.");
+    const side = loggedTurns(`HOLD side thread work ${provider}`)[0]?.sessionId;
+    assert.ok(
+      notes.some((turn) => turn.sessionId === side),
+      "The side thread keeps its provider session.",
+    );
+    assert.ok(
+      notes.some((turn) => turn.text.includes(`HOLD channel work ${provider}`)),
+      "The channel turn gets its request again.",
+    );
+
+    const messages = (await runCauseEffect(next.service.readConversation(chat.id))).messages;
+    assert.equal(restartLines(messages), 1, "The chat says one time that the agent continues.");
+    assert.equal(messages.filter((message) => message.id === work).length, 1, "The request shows one time.");
+    assert.equal(restartLines(next.service.readTask(threads.id, task.id).messages), 1);
+    assert.equal(page.tasks.length, 1, "The channel keeps one task.");
+    assert.equal(existsSync(next.resumeFile), false, "The mark is used.");
+    return { turnsAfterRestart: after.length, notes: notes.length };
+  });
+
+  await check(`${provider}: a restart with no mark leaves the turn interrupted`, async () => {
+    const work = await send(chat.id, `HOLD crash work ${provider}`);
+    await waitFor("the turn to run", () => current?.mailbox.getDelivery(work)?.delivery.turnId);
+    const mark = noteTurns().length;
+    await stop();
+    await start(provider);
+    const status = await settled(work);
+    // OpenCode reports the end of its connection, so its turn failed.
+    assert.equal(status, provider === "codex" ? "interrupted" : "failed");
+    assert.equal(noteTurns().length, mark, "No turn continues.");
+    return { status };
+  });
+  await stop();
+}
+
+try {
+  await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+  await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
+  const member = { id: "owner", name: "Owner" };
+
+  await check("agents work during the copy, get their time after it, then the restart stops them", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 400 });
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    assert.equal(update.snapshot().restart?.mode, "when-idle", "Released clients know this mode.");
+    assert.equal(state.installs, 0);
+    const copied = Date.now();
+    state.copyEnds();
+    await waitFor("the restart to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
+    assert.deepEqual(state.marks, []);
+    await waitFor("the restart", () => state.installs === 1);
+    const waitedMs = Date.now() - copied;
+    assert.ok(waitedMs >= 400, `The agents got ${waitedMs} ms.`);
+    assert.deepEqual(state.marks, [true], "The next start continues the stopped turns.");
+    assert.equal(state.copies, 1, "The copy runs one time.");
+    return { waitedMs };
+  });
+
+  await check("a server that becomes idle restarts before the time ends", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 60_000 });
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the restart to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
+    state.reasons = [];
+    await waitFor("the restart", () => state.installs === 1);
+  });
+
+  await check("a file transfer holds the restart after the time ended", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 50 });
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    state.reasons = ["agent-turn", "file-transfer"];
+    state.copyEnds();
+    await new Promise((done) => setTimeout(done, 400));
+    assert.equal(state.installs, 0, "The transfer holds the restart.");
+    state.reasons = ["agent-turn"];
+    await waitFor("the restart", () => state.installs === 1);
+  });
+
+  await check("a failed install removes the mark", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 20, installFails: true });
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the failed install", () => state.marks.at(-1) === false);
+    assert.deepEqual(state.marks, [true, false]);
+  });
+
+  await check("the mark is used one time, and an old or damaged one is not used", async () => {
+    const path = join(root, "mark.json");
+    writeAgentResume(path);
+    const uses = [takeAgentResume(path, () => {}), takeAgentResume(path, () => {})];
+    assert.deepEqual(uses, [true, false]);
+    writeAgentResume(path, new Date(Date.now() - 25 * 60 * 60_000));
+    assert.equal(
+      takeAgentResume(path, () => {}),
+      false,
+      "An old mark.",
+    );
+    writeFileSync(path, "{");
+    assert.equal(
+      takeAgentResume(path, () => {}),
+      false,
+      "A damaged mark.",
+    );
+    assert.equal(existsSync(path), false);
+  });
+
+  await checkProvider("codex");
+  await checkProvider("opencode");
+  report.passed = true;
+} catch (error) {
+  report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  process.exitCode = 1;
+} finally {
+  await stop().catch(() => {});
+  report.checkedAt = new Date().toISOString();
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  await rm(root, { recursive: true, force: true });
+  for (const entry of report.checks) process.stdout.write(`PASS ${entry.name} ${JSON.stringify(entry.detail ?? {})}\n`);
+  process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
+  if (report.error) process.stdout.write(`${report.error}\n`);
+  process.exit();
+}

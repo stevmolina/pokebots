@@ -2509,14 +2509,8 @@ export class ChannelService {
     const current = task?.revision === assignment.taskRevision && (task.state === "queued" || task.state === "running");
     const skipped = task && current && this.hooks.skipAtLimit?.(task) ? this.#skippedTasks(task) : null;
     if (continueWork) {
-      if (!task || !current || skipped) return false;
       // The ready backup keeps this assignment and its delivery, including the interrupted work.
-      this.store.update(this.store.get(assignment.channelId), {
-        assignments: [{ ...assignment, state: "queued", turnId: null }],
-        tasks: [{ ...task, state: "queued", error: null }],
-      });
-      this.publish(assignment.channelId);
-      return true;
+      return skipped ? false : this.requeueForContinuation(deliveryId);
     }
     this.store.update(this.store.get(assignment.channelId), {
       assignments: [{ ...assignment, state: "interrupted" }],
@@ -2529,6 +2523,24 @@ export class ChannelService {
     yield* this.#forkEvent(this.#releaseHeldAgents([assignment.agentId]));
     return true;
   });
+
+  /**
+   * Puts the task of a stopped turn back in the queue with its assignment, so the same delivery continues
+   * it. False when the task ended, changed, or moves to another agent.
+   */
+  requeueForContinuation(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
+    const task = this.store.tasks(assignment.channelId).find((item) => item.id === assignment.taskId);
+    if (!task || task.revision !== assignment.taskRevision || (task.state !== "queued" && task.state !== "running"))
+      return false;
+    this.store.update(this.store.get(assignment.channelId), {
+      assignments: [{ ...assignment, state: "queued", turnId: null }],
+      tasks: [{ ...task, state: "queued", error: null }],
+    });
+    this.publish(assignment.channelId);
+    return true;
+  }
 
   /**
    * Whether a queued task waits for this agent: one that it owns and that has no assignment, or one

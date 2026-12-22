@@ -58,6 +58,8 @@ export const messages = {
   "sidebar.updates.status.failed": "Ошибка обновления",
   "sidebar.updates.status.retrying": "Ошибка. Скоро повторим попытку",
   "sidebar.updates.status.updating": "Обновление",
+  "sidebar.updates.status.offline": "Обновится, когда снова будет в сети",
+  "sidebar.updates.status.updated": "Обновлено",
   "sidebar.updates.status.current": "Актуальная версия",
   "sidebar.updates.action.updateAll": "Обновить всё",
   "sidebar.updates.action.update": "Обновить",

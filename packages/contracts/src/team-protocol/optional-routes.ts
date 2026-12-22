@@ -99,6 +99,7 @@ import { HOST_RELEASE_CODECS } from "./host-release-v1";
 import { HOST_RESTART_CODECS } from "./host-restart-v1";
 import { HOST_TIMEZONE_CODECS } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CODECS } from "./host-turn-limits-v1";
+import { HOST_UPDATE_TIMED_CODECS } from "./host-update-timed-v1";
 import { HOST_UPDATE_CODECS } from "./host-update-v1";
 import { HOSTED_SITES_CODECS } from "./hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CODECS } from "./instance-transfer-chunks-v1";
@@ -248,6 +249,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...SERVER_SAFE_MODE_CODECS,
   ...HOST_APPEARANCE_CODECS,
   ...HOST_MEMBER_UPDATE_CODECS,
+  ...HOST_UPDATE_TIMED_CODECS,
   ...CONTEXT_RESET_CODECS,
   ...EVENTS_CODECS,
   ...AGENT_IMPORT_CODECS,

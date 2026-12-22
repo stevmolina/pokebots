@@ -292,7 +292,13 @@ import { ThreadLifecycle } from "./agent/thread-lifecycle";
 import { showAgentComputerTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
-import { type AgentBrowserHost, FAILOVER_CAUSES, isStreamingDelta, TurnLifecycle } from "./agent/turn-lifecycle";
+import {
+  type AgentBrowserHost,
+  FAILOVER_CAUSES,
+  isStreamingDelta,
+  reportsCutTurn,
+  TurnLifecycle,
+} from "./agent/turn-lifecycle";
 import { sideSessionUsageObserver, workflowUsageObserver } from "./agent/usage-collection";
 import { toUsageReadFailed, UsageLimitGate, type UsageLimitKey } from "./agent/usage-limit-gate";
 import { UsageLimitFile } from "./agent/usage-limit-store";
@@ -811,6 +817,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #poolReading = new Set<AgentProvider>();
   #initialized = false;
   #stopping = false;
+  #turnsContinueAfterStop = false;
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -1181,6 +1188,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         bindClient: (client) => {
           client.on("notification", (notification) => {
+            if (this.#turnsHeldForRestart() && reportsCutTurn(notification)) return;
             if (
               client.provider === "codex" &&
               (notification.method === "turn/started" || notification.method === "turn/completed")
@@ -1693,6 +1701,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         turnFailed: (agentId, turnId) => this.#turn.markFailedTurn(agentId, turnId),
+        requeueChannelWork: (deliveryId) =>
+          this.channels.store.assignmentForDelivery(deliveryId) === null ||
+          this.channels.requeueForContinuation(deliveryId),
         continuesAfterProviderExit: (agentId, turnId, deliveryIds) =>
           this.#turn.continuesAfterProviderExit(agentId, turnId, deliveryIds),
         // A deleted routine takes its runs with it, so a run without a record counts as quiet:
@@ -2105,6 +2116,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         postAgentTaskResult: (delivery, text) => this.#postAgentTaskResult(delivery, text),
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         isStopping: () => this.#stopping,
+        turnsHeldForRestart: () => this.#turnsHeldForRestart(),
         isDeleting: (agentId) => this.#removal.deleting().has(agentId),
         servesModel: (model, provider) => this.#endpoints.serves(model, provider),
         requeueChannelDelivery: (deliveryId, continueWork) => this.#requeueChannelDelivery(deliveryId, continueWork),
@@ -5850,6 +5862,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   /**
    * `heldRoutines`: routines due while a restart waited run once.
+   * `continueTurns`: the turns that the restart stopped continue, after a restart into an update.
    * `rosterLoaded` runs when the agents are restored. The steps after it do not change the roster.
    * `beforeProviderStart` runs just before the providers start, which read the MCP entries when they spawn.
    */
@@ -5857,6 +5870,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
+      continueTurns?: boolean | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -5910,7 +5924,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("recover agent state", () => {
-      this.#boot.recoverPersistedTurns();
+      this.#boot.recoverPersistedTurns(options.continueTurns);
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -6573,6 +6587,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.getStatus().providers?.some((candidate) => candidate.id === provider && candidate.state === "available") ??
       false
     );
+  }
+
+  /**
+   * Before a restart into an update: the turns that `stop` ends stay open in the database, so the next
+   * start continues them. False puts back the usual stop, when that restart does not happen.
+   */
+  continueTurnsAfterStop(resume: boolean): void {
+    this.#turnsContinueAfterStop = resume;
+  }
+
+  #turnsHeldForRestart(): boolean {
+    return this.#stopping && this.#turnsContinueAfterStop;
   }
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {

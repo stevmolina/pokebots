@@ -101,6 +101,7 @@ export function serverSupportsCapability(
       capability === "host-admin-v1" ||
       capability === "host-update-v1" ||
       capability === "host-member-update-v1" ||
+      capability === "host-update-timed-v1" ||
       capability === "host-release-v1" ||
       capability === "host-timezone-v1" ||
       capability === "host-turn-limits-v1" ||

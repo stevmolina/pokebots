@@ -147,5 +147,6 @@ export const messages = {
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
+  "status.agent.updateRestartContinues": "השרת הופעל מחדש כדי להתקין עדכון. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
 } as const satisfies PartialTranslation<typeof source>;

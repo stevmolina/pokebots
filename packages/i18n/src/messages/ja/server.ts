@@ -624,6 +624,8 @@ export const messages = {
   "server.update.dialog.declineApproval": "拒否して続行",
   "server.update.dialog.restartWaiting": "{reasons} の完了を待っています。",
   "server.update.dialog.restartSoon": "まもなく再起動が始まります。",
+  "server.update.dialog.agentTime":
+    "エージェントには終了まで2分あります。その後サーバーが再起動し、エージェントは自動で続行します。",
   "server.update.dialog.restartRunning": "Pokebots {version} を起動しています…",
   "server.update.dialog.onlineStep": "オンラインに復帰",
   "server.update.dialog.waitIdle": "エージェントがアイドル状態になるまで待つ",

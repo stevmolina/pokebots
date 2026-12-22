@@ -19,6 +19,7 @@ import type {
   UpdatePreference,
   UpdatePreferenceChange,
   UpdateRestartMode,
+  UpdateRestartRequest,
   UpdateStatus,
 } from "@pokebots/contracts/ipc";
 import type { HostRestartState } from "@pokebots/contracts/team-protocol/host-update-v1";
@@ -68,6 +69,11 @@ interface RequestedUpdateUpdater {
 export interface RequestedUpdateOptions {
   updater: RequestedUpdateUpdater;
   describeReadiness: () => RestartReadiness;
+  /**
+   * Called with `true` just before a restart into an update, so the next start continues the agent turns
+   * that the restart stops, and with `false` when that restart does not happen.
+   */
+  resumeAgentsAfterRestart?: (resume: boolean) => void;
   preference: UpdatePreference;
   /** Stores a change and answers the whole stored preference. */
   savePreference: (change: UpdatePreferenceChange) => Effect.Effect<UpdatePreference, PreferenceFileFailure>;
@@ -82,6 +88,8 @@ export interface RequestedUpdateOptions {
    * to the request that asked for it must have left first.
    */
   graceMs?: number;
+  /** How long a `timed` restart lets running agents work after the update is prepared. */
+  agentTimeMs?: number;
   /**
    * Set on a hosted server. It installs each release by itself, as its start applied the staged one
    * before, and the automatic restart also waits until no client uses the server.
@@ -95,10 +103,17 @@ interface Schedule {
   requestedBy: string | null;
   mode: UpdateRestartMode;
   waitingFor: string[];
+  /** A `timed` restart: it waits as `when-idle` does, but for running agents only until `deadline`. */
+  timed: boolean;
+  /** When a `timed` restart stops to wait for running agents. Null until the update is prepared. */
+  deadline: number | null;
 }
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
+const DEFAULT_AGENT_TIME_MS = 2 * 60_000;
+/** What a `timed` restart always waits for: a stop here loses data or breaks the update. Each ends by itself. */
+const ALWAYS_WAITS_FOR: ReadonlySet<string> = new Set(["file-transfer", "update-operation", "initialization", "other"]);
 /** The `waitingFor` reason while the host copies its data before the restart. Older clients show it as other work. */
 const BACKUP_REASON = "backup";
 
@@ -112,6 +127,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #announced: { state: HostRestartState; version: string | null } = { state: "none", version: null };
   readonly #pollMs: number;
   readonly #graceMs: number;
+  readonly #agentTimeMs: number;
+  readonly #resumeAgentsAfterRestart: (resume: boolean) => void;
   #allowed: boolean;
   #autoInstall: boolean;
   #autoUpdateProviders: boolean;
@@ -149,6 +166,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#clientInUse = options.clientInUse ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
+    this.#agentTimeMs = options.agentTimeMs ?? DEFAULT_AGENT_TIME_MS;
+    this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart ?? (() => undefined);
     this.#updater.on("status", this.#onStatus);
     this.#onStatus(this.#updater.getStatus());
   }
@@ -183,17 +202,20 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   /**
    * Checks, downloads, and restarts into the update. A second request replaces the mode of the first,
    * which is how an admin skips the wait. Nothing is scheduled when there is no update to install.
+   * `timed` waits for running agents for a short time only, and they continue after the restart.
    */
   readonly start = Effect.fn("RequestedUpdate.start")(function* (
     this: RequestedUpdate,
     member: RequestedUpdateMember,
-    mode: UpdateRestartMode,
+    mode: UpdateRestartRequest,
   ) {
     yield* remoteDecode(() => this.#assertAllowed());
     const status = this.#updater.getStatus();
     if (this.#restarting()) return yield* new RemoteWorkflowError({ cause: new RequestedUpdateRefusal("restarting") });
     // A failed install has run shutdown preparation already, so only a relaunch can recover.
     if (status.phase === "error" && status.errorCode === "install_failed") return this.snapshot();
+    // A second request, such as one from another client of the same user, must not start the time again.
+    if (mode === "timed" && this.#schedule?.timed) return this.snapshot();
     this.#installError = null;
     this.#declinedVersion = null;
     this.#schedule = this.#newSchedule(member, mode);
@@ -360,12 +382,16 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
 
   // Report existing work in the first response. The checks before and after preparation
   // still decide whether it is safe to restart.
-  #newSchedule(member: RequestedUpdateMember | null, mode: UpdateRestartMode): Schedule {
+  #newSchedule(member: RequestedUpdateMember | null, request: UpdateRestartRequest): Schedule {
+    const timed = request === "timed";
+    const mode = timed ? "when-idle" : request;
     const schedule: Schedule = {
       memberId: member?.id ?? null,
       requestedBy: member?.name ?? null,
       mode,
       waitingFor: [],
+      timed,
+      deadline: null,
     };
     if (mode === "when-idle") schedule.waitingFor = this.#blockers(schedule);
     return schedule;
@@ -384,8 +410,9 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #attemptEffect = Effect.fn("RequestedUpdate.attempt")(function* (this: RequestedUpdate) {
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready") return;
+    // A timed restart makes the copy while the agents work, so their time starts after it.
     if (!this.#holdIfBusy(schedule)) return;
-    if (this.#updater.prepareInstall) {
+    if (this.#updater.prepareInstall && schedule.deadline === null) {
       // The server keeps serving while the host copies its data. Members hear of a restart only after.
       this.#log("Preparing the backup copy while the server serves.");
       this.#preparing = true;
@@ -414,6 +441,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         return;
       }
     }
+    if (schedule.timed && schedule.deadline === null) {
+      schedule.deadline = Date.now() + this.#agentTimeMs;
+      if (!this.#holdIfBusy(schedule)) return;
+    }
     this.#setWaitingFor(schedule, []);
     if (this.#updater.refreshReadyVersion) yield* this.#updater.refreshReadyVersion();
     // The last host read can also race a cancellation or new work.
@@ -422,6 +453,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
+    this.#resumeAgentsAfterRestart(true);
     yield* this.#updater
       .installUpdate()
       .pipe(Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause })))
@@ -429,6 +461,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         Effect.catch((failure) =>
           Effect.sync(() => {
             const error = failure.cause;
+            this.#resumeAgentsAfterRestart(false);
             // A refusal before teardown (another macOS session runs OpenBot) leaves the update ready.
             this.#log(`The requested update restart failed: ${error instanceof Error ? error.message : String(error)}`);
             if (this.#schedule === schedule) {
@@ -470,6 +503,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (schedule.mode !== "when-idle") return true;
     const waitingFor = this.#blockers(schedule);
     if (waitingFor.length === 0) return true;
+    if (schedule.timed && !waitingFor.some((reason) => ALWAYS_WAITS_FOR.has(reason))) {
+      // Before the copy, agents do not hold it. After their time, the restart stops them.
+      if (schedule.deadline === null || Date.now() >= schedule.deadline) return true;
+    }
     if (waitingFor.join() !== schedule.waitingFor.join()) {
       schedule.waitingFor = waitingFor;
       this.#publish();

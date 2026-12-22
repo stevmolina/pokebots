@@ -60,6 +60,11 @@ export interface BootRecoveryHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   /** Shows a failed turn of the agent's own chat in the sidebar and the runtime work. */
   turnFailed?(agentId: string, turnId: string): void;
+  /**
+   * Puts the task of a channel delivery back in the queue, so its delivery can continue it. True for a
+   * delivery of no channel, and false when the task ended or changed.
+   */
+  requeueChannelWork?(deliveryId: string): boolean;
   /** Whether a turn of the agent's own chat that a provider exit cut may continue, as a plan does. */
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
 }
@@ -88,7 +93,9 @@ export interface BootRecoveryOptions {
  *   that ran it is gone: the previous OpenBot run, or a provider CLI that
  *   exited. Any other unsettled delivery is a live turn of this run. A
  *   provider exit that cut the agent's text fails the delivery instead, so
- *   the chat says that the answer is not complete (#9729).
+ *   the chat says that the answer is not complete (#9729). After a restart
+ *   into an update, the turns that it stopped continue instead: Pokebots
+ *   stopped them on purpose, and a note tells the agent to check its work.
  * - `backfillProviderHistory` merges provider-side turns that happened while
  *   OpenBot was down into the persisted conversation. Then it compacts, in small
  *   transactions, the imported Codex and Claude items that a release before
@@ -117,6 +124,8 @@ export class BootRecovery {
    * no active turn, and `markTerminal` cannot correct a terminal status.
    */
   readonly #orphanedDeliveryIds = new Set<string>();
+  /** The orphaned deliveries that a restart into an update stopped, so each continues once. */
+  readonly #restartedDeliveryIds = new Set<string>();
   /**
    * Do not read again, after the provider restarts, a history that is too large or that the
    * process has no rollout for.
@@ -175,6 +184,9 @@ export class BootRecovery {
     for (const id of this.#orphanedDeliveryIds) {
       if (!unresolvedIds.has(id)) this.#orphanedDeliveryIds.delete(id);
     }
+    for (const id of this.#restartedDeliveryIds) {
+      if (!unresolvedIds.has(id)) this.#restartedDeliveryIds.delete(id);
+    }
     // Each lane of an agent (its own chat, one task, or one channel) starts one turn at a time, so the
     // unconfirmed deliveries of a lane are one batch. The turn names only the first of them as its
     // client id, and the others ran in that same turn.
@@ -188,20 +200,159 @@ export class BootRecovery {
     }
     for (const { delivery } of unresolved) {
       if (!this.#orphanedDeliveryIds.delete(delivery.id)) continue;
+      const restarted = this.#restartedDeliveryIds.delete(delivery.id);
       const batchIds = delivery.turnId ? null : (unconfirmedStarts.get(laneOf(delivery)) ?? null);
       // One delivery that cannot settle must not leave the others of this pass running (#2214).
-      yield* this.#reconcileOrphanedDelivery(delivery, batchIds).pipe(
+      yield* (restarted ? this.#continueAfterRestart(delivery, batchIds) : Effect.succeed(false)).pipe(
+        Effect.flatMap((continued) => (continued ? Effect.void : this.#reconcileOrphanedDelivery(delivery, batchIds))),
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.failCause(cause)
             : reportOriginalFailure(cause, (failure) => {
                 // Keep the mark, so the next provider readiness tries this delivery again.
                 this.#orphanedDeliveryIds.add(delivery.id);
+                if (restarted) this.#restartedDeliveryIds.add(delivery.id);
                 this.#hooks.emitError("delivery_reconcile_failed", failure, delivery.recipientAgentId);
               }),
         ),
       );
     }
+  });
+
+  /**
+   * The turn of this delivery in the provider history. Null when the history does not have it, and
+   * `unread` when there is no history to read, so nothing is known.
+   */
+  readonly #readDeliveryTurn = Effect.fn("BootRecovery.readDeliveryTurn")(function* (
+    this: BootRecovery,
+    delivery: UnresolvedDelivery,
+    batchIds: ReadonlySet<string> | null,
+  ) {
+    const { agent, client, session } = yield* recoveryStep(() => {
+      const stored = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+      const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? stored?.threadId;
+      // A side thread with its own provider is read through that provider.
+      const agent = stored ? agentForThread(this.#store.database, stored, threadId ?? null) : undefined;
+      const client = agent ? this.#providers.clientForAgent(agent) : null;
+      const session = agent && threadId ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
+      return { agent, client, session };
+    });
+    // With no session, no provider got the message.
+    if (agent && !session) return null;
+    if (!agent || !session || !client) return "unread" as const;
+    const historyKey = `${session.provider}:${session.externalSessionId}`;
+    if (this.#unreadableHistory.has(historyKey)) return "unread" as const;
+    if (!client.readHistory) return "unread" as const;
+    let recovered: { turnId: string; status?: string } | undefined;
+    yield* client
+      .readHistory(
+        {
+          threadId: session.externalSessionId,
+          cwd: agent.workspacePath,
+          items: delivery.turnId ? "none" : "full",
+        },
+        (fragment) =>
+          providerSync(() => {
+            const matches =
+              fragment.turnId === delivery.turnId ||
+              fragment.items.some(
+                (item) =>
+                  item.type === "userMessage" &&
+                  !!item.clientId &&
+                  (item.clientId === delivery.id || batchIds?.has(item.clientId) === true),
+              );
+            if (matches) {
+              recovered =
+                fragment.status === undefined
+                  ? { turnId: fragment.turnId }
+                  : { turnId: fragment.turnId, status: fragment.status };
+            }
+            return !matches;
+          }),
+      )
+      .pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => {
+            if (unreadableHistory(failure)) this.#unreadableHistory.add(historyKey);
+          }),
+        ),
+        toBootRecoveryFailed,
+      );
+    return recovered ? { id: recovered.turnId, status: recovered.status } : null;
+  });
+
+  /**
+   * Continues a turn that a restart into an update stopped: its delivery goes back to its place in the
+   * queue, and the drain starts it with a note. Returns false when it does not apply, so the delivery gets
+   * the usual recovery. All deliveries of one turn come here and wait together.
+   *
+   * The history of a provider other than Codex reports each turn as completed, also one that the restart
+   * cut, so only Codex can say that the turn ended. The note covers a turn that ended at the same moment.
+   */
+  readonly #continueAfterRestart = Effect.fn("BootRecovery.continueAfterRestart")(function* (
+    this: BootRecovery,
+    delivery: UnresolvedDelivery,
+    batchIds: ReadonlySet<string> | null,
+  ) {
+    const { agent, threadId, codex } = yield* recoveryStep(() => {
+      const stored = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+      const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? stored?.threadId ?? null;
+      const agent = stored ? agentForThread(this.#store.database, stored, threadId) : undefined;
+      return { agent: stored, threadId, codex: agent?.provider === "codex" };
+    });
+    if (!agent || !threadId || this.#mailbox.agentTaskStopRequested(delivery.id)) return false;
+    let turnId = delivery.turnId;
+    if (codex || !turnId) {
+      const turn = yield* this.#readDeliveryTurn(delivery, batchIds).pipe(
+        Effect.catch(() => Effect.succeed("unread" as const)),
+      );
+      if (codex && turn && turn !== "unread" && (turn.status === "completed" || turn.status === "failed")) return false;
+      if (!turnId) {
+        // The start was not confirmed, and no history tells whether the agent read the message.
+        if (turn === "unread") return false;
+        if (turn) {
+          yield* this.#mailbox.markRunning(delivery.id, turn.id).pipe(toBootRecoveryFailed);
+          turnId = turn.id;
+        }
+      }
+    }
+    if (this.#hooks.requeueChannelWork?.(delivery.id) === false) return false;
+    if (!turnId) {
+      // The message never reached the agent, so it starts as a new one.
+      yield* this.#mailbox.requeueRefused(delivery.id).pipe(toBootRecoveryFailed);
+      yield* recoveryStep(() => this.#mailboxSync.emitQueue(delivery.recipientAgentId));
+      return true;
+    }
+    yield* this.#mailbox.requeueForRestart(delivery.id, turnId).pipe(toBootRecoveryFailed);
+    const line: ConversationMessage = {
+      id: `${turnId}:restart-continuation`,
+      author: "system",
+      source: "system",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      itemType: PLAN_CONTINUATION_ITEM_TYPE,
+      text: sourceText("status.agent.updateRestartContinues"),
+    };
+    yield* recoveryStep(() => {
+      const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
+      this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
+      const request = snapshot.messages.find((message) => message.id === delivery.id);
+      // The deliveries of one turn share one line.
+      const shown = snapshot.messages.some((message) => message.id === line.id);
+      if (!shown) snapshot.messages.push(line);
+      snapshot.revision = this.#store.database.persistConversationChanges({
+        agentId: agent.id,
+        threadId,
+        activeTurnId: null,
+        changedMessages: [...(request ? [request] : []), ...(shown ? [] : [line])],
+        eventType: "turn.continued-after-update",
+        detail: { turnId },
+      });
+      this.#conversation.setSnapshot(agent.id, snapshot);
+      this.#conversation.publishConversation(snapshot);
+      this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+    });
+    return true;
   });
 
   /** Asks the provider how one orphaned delivery ended, then records that end. */
@@ -214,67 +365,19 @@ export class BootRecovery {
       terminal: "interrupted" as const,
       reason: "OpenBot restarted before this delivery reached a confirmed terminal state.",
     };
-    const recovered = yield* Effect.gen({ self: this }, function* () {
-      const { agent, client, session } = yield* recoveryStep(() => {
-        const stored = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
-        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? stored?.threadId;
-        // A side thread with its own provider is read through that provider.
-        const agent = stored ? agentForThread(this.#store.database, stored, threadId ?? null) : undefined;
-        const client = agent ? this.#providers.clientForAgent(agent) : null;
-        const session = agent && threadId ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
-        return { agent, client, session };
-      });
-      if (agent && session && client) {
-        const historyKey = `${session.provider}:${session.externalSessionId}`;
-        if (this.#unreadableHistory.has(historyKey)) return interrupted;
-        if (!client.readHistory) return interrupted;
-        let recovered: { turnId: string; status?: string } | undefined;
-        yield* client
-          .readHistory(
-            {
-              threadId: session.externalSessionId,
-              cwd: agent.workspacePath,
-              items: delivery.turnId ? "none" : "full",
-            },
-            (fragment) =>
-              providerSync(() => {
-                const matches =
-                  fragment.turnId === delivery.turnId ||
-                  fragment.items.some(
-                    (item) =>
-                      item.type === "userMessage" &&
-                      !!item.clientId &&
-                      (item.clientId === delivery.id || batchIds?.has(item.clientId) === true),
-                  );
-                if (matches) {
-                  recovered =
-                    fragment.status === undefined
-                      ? { turnId: fragment.turnId }
-                      : { turnId: fragment.turnId, status: fragment.status };
-                }
-                return !matches;
-              }),
-          )
-          .pipe(
-            Effect.tapError((failure) =>
-              Effect.sync(() => {
-                if (unreadableHistory(failure)) this.#unreadableHistory.add(historyKey);
-              }),
-            ),
-            toBootRecoveryFailed,
-          );
-        const turn = recovered ? { id: recovered.turnId, status: recovered.status } : undefined;
-        if (turn && !delivery.turnId) {
-          yield* this.#mailbox.markRunning(delivery.id, turn.id).pipe(toBootRecoveryFailed);
-        }
-        if (turn?.status === "completed") {
-          return { terminal: "completed" as const, reason: null };
-        } else if (turn?.status === "failed") {
-          return { terminal: "failed" as const, reason: "The recovered Codex turn failed." };
-        }
-      }
-      return interrupted;
-    }).pipe(Effect.catch(() => Effect.succeed(interrupted)));
+    const recovered = yield* this.#readDeliveryTurn(delivery, batchIds).pipe(
+      Effect.flatMap((turn) =>
+        Effect.gen({ self: this }, function* () {
+          if (turn && turn !== "unread" && !delivery.turnId)
+            yield* this.#mailbox.markRunning(delivery.id, turn.id).pipe(toBootRecoveryFailed);
+          const status = turn && turn !== "unread" ? turn.status : undefined;
+          if (status === "completed") return { terminal: "completed" as const, reason: null };
+          if (status === "failed") return { terminal: "failed" as const, reason: "The recovered Codex turn failed." };
+          return interrupted;
+        }),
+      ),
+      Effect.catch(() => Effect.succeed(interrupted)),
+    );
     const target = yield* recoveryStep(() => {
       const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
       const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? agent?.threadId;
@@ -437,8 +540,12 @@ export class BootRecovery {
     });
   });
 
-  recoverPersistedTurns(): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) this.#orphanedDeliveryIds.add(delivery.id);
+  /** `continueTurns`: a restart into an update stopped the turns, so they continue. */
+  recoverPersistedTurns(continueTurns = false): void {
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      this.#orphanedDeliveryIds.add(delivery.id);
+      if (continueTurns) this.#restartedDeliveryIds.add(delivery.id);
+    }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
