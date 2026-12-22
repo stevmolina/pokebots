@@ -386,6 +386,7 @@
     "./rooms": "./src/rooms.ts",
     "./channel-bridge": "./src/channel-bridge.ts",
     "./shared-rooms": "./src/shared-rooms.ts",
+    "./shared-room-approvals": "./src/shared-room-approvals.ts",
     "./shared-rooms-stored": "./src/shared-rooms-stored.ts",
     "./shared-rooms-decoding": "./src/shared-rooms-decoding.ts",
     "./team-protocol/pokebots-integrations-v1": "./src/team-protocol/pokebots-integrations-v1.ts",

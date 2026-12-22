@@ -24,6 +24,12 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.allow": "Allow",
   "prompt.approval.alwaysAllow": "Always allow",
   "prompt.approval.deny": "Deny",
+  "prompt.approval.room.actionTitle": "Approve this action?",
+  "prompt.approval.room.approve": "Approve",
+  "prompt.approval.room.decline": "Decline",
+  "prompt.approval.room.resultTitle": "Share this result?",
+  "prompt.approval.room.share": "Share in the room",
+  "prompt.approval.room.keep": "Keep private",
   "prompt.approval.cut":
     "This card shows only the start of the request, so it offers only Deny. If Allow does not show soon, update Pokebots on the server.",
   "prompt.approval.report.bugHeadline": "Found a bug? Let's get it fixed.",

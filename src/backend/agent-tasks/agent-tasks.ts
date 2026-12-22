@@ -1074,6 +1074,29 @@ export class AgentTasks implements TaskLanes {
     );
   });
 
+  /**
+   * Starts an action that the owner approved for a shared room, with its text only. `mark` names the
+   * room and the approval, so one approval starts one task, also after a retry.
+   */
+  readonly launchApproved = Effect.fn("AgentTasks.launchApproved")(function* (
+    this: AgentTasks,
+    agentId: string,
+    mark: string,
+    action: string,
+  ) {
+    const threadId = this.#hooks.agent(agentId)?.threadId ?? mark;
+    const response = yield* this.#starts.withPermit(
+      this.#start(
+        { threadId, turnId: mark, callId: mark, namespace: null, tool: START_AGENT_TASK_TOOL, arguments: {} },
+        { agentId },
+        { brief: action, title: taskTitle(action) },
+        null,
+        { targetId: agentId, request: { threadId, turnId: mark, messageId: mark, requesterIds: [] } },
+      ),
+    );
+    return response.success;
+  });
+
   /** A thread ID only authorizes cancellation from the agent and chat that launched the brief. */
   ownedLaunch(
     threadId: string,

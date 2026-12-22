@@ -80,6 +80,10 @@ export const messages = defineMessages("status.host", {
   "status.host.sharedRoomNoToolFree":
     "I cannot answer here yet. My owner can change this: in Settings, open Providers and connect Claude, ChatGPT, DeepSeek or OpenRouter.",
   "status.host.sharedRoomGuestBusy": "There are too many requests for the bots here. Try again later.",
+  "status.host.sharedRoomAskedOwner": "I asked my owner.",
+  "status.host.sharedRoomOwnerWaiting": "I still wait for an answer from my owner. Ask me again later.",
+  "status.host.sharedRoomActionStarted": "{agent} works on the action that you approved. Only you get the result.",
+  "status.host.sharedRoomActionFailed": "{agent} did not finish the action that you approved. Its session shows why.",
   "status.host.sharedRoomFileUnavailable": "File not available: {name}",
   "status.host.sharedRoomJoined": "{person} joined the room.",
   "status.host.sharedRoomLeft": "{person} left the room.",

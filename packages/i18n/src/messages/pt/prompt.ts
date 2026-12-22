@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Permitir",
   "prompt.approval.alwaysAllow": "Sempre permitir",
   "prompt.approval.deny": "Negar",
+  "prompt.approval.room.actionTitle": "Aprovar esta ação?",
+  "prompt.approval.room.approve": "Aprovar",
+  "prompt.approval.room.decline": "Recusar",
+  "prompt.approval.room.resultTitle": "Compartilhar este resultado?",
+  "prompt.approval.room.share": "Compartilhar na sala",
+  "prompt.approval.room.keep": "Manter privado",
   "prompt.approval.cut":
     "Este cartão mostra só o início da solicitação, então oferece apenas Negar. Se Permitir não aparecer logo, atualize o Pokebots no servidor.",
   "prompt.approval.report.bugHeadline": "Encontrou um erro? Vamos corrigi-lo.",

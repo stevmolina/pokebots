@@ -19,7 +19,7 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.searchBots": "Search bots",
   "sharedRooms.noBots": "No bots found.",
   "sharedRooms.othersCan": "Others can",
-  "sharedRooms.guests.answer": "Ask questions",
+  "sharedRooms.guests.answer": "Ask, and your bots decide",
   "sharedRooms.guests.work": "Give them tasks",
   "sharedRooms.guests.off": "Nothing",
   "sharedRooms.guests.workWarning": "Your bots then use their tools for other people's requests.",

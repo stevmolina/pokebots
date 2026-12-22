@@ -119,4 +119,10 @@ export const messages = {
   "status.agent.providerExitContinues": "Ajan yanıtını bitirmeden durdu. Ajan devam ediyor.",
   "status.agent.updateRestartContinues": "Pokebots bir güncelleme yüklemek için yeniden başladı. Ajan devam ediyor.",
   "status.agent.branchTitle": "Dallandırılmış sohbet",
+  "status.agent.sharedRoomAction":
+    "{room} odasında {person} adlı kişinin mesajından sonra {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot}, {room} odasındaki {person} adlı kişinin mesajını iletti ve {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
+  "status.agent.sharedRoomResult":
+    "{agent} tarafından üretilen bu sonucu yalnızca siz görüyorsunuz. {room} odasında paylaşmak istiyor musunuz?",
 } as const satisfies PartialTranslation<typeof source>;

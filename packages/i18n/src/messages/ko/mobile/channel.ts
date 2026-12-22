@@ -185,7 +185,7 @@ export const messages = {
   "mobile.channel.room.server": "방을 추가할 서버",
   "mobile.channel.room.yourBots": "내 봇",
   "mobile.channel.room.guests": "다른 사람이 할 수 있는 일",
-  "mobile.channel.room.guestsAnswer": "질문하기",
+  "mobile.channel.room.guestsAnswer": "질문하면 봇이 결정",
   "mobile.channel.room.guestsWork": "작업 맡기기",
   "mobile.channel.room.guestsOff": "없음",
   "mobile.channel.room.guestsWorkWarning": "그러면 내 봇이 다른 사람의 요청에도 도구를 사용합니다.",

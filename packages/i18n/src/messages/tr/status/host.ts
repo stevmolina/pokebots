@@ -21,6 +21,11 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "Burada henüz yanıt veremiyorum. Sahibim bunu değiştirebilir: Ayarlar'da Sağlayıcılar'ı açıp Claude, ChatGPT, DeepSeek veya OpenRouter'ı bağlasın.",
   "status.host.sharedRoomGuestBusy": "Buradaki botlar için çok fazla istek var. Daha sonra tekrar deneyin.",
+  "status.host.sharedRoomAskedOwner": "Sahibime sordum.",
+  "status.host.sharedRoomOwnerWaiting": "Hâlâ sahibimden yanıt bekliyorum. Daha sonra tekrar sorun.",
+  "status.host.sharedRoomActionStarted":
+    "{agent} onayladığınız işlem üzerinde çalışıyor. Sonucu yalnızca siz alırsınız.",
+  "status.host.sharedRoomActionFailed": "{agent} onayladığınız işlemi bitirmedi. Nedenini oturumu gösterir.",
   "status.host.sharedRoomFileUnavailable": "Dosya kullanılamıyor: {name}",
   "status.host.sharedRoomJoined": "{person} odaya katıldı.",
   "status.host.sharedRoomLeft": "{person} odadan ayrıldı.",

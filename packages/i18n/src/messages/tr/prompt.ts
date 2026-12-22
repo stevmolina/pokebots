@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "İzin ver",
   "prompt.approval.alwaysAllow": "Her zaman izin ver",
   "prompt.approval.deny": "Reddet",
+  "prompt.approval.room.actionTitle": "Bu işlem onaylansın mı?",
+  "prompt.approval.room.approve": "Onayla",
+  "prompt.approval.room.decline": "Reddet",
+  "prompt.approval.room.resultTitle": "Bu sonuç paylaşılsın mı?",
+  "prompt.approval.room.share": "Odada paylaş",
+  "prompt.approval.room.keep": "Gizli tut",
   "prompt.approval.cut":
     "Bu kart isteğin yalnızca başını gösterdiği için yalnızca Reddet sunuyor. İzin ver yakında görünmezse sunucudaki Pokebots'u güncelleyin.",
   "prompt.approval.report.bugHeadline": "Bir hata mı buldun? Hadi düzeltelim.",

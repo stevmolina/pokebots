@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Consenti",
   "prompt.approval.alwaysAllow": "Consenti sempre",
   "prompt.approval.deny": "Nega",
+  "prompt.approval.room.actionTitle": "Approvare questa azione?",
+  "prompt.approval.room.approve": "Approva",
+  "prompt.approval.room.decline": "Rifiuta",
+  "prompt.approval.room.resultTitle": "Condividere questo risultato?",
+  "prompt.approval.room.share": "Condividi nella stanza",
+  "prompt.approval.room.keep": "Mantieni privato",
   "prompt.approval.cut":
     "Questa scheda mostra solo l’inizio della richiesta, quindi offre solo Rifiuta. Se Consenti non appare a breve, aggiorna Pokebots sul server.",
   "prompt.approval.report.bugHeadline": "Hai trovato un bug? Risolviamolo.",

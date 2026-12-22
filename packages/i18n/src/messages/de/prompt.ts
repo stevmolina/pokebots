@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Erlauben",
   "prompt.approval.alwaysAllow": "Immer erlauben",
   "prompt.approval.deny": "Ablehnen",
+  "prompt.approval.room.actionTitle": "Diese Aktion genehmigen?",
+  "prompt.approval.room.approve": "Genehmigen",
+  "prompt.approval.room.decline": "Ablehnen",
+  "prompt.approval.room.resultTitle": "Dieses Ergebnis teilen?",
+  "prompt.approval.room.share": "Im Raum teilen",
+  "prompt.approval.room.keep": "Privat halten",
   "prompt.approval.cut":
     "Diese Karte zeigt nur den Anfang der Anfrage und bietet daher nur Ablehnen an. Wenn Erlauben nicht bald erscheint, aktualisiere Pokebots auf dem Server.",
   "prompt.approval.report.bugHeadline": "Einen Fehler gefunden? Lass ihn uns beheben.",

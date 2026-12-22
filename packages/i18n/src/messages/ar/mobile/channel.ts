@@ -220,7 +220,7 @@ export const messages = {
   "mobile.channel.room.server": "إضافة الغرفة إلى",
   "mobile.channel.room.yourBots": "روبوتاتك",
   "mobile.channel.room.guests": "يمكن للآخرين",
-  "mobile.channel.room.guestsAnswer": "طرح الأسئلة",
+  "mobile.channel.room.guestsAnswer": "السؤال، وروبوتاتك تقرر",
   "mobile.channel.room.guestsWork": "تكليفها بمهام",
   "mobile.channel.room.guestsOff": "لا شيء",
   "mobile.channel.room.guestsWorkWarning": "عندئذٍ تستخدم روبوتاتك أدواتها لتنفيذ طلبات الآخرين.",

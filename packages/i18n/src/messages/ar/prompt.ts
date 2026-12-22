@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "سماح",
   "prompt.approval.alwaysAllow": "السماح دائمًا",
   "prompt.approval.deny": "رفض",
+  "prompt.approval.room.actionTitle": "هل توافق على هذا الإجراء؟",
+  "prompt.approval.room.approve": "موافقة",
+  "prompt.approval.room.decline": "رفض",
+  "prompt.approval.room.resultTitle": "هل تريد مشاركة هذه النتيجة؟",
+  "prompt.approval.room.share": "مشاركة في الغرفة",
+  "prompt.approval.room.keep": "إبقاؤها خاصة",
   "prompt.approval.cut":
     "تعرض هذه البطاقة بداية الطلب فقط، لذلك تقدّم الرفض فقط. إذا لم يظهر زر السماح قريبًا، فحدّث Pokebots على الخادم.",
   "prompt.approval.report.bugHeadline": "وجدت خطأً؟ لنُصلحه.",

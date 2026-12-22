@@ -21,6 +21,12 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "Non posso ancora rispondere qui. Il mio proprietario può cambiarlo: in Impostazioni, apri Provider e collega Claude, ChatGPT, DeepSeek o OpenRouter.",
   "status.host.sharedRoomGuestBusy": "Ci sono troppe richieste per i bot qui. Riprova più tardi.",
+  "status.host.sharedRoomAskedOwner": "Ho chiesto al mio proprietario.",
+  "status.host.sharedRoomOwnerWaiting":
+    "Aspetto ancora una risposta dal mio proprietario. Chiedimelo di nuovo più tardi.",
+  "status.host.sharedRoomActionStarted": "{agent} lavora all'azione che hai approvato. Solo tu ricevi il risultato.",
+  "status.host.sharedRoomActionFailed":
+    "{agent} non ha completato l'azione che hai approvato. La sua sessione mostra il motivo.",
   "status.host.sharedRoomFileUnavailable": "File non disponibile: {name}",
   "status.host.sharedRoomJoined": "{person} è entrato nella stanza.",
   "status.host.sharedRoomLeft": "{person} ha lasciato la stanza.",

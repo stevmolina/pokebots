@@ -160,4 +160,9 @@ export const messages = {
   "status.agent.updateRestartContinues":
     "Pokebots is opnieuw gestart om een update te installeren. De agent gaat verder.",
   "status.agent.branchTitle": "Afgetakte chat",
+  "status.agent.sharedRoomAction":
+    "Na een bericht van {person} in de kamer {room} wil {agent} dit doen. Er gebeurt niets voordat je het goedkeurt.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot} gaf een bericht van {person} in de kamer {room} door en {agent} wil dit doen. Er gebeurt niets voordat je het goedkeurt.",
+  "status.agent.sharedRoomResult": "Alleen jij ziet dit resultaat van {agent}. Wil je het delen in de kamer {room}?",
 } as const satisfies PartialTranslation<typeof source>;

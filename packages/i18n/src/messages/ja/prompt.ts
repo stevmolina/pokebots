@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "許可",
   "prompt.approval.alwaysAllow": "常に許可",
   "prompt.approval.deny": "拒否",
+  "prompt.approval.room.actionTitle": "この操作を承認しますか？",
+  "prompt.approval.room.approve": "承認",
+  "prompt.approval.room.decline": "拒否",
+  "prompt.approval.room.resultTitle": "この結果を共有しますか？",
+  "prompt.approval.room.share": "ルームで共有",
+  "prompt.approval.room.keep": "非公開のままにする",
   "prompt.approval.cut":
     "このカードにはリクエストの冒頭だけが表示されているため、拒否のみ選べます。「許可」がすぐに表示されない場合は、サーバーの Pokebots を更新してください。",
   "prompt.approval.report.bugHeadline": "バグを見つけましたか？直しましょう。",

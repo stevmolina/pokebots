@@ -122,4 +122,9 @@ export const messages = {
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
   "status.agent.updateRestartContinues": "Pokebots перезапустился, чтобы установить обновление. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",
+  "status.agent.sharedRoomAction":
+    "После сообщения от {person} в комнате {room} {agent} хочет сделать это. Ничего не запустится без вашего одобрения.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot} передал сообщение от {person} в комнате {room}, и {agent} хочет сделать это. Ничего не запустится без вашего одобрения.",
+  "status.agent.sharedRoomResult": "Этот результат {agent} видите только вы. Поделиться им в комнате {room}?",
 } as const satisfies PartialTranslation<typeof source>;

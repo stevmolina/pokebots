@@ -21,6 +21,10 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "لا أستطيع الرد هنا بعد. يمكن لمالكي تغيير ذلك: من الإعدادات، افتح المزوّدون واربط Claude أو ChatGPT أو DeepSeek أو OpenRouter.",
   "status.host.sharedRoomGuestBusy": "هناك طلبات كثيرة على البوتات هنا. حاول لاحقًا.",
+  "status.host.sharedRoomAskedOwner": "سألت مالكي.",
+  "status.host.sharedRoomOwnerWaiting": "ما زلت أنتظر ردًا من مالكي. اسألني مرة أخرى لاحقًا.",
+  "status.host.sharedRoomActionStarted": "يعمل {agent} على الإجراء الذي وافقت عليه. ستصلك النتيجة وحدك.",
+  "status.host.sharedRoomActionFailed": "لم يُكمل {agent} الإجراء الذي وافقت عليه. تعرض جلسته السبب.",
   "status.host.sharedRoomFileUnavailable": "الملف غير متاح: {name}",
   "status.host.sharedRoomJoined": "انضم {person} إلى الغرفة.",
   "status.host.sharedRoomLeft": "غادر {person} الغرفة.",

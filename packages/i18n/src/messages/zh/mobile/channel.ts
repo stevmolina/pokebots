@@ -182,7 +182,7 @@ export const messages = {
   "mobile.channel.room.server": "将房间添加到",
   "mobile.channel.room.yourBots": "你的机器人",
   "mobile.channel.room.guests": "其他人可以",
-  "mobile.channel.room.guestsAnswer": "提问",
+  "mobile.channel.room.guestsAnswer": "提问，由你的机器人决定",
   "mobile.channel.room.guestsWork": "给它们布置任务",
   "mobile.channel.room.guestsOff": "无",
   "mobile.channel.room.guestsWorkWarning": "这样，你的机器人会用自己的工具处理其他人的请求。",

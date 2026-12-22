@@ -27,7 +27,7 @@ export const messages = {
   "sharedRooms.searchBots": "البحث في الروبوتات",
   "sharedRooms.noBots": "لم يُعثر على روبوتات.",
   "sharedRooms.othersCan": "يمكن للآخرين",
-  "sharedRooms.guests.answer": "طرح الأسئلة",
+  "sharedRooms.guests.answer": "السؤال، وروبوتاتك تقرر",
   "sharedRooms.guests.work": "تكليفها بمهام",
   "sharedRooms.guests.off": "لا شيء",
   "sharedRooms.guests.workWarning": "عندئذٍ تستخدم روبوتاتك أدواتها لتنفيذ طلبات الآخرين.",

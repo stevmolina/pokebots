@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "אישור",
   "prompt.approval.alwaysAllow": "אישור תמיד",
   "prompt.approval.deny": "דחייה",
+  "prompt.approval.room.actionTitle": "לאשר את הפעולה הזאת?",
+  "prompt.approval.room.approve": "אישור",
+  "prompt.approval.room.decline": "דחייה",
+  "prompt.approval.room.resultTitle": "לשתף את התוצאה הזאת?",
+  "prompt.approval.room.share": "שיתוף בחדר",
+  "prompt.approval.room.keep": "להשאיר פרטי",
   "prompt.approval.cut":
     "הכרטיס מציג רק את תחילת הבקשה, ולכן אפשר רק לדחות. אם כפתור האישור לא יופיע בקרוב, יש לעדכן את Pokebots בשרת.",
   "prompt.approval.report.bugHeadline": "מצאת באג? בוא נתקן אותו.",

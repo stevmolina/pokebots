@@ -183,5 +183,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.updateRestartContinues": "Pokebots restarted to install an update. The agent continues.",
   "status.agent.branchTitle": "Branched chat",
+  "status.agent.sharedRoomAction":
+    "After a message from {person} in the room {room}, {agent} wants to do this. Nothing runs before you approve it.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot} passed on a message from {person} in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
+  "status.agent.sharedRoomResult": "Only you see this result of {agent}. Do you want to share it in the room {room}?",
   "status.agent.importedChatTitle": "Imported chat",
 });

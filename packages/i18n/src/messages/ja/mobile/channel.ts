@@ -188,7 +188,7 @@ export const messages = {
   "mobile.channel.room.server": "ルームの追加先",
   "mobile.channel.room.yourBots": "あなたのボット",
   "mobile.channel.room.guests": "他の人ができること",
-  "mobile.channel.room.guestsAnswer": "質問する",
+  "mobile.channel.room.guestsAnswer": "質問でき、ボットが判断する",
   "mobile.channel.room.guestsWork": "タスクを任せる",
   "mobile.channel.room.guestsOff": "なし",
   "mobile.channel.room.guestsWorkWarning": "ボットは他の人の依頼にも自分のツールを使うようになります。",

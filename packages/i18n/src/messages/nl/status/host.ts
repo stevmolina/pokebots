@@ -21,6 +21,12 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "Ik kan hier nog niet antwoorden. Mijn eigenaar kan dit veranderen: open in Instellingen Aanbieders en verbind Claude, ChatGPT, DeepSeek of OpenRouter.",
   "status.host.sharedRoomGuestBusy": "Er zijn hier te veel verzoeken voor de bots. Probeer het later opnieuw.",
+  "status.host.sharedRoomAskedOwner": "Ik heb het mijn eigenaar gevraagd.",
+  "status.host.sharedRoomOwnerWaiting": "Ik wacht nog op een antwoord van mijn eigenaar. Vraag het me later opnieuw.",
+  "status.host.sharedRoomActionStarted":
+    "{agent} werkt aan de actie die je hebt goedgekeurd. Alleen jij krijgt het resultaat.",
+  "status.host.sharedRoomActionFailed":
+    "{agent} heeft de actie die je hebt goedgekeurd niet voltooid. De sessie toont waarom.",
   "status.host.sharedRoomFileUnavailable": "Bestand niet beschikbaar: {name}",
   "status.host.sharedRoomJoined": "{person} is bij de ruimte gekomen.",
   "status.host.sharedRoomLeft": "{person} heeft de ruimte verlaten.",

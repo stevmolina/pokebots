@@ -25,6 +25,12 @@ export const messages = {
   "prompt.approval.allow": "Toestaan",
   "prompt.approval.alwaysAllow": "Altijd toestaan",
   "prompt.approval.deny": "Weigeren",
+  "prompt.approval.room.actionTitle": "Deze actie goedkeuren?",
+  "prompt.approval.room.approve": "Goedkeuren",
+  "prompt.approval.room.decline": "Afwijzen",
+  "prompt.approval.room.resultTitle": "Dit resultaat delen?",
+  "prompt.approval.room.share": "Delen in de kamer",
+  "prompt.approval.room.keep": "Privé houden",
   "prompt.approval.cut":
     "Deze kaart toont alleen het begin van het verzoek en biedt daarom alleen Weigeren. Verschijnt Toestaan niet snel, werk Pokebots dan bij op de server.",
   "prompt.approval.report.bugHeadline": "Een bug gevonden? Laten we hem oplossen.",

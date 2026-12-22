@@ -192,7 +192,7 @@ export const messages = {
   "mobile.channel.room.server": "Aggiungi la stanza a",
   "mobile.channel.room.yourBots": "I tuoi bot",
   "mobile.channel.room.guests": "Gli altri possono",
-  "mobile.channel.room.guestsAnswer": "Fare domande",
+  "mobile.channel.room.guestsAnswer": "Chiedere, e i tuoi bot decidono",
   "mobile.channel.room.guestsWork": "Affidare loro compiti",
   "mobile.channel.room.guestsOff": "Niente",
   "mobile.channel.room.guestsWorkWarning": "I tuoi bot useranno i loro strumenti per le richieste di altre persone.",

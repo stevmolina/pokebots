@@ -31,6 +31,11 @@ export const messages = {
     "التقاط منطقة الشاشة عند {x}، {y}، بحجم {width} × {height} نقطة وإرسال الصورة إلى نموذج الوكيل.",
   "status.agent.vaultCardFill":
     "تعبئة البطاقة المحفوظة {card} في {site}. بعد موافقتك، يمكن للوكلاء تعبئة هذه البطاقة في هذا الموقع دون موافقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.sharedRoomAction":
+    "بعد رسالة من {person} في الغرفة {room}، يريد {agent} القيام بهذا. لا يعمل أي شيء قبل أن توافق.",
+  "status.agent.sharedRoomActionFromBot":
+    "نقل {bot} رسالة من {person} في الغرفة {room}، ويريد {agent} القيام بهذا. لا يعمل أي شيء قبل أن توافق.",
+  "status.agent.sharedRoomResult": "أنت فقط ترى نتيجة {agent} هذه. هل تريد مشاركتها في الغرفة {room}؟",
   "status.agent.reportProblem": "سيصبح هذا مشكلة عامة على GitHub، مع إصدار التطبيق ونظامك. لا يظهر اسمك.",
   "status.agent.reportPhoneProblem":
     "سيصبح هذا مشكلة عامة على GitHub، مع إصدار التطبيق ونظامك، ومع إصدار تطبيق الهاتف ونظام هاتفك وسجل الدعم فيه. لا يظهر اسمك.",

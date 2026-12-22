@@ -21,6 +21,10 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "我暂时无法在这里回答。我的所有者可以更改:在“设置”中打开“服务商”,连接 Claude、ChatGPT、DeepSeek 或 OpenRouter。",
   "status.host.sharedRoomGuestBusy": "这里向机器人发出的请求过多。请稍后再试。",
+  "status.host.sharedRoomAskedOwner": "我已询问我的所有者。",
+  "status.host.sharedRoomOwnerWaiting": "我仍在等待所有者的答复。请稍后再问我。",
+  "status.host.sharedRoomActionStarted": "{agent} 正在执行你批准的操作。只有你会收到结果。",
+  "status.host.sharedRoomActionFailed": "{agent} 没有完成你批准的操作。其会话会显示原因。",
   "status.host.sharedRoomFileUnavailable": "文件不可用:{name}",
   "status.host.sharedRoomJoined": "{person} 加入了房间。",
   "status.host.sharedRoomLeft": "{person} 离开了房间。",

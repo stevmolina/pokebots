@@ -23,6 +23,11 @@ export const messages = {
   "status.host.sharedRoomNoToolFree":
     "ここではまだ回答できません。私の所有者が変更できます。「設定」で「プロバイダー」を開き、Claude、ChatGPT、DeepSeek、OpenRouter のいずれかを接続してください。",
   "status.host.sharedRoomGuestBusy": "ここのボットへのリクエストが多すぎます。後でもう一度お試しください。",
+  "status.host.sharedRoomAskedOwner": "オーナーに確認しています。",
+  "status.host.sharedRoomOwnerWaiting": "オーナーの返事をまだ待っています。後でもう一度聞いてください。",
+  "status.host.sharedRoomActionStarted": "{agent} は承認された操作を実行中です。結果はあなただけに届きます。",
+  "status.host.sharedRoomActionFailed":
+    "{agent} は承認された操作を完了できませんでした。理由はセッションに表示されます。",
   "status.host.sharedRoomFileUnavailable": "ファイルを利用できません: {name}",
   "status.host.sharedRoomJoined": "{person} がルームに参加しました。",
   "status.host.sharedRoomLeft": "{person} がルームから退出しました。",

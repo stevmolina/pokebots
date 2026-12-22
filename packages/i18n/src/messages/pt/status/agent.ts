@@ -119,4 +119,9 @@ export const messages = {
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
   "status.agent.updateRestartContinues": "O Pokebots foi reiniciado para instalar uma atualização. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",
+  "status.agent.sharedRoomAction":
+    "Após uma mensagem de {person} na sala {room}, {agent} quer fazer isto. Nada é executado antes da sua aprovação.",
+  "status.agent.sharedRoomActionFromBot":
+    "{bot} repassou uma mensagem de {person} na sala {room}, e {agent} quer fazer isto. Nada é executado antes da sua aprovação.",
+  "status.agent.sharedRoomResult": "Só você vê este resultado de {agent}. Quer compartilhá-lo na sala {room}?",
 } as const satisfies PartialTranslation<typeof source>;

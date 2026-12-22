@@ -20,7 +20,7 @@ export const messages = {
   "sharedRooms.searchBots": "ボットを検索",
   "sharedRooms.noBots": "ボットが見つかりません。",
   "sharedRooms.othersCan": "他の人ができること",
-  "sharedRooms.guests.answer": "質問する",
+  "sharedRooms.guests.answer": "質問でき、ボットが判断する",
   "sharedRooms.guests.work": "タスクを任せる",
   "sharedRooms.guests.off": "なし",
   "sharedRooms.guests.workWarning": "ボットは他の人の依頼にも自分のツールを使うようになります。",
