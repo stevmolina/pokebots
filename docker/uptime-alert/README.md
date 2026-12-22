@@ -8,7 +8,6 @@ A timer runs a check script on Contabo every minute. It posts to Slack when a pa
 | --- | --- | --- |
 | Account service | `/health/ready` is ready and `/.well-known/jwks.json` has keys. When `/health/ready` has `ticketKeyId`, the key set must have that `kid`. | Any other result |
 | Personal VPS | Status read in container `openbot-openbot-1` (the same read as `openbot-vps-update`) | No answer, or `server` is not `online` |
-| Hit Workshop | Same read in container `openbot-hit-workshop` | Same |
 | Resorsi VPS | Same read over ssh | Same |
 
 It also reads the update record of Contabo (`installs.log` of `openbot-vps-update`). It posts one message for each new update that kept Personal VPS offline for more than 30 seconds. The updates of the other servers are not covered.

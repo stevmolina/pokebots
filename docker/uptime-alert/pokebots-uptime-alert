@@ -31,7 +31,6 @@ STATUS_CMD = "curl -fsS --max-time 5 --unix-socket /run/openbot/control.sock htt
 # Servers that run in a local Docker container (on Contabo) and servers that need ssh.
 LOCAL_SERVERS = {
     "personal-vps": ("Personal VPS", os.environ.get("PERSONAL_CONTAINER", "openbot-openbot-1")),
-    "hit-workshop": ("Hit Workshop", os.environ.get("HIT_WORKSHOP_CONTAINER", "openbot-hit-workshop")),
 }
 SSH_SERVERS = {
     "resorsi-vps": (
