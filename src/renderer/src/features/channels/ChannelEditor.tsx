@@ -24,6 +24,7 @@ import { ResizableTextarea } from "@pokebots/ui/components/ResizableTextarea";
 import { SettingsField, SettingsLinkGroup, SettingsLinkRow } from "@pokebots/ui/components/SettingsPanel";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
 import { InstructionsLimit, instructionsTooLong } from "@pokebots/ui/features/agents/InstructionsLimit";
+import { channelFaces } from "@pokebots/ui/features/channels/ChannelAvatar";
 import { ChannelContextActions } from "@pokebots/ui/features/channels/ChannelContextActions";
 import { ChannelMemberRow } from "@pokebots/ui/features/channels/ChannelMemberRow";
 import { ChannelPictureEditor } from "@pokebots/ui/features/channels/ChannelPictureEditor";
@@ -384,8 +385,8 @@ export function ChannelEditor(props: ChannelEditorProps) {
           onClick={props.onOpenRoutines}
         />
       </SettingsLinkGroup>
-      {/* The host refuses both for an archived channel. */}
-      <Show when={channels.contextActionsSupported() && !channel()?.archived && channel()}>
+      {/* The host refuses both for an archived channel. A room does not offer them. */}
+      <Show when={!room() && channels.contextActionsSupported() && !channel()?.archived && channel()}>
         {(current) => (
           <ChannelContextActions
             channelName={current().name}
@@ -403,7 +404,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
       <Show when={pictureChannel()}>
         {(current) => (
           <ChannelPictureEditor
-            members={current().members}
+            members={channelFaces(current())}
             agents={agentList()}
             icon={current().icon}
             imageUrl={current().imageUrl}

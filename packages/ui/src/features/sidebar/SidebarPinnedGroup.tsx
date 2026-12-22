@@ -11,7 +11,7 @@
 import { Badge, buttonVariants, ContextMenu } from "@pokebots/ui";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
@@ -203,7 +203,7 @@ export function SidebarPinnedGroup() {
                               <>
                                 <span class="agent-row-avatar sidebar-pinned-avatar">
                                   <ChannelAvatar
-                                    members={channel().members}
+                                    members={channelFaces(channel())}
                                     agents={props.agents}
                                     layout="cluster"
                                     icon={channel().icon}

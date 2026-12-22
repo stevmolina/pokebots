@@ -13,7 +13,7 @@ import {
 import type { JSX } from "@solidjs/web";
 import { children, createMemo, For, Show } from "solid-js";
 import { avatarHeadColor } from "../../bloub-avatar";
-import type { AgentMessage, AgentProfile } from "../../data";
+import type { AgentMessage, AgentProfile, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { BridgedOrigin } from "../channels/ChannelBridgeParts";
@@ -71,7 +71,8 @@ export interface ChatMessageRowProps {
   animate?: boolean;
   /** An entering agent message shows its text at once instead of fading its words in. */
   textAtOnce?: boolean | undefined;
-  agents: AgentProfile[];
+  /** Whom a mention in the text can name. */
+  agents: ComposerAgent[];
   skills?: InstalledSkill[] | undefined;
   referencedMessage?: AgentMessage | undefined;
   /** Who wrote the quoted message. A chat with several authors has to name the one it quotes. */
@@ -311,7 +312,8 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   // The actions, the time and the steps stand under the bubble. A named author shows the time beside
   // the name. A row beside the bubble goes under it only when the line has no room. The reader's own
   // row can stand beside the bubble too, before it; another person's row stays under it.
-  const beside = () => props.actionsBeside === true && !member();
+  // A person on the left has the actions beside the bubble, so a run of messages stays as close as mine.
+  const beside = () => props.actionsBeside === true && (!member() || atStart());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
       {props.actions}
@@ -329,11 +331,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     <>
       <Show when={props.showAuthor && atStart()}>
         <MessageAvatar class="message-author-avatar">
-          <UserAvatar
-            class="shared-avatar"
-            user={{ name: props.author.name, email: "", avatarUrl: null }}
-            decorative
-          />
+          <UserAvatar class="shared-avatar" user={{ name: props.author.name, email: "", avatarUrl: null }} decorative />
         </MessageAvatar>
       </Show>
       <Show when={props.showAuthor && !person()}>
@@ -358,7 +356,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       <MessageContent>
         <Show when={props.showAuthor && !own()}>
           <MessageHeader class="message-author-name">
-            <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
+            <Show when={props.author.agent} fallback={<span dir="auto">{props.author.name}</span>}>
               {(agent) => (
                 <Button
                   variant="ghost"

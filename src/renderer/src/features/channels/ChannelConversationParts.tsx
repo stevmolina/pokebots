@@ -8,7 +8,7 @@ import type { ChannelPage } from "@pokebots/contracts/ipc";
 import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
 import { Button, ErrorReference, IconButton, UserPlus, Users } from "@pokebots/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@pokebots/ui/components/SettingsPanel";
-import { ChannelAvatar } from "@pokebots/ui/features/channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "@pokebots/ui/features/channels/ChannelAvatar";
 import { ChannelSharedBadge } from "@pokebots/ui/features/channels/ChannelBridgeParts";
 import { ChannelStoppedTasks } from "@pokebots/ui/features/channels/ChannelStoppedTasks";
 import { useText } from "@pokebots/ui/text";
@@ -98,7 +98,7 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
             disabled={current().channel.archived}
           >
             <ChannelAvatar
-              members={current().channel.members}
+              members={channelFaces(current().channel)}
               agents={channels.agents()}
               icon={current().channel.icon}
               imageUrl={current().channel.imageUrl}
@@ -108,10 +108,13 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
               <Show when={!current().channel.room && current().channel.title.trim()}>
                 {(title) => <span class="channel-header-title">{title()}</span>}
               </Show>
-              <Show when={current().channel.room}>
+              {/* A room that I left or was removed from shows no people: the list is of before. */}
+              <Show when={current().channel.room?.connection !== "removed" && current().channel.room}>
                 {(room) => (
                   <span class="channel-header-title shared-header-people" title={peopleSummary(room(), t, format)}>
-                    <Users aria-hidden="true" />
+                    <Show when={current().channel.icon || current().channel.imageUrl}>
+                      <Users aria-hidden="true" />
+                    </Show>
                     <span class="sr-only">{t("sharedRooms.shared")}</span>
                     <span>{peopleSummary(room(), t, format)}</span>
                   </span>
@@ -183,7 +186,7 @@ export function ChannelEmptyState(props: { channelId: string }) {
       {(current) => (
         <div class="channel-empty">
           <ChannelAvatar
-            members={current().channel.members}
+            members={channelFaces(current().channel)}
             agents={channels.agents()}
             icon={current().channel.icon}
             imageUrl={current().channel.imageUrl}
@@ -290,7 +293,6 @@ function RoomNotice(props: { room: SharedRoomView }) {
   const text = () => {
     if (props.room.connection === "offline") return t("sharedRooms.connectionOffline");
     if (props.room.paused) return t("sharedRooms.paused");
-    if (props.room.stopped) return t("sharedRooms.stopped");
     if (props.room.settings.paused) return t("sharedRooms.botsPaused");
     return undefined;
   };

@@ -75,17 +75,20 @@ export function ChannelSharedBadge(props: { servers: readonly BridgedServer[]; r
 }
 
 /**
- * The sidebar mark after the name: a small globe for a linked channel, and people for a shared room.
+ * The sidebar mark after the name: a small globe for a linked channel. A shared room shows people only
+ * beside a picture of its own, because its neutral avatar says it already; a screen reader hears both.
  */
-export function ChannelSharedMark(props: { room?: boolean | undefined }) {
+export function ChannelSharedMark(props: { room?: boolean | undefined; picture?: boolean | undefined }) {
   const { t } = useText();
   const label = () => t(props.room ? "sharedRooms.shared" : "channel.bridge.sharedMark");
   return (
-    <span class="bridged-sidebar-mark" title={label()}>
-      <Show when={props.room} fallback={<Globe2 aria-hidden="true" />}>
-        <Users aria-hidden="true" />
-      </Show>
-      <span class="sr-only">{label()}</span>
-    </span>
+    <Show when={!props.room || props.picture} fallback={<span class="sr-only">{label()}</span>}>
+      <span class="bridged-sidebar-mark" title={label()}>
+        <Show when={props.room} fallback={<Globe2 aria-hidden="true" />}>
+          <Users aria-hidden="true" />
+        </Show>
+        <span class="sr-only">{label()}</span>
+      </span>
+    </Show>
   );
 }

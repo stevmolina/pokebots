@@ -18,7 +18,7 @@ import { createSignal, Match, Show, Switch } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { ChannelSharedMark } from "../channels/ChannelBridgeParts";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { ServerMark, type ServerMarkServer } from "../servers/ServerRail";
@@ -222,9 +222,20 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
       return channel().activeTasks > 0;
     },
     server: undefined,
-    avatar: () => <ChannelAvatar members={channel().members} agents={props.agents} layout="cluster" />,
+    avatar: () => (
+      <ChannelAvatar
+        members={channelFaces(channel())}
+        agents={props.agents}
+        layout="cluster"
+        icon={channel().room ? channel().icon : undefined}
+        imageUrl={channel().room ? channel().imageUrl : undefined}
+      />
+    ),
     mark: () => null,
-    nameMark: () => (channel().bridge || channel().room ? <ChannelSharedMark room={Boolean(channel().room)} /> : null),
+    nameMark: () =>
+      channel().bridge || channel().room ? (
+        <ChannelSharedMark room={Boolean(channel().room)} picture={Boolean(channel().icon || channel().imageUrl)} />
+      ) : null,
     menu: () => <SidebarChannelContextMenu channel={channel()} pinned={pinned()} />,
     open: () => props.onSelectChannel?.(channel().id),
   };

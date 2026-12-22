@@ -228,9 +228,10 @@ const web = (createRuntime: WebRuntimeFactory): Story => ({
     <div class="web-app">
       <Toaster />
       <WebWorkspace
-        accountId="preview-account"
-        accountEmail="you@example.com"
-        accountName="Preview User"
+        // Ana reads, so her own messages stand on her side.
+        accountId="user-1"
+        accountEmail="ana@example.com"
+        accountName="Ana"
         accountFetch={accountFetch}
         onSessionCheck={async () => {}}
         onLogout={async () => {}}

@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@pokebots/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { useSidebarScope } from "./sidebar-scope";
 
 export function SidebarDialogs() {
@@ -56,7 +56,7 @@ export function SidebarDialogs() {
             error={deleteError()}
             media={
               <ChannelAvatar
-                members={channel().members}
+                members={channelFaces(channel())}
                 agents={props.agents}
                 layout="cluster"
                 icon={channel().icon}

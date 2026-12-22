@@ -221,6 +221,28 @@ export function createMockSharedRooms(
       ],
       [
         {
+          kind: "member",
+          id: "room:rooms:p:ben00001",
+          name: BEN.name,
+          shared: { name: BEN.name, kind: "person" },
+        },
+        "user",
+        "I check the footer after lunch.",
+        31.5,
+      ],
+      [
+        {
+          kind: "member",
+          id: "room:rooms:p:ben00001",
+          name: BEN.name,
+          shared: { name: BEN.name, kind: "person" },
+        },
+        "user",
+        "Then the pricing page.",
+        31,
+      ],
+      [
+        {
           kind: "agent",
           id: "room:rooms:a:ben00002",
           name: "Designer · Ben",
@@ -314,10 +336,48 @@ export function createMockSharedRooms(
       host.messages.set(channelId, []);
       if (!scenario.waiting) pending.delete(channelId);
     }
-    if (scenario.longNames) people = people.map((person) => (person.you ? person : { ...person, name: long }));
+    if (scenario.longNames) {
+      people = people.map((person) => (person.you ? person : { ...person, name: long }));
+      // The bots of other people and their owners have long names too.
+      host.messages.set(
+        channelId,
+        (host.messages.get(channelId) ?? []).map((entry) =>
+          entry.author.shared?.kind === "agent" && !entry.author.shared.you
+            ? { ...entry, author: { ...entry.author, shared: { ...entry.author.shared, name: long, owner: long } } }
+            : entry,
+        ),
+      );
+    }
     const role = scenario.room?.role;
     if (role === "member")
       people = people.map((person) => ({ ...person, role: person.you ? ("member" as const) : ("owner" as const) }));
+    if (scenario.room?.stopped) {
+      // The host says it in the history, so the chat says it there only.
+      const list = host.messages.get(channelId) ?? [];
+      const last = list.at(-1);
+      if (last) {
+        const note = "Your bots stopped at the turn limit. Send a message to let them continue.";
+        host.messages.set(channelId, [
+          ...list,
+          {
+            ...last,
+            id: "room-message-limit",
+            sequence: last.sequence + 1,
+            author: { id: "coordinator", kind: "coordinator", name: "" },
+            message: {
+              id: "room-message-limit",
+              author: "system",
+              text: note,
+              createdAt: new Date(Date.now() - 60_000).toISOString(),
+              status: "completed",
+              replyToMessageId: null,
+              itemType: CHANNEL_CHANGE_ITEM_TYPE,
+              source: "system",
+            },
+          },
+        ]);
+      }
+    }
     save(channel, {
       ...room,
       people,

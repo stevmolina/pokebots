@@ -60,6 +60,14 @@ export function ChannelAvatar(props: ChannelAvatarProps) {
   );
 }
 
+/**
+ * The faces that stand for a channel. A shared room is not one bot's chat, so without a picture of its
+ * own it shows the neutral people avatar.
+ */
+export function channelFaces(channel: { members: ChannelMember[]; room?: unknown }): ChannelMember[] {
+  return channel.room ? [] : channel.members;
+}
+
 /** An icon on the channel colour. The editor draws its choices with it too. */
 export function ChannelIconTile(props: { name: ChannelIconName; hue: AvatarHue }) {
   return (

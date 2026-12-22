@@ -38,7 +38,7 @@ import { TypingDots } from "../../components/TypingDots";
 import type { AgentMessage, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import { UsageLimitAskCard } from "../conversation/BackupModels";
 import { ComposerEditor } from "../conversation/ComposerEditor";
 import { ApprovalCard, BrowserTakeoverCard } from "../conversation/ConversationPrompts";
@@ -376,7 +376,7 @@ export function AgentDockChat(props: {
           {(shown) => (
             <span class="agent-dock-chat-channel">
               <ChannelAvatar
-                members={shown().members}
+                members={channelFaces(shown())}
                 agents={props.agents}
                 layout="cluster"
                 icon={shown().icon}
