@@ -28,7 +28,7 @@ export const messages = {
   "mobile.auth.signIn.subtitle": "连接你电脑上的 Pokebots。",
   "mobile.auth.signIn.helpTitle": "二维码在哪里？",
   "mobile.auth.signIn.helpStep1": "1. 在 Mac 上打开 Pokebots。",
-  "mobile.auth.signIn.helpStep2": "2. 点击侧栏底部的“连接手机”。",
+  "mobile.auth.signIn.helpStep2": "2. 点击侧栏底部的个人头像，然后选择“连接手机”。",
   "mobile.auth.signIn.helpStep3": "3. 扫描 Mac 上显示的二维码。",
   "mobile.auth.signIn.emailButton": "用邮箱继续",
   "mobile.auth.done.title": "已连接",

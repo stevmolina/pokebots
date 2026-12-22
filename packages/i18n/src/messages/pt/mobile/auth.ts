@@ -30,7 +30,8 @@ export const messages = {
   "mobile.auth.signIn.subtitle": "Conecte-se ao Pokebots no seu computador.",
   "mobile.auth.signIn.helpTitle": "Onde está o código QR?",
   "mobile.auth.signIn.helpStep1": "1. Abra o Pokebots no Mac.",
-  "mobile.auth.signIn.helpStep2": "2. Clique em Conectar celular na parte inferior da barra lateral.",
+  "mobile.auth.signIn.helpStep2":
+    "2. Clique no seu perfil na parte inferior da barra lateral e escolha Conectar celular.",
   "mobile.auth.signIn.helpStep3": "3. Escaneie o código exibido no Mac.",
   "mobile.auth.signIn.emailButton": "Continuar com e-mail",
   "mobile.auth.done.title": "Conectado",

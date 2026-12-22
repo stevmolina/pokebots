@@ -29,7 +29,7 @@ export const messages = {
   "mobile.auth.signIn.subtitle": "התחברות ל-Pokebots במחשב שלך.",
   "mobile.auth.signIn.helpTitle": "איפה קוד ה-QR?",
   "mobile.auth.signIn.helpStep1": "1. פתח את Pokebots ב-Mac.",
-  "mobile.auth.signIn.helpStep2": "2. לחץ על ״חיבור טלפון״ בתחתית סרגל הצד.",
+  "mobile.auth.signIn.helpStep2": "2. לחץ על הפרופיל שלך בתחתית סרגל הצד ובחר ״חיבור טלפון״.",
   "mobile.auth.signIn.helpStep3": "3. סרוק את הקוד שמופיע ב-Mac.",
   "mobile.auth.signIn.emailButton": "המשך עם אימייל",
   "mobile.auth.done.title": "מחובר",

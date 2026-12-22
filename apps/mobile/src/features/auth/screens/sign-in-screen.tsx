@@ -23,7 +23,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Line, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import {
@@ -499,8 +499,11 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
                       <Svg width={80} height={46} viewBox="0 0 80 46" fill="none" stroke="white" strokeWidth={2}>
                         <Rect x={1} y={1} width={78} height={44} rx={5} />
                         <Line x1={30} y1={2} x2={30} y2={44} />
-                        <Rect x={6} y={32} width={18} height={7} rx={2} fill="white" />
-                        <Path d="M24 31l10 2-5 3-2 5z" fill="black" />
+                        <Circle cx={9} cy={36} r={5} fill="white" />
+                        <Rect x={5} y={5} width={48} height={23} rx={4} fill="black" />
+                        <Line x1={11} y1={12} x2={32} y2={12} />
+                        <Rect x={10} y={17} width={37} height={6} rx={2} fill="white" />
+                        <Path d="M40 20l10 3-5 2-2 5z" fill="black" />
                       </Svg>
                     </View>
                     <View className="gap-1">

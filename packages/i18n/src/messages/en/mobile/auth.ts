@@ -29,7 +29,7 @@ export const messages = defineMessages("mobile.auth", {
   "mobile.auth.signIn.subtitle": "Connect to Pokebots on your computer.",
   "mobile.auth.signIn.helpTitle": "Where is the QR code?",
   "mobile.auth.signIn.helpStep1": "1. Open Pokebots on your Mac.",
-  "mobile.auth.signIn.helpStep2": "2. Click Connect phone at the bottom of the sidebar.",
+  "mobile.auth.signIn.helpStep2": "2. Click your profile at the bottom of the sidebar, then choose Connect phone.",
   "mobile.auth.signIn.helpStep3": "3. Scan the code shown on your Mac.",
   "mobile.auth.signIn.emailButton": "Continue with email",
   "mobile.auth.done.title": "Connected",
