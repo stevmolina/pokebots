@@ -16,6 +16,7 @@ import {
   summarizeConnectionRecords,
 } from "@pokebots/team-client/connection-log";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
+import { ConnectionDropLog } from "../src/main/connection-drop-log";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build", "connection-log");
@@ -111,9 +112,51 @@ assert.ok(
 assert.ok(records.every((r) => r.serverHash === hashServerId("server-123")));
 assert.ok(records.every((r) => !JSON.stringify(r).includes("boom")));
 
+// Main writes the cause of each drop, and the load that follows a drop gets the same cause.
+const dropRecords: Array<{ trigger: string; result: string; errorCode: string | null }> = [];
+let clock = Date.parse("2026-12-22T13:00:00Z");
+const drops = new ConnectionDropLog(
+  async ({ trigger, result, errorCode }) => {
+    dropRecords.push({ trigger, result, errorCode });
+  },
+  () => clock,
+);
+const loaded = (trigger: string) => drops.record({ ...base, trigger, stagesMs: {} });
+const drop = { hostRestarting: false, iceCandidate: "srflx" };
+await loaded("cold_start");
+await loaded("cold_start");
+await drops.dropped("server-123", { ...drop, reason: "remote-close" });
+await loaded("unknown");
+await drops.dropped("server-123", { ...drop, reason: "remote-close", hostRestarting: true });
+await loaded("cold_start");
+drops.slept();
+drops.woke();
+await drops.dropped("server-123", { ...drop, reason: "path-lost-grace" });
+await loaded("unknown");
+clock += 120_000;
+await drops.dropped("server-123", { ...drop, reason: "path-lost-grace" });
+await loaded("unknown");
+await loaded("unknown");
+assert.deepEqual(
+  dropRecords.map((record) => [record.trigger, record.result, record.errorCode]),
+  [
+    ["cold_start", "online", null],
+    ["workspace_open", "online", null],
+    ["host_closed", "interrupted", "peer/remote-close"],
+    ["host_closed", "online", null],
+    ["host_restart", "interrupted", "peer/remote-close"],
+    ["host_restart", "online", null],
+    ["foreground_return", "interrupted", "peer/path-lost-grace"],
+    ["foreground_return", "online", null],
+    ["ice_failed", "interrupted", "peer/path-lost-grace"],
+    ["ice_failed", "online", null],
+    ["unknown", "online", null],
+  ],
+);
+
 mkdirSync(OUT, { recursive: true });
 const path = resolve(OUT, "report.json");
-writeFileSync(path, `${JSON.stringify({ summary, emitted: records.length, records }, null, 2)}\n`);
+writeFileSync(path, `${JSON.stringify({ summary, emitted: records.length, records, dropRecords }, null, 2)}\n`);
 createOpenBotLogger("connection-log-e2e").info(
   `connection-log e2e ok: ${records.length} recovery records, wrote ${path}`,
 );

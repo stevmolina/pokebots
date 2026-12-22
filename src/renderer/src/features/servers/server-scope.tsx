@@ -213,7 +213,8 @@ const ServerScope = createSimpleContext({
         client: "desktop",
         serverId: activeServerId(),
         onRecord: recordDesktopConnection,
-        trigger: () => (connection.synced ? "unknown" : "cold_start"),
+        // Main saw the drop, so it puts the cause in a record that has none (`ConnectionDropLog`).
+        trigger: () => (connection.synced ? null : "cold_start"),
         iceCandidate: () => selectedServer()?.iceCandidate ?? "unknown",
         blocked: () => !connection.hasContent,
         cached: () => connection.hasContent,

@@ -77,6 +77,8 @@ interface MainBridgeMessage {
     | "path-lost-grace"
     | "ice-restart-limit"
     | "signal-replaced"
+    | "signal-refused"
+    | "connection-closed"
     | "host-shutdown"
     | "auth-failed"
     | "unknown";
@@ -522,7 +524,7 @@ function connectSignal(state: PeerState, prepared: WebSocket | null = null): voi
       post({ type: "signal-closed", peerId: state.id, code: String(event.code), terminal: event.code === 4000 });
     if (event.code === 4000) {
       disconnect(state.id);
-      post({ type: "peer-disconnected", peerId: state.id });
+      post({ type: "peer-disconnected", peerId: state.id, reason: "signal-replaced" });
       return;
     }
     holdSignalAfterClose(event.code, refusal);
@@ -588,7 +590,9 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     });
     if (terminal) {
       disconnect(state.id);
-      post({ type: "peer-disconnected", peerId: state.id });
+      // Signal removed the connection of a host that left, then refused the next frame of this client.
+      const reason = message.code === "permission_denied" ? "remote-close" : "signal-refused";
+      post({ type: "peer-disconnected", peerId: state.id, reason });
     }
     return;
   }
@@ -763,7 +767,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     state.channels = {};
     for (const decoder of Object.values(state.payloadDecoders)) decoder?.reset();
     state.payloadDecoders = {};
-    post({ type: "peer-disconnected", peerId: state.id });
+    post({ type: "peer-disconnected", peerId: state.id, reason: "remote-close" });
     return;
   }
   // Everything left is a relayed negotiation frame, and only the team channel's is this peer's.
@@ -897,7 +901,8 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
         post({ type: "peer-path-lost", peerId: state.id });
       }
     }
-    if (connection.connectionState === "closed") post({ type: "peer-disconnected", peerId: state.id });
+    if (connection.connectionState === "closed")
+      post({ type: "peer-disconnected", peerId: state.id, reason: "connection-closed" });
   };
   return connection;
 }
@@ -976,7 +981,7 @@ function bindDataChannel(
     } catch {
       failPeer(state);
       disconnectPeerConnection(state);
-      post({ type: "peer-disconnected", peerId: state.id });
+      post({ type: "peer-disconnected", peerId: state.id, reason: "channel-error" });
     }
   };
   // A replaced channel can fail after the new connection is up. Its error must not mark that connection failed.
@@ -1216,7 +1221,7 @@ function dropConnection(state: PeerState, reason: NonNullable<MainBridgeMessage[
   }
   clearPathRecovery(state);
   disconnectPeerConnection(state);
-  post({ type: "peer-disconnected", peerId: state.id });
+  post({ type: "peer-disconnected", peerId: state.id, reason });
 }
 
 function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
@@ -1238,7 +1243,7 @@ function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
     state.disconnectedTimer = null;
     if (!lost()) return;
     disconnect(state.id, "path-lost-grace");
-    post({ type: "peer-disconnected", peerId: state.id });
+    post({ type: "peer-disconnected", peerId: state.id, reason: "path-lost-grace" });
   }, DISCONNECT_GRACE_MS);
 }
 

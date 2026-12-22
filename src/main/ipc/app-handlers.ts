@@ -30,7 +30,7 @@ import type { AppBehaviorService } from "../app-behavior-service";
 import type { AppearanceService } from "../appearance-service";
 import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
-import { appendConnectionLog } from "../connection-log-writer";
+import type { ConnectionDropLog } from "../connection-drop-log";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import { feedbackFacts } from "../feedback";
 import { listInstalledFonts } from "../installed-fonts";
@@ -166,6 +166,7 @@ export interface AppIpcDependencies {
   chatWindowTargets: () => ChatWindowTarget[];
   trace: TraceFile;
   resources: ResourceMonitor;
+  connectionDrops: ConnectionDropLog;
   /** Null for a local server child, which reports no start. */
   startup: StartupTiming | null;
   takePendingEntityLink: () => import("@pokebots/contracts/entity-links").ParsedEntityLink | null;
@@ -205,6 +206,7 @@ export function appIpcHandlers({
   chatWindowTargets,
   trace,
   resources,
+  connectionDrops,
   startup,
   takePendingEntityLink,
 }: AppIpcDependencies): Pick<IpcGroupHandlers, "app" | "maintenance"> {
@@ -262,9 +264,7 @@ export function appIpcHandlers({
         if (report.workspaceReady && isMainWindow(event.sender)) startup?.workspaceReady();
         resources.observeRendererTiming(report);
       }),
-      recordConnectionLog: payloadHandler(parseConnectionLogRecord, (record) =>
-        appendConnectionLog(app.getPath("userData"), record),
-      ),
+      recordConnectionLog: payloadHandler(parseConnectionLogRecord, (record) => connectionDrops.record(record)),
       getApprovalAutomation: handler(() => approvalAutomation.current()),
       getBusyMessageModePreference: handler(() => busyMessageMode.get()),
       getAgentDefaults: handler(() => agentDefaults.get()),

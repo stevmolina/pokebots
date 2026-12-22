@@ -287,6 +287,8 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { ConnectionDropLog } from "./connection-drop-log";
+import { appendConnectionLog } from "./connection-log-writer";
 import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import {
@@ -947,6 +949,8 @@ export interface ApplicationServices {
   host: HostService;
   remoteDesktop: RemoteDesktopManager;
   remoteServers: RemoteServerManager;
+  /** The causes of the lost connections to the joined servers, for the connection log. */
+  connectionDrops: ConnectionDropLog;
   /** Computer Use on this computer for the agents of joined servers. Null on a server and a local server child. */
   remoteComputerClient: RemoteComputerClient | null;
   sessionRunnerClient: SessionRunnerClient | null;
@@ -4916,6 +4920,10 @@ export async function createApplicationServices({
     browserEgressWanted: (serverId) => remoteServers.browserEgressWanted(serverId),
   });
   remoteServers.on("changed", browserEgressClient.reconcile);
+  const connectionDrops = new ConnectionDropLog((record) => appendConnectionLog(app.getPath("userData"), record));
+  powerMonitor.on("suspend", connectionDrops.slept);
+  powerMonitor.on("resume", connectionDrops.woke);
+  remoteServers.on("connectionDropped", (serverId, drop) => void connectionDrops.dropped(serverId, drop));
   /*
    * 1Password on the user's joined servers. This computer's 1Password CLI makes one read-only service
    * account for each server, and the token goes to that server only. It is local only: a server has no
@@ -5789,6 +5797,7 @@ export async function createApplicationServices({
     host,
     remoteDesktop,
     remoteServers,
+    connectionDrops,
     remoteComputerClient,
     sessionRunnerClient,
     sessionRunners,

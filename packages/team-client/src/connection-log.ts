@@ -12,11 +12,13 @@ export type ConnectionTrigger =
   | "foreground_return"
   | "network_change"
   | "host_restart"
+  | "host_closed"
   | "signal_closed"
   | "ice_failed"
   | "read_timeout"
   | "app_update"
   | "manual_refresh"
+  | "workspace_open"
   | "unknown";
 export type ConnectionStage = "ticket" | "signalOpen" | "iceConnected" | "compatibility" | "agents" | "reads";
 export type ConnectionIceCandidate = "host" | "srflx" | "relay" | "unknown";
@@ -42,11 +44,13 @@ export const CONNECTION_TRIGGERS: readonly ConnectionTrigger[] = [
   "foreground_return",
   "network_change",
   "host_restart",
+  "host_closed",
   "signal_closed",
   "ice_failed",
   "read_timeout",
   "app_update",
   "manual_refresh",
+  "workspace_open",
   "unknown",
 ];
 export const CONNECTION_STAGES: readonly ConnectionStage[] = [

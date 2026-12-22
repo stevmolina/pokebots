@@ -66,12 +66,14 @@ export function startAgentLog(logsDirectory: string): () => void {
  * start this assignment" (#3957). The Linux GPU logger goes here too: a GPU crash keeps software
  * rendering on at later starts, and this file keeps the reason and the exit code of that crash
  * (#4836). The brain service goes here too: when a new chat starts without Second Brain context, it
- * names the reason (a timeout, no token, an HTTP status), never the question or the text.
+ * names the reason (a timeout, no token, an HTTP status), never the question or the text. The
+ * device-peer logger goes here too: a server container that an update makes again loses its Docker
+ * log, and with it the reason why each client disconnected.
  */
 export function startMainLog(logsDirectory: string): void {
   const directory = join(logsDirectory, "main");
   teeLogLines(
-    ["main", "update", "channel-routing", "drain-scheduler", "brain-service", "linux-gpu", "slow-call"],
+    ["main", "update", "channel-routing", "drain-scheduler", "brain-service", "linux-gpu", "slow-call", "device-peer"],
     (line) => {
       const write = Effect.runFork(appendRemoteDiagnosticLog(directory, "main", `${line}\n`));
       mainLogWrites.add(write);

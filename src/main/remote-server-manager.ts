@@ -152,6 +152,7 @@ import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import { ComputerActivityReport } from "./computer-activity-report";
+import type { ConnectionDrop } from "./connection-drop-log";
 import { contentDispositionFileName } from "./content-disposition";
 import type { HostedServerDesktopService } from "./hosted-server-service";
 import type { PreferenceFileFailure } from "./preference-file";
@@ -235,6 +236,8 @@ export interface LocalServerAttachInput {
 
 interface RemoteServerEvents {
   directoryInvalidated: [];
+  /** An online server lost its connection. The connection log keeps the cause. */
+  connectionDropped: [serverId: string, drop: ConnectionDrop];
   changed: [servers: ServerSummary[]];
   agent: [serverId: string, event: AgentEvent, bufferedLive?: boolean];
   presence: [serverId: string, snapshot: TeamPresenceSnapshot];
@@ -684,8 +687,16 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const candidate = iceCandidate ?? (path === "relay" ? "relay" : "host");
       if (this.#connections.setIceCandidate(serverId, candidate)) this.#emitChanged();
     });
-    this.#webrtcTransport?.on("disconnected", (serverId) => {
-      const wasOnline = this.#connections.statusFor(serverId).state === "online";
+    this.#webrtcTransport?.on("disconnected", (serverId, wasConnected, reason) => {
+      const status = this.#connections.statusFor(serverId);
+      const wasOnline = status.state === "online";
+      // The error of a data channel comes before its close, and it ends the online state.
+      if (wasConnected)
+        this.emit("connectionDropped", serverId, {
+          reason: reason ?? "unknown",
+          hostRestarting: status.hostRestart?.state === "restarting",
+          iceCandidate: status.iceCandidate ?? "unknown",
+        });
       this.#connections.clearIceCandidate(serverId);
       // A host the app has stopped reconnecting to is not merely offline. The recorded failure is
       // the reason it will not come back, and this disconnect is that failure's own tail -- the one

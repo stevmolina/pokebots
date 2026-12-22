@@ -58,6 +58,7 @@ import type {
   RemoteInviteRecord,
   RemoteMemberRecord,
 } from "./central-auth-records";
+import type { DevicePeerCloseReason } from "./device-peer-log";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 
 const slowCallLogger = createOpenBotLogger("slow-call");
@@ -104,7 +105,8 @@ const HOST_WAIT_LIMIT_MILLISECONDS = 60_000;
 
 interface TeamWebRtcClientTransportEvents {
   connected: [hostId: string];
-  disconnected: [hostId: string];
+  /** `wasConnected`: a connection in use ended, not an attempt. */
+  disconnected: [hostId: string, wasConnected: boolean, reason?: DevicePeerCloseReason];
   event: [hostId: string, event: AgentEvent | TeamRealtimeEvent];
   path: [hostId: string, path: "p2p" | "relay", iceCandidate?: TeamWebRtcIceCandidate];
   error: [hostId: string, code: string, message: string];
@@ -1752,9 +1754,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.emit("connected", hostId);
   }
 
-  readonly #onDisconnected = (hostId: string): void => {
+  readonly #onDisconnected = (hostId: string, reason?: DevicePeerCloseReason): void => {
     const active = this.#active.get(hostId);
     if (!active) return;
+    const wasConnected = active.connected;
     // The handshake started on the channel that closed, and a new channel does not start it again.
     // Without this, the attempt and each caller that joined it waited for the 30 s timeout.
     if (!active.connected && active.authentication?.started)
@@ -1776,7 +1779,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         new TeamWebRtcRequestError(503, "remote_disconnected", sourceText("error.remote.hostDisconnected")),
       );
     }
-    this.emit("disconnected", hostId);
+    this.emit("disconnected", hostId, wasConnected, reason);
   };
 
   readonly #onRpcBulkOpen = (hostId: string): void => {

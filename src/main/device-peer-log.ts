@@ -15,11 +15,13 @@ export const DEVICE_PEER_CLOSE_REASONS = [
   "path-lost-grace",
   "ice-restart-limit",
   "signal-replaced",
+  "signal-refused",
+  "connection-closed",
   "host-shutdown",
   "auth-failed",
   "unknown",
 ] as const;
-type DevicePeerCloseReason = (typeof DEVICE_PEER_CLOSE_REASONS)[number];
+export type DevicePeerCloseReason = (typeof DEVICE_PEER_CLOSE_REASONS)[number];
 
 export const DEVICE_PEER_STAGES = ["signal", "offer", "ice", "channels", "auth"] as const;
 type DevicePeerStage = (typeof DEVICE_PEER_STAGES)[number];
