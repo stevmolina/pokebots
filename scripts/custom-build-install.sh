@@ -61,6 +61,10 @@ unset ELECTRON_RUN_AS_NODE
 # (`scripts/service-defaults.ts`). The text says Pokebots in the source, so no name is set here.
 export OPENBOT_BRAND_AUTH_API_URL="https://api.pokebots.xyz"
 export OPENBOT_BRAND_SIGNAL_URL="wss://signal.pokebots.xyz/v1/signal"
+# All builds of one release have the same version. With the commit, the app sees each new build as an
+# upgrade and then updates the provider CLIs (`src/main/provider-cli-app-version-store.ts`).
+POKEBOTS_BUILD_COMMIT="$(git rev-parse HEAD)"
+export POKEBOTS_BUILD_COMMIT
 bun install --frozen-lockfile
 bun run voice:prepare-runtime
 if ! bun run prepare:remote-desktop-runtime; then
