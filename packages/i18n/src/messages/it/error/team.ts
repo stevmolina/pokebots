@@ -241,6 +241,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Questo canale non è collegato a una stanza.",
   "error.team.sessionRunnerCallNotFound": "Questa richiesta di sessione non è più aperta.",
   "error.team.sharedRoomRemoved": "Non sei più in questa stanza.",
+  "error.team.sharedRoomThreadUnavailable":
+    "Questo messaggio non è nella stanza, quindi non puoi rispondere in un thread.",
   "error.team.sharedRoomLeaveBeforeDelete": "Esci da questa stanza condivisa prima di eliminare la chat.",
   "error.team.sharedRoomGuestToolsOff":
     "Le altre persone non possono più usare gli strumenti dei tuoi bot in questa stanza. Consentilo prima di continuare questa attività.",

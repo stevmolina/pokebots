@@ -223,6 +223,18 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Sessão do Rooms encerrada. Entre pelos ajustes da sala.",
   "mobile.channel.room.lineOffline": "As mensagens são enviadas quando a conexão voltar.",
   "mobile.channel.room.linePaused": "Os bots estão pausados nesta sala.",
+  "mobile.channel.room.threadReply": "Responder na conversa",
+  "mobile.channel.room.thread": "Conversa",
+  "mobile.channel.room.threadReplies": {
+    one: "{count} resposta",
+    many: "{count} respostas",
+    other: "{count} respostas",
+  },
+  "mobile.channel.room.threadEarlier": {
+    one: "{count} resposta em uma conversa anterior",
+    many: "{count} respostas em uma conversa anterior",
+    other: "{count} respostas em uma conversa anterior",
+  },
   "mobile.channel.room.invitePeople": "Convidar pessoas",
   "mobile.channel.room.personActions": "{name}, opções",
   "mobile.channel.room.removeTitle": "Remover {name}?",

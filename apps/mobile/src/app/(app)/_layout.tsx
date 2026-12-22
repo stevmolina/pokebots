@@ -544,6 +544,17 @@ function AuthenticatedStack() {
         }}
       />
       <Stack.Screen
+        name="channel-thread/[channelId]"
+        options={{
+          animation: chatAnimation,
+          contentStyle: { backgroundColor: background },
+          // As the channel chat: a swipe to the right anywhere goes back to the room.
+          fullScreenGestureEnabled: true,
+          gestureEnabled: true,
+          ...nativeBarOptions,
+        }}
+      />
+      <Stack.Screen
         name="channel-info/[channelId]"
         options={{
           contentStyle: { backgroundColor: sheetBackground },

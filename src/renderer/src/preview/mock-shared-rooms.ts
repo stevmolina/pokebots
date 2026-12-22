@@ -49,6 +49,8 @@ export interface MockSharedRoomsScenario {
   botsPaused?: boolean;
   /** Messages of the room that the reader has not seen. */
   unread?: number;
+  /** A thread under the review of the Designer bot, with three replies. */
+  thread?: boolean;
   /** No Rooms account is connected. */
   signedOut?: boolean;
   /** What the Rooms service can do. An old one has none of this. */
@@ -316,6 +318,51 @@ export function createMockSharedRooms(
       ];
     const answer = seeded.at(-1);
     if (answer && review) answer.message.replyToMessageId = review.id;
+    if (scenario.thread && review) {
+      const ana: ChannelMessage["author"] = {
+        kind: "member",
+        id: "local-user:user-1",
+        name: ANA.name,
+        shared: { name: ANA.name, kind: "person", you: true },
+      };
+      const ben: ChannelMessage["author"] = {
+        kind: "member",
+        id: "room:rooms:p:ben00001",
+        name: BEN.name,
+        shared: { name: BEN.name, kind: "person" },
+      };
+      const bot: ChannelMessage["author"] = {
+        kind: "agent",
+        id: agentId,
+        name: mine,
+        shared: { name: mine, owner: ANA.name, kind: "agent", you: true },
+      };
+      const replies: [ChannelMessage["author"], string, number][] = [
+        [ana, `Which button stays? @${mine} compare the two.`, 28],
+        [bot, "Keep **Start free**. It names the result, and the second button only repeats the menu.", 27],
+        [ben, "Agreed. I remove the other one today.", 9],
+      ];
+      replies.forEach(([author, text, minutesAgo], index) => {
+        const replyId = `room-thread-${index + 1}`;
+        seeded.push({
+          id: replyId,
+          channelId: room.id,
+          sequence: lines.length + index + 1,
+          author,
+          taskId: null,
+          superseded: false,
+          threadRootId: review.id,
+          message: {
+            id: replyId,
+            author: author.kind === "agent" ? "assistant" : "user",
+            text,
+            createdAt: at(minutesAgo),
+            status: "completed",
+            replyToMessageId: null,
+          },
+        });
+      });
+    }
     pending.set(room.id, [{ id: "inv_carla", person: CARLA, expiresAt: null }]);
     const long = "Konstantinopolitanischerdudelsackpfeifer";
     for (let index = 0; index < (scenario.invitations ?? 1); index += 1)

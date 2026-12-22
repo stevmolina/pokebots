@@ -2,11 +2,12 @@ import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decoding";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { Toaster } from "@pokebots/ui";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import {
   CreateRoomDialogView,
@@ -62,6 +63,23 @@ function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean; pr
   );
 }
 
+/** The app with the thread of the seeded room open beside the chat. */
+function OpenThread() {
+  onSettled(() => {
+    const open = () => {
+      const row = document.querySelector<HTMLButtonElement>(".room-thread-row");
+      if (row) row.click();
+      return row !== null;
+    };
+    const observer = new MutationObserver(() => {
+      if (open()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  });
+  return <RoomApp scenario={{ thread: true }} />;
+}
+
 /** Two rooms of the account: the one that is open as a chat, and one that is not. */
 const ACCOUNT_ROOMS = [
   { id: "r_launch_week", name: "Launch week", notice: "", paused: false, role: "owner", unread: 0 },
@@ -70,9 +88,9 @@ const ACCOUNT_ROOMS = [
 
 /** The browser composition on a host that has shared rooms and Rooms. */
 const webRuntimeWith =
-  (capabilities: string[]): WebRuntimeFactory =>
+  (capabilities: string[], scenario: MockSharedRoomsScenario = {}): WebRuntimeFactory =>
   (_accountId, events) => {
-    const mock = createMockOpenBot({ sharedRooms: true });
+    const mock = createMockOpenBot({ sharedRooms: scenario });
     const base = mockWebRuntimeFor(mock, events);
     const request: TeamApiRequest = async (_method, path, decode, body) => {
       if (path === SHARED_ROOMS_ROUTE)
@@ -101,6 +119,9 @@ const webRuntimeWith =
   };
 
 const webRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY]);
+const threadRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY, ROOM_THREADS_CAPABILITY], {
+  thread: true,
+});
 /** A host from before shared rooms. */
 const oldHostRuntime = webRuntimeWith([ROOMS_CAPABILITY]);
 
@@ -119,6 +140,11 @@ const room = (scenario?: MockSharedRoomsScenario): Story => ({
 
 export const Room: Story = room();
 export const RoomLight: Story = { ...room(), globals: light };
+/** A message with a thread: the replies stay out of the main chat. */
+export const Thread: Story = room({ thread: true });
+export const ThreadLight: Story = { ...room({ thread: true }), globals: light };
+export const ThreadOpen: Story = { render: () => <OpenThread /> };
+export const ThreadOpenLight: Story = { render: () => <OpenThread />, globals: light };
 export const Invitations: Story = { render: () => <RoomApp open={false} scenario={{ invitations: 5 }} /> };
 /** An invitation, an unread room, a private channel and bot chats in one list. */
 export const Sidebar: Story = { render: () => <RoomApp open={false} privateChannel scenario={{ unread: 2 }} /> };
@@ -270,4 +296,5 @@ const web = (createRuntime: WebRuntimeFactory): Story => ({
   ),
 });
 export const Web: Story = web(webRuntime);
+export const WebThread: Story = web(threadRuntime);
 export const WebOldHost: Story = web(oldHostRuntime);

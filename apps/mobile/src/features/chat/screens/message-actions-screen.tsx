@@ -12,6 +12,7 @@ import SmilePlus from "lucide-react-native/icons/face-slightly-smiling-plus";
 import GitFork from "lucide-react-native/icons/git-fork";
 import Hash from "lucide-react-native/icons/hash";
 import MailDot from "lucide-react-native/icons/mail-dot";
+import MessageSquareText from "lucide-react-native/icons/message-square-text";
 import Pin from "lucide-react-native/icons/pin";
 import PinOff from "lucide-react-native/icons/pin-off";
 import Reply from "lucide-react-native/icons/reply";
@@ -59,7 +60,7 @@ function emojiRows(all: boolean): string[][] {
 /**
  * The sheet that a touch and hold on a message opens: the reactions on top, then the actions on the
  * files of the message, then Reply, Branch, Mark unread and Send to channel, then the actions on the
- * text, and Delete last. Each action closes the sheet. The groups are: Reply and Mark unread; Copy,
+ * text, and Delete last. Each action closes the sheet. The groups are: Reply, Reply in thread and Mark unread; Copy,
  * Select text and Read aloud; Branch, Send to channel and Pin.
  */
 export function MessageActionsScreen() {
@@ -171,7 +172,7 @@ export function MessageActionsScreen() {
         />
       ) : null}
 
-      {request.onReply || request.onMarkUnread ? (
+      {request.onReply || request.onReplyInThread || request.onMarkUnread ? (
         <SettingsSection>
           {request.onReply ? (
             <SettingsRow
@@ -180,6 +181,19 @@ export function MessageActionsScreen() {
               onPress={() => run(() => request.onReply?.())}
             >
               <Typography>{t("mobile.chat.message.reply")}</Typography>
+            </SettingsRow>
+          ) : null}
+          {request.onReplyInThread ? (
+            <SettingsRow
+              leading={<MessageSquareText size={ICON_SIZE} color={icon} />}
+              disclosure={false}
+              onPress={() => {
+                // The thread opens when the sheet has closed.
+                afterClose.current = request.onReplyInThread;
+                router.back();
+              }}
+            >
+              <Typography>{t("mobile.channel.room.threadReply")}</Typography>
             </SettingsRow>
           ) : null}
           {request.onMarkUnread ? (

@@ -1,4 +1,5 @@
 import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 // Reading a Team API request: the parsers, the validators and the capability filters that every
 // route module needs and none of them owns.
@@ -429,6 +430,7 @@ export async function readJson(request: IncomingMessage): Promise<DynamicRecord>
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
         channelBridge: capabilities.has(CHANNEL_BRIDGE_CAPABILITY),
         sharedRooms: capabilities.has(SHARED_ROOMS_CAPABILITY),
+        roomThreads: capabilities.has(ROOM_THREADS_CAPABILITY),
       });
       if (!isDynamicRecord(input)) throw new Error("Invalid side-protocol request.");
       return input;

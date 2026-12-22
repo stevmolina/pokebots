@@ -158,8 +158,8 @@ export interface SidePanelThreads {
   onClose: (id: string) => void;
   /** Puts the thread at `index` of the thread tabs. */
   onMove: (id: string, index: number) => void;
-  /** Moves the thread to the chat, where it becomes the main session. */
-  onToChat: (id: string) => void;
+  /** Moves the thread to the chat, where it becomes the main session. Missing for the thread of a room. */
+  onToChat?: ((id: string) => void) | undefined;
 }
 
 /** The click that ends a drag does not also select the tab under the pointer. */
@@ -291,10 +291,10 @@ export function SidePanelHeader(props: SidePanelHeaderProps) {
       <SidePanelTabRow {...props} onTabMenu={pickMenuTab} onTabMenuPress={pickTouchMenuTab} />
       <ContextMenu.Portal>
         <ContextMenu.Content aria-label={t("conversation.sidePanel.tabActions")} onCloseAutoFocus={returnFocus}>
-          <Show when={menuThread()}>
+          <Show when={props.threads?.onToChat && menuThread()}>
             {(thread) => (
               <>
-                <ContextMenu.Item class="side-panel-menu-item" onSelect={() => props.threads?.onToChat(thread())}>
+                <ContextMenu.Item class="side-panel-menu-item" onSelect={() => props.threads?.onToChat?.(thread())}>
                   <MessageSquare aria-hidden="true" />
                   {t("conversation.threads.toChat")}
                 </ContextMenu.Item>
@@ -543,7 +543,7 @@ function SidePanelTabRow(
         clearShifts(current.group);
       } else if (current.away) {
         clearShifts(current.group);
-        if (current.thread) props.threads?.onToChat(current.id);
+        if (current.thread) props.threads?.onToChat?.(current.id);
       } else {
         reorder(current, current.target);
       }

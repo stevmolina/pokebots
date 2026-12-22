@@ -34,6 +34,7 @@ import { Effect, Schema } from "effect";
 import { sharedPersonName } from "../backend/channel-history";
 import type { ChannelService } from "../backend/channel-service";
 import type { MailboxStore } from "../backend/mailbox-store";
+import { roomMessageIdOf } from "../backend/shared-room-threads";
 import type { SharedRoomTransport } from "./channel-bridge-service";
 import type { RoomsCallInput, RoomsCallReply, RoomsFileInput, RoomsFileReply } from "./rooms-service";
 import {
@@ -320,6 +321,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
     yield* this.host.channels.receiveShared({
       channelId: channel.id,
       roomMessageId: message.id,
+      ...(message.thread === undefined ? {} : { thread: message.thread }),
       messageId,
       author,
       text: shown,
@@ -410,6 +412,11 @@ export class SharedRoomsSync implements SharedRoomTransport {
     const found = this.#read(channelId);
     if (!found) return null;
     const { bridge, room } = found;
+    // A reply waits until the room has the message of its thread. In the main chat it would stand alone.
+    const thread = entry.threadRootId
+      ? roomMessageIdOf(this.host.channels.store, channelId, entry.threadRootId)
+      : undefined;
+    if (thread === null) return null;
     const root = `/rooms/${encodeURIComponent(bridge.roomId)}`;
     const files: string[] = [];
     const names: string[] = [];
@@ -446,6 +453,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
       body: {
         body: bridgedBody(kind, bridge.key, sender, room.me.name, out),
         ...(files.length ? { files } : {}),
+        ...(thread ? { thread } : {}),
       },
       ...(room.features.includes("once") ? { once: `${bridge.key}:${entry.id}`.slice(-80) } : {}),
       ...(kind === "a" ? { agent: roomsAgentName(sender) } : {}),

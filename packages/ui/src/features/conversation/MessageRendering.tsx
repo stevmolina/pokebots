@@ -17,6 +17,7 @@ import {
   Hash,
   Info,
   LoaderCircle,
+  MessageSquareText,
   Pin,
   PinOff,
   Trash2,
@@ -1054,6 +1055,8 @@ export function MessageActions(props: {
   onExpandEmoji: () => void;
   onReact: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
+  /** Opens the thread of this message. Only a message of a shared room has it. */
+  onReplyInThread?: (() => void) | undefined;
   /** Copies the message. True `copied` shows that the copy happened a moment ago. */
   onCopy?: (() => void) | undefined;
   copied?: boolean | undefined;
@@ -1185,6 +1188,20 @@ export function MessageActions(props: {
           <ReplyIcon />
         </Button>
       </Show>
+      <Show when={props.onReplyInThread}>
+        {(onReplyInThread) => (
+          <Button
+            variant="ghost"
+            type="button"
+            class="message-action-button"
+            aria-label={t("sharedRooms.thread.reply")}
+            title={t("sharedRooms.thread.reply")}
+            onClick={() => onReplyInThread()()}
+          >
+            <MessageSquareText aria-hidden="true" />
+          </Button>
+        )}
+      </Show>
       <Show when={props.onBranch}>
         {(onBranch) => (
           <Button
@@ -1223,6 +1240,8 @@ export interface MessageMenuItemsProps {
   reactions?: boolean;
   onReact: (emoji: MessageReaction | null) => void;
   onReply?: (() => void) | undefined;
+  /** Opens the thread of this message. Without it, the menu has no such item. */
+  onReplyInThread?: (() => void) | undefined;
   onCopy: () => void;
   readAloud?: { reading: boolean; onToggle: () => void } | undefined;
   /** Marks this message and the messages after it unread. Without it, the menu has no such item. */
@@ -1285,6 +1304,14 @@ export function MessageMenuItems(props: MessageMenuItemsProps) {
           <ContextMenu.Item onSelectAfterClose={onReply()}>
             <ReplyIcon />
             <span>{t("chat.menu.reply")}</span>
+          </ContextMenu.Item>
+        )}
+      </Show>
+      <Show when={props.onReplyInThread}>
+        {(onReplyInThread) => (
+          <ContextMenu.Item onSelectAfterClose={onReplyInThread()}>
+            <MessageSquareText aria-hidden="true" />
+            <span>{t("sharedRooms.thread.reply")}</span>
           </ContextMenu.Item>
         )}
       </Show>

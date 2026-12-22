@@ -219,6 +219,7 @@ export const messages = {
   "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
   "error.team.sessionRunnerCallNotFound": "Этот запрос на сеанс больше не открыт.",
   "error.team.sharedRoomRemoved": "Вы больше не в этой комнате.",
+  "error.team.sharedRoomThreadUnavailable": "Этого сообщения нет в комнате, поэтому ответить в ветке нельзя.",
   "error.team.sharedRoomLeaveBeforeDelete": "Покиньте эту общую комнату, прежде чем удалить чат.",
   "error.team.sharedRoomGuestToolsOff":
     "Другие люди больше не могут использовать инструменты ваших ботов в этой комнате. Разрешите это, прежде чем продолжить задачу.",

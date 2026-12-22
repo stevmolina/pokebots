@@ -284,7 +284,10 @@ export class SharedRoomsService {
 
   #view(channelId: string) {
     const channel = this.options.channels.store.get(channelId);
-    return sharedRoomView(channel, sharedRoomStopped(this.options.channels.store.messages(channelId, undefined, 30)));
+    return sharedRoomView(
+      channel,
+      sharedRoomStopped(this.options.channels.store.conversation(channelId, null, undefined, 30)),
+    );
   }
 
   #answer(channelId: string, more: Partial<SharedRoomsResult> = {}): SharedRoomsResult {

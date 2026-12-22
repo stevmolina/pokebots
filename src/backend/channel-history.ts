@@ -23,6 +23,7 @@ import { channelWorkOwners } from "./channel-management";
 import type { ChannelMemoryStore } from "./channel-memory-store";
 import { CHANNEL_REPLY_ID_PREFIX, CHANNEL_REPLY_LIMIT, channelReplySender, isReplyTask } from "./channel-replies";
 import type { ChannelStore } from "./channel-store";
+import { taskThread } from "./shared-room-threads";
 
 /**
  * Runs `prompt` on the lead's model. When that model is not available, on the model of the first
@@ -151,10 +152,27 @@ function newest(messages: ChannelMessage[], limit: number): { kept: ChannelMessa
   return { kept: messages.slice(start), omitted: messages.slice(0, start) };
 }
 
-/** The messages of a channel that a model reads. A shared room marks the rows of other people. */
+/**
+ * The messages of a channel that a model reads. A shared room marks the rows of other people, and its
+ * threads stay out: each one is a conversation of its own.
+ */
 function roomConversation(store: ChannelStore, channelId: string): ChannelMessage[] {
-  return conversation(store.messages(channelId), storedSharedRoom(store.get(channelId)));
+  const room = storedSharedRoom(store.get(channelId));
+  return conversation(room ? store.conversation(channelId, null) : store.messages(channelId), room);
 }
+
+/** The thread of a shared room that a task works in, with its messages, or null for the main chat. */
+function threadConversation(store: ChannelStore, channel: Channel, task: ChannelTask) {
+  const room = storedSharedRoom(channel);
+  const rootId = room ? taskThread(task, (id) => store.message(channel.id, id)) : undefined;
+  if (!rootId) return null;
+  const reset = store.contextResetSequence(channel.id);
+  const messages = conversation(store.conversation(channel.id, rootId), room).filter((entry) => entry.sequence > reset);
+  return { rootId, messages };
+}
+
+const THREAD_RULE =
+  "This assignment is in a thread of the shared room. Your answer goes in the same thread, and so does work that you give to another agent. The shared messages in this packet are the whole context of the thread: the first one is the message that the thread is about. Other messages of the room are in channel_history, where threadRootId names the thread of a message.";
 
 /**
  * The rows a model reads. A routing receipt ("Assigned to Builder.") is activity the channel shows
@@ -227,6 +245,7 @@ function historyMessage({
   author,
   taskId,
   superseded,
+  threadRootId,
   message,
 }: ChannelMessage): ChannelMessage {
   return {
@@ -236,6 +255,7 @@ function historyMessage({
     author,
     taskId,
     superseded,
+    ...(threadRootId ? { threadRootId } : {}),
     message: {
       id: message.id,
       author: message.author,
@@ -651,25 +671,35 @@ export class ChannelHistory {
       // channel with no lead. A summary is context, not a condition of the turn: when its model
       // fails, the packet gives the stored summary and the newest messages that fit, and the next
       // turn tries again. A lead model that timed out on each summary stopped every member (#4961).
-      const summarized = yield* summarize(
-        channel.id,
-        lead ?? agent,
-        lead && agent.id !== lead.id ? [agent] : [],
-        characterBudget,
-      ).pipe(
-        Effect.catch((failure) =>
-          Effect.gen(function* () {
-            logger.warn("A channel summary failed. The packet gives the newest messages that fit.", {
-              channelId: channel.id,
-              reason: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
-            });
-            const messages = yield* channelSync(() => roomConversation(dependencies.store, channel.id));
-            const summary = yield* channelSync(() => dependencies.store.summary(channel.id));
-            const recent = messages.filter((message) => message.sequence > summary.throughSequence);
-            return { messages, summary, recent, summaryPasses: 0 };
-          }),
-        ),
-      );
+      // A thread is short and complete in each packet, so it needs no summary, and its turns leave the
+      // cursor of the main chat where it is.
+      const thread = yield* channelSync(() => threadConversation(dependencies.store, channel, task));
+      const summarized = thread
+        ? {
+            messages: thread.messages,
+            recent: thread.messages,
+            summary: { version: 0, throughSequence: 0, text: "" },
+            summaryPasses: 0,
+          }
+        : yield* summarize(
+            channel.id,
+            lead ?? agent,
+            lead && agent.id !== lead.id ? [agent] : [],
+            characterBudget,
+          ).pipe(
+            Effect.catch((failure) =>
+              Effect.gen(function* () {
+                logger.warn("A channel summary failed. The packet gives the newest messages that fit.", {
+                  channelId: channel.id,
+                  reason: failure.cause instanceof Error ? failure.cause.message : String(failure.cause),
+                });
+                const messages = yield* channelSync(() => roomConversation(dependencies.store, channel.id));
+                const summary = yield* channelSync(() => dependencies.store.summary(channel.id));
+                const recent = messages.filter((message) => message.sequence > summary.throughSequence);
+                return { messages, summary, recent, summaryPasses: 0 };
+              }),
+            ),
+          );
       const { messages, summary, summaryPasses } = summarized;
       let { recent } = summarized;
       const memories = yield* channelSync(() => dependencies.memories.list(channel.id));
@@ -705,6 +735,7 @@ export class ChannelHistory {
       const hidden = recent.find(sibling);
       const sources = new Set(task.sourceMessageIds);
       sources.add(task.requestMessageId);
+      if (thread) sources.add(thread.rootId);
       for (const message of [...messages].reverse())
         if (sources.has(message.id) && message.message.replyToMessageId) sources.add(message.message.replyToMessageId);
       // Every source of the task is shown, wherever it is: a source between the summary and the
@@ -719,10 +750,12 @@ export class ChannelHistory {
       // A message that streams now is sent as it is, but the cursor stops before it, so the next
       // packet gives its final text. The cursor also stops before a hidden reply of another member,
       // so a later turn of this session gets it.
-      const throughSequence = Math.min(
-        open ? open.sequence - 1 : (messages.at(-1)?.sequence ?? 0),
-        hidden ? hidden.sequence - 1 : Number.POSITIVE_INFINITY,
-      );
+      const throughSequence = thread
+        ? (delivered?.throughSequence ?? 0)
+        : Math.min(
+            open ? open.sequence - 1 : (messages.at(-1)?.sequence ?? 0),
+            hidden ? hidden.sequence - 1 : Number.POSITIVE_INFINITY,
+          );
       recent = recent.filter((message) => !sibling(message));
       // The state of each task that this one waits for. Its result is a channel message, and a long
       // instruction was sent again in every packet (#3905).
@@ -838,7 +871,7 @@ export class ChannelHistory {
         const browserRule = channelBrowserRule(channel, agent.id);
         // A session already has the replies that this member wrote in it.
         const unread =
-          seen === null
+          seen === null || thread
             ? recent
             : recent.filter(
                 (message) =>
@@ -879,6 +912,7 @@ export class ChannelHistory {
           // new one (#8812).
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
+          ...(thread ? [THREAD_RULE] : []),
           ...(update ? [] : rules),
           JSON.stringify({
             ...(factsChanged ? { channel: channelBlock } : {}),
@@ -921,8 +955,8 @@ export class ChannelHistory {
                 `Messages ${first.sequence} to ${last.sequence} are left out to keep this turn small. Read them with channel_history and beforeSequence ${last.sequence + 1} when you need them.`,
               ]
             : []),
-          seen === null
-            ? `Recent shared messages:\n${render(kept)}`
+          seen === null || thread
+            ? `${thread ? "Messages of the thread" : "Recent shared messages"}:\n${render(kept)}`
             : `Shared messages after the ones you already have (after ${seen}):\n${render(kept)}`,
           ...(peers.length
             ? [

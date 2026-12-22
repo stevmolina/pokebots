@@ -172,6 +172,27 @@ answer that was not in the room when the pause arrived stays on its own server a
 A `resumed` event ends the pause. An older service writes no event, so a server learns of the pause
 when its wait ends. A server ignores an event type that it does not know.
 
+### Threads
+
+A person can answer a message of a room in a thread. Only shared rooms have threads.
+
+- **Data.** A reply has `threadRootId`: the local ID of the first message of its thread. A message of the
+  main chat has no such field. Threads are flat: a reply to a reply goes to the same first message. The field
+  is optional in `message_json`, so there is no migration. The helpers are in `src/backend/shared-room-threads.ts`.
+- **Between servers.** A post has `thread` with the room message ID of the first message. When the first
+  message has no room ID yet, the reply waits for it and never goes to the main chat. A server that gets a
+  `thread` it does not know shows the message in the main chat.
+- **Conversations.** The main chat and each thread are separate conversations. The agent reads the first message
+  and the replies of its thread, and its answer and handoffs stay there. The number of agent messages in a row
+  and the small model use one conversation too. The pause, the hourly guest limit and the hourly limit of the
+  small model are for the whole room.
+- **Permissions.** A thread changes no permission. A guest request in a thread has the `guests` rule of the room.
+- **Clients.** `room-threads-v1` adds `threadRootId` to the page and to `send`. It adds no route. A client without it shows
+  the replies in the main chat. `packages/contracts/src/room-threads.ts` splits a page into the main chat and its
+  threads, for desktop, web and mobile. The client counts the replies from the messages that it loaded.
+- **Views.** On desktop and web, a thread opens in the side panel. On mobile, it has its own screen,
+  `channel-thread/[channelId]`. A question or an approval of the work in a thread also shows in the main chat.
+
 ### Limits
 
 | What | Limit |

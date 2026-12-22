@@ -294,6 +294,15 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     setActiveRightPanel("thread", agentId);
   }
 
+  /** Forgets the thread of the side panel, so that its tab goes. */
+  function forgetPanelThread(): void {
+    const agentId = conversationOwnerId(deps.props);
+    if (!agentId) return;
+    setPanels((draft) => {
+      delete draft.threads[agentId];
+    });
+  }
+
   function openRoutineSettings(routine: { routineId: string; name: string } | "new"): void {
     const agentId = deps.props.agent?.id;
     if (!agentId) return;
@@ -804,6 +813,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     openSubagentPanel,
     panelThreadId,
     openPanelThread,
+    forgetPanelThread,
     sidePanel,
     sidePanelOpen,
     setSidePanelMaximized,

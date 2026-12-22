@@ -49,6 +49,7 @@ import { toWireAgentKeysObjectForPath } from "@pokebots/contracts/team-protocol/
 import { deviceViewStreamSessionId } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "@pokebots/contracts/team-protocol/mcp-many-servers-v1";
 import { optionalTeamEvent } from "@pokebots/contracts/team-protocol/optional-events";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-whatsapp-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
@@ -944,6 +945,7 @@ export class TeamWebRtcHostPeer {
           channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
           channelBridge: peerCapabilities.has(CHANNEL_BRIDGE_CAPABILITY),
           sharedRooms: peerCapabilities.has(SHARED_ROOMS_CAPABILITY),
+          roomThreads: peerCapabilities.has(ROOM_THREADS_CAPABILITY),
         });
       const decoded = decodeRequest(input.method, input.path, input.body, {
         preserveSemanticTags,
@@ -971,6 +973,7 @@ export class TeamWebRtcHostPeer {
       channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelBridge: peerCapabilities.has(CHANNEL_BRIDGE_CAPABILITY),
       sharedRooms: peerCapabilities.has(SHARED_ROOMS_CAPABILITY),
+      roomThreads: peerCapabilities.has(ROOM_THREADS_CAPABILITY),
       channelSeenSubtasks: peerCapabilities.has(CHANNEL_SEEN_SUBTASKS_CAPABILITY),
       channelTaskWaits: peerCapabilities.has(CHANNEL_TASK_WAITS_CAPABILITY),
       mcpManyServers: peerCapabilities.has(MCP_MANY_SERVERS_CAPABILITY),

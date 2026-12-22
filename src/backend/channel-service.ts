@@ -82,6 +82,7 @@ import type { DeliveryContext, MailboxStore } from "./mailbox-store";
 import { type MessageDeleteAccess, MessageDeleteRefused } from "./message-delete";
 import type { OpenBotDatabase } from "./openbot-database";
 import { SharedRoomChannel, type SharedRoomChannelPort } from "./shared-room-channel";
+import { receivedThread, sentThread } from "./shared-room-threads";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
 
 const logger = createOpenBotLogger("channel-service");
@@ -639,6 +640,9 @@ export class ChannelService {
   ) {
     const removed = () => storedSharedRoom(this.store.get(channel.id))?.connection === "removed";
     if (removed()) return yield* channelFailure(new Error(sourceText("error.team.sharedRoomRemoved")));
+    const thread = yield* channelSync(() =>
+      sentThread(this.store, channel.id, command, storedBridge(channel)?.sentAfter ?? 0),
+    );
     const id = randomUUID();
     const committed = command.attachmentDraftIds.length
       ? yield* this.mailbox
@@ -661,6 +665,7 @@ export class ChannelService {
     const author = { kind: "member" as const, id: actor.id, name: room.me.name };
     const message = this.message(current.id, null, author, text, id);
     message.message.replyToMessageId = command.replyToMessageId;
+    if (thread !== undefined) message.threadRootId = thread;
     if (committed) message.message.attachments = committed.attachments;
     const starts = this.shared.decide(current, room, message);
     const named = command.recipientAgentId;
@@ -691,6 +696,8 @@ export class ChannelService {
     input: {
       channelId: string;
       roomMessageId: number;
+      /** The room id of the message whose thread this one is in. */
+      thread?: number | null;
       author: ChannelMessage["author"] & { shared: ChannelSharedAuthor };
       text: string;
       createdAt: string | null;
@@ -710,6 +717,8 @@ export class ChannelService {
         const text = input.text.slice(0, INPUT_LIMITS.messageText);
         const message = this.message(channel.id, null, input.author, text, input.messageId);
         message.roomMessageId = input.roomMessageId;
+        const thread = receivedThread(this.store, channel.id, input.thread);
+        if (thread !== undefined) message.threadRootId = thread;
         if (input.author.kind === "agent")
           message.message = { ...message.message, author: "assistant", itemType: "final_answer" };
         if (input.createdAt) message.message.createdAt = input.createdAt;

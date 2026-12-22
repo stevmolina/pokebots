@@ -332,6 +332,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openPanelThread,
     closePanelThread,
     movePanelThreadToChat,
+    sidePanelThreads,
     moveThreadToPanel,
     channel,
     replyJump,
@@ -705,7 +706,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       }}
     />
   );
-  const sideThreadTabs = () => props.threads?.side.tabs ?? [];
+
   const moveSideThread = (id: string, index: number) => props.threads?.side.onMove(id, index);
   const settingsFiles = createMemo(() => (props.agent ? agentFiles(props.server, props.agent.id) : undefined));
   const toolsTitleId = createUniqueId();
@@ -736,12 +737,12 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           onSelect={openSidePanelPane}
           onClose={closeSidePanelPane}
           threads={{
-            items: sideThreadTabs(),
+            items: sidePanelThreads(),
             selectedId: shownThread(),
             onSelect: openPanelThread,
             onClose: closePanelThread,
             onMove: moveSideThread,
-            onToChat: movePanelThreadToChat,
+            onToChat: channel ? undefined : movePanelThreadToChat,
           }}
           files={{
             items: sidePanel().files,
@@ -936,7 +937,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
 
       {/* Keyed, so each side thread gets its own messages and read state. */}
       <Show when={shownThread()} keyed>
-        {(threadId) => <ConversationSideThread threadId={threadId} resizer={sidePanelResizer("side-thread-panel")} />}
+        {(threadId) =>
+          channel?.threads ? (
+            <channel.threads.Pane rootId={threadId} resizer={sidePanelResizer("side-thread-panel")} />
+          ) : (
+            <ConversationSideThread threadId={threadId} resizer={sidePanelResizer("side-thread-panel")} />
+          )
+        }
       </Show>
 
       <Show when={activeRightPanel() === "subagent"}>

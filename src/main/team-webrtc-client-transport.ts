@@ -759,6 +759,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                 channelBrowser: true,
                 channelBridge: true,
                 sharedRooms: true,
+                roomThreads: true,
               })
             : encodeTeamProtocolV9WebRtcHttpRequest(method, path, init.body, {
                 ...(init.preserveSemanticTags === undefined ? {} : { preserveSemanticTags: init.preserveSemanticTags }),
@@ -978,6 +979,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelBrowser: true,
                     channelBridge: true,
                     sharedRooms: true,
+                    roomThreads: true,
                     channelSeenSubtasks: true,
                     channelTaskWaits: true,
                     mcpManyServers: true,

@@ -215,6 +215,13 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.lineSignedOut": "Signed out of Rooms. Sign in from the room settings.",
   "mobile.channel.room.lineOffline": "Messages send when the connection is back.",
   "mobile.channel.room.linePaused": "Bots are paused in this room.",
+  "mobile.channel.room.threadReply": "Reply in thread",
+  "mobile.channel.room.thread": "Thread",
+  "mobile.channel.room.threadReplies": { one: "{count} reply", other: "{count} replies" },
+  "mobile.channel.room.threadEarlier": {
+    one: "{count} reply in an earlier thread",
+    other: "{count} replies in an earlier thread",
+  },
   "mobile.channel.room.invitePeople": "Invite people",
   "mobile.channel.room.personActions": "{name}, options",
   "mobile.channel.room.removeTitle": "Remove {name}?",

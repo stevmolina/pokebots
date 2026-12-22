@@ -109,11 +109,13 @@ export const ChatHeader = memo(function ChatHeader({
   );
   const browserView = useMobileWorkspaceSelector((current) => current.browserViewSupport(target.serverId).view);
   const browserAllowed = useBrowserFeature();
+  const inThread = target.kind === "channel" && target.threadRootId !== undefined;
   // A channel opens the browser of one member: the browser is the browser of an agent.
   const browserAgent =
     target.kind === "agent" ? { agentId: target.id, agentIds: [], tabId: undefined } : channelBrowser;
-  // A screen with its own trailing action, such as a side question, has no More menu.
-  const plainChat = actionsMenu === undefined && deleteAction === undefined;
+  // A screen with its own trailing action, such as a side question, has no More menu. A thread of a
+  // shared room leaves it to the room.
+  const plainChat = actionsMenu === undefined && deleteAction === undefined && !inThread;
   const browserShown = plainChat && browserAllowed && !disconnected && browserView && Boolean(browserAgent);
   // The pins of the agent's chats, on a host with `message-pins-v1`. A channel has no pins.
   const pinsEnabled = useMessagePinsEnabled(target.serverId);
@@ -176,9 +178,15 @@ export const ChatHeader = memo(function ChatHeader({
       {room ? (
         <View className="min-w-0 shrink">
           <Typography.Paragraph className="font-semibold" numberOfLines={1} style={typeScale.rowTitle}>
-            {title ?? target.name}
+            {inThread ? t("mobile.channel.room.thread") : (title ?? target.name)}
           </Typography.Paragraph>
-          <RoomSummaryLine room={room} mark={target.kind === "channel" && hasOwnPicture(target)} />
+          {inThread ? (
+            <Typography.Paragraph className="min-w-0 shrink text-muted" numberOfLines={1} style={typeScale.small}>
+              {target.name}
+            </Typography.Paragraph>
+          ) : (
+            <RoomSummaryLine room={room} mark={target.kind === "channel" && hasOwnPicture(target)} />
+          )}
         </View>
       ) : (
         <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>

@@ -153,10 +153,26 @@ export interface ConversationChannelSource {
   stopAwaitingReply?: ((taskId: string) => void) | undefined;
   HeaderTitle: (props: { onOpenSettings: () => void }) => JSX.Element;
   SettingsPane: (props: ConversationChannelSettingsPaneProps) => JSX.Element;
+  /** The threads of a shared room. A channel that is not a room, or a host without threads, shows none. */
+  threads?: ConversationChannelThreads | undefined;
   /** Shows above the composer: the stopped tasks, and why the channel cannot work. */
   AboveComposer: () => JSX.Element;
   /** Shows in place of the transcript while the channel has no message. */
   EmptyState: () => JSX.Element;
+}
+
+/**
+ * The threads of a shared room. A thread hangs under one message of the main chat, and shows in the
+ * side panel beside the chat. Its id is the id of its first message.
+ */
+export interface ConversationChannelThreads {
+  /** The tab of a thread in the side panel, or undefined for one that the room does not have. */
+  tab: (rootId: string) => ThreadItem | undefined;
+  /** Whether the reader can start or continue a thread under this message. */
+  canReply: (message: AgentMessage) => boolean;
+  /** The lines of the threads under a message of the main chat. */
+  Rows: (props: { messageId: string; openId: string | null; onOpen: (rootId: string) => void }) => JSX.Element;
+  Pane: (props: { rootId: string; resizer: JSX.Element }) => JSX.Element;
 }
 
 export interface ConversationChannelSettingsPaneProps {
