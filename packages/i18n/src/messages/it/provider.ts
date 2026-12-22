@@ -84,6 +84,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "Inserisci questo codice",
   "provider.codeLogin.codeLabel": "Codice di accesso {code}",
   "provider.codeLogin.copyCode": "Copia codice",
+  "provider.codeLogin.copyLink": "Copia link",
   "provider.codeLogin.expired": "Questo codice è scaduto.",
   "provider.codeLogin.expiresIn": "In attesa. Il codice scade tra {time}.",
   "provider.codeLogin.verifying": "Codice accettato. Completamento dell'accesso a {name}…",

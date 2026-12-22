@@ -1082,6 +1082,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Abrir página de login",
   "mobile.server.providers.copy": "Copiar",
   "mobile.server.providers.copyCode": "Copiar código",
+  "mobile.server.providers.copyLink": "Copiar link",
   "mobile.server.providers.paste": "Colar",
   "mobile.server.providers.codeStepChatgpt":
     "No ChatGPT em um computador, abra as configurações de segurança e ative o login com código de dispositivo para o Codex. Em uma conta de trabalho, o administrador do workspace ativa isso.",

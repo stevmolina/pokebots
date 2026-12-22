@@ -84,6 +84,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "Bu kodu girin",
   "provider.codeLogin.codeLabel": "Giriş kodu {code}",
   "provider.codeLogin.copyCode": "Kodu kopyala",
+  "provider.codeLogin.copyLink": "Bağlantıyı kopyala",
   "provider.codeLogin.expired": "Bu kodun süresi doldu.",
   "provider.codeLogin.expiresIn": "Sizi bekliyor. Kodun süresi {time} içinde dolacak.",
   "provider.codeLogin.verifying": "Kod kabul edildi. {name} oturum açma işlemi tamamlanıyor…",

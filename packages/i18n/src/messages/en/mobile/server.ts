@@ -1384,6 +1384,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.openPage": "Open sign-in page",
   "mobile.server.providers.copy": "Copy",
   "mobile.server.providers.copyCode": "Copy code",
+  "mobile.server.providers.copyLink": "Copy link",
   "mobile.server.providers.paste": "Paste",
   "mobile.server.providers.codeStepChatgpt":
     "In ChatGPT on a computer, open the security settings and turn on device code sign-in for Codex. For a work account, your workspace admin turns it on.",

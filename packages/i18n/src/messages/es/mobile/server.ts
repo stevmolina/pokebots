@@ -1093,6 +1093,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Abrir página de acceso",
   "mobile.server.providers.copy": "Copiar",
   "mobile.server.providers.copyCode": "Copiar código",
+  "mobile.server.providers.copyLink": "Copiar enlace",
   "mobile.server.providers.paste": "Pegar",
   "mobile.server.providers.codeStepChatgpt":
     "En ChatGPT en un ordenador, abre la configuración de seguridad y activa el inicio de sesión con código de dispositivo para Codex. En una cuenta de trabajo, lo activa el administrador del espacio de trabajo.",
