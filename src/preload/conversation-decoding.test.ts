@@ -31,7 +31,7 @@ describe("saved conversation page decoding", () => {
         author: "assistant",
         text: "Saved reply",
         createdAt: "2026-12-20T10:00:00.000Z",
-        status: "complete",
+        status: "completed",
       },
     ],
     references: {},

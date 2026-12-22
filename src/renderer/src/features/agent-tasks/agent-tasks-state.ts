@@ -152,8 +152,16 @@ export function taskUnreadKey(snapshot: AgentTasksSnapshot): string {
   return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.outcome}:${task.updatedAt}`).join("|");
 }
 
+/** The revision of a saved copy. Each live revision is above it. */
+export const SAVED_REVISION = -1;
+
 interface AgentTasksState {
   conversations: Record<string, ConversationSnapshot>;
+  /**
+   * The copy that this computer keeps of a joined server's thread. A thread shows it until its live
+   * conversation comes. It is apart from `conversations`, so no change, count or read mark uses it.
+   */
+  saved: Record<string, ConversationSnapshot>;
   history: Record<string, TaskHistory>;
 }
 
@@ -276,7 +284,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
   onCleanup(backgroundReads.clear);
   const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
-  const [state, setState] = createStore<AgentTasksState>({ conversations: {}, history: {} });
+  const [state, setState] = createStore<AgentTasksState>({ conversations: {}, saved: {}, history: {} });
   const placements = createSessionPlacements({
     port: () => (placeable() ? port().placement : undefined),
     scopeIsCurrent,
@@ -299,6 +307,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
   const readMarks = new Map<string, string>();
+  /** The threads that show a saved copy. A store write shows only after the next flush, so this holds them now. */
+  const savedShown = new Set<string>();
+  /** The message that the person saw at the end of a saved copy. The mark moves when the live thread has it. */
+  const savedReads = new Map<string, string>();
   /** The threads whose mark move did not answer yet. A list read can be older than the move. */
   const marking = new Set<string>();
   /** The threads that a tab shows now. Their conversations stay loaded. */
@@ -408,6 +420,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
           hidden.delete(taskId);
         }
       }
+      for (const [taskId, conversation] of Object.entries(current.saved))
+        if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) delete current.saved[taskId];
     });
     return staleQueue;
   }
@@ -432,12 +446,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const stored = state.conversations[taskId];
     if (stored && snapshot.revision < stored.revision) return;
     const before = rememberNewest(taskId, snapshot);
+    savedShown.delete(taskId);
     const changedOutside =
       stored !== undefined &&
       state.history[taskId]?.hasNewer === true &&
       snapshot.revision > stored.revision &&
       before === newestMessages.get(taskId);
     setState((current) => {
+      delete current.saved[taskId];
       const held = current.conversations[taskId];
       const history = current.history[taskId];
       if (held && history?.hasNewer) {
@@ -478,6 +494,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
       else current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: false };
     });
     keepHiddenConversation(taskId);
+    const seen = savedReads.get(taskId);
+    savedReads.delete(taskId);
+    // After the flush that shows the live thread: its unread line takes the count from before the mark.
+    if (seen && snapshot.messages.some((message) => message.id === seen))
+      queueMicrotask(() => {
+        if (scopeIsCurrent()) markTaskRead(snapshot.agentId, taskId, seen);
+      });
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
   }
 
@@ -836,11 +859,31 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return totals;
   });
 
+  /** Shows the copy that this computer keeps of a thread, until the live conversation comes. */
+  function showSavedConversation(agentId: string, taskId: string): void {
+    const read = port().readSavedTask;
+    if (!read || untrack(() => state.conversations[taskId] ?? state.saved[taskId])) return;
+    void read({ agentId, taskId })
+      .then((page) => {
+        if (!page || !scopeIsCurrent()) return;
+        const { threadId, messages } = page;
+        setState((current) => {
+          // The draft has the writes that wait, so a live conversation that came first always wins.
+          if (current.conversations[taskId]) return;
+          savedShown.add(taskId);
+          current.saved[taskId] = { agentId, threadId, activeTurnId: null, revision: SAVED_REVISION, messages };
+        });
+      })
+      // Without a copy, the thread shows its loading state as before.
+      .catch(() => undefined);
+  }
+
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
     const startedAt = performance.now();
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
+    showSavedConversation(agentId, taskId);
     void port()
       .readTask({ agentId, taskId })
       .then((snapshot) => {
@@ -1289,6 +1332,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (done === null || !scopeIsCurrent()) return false;
     setState((current) => {
       delete current.conversations[taskId];
+      delete current.saved[taskId];
       delete current.history[taskId];
     });
     hidden.delete(taskId);
@@ -1308,8 +1352,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     await remove({ agentId, taskId, messageId });
     if (!scopeIsCurrent()) return;
     setState((current) => {
-      const conversation = current.conversations[taskId];
-      if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
+      for (const conversation of [current.conversations[taskId], current.saved[taskId]])
+        if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
     });
   }
 
@@ -1340,6 +1384,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
         readMarks.delete(taskId);
         if (scopeIsCurrent()) void loadUnread(agentId);
       });
+  }
+
+  /**
+   * The mark of a thread in view. A saved copy can be old, so it moves no mark. The person did see the
+   * message, so the live thread moves the mark when it comes with that message.
+   */
+  function markTaskSeen(agentId: string, taskId: string, throughMessageId: string): void {
+    if (savedShown.has(taskId)) savedReads.set(taskId, throughMessageId);
+    else markTaskRead(agentId, taskId, throughMessageId);
   }
 
   /** The newest messages of a thread: the loaded conversation, else a read of it. */
@@ -1382,7 +1435,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     // The tab's read of the newest messages can have come in meanwhile, with the message in it.
     if (loaded()) return true;
     let replaced = false;
+    savedShown.delete(taskId);
     setState((current) => {
+      delete current.saved[taskId];
       const held = current.conversations[taskId];
       const history = current.history[taskId];
       const messages = part.conversation.messages;
@@ -1441,7 +1496,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
   function reload(): void {
     if (!available()) return;
     resumeRuntimeSaves();
-    const agentIds = new Set(Object.values(state.conversations).map((conversation) => conversation.agentId));
+    const agentIds = new Set(
+      [...Object.values(state.conversations), ...Object.values(state.saved)].map(({ agentId }) => agentId),
+    );
     const active = activeAgentId();
     if (active) agentIds.add(active);
     // A running thread can end while the server is away, and the sidebar shows its agent as working.
@@ -1452,6 +1509,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (!loaded) return;
         for (const [taskId, conversation] of Object.entries(state.conversations)) {
           if (conversation.agentId === agentId) openTask(agentId, taskId);
+        }
+        // A saved copy that still shows waits for a read that failed while the server was away.
+        for (const [taskId, conversation] of Object.entries(state.saved)) {
+          if (conversation.agentId === agentId && !state.conversations[taskId]) openTask(agentId, taskId);
         }
       });
     }
@@ -1466,7 +1527,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     sendingToTask: (taskId: string): boolean => taskSends().has(taskId),
     snapshot: (agentId: string): AgentTasksSnapshot | undefined => lists.snapshots[agentId],
     taskMessages,
-    conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
+    conversation: (taskId: string): ConversationSnapshot | undefined =>
+      state.conversations[taskId] ?? state.saved[taskId],
     /** The thread has messages before the loaded ones, and whether it reads them now. Undefined while it is not known. */
     olderMessages: (taskId: string): { loading: boolean } | undefined => {
       const history = state.history[taskId];
@@ -1511,7 +1573,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     deleteTask,
     canDeleteMessage,
     deleteTaskMessage,
-    markTaskRead,
+    markTaskRead: markTaskSeen,
     markAllTasksRead,
     taskHasMessage,
     loadMessage,

@@ -21,6 +21,7 @@ import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
+import { SAVED_REVISION } from "../agent-tasks/agent-tasks-state";
 import { useAgentModelPicker } from "./agent-model-picker";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { useThreadComputerLiveViewCard } from "./ComputerLiveViewChatCard";
@@ -265,7 +266,11 @@ export function ConversationThread() {
    */
   const [unreadMark, setUnreadMark] = createSignal<{ taskId: string; fromMessageId: string | null; count: number }>();
   createEffect(
-    () => ({ taskId: props.threads?.open?.id, loaded: messages.length > 0 }),
+    () => ({
+      taskId: props.threads?.open?.id,
+      // The saved copy of a thread can miss the newest messages, so the line waits for the live thread.
+      loaded: messages.length > 0 && props.threads?.conversation?.revision !== SAVED_REVISION,
+    }),
     ({ taskId, loaded }) => {
       if (!taskId) {
         setUnreadMark(undefined);
