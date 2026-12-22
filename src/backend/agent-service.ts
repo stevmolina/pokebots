@@ -218,6 +218,7 @@ import { DrainScheduler } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
+import { generateGuestAnswer } from "./agent/guest-answer";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -724,7 +725,10 @@ export type AgentUpdate = UpdateAgentInput & {
   excludedFolders?: string[];
 };
 
-/** The providers whose side turn starts with no tools at all (`generateTextWithoutTools`). */
+/**
+ * The providers whose side turn starts with no tools at all. A guest answer also gets no instruction
+ * file of this computer: see `generateGuestAnswer`.
+ */
 const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
   "codex",
   "claude",
@@ -3352,12 +3356,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
     const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
     return yield* this.#profileClients.run(client, (cancelled) =>
-      generateTextWithoutTools(
+      generateGuestAnswer(
         client,
         { ...model, defaultReasoningEffort: agent.reasoningEffort },
         prompt,
         cancelled,
-        () => {},
+        this.#providers.codexHome(agent.providerAccountId),
       ),
     );
   });

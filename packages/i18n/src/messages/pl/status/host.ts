@@ -19,7 +19,7 @@ export const messages = {
   "status.host.bridgeUnlinkedNote": "{person} odłącza ten kanał od pokoju {room}.",
   "status.host.sharedRoomStopped": "Boty zatrzymały się na limicie. Wyślij wiadomość, aby mogły kontynuować.",
   "status.host.sharedRoomNoToolFree":
-    "Nie mogę odpowiadać w tym pokoju. Mój model nie potrafi odpowiadać bez narzędzi.",
+    "Nie mogę odpowiadać w tym pokoju. Na tym komputerze nie potrafię odpowiadać bez narzędzi.",
   "status.host.sharedRoomGuestBusy": "Jest tu zbyt wiele próśb do botów. Spróbuj później.",
   "status.host.sharedRoomFileUnavailable": "Plik niedostępny: {name}",
   "status.host.sharedRoomJoined": "{person} dołącza do pokoju.",

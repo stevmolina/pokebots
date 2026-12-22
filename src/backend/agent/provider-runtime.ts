@@ -68,6 +68,7 @@ import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shap
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
+import { codexHomeDirectory } from "../process-confinement";
 import {
   type AccountLoginCompletedResult,
   type AccountReadResult,
@@ -1245,6 +1246,13 @@ export class ProviderRuntime implements ProviderPort {
       if (!isAgentProvider(entry.id) || entry.off || entry.state !== "available") return [];
       return this.#clients.has(entry.id) || this.#released.has(entry.id) ? [entry.id] : [];
     });
+  }
+
+  /** The Codex home folder that a side client of this account reads. */
+  codexHome(accountId?: string): string {
+    const account = this.#providerAccounts?.account("codex", accountId) ?? null;
+    const own = account ? this.#providerAccounts?.environment(account).CODEX_HOME : undefined;
+    return own ?? codexHomeDirectory({ ...process.env, ...this.#credentials.serverEnvironment });
   }
 
   /** A client that makes one image or video with the provider's media tools, and runs no other tool. */

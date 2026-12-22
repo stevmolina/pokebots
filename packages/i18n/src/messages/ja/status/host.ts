@@ -20,7 +20,7 @@ export const messages = {
     "{person} がこのチャンネルをルーム {room} にリンクしました。ここのメッセージはルーム内のすべてのサーバーに送られます。",
   "status.host.bridgeUnlinkedNote": "{person} がこのチャンネルとルーム {room} のリンクを解除しました。",
   "status.host.sharedRoomStopped": "ボットは上限で停止しました。続けるにはメッセージを送信してください。",
-  "status.host.sharedRoomNoToolFree": "このルームでは回答できません。私のモデルはツールなしでは回答できません。",
+  "status.host.sharedRoomNoToolFree": "このルームでは回答できません。このコンピュータではツールなしで回答できません。",
   "status.host.sharedRoomGuestBusy": "ここのボットへのリクエストが多すぎます。後でもう一度お試しください。",
   "status.host.sharedRoomFileUnavailable": "ファイルを利用できません: {name}",
   "status.host.sharedRoomJoined": "{person} がルームに参加しました。",

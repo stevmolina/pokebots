@@ -21,7 +21,7 @@ export const messages = {
   "status.host.bridgeUnlinkedNote": "{person} a délié ce canal du salon {room}.",
   "status.host.sharedRoomStopped": "Les bots se sont arrêtés à la limite. Envoyez un message pour qu’ils continuent.",
   "status.host.sharedRoomNoToolFree":
-    "Je ne peux pas répondre dans ce salon. Mon modèle ne peut pas répondre sans outils.",
+    "Je ne peux pas répondre dans ce salon. Sur cet ordinateur, je ne peux pas répondre sans outils.",
   "status.host.sharedRoomGuestBusy": "Il y a trop de demandes pour les bots ici. Réessayez plus tard.",
   "status.host.sharedRoomFileUnavailable": "Fichier non disponible : {name}",
   "status.host.sharedRoomJoined": "{person} a rejoint le salon.",
