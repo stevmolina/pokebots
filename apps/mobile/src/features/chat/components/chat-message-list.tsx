@@ -1203,8 +1203,8 @@ const MessageRow = memo(function MessageRow({
           : message.author === "agent"
             ? "max-w-full self-start gap-1"
             : message.attachments?.length
-            ? "max-w-full self-end gap-1"
-            : "max-w-[92%] self-end gap-1"
+              ? "max-w-full self-end gap-1"
+              : "max-w-[92%] self-end gap-1"
       }
     >
       {message.replyToMessageId ? (
