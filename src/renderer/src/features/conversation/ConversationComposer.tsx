@@ -237,10 +237,8 @@ export function ConversationComposer() {
   createEffect(
     () => waitedServer()?.id,
     (serverId) => {
-      if (!serverId) {
-        setLongWait(false);
-        return;
-      }
+      setLongWait(false);
+      if (!serverId) return;
       const timer = setTimeout(() => setLongWait(true), RECONNECT_NOTICE_DELAY_MS);
       return () => clearTimeout(timer);
     },
