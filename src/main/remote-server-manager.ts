@@ -173,6 +173,13 @@ import {
 } from "./remote-attachment-cache";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 import {
+  RemoteConversationCache,
+  type SavedConversationCipher,
+  savedConversationPage,
+  savedConversationRoster,
+  savedConversationRoute,
+} from "./remote-conversation-cache";
+import {
   decodeConversationPageFromHost,
   decodeConversationReadState,
   decodeConversationReadStates,
@@ -276,6 +283,8 @@ interface RemoteServerManagerOptions {
   hostedServers?: HostedServerWakeHooks;
   /** Times each WebRTC connection for the local trace. */
   connectTrace?: RemoteConnectTrace;
+  /** Encrypts the saved chats on disk. Absent: they stay in memory. */
+  savedConversationCipher?: SavedConversationCipher;
   /**
    * The account's first load. The host list needs only the saved token, so it can arrive before the
    * account says who is signed in; the first read of it waits for this.
@@ -346,6 +355,7 @@ const INSTANCE_TRANSFER_PART_TIMEOUT_MS = 3 * 60_000;
 const HOST_RESTART_RETRY_MS = 30 * 60_000;
 /** Beside the server list, in the app's data directory. */
 const REMOTE_PICTURES_DIRECTORY = "remote-pictures";
+const REMOTE_CONVERSATIONS_DIRECTORY = "remote-conversations";
 /** How long a workspace bootstrap response remains consumable by sibling initial reads. */
 const WORKSPACE_BOOTSTRAP_TTL_MS = 2_000;
 
@@ -373,6 +383,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #attachmentPreviews = new RemoteAttachmentCache(Date.now, REMOTE_ATTACHMENT_PREVIEW_LIMITS);
   /** The agent and channel pictures of joined servers, on disk, so they show while a host is offline. */
   readonly #pictures: RemotePictureCache;
+  /** The newest page of each chat of joined servers that this computer read. */
+  readonly #conversations: RemoteConversationCache;
   /** The downloads that `stopAttachmentDownload` can end, by server and attachment. */
   readonly #attachmentStops = new Map<string, Deferred.Deferred<never, RemoteWorkflowError>>();
   readonly #localLevels: LocalNotificationLevels | null;
@@ -450,6 +462,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     super();
     this.#store = new RemoteServerStore({ path, cipher });
     this.#pictures = new RemotePictureCache(join(dirname(path), REMOTE_PICTURES_DIRECTORY));
+    this.#conversations = new RemoteConversationCache(
+      join(dirname(path), REMOTE_CONVERSATIONS_DIRECTORY),
+      options.savedConversationCipher ?? null,
+    );
     this.#appVersion = options.appVersion ?? null;
     this.#connections = new RemoteServerConnections({
       appVersion: this.#appVersion,
@@ -509,11 +525,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#platform = Layer.succeed(
       RemoteRequest,
       RemoteRequest.of({
-        request: (serverId, path, decoder, init) => this.#client.request(serverId, path, decoder, init),
+        request: (serverId, path, decoder, init) => this.#hostRequest(serverId, path, decoder, init),
       }),
     );
     this.#refresh = new RemoteEventRefresh({
-      request: (serverId, path, decoder, init) => this.#client.request(serverId, path, decoder, init),
+      request: (serverId, path, decoder, init) => this.#hostRequest(serverId, path, decoder, init),
       hasServer: (serverId) => this.#store.has(serverId),
       onMemberChatColors: (serverId) => {
         if (this.#presence.has(serverId)) this.emit("presence", serverId, this.getPresence(serverId));
@@ -532,6 +548,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         ) {
           this.invalidateWorkspaceBootstrap(serverId);
         }
+        if (event.type === "agents-changed") this.#keepSavedChatsOf(serverId, event.agents);
         // Another device of the user changed their levels: the server list shows the new server level.
         if (event.type === "agent-notification-levels-changed")
           this.#rememberLevels(serverId, { server: event.server, agents: event.agents });
@@ -788,9 +805,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   #suspendServer(serverId: string): void {
     this.#events.suspendReconnect(serverId);
-    // The host ended this member's access, so its pictures must not stay on this computer.
+    // The host ended this member's access, so its pictures and chats must not stay on this computer.
     if (this.#connections.statusFor(serverId).issue?.code === "authentication_required")
-      this.#background(this.#owned(this.#pictures.forget(serverId)));
+      this.#forgetSavedCopies(serverId);
     if (this.#store.find(serverId)?.transport !== "webrtc-v2") return;
     const transport = this.#webrtcTransport;
     if (transport) this.#background(this.#owned(transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void))));
@@ -1036,6 +1053,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       });
       this.#refresh.rememberAgentColors(serverId, data.agentColors);
       this.#refresh.rememberAgentChatColors(serverId, data.agentChatColors);
+      this.#keepSavedChatsOf(serverId, data.agents);
       this.#workspaceBootstrap.set(serverId, { fetchedAt: Date.now(), data, consumed: new Set() });
       return data;
     }).pipe(
@@ -1776,7 +1794,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (!current) return;
       this.#clearServerConnectionState(serverId);
       if (forget) {
-        this.#forgetPictures(serverId);
+        this.#forgetSavedCopies(serverId);
         yield* this.#store.remove(serverId);
       } else {
         const encryptedToken = yield* remoteDecode(() => this.#store.sealToken(""));
@@ -2015,7 +2033,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         yield* this.request(serverId, path, decodeVoid, { method: "POST" }).pipe(Effect.catch(() => Effect.void));
       }
       this.#clearServerConnectionState(serverId);
-      this.#forgetPictures(serverId);
+      this.#forgetSavedCopies(serverId);
       yield* this.#store.remove(serverId);
       this.#emitChanged();
     },
@@ -2248,11 +2266,90 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   /**
-   * Deletes the picture copies of a server that leaves the list. A server that stops or changes its
-   * transport keeps them: they show its agents while it is offline.
+   * Deletes the copies of the pictures and chats of a server that leaves the list. A server that stops
+   * or changes its transport keeps them: they show its agents while it is offline.
    */
-  #forgetPictures(serverId: string): void {
+  #forgetSavedCopies(serverId: string): void {
     this.#background(this.#owned(this.#pictures.forget(serverId)));
+    this.#background(this.#owned(this.#conversations.forget(serverId)));
+  }
+
+  /** The signed-in account, or null. A copy of a picture or a chat belongs to one account. */
+  #copyAccount(): string | null {
+    try {
+      return this.#centralAccount.getEmail().trim().toLowerCase() || null;
+    } catch {
+      return null;
+    }
+  }
+
+  #keepSavedChatsOf(serverId: string, agents: readonly { id: string }[]): void {
+    this.#background(
+      this.#conversations.keepAgents(
+        serverId,
+        agents.map((agent) => agent.id),
+      ),
+    );
+  }
+
+  /**
+   * One request to a host, which keeps the saved chats the same as the host: the newest page of a chat
+   * becomes its copy, and a request that deletes messages deletes the copy. It is here, and not at each
+   * caller, so a new caller of these routes cannot miss it. The refetch after an event also comes here.
+   */
+  #hostRequest<T>(
+    serverId: string,
+    path: string,
+    decoder: ResponseDecoder<T>,
+    init: RemoteRequestInit = {},
+  ): Effect.Effect<T, RemoteWorkflowError> {
+    const call = this.#client.request(serverId, path, decoder, init);
+    const route = savedConversationRoute(path, init);
+    if (!route)
+      return call.pipe(
+        Effect.tap((answer) =>
+          Effect.sync(() => {
+            const roster = savedConversationRoster(path, init.method, answer);
+            if (roster) this.#background(this.#conversations.keepAgents(serverId, roster));
+          }),
+        ),
+      );
+    const { agentId, taskId } = route;
+    if (route.kind === "delete") {
+      const forget = Effect.sync(() => this.#background(this.#conversations.forgetAgent(serverId, agentId, taskId)));
+      // Again after the answer, also after a failure: a read between the two can have the old messages,
+      // and a request that failed here can be complete on the host.
+      return forget.pipe(Effect.andThen(call), Effect.ensuring(forget));
+    }
+    return Effect.suspend(() => {
+      const account = this.#copyAccount();
+      if (!account) return call;
+      const ticket = this.#conversations.ticket({ account, serverId, agentId, taskId: route.taskId });
+      return call.pipe(
+        Effect.tap((answer) =>
+          Effect.sync(() => {
+            const page = savedConversationPage(answer);
+            if (page) this.#background(this.#conversations.save(ticket, page));
+          }),
+        ),
+      );
+    });
+  }
+
+  /**
+   * The saved newest page of a chat, or of a side thread, with no request to the host. Null when there
+   * is none. It can be old, so the caller reads the live page too.
+   */
+  readSavedConversationPage(
+    agentId: string,
+    taskId: string | null,
+    serverId: string,
+  ): Effect.Effect<ConversationPage | null> {
+    return Effect.suspend(() => {
+      const account = this.#copyAccount();
+      if (!account || !this.#store.has(serverId)) return Effect.succeed(null);
+      return this.#conversations.read({ account, serverId, agentId, taskId });
+    });
   }
 
   // The server comes first because every caller knows which one it means, and the decoder sits next
@@ -3020,9 +3117,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     version: string,
     download: Effect.Effect<RemotePicture, RemoteWorkflowError, RemoteRequest>,
   ): Effect.fn.Return<RemotePicture, RemoteWorkflowError, RemoteRequest> {
-    const account = yield* remoteDecode(() => this.#centralAccount.getEmail().trim().toLowerCase()).pipe(
-      Effect.catch(() => Effect.succeed("")),
-    );
+    const account = this.#copyAccount();
     if (!account) return yield* download;
     const key = { account, serverId, kind, id, version };
     const saved = yield* this.#pictures.read(key);
@@ -3362,6 +3457,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       while (this.#operations.size)
         yield* Effect.forEach([...this.#operations], Deferred.await, { concurrency: "unbounded" });
       yield* this.#selections.withPermit(Effect.void);
+      yield* this.#conversations.flush();
       this.#stopped = true;
       // Wait for directory and selection writes to finish before saving the final list.
       const servers = this.#store.servers.map((server) => {
@@ -3379,9 +3475,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.#webrtcTransport?.hasActiveTransfers() ?? false;
   }
 
-  /** Deletes the picture copies of every server. A signed-out app keeps none. */
-  forgetSavedPictures(): Effect.Effect<void> {
-    return this.#pictures.clear();
+  /** Deletes the copies of the pictures and chats of every server. A signed-out app keeps none. */
+  forgetSavedCopies(): Effect.Effect<void> {
+    // Both change their state here, before the first file is deleted.
+    return Effect.all([this.#pictures.clear(), this.#conversations.clear()], { discard: true });
   }
 
   readonly disconnectRemoteSessions = Effect.fn("RemoteManager.disconnectRemoteSessions")(
@@ -3391,7 +3488,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       // A copy skips the host's check of the account, so the next account must not see it.
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
-      yield* this.#pictures.clear();
+      yield* this.forgetSavedCopies();
       if (!transport) return;
       // First: a session kept for the next run belongs to the account that leaves.
       yield* transport.forgetStoredSessions();
@@ -3450,7 +3547,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     for (const serverId of removedHostIds) {
       yield* transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void));
       this.#clearServerConnectionState(serverId);
-      this.#forgetPictures(serverId);
+      this.#forgetSavedCopies(serverId);
     }
     // Before the store changes, because after it `ensure` answers for the new entry: it branches on
     // the transport it finds and starts the WebRTC one beside an HTTPS controller it never aborts,
