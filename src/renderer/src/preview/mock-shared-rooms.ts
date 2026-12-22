@@ -314,7 +314,18 @@ export function createMockSharedRooms(
       host.messages.set(channelId, []);
       if (!scenario.waiting) pending.delete(channelId);
     }
-    if (scenario.longNames) people = people.map((person) => (person.you ? person : { ...person, name: long }));
+    if (scenario.longNames) {
+      people = people.map((person) => (person.you ? person : { ...person, name: long }));
+      // The bots of other people and their owners have long names too.
+      host.messages.set(
+        channelId,
+        (host.messages.get(channelId) ?? []).map((entry) =>
+          entry.author.shared?.kind === "agent" && !entry.author.shared.you
+            ? { ...entry, author: { ...entry.author, shared: { ...entry.author.shared, name: long, owner: long } } }
+            : entry,
+        ),
+      );
+    }
     const role = scenario.room?.role;
     if (role === "member")
       people = people.map((person) => ({ ...person, role: person.you ? ("member" as const) : ("owner" as const) }));
