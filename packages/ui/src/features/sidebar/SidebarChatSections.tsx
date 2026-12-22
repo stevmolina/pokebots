@@ -89,7 +89,7 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
   // Hosts with no start or wait time use the moment this client first saw the change.
   let previous = new Map<string, SidebarThreadDisplay>();
   return createMemo(() => {
-    const current = new Map<string, SidebarThreadDisplay>();
+    const shown = new Map<string, SidebarThreadDisplay>();
     const machines = props.serverMenu?.servers ?? [];
     const rows: ChatRow[] = [];
     const chats = new Map(
@@ -134,13 +134,19 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
         const reconnecting = Boolean(
           thread.activity.reconnecting || ref?.reconnecting || input.model().reconnecting(serverId),
         );
-        const activity = sidebarThreadActivity({ ...thread.activity, reconnecting }, previousRow?.activity, Date.now());
+        const current = props.activeAgentId === chat.id && (activeSide ?? MAIN_THREAD_ID) === thread.id;
+        const activity = sidebarThreadActivity(
+          { ...thread.activity, reconnecting },
+          previousRow?.activity,
+          Date.now(),
+          current,
+        );
         const display = retainReconnectingThread(
           { activity, title: mainChat ? activity.title || thread.title : thread.title, reconnectAt: undefined },
           previousRow,
           untrack(clock),
         );
-        current.set(key, display);
+        shown.set(key, display);
         rows.push({
           key,
           chat,
@@ -158,11 +164,11 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
             else if (activeSide) props.agentThreads?.onOpen(agentId, MAIN_THREAD_ID);
             else props.onSelectAgent(agentId);
           },
-          current: props.activeAgentId === chat.id && (activeSide ?? MAIN_THREAD_ID) === thread.id,
+          current,
         });
       }
     }
-    previous = current;
+    previous = shown;
     return rows;
   });
 }

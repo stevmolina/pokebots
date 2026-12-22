@@ -284,6 +284,18 @@ assert.equal(working.shared.section, "working", "7: new work puts a visited chat
     at(-60),
     "9: a load is no event",
   );
+  // The messages that load after a click show a later end of the last turn. The row keeps its time.
+  const known: SidebarThreadActivity = { phase: "done", eventAt: at(-60), unread: false };
+  const loaded = { ...known, eventAt: at(-50), userAt: at(-55) };
+  const opened = sidebarThreadActivity(loaded, known, at(0), true);
+  const after = sidebarThreadActivity(loaded, opened, at(1));
+  for (const row of [opened, after])
+    assert.equal(
+      sidebarChatItem({ key: "row", activity: row, preference: {} }).changedAt,
+      at(-60),
+      "9: loaded history",
+    );
+  assert.equal(sidebarThreadActivity({ ...loaded, eventAt: at(2) }, after, at(2)).eventAt, at(2), "9: a new message");
   const work: SidebarThreadActivity = { ...idle, phase: "working" };
   assert.equal(sidebarThreadActivity({ ...idle, phase: "done" }, work, at(0)).eventAt, at(0), "9: an end is an event");
 }
