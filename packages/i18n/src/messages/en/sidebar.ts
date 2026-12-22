@@ -199,7 +199,7 @@ export const messages = defineMessages("sidebar", {
   "sidebar.announce.movedPinned": "Moved pinned chat to position {position} of {total}.",
   "sidebar.announce.personFallback": "person",
   "sidebar.announce.chatFallback": "chat",
-  "sidebar.mobileApp.title": "Pokebots for mobile",
+  "sidebar.mobileApp.title": "Connect phone",
   "sidebar.storage.lowTitle": "Storage almost full",
   "sidebar.storage.fullTitle": "Storage full",
   "sidebar.storage.body": "{used} of {total} used on {server}.",

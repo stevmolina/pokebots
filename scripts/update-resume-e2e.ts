@@ -56,9 +56,11 @@ const LOG = ${JSON.stringify(logPath)};
 const HISTORY = ${JSON.stringify(historyPath)};
 const append = (path, entry) => fs.appendFileSync(path, JSON.stringify(entry) + NL);
 const log = (entry) => append(LOG, { pid: process.pid, ...entry });
+// The provider can prepend instructions to a title prompt. Its quoted request is not a work turn.
+const isTitle = (text) => text.includes("Write a concise 3 to 6 word title summarizing the user's request below.");
 const current = (text) => text.split("--- current message ---").at(-1);
 /** How a turn ends: with an answer, not at all, or only in the provider history. */
-const ending = (text) => text.includes(NOTE) ? "answer" : current(text).includes("HOLD") ? "never" : current(text).includes("SILENT") ? "history" : "answer";
+const ending = (text) => isTitle(text) || text.includes(NOTE) ? "answer" : current(text).includes("HOLD") ? "never" : current(text).includes("SILENT") ? "history" : "answer";
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -113,7 +115,7 @@ function handle(message) {
       const id = "turn-" + process.pid + "-" + (++turns);
       const threadId = params.threadId;
       const text = (params.input || []).map((item) => item.text || "").join(NL);
-      if (!text.startsWith("Write a concise 3 to 6 word title")) log({ sessionId: threadId, text });
+      if (!isTitle(text)) log({ sessionId: threadId, text });
       // A turn that a stopped process did not end reads as interrupted.
       append(HISTORY, { threadId, id, status: "interrupted" });
       result({ turn: { id, status: "inProgress", items: [] } });
@@ -161,7 +163,7 @@ function handle(message) {
     case "session/list": return result({ sessions: [] });
     case "session/prompt": {
       const text = (params.prompt || []).map((item) => item.text || "").join(NL);
-      if (!text.startsWith("Write a concise 3 to 6 word title")) log({ sessionId: params.sessionId, text });
+      if (!isTitle(text)) log({ sessionId: params.sessionId, text });
       if (ending(text) !== "answer") return open.set(params.sessionId, message.id);
       write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
       return result({ stopReason: "end_turn" });
@@ -358,11 +360,15 @@ async function checkProvider(provider: Provider) {
   const ended = provider === "codex" ? await createAgent("Ended") : null;
 
   await check(`${provider}: the turns that the restart stops continue one time`, async () => {
-    const before = allTurns().length;
+    // Start each task after the provider accepts the previous one. All stay active until restart.
+    const waitForWork = (name: string) =>
+      waitFor(`${provider} to start ${name}`, () => loggedTurns(`HOLD ${name} work ${provider}`).length > 0);
     const work = await send(chat.id, `HOLD own chat work ${provider}`);
+    await waitForWork("own chat");
     const task = await runCauseEffect(
       first.service.startTask({ agentId: threads.id, text: `HOLD side thread work ${provider}` }),
     );
+    await waitForWork("side thread");
     const channelId = crypto.randomUUID();
     const person = { id: "local", name: "Ada" };
     await runCauseEffect(
@@ -396,13 +402,17 @@ async function checkProvider(provider: Provider) {
         person,
       ),
     );
+    await waitForWork("channel");
     const silent = ended ? await send(ended.id, "SILENT work that ends in the history") : null;
-    const running = ended ? 4 : 3;
-    await waitFor("the turns to run", () => allTurns().length === before + running);
+    if (silent)
+      await waitFor("the history turn to start", () => loggedTurns("SILENT work that ends in the history").length > 0);
     await waitFor("the own chat turn to be running", () => {
       const delivery = first.mailbox.getDelivery(work)?.delivery;
       return delivery?.status === "running" && delivery.turnId;
     });
+    for (const name of ["own chat", "side thread", "channel"]) {
+      assert.equal(loggedTurns(`HOLD ${name} work ${provider}`).length, 1, `One ${name} turn before restart.`);
+    }
     const waiting = await send(chat.id, `Second message ${provider}`);
     const mark = allTurns().length;
 

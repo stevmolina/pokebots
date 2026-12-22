@@ -208,7 +208,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "הצ'אט המוצמד הועבר למיקום {position} מתוך {total}.",
   "sidebar.announce.personFallback": "אדם",
   "sidebar.announce.chatFallback": "צ'אט",
-  "sidebar.mobileApp.title": "Pokebots לנייד",
+  "sidebar.mobileApp.title": "חיבור טלפון",
   "sidebar.storage.lowTitle": "האחסון כמעט מלא",
   "sidebar.storage.fullTitle": "האחסון מלא",
   "sidebar.storage.body": "{used} מתוך {total} בשימוש ב-{server}.",

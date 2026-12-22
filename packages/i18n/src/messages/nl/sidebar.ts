@@ -188,7 +188,7 @@ export const messages = {
   "sidebar.announce.movedPinned": "Vastgezette chat verplaatst naar positie {position} van {total}.",
   "sidebar.announce.personFallback": "persoon",
   "sidebar.announce.chatFallback": "chat",
-  "sidebar.mobileApp.title": "Pokebots voor mobiel",
+  "sidebar.mobileApp.title": "Telefoon verbinden",
   "sidebar.storage.lowTitle": "Opslag bijna vol",
   "sidebar.storage.fullTitle": "Opslag vol",
   "sidebar.storage.body": "{used} van {total} gebruikt op {server}.",

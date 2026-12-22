@@ -19,7 +19,7 @@ import {
   Text,
   Trash2,
 } from "@pokebots/ui";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { MobileConnectAddPhoneDialog, MobileConnectLinkDialog } from "./MobileConnectDialogs";
 import { RemoteNetworkRouteChoice } from "./RemoteNetworkRouteChoice";
@@ -28,6 +28,8 @@ import type { SettingsMobileConnectStore } from "./stores/mobile-connect-store";
 interface SettingsMobileConnectTabProps {
   store: SettingsMobileConnectStore;
   canCreateTicket: boolean;
+  signInRequest?: number | undefined;
+  onSignInRequestHandled?: (() => void) | undefined;
   canCancelTicket: boolean;
   canManageLink: boolean;
   canRevokeDevice: boolean;
@@ -44,7 +46,15 @@ const ANDROID_PLATFORM_LABEL = "Android";
  */
 export function SettingsMobileConnectTab(props: SettingsMobileConnectTabProps) {
   const { t } = useText();
-  const [adding, setAdding] = createSignal(false);
+  const [adding, setAdding] = createSignal<"ask" | "signin" | null>(null);
+  createEffect(
+    () => (props.canCreateTicket ? props.signInRequest : undefined),
+    (request) => {
+      if (request === undefined) return;
+      setAdding("signin");
+      props.onSignInRequestHandled?.();
+    },
+  );
   const [linkOpen, setLinkOpen] = createSignal(false);
   const devices = () => props.store.state.devices.devices;
   const addButton = () => (
@@ -53,7 +63,7 @@ export function SettingsMobileConnectTab(props: SettingsMobileConnectTabProps) {
       size="sm"
       data-settings-row="settings.mobileConnect.phones.add"
       disabled={!props.canCreateTicket}
-      onClick={() => setAdding(true)}
+      onClick={() => setAdding("ask")}
     >
       <Plus aria-hidden="true" />
       {t("settings.mobileConnect.phones.add")}
@@ -118,10 +128,11 @@ export function SettingsMobileConnectTab(props: SettingsMobileConnectTabProps) {
       </Show>
 
       <MobileConnectAddPhoneDialog
-        open={adding()}
+        open={adding() !== null}
+        startAtSignIn={adding() === "signin"}
         store={props.store}
         canCancelTicket={props.canCancelTicket}
-        onClose={() => setAdding(false)}
+        onClose={() => setAdding(null)}
       />
       <Show when={props.canManageLink}>
         <MobileConnectLinkDialog open={linkOpen()} store={props.store} onClose={() => setLinkOpen(false)} />

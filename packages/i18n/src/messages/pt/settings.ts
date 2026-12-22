@@ -334,7 +334,7 @@ export const messages = {
   "settings.tab.profile.title": "Perfil",
   "settings.tab.profile.description": "Gerencie como você aparece no Pokebots.",
   "settings.tab.mobileConnect.title": "Conectar celular",
-  "settings.tab.mobileConnect.description": "Entre com segurança no celular.",
+  "settings.tab.mobileConnect.description": "Vincule seu celular com um código QR de uso único.",
   "settings.tab.dynamicIsland.title": "Dynamic Island",
   "settings.tab.dynamicIsland.description": "Escolha quando a ilha aparece e qual é seu tamanho.",
   "settings.tab.agentDock.title": "Dock de agentes",
