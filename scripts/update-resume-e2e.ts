@@ -526,23 +526,26 @@ async function checkMacUpdate() {
   const work = await send(chat.id, "HOLD Mac work");
   await waitFor("the turn to run", () => current?.mailbox.getDelivery(work)?.delivery.turnId);
 
-  await check("Mac: a running turn holds an approved update for 15 seconds, and a file transfer for longer", async () => {
-    assert.equal(readiness().safeToRestart, false, "The real service reports its turn.");
-    const probe = installRequest(directory, commit, "probe");
-    assert.equal(job.shouldQuitForInstall(readiness), false);
-    assert.ok(probe.idle() && !probe.busy(), "The copy of the app starts while the agent works.");
-    const quit = installRequest(directory, commit, "quit");
-    clock += 14_900;
-    assert.equal(job.shouldQuitForInstall(readiness), false, "The agent has its time.");
-    assert.equal(quit.busy(), false, "The script keeps waiting.");
-    transfers = true;
-    clock += 100;
-    assert.equal(job.shouldQuitForInstall(readiness), false, "The transfer holds the quit.");
-    assert.equal(quit.busy(), true, "The script asks again later.");
-    transfers = false;
-    installRequest(directory, commit, "quit");
-    assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits at the limit.");
-  });
+  await check(
+    "Mac: a running turn holds an approved update for 15 seconds, and a file transfer for longer",
+    async () => {
+      assert.equal(readiness().safeToRestart, false, "The real service reports its turn.");
+      const probe = installRequest(directory, commit, "probe");
+      assert.equal(job.shouldQuitForInstall(readiness), false);
+      assert.ok(probe.idle() && !probe.busy(), "The copy of the app starts while the agent works.");
+      const quit = installRequest(directory, commit, "quit");
+      clock += 14_900;
+      assert.equal(job.shouldQuitForInstall(readiness), false, "The agent has its time.");
+      assert.equal(quit.busy(), false, "The script keeps waiting.");
+      transfers = true;
+      clock += 100;
+      assert.equal(job.shouldQuitForInstall(readiness), false, "The transfer holds the quit.");
+      assert.equal(quit.busy(), true, "The script asks again later.");
+      transfers = false;
+      installRequest(directory, commit, "quit");
+      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits at the limit.");
+    },
+  );
 
   await check("Mac: a quit that does not start takes the mark back", async () => {
     const seen: boolean[] = [];
