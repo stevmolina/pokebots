@@ -31,8 +31,8 @@ const ANSWER_WINDOW = 2_000;
 const PROMPT_MESSAGES = 30;
 const PROMPT_MESSAGE_CHARACTERS = 2_000;
 /** What another person can start in one room in an hour: guest answers and, with `work`, tasks. */
-export const SHARED_ROOM_GUEST_HOURLY_LIMIT = 30;
-export const SHARED_ROOM_GUEST_WAITING_LIMIT = 4;
+const SHARED_ROOM_GUEST_HOURLY_LIMIT = 30;
+const SHARED_ROOM_GUEST_WAITING_LIMIT = 4;
 const OPEN_TASK_STATES: ReadonlySet<ChannelTask["state"]> = new Set(["queued", "running", "waiting", "paused"]);
 
 export interface SharedRoomChannelPort {

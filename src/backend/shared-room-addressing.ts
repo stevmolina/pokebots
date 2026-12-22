@@ -13,7 +13,7 @@
 import { chatTagReferences, expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import { SHARED_ROOM_HANDOFF_LIMIT, type SharedRoomSettings } from "@pokebots/contracts/shared-rooms";
 
-export interface SharedRoomBot {
+interface SharedRoomBot {
   id: string;
   name: string;
 }
@@ -50,7 +50,7 @@ export interface SharedRoomRequest {
   fromGuest: boolean;
 }
 
-export interface SharedRoomStart {
+interface SharedRoomStart {
   agentId: string;
   reason: "mention" | "everyone" | "handoff" | "reply";
 }
