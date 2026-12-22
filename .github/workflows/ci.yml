@@ -903,6 +903,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:skill-revision
 
+      - name: Run the instant thread start E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:instant-thread-start
+
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -925,6 +929,7 @@ jobs:
             .openbot-build/computer-use-coordination-e2e/
             .openbot-build/notification-summary-e2e/
             .openbot-build/thread-notifications-e2e/
+            .openbot-build/instant-thread-start-e2e/
             .openbot-build/routine-pause-resume-e2e/
             .openbot-build/routine-timezone-move-e2e/
             .openbot-build/routine-overnight-window-e2e/
