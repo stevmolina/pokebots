@@ -6,9 +6,10 @@
  * pill. Collapsed, it is a dock: the same buttons, the faces of the chats, the usage rings and the
  * pill in a column.
  *
- * The open chat list is one scroll: the main agent and the pinned chats, the Working and Done sections
+ * The open chat list is one scroll: the main agent and the pinned chats, Needs you, Done and Working
  * (`SidebarChatSections`), then Settled, each folder with its bots and "No folder", in the order of this
- * device (`SidebarChatDock`). Done and Working open by default, and Settled is closed by default. The "All machines" view keeps the same list for the chats of every server, with machine chips
+ * device (`SidebarChatDock`). Only Settled starts closed. The "All machines" view keeps the same list for
+ * the chats of every server, with machine chips
  * on top.
  */
 
