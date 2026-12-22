@@ -352,6 +352,7 @@
 
 /* The line of a thread under its first message. It starts where the text of the messages starts. */
 .room-thread-line {
+  container-type: inline-size;
   display: flex;
   min-width: 0;
   padding-block: var(--openbot-space-1);
@@ -393,4 +394,12 @@
   color: var(--openbot-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Beside an open panel there is no room for the time and every face, so the count stays whole. */
+@container (max-width: 220px) {
+  .room-thread-time,
+  .room-thread-faces > .agent-avatar:not(:first-child),
+  .room-thread-faces > .shared-avatar:not(:first-child) {
+    display: none;
+  }
 }
