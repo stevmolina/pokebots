@@ -65,14 +65,19 @@ describe("needsServerDefaultCliDownload", () => {
     ).toBe(false);
   });
 
+  it("only preinstalls Antigravity when a new server is missing it", () => {
+    const missing = { id: "antigravity", state: "not-installed", version: null, message: null } as const;
+    expect(needsServerDefaultCliDownload(missing, "not-downloaded", true)).toBe(true);
+    expect(needsServerDefaultCliDownload(missing, "not-downloaded")).toBe(false);
+    expect(needsServerDefaultCliDownload(missing, "ready", true)).toBe(false);
+    expect(needsServerDefaultCliDownload(missing, "downloading", true)).toBe(false);
+    expect(needsServerDefaultCliDownload({ ...missing, state: "sign-in-required" }, "not-downloaded", true)).toBe(
+      false,
+    );
+  });
+
   it("ignores providers outside SERVER_DEFAULT_PROVIDER_CLIS", () => {
-    expect(SERVER_DEFAULT_PROVIDER_CLIS).toEqual(["claude", "codex", "cursor", "grok", "opencode"]);
-    expect(
-      needsServerDefaultCliDownload(
-        { id: "antigravity", state: "not-installed", version: null, message: "Gemini is not downloaded." },
-        "not-downloaded",
-      ),
-    ).toBe(false);
+    expect(SERVER_DEFAULT_PROVIDER_CLIS).toEqual(["antigravity", "claude", "codex", "cursor", "grok", "opencode"]);
     expect(
       needsServerDefaultCliDownload(
         { id: "cline", state: "not-installed", version: null, message: "Cline is not downloaded." },

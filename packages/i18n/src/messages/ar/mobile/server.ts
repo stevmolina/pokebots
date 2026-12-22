@@ -1502,6 +1502,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "تعذّر إعادة تعيين الاستخدام. حاول مرة أخرى.",
   "mobile.server.providers.sectionSignIn": "تسجيل الدخول",
   "mobile.server.providers.signInBrowser": "تسجيل الدخول في المتصفح",
+  "mobile.server.providers.chatgptBrowserHint":
+    "سجّل الدخول في المتصفح، ثم انسخ عنوان الصفحة الأخيرة والصقه في Pokebots.",
   "mobile.server.providers.disconnectBlocked": "لا يمكن تشغيل {agents} حتى تسجّل الدخول مرة أخرى.",
   "mobile.server.providers.sectionRuntime": "بيئة التشغيل",
   "mobile.server.providers.updateTo": "التحديث إلى {version}",

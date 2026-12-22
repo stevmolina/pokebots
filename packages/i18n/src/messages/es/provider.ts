@@ -54,6 +54,8 @@ export const messages = {
   "provider.action.install": "Instalar",
   "provider.action.signIn": "Iniciar sesión",
   "provider.action.apiKey": "Clave de API",
+  "provider.action.useBrowser": "Usar navegador",
+  "provider.codeLogin.pasteLinkHint": "{page} · Después de iniciar sesión, pega aquí el enlace de la última página.",
   "provider.action.signInWithCode": "Usar código",
   "provider.action.signInMainlandChina": "Entrar con {site} (China)",
   "provider.action.pasteAddress": "Pegar la dirección",

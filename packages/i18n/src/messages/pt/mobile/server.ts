@@ -1230,6 +1230,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Não foi possível redefinir o uso. Tente novamente.",
   "mobile.server.providers.sectionSignIn": "Login",
   "mobile.server.providers.signInBrowser": "Entrar no navegador",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Entre no navegador, copie o endereço da última página e cole no Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} não poderão funcionar até que você entre novamente.",
   "mobile.server.providers.sectionRuntime": "Runtime",
   "mobile.server.providers.updateTo": "Atualizar para {version}",

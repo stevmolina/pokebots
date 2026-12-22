@@ -1219,6 +1219,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Impossibile azzerare l'utilizzo. Riprova.",
   "mobile.server.providers.sectionSignIn": "Accesso",
   "mobile.server.providers.signInBrowser": "Accedi nel browser",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Accedi nel browser, poi copia l’indirizzo dell’ultima pagina e incollalo in Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} non potranno funzionare finché non accedi di nuovo.",
   "mobile.server.providers.sectionRuntime": "Runtime",
   "mobile.server.providers.updateTo": "Aggiorna a {version}",

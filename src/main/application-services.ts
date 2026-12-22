@@ -112,7 +112,7 @@ import { sizeWorkflowPicture } from "./workflow-picture-size";
 
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -1512,6 +1512,19 @@ export async function createApplicationServices({
     () => agentDefaults.get(),
     localServerChild?.agentRoot,
   );
+  const downloadsServerDefaultClis = hostedServer !== null || serverModeEnvironment !== null;
+  const antigravityPreinstallMarker = join(app.getPath("userData"), "antigravity-preinstall-pending");
+  const isServer = downloadsServerDefaultClis || Boolean(localServerChild);
+  // Before initialization creates the database. Keep the marker until installation succeeds, so
+  // a restart can retry a download without opting existing servers into the new default.
+  if (isServer && !existsSync(store.database.path)) {
+    await mkdir(app.getPath("userData"), { recursive: true, mode: 0o700 })
+      .then(() => writeFile(antigravityPreinstallMarker, "", { mode: 0o600 }))
+      .catch((error: unknown) =>
+        logger.warn("Could not save the pending Antigravity installation.", toLogValue(error)),
+      );
+  }
+  let antigravityPreinstallPending = isServer && existsSync(antigravityPreinstallMarker);
   // Phase marks for `dev:bench`, so a slow start shows which group of awaits it waited on. They
   // change nothing.
   performance.mark("openbot:services.pre-store");
@@ -3492,9 +3505,16 @@ export async function createApplicationServices({
    * shows them ready for sign-in and not "Not downloaded". Only a provider that is on and that has
    * no CLI at all (`not-installed`), once per start: a CLI the user installed resolves and is kept.
    * The download waits for a disk restore, and a failed download shows its error for a retry.
-   * A desktop and its local server child download nothing here.
+   * Antigravity is installed only for new servers, including local server children.
+   * A desktop downloads nothing here.
    */
-  const downloadsServerDefaultClis = hostedServer !== null || serverModeEnvironment !== null;
+  const finishAntigravityPreinstall = () => {
+    if (!antigravityPreinstallPending) return;
+    antigravityPreinstallPending = false;
+    void rm(antigravityPreinstallMarker, { force: true }).catch((error: unknown) =>
+      logger.warn("Could not clear the pending Antigravity installation.", toLogValue(error)),
+    );
+  };
   const startedServerDefaultClis = new Set<ManagedProviderId>();
   const replacedOutdatedSystemClis = new Set<ManagedProviderId>();
   const trackSystemCliVersions = (status: AgentStatus): void => {
@@ -3512,17 +3532,25 @@ export async function createApplicationServices({
         replacedOutdatedSystemClis.add(provider.id);
         Effect.runFork(providerRuntimes.download(provider.id).pipe(Effect.ignore));
       }
+      const runtimePhase = providerRuntimes.getStatus().providers[provider.id]?.phase;
+      const isAntigravity = provider.id === "antigravity";
+      if (isAntigravity && antigravityPreinstallPending && (provider.cliSource || runtimePhase === "ready")) {
+        finishAntigravityPreinstall();
+      }
       if (
-        downloadsServerDefaultClis &&
+        (isAntigravity ? antigravityPreinstallPending : downloadsServerDefaultClis) &&
         !startedServerDefaultClis.has(provider.id) &&
         !providerUse.off().includes(provider.id) &&
-        needsServerDefaultCliDownload(provider, providerRuntimes.getStatus().providers[provider.id]?.phase)
+        needsServerDefaultCliDownload(provider, runtimePhase, antigravityPreinstallPending)
       ) {
         startedServerDefaultClis.add(provider.id);
         const id = provider.id;
-        // Checked again when it starts: the user can turn the provider off during a disk restore.
+        // Recheck because a disk restore can delay the start while the user changes provider settings.
+        const install = isAntigravity
+          ? providerRuntimes.downloadAndWait(id).pipe(Effect.tap(() => Effect.sync(finishAntigravityPreinstall)))
+          : providerRuntimes.download(id).pipe(Effect.asVoid);
         const download = Effect.suspend(() =>
-          providerUse.off().includes(id) ? Effect.void : providerRuntimes.download(id).pipe(Effect.asVoid),
+          providerUse.off().includes(id) || (isAntigravity && !antigravityPreinstallPending) ? Effect.void : install,
         ).pipe(
           Effect.catch((error) =>
             Effect.sync(() => logger.warn(`The ${id} CLI did not download on this server.`, toLogValue(error.cause))),

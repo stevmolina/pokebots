@@ -49,6 +49,9 @@ export const messages = {
   "provider.action.install": "התקנה",
   "provider.action.signIn": "התחברות",
   "provider.action.apiKey": "מפתח API",
+  "provider.action.useBrowser": "דרך הדפדפן",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · יש להתחבר בדפדפן, להעתיק את הכתובת של הדף האחרון ולהדביק אותה ב-Pokebots.",
   "provider.action.signInWithCode": "התחברות עם קוד",
   "provider.action.signInMainlandChina": "התחברות עם {site} (סין)",
   "provider.action.pasteAddress": "הדבקת הכתובת",

@@ -442,7 +442,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       composerSignIn() &&
       provider !== undefined &&
       isKnownAgentProvider(provider) &&
-      connection.alternativeKind(provider) === "code"
+      (connection.alternativeKind(provider) === "code" ||
+        (provider === "codex" && connection.alternativeKind(provider) === "address"))
     );
   };
 
@@ -757,6 +758,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         onConnectProvider={localProviderDownloads() || providerAdminServerId() ? connectFromComposer : undefined}
         canConnectProvider={(provider) => connection.connectKind(provider) !== null}
         onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
+        browserAlternative={
+          conversationAgent()?.provider === "codex" && connection.alternativeKind("codex") === "address"
+        }
         onSignInWithCodeProvider={composerCodeSignIn() ? signInWithCode : undefined}
         onManageProviders={manageProviders() ? openProviderSettings : undefined}
         onManageBrowserProfiles={manageBrowserProfiles() ? openBrowserProfileSettings : undefined}

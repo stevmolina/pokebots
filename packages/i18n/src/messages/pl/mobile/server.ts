@@ -1309,6 +1309,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Nie udało się zresetować użycia. Spróbuj ponownie.",
   "mobile.server.providers.sectionSignIn": "Logowanie",
   "mobile.server.providers.signInBrowser": "Zaloguj się w przeglądarce",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Zaloguj się w przeglądarce, skopiuj adres ostatniej strony i wklej go w Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} nie będą działać, dopóki nie zalogujesz się ponownie.",
   "mobile.server.providers.sectionRuntime": "Środowisko uruchomieniowe",
   "mobile.server.providers.updateTo": "Zaktualizuj do {version}",

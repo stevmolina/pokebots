@@ -1183,6 +1183,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Kan het gebruik niet resetten. Probeer het opnieuw.",
   "mobile.server.providers.sectionSignIn": "Inloggen",
   "mobile.server.providers.signInBrowser": "Inloggen in de browser",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Log in via je browser, kopieer het adres van de laatste pagina en plak het in Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} kan niet draaien tot je opnieuw inlogt.",
   "mobile.server.providers.sectionRuntime": "Runtime",
   "mobile.server.providers.updateTo": "Bijwerken naar {version}",

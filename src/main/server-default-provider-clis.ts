@@ -8,6 +8,7 @@ import { sourceText } from "@pokebots/i18n/source";
 
 /** The provider CLIs that a server downloads at start when it has none of them. */
 export const SERVER_DEFAULT_PROVIDER_CLIS: readonly ManagedProviderId[] = [
+  "antigravity",
   "claude",
   "codex",
   "cursor",
@@ -42,8 +43,12 @@ export function initialPreferredProvider(savedProvider: AgentProviderId | null, 
 export function needsServerDefaultCliDownload(
   provider: Pick<AgentProviderStatus, "id" | "state" | "cliSource" | "version" | "message">,
   runtimePhase: ProviderRuntimeStatus["phase"] | undefined,
+  antigravityPreinstallPending = false,
 ): boolean {
   if (!isManagedRuntimeProvider(provider.id) || !SERVER_DEFAULT_PROVIDER_CLIS.includes(provider.id)) return false;
+  if (provider.id === "antigravity") {
+    return antigravityPreinstallPending && provider.state === "not-installed" && runtimePhase === "not-downloaded";
+  }
   if (provider.state === "not-installed") return true;
   const missingMessage = MISSING_CLI_MESSAGES[provider.id];
   return (

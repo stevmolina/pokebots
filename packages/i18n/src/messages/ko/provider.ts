@@ -48,6 +48,9 @@ export const messages = {
   "provider.action.install": "설치",
   "provider.action.signIn": "로그인",
   "provider.action.apiKey": "API 키",
+  "provider.action.useBrowser": "브라우저 사용",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · 브라우저에서 로그인한 후 마지막 페이지의 주소를 복사해 Pokebots에 붙여넣으세요.",
   "provider.action.signInWithCode": "코드로 로그인",
   "provider.action.signInMainlandChina": "{site}로 로그인 (중국)",
   "provider.action.pasteAddress": "주소 붙여넣기",

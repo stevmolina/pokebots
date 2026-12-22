@@ -107,7 +107,8 @@ function NoticeContent(props: {
 export function ComposerSignInNotice(props: {
   provider: AgentProviderId;
   onSignIn: (provider: AgentProviderId) => void | Promise<void>;
-  /** The code sign-in, offered when the browser sign-in that `onSignIn` starts is slow or fails. */
+  /** Whether the second action opens the browser instead of requesting a device code. */
+  browserAlternative?: boolean | undefined;
   onSignInWithCode?: ((provider: AgentProviderId) => void) | undefined;
   signingIn?: boolean;
   onShown?: () => void;
@@ -148,23 +149,6 @@ export function ComposerSignInNotice(props: {
       body={failure() ?? t("composer.signIn.body", { provider: providerName() })}
       action={
         <>
-          <Show when={props.onSignInWithCode && codeFallback.offered() ? props.onSignInWithCode : undefined}>
-            {(signInWithCode) => (
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                class="composer-notice-code-fallback"
-                aria-label={t("provider.aria.codeFallback", { name: providerName() })}
-                onClick={() => {
-                  codeFallback.startedWithCode();
-                  signInWithCode()(props.provider);
-                }}
-              >
-                {t("provider.action.signInWithCode")}
-              </Button>
-            )}
-          </Show>
           <Button
             variant="outline"
             size="sm"
@@ -174,8 +158,37 @@ export function ComposerSignInNotice(props: {
             aria-label={t("composer.signIn.label", { provider: providerName() })}
             onClick={() => void signIn()}
           >
-            {t("composer.signIn.action")}
+            {props.provider === "codex" && props.onSignInWithCode
+              ? t(props.browserAlternative ? "provider.action.signInWithCode" : "provider.action.useBrowser")
+              : t("composer.signIn.action")}
           </Button>
+          <Show
+            when={
+              props.onSignInWithCode && (props.provider === "codex" || codeFallback.offered())
+                ? props.onSignInWithCode
+                : undefined
+            }
+          >
+            {(signInWithCode) => (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                class="composer-notice-code-fallback"
+                aria-label={
+                  props.browserAlternative
+                    ? t("provider.action.useBrowser")
+                    : t("provider.aria.codeFallback", { name: providerName() })
+                }
+                onClick={() => {
+                  codeFallback.startedWithCode();
+                  signInWithCode()(props.provider);
+                }}
+              >
+                {t(props.browserAlternative ? "provider.action.useBrowser" : "provider.action.signInWithCode")}
+              </Button>
+            )}
+          </Show>
         </>
       }
     />

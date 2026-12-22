@@ -48,6 +48,9 @@ export const messages = {
   "provider.action.install": "Yükle",
   "provider.action.signIn": "Oturum aç",
   "provider.action.apiKey": "API anahtarı",
+  "provider.action.useBrowser": "Tarayıcıyı kullan",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · Tarayıcıda oturum aç, son sayfanın adresini kopyala ve Pokebots’a yapıştır.",
   "provider.action.signInWithCode": "Kodla oturum aç",
   "provider.action.signInMainlandChina": "{site} ile oturum aç (Çin)",
   "provider.action.pasteAddress": "Adresi yapıştır",

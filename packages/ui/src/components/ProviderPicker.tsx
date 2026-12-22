@@ -476,6 +476,9 @@ export function ProviderPicker(props: ProviderPickerProps) {
                 runtimeAction,
                 browserConnect,
                 keyConnect,
+                showMethods,
+                primaryLabel,
+                secondaryLabel,
                 codeFallbackOffered,
                 signInAlternative,
                 connectError,
@@ -499,9 +502,9 @@ export function ProviderPicker(props: ProviderPickerProps) {
                 freeKey,
               } = createProviderRow(option, props);
               const actionsMenu = () =>
-                alternative() !== null ||
+                (!showMethods() && alternative() !== null) ||
                 mainlandChinaSite() !== null ||
-                (accountCodeOffered() && !hasKeyAccounts(option().id)) ||
+                (option().id !== "codex" && accountCodeOffered() && !hasKeyAccounts(option().id)) ||
                 updateOffered() ||
                 restartOffered() ||
                 diagnosticsOffered();
@@ -519,6 +522,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                     "provider-picker-option",
                     {
                       "provider-picker-option-selected": checked(),
+                      "provider-picker-methods": showMethods() || (option().id === "codex" && accountCodeOffered()),
                       "provider-picker-option-unavailable": !available() || off(),
                       "provider-picker-option-runtime": Boolean(runtimeStatus()),
                       "provider-picker-option-selectable-unavailable":
@@ -645,15 +649,15 @@ export function ProviderPicker(props: ProviderPickerProps) {
                           {t("provider.account.add")}
                         </Button>
                       </Show>
-                      <Show when={codeFallbackOffered()}>
+
+                      <Show when={option().id === "codex" && accountCodeOffered()}>
                         <Button
                           type="button"
-                          variant="outline"
                           size="xs"
                           class="provider-picker-install"
-                          aria-label={t("provider.aria.codeFallback", { name: option().name })}
+                          variant="outline"
                           disabled={props.disabled || props.refreshingProviders}
-                          onClick={signInAlternative}
+                          onClick={addAccountWithCode}
                         >
                           {t("provider.action.signInWithCode")}
                         </Button>
@@ -669,11 +673,11 @@ export function ProviderPicker(props: ProviderPickerProps) {
                             }
                             size="xs"
                             class={connectOptional() ? "provider-picker-install" : providerActionClass(action())}
-                            aria-label={t(PROVIDER_ACTION_LABEL[action()], { name: option().name })}
+                            aria-label={primaryLabel() ?? t(PROVIDER_ACTION_LABEL[action()], { name: option().name })}
                             disabled={props.disabled || (props.refreshingProviders && !runtimeStoreAction(action()))}
                             onClick={() => runAction(action())}
                           >
-                            {t(PROVIDER_ACTION_TEXT[action()])}
+                            {primaryLabel() ?? t(PROVIDER_ACTION_TEXT[action()])}
                           </Button>
                         )}
                       </Show>
@@ -708,9 +712,12 @@ export function ProviderPicker(props: ProviderPickerProps) {
                           variant={providerAction(state(), connecting()) === "connect" ? "default" : "outline"}
                           size="xs"
                           class={providerActionClass(providerAction(state(), connecting()))}
-                          aria-label={t(PROVIDER_ACTION_LABEL[providerAction(state(), connecting())], {
-                            name: option().name,
-                          })}
+                          aria-label={
+                            primaryLabel() ??
+                            t(PROVIDER_ACTION_LABEL[providerAction(state(), connecting())], {
+                              name: option().name,
+                            })
+                          }
                           aria-busy={connecting() ? "true" : undefined}
                           disabled={props.disabled || props.refreshingProviders}
                           onClick={connect}
@@ -718,7 +725,20 @@ export function ProviderPicker(props: ProviderPickerProps) {
                           <Show when={connecting()}>
                             <Spinner size="sm" />
                           </Show>
-                          {t(PROVIDER_ACTION_TEXT[providerAction(state(), connecting())])}
+                          {primaryLabel() ?? t(PROVIDER_ACTION_TEXT[providerAction(state(), connecting())])}
+                        </Button>
+                      </Show>
+                      <Show when={showMethods() || codeFallbackOffered()}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          class="provider-picker-install"
+                          aria-label={secondaryLabel()}
+                          disabled={props.disabled || props.refreshingProviders}
+                          onClick={signInAlternative}
+                        >
+                          {secondaryLabel()}
                         </Button>
                       </Show>
                       <Show when={signInOffered()}>
@@ -792,7 +812,7 @@ export function ProviderPicker(props: ProviderPickerProps) {
                                   </DropdownMenu.Item>
                                 </Show>
                               </Show>
-                              <Show when={alternative()}>
+                              <Show when={!showMethods() && alternative()}>
                                 {(kind) => (
                                   <DropdownMenu.Item onSelect={signInAlternative}>
                                     <Show when={kind() === "address"} fallback={<Smartphone aria-hidden="true" />}>
@@ -814,7 +834,9 @@ export function ProviderPicker(props: ProviderPickerProps) {
                                   </DropdownMenu.Item>
                                 )}
                               </Show>
-                              <Show when={accountCodeOffered() && !hasKeyAccounts(option().id)}>
+                              <Show
+                                when={option().id !== "codex" && accountCodeOffered() && !hasKeyAccounts(option().id)}
+                              >
                                 <DropdownMenu.Item onSelect={addAccountWithCode}>
                                   <Smartphone aria-hidden="true" />
                                   {t("provider.account.addWithCode")}
