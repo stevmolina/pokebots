@@ -86,6 +86,9 @@ The iPhone certificate and profile expire on 2027-12-18 and the Mac certificate 
 the secret before then. A new app right, such as push, also needs a new profile: the signing step
 stops and says so.
 
+The iPhone job uses Xcode 26. From April 2027 Apple accepts only builds from Xcode 27, so move the job
+to the `xcode-27` runner before then.
+
 A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it again.
 
 ## Pokebots versions and tags
