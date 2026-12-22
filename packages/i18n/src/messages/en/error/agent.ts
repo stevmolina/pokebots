@@ -210,6 +210,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.runnerNeedsFullAccess":
     "A bot with Workspace only access runs only on its server. Choose Full access in the bot settings first.",
   "error.agent.runnerUnknown": "This server does not know that machine.",
+  "error.agent.runnerNoProvider": "{machine} cannot run {provider}. Choose another model or another machine.",
   "error.agent.runnerRefused": "The computer did not run this session: {reason}",
   "error.agent.workPushFailed": "Could not save the work of this session to git: {reason}",
 });

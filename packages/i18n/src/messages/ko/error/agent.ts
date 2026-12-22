@@ -201,6 +201,8 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "'워크스페이스만' 접근 권한의 봇은 자기 서버에서만 실행돼요. 먼저 봇 설정에서 '전체 접근'을 선택하세요.",
   "error.agent.runnerUnknown": "이 서버는 그 컴퓨터를 알지 못해요.",
+  "error.agent.runnerNoProvider":
+    "{machine}에서는 {provider}을(를) 실행할 수 없어요. 다른 모델이나 다른 컴퓨터를 선택하세요.",
   "error.agent.runnerRefused": "컴퓨터가 이 세션을 실행하지 않았어요: {reason}",
   "error.agent.workPushFailed": "이 세션의 작업을 git에 저장하지 못했어요: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

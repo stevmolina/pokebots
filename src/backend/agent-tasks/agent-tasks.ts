@@ -283,6 +283,18 @@ export class AgentTasks implements TaskLanes {
     this.changed(task.agentId);
   }
 
+  /**
+   * A message of the task did not start, so no turn ends to record it. The thread shows the reason as
+   * for a failed turn: without it, the chat shows the message and nothing else.
+   */
+  startFailed(taskId: string, message: string): void {
+    const task = this.#store.task(taskId);
+    if (!task) return;
+    this.#store.setOutcome(taskId, "failed");
+    this.failed(taskId, message);
+    this.#hooks.agentActivityChanged?.(task.agentId);
+  }
+
   /** Latest open side-thread activity time per agent id. */
   latestUpdatedAtByAgent(): Map<string, string> {
     return this.#store.latestUpdatedAtByAgent();
