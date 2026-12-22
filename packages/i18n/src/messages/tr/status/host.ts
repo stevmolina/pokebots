@@ -18,7 +18,8 @@ export const messages = {
     "{person} bu kanalı {room} odasına bağladı. Buradaki mesajlar artık odadaki her sunucuya gider.",
   "status.host.bridgeUnlinkedNote": "{person} bu kanalın {room} odasıyla bağlantısını kaldırdı.",
   "status.host.sharedRoomStopped": "Botlar sınırda durdu. Devam etmeleri için bir mesaj gönderin.",
-  "status.host.sharedRoomNoToolFree": "Bu odada yanıt veremiyorum. Bu bilgisayarda araçlar olmadan yanıt veremiyorum.",
+  "status.host.sharedRoomNoToolFree":
+    "Burada henüz yanıt veremiyorum. Sahibim bunu değiştirebilir: Ayarlar'da Sağlayıcılar'ı açıp Claude, ChatGPT, DeepSeek veya OpenRouter'ı bağlasın.",
   "status.host.sharedRoomGuestBusy": "Buradaki botlar için çok fazla istek var. Daha sonra tekrar deneyin.",
   "status.host.sharedRoomFileUnavailable": "Dosya kullanılamıyor: {name}",
   "status.host.sharedRoomJoined": "{person} odaya katıldı.",

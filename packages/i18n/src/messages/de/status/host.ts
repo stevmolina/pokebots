@@ -20,7 +20,7 @@ export const messages = {
   "status.host.bridgeUnlinkedNote": "{person} hat diesen Kanal vom Raum {room} getrennt.",
   "status.host.sharedRoomStopped": "Die Bots haben am Limit angehalten. Sende eine Nachricht, damit sie weitermachen.",
   "status.host.sharedRoomNoToolFree":
-    "Ich kann in diesem Raum nicht antworten. Auf diesem Computer kann ich nicht ohne Werkzeuge antworten.",
+    "Ich kann hier noch nicht antworten. Mein Besitzer kann das ändern: in den Einstellungen „Anbieter“ öffnen und Claude, ChatGPT, DeepSeek oder OpenRouter verbinden.",
   "status.host.sharedRoomGuestBusy": "Hier gibt es zu viele Anfragen an die Bots. Versuche es später noch einmal.",
   "status.host.sharedRoomFileUnavailable": "Datei nicht verfügbar: {name}",
   "status.host.sharedRoomJoined": "{person} ist dem Raum beigetreten.",

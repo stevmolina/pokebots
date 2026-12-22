@@ -220,6 +220,7 @@ import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-g
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { generateGuestAnswer } from "./agent/guest-answer";
+import { answerForGuest } from "./agent/guest-provider";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -736,19 +737,6 @@ export type AgentUpdate = UpdateAgentInput & {
   /** Only the local `agentFolders` handler sets it, like `additionalFolders`. */
   excludedFolders?: string[];
 };
-
-/**
- * The providers whose side turn starts with no tools at all. A guest answer also gets no instruction
- * file of this computer: see `generateGuestAnswer`.
- */
-const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
-  "codex",
-  "claude",
-  "pi",
-  "inception",
-  "deepseek",
-  "openrouter",
-]);
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
@@ -3351,28 +3339,42 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * the first serves (#5217).
    */
   /**
-   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Null for a
-   * provider that cannot run so: the others have tools of their own that need no permission.
+   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Another
+   * signed-in provider writes it when the agent's own cannot run so (`guest-provider.ts`).
    */
   readonly #answerWithoutTools = Effect.fn("AgentService.answerWithoutTools")(function* (
     this: AgentService,
     agent: AgentSummary,
     prompt: string,
   ) {
-    if (!TOOL_FREE_PROVIDERS.has(agent.provider)) return null;
-    yield* this.#providers.ensureProvider(agent.provider);
-    const model = this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model);
+    return yield* answerForGuest(agent, {
+      models: this.#endpoints.available(),
+      ready: (choice) => this.#usageLimitReady(choice),
+      answer: (choice) => this.#guestTurn(agent, choice, prompt),
+    });
+  });
+
+  readonly #guestTurn = Effect.fn("AgentService.guestTurn")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    choice: AgentModelChoice,
+    prompt: string,
+  ) {
+    yield* this.#providers.ensureProvider(choice.provider);
+    const model = this.#agentModels(choice).find(
+      (item) => item.provider === choice.provider && item.id === choice.model,
+    );
     if (!model)
       return yield* new ProfileGenerationFailed({
         cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
       });
     return yield* generateGuestAnswer({
-      codex: agent.provider === "codex",
-      codexHome: this.#providers.codexHome(agent.providerAccountId),
-      model: { ...model, defaultReasoningEffort: agent.reasoningEffort },
+      codex: choice.provider === "codex",
+      codexHome: this.#providers.codexHome(choice.providerAccountId),
+      model: choice.provider === agent.provider ? { ...model, defaultReasoningEffort: agent.reasoningEffort } : model,
       prompt,
       run: (codexHome, generate) => {
-        const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId, codexHome);
+        const client = this.#providers.createProfileClient(choice.provider, choice.providerAccountId, codexHome);
         return this.#profileClients.run(client, (cancelled) => generate(client, cancelled));
       },
     });

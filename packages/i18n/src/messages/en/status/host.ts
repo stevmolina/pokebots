@@ -77,7 +77,8 @@ export const messages = defineMessages("status.host", {
   "status.host.peer.Interrupted": "The server restarted during this turn. Check the workspace before you retry.",
   "status.host.peer.SaveFailed": "Save failed.",
   "status.host.sharedRoomStopped": "The bots stopped at the limit. Send a message to let them continue.",
-  "status.host.sharedRoomNoToolFree": "I cannot answer in this room. On this computer I cannot answer without tools.",
+  "status.host.sharedRoomNoToolFree":
+    "I cannot answer here yet. My owner can change this: in Settings, open Providers and connect Claude, ChatGPT, DeepSeek or OpenRouter.",
   "status.host.sharedRoomGuestBusy": "There are too many requests for the bots here. Try again later.",
   "status.host.sharedRoomFileUnavailable": "File not available: {name}",
   "status.host.sharedRoomJoined": "{person} joined the room.",
