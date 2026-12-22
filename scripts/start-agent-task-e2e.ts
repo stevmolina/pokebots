@@ -4,8 +4,16 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, isAgentTask, isAgentTasksSnapshot, isConversationSnapshot } from "@pokebots/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentApproval,
+  isAgentTask,
+  isAgentTasksSnapshot,
+  isConversationSnapshot,
+} from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { sharedRoomApproval } from "@pokebots/contracts/shared-room-approvals";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@pokebots/contracts/team-protocol";
 import { AGENT_ACCESS_ROUTES } from "@pokebots/contracts/team-protocol/agent-access-v1";
@@ -632,9 +640,10 @@ const fixtureEntry = z.object({
 
 async function fixtureEntries() {
   const log = await readFile(fakeLog, "utf8").catch(() => "");
+  // The fixture can be in the middle of the last line.
   return log
-    .trim()
     .split("\n")
+    .slice(0, -1)
     .filter(Boolean)
     .map((line) => fixtureEntry.parse(JSON.parse(line)));
 }
@@ -1606,6 +1615,86 @@ try {
   assert.equal(database.activeProviderSession(thread, "codex"), null);
   assert.ok(database.activeProviderSession(thread, "opencode"));
   report.checks.queuedThreadRuntimeHandsOffToAnotherProvider = true;
+  // An action that a bot proposed for another person of a shared room: the owner's card, the task, its result.
+  const roomOwner = { id: "test-owner", name: "Owner" };
+  const roomId = `channel-${crypto.randomUUID()}`;
+  const roomBot = await create("Roombot");
+  const cards: AgentApproval[] = [];
+  agents.on("event", (event) => {
+    if (event.type === "approval") cards.push(event.approval);
+  });
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: "room-create",
+        channelId: roomId,
+        draft: {
+          name: "room",
+          title: "Room",
+          instructions: "",
+          members: [{ agentId: roomBot.id }],
+          leadAgentId: roomBot.id,
+        },
+      },
+      roomOwner,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.setBridge(roomId, () => ({
+      roomId: "r_fixture",
+      roomName: "Room",
+      servers: [],
+      paused: false,
+      key: "fixture",
+      startAfter: 0,
+      sentAfter: 0,
+      room: {
+        role: "owner",
+        me: { id: "me", name: "Owner", tag: "" },
+        settings: SHARED_ROOM_DEFAULT_SETTINGS,
+        people: [],
+        connection: "ok",
+        features: [],
+        joinedThrough: 0,
+      },
+    })),
+  );
+  const roomTexts = () => agents.channels.store.messages(roomId).map((entry) => entry.message.text);
+  const { proposals } = agents.channels.shared;
+  assert.ok(proposals);
+  const propose = async (tag: string) => {
+    const proposal = proposals.propose(roomId, roomBot, { person: "Guest", bot: null }, `RUN ${tag}`);
+    assert.ok(proposal);
+    const count = cards.length;
+    const done = runCauseEffect(proposal);
+    const card = await waitFor("the action card", async () => cards[count]);
+    assert.equal(card.command, `RUN ${tag}`);
+    assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === tag), "The action ran before the approval.");
+    return { card, done };
+  };
+  const roomAction = await propose("ROOM-ACTION");
+  await runCauseEffect(agents.respondToApproval({ requestId: roomAction.card.requestId, decision: "accept" }));
+  await roomAction.done;
+  const ran = await fixtureLog("ROOM-ACTION");
+  assert.ok(ran.text?.includes("The owner of this server approved the one action below."));
+  assert.ok(!ran.text.includes("Guest"), "The task names nothing of the room.");
+  const resultCard = await waitFor("the result card", async () =>
+    cards.find((card) => sharedRoomApproval(card) === "result"),
+  );
+  assert.equal(resultCard.command, "RESULT ROOM-ACTION");
+  assert.ok(!roomTexts().includes("RESULT ROOM-ACTION"));
+  assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text.includes("RESULT ROOM-ACTION")));
+  await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));
+  await waitFor("the shared result", async () => (roomTexts().includes("RESULT ROOM-ACTION") ? true : undefined));
+  assert.equal((await fixtureEntries()).filter(({ tag }) => tag === "ROOM-ACTION").length, 1);
+  report.checks.approvedRoomActionRunsOnceAndSharesOnlyOnApproval = true;
+
+  const declined = await propose("ROOM-DECLINED");
+  await runCauseEffect(agents.respondToApproval({ requestId: declined.card.requestId, decision: "decline" }));
+  await declined.done;
+  assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === "ROOM-DECLINED"));
+  report.checks.declinedRoomActionNeverRuns = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
