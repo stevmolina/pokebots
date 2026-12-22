@@ -32,16 +32,46 @@ import {
 } from "@pokebots/contracts/signal-protocol/ticket";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { build, serve } from "bun";
-import { Effect } from "effect";
+import { Effect, type Layer } from "effect";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { type RemoteTokenProvider, SignalService, type SignalSocket } from "../remote/api/src/signal-service";
-import { RemoteTokenError } from "../remote/api/src/tokens";
 import type { RemoteEventStream, RemoteEventStreamOptions } from "../src/main/remote-server-event-stream";
 import type { StoredRemoteServerView } from "../src/main/remote-server-store";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 
 const NAME = "webrtc-blackout-recovery";
 const ROOT = resolve(import.meta.dirname, "..");
+
+// The part of Signal that this script uses. Signal has its own TypeScript project, so the script loads
+// it by path: an import would check the files of Signal with the options of this project.
+interface SignalSocket {
+  id: string;
+  ip: string;
+  send: (message: string) => void;
+  close: (code: number, reason: string) => void;
+}
+interface SignalNeeds {
+  readonly signal: "dependencies";
+}
+interface TokenProvider {
+  verifyTicket: (token: string) => Effect.Effect<RemoteTicketClaims, Error>;
+  verifyResumeToken: (token: string) => Effect.Effect<RemoteTicketClaims, Error>;
+  validateClaims: () => Effect.Effect<boolean>;
+  issueResumeToken: (claims: RemoteTicketClaims) => Effect.Effect<string>;
+  iceServers: () => never[];
+}
+interface Signal {
+  readonly dependencies: Layer.Layer<SignalNeeds>;
+  connect: (socket: SignalSocket) => void;
+  receive: (socket: SignalSocket, text: string) => Effect.Effect<unknown, unknown, SignalNeeds>;
+  disconnect: (socket: SignalSocket) => Effect.Effect<unknown, unknown, SignalNeeds>;
+  close: () => void;
+}
+const { SignalService }: { SignalService: new (tokens: TokenProvider, ...limits: number[]) => Signal } = await import(
+  resolve(ROOT, "remote/api/src/signal-service.ts")
+);
+const { RemoteTokenError }: { RemoteTokenError: new (input: { message: string }) => Error } = await import(
+  resolve(ROOT, "remote/api/src/tokens.ts")
+);
 const OUT = resolve(ROOT, ".openbot-build", NAME);
 const logger = createOpenBotLogger(NAME);
 const option = (name: string) =>
@@ -216,7 +246,7 @@ function readToken(token: string, kind: "ticket" | "resume") {
   });
 }
 
-const tokens: RemoteTokenProvider = {
+const tokens: TokenProvider = {
   verifyTicket: (token) => readToken(token, "ticket"),
   verifyResumeToken: (token) => readToken(token, "resume"),
   validateClaims: () => Effect.succeed(true),
