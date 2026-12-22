@@ -358,11 +358,15 @@ async function checkProvider(provider: Provider) {
   const ended = provider === "codex" ? await createAgent("Ended") : null;
 
   await check(`${provider}: the turns that the restart stops continue one time`, async () => {
-    const before = allTurns().length;
+    // Start each task after the provider accepts the previous one. All stay active until restart.
+    const waitForWork = (name: string) =>
+      waitFor(`${provider} to start ${name}`, () => loggedTurns(`HOLD ${name} work ${provider}`).length > 0);
     const work = await send(chat.id, `HOLD own chat work ${provider}`);
+    await waitForWork("own chat");
     const task = await runCauseEffect(
       first.service.startTask({ agentId: threads.id, text: `HOLD side thread work ${provider}` }),
     );
+    await waitForWork("side thread");
     const channelId = crypto.randomUUID();
     const person = { id: "local", name: "Ada" };
     await runCauseEffect(
@@ -396,13 +400,17 @@ async function checkProvider(provider: Provider) {
         person,
       ),
     );
+    await waitForWork("channel");
     const silent = ended ? await send(ended.id, "SILENT work that ends in the history") : null;
-    const running = ended ? 4 : 3;
-    await waitFor("the turns to run", () => allTurns().length === before + running);
+    if (silent)
+      await waitFor("the history turn to start", () => loggedTurns("SILENT work that ends in the history").length > 0);
     await waitFor("the own chat turn to be running", () => {
       const delivery = first.mailbox.getDelivery(work)?.delivery;
       return delivery?.status === "running" && delivery.turnId;
     });
+    for (const name of ["own chat", "side thread", "channel"]) {
+      assert.equal(loggedTurns(`HOLD ${name} work ${provider}`).length, 1, `One ${name} turn before restart.`);
+    }
     const waiting = await send(chat.id, `Second message ${provider}`);
     const mark = allTurns().length;
 
