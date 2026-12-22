@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
 import solid from "@solidjs/vite-plugin";
 import { Effect } from "effect";
-import { chromium, type Page } from "playwright-core";
+import { chromium, type Locator, type Page } from "playwright-core";
 import { build } from "vite";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 
@@ -105,6 +105,40 @@ function header(name: string) {
   });
 }
 
+function botIn(folder: string, agentId: string) {
+  return page
+    .locator(".sidebar-dock [data-section-id]")
+    .filter({ has: page.locator("header .sidebar-dock-name").getByText(folder, { exact: true }) })
+    .locator(`[data-chat-id$="${agentId}"]`);
+}
+
+/** Drags a bot to the heading of a folder. */
+async function dragBot(agentId: string, folder: string): Promise<void> {
+  const row = page.locator(`.sidebar-dock [data-chat-id$="${agentId}"]`);
+  await row.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  const from = await row.boundingBox();
+  assert.ok(from);
+  await page.mouse.move(from.x + 60, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 64, from.y + from.height / 2 - 6, { steps: 3 });
+  // The list scrolls while the pointer is near its start, so the target is read again for each part.
+  for (let part = 1; part <= 40; part += 1) {
+    const to = await header(folder).boundingBox();
+    assert.ok(to);
+    const end = Math.max(70, to.y + to.height / 2);
+    const start = from.y + from.height / 2;
+    await page.mouse.move(to.x + 60, start + (end - start) * Math.min(1, part / 25));
+  }
+  await page.mouse.up();
+}
+
+/** Opens a menu after the list has scrolled: a scroll closes it. */
+async function openMenu(target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await target.click({ button: "right" });
+}
+
 function viewOrder(from: Page): Promise<string[]> {
   return from.locator(".sidebar-dock [data-section-id] > header .sidebar-dock-name").allTextContents();
 }
@@ -117,7 +151,9 @@ async function drag(source: string, target: string, at: { heading: number } | { 
   const to = await element.boundingBox();
   assert.ok(from && to);
   // The target can be scrolled out: the list scrolls while the pointer is near its start or its end.
-  const y = Math.max(54, Math.min(to.y + to.height * ("heading" in at ? at.heading : at.row), size.height - 65));
+  const aim = (box: { y: number; height: number }) =>
+    Math.max(54, Math.min(box.y + box.height * ("heading" in at ? at.heading : at.row), size.height - 65));
+  const y = aim(to);
   await page.mouse.move(from.x + 60, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 64, from.y + from.height / 2 + 6, { steps: 3 });
@@ -125,6 +161,15 @@ async function drag(source: string, target: string, at: { heading: number } | { 
   for (let part = 1; part <= 25; part += 1) {
     const start = from.y + from.height / 2 + 6;
     await page.mouse.move(to.x + 70, start + ((y - start) * part) / 25);
+  }
+  // A scroll moves the target, so the pointer follows it until it stays.
+  for (let last = Number.NaN, still = 0; still < 5; ) {
+    const box = await element.boundingBox();
+    assert.ok(box);
+    still = box.y === last ? still + 1 : 0;
+    last = box.y;
+    await page.mouse.move(to.x + 70 + (still % 2), aim(box));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
   }
   await page.locator(".sidebar-section-drop-before, .sidebar-section-drop-after").first().waitFor();
   if (shot) await page.screenshot({ path: resolve(out, `${shot}.png`) });
@@ -194,7 +239,7 @@ try {
   await step(
     "Move down in the menu steps over a folder of another machine",
     async () => {
-      await header("Ops").click({ button: "right" });
+      await openMenu(header("Ops"));
       await page.getByRole("menuitem", { name: "Move down" }).click();
     },
     ["Home", "Ops", "Clients", "Research", "Archive", "Writing"],
@@ -233,6 +278,83 @@ try {
     },
     ["Writing", "Home", "Ops", "Research", "Clients", "Travel", "Archive"],
     [],
+  );
+  await step(
+    "a folder with the name of a folder on another machine shows as one",
+    async () => {
+      const create: SidebarLayoutAction = { type: "create", name: "home", agentId: "research" };
+      await Effect.runPromise(storeOf("vps").mutate(create, agentIds));
+      await page.evaluate(() => window.refreshLayouts());
+      await botIn("Home", "research").waitFor();
+    },
+    ["Writing", "Home", "Ops", "Research", "Clients", "Travel", "Archive"],
+    [],
+  );
+  assert.equal(await botIn("Home", "home").count(), 1);
+  await page.screenshot({ path: resolve(out, "merged.png") });
+  await step(
+    "Rename changes the folder on both machines",
+    async () => {
+      await openMenu(header("Home"));
+      await page.getByRole("menuitem", { name: "Rename" }).click();
+      await page.locator(".sidebar-dock input").fill("Personal");
+      await page.keyboard.press("Enter");
+    },
+    ["Writing", "Personal", "Ops", "Research", "Clients", "Travel", "Archive"],
+    ["mac:rename", "vps:rename"],
+  );
+  await step(
+    "a bot dropped in the folder stays on its machine, which gets the folder",
+    async () => {
+      await dragBot("archive", "Personal");
+      await botIn("Personal", "archive").waitFor();
+    },
+    ["Writing", "Personal", "Ops", "Research", "Clients", "Travel", "Archive"],
+    ["old:create"],
+  );
+  assert.ok(serverOrder("old").includes("Personal"));
+  await step(
+    "Move to does the same from the menu",
+    async () => {
+      await openMenu(page.locator('.sidebar-dock [data-chat-id$="home"]'));
+      await page.getByRole("menuitem", { name: "Move to" }).hover();
+      await page.getByRole("menuitem", { name: "Travel" }).click();
+      await botIn("Travel", "home").waitFor();
+    },
+    ["Writing", "Personal", "Ops", "Research", "Clients", "Travel", "Archive"],
+    ["mac:create"],
+  );
+  await step(
+    "a drag moves the shared folder as one",
+    async () => {
+      await header("Personal").evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await drag("Personal", "Travel", { heading: 0.9 });
+    },
+    ["Writing", "Ops", "Research", "Clients", "Travel", "Personal", "Archive"],
+    // The folder is last on the VPS already, so the VPS gets nothing.
+    ["mac:nest", "old:move"],
+  );
+  await step(
+    "the shared folder keeps its place while its first machine is offline",
+    () => page.evaluate(() => window.setOffline("mac")),
+    ["Ops", "Research", "Clients", "Travel", "Personal", "Archive"],
+    [],
+  );
+  await step(
+    "and when that machine is back",
+    () => page.evaluate(() => window.setOffline(null)),
+    ["Writing", "Ops", "Research", "Clients", "Travel", "Personal", "Archive"],
+    [],
+  );
+  await step(
+    "Delete removes the folder on each machine",
+    async () => {
+      await openMenu(header("Personal"));
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page.getByRole("button", { name: "Delete" }).last().click();
+    },
+    ["Writing", "Ops", "Research", "Clients", "Travel", "Archive"],
+    ["mac:delete", "vps:delete", "old:delete"],
   );
   report.passed = true;
 } finally {

@@ -3739,20 +3739,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!merged) return;
     const resolved = resolveAllMachinesLayoutAction(merged, action, {
       sectionOrder: allMachinesOrder.sectionOrder(),
+      mutable: (serverId) => allMachinesMutableServerIds().has(serverId),
       foldersSupported: (serverId) => allMachinesFoldersServerIds().has(serverId),
     });
     if (!resolved) return;
-    if (resolved.action) {
-      if (resolved.serverId === workspace.state.host?.hostId) await workspace.mutateSidebarLayout(resolved.action);
-      else {
-        const mutateBackground = backgroundHosts?.mutateSidebarLayout;
-        if (!mutateBackground) return;
-        const layout = await mutateBackground(resolved.serverId, resolved.action);
+    await Promise.all(
+      resolved.edits.map(async (edit) => {
+        if (edit.serverId === workspace.state.host?.hostId) {
+          await workspace.mutateSidebarLayout(edit.action);
+          return;
+        }
+        const layout = await backgroundHosts?.mutateSidebarLayout?.(edit.serverId, edit.action);
+        if (!layout) return;
         setBackgroundLayouts((draft) => {
-          draft[resolved.serverId] = layout;
+          draft[edit.serverId] = layout;
         });
-      }
-    }
+      }),
+    );
     if (resolved.sectionOrder) allMachinesOrder.saveSectionOrder(resolved.sectionOrder);
   }
   const sidebarThreads = createMemo(() => {

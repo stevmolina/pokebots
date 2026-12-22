@@ -66,13 +66,16 @@ function Fixture(props: { initial: Record<string, SidebarLayoutSnapshot> }) {
   async function mutate(action: SidebarLayoutAction): Promise<void> {
     const edit = resolveAllMachinesLayoutAction(merged(), action, {
       sectionOrder: sectionOrder(),
+      mutable: (serverId) => serverId !== offline(),
       foldersSupported: (serverId) => NESTING.has(serverId),
     });
     if (!edit) return;
-    if (edit.action) {
-      const layout = await window.mutateServer(edit.serverId, edit.action);
-      setLayouts((current) => ({ ...current, [edit.serverId]: layout }));
-    }
+    await Promise.all(
+      edit.edits.map(async ({ serverId, action: serverAction }) => {
+        const layout = await window.mutateServer(serverId, serverAction);
+        setLayouts((current) => ({ ...current, [serverId]: layout }));
+      }),
+    );
     if (edit.sectionOrder) saveSectionOrder(edit.sectionOrder);
   }
   return (

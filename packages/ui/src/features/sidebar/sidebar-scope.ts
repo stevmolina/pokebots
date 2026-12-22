@@ -83,15 +83,18 @@ export function createSidebarScope(props: SidebarProps) {
   const layoutDraggable = () => layoutMutable() && !listFiltered();
   const chatsDraggable = () => layoutDraggable();
   const chatServerId = (chatId: string) => props.allMachines?.agentServers.get(chatId)?.serverId ?? null;
-  const sectionServerId = (sectionId: string) => props.allMachines?.sectionServers.get(sectionId) ?? null;
   const serverIsMutable = (serverId: string | null) =>
     !props.allMachines
       ? layoutMutable()
       : serverId !== null && (props.allMachines.mutableServerIds?.has(serverId) ?? false);
   const chatMutable = (chatId: string) => layoutMutable() && serverIsMutable(chatServerId(chatId));
   const chatDraggable = (chatId: string) => chatsDraggable() && serverIsMutable(chatServerId(chatId));
-  const sectionMutable = (sectionId: string) => layoutMutable() && serverIsMutable(sectionServerId(sectionId));
-  const sectionDraggable = (sectionId: string) => layoutDraggable() && serverIsMutable(sectionServerId(sectionId));
+  /** The servers of a folder in All machines that take edits now. An edit of the folder goes to each of them. */
+  const sectionMutableServers = (sectionId: string) =>
+    (props.allMachines?.sectionServers.get(sectionId) ?? []).filter(serverIsMutable);
+  const sectionMutable = (sectionId: string) =>
+    layoutMutable() && (!props.allMachines || sectionMutableServers(sectionId).length > 0);
+  const sectionDraggable = (sectionId: string) => layoutDraggable() && sectionMutable(sectionId);
   const chatsReorderableInSection = () =>
     layoutDraggable() && !dockActive() && !sidebarChatOrderSortsSections(props.chatOrder);
   const {
@@ -155,12 +158,9 @@ export function createSidebarScope(props: SidebarProps) {
   const sectionFoldersSupported = (sectionId: string) => {
     if (!foldersSupported()) return false;
     if (!props.allMachines) return true;
-    const serverId = sectionServerId(sectionId);
-    return (
-      serverId !== null &&
-      serverIsMutable(serverId) &&
-      (props.allMachines.foldersSupportedServerIds?.has(serverId) ?? false)
-    );
+    const nesting = props.allMachines.foldersSupportedServerIds;
+    const servers = sectionMutableServers(sectionId);
+    return servers.length > 0 && servers.every((serverId) => nesting?.has(serverId) ?? false);
   };
   /** All machines always has the rules, as its list mixes servers with and without folders in folders. */
   const dragFolders = (sectionId: string) =>
@@ -232,7 +232,6 @@ export function createSidebarScope(props: SidebarProps) {
     props,
     scrollFades,
     sectionAcceptsChat,
-    sectionServerId,
     folders: dragFolders,
     sectionIsCollapsed,
     toggleSection,
@@ -357,6 +356,7 @@ export function createSidebarScope(props: SidebarProps) {
     saveSectionEditor,
     scrollFades,
     sectionDeleteTarget,
+    sectionAcceptsChat,
     sectionCanNest,
     sectionChatCount,
     sectionChildren,
@@ -368,7 +368,6 @@ export function createSidebarScope(props: SidebarProps) {
     sectionMutable,
     sectionParent,
     sectionPosition,
-    sectionServerId,
     sectionSiblingIndex,
     sectionUnreadCount,
     setAgentListElement,
