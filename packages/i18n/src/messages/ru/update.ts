@@ -34,6 +34,20 @@ export const messages = {
   "update.provider.showDetails": "Показать подробности",
   "update.provider.hideDetails": "Скрыть подробности",
   "update.provider.autoUpdated": "{name} обновлён до {version}",
+  "update.provider.failedAll": {
+    one: "Не удалось обновить {count} провайдера",
+    few: "Не удалось обновить {count} провайдера",
+    many: "Не удалось обновить {count} провайдеров",
+    other: "Не удалось обновить {count} провайдера",
+  },
+  "update.provider.failedAllDetail": "{names}. Pokebots продолжает попытки. Агенты используют установленные версии.",
+  "update.provider.retryAll": "Повторить все",
+  "update.provider.retryingAll": {
+    one: "Обновление {count} провайдера",
+    few: "Обновление {count} провайдеров",
+    many: "Обновление {count} провайдеров",
+    other: "Обновление {count} провайдера",
+  },
 
   "update.scheduled.title": "{name} запланировал(а) обновление Pokebots",
   "update.scheduled.automaticTitle": "Pokebots устанавливает обновление",

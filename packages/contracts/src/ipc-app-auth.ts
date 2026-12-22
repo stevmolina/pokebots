@@ -201,6 +201,12 @@ export interface ProviderRuntimeStatus {
   progress: number | null;
   message: string | null;
   version: string | null;
+  /**
+   * Set with `download-error` when the failed update was one that this computer started itself.
+   * `retrying`: it tries again soon, so nothing interrupts the user. `lasting`: it has failed for a
+   * day. Stays on this computer: the Team API does not send it.
+   */
+  automaticFailure?: "retrying" | "lasting";
 }
 
 export interface ProviderRuntimeSnapshot {

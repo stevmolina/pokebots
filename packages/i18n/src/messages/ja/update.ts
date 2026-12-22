@@ -34,6 +34,11 @@ export const messages = {
   "update.provider.showDetails": "詳細を表示",
   "update.provider.hideDetails": "詳細を隠す",
   "update.provider.autoUpdated": "{name} を {version} に更新しました",
+  "update.provider.failedAll": { other: "{count} 件のプロバイダーを更新できませんでした" },
+  "update.provider.failedAllDetail":
+    "{names}。Pokebots は再試行を続けます。エージェントはインストール済みのバージョンを使用します。",
+  "update.provider.retryAll": "すべて再試行",
+  "update.provider.retryingAll": { other: "{count} 件のプロバイダーを更新中" },
   "update.scheduled.title": "{name} が Pokebots のアップデートを予定しました",
   "update.scheduled.automaticTitle": "Pokebots がアップデートをインストールします",
   "update.scheduled.whenIdle": "エージェントがアイドル状態になると Pokebots が再起動します。",

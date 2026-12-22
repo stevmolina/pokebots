@@ -36,6 +36,10 @@ export const messages = {
   "update.provider.showDetails": "显示详情",
   "update.provider.hideDetails": "隐藏详情",
   "update.provider.autoUpdated": "{name} 已更新到 {version}",
+  "update.provider.failedAll": { one: "{count} 个提供商未能更新", other: "{count} 个提供商未能更新" },
+  "update.provider.failedAllDetail": "{names}。Pokebots 会继续重试。你的智能体使用已安装的版本。",
+  "update.provider.retryAll": "全部重试",
+  "update.provider.retryingAll": { one: "正在更新 {count} 个提供商", other: "正在更新 {count} 个提供商" },
 
   // An update that an admin of this server asked for. {name} is the admin.
   "update.scheduled.title": "{name} 计划了一次 Pokebots 更新",

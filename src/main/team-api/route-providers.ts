@@ -565,7 +565,7 @@ function wireSnapshotV4(snapshot: ProviderRuntimeSnapshot): WireProviderRuntimeS
   };
 }
 
-function wireStatus(status: ProviderRuntimeStatus): ProviderRuntimeStatus {
+function wireStatus({ automaticFailure: _local, ...status }: ProviderRuntimeStatus): ProviderRuntimeStatus {
   return { ...status, message: status.message?.slice(0, RUNTIME_MESSAGE_LIMIT) ?? null };
 }
 

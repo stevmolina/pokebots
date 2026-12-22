@@ -35,6 +35,14 @@ export const messages = defineMessages("update", {
   "update.provider.showDetails": "Show details",
   "update.provider.hideDetails": "Hide details",
   "update.provider.autoUpdated": "{name} updated to {version}",
+  // One notification for all automatic updates that have failed for a day. {names} is a list of providers.
+  "update.provider.failedAll": {
+    one: "{count} provider could not update",
+    other: "{count} providers could not update",
+  },
+  "update.provider.failedAllDetail": "{names}. Pokebots keeps trying. Your agents use the installed versions.",
+  "update.provider.retryAll": "Retry all",
+  "update.provider.retryingAll": { one: "Updating {count} provider", other: "Updating {count} providers" },
 
   // An update that an admin of this server asked for. {name} is the admin.
   "update.scheduled.title": "{name} scheduled a Pokebots update",

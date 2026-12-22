@@ -33,6 +33,13 @@ export const messages = {
   "update.provider.showDetails": "Mostrar detalhes",
   "update.provider.hideDetails": "Ocultar detalhes",
   "update.provider.autoUpdated": "{name} atualizado para {version}",
+  "update.provider.failedAll": {
+    one: "Não foi possível atualizar {count} provedor",
+    other: "Não foi possível atualizar {count} provedores",
+  },
+  "update.provider.failedAllDetail": "{names}. O Pokebots continua tentando. Seus agentes usam as versões instaladas.",
+  "update.provider.retryAll": "Repetir tudo",
+  "update.provider.retryingAll": { one: "Atualizando {count} provedor", other: "Atualizando {count} provedores" },
   "update.scheduled.title": "{name} agendou uma atualização do Pokebots",
   "update.scheduled.automaticTitle": "O Pokebots instala uma atualização",
   "update.scheduled.whenIdle": "O Pokebots reinicia quando os agentes estão ociosos.",
