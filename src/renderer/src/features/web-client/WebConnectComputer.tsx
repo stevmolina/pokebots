@@ -11,7 +11,7 @@ import {
   Text,
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { Show } from "solid-js";
+import { onCleanup, onMount, Show } from "solid-js";
 
 /** The first screen of the web client when the account has no computer to connect to. */
 export function WebConnectComputer(props: {
@@ -28,6 +28,41 @@ export function WebConnectComputer(props: {
   onRefresh: () => void;
 }) {
   const { t } = useText();
+  // Public sign-up creates a private server after email verification. Other installations
+  // may need a manual connection and must keep their existing setup options.
+  if (window.location.origin === "https://app.pokebots.xyz" || window.location.origin === "https://pokebots.xyz") {
+    onMount(() => {
+      const timer = window.setInterval(() => {
+        if (!document.hidden && !props.loading && !props.failed) props.onRefresh();
+      }, 5000);
+      const stop = window.setTimeout(() => window.clearInterval(timer), 180000);
+      onCleanup(() => {
+        window.clearInterval(timer);
+        window.clearTimeout(stop);
+      });
+    });
+    return (
+      <section class="conversation-panel web-connect" aria-labelledby="web-connect-title">
+        <div class="web-connect-card">
+          <header class="web-connect-header">
+            <AppLogo variant="production" class="web-connect-logo" />
+            <Heading as="h2" size="lg" id="web-connect-title">
+              {props.failed ? t("webClient.notice.hostsFailed") : t("webClient.notice.findingHosts")}
+            </Heading>
+            <ErrorReference reference={props.failed ? props.reference : null} />
+          </header>
+          <Button
+            loading={props.loading}
+            loadingLabel={t("webClient.notice.findingHosts")}
+            onClick={() => props.onRefresh()}
+          >
+            <RefreshCw aria-hidden="true" />
+            {t("webClient.notice.refreshHosts")}
+          </Button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section class="conversation-panel web-connect" aria-labelledby="web-connect-title">
       <div class="web-connect-card">
