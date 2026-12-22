@@ -476,6 +476,7 @@ function eventStream(ids: readonly string[], connect: (id: string) => Promise<vo
     onRemoteComputerCall: none,
     onSessionRunnerCall: none,
     onOffline: none,
+    onConnected: none,
     onChanged: none,
   };
   return new EventStream(options);
