@@ -15,7 +15,7 @@ import { AgentPinAvatar } from "@/features/agents/components/agent-pin-avatar";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { BridgedServerStack } from "@/features/channels/components/bridged-server-mark";
-import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { ChannelAvatar, hasOwnPicture } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
@@ -178,7 +178,7 @@ export const ChatHeader = memo(function ChatHeader({
           <Typography.Paragraph className="font-semibold" numberOfLines={1} style={typeScale.rowTitle}>
             {title ?? target.name}
           </Typography.Paragraph>
-          <RoomSummaryLine room={room} />
+          <RoomSummaryLine room={room} mark={hasOwnPicture(channelPicture)} />
         </View>
       ) : (
         <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>

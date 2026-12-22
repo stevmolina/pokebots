@@ -67,9 +67,15 @@ const PICTURE_RADIUS = 0.3;
 type ChannelPictureSource = Pick<ChannelSummary, "members"> &
   Partial<Pick<ChannelSummary, "id" | "icon" | "imageUrl" | "room">>;
 
+/** A picture that a person chose: an uploaded image or an icon. */
+export function hasOwnPicture(channel: Partial<Pick<ChannelSummary, "icon" | "imageUrl">>): boolean {
+  return Boolean(channel.imageUrl || knownChannelIcon(channel.icon));
+}
+
 /**
- * The picture of a channel: its uploaded image, else its icon on a colour, else the member faces.
- * The image loads only with `serverId`; without it the channel shows its icon or its faces.
+ * The picture of a channel: its uploaded image, else its icon on a colour, else the member faces,
+ * or two people for a shared room. The image loads only with `serverId`; without it the channel
+ * shows what it has in place of the image.
  */
 export const ChannelAvatar = memo(function ChannelAvatar({
   channel,
@@ -87,6 +93,9 @@ export const ChannelAvatar = memo(function ChannelAvatar({
   const icon = knownChannelIcon(channel.icon);
   const fallback = icon ? (
     <ChannelIconTile name={icon.name} hue={icon.hue} size={size} disconnected={disconnected} />
+  ) : channel.room ? (
+    // As on desktop, a shared room never shows the faces of my agents: they are not the whole room.
+    <PeoplePicture size={size} disconnected={disconnected} />
   ) : (
     <MemberFaces channel={channel} agents={agents} size={size} disconnected={disconnected} />
   );
@@ -105,17 +114,23 @@ export const ChannelAvatar = memo(function ChannelAvatar({
 });
 
 /**
- * The picture of a shared room with no image, no icon and no agent of mine, as on the desktop. An
- * invitation has nothing else to show, so its row draws this too.
+ * The picture of a shared room with no image and no icon, as on the desktop. An invitation has
+ * nothing else to show, so its row draws this too.
  */
-export function PeoplePicture({ size }: { size: number }) {
+export function PeoplePicture({ size, disconnected = false }: { size: number; disconnected?: boolean }) {
   const muted = useThemeColor("muted");
   return (
     <View
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: disconnected ? DISCONNECTED_APPEARANCE.opacity : 1,
+      }}
     >
       <UsersRound color={String(muted)} size={size * 0.56} />
     </View>
@@ -220,7 +235,7 @@ const MemberFaces = memo(function MemberFaces({
   size,
   disconnected,
 }: {
-  channel: Pick<ChannelSummary, "members"> & Partial<Pick<ChannelSummary, "room">>;
+  channel: Pick<ChannelSummary, "members">;
   agents: ReadonlyMap<string, MobileAgent>;
   size: number;
   disconnected: boolean;
@@ -240,11 +255,7 @@ const MemberFaces = memo(function MemberFaces({
       importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
     >
-      {total ? null : channel.room ? (
-        <PeoplePicture size={size} />
-      ) : (
-        <Folder color={String(muted)} size={size * 0.56} />
-      )}
+      {total ? null : <Folder color={String(muted)} size={size * 0.56} />}
       {channel.members.slice(0, faceCount).map((member, index) => {
         const agent = agents.get(member.agentId);
         const [x, y] = cells[index] ?? [0, 0];

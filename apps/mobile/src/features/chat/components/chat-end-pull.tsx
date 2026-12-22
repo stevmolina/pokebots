@@ -368,6 +368,7 @@ export function ChatEndPullRing({
                 members: target.members.map((member) => ({ agentId: member.id })),
                 icon: target.icon,
                 imageUrl: target.imageUrl,
+                ...(target.room ? { room: target.room } : {}),
               }}
               agents={members}
               size={AVATAR_SIZE}

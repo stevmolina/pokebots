@@ -10,8 +10,11 @@ import { peopleNames } from "../model/shared-room";
 /** More names than this read as a count, so the line keeps its sense in a narrow header. */
 const NAMED_PEOPLE = 3;
 
-/** The globe and "Ana, Ben and you" under the room name in the chat header. */
-export function RoomSummaryLine({ room }: { room: SharedRoomView }) {
+/**
+ * "Ana, Ben and you" under the room name in the chat header. `mark` adds the globe, for a room whose
+ * picture does not already say that it is shared.
+ */
+export function RoomSummaryLine({ room, mark }: { room: SharedRoomView; mark: boolean }) {
   const { t, format } = useText();
   const muted = String(useThemeColor("muted"));
   const { others, you } = peopleNames(room.people);
@@ -27,7 +30,7 @@ export function RoomSummaryLine({ room }: { room: SharedRoomView }) {
       accessibilityLabel={`${t("mobile.channel.room.shared")}, ${summary}`}
       className="flex-row items-center gap-1"
     >
-      <Globe size={11} color={muted} />
+      {mark ? <Globe size={11} color={muted} /> : null}
       <Typography.Paragraph className="min-w-0 shrink text-muted" numberOfLines={1} style={typeScale.small}>
         {summary}
       </Typography.Paragraph>
