@@ -62,6 +62,7 @@ import type { DevicePeerCloseReason } from "./device-peer-log";
 import type { RemoteConnectTrace } from "./remote-connect-trace";
 
 const slowCallLogger = createOpenBotLogger("slow-call");
+const logger = createOpenBotLogger("team-webrtc-client");
 
 function capabilityListKey(protocol: number | undefined): string {
   return `p${protocol ?? 0}`;
@@ -229,6 +230,8 @@ interface ActiveHost {
   cancelled: boolean;
   /** Closed by `stop` with its session kept for the next run, so nothing may end that session. */
   released: boolean;
+  /** An event was lost, and the bridge closes the connection. The data that still arrives is dropped. */
+  dropping: boolean;
   /** Fails the wait for authentication, with "cancelled" when no cause is given. */
   cancelConnectionWait: ((cause?: Error) => void) | null;
   expirationTimer: ReturnType<typeof setTimeout> | null;
@@ -1328,6 +1331,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       connecting: null,
       cancelled: false,
       released: false,
+      dropping: false,
       cancelConnectionWait: null,
       expirationTimer: null,
       protocolProbe: null,
@@ -1849,7 +1853,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     data: string | ArrayBuffer,
   ): void => {
     const active = this.#active.get(hostId);
-    if (!active) return;
+    if (!active || active.dropping) return;
     if (channel === "rpc" || channel === "rpc-bulk") {
       if (!isString(data)) {
         if (!active.connected) {
@@ -2076,7 +2080,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         return;
       }
       if (frame.sequence !== lastSequence + 1) {
-        this.#failProtocol(hostId, sourceText("error.remote.eventGap"));
+        this.#dropAfterEventGap(hostId, lastSequence + 1, frame.sequence);
         return;
       }
       const optional =
@@ -2148,7 +2152,29 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     return (this.#hostProtocols.get(hostId) ?? 0) >= TEAM_PROTOCOL_V9;
   }
 
+  /**
+   * An event did not arrive, as after a long network stall. The host does not send it again, so the app
+   * connects again and loads the state, as after a network drop. It is not a protocol error: that stops
+   * the server until the user selects Retry.
+   */
+  #dropAfterEventGap(hostId: string, expected: number, received: number): void {
+    const active = this.#active.get(hostId);
+    if (!active) return;
+    logger.warn("An event of the host was lost. The app connects again.", { expected, received });
+    active.dropping = true;
+    void Effect.runPromise(
+      this.#owned(TeamClientBridge.use((bridge) => bridge.disconnect(hostId)).pipe(Effect.catch(() => Effect.void))),
+    )
+      .catch(() => undefined)
+      .then(() => {
+        active.dropping = false;
+        if (this.#active.get(hostId) === active) this.#onDisconnected(hostId, "channel-error");
+      });
+  }
+
   #failProtocol(hostId: string, message: string): void {
+    // The workspace shows one general text for each of these, so the log has the check that failed.
+    logger.warn("The app stopped a connection because the host sent data that it cannot use.", { reason: message });
     this.#files.setPeerAuthenticated(hostId, false);
     const error = new TeamWebRtcRequestError(502, "protocol_error", message);
     for (const [requestId, pending] of this.#pending) {

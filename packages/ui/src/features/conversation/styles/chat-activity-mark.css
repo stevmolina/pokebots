@@ -47,14 +47,23 @@
     animation: chat-activity-scan-motion 3s ease-in-out infinite alternate;
   }
 
+  /* A window slides over the strokes while they move back by the same amount, so they are
+     drawn and wiped in place. Both are transforms, so nothing repaints. Animating
+     stroke-dashoffset repainted each mark on every frame. */
   .chat-activity-mark[data-animated] .chat-activity-write {
-    stroke-dasharray: 40;
     animation: chat-activity-write-motion 3s ease-in-out infinite;
   }
 
+  .chat-activity-mark[data-animated] .chat-activity-write path {
+    animation: chat-activity-write-hold 3s ease-in-out infinite;
+  }
+
   .chat-activity-mark[data-animated] .chat-activity-check {
-    stroke-dasharray: 13;
     animation: chat-activity-check-motion 3s ease-in-out infinite;
+  }
+
+  .chat-activity-mark[data-animated] .chat-activity-check path {
+    animation: chat-activity-check-hold 3s ease-in-out infinite;
   }
 
   .chat-activity-mark[data-animated] .chat-activity-cursor {
@@ -92,31 +101,62 @@
 
 @keyframes chat-activity-write-motion {
   0% {
-    stroke-dashoffset: 37;
+    transform: translateX(-37px);
   }
 
   65%,
   85% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
 
   100% {
-    stroke-dashoffset: -40;
+    transform: translateX(40px);
+  }
+}
+
+@keyframes chat-activity-write-hold {
+  0% {
+    transform: translateX(37px);
+  }
+
+  65%,
+  85% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-40px);
   }
 }
 
 @keyframes chat-activity-check-motion {
   0%,
   10% {
-    stroke-dashoffset: 13;
+    transform: translateX(-9.19px);
   }
 
   55%,
   85% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
 
   100% {
-    stroke-dashoffset: -13;
+    transform: translateX(9.19px);
+  }
+}
+
+@keyframes chat-activity-check-hold {
+  0%,
+  10% {
+    transform: translateX(9.19px);
+  }
+
+  55%,
+  85% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-9.19px);
   }
 }

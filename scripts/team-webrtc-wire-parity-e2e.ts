@@ -6,11 +6,14 @@
 //   is the frame of the v3 WebRTC codec, which those protocols used before.
 // - With `--before=<git ref>`: the same corpus runs on a `git archive` copy of
 //   `packages/contracts/src` at that ref, and each result must be the same, byte for byte.
+// - Always: a payload in fragments arrives complete when the network stops for minutes between two
+//   fragments. The receiver dropped it after 30 seconds with no error, and the next event had a gap.
 // Run: `bun run test:team-webrtc-wire-parity` (CI), or add `-- --before=<ref>` for the comparison.
 // Writes .openbot-build/team-webrtc-wire-parity-e2e/{after,before,report}.json.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "@pokebots/team-client/webrtc-framing";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/team-webrtc-wire-parity-e2e");
@@ -345,10 +348,26 @@ function bodylessMismatches(results: Record<string, Outcome>): string[] {
   return mismatches;
 }
 
+/** The pauses, in seconds, after which a payload in fragments did not arrive complete. */
+function lostAfterPause(): number[] {
+  const payload = "x".repeat(300_000);
+  return [1, 35, 300].filter((seconds) => {
+    const decoder = new TeamWebRtcPayloadDecoder();
+    let now = 0;
+    let received: string | ArrayBuffer | undefined;
+    for (const frame of encodeTeamWebRtcPayload(payload, 64 * 1024, 7)) {
+      received = decoder.push(frame, now);
+      now += seconds * 1_000;
+    }
+    return received !== payload;
+  });
+}
+
 mkdirSync(OUT, { recursive: true });
 const after = await runCorpus(join(ROOT, "packages/contracts/src"));
 writeFileSync(join(OUT, "after.json"), `${JSON.stringify(after, null, 2)}\n`);
 const bodyless = bodylessMismatches(after);
+const lostPauses = lostAfterPause();
 
 let before: { ref: string; commit: string; compared: number; mismatches: string[] } | null = null;
 if (beforeRef) {
@@ -381,9 +400,10 @@ const report = {
   cases: Object.keys(after).length,
   errors: Object.values(after).filter((value) => "error" in value).length,
   bodylessMismatches: bodyless,
+  lostAfterPauseSeconds: lostPauses,
   before,
 };
 writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 const summary = { ...report, before: before && { ...before, mismatches: before.mismatches.slice(0, 20) } };
 process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
-if (bodyless.length > 0 || (before && before.mismatches.length > 0)) process.exit(1);
+if (bodyless.length > 0 || lostPauses.length > 0 || (before && before.mismatches.length > 0)) process.exit(1);

@@ -93,7 +93,6 @@ export const messages = {
   "error.remote.connectionCancelled": "La connessione remota è stata annullata.",
   "error.remote.hostDisconnected":
     "La connessione al server si è interrotta. Controlla se l'azione è stata completata, poi riprova.",
-  "error.remote.eventGap": "La sequenza di eventi dell'host presenta un'interruzione.",
   "error.remote.malformedKnownEvent": "L'host ha restituito un evento noto malformato.",
   "error.remote.fileTransportIsStopped": "Il trasporto file WebRTC è fermo.",
   "error.remote.fileTooLarge": "Il file è più grande di 100 MB.",
