@@ -519,11 +519,9 @@ export function createSidebarDataStore(deps: {
     if (parentId === null) return true;
     if (!customSectionById().has(parentId) || sectionIsInside(parentId, sectionId)) return false;
     if (props.allMachines) {
-      // Each server that has the folder must have the new parent too, and keep folders in folders.
-      const { foldersSupportedServerIds, sectionServers } = props.allMachines;
-      const parentServers = sectionServers.get(parentId) ?? [];
-      const servers = sectionServers.get(sectionId) ?? [];
-      if (!servers.every((id) => parentServers.includes(id) && foldersSupportedServerIds?.has(id))) return false;
+      const sourceServer = props.allMachines.sectionServers.get(sectionId);
+      if (!sourceServer || sourceServer !== props.allMachines.sectionServers.get(parentId)) return false;
+      if (!props.allMachines.foldersSupportedServerIds?.has(sourceServer)) return false;
     }
     return sectionDepth(parentId) + 1 + sidebarFolderHeight(folderParents(), sectionId) < SIDEBAR_FOLDER_LEVELS;
   }
@@ -568,12 +566,7 @@ export function createSidebarDataStore(deps: {
     if (sectionId !== SIDEBAR_UNASSIGNED_SECTION_ID && !customSectionById().has(sectionId)) return false;
     if (!props.allMachines || chatId === undefined || sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return true;
     const chatServer = props.allMachines.agentServers.get(chatId)?.serverId;
-    if (chatServer === undefined) return false;
-    // A top folder that the server of the chat does not have is made there on the drop.
-    return (
-      sectionParent(sectionId) === null ||
-      Boolean(props.allMachines.sectionServers.get(sectionId)?.includes(chatServer))
-    );
+    return chatServer !== undefined && chatServer === props.allMachines.sectionServers.get(sectionId);
   }
 
   /**

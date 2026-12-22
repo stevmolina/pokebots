@@ -504,16 +504,13 @@ export function WorkspaceSidebar(props: {
     if (!merged) return;
     const resolved = resolveAllMachinesLayoutAction(merged, action, {
       sectionOrder: allMachines.sectionOrder(),
-      mutable: (serverId) => allMachinesMutableServerIds().has(serverId),
       foldersSupported: (serverId) => allMachinesFoldersServerIds().has(serverId),
     });
     if (!resolved) return;
-    await Promise.all(
-      resolved.edits.map(async (edit) => {
-        if (edit.serverId === activeServerId()) await mutateSidebarLayout(edit.action);
-        else await allMachines.mutateSidebarLayout(edit.serverId, edit.action);
-      }),
-    );
+    if (resolved.action) {
+      if (resolved.serverId === activeServerId()) await mutateSidebarLayout(resolved.action);
+      else await allMachines.mutateSidebarLayout(resolved.serverId, resolved.action);
+    }
     if (resolved.sectionOrder) allMachines.saveSectionOrder(resolved.sectionOrder);
   }
   const sidebarThreadLanes = createMemo(() => {

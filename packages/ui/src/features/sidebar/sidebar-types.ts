@@ -126,8 +126,8 @@ export interface SidebarAllMachines {
   attention: Readonly<Record<string, SidebarMachineAttention>>;
   /** The server and own id of each agent row, by row id. */
   agentServers: ReadonlyMap<string, SidebarMachineAgentRef>;
-  /** The servers that have each folder, by folder id: folders with the same name show as one. */
-  sectionServers: ReadonlyMap<string, readonly string[]>;
+  /** The server of each folder, by folder id. */
+  sectionServers: ReadonlyMap<string, string>;
   /** Servers that are online and accept sidebar layout edits (`sidebar-layout`). */
   mutableServerIds?: ReadonlySet<string> | undefined;
   /** Servers that support nested folders (`sidebar-folders-v1`). */

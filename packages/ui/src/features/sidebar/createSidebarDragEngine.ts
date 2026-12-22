@@ -62,6 +62,8 @@ export interface SidebarDragEngineDeps {
   props: SidebarProps;
   scrollFades: ReturnType<typeof createScrollFades>;
   sectionAcceptsChat: (sectionId: string, chatId?: string) => boolean;
+  /** The server that owns a section in All machines, or null outside All machines. */
+  sectionServerId: (sectionId: string) => string | null;
   /** The folder rules for a dragged folder. Null when the host keeps sections flat. */
   folders: (sectionId: string) => SidebarDragFolders | null;
   /** Whether a section is closed, so a drag that rests on it can open it. */
@@ -236,16 +238,16 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
       sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
     }
-    // In All machines, a folder can go beside a top folder of any server, but in a folder only when its
-    // servers have that folder too. A nested folder that cannot take it is no target: its top folder is.
+    // In All machines, a folder can go beside a top folder of any server, but in a folder only on its own
+    // server. A folder in a folder of another server is no target, so its top folder takes the drop.
     if (deps.props.allMachines && dragSession?.source.kind === "section") {
       const sourceId = dragSession.source.id;
       const folders = deps.folders(sourceId);
       sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
       sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
       for (const sectionId of [...sectionDragSlots.keys()]) {
-        const parentId = folders?.parent(sectionId) ?? null;
-        if (parentId !== null && !folders?.canNest(sourceId, parentId)) sectionDragSlots.delete(sectionId);
+        const sameServer = deps.sectionServerId(sectionId) === deps.sectionServerId(sourceId);
+        if (!sameServer && folders?.parent(sectionId) !== null) sectionDragSlots.delete(sectionId);
       }
     }
   }

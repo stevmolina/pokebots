@@ -5,6 +5,7 @@ import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
+  type SidebarSection,
   sidebarFolderParents,
   sidebarFolderTreeOrder,
 } from "@pokebots/contracts/ipc";
@@ -59,10 +60,8 @@ export interface AllMachinesSidebar {
   agentMoods: Record<string, AvatarMood>;
   layout: SidebarLayoutSnapshot;
   agentServers: Map<string, SidebarMachineAgentRef>;
-  /** The servers that have each folder. */
-  sectionServers: Map<string, string[]>;
-  /** The folder on each of those servers. */
-  sectionRefs: Map<string, SidebarMachineSectionRef[]>;
+  sectionServers: Map<string, string>;
+  sectionRefs: Map<string, SidebarMachineSectionRef>;
   rawLayouts: Map<string, SidebarLayoutSnapshot>;
   mainThreads: Map<string, SidebarThreadActivity>;
   sideThreads: Map<string, SideThreads>;
@@ -76,11 +75,6 @@ export interface AllMachinesSidebar {
  */
 function scopedId(serverId: string, id: string): string {
   return `machine:${serverId}:${id}`;
-}
-
-/** Folders of different servers with the same key show as one. */
-function folderKey(parentId: string | undefined, name: string): string {
-  return JSON.stringify([parentId ?? null, name.trim().toLowerCase()]);
 }
 
 /**
@@ -198,9 +192,8 @@ function machineAttention(source: AllMachinesSource): SidebarMachineAttention | 
  * Merges the servers of the "All machines" view into the props of one sidebar. The agents of the open
  * server keep their own ids, so their rows keep their menus, their unread marks and their threads;
  * the agents of the other servers get an id that names their server. Each server keeps its own
- * folders, and folders with the same name in the same place show as one. They show in the order of the
- * server menu until the user moves one: `sectionOrder` then mixes the top folders of all servers. The
- * agents in no folder of any server are in "Settled".
+ * folders. They show in the order of the server menu until the user moves one: `sectionOrder` then mixes
+ * the top folders of all servers. The agents in no folder of any server are in "Settled".
  *
  * `filter` keeps one server, or every server when it is null. The attention of each machine counts
  * every server, so a chip shows its dot while the filter hides that machine.
@@ -226,8 +219,6 @@ export function mergeAllMachinesSidebar(input: {
     attention: {},
   };
   const folderOrder: string[] = [];
-  /** The merged folder of each place and name. */
-  const byName = new Map<string, string>();
   for (const source of input.sources) {
     const attention = machineAttention(source);
     if (attention) result.attention[source.serverId] = attention;
@@ -255,31 +246,21 @@ export function mergeAllMachinesSidebar(input: {
     if (!layout) continue;
     result.rawLayouts.set(source.serverId, layout);
     // The folders of a server, by their ids in the merged list. The people and "Settled" are shared.
-    const folders = new Map<string, string>();
-    const names = new Map(layout.sections.map((section) => [section.id, section.name]));
-    const parents = sidebarFolderParents(layout);
-    // A parent comes before the folders in it, so its merged id is known when they need it.
-    for (const rawId of sidebarFolderTreeOrder(layout.order, parents)) {
-      const name = names.get(rawId);
-      if (name === undefined) continue;
-      const parentId = folders.get(parents.get(rawId) ?? "");
-      const key = folderKey(parentId, name);
-      const shared = byName.get(key);
-      const ref = { serverId: source.serverId, sectionId: rawId };
-      // Two folders of one server stay two folders, also with the same name.
-      if (shared !== undefined && !result.sectionServers.get(shared)?.includes(source.serverId)) {
-        folders.set(rawId, shared);
-        result.sectionRefs.get(shared)?.push(ref);
-        result.sectionServers.get(shared)?.push(source.serverId);
-        continue;
-      }
-      const id = scopedId(source.serverId, rawId);
-      folders.set(rawId, id);
-      if (shared === undefined) byName.set(key, id);
-      result.sectionRefs.set(id, [ref]);
-      result.sectionServers.set(id, [source.serverId]);
-      result.layout.sections.push(parentId === undefined ? { id, name } : { id, name, parentId });
-      folderOrder.push(id);
+    const folders = new Map<string, string>(
+      layout.sections.map((section) => [section.id, scopedId(source.serverId, section.id)]),
+    );
+    for (const section of layout.sections) {
+      const id = folders.get(section.id) ?? section.id;
+      const parentId = section.parentId === undefined ? undefined : folders.get(section.parentId);
+      const merged: SidebarSection =
+        parentId === undefined ? { id, name: section.name } : { id, name: section.name, parentId };
+      result.layout.sections.push(merged);
+      result.sectionServers.set(id, source.serverId);
+      result.sectionRefs.set(id, { serverId: source.serverId, sectionId: section.id });
+    }
+    for (const sectionId of layout.order) {
+      const id = folders.get(sectionId);
+      if (id) folderOrder.push(id);
     }
     for (const [agentId, sectionId] of Object.entries(layout.agentAssignments)) {
       const id = folders.get(sectionId);
@@ -287,21 +268,11 @@ export function mergeAllMachinesSidebar(input: {
     }
     result.layout.agentOrder.push(...layout.agentOrder.map(rowId));
   }
-  // A saved place can name a folder by the id of any server that has it.
-  const mergedIds = new Map(
-    [...result.sectionRefs].flatMap(([id, refs]) =>
-      refs.map((ref) => [scopedId(ref.serverId, ref.sectionId), id] as const),
-    ),
-  );
   const parents = sidebarFolderParents({ sections: result.layout.sections, order: folderOrder });
   const topFolders = orderAllMachinesFolders(
-    (input.sectionOrder ?? []).map((id) => mergedIds.get(id) ?? id),
+    input.sectionOrder ?? [],
     folderOrder.filter((id) => !parents.has(id)),
-    // A folder of more than one server keeps its saved place: no server alone decides it.
-    (id) => {
-      const servers = result.sectionServers.get(id) ?? [];
-      return servers.length === 1 ? servers[0] : `shared:${id}`;
-    },
+    (id) => result.sectionServers.get(id),
   );
   result.layout.order = [
     SIDEBAR_PEOPLE_SECTION_ID,
@@ -346,105 +317,121 @@ type AllMachinesEditTarget = Pick<AllMachinesSidebar, "agentServers" | "layout" 
 interface AllMachinesEditContext {
   /** The saved order of the top folders. */
   sectionOrder: readonly string[];
-  /** Whether a server takes layout edits now. A folder of several servers changes on those that do. */
-  mutable: (serverId: string) => boolean;
   /** Whether a server takes "nest" (`sidebar-folders-v1`). */
   foldersSupported: (serverId: string) => boolean;
 }
 
-/** An edit in the ids of the server that it goes to. */
-interface ServerLayoutEdit {
-  serverId: string;
-  action: SidebarLayoutAction;
-}
-
-/** One edit of the view: what each server must do, and the new order to save on this device. */
+/** One edit of the view: what its server must do, if anything, and the new order to save on this device. */
 interface AllMachinesLayoutEdit {
-  edits: ServerLayoutEdit[];
+  serverId: string;
+  action: SidebarLayoutAction | null;
   sectionOrder?: string[];
 }
 
 /**
- * Unwraps a sidebar layout edit from the merged "All machines" ids back into the servers that must
- * change and their own raw agent and section ids. A folder that several servers have changes on each of
- * them. A chat stays on its server: when that server does not have the folder, it gets a new one with the
- * same name. Returns null if the edit is not possible or names an unknown item.
+ * Unwraps a sidebar layout edit from the merged "All machines" ids back into the target server id
+ * and that server's own raw agent and section ids. Only the place of a top folder can cross servers.
+ * Returns null if another action crosses servers or names an unknown item.
  */
 export function resolveAllMachinesLayoutAction(
   merged: AllMachinesEditTarget,
   action: SidebarLayoutAction,
   context: AllMachinesEditContext,
 ): AllMachinesLayoutEdit | null {
-  const refsOf = (sectionId: string) =>
-    (merged.sectionRefs.get(sectionId) ?? []).filter((ref) => context.mutable(ref.serverId));
-  const refOn = (sectionId: string, serverId: string) =>
-    merged.sectionRefs.get(sectionId)?.find((ref) => ref.serverId === serverId)?.sectionId;
   switch (action.type) {
     case "create": {
+      const parent = action.parentId ? merged.sectionRefs.get(action.parentId) : undefined;
       const agent = action.agentId ? merged.agentServers.get(action.agentId) : undefined;
-      if (action.agentId && !agent) return null;
-      const parent = action.parentId
-        ? refsOf(action.parentId).find((ref) => !agent || ref.serverId === agent.serverId)
-        : undefined;
       if (action.parentId && !parent) return null;
+      if (action.agentId && !agent) return null;
+      if (parent && agent && parent.serverId !== agent.serverId) return null;
       const serverId = parent?.serverId ?? agent?.serverId;
       if (!serverId) return null;
       return {
-        edits: [
-          {
-            serverId,
-            action: {
-              type: "create",
-              name: action.name,
-              ...(parent ? { parentId: parent.sectionId } : {}),
-              ...(agent ? { agentId: agent.agentId } : {}),
-            },
-          },
-        ],
+        serverId,
+        action: {
+          type: "create",
+          name: action.name,
+          ...(parent ? { parentId: parent.sectionId } : {}),
+          ...(agent ? { agentId: agent.agentId } : {}),
+        },
       };
     }
-    case "rename":
-    case "delete": {
-      const edits = refsOf(action.sectionId).map(({ serverId, sectionId }) => ({
-        serverId,
-        action: { ...action, sectionId },
-      }));
-      return edits.length > 0 ? { edits } : null;
+    case "rename": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      return {
+        serverId: section.serverId,
+        action: { type: "rename", sectionId: section.sectionId, name: action.name },
+      };
     }
-    case "assign":
+    case "delete": {
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      return {
+        serverId: section.serverId,
+        action: { type: "delete", sectionId: section.sectionId },
+      };
+    }
+    case "assign": {
+      const agent = merged.agentServers.get(action.agentId);
+      if (!agent) return null;
+      if (action.sectionId === null) {
+        return { serverId: agent.serverId, action: { type: "assign", agentId: agent.agentId, sectionId: null } };
+      }
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section || section.serverId !== agent.serverId) return null;
+      return {
+        serverId: agent.serverId,
+        action: { type: "assign", agentId: agent.agentId, sectionId: section.sectionId },
+      };
+    }
     case "move-agent": {
       const agent = merged.agentServers.get(action.agentId);
       if (!agent) return null;
-      const { serverId, agentId } = agent;
-      const sectionId = action.sectionId === null ? null : refOn(action.sectionId, serverId);
-      if (sectionId === undefined) {
-        const folder = merged.layout.sections.find((section) => section.id === action.sectionId);
-        // The folder that holds a nested folder can be missing too, so only a top folder is copied.
-        if (!folder || folder.parentId !== undefined) return null;
-        return {
-          edits: [{ serverId, action: { type: "create", name: folder.name, agentId } }],
-          // The folder is now on one more server, so it needs a saved place to stay where it is.
-          sectionOrder: savedTopFolders(merged, shownTopFolders(merged), context),
-        };
+      let rawSectionId: string | null = null;
+      if (action.sectionId !== null) {
+        const section = merged.sectionRefs.get(action.sectionId);
+        if (!section || section.serverId !== agent.serverId) return null;
+        rawSectionId = section.sectionId;
       }
-      if (action.type === "assign") return { edits: [{ serverId, action: { type: "assign", agentId, sectionId } }] };
-      const before = action.beforeAgentId === null ? undefined : merged.agentServers.get(action.beforeAgentId);
-      const beforeAgentId = before?.serverId === serverId ? before.agentId : null;
-      return { edits: [{ serverId, action: { type: "move-agent", agentId, sectionId, beforeAgentId } }] };
+      let rawBeforeAgentId: string | null = null;
+      if (action.beforeAgentId !== null) {
+        const before = merged.agentServers.get(action.beforeAgentId);
+        if (!before || before.serverId !== agent.serverId) return null;
+        rawBeforeAgentId = before.agentId;
+      }
+      return {
+        serverId: agent.serverId,
+        action: {
+          type: "move-agent",
+          agentId: agent.agentId,
+          sectionId: rawSectionId,
+          beforeAgentId: rawBeforeAgentId,
+        },
+      };
     }
     case "nest": {
-      const refs = refsOf(action.sectionId);
-      if (refs.length === 0) return null;
-      if (action.parentId === null) return placeTopFolder(merged, refs, action, context);
-      const edits: ServerLayoutEdit[] = [];
-      for (const { serverId, sectionId } of refs) {
-        const parentId = refOn(action.parentId, serverId);
-        if (parentId === undefined) return null;
-        const beforeSectionId =
-          action.beforeSectionId === null ? null : (refOn(action.beforeSectionId, serverId) ?? null);
-        edits.push({ serverId, action: { type: "nest", sectionId, parentId, beforeSectionId } });
+      const section = merged.sectionRefs.get(action.sectionId);
+      if (!section) return null;
+      if (action.parentId === null) return placeTopFolder(merged, section, action, context);
+      const parent = merged.sectionRefs.get(action.parentId);
+      if (!parent || parent.serverId !== section.serverId) return null;
+      let rawBeforeId: string | null = null;
+      if (action.beforeSectionId !== null) {
+        const before = merged.sectionRefs.get(action.beforeSectionId);
+        if (!before || before.serverId !== section.serverId) return null;
+        rawBeforeId = before.sectionId;
       }
-      return { edits };
+      return {
+        serverId: section.serverId,
+        action: {
+          type: "nest",
+          sectionId: section.sectionId,
+          parentId: parent.sectionId,
+          beforeSectionId: rawBeforeId,
+        },
+      };
     }
     // The view moves its folders with "nest" only: a step of the merged list is not a step on a server.
     case "move":
@@ -452,87 +439,54 @@ export function resolveAllMachinesLayoutAction(
   }
 }
 
-/** The top folders of the view, in view order. */
-function shownTopFolders(merged: AllMachinesEditTarget): string[] {
-  const parents = sidebarFolderParents(merged.layout);
-  return merged.layout.order.filter((id) => merged.sectionRefs.has(id) && !parents.has(id));
-}
-
-/** The order to save so that the view shows `next`. */
-function savedTopFolders(
-  merged: AllMachinesEditTarget,
-  next: readonly string[],
-  context: AllMachinesEditContext,
-): string[] {
-  return savedAllMachinesFolders(context.sectionOrder, next, (id) =>
-    [...merged.rawLayouts.keys()].some((serverId) => id.startsWith(scopedId(serverId, ""))),
-  ).flatMap((id) => {
-    // Every server of a folder keeps the place, so it stays while the first of them is offline.
-    const servers = merged.sectionRefs.get(id);
-    return servers ? servers.map((ref) => scopedId(ref.serverId, ref.sectionId)) : [id];
-  });
-}
-
 /**
  * Puts a folder at the top of the view, before a folder of any server. This device keeps the place, and
- * a server of the folder gets an edit only when the order of its own folders changes.
+ * the server of the folder gets an edit only when the order of its own folders changes.
  */
 function placeTopFolder(
   merged: AllMachinesEditTarget,
-  refs: readonly SidebarMachineSectionRef[],
+  section: SidebarMachineSectionRef,
   action: Extract<SidebarLayoutAction, { type: "nest" }>,
   context: AllMachinesEditContext,
 ): AllMachinesLayoutEdit | null {
-  const shown = shownTopFolders(merged);
+  const layout = merged.rawLayouts.get(section.serverId);
+  if (!layout) return null;
+  const parents = sidebarFolderParents(merged.layout);
+  const shown = merged.layout.order.filter((id) => merged.sectionRefs.has(id) && !parents.has(id));
   const next = shown.filter((id) => id !== action.sectionId);
   const index = action.beforeSectionId === null ? next.length : next.indexOf(action.beforeSectionId);
   if (index < 0) return null;
   next.splice(index, 0, action.sectionId);
-  const sectionOrder = savedTopFolders(merged, next, context);
-  const edits = refs.flatMap((ref) => topFolderEdit(merged, ref, next, index, context.foldersSupported(ref.serverId)));
-  return { edits, sectionOrder };
-}
-
-/** The edit that gives a server the new place of one of its folders, or nothing when its order stays. */
-function topFolderEdit(
-  merged: AllMachinesEditTarget,
-  { serverId, sectionId }: SidebarMachineSectionRef,
-  next: readonly string[],
-  index: number,
-  foldersSupported: boolean,
-): ServerLayoutEdit[] {
-  const layout = merged.rawLayouts.get(serverId);
-  if (!layout) return [];
-  const parents = sidebarFolderParents(layout);
-  const folderIds = new Set(layout.sections.map((section) => section.id));
-  const current = layout.order.filter((id) => folderIds.has(id) && !parents.has(id));
-  const rest = current.filter((id) => id !== sectionId);
-  const onServer = (ids: readonly string[]) =>
-    ids.flatMap((id) => {
-      const refs = merged.sectionRefs.get(id) ?? [];
-      const ref = refs.find((item) => item.serverId === serverId);
-      return ref ? [{ rank: rest.indexOf(ref.sectionId), own: refs.length === 1 }] : [];
-    });
-  // The view shows the folders that only this server has in the order of the server, so the new place must
-  // be between the two of them that it is between in the view. A folder of several servers can have another
-  // order here than in the view, so it only gives the place inside those limits.
-  const floor = onServer(next.slice(0, index)).findLast((item) => item.own)?.rank ?? -1;
-  const after = onServer(next.slice(index + 1));
-  const limit = after.find((item) => item.own)?.rank ?? rest.length;
-  const target = after.find((item) => item.rank > floor && item.rank <= limit)?.rank ?? limit;
-  if (!parents.has(sectionId) && current.indexOf(sectionId) === target) return [];
-  const beforeId = rest[target] ?? null;
-  if (foldersSupported) {
-    return [{ serverId, action: { type: "nest", sectionId, parentId: null, beforeSectionId: beforeId } }];
+  const sectionOrder = savedAllMachinesFolders(context.sectionOrder, next, (id) =>
+    [...merged.rawLayouts.keys()].some((serverId) => id.startsWith(scopedId(serverId, ""))),
+  );
+  const onServer = (id: string) => merged.sectionRefs.get(id)?.serverId === section.serverId;
+  const before = next.slice(index + 1).find(onServer);
+  const previous = shown.filter(onServer);
+  if (next.filter(onServer).every((id, position) => id === previous[position])) {
+    return { serverId: section.serverId, action: null, sectionOrder };
+  }
+  const beforeId = before === undefined ? null : (merged.sectionRefs.get(before)?.sectionId ?? null);
+  if (context.foldersSupported(section.serverId)) {
+    return {
+      serverId: section.serverId,
+      action: { type: "nest", sectionId: section.sectionId, parentId: null, beforeSectionId: beforeId },
+      sectionOrder,
+    };
   }
   // A server with flat folders only knows a number of steps in its own order.
-  const raw = layout.order.filter((id) => id !== sectionId);
-  const place = beforeId === null ? raw.findLastIndex((id) => folderIds.has(id)) + 1 : raw.indexOf(beforeId);
-  const steps = place - layout.order.indexOf(sectionId);
-  return [
-    {
-      serverId,
-      action: { type: "move", sectionId, direction: steps < 0 ? "up" : "down", steps: Math.abs(steps) },
+  const rest = layout.order.filter((id) => id !== section.sectionId);
+  const folderIds = new Set(layout.sections.map((item) => item.id));
+  const target = beforeId === null ? rest.findLastIndex((id) => folderIds.has(id)) + 1 : rest.indexOf(beforeId);
+  const steps = target - layout.order.indexOf(section.sectionId);
+  return {
+    serverId: section.serverId,
+    action: {
+      type: "move",
+      sectionId: section.sectionId,
+      direction: steps < 0 ? "up" : "down",
+      steps: Math.abs(steps),
     },
-  ];
+    sectionOrder,
+  };
 }
