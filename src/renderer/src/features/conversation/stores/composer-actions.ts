@@ -988,11 +988,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!deps.props.channel && deps.props.threads?.open === undefined) {
       const guard = deps.props.threads?.placement?.sendGuard;
       if (guard) {
-        // The draft stays in the box while the check runs, so a second Enter would send it twice.
-        if (placementCheckPending) return false;
-        placementCheckPending = true;
+        // The draft stays in the box while the check runs, so a second Enter would send it twice. A spoken
+        // turn has its own text and never waits for the box.
+        const fromBox = !draftOverride;
+        if (fromBox && placementCheckPending) return false;
+        if (fromBox) placementCheckPending = true;
         const allowed = await confirmPlacementSendTarget(guard).finally(() => {
-          placementCheckPending = false;
+          if (fromBox) placementCheckPending = false;
         });
         if (!allowed) return false;
       }
