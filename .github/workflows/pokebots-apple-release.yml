@@ -13,31 +13,30 @@ on:
       mac_version:
         description: Mac version, for example 1.0.1
         type: string
+        required: true
         default: 1.0.1
       ios:
         description: Build the iPhone app and upload it to TestFlight
         type: boolean
         default: true
-  # TEMPORARY: proof run before merge. Removed before review.
-  push:
-    branches: [ci/apple-signing-proof]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pokebots-apple-release-${{ github.sha }}
+  group: pokebots-apple-release
   cancel-in-progress: false
 
+# On 2026-12-22 the `xcode-27` runners had no free machine for 15 minutes, twice. These two did.
 jobs:
   mac:
     name: Mac app
-    if: github.repository == 'stevmolina/pokebots' && (inputs.mac || github.event_name == 'push')
+    if: github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' && inputs.mac
     runs-on: macos-15
     timeout-minutes: 90
     environment: apple-release
     env:
-      POKEBOTS_MAC_VERSION: ${{ inputs.mac_version || '1.0.1' }}
+      POKEBOTS_MAC_VERSION: ${{ inputs.mac_version }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +83,7 @@ jobs:
 
   ios:
     name: iPhone app
-    if: github.repository == 'stevmolina/pokebots' && inputs.ios
+    if: github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main' && inputs.ios
     runs-on: macos-26
     timeout-minutes: 120
     environment: apple-release
