@@ -568,7 +568,7 @@ export const messages = {
   "settings.updates.actionFailed": "Pokebots güncellenemedi.",
   "settings.updates.autoInstall.title": "Güncellemeleri otomatik yükle",
   "settings.updates.autoInstall.description":
-    "Ajanlar boştayken Pokebots yeniden başlar ve indirilen güncellemeyi yükler. Sunucularınızın üyelerinin bağlantısı kısa bir süre kesilir.",
+    "Pokebots bir günün güncellemelerini gecede bir kez birlikte yükler. Ajanlar yeniden başlatmadan sonra devam eder. Sunucularınızın üyelerinin bağlantısı kısa bir süre kesilir.",
   "settings.updates.autoUpdateProviders.title": "Sağlayıcıları otomatik güncelle",
   "settings.updates.autoUpdateProviders.description":
     "Pokebots'un indirdiği bir sağlayıcı CLI'sinin yeni sürümü hazır olduğunda Pokebots onu yükler. Devam eden bir sohbet önce biter. Kendi CLI'leriniz olduğu gibi kalır.",

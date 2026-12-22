@@ -1863,7 +1863,7 @@ export const messages = {
   "mobile.server.update.autoDownloadDescription": "ينزّل {name} كل إصدار جديد من Pokebots عند صدوره.",
   "mobile.server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "mobile.server.update.autoInstallDescription":
-    "يُعاد تشغيل {name} على التحديث المنزّل عندما يكون وكلاؤه في وضع الخمول. ينقطع اتصال الأعضاء لوقت قصير ثم يتصلون مجددًا تلقائيًا.",
+    "يثبّت {name} تحديثات اليوم معًا مرة واحدة كل ليلة. يواصل وكلاؤه العمل بعد إعادة التشغيل، ويعيد الأعضاء الاتصال تلقائيًا.",
   "mobile.server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
   "mobile.server.update.autoProvidersDescription":
     "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",

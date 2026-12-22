@@ -158,9 +158,11 @@ import {
 import { ensureMacApplicationPresence, secondLaunchResponse } from "./main-window-state";
 import { MessageLinkRelay, openHttpLink } from "./message-link-relay";
 import { recoverFromNewerDatabase } from "./newer-database-recovery";
+import { createNightWindow } from "./night-window";
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { prepareOwnDataFolder, readOwnDataFolderName } from "./own-data-folder";
 import {
+  approvePokebotsUpdate,
   pokebotsUpdateStatus,
   retryPokebotsUpdateWhenIdle,
   shouldQuitForPokebotsUpdate,
@@ -228,6 +230,8 @@ let serverSafeMode: ServerSafeMode | null = null;
  * code, and the restart policy, such as the one of Docker, tries the start again.
  */
 const SERVER_SAFE_MODE_LIFETIME_MS = 60 * 60 * 1_000;
+/** The nightly update of this computer waits until nobody used it for this time. */
+const NIGHT_IDLE_SECONDS = 10 * 60;
 process.on("unhandledRejection", (reason) => reportMainProcessFailure("unhandledRejection", reason));
 process.on("uncaughtExceptionMonitor", (error, origin) => reportMainProcessFailure(origin, error));
 
@@ -2062,6 +2066,9 @@ if (!hasSingleInstanceLock) {
       if (usesPokebotsUpdateJob(app.getPath("exe"))) {
         const currentVersion = updater.getStatus().currentVersion;
         let previous = pokebotsUpdateStatus(currentVersion);
+        // The automatic install switch approves one build each night, when nobody uses this computer.
+        const night = createNightWindow();
+        let approvedTonight: string | null = null;
         const poll = setInterval(() => {
           if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness)) {
             // `before-quit` starts the shutdown before `quit` returns.
@@ -2073,6 +2080,19 @@ if (!hasSingleInstanceLock) {
             return;
           }
           const next = pokebotsUpdateStatus(currentVersion);
+          if (
+            !shutdownStarted &&
+            next.phase === "ready" &&
+            next.availableVersion !== approvedTonight &&
+            built.requestedUpdate.snapshot().autoInstall &&
+            night.isOpen() &&
+            powerMonitor.getSystemIdleTime() >= NIGHT_IDLE_SECONDS
+          ) {
+            approvedTonight = next.availableVersion;
+            approvePokebotsUpdate().catch((error) =>
+              logger.warn("The nightly update was not approved:", toLogValue(error)),
+            );
+          }
           if (!shutdownStarted && next.phase === "installing") {
             retryPokebotsUpdateWhenIdle(built.describeRestartReadiness);
           }

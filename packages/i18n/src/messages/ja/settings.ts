@@ -568,7 +568,7 @@ export const messages = {
   "settings.updates.actionFailed": "Pokebots をアップデートできませんでした。",
   "settings.updates.autoInstall.title": "アップデートを自動的にインストールする",
   "settings.updates.autoInstall.description":
-    "エージェントがアイドル状態のときに、Pokebots はダウンロード済みのアップデートで再起動します。サーバーのメンバーは短時間切断されます。",
+    "Pokebots は 1 日分のアップデートをまとめて、毎晩 1 回インストールします。エージェントは再起動後に作業を続けます。サーバーのメンバーは短時間切断されます。",
   "settings.updates.autoUpdateProviders.title": "プロバイダーを自動的に更新する",
   "settings.updates.autoUpdateProviders.description":
     "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",

@@ -15,6 +15,8 @@
 //   6. The Mac path, with the real update job of the app and the real service: an approved update waits 15
 //      seconds at most for a running turn, a file transfer holds it, a quit that does not start takes the
 //      mark back, and the stopped turn continues one time.
+//   7. The automatic install switch: it installs at night only, once, and stops busy agents after their
+//      time. A hosted server still installs when idle, at any hour.
 // `bun run test:update-resume`. Writes .openbot-build/update-resume-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -26,6 +28,7 @@ import { AGENT_PROVIDERS, type UpdateStatus } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { createNightWindow, type NightWindow, nightHourFrom } from "../src/main/night-window";
 import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
 import { RequestedUpdate } from "../src/main/requested-update";
 import { checkRestartReadiness, quitIntoUpdate } from "../src/main/update-readiness";
@@ -200,7 +203,12 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 /** A server with an update ready, whose copy and work the check controls. */
-function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
+function updateHost(options: {
+  agentTimeMs: number;
+  installFails?: boolean;
+  night?: NightWindow;
+  clientInUse?: () => boolean;
+}) {
   const status: UpdateStatus = {
     phase: "ready",
     currentVersion: "0.74.0",
@@ -232,7 +240,12 @@ function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
     getAutoDownload: () => true,
     setAutoDownload: () => Effect.void,
   });
-  const preference = { autoDownload: true, allowRemoteUpdates: true, autoInstall: false, autoUpdateProviders: false };
+  const preference = {
+    autoDownload: true,
+    allowRemoteUpdates: true,
+    autoInstall: options.night !== undefined,
+    autoUpdateProviders: false,
+  };
   const update = new RequestedUpdate({
     updater,
     describeReadiness: () => ({ safeToRestart: state.reasons.length === 0, reasons: state.reasons }),
@@ -243,6 +256,8 @@ function updateHost(options: { agentTimeMs: number; installFails?: boolean }) {
     pollMs: 20,
     graceMs: 5,
     agentTimeMs: options.agentTimeMs,
+    ...(options.night ? { night: options.night } : {}),
+    ...(options.clientInUse ? { clientInUse: options.clientInUse } : {}),
   });
   return { state, update };
 }
@@ -489,6 +504,64 @@ function installRequest(directory: string, commit: string, command: "probe" | "q
   return { idle: () => existsSync(join(lock, "idle")), busy: () => existsSync(join(lock, "busy")) };
 }
 
+async function checkNight() {
+  await check("night: one window each night, not on the night of the start", async () => {
+    let clock = new Date(2026, 11, 22, 18, 0).getTime();
+    const at = (day: number, hour: number, minute = 0) => {
+      clock = new Date(2026, 11, day, hour, minute).getTime();
+    };
+    const night = createNightWindow({ now: () => clock });
+    assert.equal(night.isOpen(), false);
+    assert.equal(night.msUntilNext(), 10 * 3_600_000);
+    at(23, 4);
+    assert.equal(night.isOpen(), true);
+    assert.equal(createNightWindow({ now: () => clock }).isOpen(), false, "An app that started tonight waits a day.");
+    at(23, 5, 59);
+    assert.equal(night.isOpen(), true);
+    at(23, 6);
+    assert.equal(night.isOpen(), false);
+    at(22, 18);
+    const late = createNightWindow({ now: () => clock, hour: 23 });
+    at(23, 0, 30);
+    assert.equal(late.isOpen(), true, "A night goes on after midnight.");
+    assert.deepEqual(["7", "0", "23", "24", "x", undefined].map(nightHourFrom), [7, 0, 23, 4, 4, 4]);
+  });
+
+  await check("night: a ready update waits for the night, then busy agents hold it for their time only", async () => {
+    let open = false;
+    const { state, update } = updateHost({
+      agentTimeMs: 100,
+      night: { isOpen: () => open, msUntilNext: () => 50 },
+    });
+    await runCauseEffect(update.setPreference({ autoInstall: true }));
+    await new Promise((done) => setTimeout(done, 200));
+    assert.equal(update.snapshot().restart, null, "Nothing is scheduled in the day.");
+    assert.equal(state.copies, 0);
+    open = true;
+    await waitFor("the copy at night", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the restart at night", () => state.installs === 1);
+    assert.deepEqual(state.marks, [true], "The agents continue after it.");
+    await runCauseEffect(update.dispose());
+  });
+
+  await check("night: a hosted server installs in the day, when idle", async () => {
+    const { state, update } = updateHost({
+      agentTimeMs: 20,
+      night: { isOpen: () => false, msUntilNext: () => 60_000 },
+      clientInUse: () => false,
+    });
+    await runCauseEffect(update.setPreference({ autoInstall: true }));
+    await new Promise((done) => setTimeout(done, 150));
+    assert.equal(state.copies, 0, "A busy server waits with no limit.");
+    state.reasons = [];
+    await waitFor("the copy", () => state.copies === 1);
+    state.copyEnds();
+    await waitFor("the restart", () => state.installs === 1);
+    await runCauseEffect(update.dispose());
+  });
+}
+
 async function checkMacUpdate() {
   const first = await start("codex");
   const chat = await createAgent("Mac");
@@ -659,6 +732,7 @@ try {
   await checkProvider("codex");
   await checkProvider("opencode");
   await checkMacUpdate();
+  await checkNight();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
