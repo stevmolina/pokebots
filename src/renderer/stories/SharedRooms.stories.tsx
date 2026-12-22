@@ -25,8 +25,24 @@ const SELECTION_KEY = "openbot:selected-channel:v1";
 /** The first chat that the mock makes for a room. */
 const ROOM_CHANNEL = "channel-room_preview_1";
 
+/** A private channel, to compare a room with. */
+const PRIVATE_CHANNEL = {
+  channel: {
+    id: "channel-planning",
+    name: "planning",
+    title: "Next release",
+    instructions: "",
+    members: STORY_AGENTS.slice(0, 3).map((agent) => ({ agentId: agent.id })),
+    leadAgentId: null,
+    archived: false,
+    revision: 1,
+    createdAt: new Date().toISOString(),
+  },
+  messages: [],
+};
+
 /** The app with the preview's shared room open, in one of its states. */
-function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean }) {
+function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean; privateChannel?: boolean }) {
   const previous = window.localStorage.getItem(SELECTION_KEY);
   if (props.open === false) window.localStorage.removeItem(SELECTION_KEY);
   else window.localStorage.setItem(SELECTION_KEY, JSON.stringify({ "user-1": { local: ROOM_CHANNEL } }));
@@ -34,7 +50,14 @@ function RoomApp(props: { scenario?: MockSharedRoomsScenario; open?: boolean }) 
     if (previous === null) window.localStorage.removeItem(SELECTION_KEY);
     else window.localStorage.setItem(SELECTION_KEY, previous);
   });
-  return <OpenBotPlayground options={{ sharedRooms: props.scenario ?? true }} />;
+  return (
+    <OpenBotPlayground
+      options={{
+        sharedRooms: props.scenario ?? true,
+        ...(props.privateChannel ? { channels: [PRIVATE_CHANNEL] } : {}),
+      }}
+    />
+  );
 }
 
 /** Two rooms of the account: the one that is open as a chat, and one that is not. */
@@ -44,31 +67,40 @@ const ACCOUNT_ROOMS = [
 ];
 
 /** The browser composition on a host that has shared rooms and Rooms. */
-const webRuntime: WebRuntimeFactory = (_accountId, events) => {
-  const mock = createMockOpenBot({ sharedRooms: true });
-  const base = mockWebRuntimeFor(mock, events);
-  const request: TeamApiRequest = async (_method, path, decode, body) => {
-    if (path === SHARED_ROOMS_ROUTE) return decode(await mock.api.sharedRooms.execute(decodeSharedRoomsRequest(body)));
-    if (path !== ROOMS_ROUTE) throw new Error(`No preview answer for ${path}.`);
-    const field = isDynamicRecord(body) ? body : {};
-    if (field.kind === "wait") return new Promise(() => {});
-    const roomId = field.roomId;
-    return decode({
-      connected: true,
-      rooms: ACCOUNT_ROOMS,
-      room: ACCOUNT_ROOMS.find((entry) => entry.id === roomId),
-      messages: [],
-      memory: null,
-      agents: [],
-      tasks: [],
-    });
+const webRuntimeWith =
+  (capabilities: string[]): WebRuntimeFactory =>
+  (_accountId, events) => {
+    const mock = createMockOpenBot({ sharedRooms: true });
+    const base = mockWebRuntimeFor(mock, events);
+    const request: TeamApiRequest = async (_method, path, decode, body) => {
+      if (path === SHARED_ROOMS_ROUTE)
+        return decode(await mock.api.sharedRooms.execute(decodeSharedRoomsRequest(body)));
+      if (path !== ROOMS_ROUTE) throw new Error(`No preview answer for ${path}.`);
+      const field = isDynamicRecord(body) ? body : {};
+      if (field.kind === "wait") return new Promise(() => {});
+      const roomId = field.roomId;
+      return decode({
+        connected: true,
+        rooms: ACCOUNT_ROOMS,
+        room: ACCOUNT_ROOMS.find((entry) => entry.id === roomId),
+        messages: [],
+        memory: null,
+        agents: [],
+        tasks: [],
+      });
+    };
+    return {
+      ...base,
+      connect: async (...args) => [...(await base.connect(...args)), ...capabilities],
+      // A file named "slow" never finishes. The preview host refuses every other one.
+      upload: (file) => (file.name.startsWith("slow") ? new Promise(() => {}) : base.upload(file)),
+      admin: { request, download: request, team: mock.api.host },
+    };
   };
-  return {
-    ...base,
-    connect: async (...args) => [...(await base.connect(...args)), SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY],
-    admin: { request, download: request, team: mock.api.host },
-  };
-};
+
+const webRuntime = webRuntimeWith([SHARED_ROOMS_CAPABILITY, ROOMS_CAPABILITY]);
+/** A host from before shared rooms. */
+const oldHostRuntime = webRuntimeWith([ROOMS_CAPABILITY]);
 
 const meta = {
   title: "Conversation/Shared rooms",
@@ -86,6 +118,10 @@ const room = (scenario?: MockSharedRoomsScenario): Story => ({
 export const Room: Story = room();
 export const RoomLight: Story = { ...room(), globals: light };
 export const Invitations: Story = { render: () => <RoomApp open={false} scenario={{ invitations: 5 }} /> };
+/** An invitation, an unread room, a private channel and bot chats in one list. */
+export const Sidebar: Story = { render: () => <RoomApp open={false} privateChannel scenario={{ unread: 2 }} /> };
+/** A Rooms service from before aliases, member lists and files. */
+export const OldService: Story = room({ features: [] });
 export const Alone: Story = room({ alone: true });
 export const Offline: Story = room({ room: { connection: "offline" } });
 export const SignedOut: Story = room({ room: { connection: "signed-out" } });
@@ -182,7 +218,7 @@ export const InviteDialogErrors: Story = invite(true);
 export const InviteDialogErrorsLight: Story = { ...invite(true), globals: light };
 
 const accountFetch = mockAccountCatalogFetch();
-export const Web: Story = {
+const web = (createRuntime: WebRuntimeFactory): Story => ({
   render: () => (
     <div class="web-app">
       <Toaster />
@@ -193,11 +229,12 @@ export const Web: Story = {
         accountFetch={accountFetch}
         onSessionCheck={async () => {}}
         onLogout={async () => {}}
-        createRuntime={webRuntime}
+        createRuntime={createRuntime}
         language="system"
         onChangeLanguage={() => {}}
       />
     </div>
   ),
-};
-export const WebLight: Story = { ...Web, globals: light };
+});
+export const Web: Story = web(webRuntime);
+export const WebOldHost: Story = web(oldHostRuntime);

@@ -132,7 +132,7 @@ export function createMockChannels(
         const latest = (messages.get(channel.id) ?? []).at(-1);
         return {
           ...structuredClone(channel),
-          unreadCount: 0,
+          unreadCount: sharedRooms.unread(channel.id),
           activeTasks: (tasks.get(channel.id) ?? []).filter((task) => task.state === "running").length,
           lastMessage: latest
             ? {
