@@ -15,17 +15,9 @@ import { z } from "zod";
 import type { DynamicToolResult } from "../protocol";
 import type { AgentDeviceFailure, AgentDeviceHost, AgentDeviceOrigin } from "./device-host";
 
-const RULES =
-  "Start with Auto (no device or platform): Shiply picks a free device first. Stop on an app defect: do not book another device to hide it. Always call device_stop when you finish, also after a failure.";
-
-const task = z.string().trim().min(1).max(64).describe("`task` of the session.");
-const lease = z.string().trim().min(1).max(64).describe("`lease` of the session.");
-const goal = z
-  .string()
-  .trim()
-  .min(1)
-  .max(SHIPLY_MAX_GOAL)
-  .describe("What you must check on the device, in one or two sentences.");
+const task = z.string().trim().min(1).max(64);
+const lease = z.string().trim().min(1).max(64);
+const goal = z.string().trim().min(1).max(SHIPLY_MAX_GOAL).describe("What to check on the device.");
 const key = z
   .string()
   .trim()
@@ -37,9 +29,7 @@ const startSchema = z.strictObject({
   device: z.string().trim().min(1).max(200).optional().describe("An id from device_list. Leave out for Auto."),
   platform: z.enum(SHIPLY_PLATFORMS).optional(),
   minutes: z.number().int().min(1).max(15).optional(),
-  key: key
-    .optional()
-    .describe("Leave out on the first call. Send the returned key to repeat a start: the same key never books twice."),
+  key: key.optional().describe("Omit on first call. Reuse the returned key to retry without booking twice."),
 });
 const actSchema = z.strictObject({
   task,
@@ -75,7 +65,7 @@ const actSchema = z.strictObject({
       z.strictObject({ type: z.literal("inspect") }),
       z.strictObject({ type: z.literal("elements") }),
     ])
-    .describe("x and y are screen pixels. 0,0 is the top left."),
+    .describe("x and y are screen pixels from the top left. Drag ends at endX and endY. Duration is in milliseconds."),
 });
 const statusSchema = z.strictObject({ task: task.optional(), lease: lease.optional() });
 const nextSchema = z.strictObject({
@@ -83,40 +73,42 @@ const nextSchema = z.strictObject({
   key: key.describe("A new key for this step."),
   outcome: z
     .enum(["passed", "app_defect", "infrastructure"])
-    .describe("passed starts the next stage. app_defect stops. infrastructure tries the same stage on another device."),
+    .describe("passed advances. app_defect stops. infrastructure retries on another device."),
 });
 const refSchema = z.strictObject({ task, lease });
 
 export const DEVICE_TOOL_DEFINITIONS = [
   {
     name: "device_list",
-    description:
-      "List the devices that you can use: this computer's simulators, linked computers, Linux and cloud. Read-only.",
+    description: "List available Shiply devices: local simulators, linked computers, Linux and cloud devices.",
     shape: {},
   },
   {
     name: "device_start",
-    description: `Book a device for a goal and get task and lease. ${RULES} A paid device answers approval_required with a card in the chat: only the person can approve it, and you have no tool for that. Tell them, end your turn, and after they approve call device_status or device_start with the same key.`,
+    description:
+      "Book a Shiply device. Auto prefers free devices. On approval_required, tell the user about the approval card and end your turn. After approval, check device_status or retry with the same key. Stop on app defects. Call device_stop even after failure.",
     shape: startSchema.shape,
   },
   {
     name: "device_act",
-    description:
-      "Use a ready device: see the screen, tap, drag, scroll, type, press a key, open a URL, install or launch an app, or read the elements.",
+    description: "Read the screen or elements, interact, open a URL, or install or launch an app on a ready device.",
     shape: actSchema.shape,
   },
   {
     name: "device_status",
-    description:
-      "The state of one session (task and lease), or your recent sessions and approvals that wait. Read-only.",
+    description: "Check one session by task and lease, or list recent sessions and pending approvals.",
     shape: statusSchema.shape,
   },
   {
     name: "device_next",
-    description: "Report the result of a stage and go on with the plan. It releases the current device first.",
+    description: "Release the device and report the stage result. Stop on an app defect.",
     shape: nextSchema.shape,
   },
-  { name: "device_stop", description: "Release a device. Do this when you finish.", shape: refSchema.shape },
+  {
+    name: "device_stop",
+    description: "Release the device when you finish, including after a failure.",
+    shape: refSchema.shape,
+  },
 ] as const;
 
 export type DeviceToolName = (typeof DEVICE_TOOL_DEFINITIONS)[number]["name"];

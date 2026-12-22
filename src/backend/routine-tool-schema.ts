@@ -22,6 +22,7 @@ const routineTimeSelectionSchema = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
+// Keep the help on the union so the advertised schema can share fields across its branches.
 export const routineScheduleZodSchema = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("hourly"), minute: z.number().int().min(0).max(59) }).strict(),
@@ -55,10 +56,11 @@ export const routineScheduleZodSchema = z
           .describe("Local YYYY-MM-DD."),
         time: routineTimeSchema,
       })
-      .strict()
-      .describe("One run at this local date and time, such as a reminder; then the routine pauses."),
+      .strict(),
   ])
-  .describe("Routine schedule. Weekdays use 0 for Sunday through 6 for Saturday; clock values use HH:mm local time.");
+  .describe(
+    "Fields by kind: hourly minute; daily/weekdays time; weekly weekday and time; monthly day and time; interval amount, unit and anchorAt; advanced months, days and time; custom expression; once date and time. A once schedule pauses after one run. Weekday numbers run from 0 (Sunday) to 6 (Saturday). Interval, advanced-every and custom schedules run at most every 3 minutes.",
+  );
 
 /**
  * Each run starts a new provider session that reads only the newest chat messages, so an instruction
