@@ -33,3 +33,47 @@ export function checkRestartReadiness(input: RestartReadinessInput): RestartRead
   if (input.initializationPending) reasons.push("initialization");
   return { safeToRestart: reasons.length === 0, reasons };
 }
+
+/** How long a restart that the user asked for lets running agents work. They continue after it. */
+export const TIMED_RESTART_AGENT_TIME_MS = 15_000;
+
+/**
+ * The runner work of a joined server that cannot continue it: a server without
+ * `session-runner-pause-v1` fails the turn when this computer goes away.
+ */
+export const RUNNER_WORK_WITHOUT_PAUSE = "session-runner-without-pause";
+
+/**
+ * What a timed restart always waits for: a stop here loses data or breaks the update. Each ends by
+ * itself. Other work continues after the restart, so it holds the restart for a short time only.
+ */
+const ALWAYS_WAITS_FOR: ReadonlySet<string> = new Set([
+  "file-transfer",
+  "update-operation",
+  "initialization",
+  "other",
+  RUNNER_WORK_WITHOUT_PAUSE,
+]);
+
+/** Whether one of these reasons holds a timed restart with no limit. */
+export function holdsTimedRestart(reasons: readonly string[]): boolean {
+  return reasons.some((reason) => ALWAYS_WAITS_FOR.has(reason));
+}
+
+/**
+ * Quits so that the next start continues the turns that the quit stops. A quit that does not start
+ * takes the mark back, so a later normal quit does not continue them.
+ */
+export function quitIntoUpdate(options: {
+  resumeAgentsAfterRestart: (resume: boolean) => void;
+  quit: () => void;
+  quitStarted: () => boolean;
+}): boolean {
+  options.resumeAgentsAfterRestart(true);
+  try {
+    options.quit();
+  } finally {
+    if (!options.quitStarted()) options.resumeAgentsAfterRestart(false);
+  }
+  return options.quitStarted();
+}

@@ -20,6 +20,12 @@ export interface SessionRunnerPort {
    * choice of a machine or a model. A turn asks the runner itself.
    */
   providerRefusal(runOn: string, provider: AgentProvider): string | null;
+  /** Waits a limited time for a runner that this server lost when it restarted into an update. */
+  expect?(runOn: string): void;
+  /** Whether `runOn` restarts into an update, so a turn of `provider` on it waits in place of failing. */
+  awaits?(runOn: string, provider: AgentProvider): boolean;
+  /** Told when a runner that turns wait for came back or did not come back in time. */
+  onAwaitedChanged?(listener: () => void): () => void;
   /** The open client of this session on this runner, or null. */
   client(runOn: string, session: string): RemoteSessionClient | null;
   /** Opens the session on the runner, or returns the client that is already open. */

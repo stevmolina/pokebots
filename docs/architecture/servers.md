@@ -912,6 +912,11 @@ capability when it has the runner host (`sessionRunners` in `TeamApiOptions`). W
 another member) and 404 (an `out` from a session that runs no runner). See [Computer
 Use](computer-use.md#bot-sessions-on-a-members-own-computer).
 
+`session-runner-pause-v1` (Pokebots only) adds `POST /v1/client/session-runner/pause` with `{ runnerId }`. A
+desktop sends it before it quits into an update. The host then keeps the turns of that runner for three
+minutes and continues each one time when the runner sends `state` again. A 404 means that the session runs no
+such runner. A desktop that gets no answer sends the usual `exit` messages. The route is in `PASSIVE_ROUTES`.
+
 `agent-thread-placement-v1` adds four POST routes with the ids in the body. A host advertises it only when it also
 has the runner host and `agent-tasks-v1`. A hidden agent, or one that the peer cannot see, is 404.
 
@@ -1013,7 +1018,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
-| `host-update-timed-v1` | Update with a restart that gives running agents two minutes, after which their turns continue (`/v1/admin/host/update/start-timed`). Owner or admin. Pokebots only | `hostAdmin` |
+| `host-update-timed-v1` | Update with a restart that gives running agents 15 seconds, after which their turns continue (`/v1/admin/host/update/start-timed`). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-provider-update-v1` | Read and set the host's "Update providers automatically" switch (`/v1/admin/host/update/providers`; an empty body reads). Owner or admin. Pokebots only | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
@@ -1899,8 +1904,9 @@ server starts the update, when it refuses, after one hour with no newer version,
 client is connected to one server at a time, so it asks that server only.
 
 These requests use `host-update-timed-v1` (Pokebots only). A `when-idle` restart can wait for hours on a
-busy server. A timed restart makes the backup copy while the agents work, gives them two minutes, then
-restarts. It still waits for a file transfer. The snapshot reports `when-idle`, because the mode list of
+busy server. A timed restart makes the backup copy while the agents work, gives them 15 seconds, then
+restarts. It still waits for work that a stop would lose, such as a file transfer (`holdsTimedRestart` in
+`update-readiness.ts`). The snapshot reports `when-idle`, because the mode list of
 `host-update-v1` is frozen. A client falls back to `when-idle` for a host without the capability.
 
 Before a timed restart, `agent-resume-file.ts` writes `agent-resume.json`, and the agent service keeps
@@ -1911,6 +1917,13 @@ waited for an approval asks again. A command that ran, such as a build, stopped 
 that an agent left in the background after its turn ended does not start again. A crash has no mark, so
 its turns stay interrupted. `bun run test:update-resume` and `bun run test:update-all-servers` check both
 parts.
+
+An approved update of the desktop app follows the same rule. `pokebots-update-job.ts` lets the job copy the
+app while the agents work. It then quits when they stop, or 15 seconds after the approval, with the mark
+set. Each server on this computer gets a `continue-turns` command and writes its own mark. A quit that
+does not start takes the mark back. Turns that this computer runs for a joined server continue too, when
+that server has `session-runner-pause-v1`. A server without it would fail them, so they hold the quit as
+before.
 
 ### Update providers automatically from a joined server
 

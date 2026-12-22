@@ -649,7 +649,7 @@ export const messages = {
   "server.update.dialog.restartWaiting": "Bitmesi beklenen işler: {reasons}.",
   "server.update.dialog.restartSoon": "Yeniden başlatma birazdan başlıyor.",
   "server.update.dialog.agentTime":
-    "Ajanların bitirmek için 2 dakikası var. Sonra sunucu yeniden başlar ve ajanlar kendiliğinden devam eder.",
+    "Ajanların bitirmek için 15 saniyesi var. Sonra sunucu yeniden başlar ve ajanlar kendiliğinden devam eder.",
   "server.update.dialog.restartRunning": "Pokebots {version} başlatılıyor…",
   "server.update.dialog.onlineStep": "Tekrar çevrim içi",
   "server.update.dialog.waitIdle": "Ajanlar boşta olana kadar bekle",

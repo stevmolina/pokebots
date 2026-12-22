@@ -37,6 +37,9 @@ export class SessionRunnerCallFailed extends Error {
   }
 }
 
+/** The runner restarts into an update and comes back, so the turns of this session wait for it. */
+export class RunnerAwayError extends ProviderStoppedError {}
+
 /** The error that a local client would have failed with, so the drain and the lifecycle treat it alike. */
 function localError(providerName: string, method: string, error: unknown, threadId: string | null): Error {
   if (!(error instanceof SessionRunnerCallFailed)) return error instanceof Error ? error : new Error(String(error));
@@ -118,10 +121,13 @@ export class RemoteSessionClient extends EventEmitter<ClientEvents> implements A
   }
 
   /** The runner's provider ended, the runner went away, or the user pressed Stop there. */
-  lost(reason: string): void {
+  lost(reason: string, returns = false): void {
     if (!this.#running) return;
     this.#running = false;
-    this.emit("exit", new ProviderStoppedError(this.provider, reason));
+    this.emit(
+      "exit",
+      returns ? new RunnerAwayError(this.provider, reason) : new ProviderStoppedError(this.provider, reason),
+    );
   }
 
   /** A message that the runner's provider sent in this session. */

@@ -120,6 +120,8 @@ export interface SessionRunnerServer {
   /** The host can use this computer as a runner (`session-runner-v1`). False for an older host. */
   supported: boolean;
   v2?: boolean;
+  /** The host keeps the turns while this computer restarts into an update (`session-runner-pause-v1`). */
+  pause?: boolean;
   connected: boolean;
 }
 

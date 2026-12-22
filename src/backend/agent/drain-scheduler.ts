@@ -119,6 +119,8 @@ interface SessionRetry {
 export interface DrainHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   isStopping(): boolean;
+  /** Whether this session waits for its runner, which restarts into an update and comes back. */
+  runnerAway?(agent: AgentSummary): boolean;
   /** Whether the service stops for a restart into an update, which continues the open deliveries. */
   turnsHeldForRestart(): boolean;
   /** Whether this agent is being deleted. Its queued messages are deleted with it and never start. */
@@ -515,6 +517,14 @@ export class DrainScheduler {
       agent && ownTaskId !== null
         ? agentForThread(this.#store.database, agent, this.#tasks.threadId(ownTaskId))
         : agent;
+    // Channel and messaging turns always run on this server.
+    if (agent && this.#hooks.runnerAway && (taskId === null || ownTaskId !== null)) {
+      const threadId = ownTaskId === null ? null : this.#tasks.threadId(ownTaskId);
+      const placed = threadId
+        ? agentForThread(this.#store.database, agent, threadId)
+        : agentForOwnChat(this.#store.database, agent);
+      if (this.#hooks.runnerAway(placed)) return "runner-away";
+    }
     if (
       agent &&
       !this.#providers.agentClientCurrent(agent) &&

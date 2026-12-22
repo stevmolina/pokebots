@@ -27,7 +27,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Exit, Schema, Scope } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
-import type { RestartReadiness } from "./update-readiness";
+import { holdsTimedRestart, type RestartReadiness, TIMED_RESTART_AGENT_TIME_MS } from "./update-readiness";
 import type { InstallPreparation } from "./update-service";
 
 export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
@@ -111,9 +111,6 @@ interface Schedule {
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
-const DEFAULT_AGENT_TIME_MS = 2 * 60_000;
-/** What a `timed` restart always waits for: a stop here loses data or breaks the update. Each ends by itself. */
-const ALWAYS_WAITS_FOR: ReadonlySet<string> = new Set(["file-transfer", "update-operation", "initialization", "other"]);
 /** The `waitingFor` reason while the host copies its data before the restart. Older clients show it as other work. */
 const BACKUP_REASON = "backup";
 
@@ -166,7 +163,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#clientInUse = options.clientInUse ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
-    this.#agentTimeMs = options.agentTimeMs ?? DEFAULT_AGENT_TIME_MS;
+    this.#agentTimeMs = options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS;
     this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart ?? (() => undefined);
     this.#updater.on("status", this.#onStatus);
     this.#onStatus(this.#updater.getStatus());
@@ -503,7 +500,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (schedule.mode !== "when-idle") return true;
     const waitingFor = this.#blockers(schedule);
     if (waitingFor.length === 0) return true;
-    if (schedule.timed && !waitingFor.some((reason) => ALWAYS_WAITS_FOR.has(reason))) {
+    if (schedule.timed && !holdsTimedRestart(waitingFor)) {
       // Before the copy, agents do not hold it. After their time, the restart stops them.
       if (schedule.deadline === null || Date.now() >= schedule.deadline) return true;
     }
@@ -511,7 +508,9 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       schedule.waitingFor = waitingFor;
       this.#publish();
     }
-    this.#scheduleAttempt(this.#pollMs);
+    // The time of the agents ends between two checks, so the next check comes at that moment.
+    const timeLeft = schedule.deadline === null ? 0 : schedule.deadline - Date.now();
+    this.#scheduleAttempt(timeLeft > 0 ? Math.min(this.#pollMs, timeLeft) : this.#pollMs);
     return false;
   }
 
