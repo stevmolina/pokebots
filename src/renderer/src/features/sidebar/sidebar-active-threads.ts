@@ -1,3 +1,5 @@
+import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
+import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import {
   type ConversationSubagent,
   type ConversationTurnTrace,
@@ -195,6 +197,15 @@ interface ShelfMessage {
   subagents?: readonly ConversationSubagent[] | undefined;
 }
 
+/**
+ * A message as a row title: each tag and file marker shows as its words, on one line. Other text stays
+ * as written. The whole body is read before the cut, so the cut never leaves a part of a marker.
+ */
+function messageTitle(body: string): string {
+  const tags = expandChatTagReferences(body, (tag) => (tag.kind === "quote" ? `“${tag.name}”` : undefined));
+  return expandAttachmentReferences(tags).trim().replace(/\s+/gu, " ").slice(0, 100);
+}
+
 export function sidebarThreadMessageActivity(
   messages: readonly ShelfMessage[],
   userAuthor: "you" | "user",
@@ -203,7 +214,7 @@ export function sidebarThreadMessageActivity(
 ) {
   const latestUser = messages.findLast((message) => message.author === userAuthor);
   const lastTrace = messages.findLast((message) => message.trace?.endedAt)?.trace;
-  const userText = (latestUser?.body ?? latestUser?.text)?.trim().replace(/\s+/gu, " ").slice(0, 100);
+  const userBody = latestUser?.body ?? latestUser?.text;
   const userDelivery = queue.findLast((item) => item.sender.kind === "user");
   const activeSubagents = messages.findLast(
     (message) =>
@@ -215,7 +226,7 @@ export function sidebarThreadMessageActivity(
     failed:
       latestReply?.status === "failed" &&
       sidebarEventTime(latestReply.createdAt) >= sidebarEventTime(latestUser?.createdAt),
-    userText,
+    userText: userBody === undefined ? undefined : messageTitle(userBody),
     finishedAt: sidebarEventTime(lastTrace?.endedAt),
     userAt: Math.max(sidebarEventTime(latestUser?.createdAt), sidebarEventTime(userDelivery?.createdAt)),
     startedAt: workId
