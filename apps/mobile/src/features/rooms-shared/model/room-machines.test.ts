@@ -1,4 +1,3 @@
-import type { ChannelSummary } from "@pokebots/contracts/ipc";
 import type { SharedRoomInvitation } from "@pokebots/contracts/shared-rooms";
 import { describe, expect, it } from "vitest";
 import { machineRooms, mergeInvitations, reachableRoomServers } from "./room-machines";
@@ -11,8 +10,11 @@ const invitation = (id: string): SharedRoomInvitation => ({
   expiresAt: null,
 });
 
-const channel = (id: string, at: string, extra: Partial<ChannelSummary> = {}) =>
-  ({ id, createdAt: at, lastMessage: null, archived: false, room: {}, ...extra }) as ChannelSummary;
+const channel = (
+  id: string,
+  at: string,
+  extra: { room?: object | undefined; archived?: boolean; lastMessage?: { at: string } } = {},
+) => ({ id, createdAt: at, lastMessage: null, archived: false, room: {}, ...extra });
 
 describe("mergeInvitations", () => {
   it("keeps each invitation once, with every server that can answer it, in the order of the servers", () => {
@@ -45,9 +47,7 @@ describe("machineRooms", () => {
         serverId: "b",
         hiddenIds: [],
         channels: [
-          channel("talked", "2026-11-01T00:00:00Z", {
-            lastMessage: { at: "2026-12-05T00:00:00Z", text: "Hi" } as ChannelSummary["lastMessage"],
-          }),
+          channel("talked", "2026-11-01T00:00:00Z", { lastMessage: { at: "2026-12-05T00:00:00Z" } }),
         ],
       },
     ]);

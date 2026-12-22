@@ -71,7 +71,8 @@ function useInvitationsOf(servers: readonly { id: string }[]): WaitingInvitation
     combine: (results) => results.map((result) => result.data?.invitations ?? []),
   });
   return useMemo(
-    () => mergeInvitations(servers.map((server, index) => ({ serverId: server.id, invitations: answers[index] ?? [] }))),
+    () =>
+      mergeInvitations(servers.map((server, index) => ({ serverId: server.id, invitations: answers[index] ?? [] }))),
     [answers, servers],
   );
 }

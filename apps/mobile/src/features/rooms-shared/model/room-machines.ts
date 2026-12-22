@@ -31,22 +31,28 @@ export function mergeInvitations(
   return [...byId.values()];
 }
 
-export interface MachineRoom {
+/** What the list reads of a channel. */
+type ListedChannel = Pick<ChannelSummary, "id" | "createdAt" | "archived"> & {
+  lastMessage: { at: string } | null;
+  room?: object | null;
+};
+
+export interface MachineRoom<Channel extends ListedChannel = ChannelSummary> {
   serverId: string;
-  channel: ChannelSummary;
+  channel: Channel;
 }
 
-const lastActivity = ({ channel }: MachineRoom) => Date.parse(channel.lastMessage?.at ?? channel.createdAt) || 0;
+const lastActivity = (channel: ListedChannel) => Date.parse(channel.lastMessage?.at ?? channel.createdAt) || 0;
 
 /** The shared rooms of every server, newest activity first. Private channels stay with their server. */
-export function machineRooms(
-  machines: readonly { serverId: string; channels: readonly ChannelSummary[]; hiddenIds: readonly string[] }[],
-): MachineRoom[] {
+export function machineRooms<Channel extends ListedChannel>(
+  machines: readonly { serverId: string; channels: readonly Channel[]; hiddenIds: readonly string[] }[],
+): MachineRoom<Channel>[] {
   return machines
     .flatMap(({ serverId, channels, hiddenIds }) =>
       channels
         .filter((channel) => channel.room && !channel.archived && !hiddenIds.includes(channel.id))
         .map((channel) => ({ serverId, channel })),
     )
-    .sort((a, b) => lastActivity(b) - lastActivity(a));
+    .sort((a, b) => lastActivity(b.channel) - lastActivity(a.channel));
 }
