@@ -84,6 +84,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "이 코드를 입력하세요",
   "provider.codeLogin.codeLabel": "로그인 코드 {code}",
   "provider.codeLogin.copyCode": "코드 복사",
+  "provider.codeLogin.copyLink": "링크 복사",
   "provider.codeLogin.expired": "코드가 만료되었어요.",
   "provider.codeLogin.expiresIn": "기다리는 중이에요. 코드는 {time} 후에 만료돼요.",
   "provider.codeLogin.verifying": "코드를 확인했어요. {name} 로그인을 마무리하는 중…",

@@ -1162,6 +1162,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Открыть страницу входа",
   "mobile.server.providers.copy": "Копировать",
   "mobile.server.providers.copyCode": "Копировать код",
+  "mobile.server.providers.copyLink": "Скопировать ссылку",
   "mobile.server.providers.paste": "Вставить",
   "mobile.server.providers.codeStepChatgpt":
     "В ChatGPT на компьютере откройте настройки безопасности и включите вход по коду устройства для Codex. Для рабочего аккаунта его включает администратор рабочего пространства.",

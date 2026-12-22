@@ -79,6 +79,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "Voer deze code in",
   "provider.codeLogin.codeLabel": "Inlogcode {code}",
   "provider.codeLogin.copyCode": "Code kopiëren",
+  "provider.codeLogin.copyLink": "Link kopiëren",
   "provider.codeLogin.expired": "Deze code is verlopen.",
   "provider.codeLogin.expiresIn": "Wacht op jou. De code verloopt over {time}.",
   "provider.codeLogin.verifying": "Code geaccepteerd. Inloggen bij {name} afronden…",

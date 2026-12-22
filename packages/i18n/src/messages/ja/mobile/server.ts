@@ -1037,6 +1037,7 @@ export const messages = {
   "mobile.server.providers.openPage": "サインインページを開く",
   "mobile.server.providers.copy": "コピー",
   "mobile.server.providers.copyCode": "コードをコピー",
+  "mobile.server.providers.copyLink": "リンクをコピー",
   "mobile.server.providers.paste": "貼り付け",
   "mobile.server.providers.codeStepChatgpt":
     "パソコンの ChatGPT でセキュリティ設定を開き、Codex のデバイスコードによるサインインをオンにします。仕事用アカウントでは、ワークスペースの管理者がオンにします。",
