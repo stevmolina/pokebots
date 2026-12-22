@@ -24,6 +24,7 @@ import {
   type SessionRunnerCallEvent,
   type SessionRunnerOutMessage,
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -359,6 +360,12 @@ export interface Home {
     sessionId?: string;
     /** Whether the runner knows that this host has `session-runner-pause-v1` (off by default). */
     pause?: boolean;
+    /** Whether the host has `session-runner-v2`, whose state changes with each turn (off by default). */
+    v2?: boolean;
+    /** Whether the provider says that its turn ended a moment after it is told to stop, as an ACP provider does. */
+    endsTurnLate?: boolean;
+    /** The calls that reach the runner but get no answer, as when it leaves while it works on them. */
+    ignores?: (event: SessionRunnerCallEvent) => boolean;
     /** The providers that the runner names, read at each announcement. */
     providers?: () => string[];
     /** Runs in place of a pause that reaches the host, for a host that does not answer it. */
@@ -421,10 +428,12 @@ export async function createHome(
   await runCauseEffect(service.initialize({ continueTurns: options.continueTurns === true }));
   const agentIds = options.agentIds ?? new Set<string>();
   const links = new Map<string, RunnerLink>();
+  const ignores = new Map<string, (event: SessionRunnerCallEvent) => boolean>();
   host.attach({
     send: (sessionId, event: SessionRunnerCallEvent) => {
       const link = links.get(sessionId);
       if (!link?.flags.connected) return false;
+      if (ignores.get(sessionId)?.(event)) return true;
       const serverEvent = event;
       setImmediate(() => link.client.handleCall(SERVER, serverEvent));
       return true;
@@ -448,6 +457,7 @@ export async function createHome(
         supported: true,
         connected: flags.connected,
         ...(options.pause === undefined ? {} : { pause: options.pause }),
+        ...(options.v2 === undefined ? {} : { v2: options.v2 }),
       },
     ];
     const client = new ClientClass({
@@ -458,7 +468,10 @@ export async function createHome(
         }),
       send: (_serverId, path, body) =>
         Effect.suspend(() => {
-          if (path === SESSION_RUNNER_ROUTES.state && "available" in body) {
+          if (
+            (path === SESSION_RUNNER_ROUTES.state || path === SESSION_RUNNER_V2_ROUTES.desktopState) &&
+            "available" in body
+          ) {
             states.push(body);
             host.setState(memberId, sessionId, body);
           } else if (path === SESSION_RUNNER_ROUTES.out && "messages" in body) {
@@ -467,12 +480,21 @@ export async function createHome(
           } else if (path === SESSION_RUNNER_PAUSE_ROUTES.pause && "runnerId" in body) {
             if (options.pauseFails || !host.pause(memberId, sessionId, body.runnerId))
               return Effect.fail(new RemoteWorkflowError({ cause: new Error("The host refused the pause.") }));
+            // The answer takes a moment, so the provider ends its turn between the pause and the quit.
+            if (options.endsTurnLate) return Effect.succeed({}).pipe(Effect.delay(300));
           }
           return Effect.succeed({});
         }),
       createClient: () => {
         created.count += 1;
         const made = new ClaudeStandIn(claudeCli, options.readHistory);
+        if (options.endsTurnLate) {
+          const stop = made.stop.bind(made);
+          made.stop = () => {
+            setTimeout(() => made.emit("notification", { method: "turn/completed", params: {} }), 50);
+            return stop();
+          };
+        }
         return options.wrapClient ? options.wrapClient(made) : made;
       },
       providers: options.providers ?? (() => ["claude"]),
@@ -492,6 +514,7 @@ export async function createHome(
       created,
     };
     links.set(sessionId, link);
+    if (options.ignores) ignores.set(sessionId, options.ignores);
     client.start();
     return link;
   };

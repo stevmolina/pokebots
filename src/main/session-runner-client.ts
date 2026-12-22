@@ -444,7 +444,7 @@ export class SessionRunnerClient {
   }
 
   #sendState(serverId: string, path: string, wanted: boolean, body: SendBody): void {
-    if (this.#disposed) return;
+    if (this.#disposed || this.#leaving) return;
     void Effect.runPromise(
       this.#options.send(serverId, path, body).pipe(
         Effect.catch((failure) =>
@@ -463,7 +463,8 @@ export class SessionRunnerClient {
   }
 
   #announce(repeat: boolean): void {
-    if (this.#disposed) return;
+    // A state after the pause would say that this computer is back, and the server would start its turns here.
+    if (this.#disposed || this.#leaving) return;
     const now = this.#now();
     let hasActiveTarget = false;
     let staggerIndex = 0;

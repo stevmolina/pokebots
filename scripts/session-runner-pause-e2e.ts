@@ -5,6 +5,7 @@
 //
 // It checks: a computer that leaves for its update and comes back gets its turn one time, in the same
 // provider session and folder, only after it names the provider; a message sent meanwhile runs after it; a
+// computer whose provider ends late, or that leaves while a session opens, loses nothing; a
 // computer that does not come back gives the offline error and runs nothing; a home with no capability, a
 // home that does not answer and an app with no pause end the turn as before, and the first holds the
 // quit; a home that restarts into an update continues the turn on the computer one time.
@@ -68,6 +69,9 @@ async function startWork(agentId: string, runner: RunnerLink, tag: string) {
 }
 
 const statusOf = (deliveryId: string) => h.mailbox.getDelivery(deliveryId)?.delivery.status;
+/** A waiting turn shows as queued or as running, and has no end. */
+const waits = (deliveryId: string) =>
+  !["completed", "failed", "interrupted"].includes(statusOf(deliveryId) ?? "failed");
 const ended = (deliveryId: string) =>
   waitFor(`delivery ${deliveryId} to end`, () => {
     const status = statusOf(deliveryId);
@@ -116,6 +120,50 @@ try {
     assert.equal(restartLines(agent.id, work.task.id), 1, "The thread says one time that the agent continues.");
     assert.ok(threadTexts(agent.id, work.task.id).includes("Done: r2"));
     pass("a computer that restarts into an update continues its turn one time, in the same session");
+    await again.client.dispose();
+  }
+
+  // ---- a provider that ends its turn when it stops, on a home that hears each change of the runner ----
+  {
+    const app = startApp("runner-late-state-0006", {
+      v2: true,
+      endsTurnLate: true,
+    });
+    const work = await startWork(agent.id, app, "s1");
+    const before = notes().length;
+    // The first machine reading sends a state of its own.
+    await settle();
+    const states = app.states.length;
+    await app.client.dispose({ returnsAfterUpdate: true });
+    await settle();
+    assert.equal(app.states.length, states, "The computer says nothing after its pause.");
+    assert.equal(restartLines(agent.id, work.task.id), 1);
+    assert.ok(waits(work.deliveryId), "The turn waits.");
+    const again = startApp("runner-late-state-0006", { v2: true });
+    assert.equal(await ended(work.deliveryId), "completed");
+    assert.equal(notes().length, before + 1, "The turn continues one time.");
+    pass("a provider that ends its turn while the computer leaves does not bring the computer back early");
+    await again.client.dispose();
+  }
+
+  // ---- the computer leaves while a session opens on it ----
+  {
+    const app = startApp("runner-opening-0007", { ignores: (event) => event.operation === "open" });
+    await runCauseEffect(h.service.startTask({ agentId: agent.id, text: "[turn:p1] Opens.", runOn: app.runnerId }));
+    const delivery = await waitFor("the message to start", () =>
+      h.mailbox
+        .unresolvedDeliveries()
+        .map((context) => context.delivery)
+        .find((candidate) => candidate.text.includes("[turn:p1]")),
+    );
+    await settle();
+    await app.client.dispose({ returnsAfterUpdate: true });
+    await settle();
+    assert.ok(waits(delivery.id), "The message waits for the computer.");
+    const again = startApp("runner-opening-0007");
+    assert.equal(await ended(delivery.id), "completed");
+    assert.equal(turnLog().filter((turn) => turn.tag === "p1").length, 1);
+    pass("a message whose session was opening when the computer left runs one time after its return");
     await again.client.dispose();
   }
 

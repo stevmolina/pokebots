@@ -27,7 +27,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import { providerLabel } from "../backend/agent/thread-items";
-import type { AgentProvider } from "../backend/agent-client";
+import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
 import { runnerMaxThreads, SessionRunnerMetrics } from "./session-runner-metrics";
@@ -571,15 +571,18 @@ export class SessionRunnerHost implements SessionRunnerPort {
         }
       },
       catch: (error) =>
-        error instanceof SessionRunnerCallFailed
-          ? // The runner's own words can send the person to a setting that it does not have.
-            new Error(
-              this.providerRefusal(runOn, input.provider) ??
-                sourceText("error.agent.runnerRefused", { reason: error.message }),
-            )
-          : error instanceof Error
-            ? error
-            : new Error(String(error)),
+        // The runner left before the session opened. Nothing ran, so the message goes back to the queue.
+        error instanceof SessionRunnerCallFailed && error.failure.kind === "stopped"
+          ? new ProviderStoppedError(input.provider, error.message)
+          : error instanceof SessionRunnerCallFailed
+            ? // The runner's own words can send the person to a setting that it does not have.
+              new Error(
+                this.providerRefusal(runOn, input.provider) ??
+                  sourceText("error.agent.runnerRefused", { reason: error.message }),
+              )
+            : error instanceof Error
+              ? error
+              : new Error(String(error)),
     });
   }
 
