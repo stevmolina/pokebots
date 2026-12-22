@@ -200,6 +200,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Бот с доступом «Рабочее пространство» работает только на своём сервере. Сначала выберите «Полный доступ» в настройках бота.",
   "error.agent.runnerUnknown": "Этот сервер не знает такой машины.",
+  "error.agent.runnerNoProvider": "{machine} не может запустить {provider}. Выберите другую модель или другую машину.",
   "error.agent.runnerRefused": "Компьютер не запустил этот сеанс: {reason}",
   "error.agent.workPushFailed": "Не удалось сохранить работу этого сеанса в git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

@@ -7,7 +7,8 @@
 // It checks: a side thread started with `runOn` runs the provider in the work folder of the runner, not
 // in the agent workspace; the answer is stored on the home; `listSessionPlacements` names the runner;
 // the own chat moves to the runner and runs there; an offline runner fails the next turn with the
-// "offline" sentence and runs nothing on the home; Stop ends a running turn and refuses later calls; a
+// "offline" sentence, shows it on the thread and runs nothing on the home; a runner without the provider of
+// the chat refuses the start and the move; Stop ends a running turn and refuses later calls; a
 // runner of another member, an unknown runner and a state from another member are refused.
 // `bun run test:session-runner`. Writes .openbot-build/session-runner-e2e/report.json.
 import assert from "node:assert/strict";
@@ -204,6 +205,34 @@ try {
   );
   pass("a runOn for another member's runner or an unknown id is refused and stores nothing");
 
+  // ---- the runner cannot run the provider of the session ----
+  // A headless runner offers Claude and Codex only, so a chat on another provider can never start there.
+  const report = (providers: string[]) =>
+    h.host.setState(MEMBER, runner.sessionId, {
+      runnerId: RUNNER_ID,
+      available: true,
+      machineName: MACHINE,
+      providers,
+    });
+  const noProvider = sourceText("error.agent.runnerNoProvider", { machine: MACHINE, provider: "Claude" });
+  const threadsBefore = h.service.listTasks(agent.id).tasks.length;
+  assert.equal(report(["codex"]), true);
+  const wrongModel = await failureOf(
+    h.service.startTask({ agentId: agent.id, text: "[turn:p1] Wrong machine.", runOn: RUNNER_ID }),
+  );
+  assert.ok(wrongModel.includes(noProvider), `Start on a runner without the provider: ${wrongModel}`);
+  const wrongMove = await failureOf(
+    h.service.updateSessionPlacement({ agentId: agent.id, taskId: sideThread.id, runOn: RUNNER_ID }),
+  );
+  assert.ok(wrongMove.includes(noProvider), `Move to a runner without the provider: ${wrongMove}`);
+  assert.equal(h.service.listTasks(agent.id).tasks.length, threadsBefore, "A refused start leaves no empty thread.");
+  assert.equal(
+    turnLog().some((entry) => entry.tag === "p1"),
+    false,
+  );
+  assert.equal(report(["claude"]), true);
+  pass("a chat whose provider the runner does not have is refused at once, with the machine and the provider named");
+
   // ---- the runner goes offline ----
   const before = { turns: turnLog().length, starts: startLog().length };
   assert.equal(
@@ -220,6 +249,9 @@ try {
   const offlineTurn = await h.send(agent.id, "[turn:o1] While offline.", task.id);
   assert.equal(offlineTurn.status, "failed", "A turn for an offline runner must fail.");
   assert.ok(offlineTurn.error?.includes(offlineText), `Offline error: ${offlineTurn.error}`);
+  const silent = h.service.listTasks(agent.id).tasks.find((candidate) => candidate.id === task.id);
+  assert.equal(silent?.outcome, "failed", "A message that did not start marks its thread as failed.");
+  assert.ok(silent?.error?.includes(offlineText), `The thread shows why its message did not start: ${silent?.error}`);
   const offlineChat = await h.send(agent.id, "[turn:o2] Chat while offline.");
   assert.equal(offlineChat.status, "failed");
   assert.ok(offlineChat.error?.includes(offlineText), `Offline chat error: ${offlineChat.error}`);
@@ -244,6 +276,9 @@ try {
   const back = await h.send(agent.id, "[turn:b1] Back online.", task.id);
   assert.equal(back.status, "completed", back.error ?? "");
   assert.equal(turnLog().find((entry) => entry.tag === "b1")?.cwd, threadFolder);
+  const recovered = h.service.listTasks(agent.id).tasks.find((candidate) => candidate.id === task.id);
+  assert.equal(recovered?.outcome, "completed", "A turn that works clears the failure of the thread.");
+  assert.equal(recovered?.error, null);
   pass("the runner can run the session again after it comes back");
   await waitFor("an open idle session to allow a restart", () => !runner.client.hasActiveWork());
 
