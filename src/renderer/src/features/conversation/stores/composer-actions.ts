@@ -159,7 +159,8 @@ export function pastePreviewTracker(
 
 export interface ComposerActionsDeps {
   props: ConversationProps;
-  agentReady: () => boolean;
+  /** The agent can take a message now, or the message can wait in the outbox for the host. */
+  canSend: () => boolean;
   /** True while a file import for the chat, the current one by default, waits. */
   attachmentBusy: (target?: ConversationTarget) => boolean;
   /** A failed upload chip of the chat. A typed send waits for Retry or remove. */
@@ -945,6 +946,9 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     return !deps.currentEditingDeliveryId() && Boolean(promptAnswerFor(deps.currentDraft(), deps.currentTarget()));
   }
 
+  /** True while the machine check of a send runs. The draft is still in the box, so another send waits. */
+  let placementCheckPending = false;
+
   /** `voice` is set when a voice conversation sends the draft. `steer` takes it into the running turn. */
   async function submitMessage(
     draftOverride?: ComposerDraft,
@@ -983,7 +987,15 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     // The box sends the chat only while no side thread is open, when the placement in view is the chat's.
     if (!deps.props.channel && deps.props.threads?.open === undefined) {
       const guard = deps.props.threads?.placement?.sendGuard;
-      if (guard && !(await confirmPlacementSendTarget(guard))) return false;
+      if (guard) {
+        // The draft stays in the box while the check runs, so a second Enter would send it twice.
+        if (placementCheckPending) return false;
+        placementCheckPending = true;
+        const allowed = await confirmPlacementSendTarget(guard).finally(() => {
+          placementCheckPending = false;
+        });
+        if (!allowed) return false;
+      }
     }
     const provider =
       deps.props.agent?.id === agentId
@@ -1140,8 +1152,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.stopVoiceRecording();
       return;
     }
-    // The editor stays open while the agent starts, but a send waits until it is ready.
-    if (phase !== "idle" || !deps.agentReady()) return;
+    // The editor stays open while the agent starts, but a send waits until it is ready or the outbox can hold it.
+    if (phase !== "idle" || !deps.canSend()) return;
     void submitMessage();
   }
 
@@ -1164,7 +1176,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
    * An agent whose provider cannot steer keeps the message queued, so Send now always follows.
    */
   function steerComposer(): void {
-    if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.agentReady()) return;
+    if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.canSend()) return;
     void submitMessage(undefined, undefined, undefined, undefined, !hostSteers());
   }
 
@@ -1184,7 +1196,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (action === "send") submitComposer();
     else if (action === "steer") steerComposer();
     else {
-      if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.agentReady()) return;
+      if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.canSend()) return;
       void submitMessage(undefined, undefined, undefined, undefined, false, true);
     }
   }
@@ -1192,7 +1204,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   /** An instruction about selected text is a reply to that message. A failure shows on its row. */
   async function sendSelectionInstruction(messageId: string, body: string): Promise<boolean> {
     const target = deps.currentTarget();
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.canSend()) return false;
     // A file passage is in the body as a quote tag; only a message passage makes a reply.
     const replyToMessageId = fileQuoteTarget(messageId) ? null : messageId;
     queueSend(target, { text: body, attachments: [], replyToMessageId }, body);
@@ -1204,7 +1216,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
    * that waits before it sends gives the chat of the click as `target`.
    */
   function sendCardMessage(body: string, target = deps.currentTarget()): boolean {
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.canSend()) return false;
     queueSend(target, { text: body, attachments: [], replyToMessageId: null }, body);
     return true;
   }
@@ -1215,7 +1227,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
    */
   async function sendCardFile(body: string, file: File): Promise<boolean> {
     const target = deps.currentTarget();
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.canSend()) return false;
     const runtime = conversationRuntime(deps.props);
     const attachments = await importPastedFiles(
       [file],

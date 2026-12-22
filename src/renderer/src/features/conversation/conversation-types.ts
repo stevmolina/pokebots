@@ -217,6 +217,13 @@ export interface ConversationProps {
   /** A joined server's agents are still on their way, so the composer says that it connects. */
   agentsConnecting?: boolean | undefined;
   /**
+   * The joined server is connecting, reconnecting or still loading, so `agentStatus` is the last one
+   * that the client knows, or a placeholder. A message goes to the outbox and the host gets it when
+   * the link is back, as long as the agent is not known to be stopped or blocked. Never set for a
+   * server that is asleep or has an incompatible version, and never when the host has answered.
+   */
+  sendsWaitForHost?: boolean | undefined;
+  /**
    * The plan windows for the active agent's provider and model, when the account usage has them.
    * The composer reads them for one thing only: a window at 100% means the next send is refused by
    * the provider, so the notice has to say so before the user writes the message.

@@ -358,7 +358,7 @@ import type { ScheduleRoutine } from "../schedule/SchedulePanel";
 import { scheduleRoutinePorts } from "../schedule/schedule-routine-create";
 import type { AddServerOverlay as AddServerOverlayView, AddServerResume } from "../servers/AddServerOverlay";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
-import { serverAcceptsSends } from "../servers/machines-store";
+import { serverAcceptsSends, serverHoldsSends } from "../servers/machines-store";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
@@ -773,6 +773,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         Boolean(workspace.conversation()) &&
         !workspace.conversation()?.page &&
         !workspace.conversation()?.error));
+  /**
+   * The status that a conversation shows. Once the host answered, it is the host's own word. While the host
+   * connects, a known stop or block stays and any other status shows as "Connecting…", so the controls
+   * that need the host stay off.
+   */
+  const conversationStatus = (loaded: boolean): AgentStatus => {
+    const known = providerAdmin.status();
+    if (loaded) return known;
+    return known.phase === "blocked" || known.phase === "stopped" ? known : CONNECTING_STATUS;
+  };
+  /**
+   * Send may take a message while the host connects: the outbox holds it and delivers it when the link is
+   * back. Not for a sleeping host, a host with an incompatible version, or a tab that another tab replaced.
+   */
+  const conversationSendsWait = (loaded: boolean) => {
+    const current = server();
+    return !loaded && current !== undefined && !workspace.state.otherTab && serverHoldsSends(current);
+  };
   // A host that restarts into an update drops the connection on purpose. That error is not news.
   const hostUpdating = () => workspace.state.hostRestart?.state === "restarting";
   let resetRevocation = workspace.state.revocationRevision;
@@ -5234,7 +5252,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         channel={channelView.source}
                         notice={<ChannelErrorNotice />}
                         connectors={connectors}
-                        agentStatus={workspace.state.status === "online" ? providerAdmin.status() : CONNECTING_STATUS}
+                        agentStatus={conversationStatus(workspace.state.status === "online")}
+                        sendsWaitForHost={conversationSendsWait(workspace.state.status === "online")}
                         agent={undefined}
                         agents={workspace.profiles()}
                         mentionAgents={channelView.mentionAgents()}
@@ -5379,11 +5398,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     setSuggestedApp(request);
                     openMarketplace();
                   }}
-                  agentStatus={
-                    workspace.state.status === "online" && workspace.conversation()?.page
-                      ? providerAdmin.status()
-                      : CONNECTING_STATUS
-                  }
+                  agentStatus={conversationStatus(
+                    workspace.state.status === "online" && Boolean(workspace.conversation()?.page),
+                  )}
+                  sendsWaitForHost={conversationSendsWait(
+                    workspace.state.status === "online" && Boolean(workspace.conversation()?.page),
+                  )}
                   agentsConnecting={conversationConnecting()}
                   accountUsage={accountUsage()}
                   // As in the desktop app on a joined host: an owner or admin downloads the host's

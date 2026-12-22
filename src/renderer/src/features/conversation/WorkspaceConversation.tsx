@@ -53,7 +53,7 @@ import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { copyEntityLink } from "../links/copy-entity-link";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
-import { serverAcceptsSends } from "../servers/machines-store";
+import { serverAcceptsSends, serverHoldsSends } from "../servers/machines-store";
 import { useServerActions } from "../servers/server-actions";
 import { remoteMcpSignIn, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
@@ -222,8 +222,25 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   /**
    * A named function, not a ternary in the prop: a ternary prop makes a memo on each read, and the Effort select
    * of a model picker reads this status in an effect callback, where a new memo halts the renderer.
+   * While the server loads, a known good status shows as "starting", so the controls that need the host stay off.
+   * A known stop or block stays visible: the host said it, and a reconnect does not change it.
    */
-  const panelAgentStatus = () => (remoteLoading() ? { ...agentStatus(), phase: "starting" as const } : agentStatus());
+  const panelAgentStatus = () => {
+    const status = agentStatus();
+    return remoteLoading() && status.phase !== "blocked" && status.phase !== "stopped"
+      ? { ...status, phase: "starting" as const }
+      : status;
+  };
+  /**
+   * Send may take a message now and hand it to the outbox: the server is not ready, but it can come back.
+   * Once the host has answered, a "starting" status is its own word and Send waits for "ready".
+   */
+  const sendsWaitForHost = () => {
+    const server = activeServer();
+    if (!server || !remoteLoading() || !serverHoldsSends(server)) return false;
+    const hostAnswered = server.state === "online" && serverScope.loaded();
+    return !hostAnswered || agentStatus().phase === "ready";
+  };
   const usage = useUsage();
   const windowPage = useWindowPage();
   // The composer never asks for usage itself. It reads the dock's reading, which is scoped to the
@@ -716,6 +733,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         onOpenUsage={(trigger) => usage.openUsage(activeServer()?.id ?? "local", trigger, activeAgent()?.id)}
         agentStatus={panelAgentStatus()}
         agentsConnecting={agentListConnecting() || (remoteLoading() && activeServer()?.state === "online")}
+        sendsWaitForHost={sendsWaitForHost()}
         accountUsage={withHostAccountUsage(auth.accountUsage(), hostAccountLimits())}
         providerRuntimeStatuses={providerDownloads() ? providerRuntimeStatuses() : undefined}
         customProviders={activeCustomProviders()}
