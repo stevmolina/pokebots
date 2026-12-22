@@ -268,9 +268,12 @@ The owner or an admin updates an instance in Server settings › Updates, or in 
 hosted server. The container never gets the Docker socket. Pokebots writes an empty request file to
 `/srv/openbot/<name>/update-requests`. `openbot-instance-update@<name>.path` sees it and runs
 `openbot-instance update-request <name>` as root. Root only tests and removes the request; it never
-reads or follows it. It pulls the image of the instance and writes its version to `update-status` only
-when it is newer than the container. For an install, it makes the container again from that image,
-with the same data. It writes the state of the request to `update-status`, which the container mounts
+reads or follows it. It pulls the image of the instance and writes its build (version, commit and commit
+time) to `update-status` only when it is newer than the container. All Pokebots images of one release
+have the same version, so the commit time tells the builds apart. For an install, it takes that image
+without a new download, backs up `/data`, and makes the container again. When the new build does not
+come back, it restores the backup and the old image, and does not offer that build again. An instance
+without `OPENBOT_BACKUP_DIR` updates without a backup. It writes the state of the request to `update-status`, which the container mounts
 read-only.
 
 `setup` installs the units. `create`, `up` and `upgrade` make the folders, add the tmpfs of the

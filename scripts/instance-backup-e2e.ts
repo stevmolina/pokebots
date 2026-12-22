@@ -5,7 +5,8 @@
 // check is of the script, its archive and its failure paths. The data has an `openbot.db` of the
 // latest schema and a shared tables database, which the verification opens with sqlite3.
 // At the end, `auto-update` installs a newer stand-in from a registry in that container, and then one
-// that does not come back online, which must give back the old image and data.
+// that does not come back online, which must give back the old image and data. The same is checked for an
+// update that the user asks for in the app, with builds that differ only in their commit.
 //
 //   bun scripts/instance-backup-e2e.ts
 //
@@ -142,7 +143,10 @@ async function writeFixture(root: string): Promise<void> {
 const standIn = `FROM alpine:3.22
 ARG VERSION=0.40.0
 ARG SERVER=online
-LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot
+ARG REVISION=
+ARG CREATED=
+LABEL org.opencontainers.image.version=$VERSION org.opencontainers.image.title=OpenBot org.opencontainers.image.revision=$REVISION org.opencontainers.image.created=$CREATED
+ENV OPENBOT_IMAGE_REVISION=$REVISION
 RUN printf "#!/bin/sh\\necho version=$VERSION; echo server=$SERVER; if [ -e /tmp/busy ]; then echo restart_ready=false; echo restart_blockers=agent-turn; else echo restart_ready=true; fi\\n" >/usr/bin/curl && chmod 0755 /usr/bin/curl
 RUN if [ $SERVER = offline ]; then echo 'echo migrated > /data/.config/OpenBot/openbot.db; echo new > /data/.config/OpenBot/made-by-new-version' >/migrate; else echo true >/migrate; fi
 RUN printf '#!/bin/sh\\ntrap "date > /data/.e2e-clean-stop; exit 0" TERM\\ndate >> /data/.e2e-starts\\n. /migrate\\nwhile true; do sleep 1 & wait $!; done\\n' >/app && chmod 0755 /app
@@ -165,7 +169,7 @@ async function autoUpdate(): Promise<void> {
     (socat -u UNIX-RECV:/var/lib/openbot-docker/dev/log /dev/null >/dev/null 2>&1 &)
     docker network create openbot >/dev/null
     docker run --detach --name registry --publish 5000:5000 registry:2 >/dev/null
-    echo OPENBOT_IMAGE=${image} >>/opt/openbot-docker/instances/main.env
+    printf "OPENBOT_IMAGE=${image}\\nOPENBOT_AUTO_UPDATE_HOURS=0\\n" >>/opt/openbot-docker/instances/main.env
     docker rm --force openbot-main >/dev/null
     until docker run --rm --network host alpine:3.22 wget -qO- http://localhost:5000/v2/ >/dev/null 2>&1; do sleep 0.5; done`);
   publish("0.40.0", "online");
@@ -220,6 +224,82 @@ async function autoUpdate(): Promise<void> {
     "a failed backup cancels the update and starts the server again",
     result.status !== 0 && /the backup failed, so nothing changed/u.test(result.stdout) && state()[0] === "0.41.0 true",
     `${state()[0]}, ${summary(result)}`,
+  );
+}
+
+/**
+ * An update that the user asks for in the app. All Pokebots images of one release have the same version, so
+ * the host must tell the builds apart by their commit.
+ */
+async function updateFromApp(): Promise<void> {
+  const image = "localhost:5000/pokebots";
+  const publish = (revision: string, created: string, server = "online") =>
+    must(
+      `docker build --quiet --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null && docker push --quiet ${image}:latest >/dev/null`,
+    );
+  const folder = "/srv/openbot/main";
+  must(`mkdir -p ${folder}/update-requests ${folder}/update-status`);
+  const request = (kind: "stage" | "install") =>
+    shell(
+      `touch ${folder}/update-requests/update-${kind}; OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} update-request main`,
+    );
+  const staged = () => shell(`cat ${folder}/update-status/staged.ready`).stdout.trim();
+  const revision = () =>
+    must(
+      `docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{.State.Running}}' openbot-main`,
+    );
+
+  publish("aaaaaaaaa", "2026-12-22T10:00:00Z");
+  must(`docker pull --quiet ${image}:latest >/dev/null; ${script} up main`);
+  await waitForStart();
+  let result = request("stage");
+  check(
+    "the build that runs is not offered",
+    result.status === 0 && staged() === "",
+    `"${staged()}", ${summary(result)}`,
+  );
+
+  publish("bbbbbbbbb", "2026-12-22T11:00:00Z");
+  result = request("stage");
+  check(
+    "a newer commit of the same version is offered",
+    result.status === 0 && staged() === "0.73.0 bbbbbbbbb 2026-12-22T11:00:00Z" && revision() === "aaaaaaaaa true",
+    `"${staged()}", runs ${revision()}, ${summary(result)}`,
+  );
+
+  publish("ccccccccc", "2026-12-22T12:00:00Z");
+  const backupsBefore = completeBackups().at(-1);
+  result = request("install");
+  await waitForStart();
+  check(
+    "an install takes the build that the app showed, after a backup",
+    result.status === 0 &&
+      revision() === "bbbbbbbbb true" &&
+      staged() === "" &&
+      completeBackups().at(-1) !== backupsBefore,
+    `runs ${revision()}, ${summary(result)}`,
+  );
+
+  publish("ddddddddd", "2026-12-22T09:00:00Z");
+  result = request("stage");
+  check("an older commit is not offered", result.status === 0 && staged() === "", `"${staged()}", ${summary(result)}`);
+
+  const hash = () => must(`sha256sum ${data}/.config/OpenBot/openbot.db | cut -d ' ' -f 1`);
+  const before = hash();
+  publish("eeeeeeeee", "2026-12-22T13:00:00Z", "offline");
+  request("stage");
+  const offered = staged();
+  result = request("install");
+  await waitForStart();
+  request("stage");
+  check(
+    "an install that does not come back gives back the old build and data, and is not offered again",
+    offered.includes("eeeeeeeee") &&
+      result.status !== 0 &&
+      revision() === "bbbbbbbbb true" &&
+      hash() === before &&
+      staged() === "",
+    `runs ${revision()}, database ${hash() === before ? "same" : "changed"}, staged "${staged()}", ${summary(result)}`,
   );
 }
 
@@ -646,6 +726,7 @@ async function main(): Promise<void> {
     must("docker start openbot-main >/dev/null");
     check("instance starts on the restored data", running(), `running=${running()}`);
     await autoUpdate();
+    await updateFromApp();
   } finally {
     run("docker", ["rm", "--force", "--volumes", dind]);
     await rm(fixture, { recursive: true, force: true });
