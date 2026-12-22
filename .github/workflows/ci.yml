@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh)-'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -1528,6 +1528,17 @@ jobs:
           path: |
             .openbot-build/all-machines-agent-refresh/*.json
             .openbot-build/all-machines-agent-refresh/*.png
+          if-no-files-found: ignore
+
+      - name: Check the main chat while a side thread covers it
+        run: bun scripts/chat-table-thread-e2e.ts
+
+      - name: Upload chat table measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: chat-table-thread
+          path: .openbot-build/chat-table-thread/
           if-no-files-found: ignore
 
       - name: Check the Artifact composer
