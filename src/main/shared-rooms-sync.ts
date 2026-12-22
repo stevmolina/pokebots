@@ -321,7 +321,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
     yield* this.host.channels.receiveShared({
       channelId: channel.id,
       roomMessageId: message.id,
-      thread: message.thread,
+      ...(message.thread === undefined ? {} : { thread: message.thread }),
       messageId,
       author,
       text: shown,

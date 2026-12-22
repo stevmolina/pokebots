@@ -37,9 +37,9 @@ export function RoomThreadRow(props: {
               >
                 <AgentAvatar
                   agent={face.agent}
-                  seed={face.agent ? undefined : face.avatarSeed}
-                  hue={face.agent ? undefined : (face.avatarHue ?? null)}
-                  color={face.agent ? undefined : face.avatarColor}
+                  seed={face.agent?.avatarSeed ?? face.avatarSeed}
+                  hue={(face.agent ? face.agent.avatarHue : face.avatarHue) ?? null}
+                  color={(face.agent ? face.agent.avatarColor : face.avatarColor) ?? null}
                 />
               </Show>
             )}
