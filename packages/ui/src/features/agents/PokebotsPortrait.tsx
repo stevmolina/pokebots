@@ -1,10 +1,33 @@
 import type { AvatarMood } from "@pokebots/brand/bloub-avatar-motion";
 import type { PokebotsPortrait as Portrait } from "@pokebots/brand/pokebots-avatar";
-import { Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
+import { mascotImage } from "./mascot-color";
+import { mascotForSeed } from "./pokebots-mascots";
 import { POKEBOTS_PORTRAIT_IMAGES } from "./pokebots-portraits";
 
 /** Bundled landing art with the agent's live state. SVG geometry belongs to this artwork. */
-export function PokebotsPortrait(props: { portrait: Portrait; mood: AvatarMood; animate: boolean }) {
+export function PokebotsPortrait(props: {
+  seed: string;
+  dye: string | null;
+  portrait: Portrait;
+  mood: AvatarMood;
+  animate: boolean;
+}) {
+  const [paint, setPaint] = createSignal<string | null>(null);
+  createEffect(
+    () => ({ mascot: mascotForSeed(props.seed), color: props.dye }),
+    ({ mascot, color }) => {
+      setPaint(null);
+      if (!mascot || !color) return;
+      let active = true;
+      void mascotImage(mascot, color).then((url) => {
+        if (active) setPaint(url);
+      });
+      return () => {
+        active = false;
+      };
+    },
+  );
   return (
     <svg
       viewBox="0 0 100 100"
@@ -13,7 +36,11 @@ export function PokebotsPortrait(props: { portrait: Portrait; mood: AvatarMood; 
       data-animate={props.animate ? "true" : undefined}
       aria-hidden="true"
     >
-      <image href={POKEBOTS_PORTRAIT_IMAGES[props.portrait]} width="100" height="100" />
+      <image
+        href={paint() ?? mascotForSeed(props.seed)?.src ?? POKEBOTS_PORTRAIT_IMAGES[props.portrait]}
+        width="100"
+        height="100"
+      />
       {/* These marks carry the state of the agent. They are part of the avatar artwork. */}
       <Show when={props.mood === "working" || props.mood === "connecting"}>
         <g class="pokebots-portrait-dots" fill="var(--openbot-text-primary)">

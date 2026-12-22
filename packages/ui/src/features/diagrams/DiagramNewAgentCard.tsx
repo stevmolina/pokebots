@@ -22,7 +22,10 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { createFirstAgentDraft, type FirstAgentDraft } from "../agents/FirstAgentSetup";
 import { InstructionsLimit, instructionsTooLong } from "../agents/InstructionsLimit";
 
-export type DiagramNewAgentDraft = Pick<FirstAgentDraft, "name" | "purpose" | "avatarSeed" | "avatarHue"> &
+export type DiagramNewAgentDraft = Pick<
+  FirstAgentDraft,
+  "name" | "purpose" | "avatarSeed" | "avatarHue" | "avatarColor"
+> &
   Partial<Pick<FirstAgentDraft, "provider" | "model">>;
 
 /** What the model picker of a new agent offers, and the model it starts on. */
@@ -79,6 +82,7 @@ export function DiagramNewAgentCard(props: {
         purpose: purpose().trim(),
         avatarSeed: face.avatarSeed,
         avatarHue: face.avatarHue,
+        avatarColor: face.avatarColor,
         ...(choice() ?? {}),
       })
       .catch(() => setBusy(false));
@@ -105,7 +109,13 @@ export function DiagramNewAgentCard(props: {
       }}
     >
       <header class="diagram-new-agent-header">
-        <AgentAvatar seed={face.avatarSeed} hue={face.avatarHue} class="diagram-new-agent-avatar" motion="idle" />
+        <AgentAvatar
+          seed={face.avatarSeed}
+          hue={face.avatarHue}
+          color={face.avatarColor}
+          class="diagram-new-agent-avatar"
+          motion="idle"
+        />
         <span>{t("diagram.newAgent.label")}</span>
       </header>
       <Input

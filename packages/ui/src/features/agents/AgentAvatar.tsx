@@ -528,7 +528,13 @@ function GeneratedAvatar(props: {
         }
       >
         {(selected) => (
-          <PokebotsPortrait portrait={selected()} mood={props.mood} animate={animated() && !reducedMotion()} />
+          <PokebotsPortrait
+            seed={props.seed}
+            dye={props.color ?? (props.hue === null ? null : profile().color)}
+            portrait={selected()}
+            mood={props.mood}
+            animate={animated() && !reducedMotion()}
+          />
         )}
       </Show>
     </span>

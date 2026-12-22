@@ -537,8 +537,8 @@ const FRAME_COVER_MS = 2000;
 const STATUS_READ_INTERVAL_MS = 5000;
 
 function newAgentAvatar(): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
-  const { avatarSeed, avatarHue } = createFirstAgentDraft();
-  return { avatarSeed, avatarHue, avatarColor: null };
+  const { avatarSeed, avatarHue, avatarColor } = createFirstAgentDraft();
+  return { avatarSeed, avatarHue, avatarColor };
 }
 
 /**

@@ -477,3 +477,120 @@
     animation: none;
   }
 }
+
+.avatar-editor.mascot-editor {
+  box-sizing: border-box;
+  width: 324px;
+  max-width: calc(100vw - 20px);
+  max-height: min(calc(100dvh - 16px), var(--kb-popper-content-available-height, 100dvh));
+  border-radius: 17px;
+  padding: 16px;
+}
+.mascot-title {
+  text-align: start;
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+.mascot-preview .agent-avatar {
+  width: 118px;
+  height: 118px;
+  margin: 0 auto 10px;
+}
+.first-mascots,
+.mascot-grid,
+.mascot-colors {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.first-mascots {
+  width: min(290px, 100%);
+  justify-self: center;
+}
+.mascot-grid,
+.mascot-colors {
+  display: grid;
+}
+.mascot-grid legend,
+.mascot-colors legend {
+  text-align: start;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 0;
+  color: var(--openbot-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.mascot-colors legend span {
+  float: right;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 12px;
+}
+.mascot-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  height: 209px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.mascot-grid .ui-button {
+  width: 100%;
+  height: 56px;
+  padding: 0;
+  border-radius: 10px;
+}
+.mascot-grid img {
+  height: 49px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.mascot-grid .ui-button[aria-pressed="true"] {
+  background: var(--openbot-bg-control-hover);
+  box-shadow: inset 0 0 0 1.6px var(--openbot-accent);
+}
+.mascot-colors,
+.mascot-upload {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--openbot-border);
+}
+.mascot-colors {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  row-gap: 9px;
+  justify-items: center;
+}
+.mascot-colors legend {
+  float: left;
+  grid-column: 1 / -1;
+}
+.mascot-colors .ui-button {
+  width: min(22px, 80%);
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 17px;
+}
+.mascot-colors .ui-button[aria-pressed="true"] {
+  outline: 2px solid var(--openbot-text-primary);
+  outline-offset: 2px;
+}
+.mascot-upload {
+  display: flex;
+  gap: 8px;
+}
+.mascot-upload .ui-button {
+  flex: 1;
+  background: var(--openbot-bg-control-hover);
+  color: var(--openbot-text-primary);
+  height: 36px;
+  border-radius: 10px;
+}

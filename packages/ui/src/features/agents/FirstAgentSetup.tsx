@@ -1,4 +1,5 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import { AVATAR_COLOR_PRESETS } from "@pokebots/brand/bloub-avatar";
 import { POKEBOTS_LANDING_ARTWORK } from "@pokebots/brand/pokebots-avatar";
 import { agentProviderDescriptor } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -18,19 +19,14 @@ import type {
 import type { AppTextKey, AppTranslate } from "@pokebots/i18n";
 import { Button, Field, Input, Textarea } from "@pokebots/ui";
 import { createSignal, For, onSettled, Show } from "solid-js";
-import {
-  avatarArtworkColor,
-  avatarColorChoices,
-  avatarSeedForFace,
-  isAvatarArtworkColorChoice,
-  type SupportedAvatarSilhouetteId,
-} from "../../bloub-avatar";
+import { avatarSeedForFace, type SupportedAvatarSilhouetteId } from "../../bloub-avatar";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
 import { currentText, useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "./AgentAvatar";
-import { avatarColorChoiceLabel } from "./avatar-hue-label";
 import { InstructionsLimit, instructionsTooLong } from "./InstructionsLimit";
+import { MascotPicker } from "./MascotPicker";
+import { DEFAULT_MASCOT } from "./pokebots-mascots";
 
 export interface FirstAgentDraft {
   name: string;
@@ -117,22 +113,17 @@ const SUGGESTION_MOMENTUM_MINIMUM = 0.01;
 const SUGGESTION_MOMENTUM_MAXIMUM = 1.75;
 const SUGGESTION_DRAG_THRESHOLD = 8;
 const MOTION_FRAME_DURATION = 1000 / 60;
-/** The face choices are 24px. At the default eye size their eyes are too small to compare. */
-const FACE_CHOICE_EYE_SCALE = 1.25;
-
 /**
  * A new draft. Its name is the default name in the interface language when the draft is made: the
  * name is the user's value from then on, and becomes the created agent's name.
  */
-export function createFirstAgentDraft(random: () => number = Math.random): FirstAgentDraft {
-  const index = Math.min(FIRST_AGENT_AVATAR_SEEDS.length - 1, Math.floor(random() * FIRST_AGENT_AVATAR_SEEDS.length));
+export function createFirstAgentDraft(): FirstAgentDraft {
   return {
     name: currentText().t("agent.setup.nameFallback"),
     purpose: "",
-    avatarSeed: POKEBOTS_LANDING_ARTWORK
-      ? `first-bot:default:${index}`
-      : (FIRST_AGENT_AVATAR_SEEDS[index] ?? "first-bot"),
-    avatarHue: null,
+    avatarSeed: DEFAULT_MASCOT,
+    avatarHue: 320,
+    avatarColor: AVATAR_COLOR_PRESETS.pink,
     suggestionId: null,
     provider: "codex",
     model: agentProviderDescriptor("codex").defaultModel,
@@ -349,10 +340,6 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
     }, 0);
   }
 
-  function automaticColor(): boolean {
-    return props.value.avatarHue === null && (props.value.avatarColor ?? null) === null;
-  }
-
   function updateDraft(updates: Partial<FirstAgentDraft>): void {
     if (props.submitting) return;
     const next = { ...props.value, ...updates };
@@ -461,79 +448,14 @@ export function FirstAgentSetup(props: FirstAgentSetupProps) {
             />
           </div>
 
-          <fieldset class="first-agent-avatar-fieldset first-agent-color-fieldset" disabled={props.submitting}>
-            <legend class="sr-only">{t("agent.setup.color")}</legend>
-            <div class="first-agent-color-options">
-              <Button
-                variant="ghost"
-                type="button"
-                size="sm"
-                class="first-agent-color-choice"
-                aria-label={t("agent.setup.colorAutomatic")}
-                aria-pressed={automaticColor() ? "true" : "false"}
-                data-cuelume-tap="select"
-                onClick={() => updateDraft({ avatarHue: null, avatarColor: null })}
-              >
-                <span
-                  class="first-agent-color-swatch"
-                  style={{ background: avatarArtworkColor(props.value.avatarSeed, null) }}
-                />
-              </Button>
-              <For each={avatarColorChoices(props.value.avatarSeed)}>
-                {(option) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-color-choice"
-                    aria-label={t("agent.setup.colorOption", { color: t(avatarColorChoiceLabel(option)) })}
-                    aria-pressed={
-                      isAvatarArtworkColorChoice(
-                        props.value.avatarSeed,
-                        option,
-                        props.value.avatarHue,
-                        props.value.avatarColor,
-                      )
-                        ? "true"
-                        : "false"
-                    }
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarHue: option.hue, avatarColor: option.color })}
-                  >
-                    <span class="first-agent-color-swatch" style={{ background: option.swatch }} />
-                  </Button>
-                )}
-              </For>
-            </div>
-          </fieldset>
-
-          <fieldset class="first-agent-avatar-fieldset first-agent-face-fieldset" disabled={props.submitting}>
-            <legend class="sr-only">{t("agent.setup.face")}</legend>
-            <div class="first-agent-face-options">
-              <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                {(seed, index) => (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    size="sm"
-                    class="first-agent-face-choice"
-                    aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                    aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
-                    data-cuelume-tap="select"
-                    onClick={() => updateDraft({ avatarSeed: seed })}
-                  >
-                    <AgentAvatar
-                      seed={seed}
-                      hue={props.value.avatarHue}
-                      color={props.value.avatarColor ?? null}
-                      motion="idle"
-                      animationOffset={index() * 0.16}
-                      eyeScale={FACE_CHOICE_EYE_SCALE}
-                    />
-                  </Button>
-                )}
-              </For>
-            </div>
+          <fieldset class="first-mascots">
+            <MascotPicker
+              seed={props.value.avatarSeed}
+              hue={props.value.avatarHue}
+              color={props.value.avatarColor ?? null}
+              disabled={Boolean(props.submitting)}
+              onChange={(choice) => updateDraft(choice)}
+            />
           </fieldset>
 
           <div class="first-agent-fields">
