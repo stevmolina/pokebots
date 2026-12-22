@@ -1,10 +1,11 @@
-# Backs up instance %i and verifies the backup. openbot-instance-backup@%i.timer starts it. `setup`
+# Copies the app state of instance %i once a day, without a stop. openbot-instance-backup@%i.timer starts it. `setup`
 # replaces /opt/openbot-docker/instances/ with the folder of openbot-instance.
 [Unit]
-Description=Back up OpenBot instance %i
+Description=Copy the app state of Pokebots instance %i
 After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/opt/openbot-docker/instances/openbot-instance backup %i --verify --if-due
-TimeoutStartSec=6h
+ExecStart=/opt/openbot-docker/instances/openbot-instance backup %i --state --if-due
+ExecStopPost=/opt/openbot-docker/instances/openbot-instance resume %i
+TimeoutStartSec=30min

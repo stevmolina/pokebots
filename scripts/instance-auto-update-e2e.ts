@@ -40,8 +40,7 @@ compose() { [ "$2" != config ] || echo image:latest; }
 release_version() { echo 0.73.0; }
 instance_status() { echo server=online; if [ -f /t/busy ]; then echo restart_ready=false; else echo restart_ready=true; fi; }
 run_step() { :; }
-verify_locked() { :; }
-prune_backups() { :; }
+needs_copy() { return 1; }
 wait_healthy() { :; }
 start() { echo "$now" >/t/created; docker image inspect >/t/image; echo $(( (now - START) / 3600 )) >>/t/updates; }
 scenario() {
