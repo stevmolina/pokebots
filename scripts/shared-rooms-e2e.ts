@@ -1367,8 +1367,13 @@ async function guestDecisions(service: RoomsUnderTest) {
       await until(request, () => ben.asked.length === before + 1);
       await quiet();
       check(
-        `Unreadable output starts and posts nothing: ${request}`,
-        nothingRan() && ben.waiting().length === 0 && ben.texts(b).length === rows + 1,
+        `Unreadable output starts nothing, and the room reads only a fixed line: ${request}`,
+        nothingRan() &&
+          ben.waiting().length === 0 &&
+          ben
+            .texts(b)
+            .slice(rows + 1)
+            .join() === sourceText("status.host.sharedRoomUnreadable"),
         ben.texts(b).slice(rows),
       );
     }
@@ -1483,8 +1488,7 @@ async function guestDecisions(service: RoomsUnderTest) {
       "An order that another agent passes on needs the owner too, and the card says who is behind it",
       Boolean(writerTask) &&
         ben.actions.length === 1 &&
-        relayed.reason?.includes("Writer (agent of Ana)") === true &&
-        relayed.reason.includes("a message from Ana "),
+        relayed.reason?.startsWith("Writer, the agent of Ana, asked") === true,
       relayed,
     );
     // Declined: nothing runs and the room reads nothing.
@@ -1501,7 +1505,9 @@ async function guestDecisions(service: RoomsUnderTest) {
     const handoff = await until("the handoff inside Ben's server", () => ben.approvals[5]);
     check(
       "A handoff between my agents after a guest's message stays a guest request",
-      handoff.agentId === "ben-coder" && ben.tasks(b).length === 0 && handoff.reason?.includes("Analyst") === true,
+      handoff.agentId === "ben-coder" &&
+        ben.tasks(b).length === 0 &&
+        handoff.reason?.startsWith("Your agent Analyst passed on a request of another person") === true,
       handoff,
     );
 

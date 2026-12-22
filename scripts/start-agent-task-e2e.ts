@@ -577,6 +577,7 @@ const server = new TeamApiServer({
   hiddenAgents: agents,
   agentAccess,
   agentTasks: agents,
+  channels: agents.channels,
   admin: { homeAgentRules },
 });
 
@@ -1664,10 +1665,10 @@ try {
   const { proposals } = agents.channels.shared;
   assert.ok(proposals);
   const propose = async (tag: string) => {
-    const proposal = proposals.propose(roomId, roomBot, { person: "Guest", bot: null }, `RUN ${tag}`);
+    const proposal = proposals.propose(roomId, roomBot, { kind: "person", person: "Guest" }, `RUN ${tag}`);
     assert.ok(proposal);
     const count = cards.length;
-    const done = runCauseEffect(proposal);
+    const done = Effect.runPromise(proposal);
     const card = await waitFor("the action card", async () => cards[count]);
     assert.equal(card.command, `RUN ${tag}`);
     assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === tag), "The action ran before the approval.");
@@ -1678,12 +1679,33 @@ try {
   await roomAction.done;
   const ran = await fixtureLog("ROOM-ACTION");
   assert.ok(ran.text?.includes("The owner of this server approved the one action below."));
-  assert.ok(!ran.text.includes("Guest"), "The task names nothing of the room.");
+  assert.ok(ran.text && !ran.text.includes("Guest"), "The task names nothing of the room.");
   const resultCard = await waitFor("the result card", async () =>
     cards.find((card) => sharedRoomApproval(card) === "result"),
   );
   assert.equal(resultCard.command, "RESULT ROOM-ACTION");
   assert.ok(!roomTexts().includes("RESULT ROOM-ACTION"));
+  // Another member of the server can use the agent, and does not see the action or its result.
+  await call(AGENT_ACCESS_ROUTES.set, 200, ownerToken, {
+    revision: revision++,
+    everyone: { [caller.id]: "chat", [target.id]: "chat", [acpTarget.id]: "chat", [roomBot.id]: "chat" },
+    roles: [],
+  });
+  const listed = async (reader: string) => {
+    const snapshot = await call(AGENT_TASKS_ROUTES.list, 200, reader, { agentId: roomBot.id });
+    assert.ok(isAgentTasksSnapshot(snapshot));
+    return snapshot.tasks;
+  };
+  const [ownerTask, ...others] = await listed(ownerToken);
+  assert.ok(ownerTask && others.length === 0);
+  assert.deepEqual(await listed(token), []);
+  const named = { agentId: roomBot.id, taskId: ownerTask.id };
+  await call(AGENT_TASKS_ROUTES.read, 200, ownerToken, named);
+  for (const route of [AGENT_TASKS_ROUTES.read, AGENT_TASKS_ROUTES.stop, AGENT_TASKS_ROUTES.reopen])
+    await call(route, 404, token, named);
+  await call(AGENT_TASKS_ROUTES.send, 404, token, { ...named, text: "What was the result?" });
+  assert.ok(agents.channels.store.ownerThread(ownerTask.threadId));
+  report.checks.approvedRoomActionIsHiddenFromOtherMembers = true;
   assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text.includes("RESULT ROOM-ACTION")));
   await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));
   await waitFor("the shared result", async () => (roomTexts().includes("RESULT ROOM-ACTION") ? true : undefined));

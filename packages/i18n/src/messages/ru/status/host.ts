@@ -25,6 +25,11 @@ export const messages = {
   "status.host.sharedRoomOwnerWaiting": "Я всё ещё жду ответа владельца. Спросите меня позже.",
   "status.host.sharedRoomActionStarted": "{agent} выполняет одобренное вами действие. Результат получите только вы.",
   "status.host.sharedRoomActionFailed": "{agent} не завершил одобренное вами действие. Причина показана в его сеансе.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} не начал действие, которое вы одобрили. Возможно, у него слишком много открытых сессий или его больше нет в этой комнате.",
+  "status.host.sharedRoomActionKept":
+    "{agent} завершил действие, которое вы одобрили, но сейчас не может отвечать в этой комнате. Результат находится в его сессии.",
+  "status.host.sharedRoomUnreadable": "Я не смог на это ответить. Спросите меня ещё раз по-другому.",
   "status.host.sharedRoomFileUnavailable": "Файл недоступен: {name}",
   "status.host.sharedRoomJoined": "{person} присоединяется к комнате.",
   "status.host.sharedRoomLeft": "{person} покидает комнату.",

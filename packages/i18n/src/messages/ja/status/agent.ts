@@ -124,6 +124,8 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "ルーム {room} での {person} のメッセージを受けて、{agent} がこれを行おうとしています。承認するまで何も実行されません。",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} がルーム {room} の {person} のメッセージを伝え、{agent} がこれを行おうとしています。承認するまで何も実行されません。",
+    "{person} のエージェント {bot} がルーム {room} で依頼し、{agent} がこれを行おうとしています。承認するまで何も実行されません。",
+  "status.agent.sharedRoomActionFromMine":
+    "あなたのエージェント {bot} がルーム {room} で別の人の依頼を伝え、{agent} がこれを行おうとしています。承認するまで何も実行されません。",
   "status.agent.sharedRoomResult": "{agent} のこの結果はあなただけに見えています。ルーム {room} で共有しますか？",
 } as const satisfies PartialTranslation<typeof source>;

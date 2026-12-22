@@ -154,6 +154,8 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "אחרי הודעה מאת {person} בחדר {room}, {agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} העביר הודעה מאת {person} בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
+    "{bot}, הסוכן של {person}, ביקש משהו בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
+  "status.agent.sharedRoomActionFromMine":
+    "הסוכן שלך {bot} העביר בקשה של אדם אחר בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
   "status.agent.sharedRoomResult": "רק לך מוצגת התוצאה הזאת של {agent}. לשתף אותה בחדר {room}?",
 } as const satisfies PartialTranslation<typeof source>;

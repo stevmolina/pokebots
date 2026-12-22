@@ -122,6 +122,8 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "Após uma mensagem de {person} na sala {room}, {agent} quer fazer isto. Nada é executado antes da sua aprovação.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} repassou uma mensagem de {person} na sala {room}, e {agent} quer fazer isto. Nada é executado antes da sua aprovação.",
+    "{bot}, o agente de {person}, pediu algo na sala {room}, e {agent} quer fazer isto. Nada é executado antes de você aprovar.",
+  "status.agent.sharedRoomActionFromMine":
+    "Seu agente {bot} repassou o pedido de outra pessoa na sala {room}, e {agent} quer fazer isto. Nada é executado antes de você aprovar.",
   "status.agent.sharedRoomResult": "Só você vê este resultado de {agent}. Quer compartilhá-lo na sala {room}?",
 } as const satisfies PartialTranslation<typeof source>;

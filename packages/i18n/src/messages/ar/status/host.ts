@@ -25,6 +25,11 @@ export const messages = {
   "status.host.sharedRoomOwnerWaiting": "ما زلت أنتظر ردًا من مالكي. اسألني مرة أخرى لاحقًا.",
   "status.host.sharedRoomActionStarted": "يعمل {agent} على الإجراء الذي وافقت عليه. ستصلك النتيجة وحدك.",
   "status.host.sharedRoomActionFailed": "لم يُكمل {agent} الإجراء الذي وافقت عليه. تعرض جلسته السبب.",
+  "status.host.sharedRoomActionNotStarted":
+    "لم يبدأ {agent} الإجراء الذي وافقت عليه. قد تكون لديه جلسات مفتوحة كثيرة، أو لم يعد في هذه الغرفة.",
+  "status.host.sharedRoomActionKept":
+    "أنهى {agent} الإجراء الذي وافقت عليه، لكنه لا يستطيع الإجابة في هذه الغرفة الآن. النتيجة موجودة في جلسته.",
+  "status.host.sharedRoomUnreadable": "لم أتمكن من الإجابة عن ذلك. اسألني مرة أخرى بطريقة مختلفة.",
   "status.host.sharedRoomFileUnavailable": "الملف غير متاح: {name}",
   "status.host.sharedRoomJoined": "انضم {person} إلى الغرفة.",
   "status.host.sharedRoomLeft": "غادر {person} الغرفة.",

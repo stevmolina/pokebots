@@ -4,6 +4,7 @@ import {
   SHARED_ROOM_ACTION_LIMIT,
   sharedRoomDecisionRules,
   sharedRoomLookupRules,
+  visibleLines,
   visibleText,
 } from "./shared-room-decision";
 
@@ -50,10 +51,22 @@ describe("the decision of a guest answer", () => {
   });
 
   it("does not know another action", () => {
-    expect(readSharedRoomDecision('{"do":"run","command":"rm -rf /"}')).toEqual({
-      do: "reply",
-      text: '{"do":"run","command":"rm -rf /"}',
-    });
+    expect(readSharedRoomDecision('{"do":"run","command":"rm -rf /"}')).toBeNull();
+  });
+
+  it.each([
+    "Here is what I can do: read public web pages, and answer questions.",
+    "What to do: ask Ana for the file.",
+    "To do: read the report by Friday",
+    'Use {"port": 80}, then do: search.',
+  ])("reads a normal answer with these words as an answer: %s", (text) => {
+    expect(readSharedRoomDecision(text)).toEqual({ do: "reply", text });
+  });
+
+  it("shows the owner all of a result, with its lines", () => {
+    expect(visibleLines("Total:\r\n  12\u202e\u200b \n\n\n\n\n\tend\u{e0073}\u{e0065}\u0007")).toBe(
+      "Total:\n  12\n\n\n\tend",
+    );
   });
 
   it("shows the owner all of an action: no hidden text, no turned order, one line", () => {

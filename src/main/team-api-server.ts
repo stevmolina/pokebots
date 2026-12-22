@@ -360,9 +360,15 @@ import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
 import { agentEventThread, withoutThreads } from "./shared-room-events";
 import { isClientUse } from "./team-api/client-use";
-import type { TeamApiMcpServerOwners, TeamApiOptions, TeamApiSidebarLayout } from "./team-api/dependencies";
+import type {
+  TeamApiAgentTasks,
+  TeamApiMcpServerOwners,
+  TeamApiOptions,
+  TeamApiSidebarLayout,
+} from "./team-api/dependencies";
 import { HttpError } from "./team-api/http-error";
 import { readHttpResponseTiming, stampHttpResponseTiming, startHttpResponseTiming } from "./team-api/http-timing";
+import { memberAgentTasks, withoutOwnerTasks } from "./team-api/owner-tasks";
 import {
   hiddenAgentView,
   hiddenProviderAgentIds,
@@ -381,6 +387,7 @@ import {
   markerSupported,
   pathIdentifier,
   readJson,
+  refuseThreads,
   requestCapabilities,
   requestCapabilityListsV10,
   requestProtocol,
@@ -1674,6 +1681,7 @@ export class TeamApiServer {
       }
       if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
+      const agentTasks = this.#agentTasksFor(context);
       // Before `hidden`: the response projection must see the agents that the roster sends.
       if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all && this.#options.agentsReady) {
         await runCauseEffect(this.#options.agentsReady());
@@ -1859,28 +1867,24 @@ export class TeamApiServer {
         return;
       if ((await routeSidebarPins(context, this.#options.sidebarPins, hidden)) === "handled") return;
       if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden)) === "handled") return;
-      if ((await routeAgentTasks(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentQueueTask(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
-      if ((await routeAgentThreadQueue(context, this.#options.agentTasks, this.#options.agents, hidden)) === "handled")
-        return;
-      if ((await routeAgentWorkers(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadLineage(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadRequests(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadQueue(context, agentTasks, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeAgentWorkers(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadLineage(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadRequests(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentUsageLimit(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentPendingRuntime(context, this.#options.agents, hidden)) === "handled") return;
-      if ((await routeAgentThreads(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadReads(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadFiles(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadRuntime(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if (
-        (await routeAgentThreadPlacement(context, this.#options.agentTasks, this.#options.sessionRunners, hidden)) ===
-        "handled"
-      )
+      if ((await routeAgentThreads(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadReads(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadFiles(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadRuntime(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadPlacement(context, agentTasks, this.#options.sessionRunners, hidden)) === "handled")
         return;
-      if ((await routeAgentThreadReplies(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadBranches(context, this.#options.agentTasks, hidden)) === "handled") return;
-      if ((await routeAgentThreadPages(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadReplies(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadBranches(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadPages(context, agentTasks, hidden)) === "handled") return;
       if ((await routeSkillsAdmin(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeGithubSkills(context, this.#options.admin)) === "handled") return;
       if ((await routeSharedTables(context, this.#options.admin)) === "handled") return;
@@ -1937,8 +1941,7 @@ export class TeamApiServer {
       if ((await routePendingApproval(context, this.#options.agents, hidden, this.#options.channels)) === "handled")
         return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
-      if ((await routeMessagePins(context, this.#options.agents, this.#options.agentTasks, hidden)) === "handled")
-        return;
+      if ((await routeMessagePins(context, this.#options.agents, agentTasks, hidden)) === "handled") return;
       if ((await routeMessageDelete(context, this.#options.agents, this.#options.channels, hidden)) === "handled")
         return;
       if ((await routeChatHistory(context, this.#options.agents, this.#options.channels, hidden)) === "handled") return;
@@ -2698,20 +2701,25 @@ export class TeamApiServer {
     )
       return store.exists(event.channelId) && isSharedRoomChannel(store.get(event.channelId));
     const threadId = agentEventThread(event);
-    return threadId !== null && store.sharedThread(threadId);
+    return threadId !== null && store.ownerThread(threadId);
   }
 
   #runtimeSnapshotFor(member: AccessMember, snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapshot {
     const store = this.#options.channels?.store;
     return !store || member.role === "owner"
       ? snapshot
-      : withoutThreads(snapshot, (threadId) => store.sharedThread(threadId));
+      : withoutThreads(snapshot, (threadId) => store.ownerThread(threadId));
   }
 
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
     if (event.type === "runtime-snapshot") {
       const member = access?.().member ?? this.#connectionMember(connection);
       return { ...event, snapshot: this.#runtimeSnapshotFor(member, event.snapshot) };
+    }
+    if (event.type === "agent-tasks-changed") {
+      const store = this.#options.channels?.store;
+      if (!store || (access?.().member ?? this.#connectionMember(connection)).role === "owner") return event;
+      return { ...event, snapshot: withoutOwnerTasks(event.snapshot, (id) => store.ownerThread(id)) };
     }
     if (event.type === "usage-changed" && event.usage.limits.some((limit) => limit.accountId !== undefined))
       return {
@@ -3794,6 +3802,19 @@ export class TeamApiServer {
 
   // The context is assembled here rather than in `request-context.ts` because `json` and `empty`
   // have to close over the per-response route record, which only this class holds.
+  /**
+   * The tasks as this member may use them. Only the owner reads an action that they approved for a shared
+   * room, so for another member it is not in a list, and a request that names it finds nothing.
+   */
+  #agentTasksFor(context: TeamApiRequestContext): TeamApiAgentTasks | undefined {
+    const tasks = this.#options.agentTasks;
+    const store = this.#options.channels?.store;
+    if (!store || context.member.role === "owner") return tasks;
+    const hidden = (id: string) => store.ownerThread(id);
+    refuseThreads(context.request, context.url, hidden);
+    return tasks && memberAgentTasks(tasks, hidden);
+  }
+
   #requestContext(
     request: IncomingMessage,
     response: ServerResponse,

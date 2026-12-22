@@ -122,7 +122,9 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "{room} odasında {person} adlı kişinin mesajından sonra {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot}, {room} odasındaki {person} adlı kişinin mesajını iletti ve {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
+    "{person} kişisinin ajanı {bot}, {room} odasında bir şey istedi ve {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
+  "status.agent.sharedRoomActionFromMine":
+    "Ajanınız {bot}, {room} odasında başka bir kişinin isteğini iletti ve {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
   "status.agent.sharedRoomResult":
     "{agent} tarafından üretilen bu sonucu yalnızca siz görüyorsunuz. {room} odasında paylaşmak istiyor musunuz?",
 } as const satisfies PartialTranslation<typeof source>;

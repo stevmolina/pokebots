@@ -84,6 +84,11 @@ export const messages = defineMessages("status.host", {
   "status.host.sharedRoomOwnerWaiting": "I still wait for an answer from my owner. Ask me again later.",
   "status.host.sharedRoomActionStarted": "{agent} works on the action that you approved. Only you get the result.",
   "status.host.sharedRoomActionFailed": "{agent} did not finish the action that you approved. Its session shows why.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} did not start the action that you approved. It can have too many open sessions, or it is not in this room any more.",
+  "status.host.sharedRoomActionKept":
+    "{agent} finished the action that you approved, but it cannot answer in this room now. The result is in its session.",
+  "status.host.sharedRoomUnreadable": "I could not answer that. Ask me again in another way.",
   "status.host.sharedRoomFileUnavailable": "File not available: {name}",
   "status.host.sharedRoomJoined": "{person} joined the room.",
   "status.host.sharedRoomLeft": "{person} left the room.",

@@ -186,7 +186,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.sharedRoomAction":
     "After a message from {person} in the room {room}, {agent} wants to do this. Nothing runs before you approve it.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} passed on a message from {person} in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
+    "{bot}, the agent of {person}, asked for something in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
+  "status.agent.sharedRoomActionFromMine":
+    "Your agent {bot} passed on a request of another person in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
   "status.agent.sharedRoomResult": "Only you see this result of {agent}. Do you want to share it in the room {room}?",
   "status.agent.importedChatTitle": "Imported chat",
 });

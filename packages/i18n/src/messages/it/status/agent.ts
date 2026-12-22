@@ -129,6 +129,8 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "Dopo un messaggio di {person} nella stanza {room}, {agent} vuole fare questo. Nulla viene eseguito prima della tua approvazione.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} ha inoltrato un messaggio di {person} nella stanza {room} e {agent} vuole fare questo. Nulla viene eseguito prima della tua approvazione.",
+    "{bot}, l'agente di {person}, ha chiesto qualcosa nella stanza {room}, e {agent} vuole fare questo. Nulla viene eseguito prima della tua approvazione.",
+  "status.agent.sharedRoomActionFromMine":
+    "Il tuo agente {bot} ha inoltrato la richiesta di un'altra persona nella stanza {room}, e {agent} vuole fare questo. Nulla viene eseguito prima della tua approvazione.",
   "status.agent.sharedRoomResult": "Solo tu vedi questo risultato di {agent}. Vuoi condividerlo nella stanza {room}?",
 } as const satisfies PartialTranslation<typeof source>;

@@ -8,12 +8,13 @@
  * room in the mark of its launch, so its result still finds the owner after a restart.
  */
 import { randomUUID } from "node:crypto";
+import { BRIDGED_TEXT_LIMIT } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AgentApproval, AgentSummary } from "@pokebots/contracts/ipc";
 import { SHARED_ROOM_ACTION_REQUEST, SHARED_ROOM_RESULT_REQUEST } from "@pokebots/contracts/shared-room-approvals";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
-import { SHARED_ROOM_ACTION_LIMIT, visibleText } from "./shared-room-decision";
+import { SHARED_ROOM_ACTION_LIMIT, visibleLines, visibleText } from "./shared-room-decision";
 
 export interface SharedRoomOwnerPort {
   /** Shows the owner an approval that no Full access answers. "cancel" when nobody answered it. */
@@ -23,11 +24,14 @@ export interface SharedRoomOwnerPort {
   start(agentId: string, mark: string, action: string): Effect.Effect<boolean, unknown>;
 }
 
-/** Who asked: the person, and the agent that passed the request on, if one did. */
-export interface SharedRoomAsker {
-  person: string;
-  bot: string | null;
-}
+/**
+ * Who asked, as the account of the message proves it: another person, an agent of another person, or an
+ * agent of this server that follows a message of another person.
+ */
+export type SharedRoomAsker =
+  | { kind: "person"; person: string }
+  | { kind: "agent"; bot: string; person: string }
+  | { kind: "mine"; bot: string };
 
 export interface SharedRoomProposalsPort {
   owner: SharedRoomOwnerPort;
@@ -36,6 +40,7 @@ export interface SharedRoomProposalsPort {
   /** The agent, while it may still act for other people in this room. */
   member(channelId: string, agentId: string): AgentSummary | null;
   roomName(channelId: string): string;
+  agentName(agentId: string): string;
   /** A line that only this server shows. */
   note(channelId: string, text: string): void;
   /** Posts the result in the room, once for each id. */
@@ -47,8 +52,8 @@ export interface SharedRoomProposalsPort {
 const ROOM_LIMIT = 3;
 const EXPIRES_MS = 24 * 60 * 60_000;
 const NAME_LIMIT = 60;
-/** The most that the owner reads and shares. A longer result stays whole in its task. */
-const RESULT_LIMIT = 12_000;
+/** The most that the owner reads and shares, so the room gets all of it. A longer result stays whole in its task. */
+const RESULT_LIMIT = BRIDGED_TEXT_LIMIT - 100;
 const LAUNCH_MARK = "shared-room-action:";
 
 /** The mark on the launch of an approved action: its id and its room. */
@@ -59,6 +64,17 @@ export function readSharedRoomLaunchMark(mark: string | undefined): { id: string
   const rest = mark.slice(LAUNCH_MARK.length);
   const end = rest.indexOf(":");
   return end > 0 && rest.length > end + 1 ? { id: rest.slice(0, end), channelId: rest.slice(end + 1) } : null;
+}
+
+/** The words of an action. Null when a chat tag is left, because the task would read it as more than its words. */
+function actionText(text: string): string | null {
+  let words = text;
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = expandChatTagReferences(words);
+    if (next === words) return visibleText(words);
+    words = next;
+  }
+  return null;
 }
 
 const shortName = (name: string) => visibleText(name).slice(0, NAME_LIMIT);
@@ -87,33 +103,36 @@ export class SharedRoomProposals {
     const open = [...this.#waiting.values()].filter((item) => item.channelId === channelId && item.kind === "action");
     if (open.length >= ROOM_LIMIT || open.some((item) => item.agentId === agent.id)) return null;
     // A chat tag reads as its words, so the text that runs is the text that the owner sees.
-    const action = visibleText(expandChatTagReferences(text));
+    const action = actionText(text);
     if (!action || action.length > SHARED_ROOM_ACTION_LIMIT) return null;
     const id = randomUUID();
-    const names = {
-      agent: shortName(agent.name),
-      person: shortName(asker.person),
-      room: shortName(this.port.roomName(channelId)),
-    };
+    const names = { agent: shortName(agent.name), room: shortName(this.port.roomName(channelId)) };
     const asked = this.#ask({ channelId, agentId: agent.id, kind: "action" }, `${SHARED_ROOM_ACTION_REQUEST}${id}`, {
       text: action,
-      reason: asker.bot
-        ? sourceText("status.agent.sharedRoomActionFromBot", { ...names, bot: shortName(asker.bot) })
-        : sourceText("status.agent.sharedRoomAction", names),
+      reason:
+        asker.kind === "person"
+          ? sourceText("status.agent.sharedRoomAction", { ...names, person: shortName(asker.person) })
+          : asker.kind === "agent"
+            ? sourceText("status.agent.sharedRoomActionFromBot", {
+                ...names,
+                bot: shortName(asker.bot),
+                person: shortName(asker.person),
+              })
+            : sourceText("status.agent.sharedRoomActionFromMine", { ...names, bot: shortName(asker.bot) }),
     });
     return Effect.gen({ self: this }, function* () {
       if (!(yield* asked)) return;
-      const member = this.port.member(channelId, agent.id);
-      if (!member) return;
-      const started = yield* this.port.owner
-        .start(agent.id, sharedRoomLaunchMark(id, channelId), action)
-        .pipe(Effect.orElseSucceed(() => false));
-      const by = { agent: shortName(member.name) };
+      const started = this.port.member(channelId, agent.id)
+        ? yield* this.port.owner
+            .start(agent.id, sharedRoomLaunchMark(id, channelId), action)
+            .pipe(Effect.orElseSucceed(() => false))
+        : false;
+      const by = { agent: names.agent };
       this.port.note(
         channelId,
         started
           ? sourceText("status.host.sharedRoomActionStarted", by)
-          : sourceText("status.host.sharedRoomActionFailed", by),
+          : sourceText("status.host.sharedRoomActionNotStarted", by),
       );
     });
   }
@@ -126,20 +145,24 @@ export class SharedRoomProposals {
     result: { completed: boolean; text: string },
   ) {
     const { channelId } = mark;
-    const agent = this.port.member(channelId, agentId);
     const requestId = `${SHARED_ROOM_RESULT_REQUEST}${mark.id}`;
-    // A paused or closed room gets nothing. The result stays in the task of the agent.
-    if (!agent || this.#waiting.has(requestId)) return;
-    const text = result.text.trim();
+    if (this.#waiting.has(requestId)) return;
+    const by = { agent: shortName(this.port.agentName(agentId)) };
+    const text = visibleLines(result.text);
     if (!result.completed || !text) {
-      this.port.note(channelId, sourceText("status.host.sharedRoomActionFailed", { agent: shortName(agent.name) }));
+      this.port.note(channelId, sourceText("status.host.sharedRoomActionFailed", by));
+      return;
+    }
+    // A paused or closed room gets nothing. The result stays in the task of the agent.
+    if (!this.port.member(channelId, agentId)) {
+      this.port.note(channelId, sourceText("status.host.sharedRoomActionKept", by));
       return;
     }
     const shown = text.length > RESULT_LIMIT ? `${text.slice(0, RESULT_LIMIT)}…` : text;
     const shared = yield* this.#ask({ channelId, agentId, kind: "result" }, requestId, {
       text: shown,
       reason: sourceText("status.agent.sharedRoomResult", {
-        agent: shortName(agent.name),
+        ...by,
         room: shortName(this.port.roomName(channelId)),
       }),
     });
@@ -165,7 +188,7 @@ export class SharedRoomProposals {
       Effect.andThen(Effect.sync(() => this.#cancel(requestId))),
       Effect.andThen(Effect.never),
     );
-    return this.port.owner
+    const answered = this.port.owner
       .approve({
         requestId,
         agentId: item.agentId,
@@ -183,5 +206,7 @@ export class SharedRoomProposals {
         Effect.map((decision) => decision === "accept" && this.#waiting.has(requestId)),
         Effect.ensuring(Effect.sync(() => this.#cancel(requestId))),
       );
+    // A pause can come before the card opens.
+    return Effect.suspend(() => (this.#waiting.has(requestId) ? answered : Effect.succeed(false)));
   }
 }

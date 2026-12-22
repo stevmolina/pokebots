@@ -125,7 +125,9 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "Après un message de {person} dans le salon {room}, {agent} veut faire ceci. Rien ne s'exécute avant votre accord.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot} a transmis un message de {person} dans le salon {room}, et {agent} veut faire ceci. Rien ne s'exécute avant votre accord.",
+    "{bot}, l'agent de {person}, a demandé quelque chose dans le salon {room}, et {agent} veut faire ceci. Rien ne s'exécute avant votre accord.",
+  "status.agent.sharedRoomActionFromMine":
+    "Votre agent {bot} a transmis la demande d'une autre personne dans le salon {room}, et {agent} veut faire ceci. Rien ne s'exécute avant votre accord.",
   "status.agent.sharedRoomResult":
     "Vous seul voyez ce résultat de {agent}. Voulez-vous le partager dans le salon {room} ?",
 } as const satisfies PartialTranslation<typeof source>;

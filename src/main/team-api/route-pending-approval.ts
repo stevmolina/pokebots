@@ -39,7 +39,7 @@ export async function routePendingApproval(
   // member cannot read past the agent check.
   // An approval of work in a shared room is the server owner's only.
   const shared =
-    approval !== undefined && context.member.role !== "owner" && channels?.store.sharedThread(approval.threadId);
+    approval !== undefined && context.member.role !== "owner" && channels?.store.ownerThread(approval.threadId);
   if (!approval || shared || approval.agentId !== agentId)
     throw new HttpError(409, sourceText("error.backend.approvalInactive"));
   return json(200, { approval });

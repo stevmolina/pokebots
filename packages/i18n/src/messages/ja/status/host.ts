@@ -28,6 +28,11 @@ export const messages = {
   "status.host.sharedRoomActionStarted": "{agent} は承認された操作を実行中です。結果はあなただけに届きます。",
   "status.host.sharedRoomActionFailed":
     "{agent} は承認された操作を完了できませんでした。理由はセッションに表示されます。",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} は承認された操作を開始しませんでした。開いているセッションが多すぎるか、このルームにもういない可能性があります。",
+  "status.host.sharedRoomActionKept":
+    "{agent} は承認された操作を終えましたが、今はこのルームで回答できません。結果はそのセッションにあります。",
+  "status.host.sharedRoomUnreadable": "それには答えられませんでした。別の言い方でもう一度聞いてください。",
   "status.host.sharedRoomFileUnavailable": "ファイルを利用できません: {name}",
   "status.host.sharedRoomJoined": "{person} がルームに参加しました。",
   "status.host.sharedRoomLeft": "{person} がルームから退出しました。",

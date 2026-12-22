@@ -27,6 +27,11 @@ export const messages = {
   "status.host.sharedRoomActionStarted": "{agent} lavora all'azione che hai approvato. Solo tu ricevi il risultato.",
   "status.host.sharedRoomActionFailed":
     "{agent} non ha completato l'azione che hai approvato. La sua sessione mostra il motivo.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} non ha avviato l'azione che hai approvato. Può avere troppe sessioni aperte, oppure non è più in questa stanza.",
+  "status.host.sharedRoomActionKept":
+    "{agent} ha finito l'azione che hai approvato, ma ora non può rispondere in questa stanza. Il risultato è nella sua sessione.",
+  "status.host.sharedRoomUnreadable": "Non sono riuscito a rispondere. Chiedimelo di nuovo in un altro modo.",
   "status.host.sharedRoomFileUnavailable": "File non disponibile: {name}",
   "status.host.sharedRoomJoined": "{person} è entrato nella stanza.",
   "status.host.sharedRoomLeft": "{person} ha lasciato la stanza.",

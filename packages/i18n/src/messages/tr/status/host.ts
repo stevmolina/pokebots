@@ -26,6 +26,11 @@ export const messages = {
   "status.host.sharedRoomActionStarted":
     "{agent} onayladığınız işlem üzerinde çalışıyor. Sonucu yalnızca siz alırsınız.",
   "status.host.sharedRoomActionFailed": "{agent} onayladığınız işlemi bitirmedi. Nedenini oturumu gösterir.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent}, onayladığınız işlemi başlatmadı. Çok fazla açık oturumu olabilir veya artık bu odada olmayabilir.",
+  "status.host.sharedRoomActionKept":
+    "{agent}, onayladığınız işlemi bitirdi, ancak şu anda bu odada yanıt veremiyor. Sonuç, oturumunda.",
+  "status.host.sharedRoomUnreadable": "Buna yanıt veremedim. Bana başka bir şekilde tekrar sorun.",
   "status.host.sharedRoomFileUnavailable": "Dosya kullanılamıyor: {name}",
   "status.host.sharedRoomJoined": "{person} odaya katıldı.",
   "status.host.sharedRoomLeft": "{person} odadan ayrıldı.",

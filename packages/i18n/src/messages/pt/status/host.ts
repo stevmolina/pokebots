@@ -26,6 +26,11 @@ export const messages = {
   "status.host.sharedRoomOwnerWaiting": "Ainda espero uma resposta do meu dono. Pergunte de novo mais tarde.",
   "status.host.sharedRoomActionStarted": "{agent} trabalha na ação que você aprovou. Só você recebe o resultado.",
   "status.host.sharedRoomActionFailed": "{agent} não terminou a ação que você aprovou. A sessão mostra o motivo.",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} não iniciou a ação que você aprovou. Ele pode ter sessões abertas demais ou não está mais nesta sala.",
+  "status.host.sharedRoomActionKept":
+    "{agent} terminou a ação que você aprovou, mas não pode responder nesta sala agora. O resultado está na sessão dele.",
+  "status.host.sharedRoomUnreadable": "Não consegui responder a isso. Pergunte de novo de outra forma.",
   "status.host.sharedRoomFileUnavailable": "Arquivo indisponível: {name}",
   "status.host.sharedRoomJoined": "{person} entrou na sala.",
   "status.host.sharedRoomLeft": "{person} saiu da sala.",

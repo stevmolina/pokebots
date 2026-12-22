@@ -53,7 +53,8 @@ export function isGuestWebAddress(address: string): boolean {
   if (isIP(address) === 4) {
     if (RESERVED.check(address, "ipv4")) return false;
   } else if (!GLOBAL_IPV6.check(address, "ipv6") || RESERVED_IPV6.check(address, "ipv6")) return false;
-  // The public address of this computer reaches the services that listen on it.
+  // An address of this computer reaches the services that listen on it. In a container or behind a router
+  // the public address is not in this list: a lookup reaches there only what the internet reaches too.
   return !Object.values(networkInterfaces()).some((items) =>
     items?.some((item) => {
       const own = new BlockList();

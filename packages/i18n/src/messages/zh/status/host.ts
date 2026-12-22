@@ -25,6 +25,10 @@ export const messages = {
   "status.host.sharedRoomOwnerWaiting": "我仍在等待所有者的答复。请稍后再问我。",
   "status.host.sharedRoomActionStarted": "{agent} 正在执行你批准的操作。只有你会收到结果。",
   "status.host.sharedRoomActionFailed": "{agent} 没有完成你批准的操作。其会话会显示原因。",
+  "status.host.sharedRoomActionNotStarted":
+    "{agent} 没有开始你批准的操作。它可能有太多打开的会话，或者已不在此房间中。",
+  "status.host.sharedRoomActionKept": "{agent} 已完成你批准的操作，但它现在无法在此房间中回答。结果在它的会话中。",
+  "status.host.sharedRoomUnreadable": "我无法回答这个问题。请换一种方式再问我一次。",
   "status.host.sharedRoomFileUnavailable": "文件不可用:{name}",
   "status.host.sharedRoomJoined": "{person} 加入了房间。",
   "status.host.sharedRoomLeft": "{person} 离开了房间。",

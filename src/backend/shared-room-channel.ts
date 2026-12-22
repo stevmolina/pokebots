@@ -148,7 +148,10 @@ export class SharedRoomChannel {
             const channel = port.store.get(channelId);
             return channel.title || channel.name;
           },
-          note: (channelId, text) => this.#note(channelId, "shared-action:", text),
+          agentName: (agentId) => port.agents().find((agent) => agent.id === agentId)?.name ?? "",
+          note: (channelId, text) => {
+            if (port.store.exists(channelId)) this.#note(channelId, "shared-action:", text);
+          },
           share: (channelId, agent, id, text) => this.#post(channelId, agent, id, text),
         })
       : null;
@@ -637,7 +640,8 @@ export class SharedRoomChannel {
 
   /**
    * What the agent wants to do for another person: its answer, or an action for the owner with the
-   * fixed line that the room reads. Null when its text starts nothing.
+   * fixed line that the room reads. Text that cannot be read starts nothing, and the room gets a fixed
+   * line. Null when the answer is empty or the room closed.
    */
   readonly #decided = Effect.fn("SharedRoomChannel.decided")(function* (
     this: SharedRoomChannel,
@@ -661,11 +665,13 @@ export class SharedRoomChannel {
     if (decision?.do === "reply") return { text: decision.text, action: null };
     if (decision?.do === "ask" && can.ask)
       return { text: sourceText("status.host.sharedRoomAskedOwner"), action: decision.action };
-    if (!web || !stillOpen() || (decision?.do !== "read" && decision?.do !== "search")) {
-      if (decision === null && output.trim())
-        logger.warn("A guest answer could not be read, so it starts nothing.", { channelId, provider: agent.provider });
-      return null;
-    }
+    const unreadable = (text: string) => {
+      if (!text.trim()) return null;
+      logger.warn("A guest answer could not be read, so it starts nothing.", { channelId, provider: agent.provider });
+      return { text: sourceText("status.host.sharedRoomUnreadable"), action: null };
+    };
+    if (!stillOpen()) return null;
+    if (!web || (decision?.do !== "read" && decision?.do !== "search")) return unreadable(output);
     // A lookup counts as one more request of the hour.
     const allowed = this.#used(channelId) <= SHARED_ROOM_GUEST_HOURLY_LIMIT && (decision.do === "read" || can.search);
     if (allowed) queue.unanswered.push(Date.now());
@@ -690,7 +696,7 @@ export class SharedRoomChannel {
     );
     // The page can hold orders, so this turn can only answer.
     const reply = second === null ? null : readSharedRoomDecision(second);
-    return reply?.do === "reply" ? { text: reply.text, action: null } : null;
+    return reply?.do === "reply" ? { text: reply.text, action: null } : unreadable(second ?? "");
   });
 
   #logged(channelId: string, work: Effect.Effect<void, unknown>): Effect.Effect<void> {
@@ -759,11 +765,14 @@ export class SharedRoomChannel {
         .filter((item) => !item.you)
         .flatMap((item) => item.agents.map((bot) => `${oneLine(bot.name)} (${person(item)})`)),
     ];
-    // The person behind the request: another agent can only pass it on.
-    const from = sharedAuthor(request, room)?.kind === "agent" ? label(request) : null;
-    const behind = from
-      ? speech.slice(0, speech.indexOf(request)).findLast((entry) => sharedAuthor(entry, room)?.kind === "person")
-      : request;
+    const author = sharedAuthor(request, room);
+    const from = author && sharedSpeaker(request.author, author, room);
+    const asker: SharedRoomAsker =
+      author?.kind !== "agent"
+        ? { kind: "person", person: from?.name ?? "?" }
+        : author.you
+          ? { kind: "mine", bot: from?.name ?? "?" }
+          : { kind: "agent", bot: from?.name ?? "?", person: from?.owner ?? "?" };
     const lines = [
       `You are ${agent.name}${agent.title ? `, ${agent.title}` : ""}, an AI agent of ${myName}.`,
       `You are in the shared room "${oneLine(channel.title || channel.name)}". People and agents on other computers read your answer.`,
@@ -777,6 +786,6 @@ export class SharedRoomChannel {
       "</room>",
       `The request is from ${label(request)}: ${plain(request.message.text)}`,
     ];
-    return { lines, owner: myName, asker: { person: behind ? label(behind) : "?", bot: from } };
+    return { lines, owner: myName, asker };
   }
 }

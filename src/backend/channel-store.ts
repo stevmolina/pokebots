@@ -167,6 +167,14 @@ export class ChannelStore {
     return channelId !== null && this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
   }
 
+  /** Set by the agent service: whether a thread runs an action that the owner approved for a shared room. */
+  ownerTask: (threadId: string) => boolean = () => false;
+
+  /** Whether only the owner of the server reads a thread: work in a shared room, or an approved action for one. */
+  ownerThread(threadId: string): boolean {
+    return this.sharedThread(threadId) || this.ownerTask(threadId);
+  }
+
   ids(): string[] {
     return databaseRows(
       this.database.connection.prepare("SELECT channel_id FROM projection_channels ORDER BY rowid").all(),
@@ -1040,7 +1048,7 @@ export class ChannelStore {
     for (const row of rows) {
       const owner = requiredStringColumn(row, "owner_id");
       const threadId = owner.slice(0, owner.indexOf(":"));
-      const known = shared.get(threadId) ?? this.sharedThread(threadId);
+      const known = shared.get(threadId) ?? this.ownerThread(threadId);
       shared.set(threadId, known);
       if (known) files.add(requiredStringColumn(row, "attachment_id").slice(owner.length + 1));
     }
@@ -1067,7 +1075,7 @@ export class ChannelStore {
       const owner = requiredStringColumn(row, "owner_id");
       return (
         requiredStringColumn(row, "attachment_id") === `${owner}${suffix}` &&
-        this.sharedThread(owner.slice(0, owner.indexOf(":")))
+        this.ownerThread(owner.slice(0, owner.indexOf(":")))
       );
     });
   }

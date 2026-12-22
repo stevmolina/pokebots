@@ -401,7 +401,30 @@ export function parseBrowserBounds(value: unknown): {
   return { x, y, width, height };
 }
 
+/** The threads that the sender of a request must not reach. `readJson` checks the body against it. */
+const refusedThreads = new WeakMap<IncomingMessage, (threadId: string) => boolean>();
+
+/** Refuses a request whose address or body names a thread that is not for its sender, in any route. */
+export function refuseThreads(request: IncomingMessage, url: URL, hidden: (threadId: string) => boolean): void {
+  refusedThreads.set(request, hidden);
+  requireThreads(Object.fromEntries(url.searchParams), hidden);
+}
+
+function requireThreads(value: unknown, hidden: (threadId: string) => boolean, named = false): void {
+  if (named && isString(value) && hidden(value)) throw new HttpError(404, sourceText("error.backend.taskNotFound"));
+  if (Array.isArray(value)) for (const item of value) requireThreads(item, hidden, named);
+  else if (isDynamicRecord(value))
+    for (const [key, item] of Object.entries(value)) requireThreads(item, hidden, /task|thread|session/iu.test(key));
+}
+
 export async function readJson(request: IncomingMessage): Promise<DynamicRecord> {
+  const body = await decodedJson(request);
+  const hidden = refusedThreads.get(request);
+  if (hidden) requireThreads(body, hidden);
+  return body;
+}
+
+async function decodedJson(request: IncomingMessage): Promise<DynamicRecord> {
   let value: unknown;
   const internal = internalJsonBodies.get(request);
   if (internal !== undefined) {

@@ -24,8 +24,10 @@ const FIELDS = {
   ask: { key: "action", limit: SHARED_ROOM_ACTION_LIMIT },
 } as const;
 
-const looksLikeDecision = (text: string) =>
-  /["'“”]?\bdo\b["'“”]?\s*:\s*["'“”]?(?:reply|read|search|ask)\b/iu.test(text);
+/** An object that starts with `do`, or that has it as a quoted key. "To do: read the report" is an answer. */
+const looksLikeDecision = (text: string) => /\{\s*["'“”]?do["'“”]?\s*:|\{[^{}]*["“”]do["“”]\s*:/iu.test(text);
+
+const HIDDEN_CHARACTERS = /[\p{Cf}\p{Co}\p{Cn}\p{Cs}\u115f\u1160\u3164\uffa0\u2800]|\p{Variation_Selector}|\u034f/gu;
 
 /**
  * One line of visible characters. An approval must show all that it approves, so the characters that
@@ -34,7 +36,18 @@ const looksLikeDecision = (text: string) =>
 export function visibleText(text: string): string {
   return text
     .replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ")
-    .replace(/[\p{Cf}\p{Co}\p{Cn}\p{Cs}\u115f\u1160\u3164\uffa0\u2800]|\p{Variation_Selector}|\u034f/gu, "")
+    .replace(HIDDEN_CHARACTERS, "")
+    .trim();
+}
+
+/** The same for a text of more than one line: it keeps its line breaks and the space at the start of a line. */
+export function visibleLines(text: string): string {
+  return text
+    .replace(/\r\n?|[\v\f\u0085\u2028\u2029]/gu, "\n")
+    .replace(/[^\P{Cc}\n\t]/gu, "")
+    .replace(HIDDEN_CHARACTERS, "")
+    .replace(/[^\S\n]+\n/gu, "\n")
+    .replace(/\n{4,}/gu, "\n\n\n")
     .trim();
 }
 

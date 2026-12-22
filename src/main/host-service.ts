@@ -2399,7 +2399,7 @@ export class HostService extends EventEmitter<HostEvents> {
   #hiddenThread(memberId: string, threadId: string): boolean {
     return (
       memberId !== this.#options.store.getOwnerMemberId() &&
-      (this.#options.channels?.store.sharedThread(threadId) ?? false)
+      (this.#options.channels?.store.ownerThread(threadId) ?? false)
     );
   }
 

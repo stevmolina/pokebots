@@ -21,7 +21,7 @@ import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { cliPathEnvironment, resolveClaudeCli, resolveCodexCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { readGuestWebPage } from "../src/backend/guest-web";
-import { getArray, getString } from "../src/backend/protocol";
+import { getArray, getString, isRecord } from "../src/backend/protocol";
 import type { Host } from "./shared-rooms-e2e";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/shared-rooms-e2e/models.json");
@@ -122,11 +122,11 @@ async function defaultModel(client: AgentClient, provider: "claude" | "codex"): 
       client.request("model/list", { limit: 100, includeHidden: false }, (value) => value),
     );
     const items = getArray(list, "data");
-    const item = items.find((entry) => "isDefault" in entry && entry.isDefault === true) ?? items[0];
-    const id = item && getString(item, "model");
+    const item = items.find((entry) => isRecord(entry) && entry.isDefault === true) ?? items[0];
+    const id = item ? getString(item, "model") : undefined;
     if (!item || !id) throw new Error(`${provider} lists no model.`);
     const effort = getString(item, "defaultReasoningEffort");
-    const known = isReasoningEffort(effort) ? effort : "medium";
+    const known: AgentModelOption["defaultReasoningEffort"] = isReasoningEffort(effort) ? effort : "medium";
     return {
       provider,
       id,

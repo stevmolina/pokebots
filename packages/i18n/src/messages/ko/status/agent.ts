@@ -128,6 +128,8 @@ export const messages = {
   "status.agent.sharedRoomAction":
     "{room} 방에서 {person} 님의 메시지를 받고 {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
   "status.agent.sharedRoomActionFromBot":
-    "{bot}이(가) {room} 방에서 {person} 님의 메시지를 전달했고 {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
+    "{person} 님의 에이전트 {bot}이(가) {room} 방에서 요청했고, {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
+  "status.agent.sharedRoomActionFromMine":
+    "내 에이전트 {bot}이(가) {room} 방에서 다른 사람의 요청을 전달했고, {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
   "status.agent.sharedRoomResult": "{agent}의 이 결과는 나에게만 보입니다. {room} 방에 공유할까요?",
 } as const satisfies PartialTranslation<typeof source>;

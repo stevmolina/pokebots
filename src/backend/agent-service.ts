@@ -373,7 +373,7 @@ import type { HostMemory } from "./host-memory";
 import type { IntegrationCredential } from "./integration-credential";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
-import { type DeliveryContext, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
+import { type AgentTaskRequest, type DeliveryContext, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInOpener } from "./mcp-oauth-provider";
 import type { McpServerAudience } from "./mcp-provider-shapes";
@@ -1995,6 +1995,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           cause: failureMessages(error).map((message) => this.#mcp.redact(message)),
         }),
     });
+    this.channels.store.ownerTask = (threadId) => this.#ownerTask(threadId);
     this.#channelRoutines = new ChannelRoutineScheduler({
       channels: this.channels,
       hooks: {
@@ -3440,6 +3441,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
   });
+
+  /** Whether a thread runs an action that the owner approved for a shared room, or work that such a task launched. */
+  #ownerTask(threadId: string): boolean {
+    const seen = new Set<string>();
+    for (let next: string | undefined = threadId; next && !seen.has(next); ) {
+      seen.add(next);
+      const taskId: string = this.#tasks.taskForThread(next) ?? next;
+      const launch: AgentTaskRequest | undefined = this.#mailbox.launchedTaskDelivery(taskId)?.agentTaskRequest;
+      if (readSharedRoomLaunchMark(launch?.messageId)) return true;
+      next = launch?.threadId;
+    }
+    return false;
+  }
 
   /** The model of a web search for a guest answer, or null when Codex cannot run one now. */
   #guestSearchModel(): AgentModelOption | null {

@@ -181,7 +181,7 @@ The guest turn has no tools, so its text is all that comes back. The host reads 
 | `{"do":"read","url"}` | Reads one public page (`guest-web.ts`) | None |
 | `{"do":"ask","action"}` | Shows the owner a card with the exact action. The room reads only "I asked my owner." | The owner |
 
-Text that looks like a decision and is not exactly one starts nothing and is not posted.
+Text that looks like a decision and is not exactly one starts nothing, and the room reads only a fixed line.
 
 **Web.** One lookup for each request. The result goes into a second turn without tools, as untrusted text, and
 that turn can only answer: an order in a page cannot ask the owner for anything. A page read is a GET of
@@ -192,7 +192,9 @@ does this again for each of at most 3 redirects.
 **Ask my owner.** The card uses the approvals of the app (`AttentionRegistry`), in the thread of the agent in
 the room, so only the owner reads and answers it. Full access and "always allow" do not answer it. After
 Approve, the host starts one agent task with the text of the card and nothing else: no message of the room is
-in it. The approvals of the provider still apply in that task. The result does not go in the channel, because
+in it. The approvals of the provider still apply in that task. Only the owner of the server sees the task: for
+other members it is not in a list, an event or a notification, and a request that names it finds nothing
+(`owner-tasks.ts`). The result does not go in the channel, because
 a channel row reaches the room and later prompts. The owner reads it in a second card and presses **Share in
 the room** or **Keep private**.
 
@@ -218,7 +220,7 @@ when its wait ends. A server ignores an event type that it does not know.
 | Guest requests of one agent | 1 runs, 4 wait |
 | Web lookups for one guest request | 1 |
 | Actions that wait for the owner | 1 for each agent, 3 for each room, 600 characters each |
-| A result that the owner can share | 12,000 characters. The whole result stays in the task |
+| A result that the owner can share | 6,900 characters, so that the room gets all of it. The whole result stays in the task |
 | Files of one message | 10, each 20 MB at most |
 
 The chat says one time that a request was not taken. Requests of the server owner have no hourly limit.

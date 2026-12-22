@@ -8,6 +8,9 @@ export function agentEventThread(event: AgentEvent): string | null {
   switch (event.type) {
     case "conversation":
       return event.snapshot.threadId;
+    case "agent-task-conversation":
+    case "agent-task-conversation-delta":
+      return event.taskId;
     case "conversation-page":
       return event.page.threadId;
     case "conversation-delta":
