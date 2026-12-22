@@ -592,6 +592,9 @@ jobs:
       - name: Run the provider CLI removal E2E test
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:provider-runtime-remove
+      - name: Quiet provider download E2E
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:provider-quiet-download
 
       - name: Run the provider session after a process exit E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
@@ -945,6 +948,7 @@ jobs:
             .openbot-build/provider-update-after-app-upgrade-e2e/
             .openbot-build/provider-automatic-update-retry-e2e/
             .openbot-build/provider-runtime-remove-e2e/
+            .openbot-build/provider-quiet-download-e2e/
             .openbot-build/provider-exit-session-e2e/
             .openbot-build/update-resume-e2e/
             .openbot-build/acp-subagents-e2e/

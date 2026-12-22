@@ -1,5 +1,5 @@
 // Runs the real `ProviderRuntimeManager` with older managed CLIs on disk and a network that fails,
-// then works. Checks that automatic updates download two at a time, that a failed one is marked
+// then works. Checks that automatic updates download one at a time, that a failed one is marked
 // "retrying" and tries again by itself, that the next try installs the update once the network works,
 // that failures count as "lasting" only when all tries of this start are used and the failures began
 // long enough ago (also before a restart), and that a failure the user asked for has no mark.
@@ -81,6 +81,7 @@ async function start(name: string, waits: number[], lastingFailureMs: number) {
     autoUpdateProviders: () => true,
     availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
     automaticRetryWaitsMs: waits,
+    automaticStartDelayMs: 0,
     lastingFailureMs,
   });
   managers.push(manager);
@@ -132,7 +133,7 @@ interface Report {
 }
 const report: Report = { passed: false };
 try {
-  // 1. All fail, two at a time, with no offer while they wait. The network works at the next try.
+  // 1. All fail, one at a time, with no offer while they wait. The network works at the next try.
   const first = await start("retry", [300, 300, 300], 86_400_000);
   const failed = until(first.manager, "each update to fail", allFailed);
   first.manager.startUpdateChecks();
@@ -144,7 +145,7 @@ try {
     ),
   );
   report.mostDownloadsAtOnce = most;
-  assert.equal(most, 2, "two updates download at once");
+  assert.equal(most, 1, "one update downloads at a time");
   assert.ok(
     first.snapshots.every((snapshot) =>
       PROVIDERS.every((provider) => {

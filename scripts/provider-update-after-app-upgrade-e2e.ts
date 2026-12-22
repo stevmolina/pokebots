@@ -89,6 +89,7 @@ async function startManager(name: string, providers: ManagedProviderId[]) {
     root: join(root, name),
     isProviderOn: (provider) => provider !== OFF || offTurnedOn,
     autoUpdateProviders: () => autoUpdateOn,
+    automaticStartDelayMs: 0,
     availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
     fetchImpl: async () => {
       throw new TypeError("fetch failed");

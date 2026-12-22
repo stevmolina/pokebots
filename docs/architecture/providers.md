@@ -456,7 +456,8 @@ the same cases on each ACP driver over a fake agent.
 The provider runtime holds new turns while it installs and activates that managed executable. It
 keeps the previous client until the candidate is ready; activation failure removes the rejected
 artifact and preserves the old runtime, so a release that does not start leaves the last working CLI
-in use. Download status stays `finishing` until activation succeeds.
+in use. Download status stays `finishing` until activation succeeds. The downloaded archive is kept
+or removed as [Downloads and kept archives](#downloads-and-kept-archives) says.
 
 CLI resolution prefers an explicit `OPENBOT_*_PATH`, then the installed managed copy, then an
 automatically discovered system CLI. When the managed copy wins, `resolveInstalledFirst` in
@@ -578,7 +579,7 @@ download of each managed CLI that has a newer version, before it sends its statu
 announces no offer. A CLI the user installed, an explicit path and an off provider keep the normal
 offer path.
 
-Automatic updates download two at a time (`AUTOMATIC_DOWNLOADS`); the others wait with no offer. A
+Automatic updates download one at a time (`AUTOMATIC_DOWNLOADS`); the others wait with no offer. A
 failed one tries again after 1, 5 and 15 minutes, then at each hourly check. Its status has
 `automaticFailure: "retrying"`, and only the provider row shows it. When the tries of this start are
 used and the failures began a day ago or more, it is `"lasting"`: the renderer then shows one
@@ -586,6 +587,32 @@ notification for all such providers, with Retry all. `automatic-update-failures-
 download folder of the profile keeps when the failures began, for the installed version. A user who
 presses Update or Retry takes the update over, and its failure shows at once. `automaticFailure`
 stays on this computer; the Team API does not send it.
+
+#### Downloads and kept archives
+
+Automatic updates leave the link to the user:
+
+- None starts in the first 2 minutes after `startUpdateChecks`, so the workspace connects first. The
+  release check still runs at once. A repair of a copy that failed its check waits too.
+- Each one takes a quarter of the link, and never less than 8 KB/s (`provider-download-pace.ts`). It
+  reads at full speed for 1.5 s at the start and then once a minute to measure the link, so the limit
+  follows a link that gets faster or slower. The first 0.5 s of a measure is not counted: it holds the
+  bytes that waited in the buffers. The wait stops the read, so TCP backpressure slows the server;
+  nothing is buffered. On a slow link a CLI takes hours, and the partial file resumes after a restart.
+- An automatic download whose connection closes or stalls asks again at once with `Range`, as long as
+  each request makes the file longer.
+- A first install, a repair and a download that the user asks for run at full speed. A request for a
+  CLI whose automatic download runs takes that download over, at full speed.
+
+A download is in the profile as `<runtime>-<target>-<version>.partial`, and resumes after a restart.
+When a new copy only answers too late at activation (a CLI or ACP timeout), its install is removed
+and the archive stays, so the next try installs it with no download. A finished archive is checked
+again against the published hash. For Grok and Cursor, which publish none, the manager records the
+archive's SHA-256 after the install verified, and checks against that. A new copy that fails to
+activate for another reason loses its install and its archive; automatic tries then do not download
+that version again until the app restarts, and the user's Retry does. A digest mismatch removes the
+file. A kept archive goes after success, when a newer version starts to download, when the provider is
+turned off or its download is removed, and after 7 days with no write.
 
 `ProvidersProvider` starts the shared renderer runtime store for the active server. The store
 announces each provider that gains an offer as one notification, from an effect over both the
