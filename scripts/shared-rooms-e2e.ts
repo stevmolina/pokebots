@@ -119,7 +119,8 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
   });
   await Effect.runPromise(bridge.start());
   await Effect.runPromise(shared.start());
-  const owner = { id: `member-${person}`, name: person };
+  // The name of a server member without a profile name, as on a real server.
+  const owner = { id: `member-${person}`, name: "Team member" };
 
   const host = {
     directory,
@@ -353,6 +354,12 @@ async function fullService(service: RoomsUnderTest) {
     await ben.send(b, "Hi Ana.");
     await until("Ana reads Ben", () => ana.find(a, "Hi Ana."));
     check("My own message is marked as mine", ben.find(b, "Hi Ana.")?.author.shared?.you === true);
+    const own = ben.find(b, "Hi Ana.");
+    check(
+      "A model reads my room name on my own message, not the name on this server",
+      own?.author.name === storedSharedRoom(ben.channels.store.get(b))?.me.name && own?.author.name !== ben.owner.name,
+      own?.author,
+    );
     await quiet();
     check(
       "People talking starts no agent and no routing call on any server",

@@ -119,6 +119,8 @@ with a `bridge.room` record. Old bridged channels do not change.
   service verified, not from the footer. A message from before the person joined starts nothing.
   A message that is more than 24 hours old when it arrives starts nothing.
 
+A model sees each person by their Rooms name, also the owner of the server.
+
 ### Who starts what
 
 - A person starts an agent with a mention in any place of the message, or with `@everyone`.

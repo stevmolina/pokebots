@@ -604,7 +604,9 @@ export class ChannelService {
     const room = storedSharedRoom(current);
     if (!room) return yield* channelFailure(new Error(sourceText("error.backend.channelNotFound")));
     const text = committed?.text ?? command.text;
-    const message = this.message(current.id, null, { kind: "member", ...actor }, text, id);
+    // The models of the room tell people apart by their room names, not by the name on this server.
+    const author = { kind: "member" as const, id: actor.id, name: room.me.name };
+    const message = this.message(current.id, null, author, text, id);
     message.message.replyToMessageId = command.replyToMessageId;
     if (committed) message.message.attachments = committed.attachments;
     const starts = this.shared.decide(current, room, message);
