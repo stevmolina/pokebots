@@ -8,6 +8,7 @@ import {
   POKEBOTS_INTEGRATIONS_CAPABILITY,
   POKEBOTS_INTEGRATIONS_ROUTES,
 } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { BrainService } from "../src/backend/brain-service";
@@ -10458,6 +10459,66 @@ async function runRouteChecks() {
           adminRoute.status === 403 &&
           memberRoute.status === 403,
         [...refused.map(summary), summary(ownerRoute), summary(adminRoute), summary(memberRoute)],
+      );
+
+      pictures.store.update(pictures.store.get(sharedId), {
+        messages: [
+          {
+            id: "shared-room-reply",
+            channelId: sharedId,
+            sequence: 0,
+            author: { kind: "member", id: "friend", name: "Friend" },
+            taskId: null,
+            superseded: false,
+            threadRootId: "shared-room-message",
+            message: {
+              id: "shared-room-reply",
+              author: "user",
+              text: "A reply in the thread.",
+              createdAt,
+              status: "completed",
+            },
+          },
+        ],
+      });
+      const readReplies = async (capabilities: string[]) => {
+        const reply = await call("POST", CHANNEL_ROUTES.read, {
+          ...as(owner.sessionToken),
+          capabilities: [...shared, ...capabilities],
+          json: { channelId: sharedId },
+        });
+        return list(field(reply.body, "messages")).map((row) => [field(row, "id"), field(row, "threadRootId")]);
+      };
+      const threaded = await readReplies([ROOM_THREADS_CAPABILITY]);
+      const inline = await readReplies([]);
+      const malformed = await call("POST", CHANNEL_ROUTES.command, {
+        ...as(owner.sessionToken),
+        capabilities: [...shared, ROOM_THREADS_CAPABILITY],
+        json: {
+          type: "send",
+          operationId: "room-thread-malformed",
+          channelId: sharedId,
+          text: "Hello",
+          recipientAgentId: null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+          threadRootId: 7,
+        },
+      });
+      check(
+        "room-threads-v1: a client gets the thread of a message, and an older client gets the reply without it",
+        JSON.stringify(threaded) ===
+          JSON.stringify([
+            ["shared-room-message", undefined],
+            ["shared-room-reply", "shared-room-message"],
+          ]) &&
+          JSON.stringify(inline) ===
+            JSON.stringify([
+              ["shared-room-message", undefined],
+              ["shared-room-reply", undefined],
+            ]) &&
+          malformed.status === 400,
+        { threaded, inline, malformed: summary(malformed) },
       );
 
       const listen = async (token: string) => {
