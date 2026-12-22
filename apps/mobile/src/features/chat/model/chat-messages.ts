@@ -3,6 +3,7 @@ import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import { isNarrationItemId, showsNarration } from "@pokebots/contracts/conversation-narration";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@pokebots/contracts/conversation-read";
+import { deviceSessionEvent } from "@pokebots/contracts/device-session-events";
 import type {
   AgentExchangeSummary,
   AttachmentSummary,
@@ -74,6 +75,10 @@ export type ChatMessage =
   | { id: string; kind: "mcp-sign-in"; mcpServerId: string }
   /** A cloud computer that an agent started. An owner or admin opens its live view from the card. */
   | { id: string; kind: "computer-live-view"; machineId: string }
+  /** A Shiply device that the member booked. The card reads it, and only that member can. */
+  | { id: string; kind: "device-session"; task: string; lease: string }
+  /** A paid Shiply device that waits for the member's approval. */
+  | { id: string; kind: "device-request"; requestId: string }
   /** A Marketplace app that the agent suggests. The user connects it from the card, or skips it. */
   | { id: string; kind: "app-suggestion"; appId: string }
   /** A routine created, changed, deleted, or run by the agent. The label matches the desktop marker. */
@@ -246,6 +251,7 @@ const projectedRoutines = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedResets = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedSignIns = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedLiveViews = new WeakMap<ConversationMessage, ChatMessage>();
+const projectedDevices = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedUpdates = new WeakMap<ConversationMessage, ChatMessage>();
 
 /**
@@ -570,6 +576,18 @@ export function projectChatMessages(
           kind: "computer-live-view",
           machineId: liveView.machineId,
         })),
+      );
+      continue;
+    }
+    // A Shiply device is a system message too. Like desktop, it shows as its card.
+    const device = deviceSessionEvent(message);
+    if (device) {
+      result.push(
+        projectedMarker(projectedDevices, message, () =>
+          device.kind === "session"
+            ? { id: message.id, kind: "device-session", task: device.task, lease: device.lease }
+            : { id: message.id, kind: "device-request", requestId: device.requestId },
+        ),
       );
       continue;
     }

@@ -237,6 +237,7 @@ import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import type { RemoteDesktopConnection } from "@/features/workspace/components/remote-team-transport";
 import type { MobileConversationStore } from "./conversation-store";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
+import type { ShiplyPort } from "@/features/shiply/model/shiply-api";
 import type { PendingApproval } from "./pending-approvals";
 
 /** An export file on this phone, read when it is sent. */
@@ -733,6 +734,8 @@ export interface MobileWorkspaceContextValue {
   /** Calls Rooms directly using the signed-in Pokebots session (or falls back to the host when direct Rooms is unavailable). */
   roomsRequest: (input: RoomsRequest, serverId: string, profile?: IntegrationProfile) => Promise<RoomsResult>;
   agentComputer: AgentComputerPort;
+  /** The member's own Shiply devices, from a host with `shiply-v1`. */
+  shiply: ShiplyPort;
   loadVault: (serverId: string) => Promise<VaultState>;
   /** The current two-step code of each login with a key. The key stays on the host. */
   loadVaultCodes: (serverId: string) => Promise<VaultTwoStepCodes>;
@@ -1216,6 +1219,8 @@ export interface MobileWorkspaceContextValue {
    * a chat card's machine, and it answers only for a machine that the member may open.
    */
   servesComputerLiveView: (serverId: string) => boolean;
+  /** True when the host advertises `shiply-v1`: each member links and uses their own Shiply devices. */
+  canUseShiply: (serverId: string) => boolean;
   /** True when mobile calls Rooms directly with its own Pokebots session token (no host proxy or second sign-in). */
   canUseDirectRooms: boolean;
   canUseRooms: (serverId: string) => boolean;
@@ -1464,6 +1469,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSearchFiles"
   | "canUsePokebotsIntegrations"
   | "servesComputerLiveView"
+  | "canUseShiply"
   | "canUseRooms"
   | "canBridgeChannels"
   | "canUseBrain"
