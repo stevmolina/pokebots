@@ -1,8 +1,8 @@
 import type { SharedRoomContact, SharedRoomInvitee, SharedRoomInviteFailure } from "@pokebots/contracts/shared-rooms";
 import type { AppTextKey } from "@pokebots/i18n";
-import { Button, Field, IconButton, Input, UserAvatar, X } from "@pokebots/ui";
+import { Button, Field, IconButton, Input, Listbox, UserAvatar, X } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 
 export interface PersonChip {
   key: string;
@@ -67,6 +67,12 @@ export function PeopleField(props: PeopleFieldProps) {
   };
   /** A list that opens on focus alone would cover the fields below, so it waits for typed text. */
   const listOpen = () => focused() && props.text.trim() !== "" && suggestions().length > 0;
+
+  /** The highlighted contact is the selected option, so the list marks it for a screen reader. */
+  const activeValue = createMemo(() => {
+    const contact = suggestions()[active()];
+    return new Set(contact ? [contact.id] : []);
+  });
 
   createEffect(
     () => props.text,
@@ -218,27 +224,42 @@ export function PeopleField(props: PeopleFieldProps) {
           }}
         />
       </div>
-      <div
+      <Listbox.Root<SharedRoomContact>
+        as="div"
         id={listId}
         class="shared-suggestions"
-        role="listbox"
         aria-label={t("sharedRooms.suggestions")}
         hidden={!listOpen()}
-      >
-        <For each={listOpen() ? suggestions() : []}>
-          {(contact, index) => (
-            <Button
+        options={listOpen() ? suggestions() : []}
+        optionValue={(contact) => contact.id}
+        optionTextValue={(contact) => contact.name}
+        selectionMode="single"
+        disallowEmptySelection={true}
+        allowDuplicateSelectionEvents={true}
+        // The input keeps the focus and owns the keys; the list is a part of the combobox.
+        shouldUseVirtualFocus={true}
+        shouldSelectOnPressUp={true}
+        value={activeValue()}
+        onChange={(keys) => {
+          const contact = suggestions().find((candidate) => keys.has(candidate.id));
+          if (contact) choose(contact);
+        }}
+        renderItem={(item) => {
+          const contact = item.rawValue;
+          const index = () => suggestions().findIndex((candidate) => candidate.id === item.key);
+          return (
+            <Listbox.Item
+              as={Button}
+              item={item}
               variant="ghost"
               type="button"
               id={`${listId}-${index()}`}
               class="shared-suggestion"
-              role="option"
               tabindex={-1}
-              aria-selected={active() === index() ? "true" : "false"}
               // The input must keep focus, or leaving it would add the typed text first.
-              onPointerDown={(event) => event.preventDefault()}
-              onPointerEnter={() => setActive(index())}
-              onClick={() => choose(contact)}
+              onPointerDown={(event: PointerEvent) => event.preventDefault()}
+              // A move, not an enter: a list that opens under a resting pointer must not take over Enter.
+              onPointerMove={() => setActive(index())}
             >
               <UserAvatar class="shared-avatar" user={{ name: contact.name, email: "", avatarUrl: null }} decorative />
               <bdi class="shared-suggestion-name">{contact.name}</bdi>
@@ -247,10 +268,10 @@ export function PeopleField(props: PeopleFieldProps) {
                   @{contact.handle}
                 </span>
               </Show>
-            </Button>
-          )}
-        </For>
-      </div>
+            </Listbox.Item>
+          );
+        }}
+      />
     </Field>
   );
 }
