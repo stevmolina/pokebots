@@ -9,7 +9,9 @@
 #      commits change only files that are not in the app (docs, mobile, account service, CI).
 #   2. Build the newest commit in its own worktree with `scripts/custom-build-install.sh --no-install`.
 #      When `main` moved during the build, build the newest commit again (3 builds at most).
-#   3. Stage the build for approval. The app checks for work before the copy and before it quits.
+#   3. Copy the build to `offer/` and stage it for approval. The app checks for work before the copy and
+#      before it quits. An offer stays installable while a newer commit builds: an approval during the
+#      build installs it at once, and the finished build takes its place.
 #   4. After the app exits, back it up, install the approved build, and open it. Restore the backup if
 #      the new app does not stay up.
 #   5. Record the result in `status.json` and the log.
@@ -82,11 +84,7 @@ main() {
     if [[ "$apply" == 1 ]]; then
       printf '%s\n' "$staged" >"$state/approved-commit"
     fi
-    if ask_app probe "$staged"; then
-      install_app "$staged"
-    else
-      defer_install "$staged" "$?"
-    fi
+    apply_offer "$staged"
     return
   fi
 
@@ -103,12 +101,11 @@ main() {
   refresh_own_copy_from_main
   if [[ "$retry_now" == 1 ]]; then rm -f "$state/retry-requested" "$state/retry"; fi
 
-  # Keep the offered build while it is still the newest app change. An offer that main has passed
-  # is replaced, so an unapproved build never hides newer work.
+  # Keep the offered build while it is still the newest app change. An offer that main has passed is
+  # replaced when the newer build is ready, so Restart always has a build to install.
   if [[ "$force" == 0 && -n "$staged" ]]; then
     if ! app_changed "$staged" "$(git -C "$source_repo" rev-parse origin/main)"; then return 0; fi
-    say "Main moved past the offered build $(short "$staged"). Building the newest commit."
-    rm -f "$state/staged-commit" "$state/approved-commit"
+    say "Main moved past the offered build $(short "$staged"). It stays ready while the newest commit builds."
   fi
 
   local newest installed failed
@@ -139,17 +136,22 @@ main() {
     fi
   fi
 
-  rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"
+  if [[ -z "$staged" ]]; then rm -f "$state/staged-commit" "$state/approved-commit" "$state/built-commit"; fi
   local built=""
   for _ in 1 2 3; do
     write_status building "$newest" "Building $(describe "$newest")."
-    if ! build "$newest" 2>&1 | tee "$state/last-build.log"; then
+    if ! build_and_serve_offer "$newest"; then
       record_build_failure "$newest"
       return 1
     fi
     if ! built_app_ok; then
       say "The build of $(short "$newest") made no complete, signed app."
       echo "bundle check failed" >>"$state/last-build.log"
+      record_build_failure "$newest"
+      return 1
+    fi
+    if ! publish_offer "$newest"; then
+      say "The build of $(short "$newest") could not be copied to the offer."
       record_build_failure "$newest"
       return 1
     fi
@@ -161,11 +163,70 @@ main() {
     say "main moved to $(short "$newest") during the build. Building the newest commit."
   done
 
-  clear_failure
   refresh_own_copy
-  printf '%s\n' "$built" >"$state/built-commit"
-  write_status ready "$built" "Ready to install $(describe "$built")."
-  printf '%s\n' "$built" >"$state/staged-commit.new"
+  # An approval that waited for work, or that came at the end of the build, holds for the new build.
+  if offer_approved; then apply_offer "$built"; fi
+}
+
+# Installs an approved offer when the app has no work.
+apply_offer() {
+  if ask_app probe "$1"; then
+    install_app "$1"
+  else
+    defer_install "$1" "$?"
+  fi
+}
+
+offer_approved() {
+  local staged
+  staged="$(cat "$state/staged-commit" 2>/dev/null || true)"
+  [[ -n "$staged" && "$(cat "$state/approved-commit" 2>/dev/null || true)" == "$staged" ]]
+}
+
+# Builds commit $1. The build takes minutes and holds the lock, so this run also installs the offer
+# when the user approves it meanwhile. A busy app is asked again; a silent one is not.
+build_and_serve_offer() {
+  local commit="$1" pid next=0 offer
+  (build "$commit" 2>&1 | tee "$state/last-build.log") &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if ((next >= 0 && SECONDS >= next)) && offer_approved; then
+      offer="$(cat "$state/staged-commit")"
+      say "Installing the offered build $(short "$offer") while $(short "$commit") builds."
+      apply_offer "$offer" || true
+      case "$(status_field status)" in
+        waiting) next=$((SECONDS + 20)) ;;
+        installed) write_status building "$commit" "Building $(describe "$commit")." ;;
+        *) next=-1 ;;
+      esac
+    fi
+    sleep 1
+  done
+  wait "$pid"
+}
+
+# Makes the finished build the offer. It is a copy, because the next build empties `dist-custom`. An
+# approval of the offer before it moves to this one: the user asked for the update.
+publish_offer() {
+  local commit="$1" source carry=0
+  source="$(built_app)"
+  rm -rf "$state/offer.new"
+  mkdir -p "$state/offer.new"
+  # -c clones the files on APFS, which takes no time and no space.
+  cp -cRp "$source" "$state/offer.new/Pokebots.app" 2>/dev/null || {
+    rm -rf "$state/offer.new/Pokebots.app"
+    cp -Rp "$source" "$state/offer.new/Pokebots.app"
+  } || return 1
+  bundle_ok "$state/offer.new/Pokebots.app" || return 1
+  if offer_approved; then carry=1; fi
+  rm -f "$state/staged-commit" "$state/approved-commit"
+  rm -rf "$state/offer"
+  mv "$state/offer.new" "$state/offer"
+  clear_failure
+  printf '%s\n' "$commit" >"$state/built-commit"
+  write_status ready "$commit" "Ready to install $(describe "$commit")."
+  if [[ "$carry" == 1 ]]; then printf '%s\n' "$commit" >"$state/approved-commit"; fi
+  printf '%s\n' "$commit" >"$state/staged-commit.new"
   mv "$state/staged-commit.new" "$state/staged-commit"
 }
 
@@ -239,17 +300,21 @@ bundle_ok() {
 }
 
 built_app() { find "$worktree/dist-custom" -maxdepth 2 -name '*.app' -type d 2>/dev/null | head -n 1; }
+offer_app() { echo "$state/offer/Pokebots.app"; }
 built_app_ok() { bundle_ok "$(built_app)"; }
 
-# The offer is installable: the worktree is on that commit, the last good build made it, and its
-# bundle is complete. A commit that failed is never offered.
+# The offer is installable: the last good build made it, and its bundle in `offer/` is complete. A
+# commit that failed is never offered. A job from before `offer/` left its bundle in the worktree.
 staged_build_ok() {
   local commit="$1"
   [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 1
   [[ "$(cat "$state/built-commit" 2>/dev/null || true)" == "$commit" ]] || return 1
   [[ "$(cat "$state/failed-commit" 2>/dev/null || true)" != "$commit" ]] || return 1
-  [[ "$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" == "$commit" ]] || return 1
-  built_app_ok
+  if [[ ! -d "$state/offer" && "$(git -C "$worktree" rev-parse HEAD 2>/dev/null || true)" == "$commit" ]] &&
+    built_app_ok; then
+    publish_offer "$commit" || return 1
+  fi
+  bundle_ok "$(offer_app)"
 }
 
 setup_path() {
@@ -435,10 +500,10 @@ restore_previous_app() {
 
 install_app() {
   local commit="$1" built target_dir staging previous backup legacy_backup restore_target
-  built="$(built_app)"
+  built="$(offer_app)"
   if ! bundle_ok "$built"; then
     rm -f "$state/built-commit" "$state/approved-commit" "$state/staged-commit"
-    say "No complete app in $worktree/dist-custom. The installed app did not change."
+    say "No complete app in $state/offer. The installed app did not change."
     write_status install_failed "$commit" "The build of $(describe "$commit") was not complete. The installed app did not change. The next check builds it again."
     return 1
   fi
@@ -528,6 +593,7 @@ install_app() {
     fi
     echo "$commit" >"$state/installed-commit"
     rm -f "$state/failed-commit" "$state/retry" "$state/built-commit"
+    rm -rf "$state/offer"
     say "Installed $(describe "$commit")."
     write_status installed "$commit" "Installed $(describe "$commit")."
     notify "Updated to $(describe "$commit")."

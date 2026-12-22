@@ -13,7 +13,8 @@
 //   5. A build with no complete, signed app is not offered.
 //   6. Offline: the run ends quietly and keeps the installed app and the offer.
 //   7. An approved offer whose bundle is gone is never installed; a valid one installs once.
-//   8. The job takes its own script from origin/main, and refuses a copy that bash cannot parse.
+//   8. An offer stays installable while a newer commit builds, also when that build fails.
+//   9. The job takes its own script from origin/main, and refuses a copy that bash cannot parse.
 //
 // Each step also reads the state with the app's job reader (`createPokebotsUpdateJob`): a stale
 // offer never reads as "Ready", Restart refuses it, and a failure reads as an error with Retry.
@@ -76,6 +77,18 @@ build() {
   git -C "$worktree" checkout -q --detach -f "$commit"
   echo "$commit" >>"${control}/builds"
   rm -rf "$worktree/dist-custom"
+  # A slow build: it waits until the test, or the install that it watches for, lets it end.
+  if [[ -f "${control}/hold" ]]; then
+    cp "$state/staged-commit" "${control}/offer-during-build" 2>/dev/null
+    [[ ! -f "${control}/approve" ]] || cp "$state/staged-commit" "$state/approved-commit"
+    for _ in $(seq 100); do
+      [[ -f "${control}/installs" ]] && break
+      [[ -f "${control}/busy" && "$(status_field status)" == waiting ]] && break
+      [[ -f "${control}/approve" ]] || break
+      sleep 0.1
+    done
+    echo "$commit" >"${control}/build-ended"
+  fi
   case "$(cat "${control}/mode")" in
     ok | unsigned)
       mkdir -p "$worktree/dist-custom/mac-arm64/Pokebots.app/Contents/MacOS"
@@ -91,6 +104,7 @@ build() {
 }
 ask_app() { [[ ! -f "${control}/busy" ]]; }
 install_app() {
+  [[ -f "${control}/build-ended" ]] || touch "${control}/installed-during-build"
   rm -f "$state/staged-commit" "$state/approved-commit"
   echo "$1" >>"${control}/installs"
   echo "$1" >"$state/installed-commit"
@@ -312,6 +326,7 @@ try {
     run();
     assert.equal(read("staged-commit"), commit);
     // The bundle disappears after the offer, as on the Mac.
+    rmSync(join(state, "offer"), { recursive: true, force: true });
     rmSync(join(state, "repo", "dist-custom"), { recursive: true, force: true });
     assert.notEqual(appStatus().phase, "ready");
     assert.throws(() => reader.approve());
@@ -339,7 +354,66 @@ try {
     return { commit, installs: lines("installs") };
   });
 
-  step("8. the job takes its own script from origin/main", () => {
+  step("8. an offer stays installable while a newer commit builds", () => {
+    const flags = ["hold", "approve", "busy", "build-ended", "installed-during-build", "offer-during-build"];
+    const reset = () => {
+      resetState();
+      for (const name of flags) rmSync(join(control, name), { force: true });
+    };
+    const offer = (name: string) => {
+      reset();
+      const commit = commitApp(name);
+      setMode("ok");
+      run();
+      assert.equal(read("staged-commit"), commit);
+      return commit;
+    };
+
+    // No approval: the old offer is there during the build, and the new one takes its place.
+    offer("offerOne");
+    const second = commitApp("offerTwo");
+    writeFileSync(join(control, "hold"), "");
+    run();
+    assert.notDeepEqual(lines("offer-during-build"), [], "the offer stays during the build");
+    assert.equal(read("staged-commit"), second);
+    assert.equal(appStatus().phase, "ready");
+    assert.deepEqual(lines("installs"), []);
+
+    // An approval during the build installs the offer before the build ends.
+    const third = offer("offerThree");
+    const fourth = commitApp("offerFour");
+    writeFileSync(join(control, "hold"), "");
+    writeFileSync(join(control, "approve"), "");
+    const approved = run();
+    assert.deepEqual(lines("installs"), [third], approved.log);
+    assert.ok(existsSync(join(control, "installed-during-build")), "installed before the build ended");
+    assert.equal(read("staged-commit"), fourth, "the newer build is the next offer");
+    assert.equal(read("approved-commit"), "", "the newer build needs its own approval");
+
+    // A failed build keeps the offer.
+    const fifth = offer("offerFive");
+    commitApp("offerSix");
+    setMode("code");
+    run();
+    assert.equal(read("staged-commit"), fifth);
+    assert.equal(appStatus().phase, "ready");
+
+    // An app with work during the build: the approval moves to the newer build.
+    offer("offerSeven");
+    const eighth = commitApp("offerEight");
+    for (const name of ["hold", "approve", "busy"]) writeFileSync(join(control, name), "");
+    run();
+    assert.deepEqual(lines("installs"), []);
+    assert.equal(read("staged-commit"), eighth);
+    assert.equal(read("approved-commit"), eighth);
+    for (const name of ["hold", "approve", "busy"]) rmSync(join(control, name));
+    run();
+    assert.deepEqual(lines("installs"), [eighth]);
+    reset();
+    return { installedDuringBuild: third, installedAfterWork: eighth };
+  });
+
+  step("9. the job takes its own script from origin/main", () => {
     resetState();
     mkdirSync(join(state, "bin"), { recursive: true });
     const copy = join(state, "bin", "custom-auto-update.sh");

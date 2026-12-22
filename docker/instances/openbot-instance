@@ -13,7 +13,7 @@
 # The owner can update an instance from the app. OpenBot writes an empty request file to
 # /srv/openbot/<name>/update-requests, which the container can write, and
 # openbot-instance-update@<name>.path runs `update-request <name>` as root. That pulls the image, and
-# for an install makes the container again. Root reports in /srv/openbot/<name>/update-status, which
+# for an install backs up /data and makes the container again, as an automatic update does. Root reports in /srv/openbot/<name>/update-status, which
 # the container can only read. The container never gets the Docker socket.
 #
 # Pokebots: `auto-update --all`, which openbot-instance-auto-update.timer runs every 10 minutes,
@@ -296,27 +296,80 @@ version_at_least() {
   [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
 }
 
-# Pulls the image of instance $1. Writes its version to staged.ready only when it is newer than the
-# container: an older OpenBot cannot open a database that a newer one migrated.
-stage() {
-  local name=$1 status=$DATA/$1/update-status running pulled image
-  rm -f "$status/staged.ready"
-  running=$(release_version "openbot-$name")
-  [ -n "$running" ] || fail "The container openbot-$name has no release version."
-  compose "$name" pull --quiet || fail "The image of $name did not download."
-  image=$(compose "$name" config --images | head -n 1)
-  pulled=$(release_version "$image")
-  [ -n "$pulled" ] || fail "The image $image has no release version."
-  if [ "$pulled" != "$running" ] && [ "$(printf '%s\n%s\n' "$running" "$pulled" | sort -V | tail -n 1)" = "$pulled" ]; then
-    set_state "$status/staged.ready" "$pulled"
+# "<version> <commit> <commit time>" of an image or a container. A label that is missing or has the
+# wrong form is "-".
+build_of() {
+  local version revision created
+  version=$(release_version "$1")
+  IFS='|' read -r revision created < <(docker inspect --format \
+    '{{index .Config.Labels "org.opencontainers.image.revision"}}|{{index .Config.Labels "org.opencontainers.image.created"}}' \
+    "$1" 2>/dev/null) || true
+  [[ $revision =~ ^[0-9a-f]{7,40}$ ]] || revision=-
+  [[ $created =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || created=-
+  echo "${version:--} $revision $created"
+}
+
+# True when build $1 is newer than build $2, both from build_of. All Pokebots images of one release have
+# the same version, so the commit and its time tell them apart. The app and openbot-vps-update use the
+# same rule (isNewerServerBuild in src/main/hosted-update-adapter.ts, newer_build).
+newer_build() {
+  local version revision created running_version running_revision running_created
+  read -r version revision created <<<"$1"
+  read -r running_version running_revision running_created <<<"$2"
+  if [ "$version" = - ] || [ "$running_version" = - ]; then return 1; fi
+  if [ "$version" != "$running_version" ]; then
+    version_at_least "$version" "$running_version"
+    return
   fi
+  if [ "$revision" = - ] || [ "$revision" = "$running_revision" ] || [ "$created" = - ]; then return 1; fi
+  [ "$running_created" = - ] || [[ $created > $running_created ]]
+}
+
+# The image that the env file of instance $1 names.
+instance_image() {
+  compose "$1" config --images | head -n 1
+}
+
+# Each pull leaves the image before it without a tag. Deletes those that no container uses, so they do
+# not fill the disk. Tagged images stay. Docker refuses a second prune at the same time.
+prune_images() {
+  docker image prune --force --filter "label=$IMAGE_LABEL" >/dev/null 2>&1 ||
+    echo "Could not delete the old images." >&2
+}
+
+# Pulls the image of instance $1, except when $2 is "local". Writes its build to staged.ready only when
+# it is newer than the container: an older OpenBot cannot open a database that a newer one migrated.
+# An image that did not come back after an automatic update or an install is not offered again.
+stage() {
+  local name=$1 status=$DATA/$1/update-status failed=$DATA/$1/auto-update-failed running pulled image
+  rm -f "$status/staged.ready"
+  running=$(build_of "openbot-$name")
+  [ "${running%% *}" != - ] || fail "The container openbot-$name has no release version."
+  if [ "${2:-}" != local ]; then
+    compose "$name" pull --quiet || fail "The image of $name did not download."
+    prune_images
+  fi
+  image=$(instance_image "$name")
+  pulled=$(build_of "$image")
+  [ "${pulled%% *}" != - ] || fail "The image $image has no release version."
+  newer_build "$pulled" "$running" || return 0
+  if [ -f "$failed" ] && [ "$(cat "$failed")" = "$(docker image inspect --format '{{.Id}}' "$image")" ]; then return 0; fi
+  # An OpenBot that does not know its own commit reads one word only.
+  if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "openbot-$name" |
+    grep -qE '^OPENBOT_IMAGE_REVISION=[0-9a-f]{7,40}$'; then
+    pulled=${pulled%% -*}
+  else
+    pulled=${pulled%% *}
+  fi
+  set_state "$status/staged.ready" "$pulled"
 }
 
 # The container owns the request folder, so root only tests a request and removes it. It never reads
-# or follows one. An install makes the container again only from a newer image.
+# or follows one. An install makes the container again only from a newer image. It takes the image
+# that the app showed, without a new download, and undoes an update that does not come back.
 update_request() {
   check_name "$1"
-  local name=$1 requests=$DATA/$1/update-requests status=$DATA/$1/update-status install=0 result=0 keeper
+  local name=$1 requests=$DATA/$1/update-requests status=$DATA/$1/update-status install=0 result=0 source=pull keeper
   exec 9>"$LOCKS/$UPDATE_UNIT-$name.lock"
   flock 9
   if [ -e "$requests/update-install" ] || [ -L "$requests/update-install" ]; then install=1; fi
@@ -328,10 +381,15 @@ update_request() {
   # -c: a touch that runs during the end of the request does not make the state again.
   (while sleep 5; do touch -c "$status/state"; done) >/dev/null 2>&1 &
   keeper=$!
-  (stage "$name") || result=$?
+  if [ "$install" -eq 1 ] && [ -e "$status/staged.ready" ]; then source=local; fi
+  (stage "$name" "$source") || result=$?
   if [ "$install" -eq 1 ] && [ -e "$status/staged.ready" ]; then
     rm -f "$status/staged.ready"
-    (start "$name") || result=$?
+    if [ -n "$(setting "$name" OPENBOT_BACKUP_DIR)" ]; then
+      (replace_container "$name" "$(instance_status "$name")") || result=$?
+    else
+      (start "$name") || result=$?
+    fi
   fi
   kill "$keeper" 2>/dev/null || true
   rm -f "$status/state"
@@ -824,12 +882,10 @@ auto_update_due() {
   [ "$(($(date +%s) - created))" -ge "$((hours * 3600))" ]
 }
 
-# Updates instance $1 to the newest image of its env file when no agent works: pulls, backs up /data,
-# makes the container again and checks that it comes back. When it does not, it restores the backup
-# and the old image, and skips that image from then on. Holds the lock of the instance throughout.
+# Updates instance $1 to the newest image of its env file when no agent works. Holds the lock of the
+# instance throughout.
 auto_update_one() {
-  local name=$1 env folder failed image pulled_id running_id running pulled before online=0 status
-  local made final archive rollback
+  local name=$1 env folder failed image pulled_id running_id running pulled before
   env=$(env_file "$name")
   folder=$DATA/$name
   failed=$folder/auto-update-failed
@@ -843,10 +899,8 @@ auto_update_one() {
   lock_instance "$name"
   container_running "openbot-$name" || return 0
   auto_update_due "$name" || return 0
-  # Each pull leaves the image before it without a tag. Delete those that no container uses first, so
-  # they do not fill the disk, also while busy agents delay the update. Tagged images stay.
-  docker image prune --force --filter "label=$IMAGE_LABEL" >/dev/null ||
-    auto_log "$name" "could not delete the old images."
+  # Also while busy agents delay the update.
+  prune_images
   compose "$name" pull --quiet || { auto_log "$name" "the image did not download."; return 1; }
   image=$(compose "$name" config --images | head -n 1)
   pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
@@ -870,6 +924,25 @@ auto_update_one() {
   fi
   before=$(instance_status "$name")
   instance_idle "$name" "$before" || return 0
+  replace_container "$name" "$before"
+}
+
+# Makes the container of instance $1 again from the image that is on the host: backs up /data, starts the
+# new image and checks that it comes back. When it does not, it restores the backup and the old image,
+# and notes the image, so that nothing installs it again. $2 is the status before the update. The
+# caller holds the lock of the instance.
+replace_container() {
+  local name=$1 before=$2 folder=$DATA/$1 failed=$DATA/$1/auto-update-failed image pulled_id running_id
+  local running pulled online=0 made final archive rollback
+  image=$(instance_image "$name")
+  pulled_id=$(docker image inspect --format '{{.Id}}' "$image")
+  running_id=$(docker inspect --format '{{.Image}}' "openbot-$name")
+  running=$(release_version "openbot-$name")
+  pulled=$(release_version "$image")
+  if [ -z "$pulled_id" ] || [ -z "$running_id" ] || [ -z "$running" ] || [ -z "$pulled" ]; then
+    auto_log "$name" "skipped: the image $image or the container cannot be read."
+    return 1
+  fi
   [ "$(status_field "$before" server)" != online ] || online=1
 
   auto_log "$name" "updating from $running to $pulled ($image)."
