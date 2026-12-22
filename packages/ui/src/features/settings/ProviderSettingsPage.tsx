@@ -929,8 +929,19 @@ function AccountsSection(props: SectionProps) {
             <UserRoundPlus aria-hidden="true" />
             {t("provider.account.add")}
           </Button>
-          {/* The other way in for a new account, in a ⋯ menu as on the provider's own sign-in. */}
-          <Show when={!keyOffered() && props.row.accountCodeOffered()}>
+
+          <Show when={props.option.id === "codex" && props.row.accountCodeOffered()}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={props.disabled || accounts().length >= MAX_PROVIDER_ACCOUNTS || adding()}
+              onClick={props.row.addAccountWithCode}
+            >
+              {t("provider.action.signInWithCode")}
+            </Button>
+          </Show>
+          <Show when={props.option.id !== "codex" && !keyOffered() && props.row.accountCodeOffered()}>
             <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
               <MenuTrigger
                 label={t("provider.account.moreActions", { name: t("provider.account.add") })}
@@ -1240,6 +1251,25 @@ function AccountRow(
             {t("provider.account.signInAgain")}
           </Button>
         </Show>
+        <Show
+          when={
+            props.option.id === "codex" &&
+            signInAgain() &&
+            accountCodeSignInOffered(props.option.id, props.accountActions)
+          }
+        >
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={props.disabled}
+            onClick={() =>
+              props.run(name(), () => props.accountActions?.connectWithCode?.(props.option.id, props.account.id))
+            }
+          >
+            {t("provider.action.signInWithCode")}
+          </Button>
+        </Show>
         <Show when={needsSignIn() ? changeKey() : undefined}>
           {(open) => (
             <Button type="button" size="sm" disabled={props.disabled} onClick={() => open()()}>
@@ -1312,7 +1342,13 @@ function AccountRow(
               <Show when={own()}>
                 <AlternativeItem row={props.row} />
               </Show>
-              <Show when={signInAgain() && accountCodeSignInOffered(props.option.id, props.accountActions)}>
+              <Show
+                when={
+                  props.option.id !== "codex" &&
+                  signInAgain() &&
+                  accountCodeSignInOffered(props.option.id, props.accountActions)
+                }
+              >
                 <DropdownMenu.Item
                   onSelect={() =>
                     props.run(name(), () => props.accountActions?.connectWithCode?.(props.option.id, props.account.id))
@@ -1537,18 +1573,7 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                 </Button>
               )}
             </Show>
-            <Show when={row().codeFallbackOffered()}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label={t("provider.aria.codeFallback", { name: props.option.name })}
-                disabled={props.disabled}
-                onClick={row().signInAlternative}
-              >
-                {t("provider.action.signInWithCode")}
-              </Button>
-            </Show>
+
             <Show when={row().signingIn() && props.onCancelProviderSignIn}>
               <Button
                 type="button"
@@ -1567,11 +1592,11 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                   type="button"
                   variant={action() === "connect" && !row().connectOptional() ? "default" : "outline"}
                   size="sm"
-                  aria-label={t(PROVIDER_ACTION_LABEL[action()], { name: props.option.name })}
+                  aria-label={row().primaryLabel() ?? t(PROVIDER_ACTION_LABEL[action()], { name: props.option.name })}
                   disabled={props.disabled}
                   onClick={() => row().runAction(action())}
                 >
-                  {t(PROVIDER_ACTION_TEXT[action()])}
+                  {row().primaryLabel() ?? t(PROVIDER_ACTION_TEXT[action()])}
                 </Button>
               )}
             </Show>
@@ -1592,13 +1617,27 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                 type="button"
                 variant={browserAction() === "connect" ? "default" : "outline"}
                 size="sm"
-                aria-label={t(PROVIDER_ACTION_LABEL[browserAction()], { name: props.option.name })}
+                aria-label={
+                  row().primaryLabel() ?? t(PROVIDER_ACTION_LABEL[browserAction()], { name: props.option.name })
+                }
                 loading={row().connecting()}
                 loadingLabel={t("provider.status.connecting")}
                 disabled={props.disabled}
                 onClick={row().connect}
               >
-                {t(PROVIDER_ACTION_TEXT[browserAction()])}
+                {row().primaryLabel() ?? t(PROVIDER_ACTION_TEXT[browserAction()])}
+              </Button>
+            </Show>
+            <Show when={row().showMethods() || row().codeFallbackOffered()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={row().secondaryLabel()}
+                disabled={props.disabled}
+                onClick={row().signInAlternative}
+              >
+                {row().secondaryLabel()}
               </Button>
             </Show>
             <Show when={signInButton()}>
@@ -1613,7 +1652,9 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                 {t("provider.action.signIn")}
               </Button>
             </Show>
-            <Show when={row().alternative() || row().mainlandChinaSite() || disconnectOffered()}>
+            <Show
+              when={(!row().showMethods() && row().alternative()) || row().mainlandChinaSite() || disconnectOffered()}
+            >
               <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
                 <MenuTrigger
                   label={t("provider.aria.moreActions", { name: props.option.name })}
@@ -1621,9 +1662,11 @@ function SignInSection(props: SectionProps & { keyShown: boolean; runtimeMissing
                 />
                 <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
                   <DropdownMenu.Content>
-                    <AlternativeItem row={row()} />
+                    <Show when={!row().showMethods()}>
+                      <AlternativeItem row={row()} />
+                    </Show>
                     <Show when={disconnectOffered()}>
-                      <Show when={row().alternative() || row().mainlandChinaSite()}>
+                      <Show when={(!row().showMethods() && row().alternative()) || row().mainlandChinaSite()}>
                         <DropdownMenu.Separator />
                       </Show>
                       <DropdownMenu.Item onSelect={() => setDisconnecting(true)}>

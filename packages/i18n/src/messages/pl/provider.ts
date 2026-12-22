@@ -63,6 +63,9 @@ export const messages = {
   "provider.action.install": "Zainstaluj",
   "provider.action.signIn": "Zaloguj się",
   "provider.action.apiKey": "Klucz API",
+  "provider.action.useBrowser": "Użyj przeglądarki",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · Zaloguj się w przeglądarce, skopiuj adres ostatniej strony i wklej go w Pokebots.",
   "provider.action.signInWithCode": "Zaloguj się kodem",
   "provider.action.signInMainlandChina": "Zaloguj przez {site} (Chiny)",
   "provider.action.pasteAddress": "Wklej adres",

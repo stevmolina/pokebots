@@ -1515,6 +1515,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "לא ניתן לאפס את השימוש. אפשר לנסות שוב.",
   "mobile.server.providers.sectionSignIn": "התחברות",
   "mobile.server.providers.signInBrowser": "התחברות בדפדפן",
+  "mobile.server.providers.chatgptBrowserHint":
+    "יש להתחבר בדפדפן, להעתיק את הכתובת של הדף האחרון ולהדביק אותה ב-Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} לא יכולים לפעול עד שתתחבר שוב.",
   "mobile.server.providers.sectionRuntime": "סביבת ריצה",
   "mobile.server.providers.updateTo": "עדכון לגרסה {version}",

@@ -7,6 +7,7 @@ import {
 import type { AppTextKey } from "@pokebots/i18n";
 import {
   Badge,
+  Button,
   buttonVariants,
   DropdownMenu,
   Ellipsis,
@@ -126,6 +127,29 @@ export function ProviderAccountList(props: ProviderAccountListProps) {
                 <Badge class="provider-picker-status" variant={ACCOUNT_STATE_VARIANT[state()]}>
                   {t(ACCOUNT_STATE_TEXT[state()])}
                 </Badge>
+                <Show when={props.provider === "codex" && signInOffered()}>
+                  <Button
+                    size="xs"
+                    type="button"
+                    disabled={props.disabled}
+                    onClick={() => run(name(), () => props.actions.connect(props.provider, account().id))}
+                  >
+                    {t("provider.action.useBrowser")}
+                  </Button>
+                  <Show when={accountCodeSignInOffered(props.provider, props.actions)}>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={props.disabled}
+                      onClick={() =>
+                        run(name(), async () => props.actions.connectWithCode?.(props.provider, account().id))
+                      }
+                    >
+                      {t("provider.action.signInWithCode")}
+                    </Button>
+                  </Show>
+                </Show>
                 <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
                   <DropdownMenu.Trigger
                     class={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} ui-icon-button`}
@@ -140,7 +164,7 @@ export function ProviderAccountList(props: ProviderAccountListProps) {
                         <Pencil aria-hidden="true" />
                         {t("common.rename")}
                       </DropdownMenu.Item>
-                      <Show when={signInOffered()}>
+                      <Show when={props.provider !== "codex" && signInOffered()}>
                         <DropdownMenu.Item
                           onSelect={() => run(name(), () => props.actions.connect(props.provider, account().id))}
                         >
@@ -148,7 +172,13 @@ export function ProviderAccountList(props: ProviderAccountListProps) {
                           {t("provider.account.signInAgain")}
                         </DropdownMenu.Item>
                       </Show>
-                      <Show when={signInOffered() && accountCodeSignInOffered(props.provider, props.actions)}>
+                      <Show
+                        when={
+                          props.provider !== "codex" &&
+                          signInOffered() &&
+                          accountCodeSignInOffered(props.provider, props.actions)
+                        }
+                      >
                         <DropdownMenu.Item
                           onSelect={() =>
                             run(name(), async () => props.actions.connectWithCode?.(props.provider, account().id))

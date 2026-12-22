@@ -1158,6 +1158,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "사용량을 재설정할 수 없습니다. 다시 시도하세요.",
   "mobile.server.providers.sectionSignIn": "로그인",
   "mobile.server.providers.signInBrowser": "브라우저에서 로그인",
+  "mobile.server.providers.chatgptBrowserHint":
+    "브라우저에서 로그인한 후 마지막 페이지의 주소를 복사해 Pokebots에 붙여넣으세요.",
   "mobile.server.providers.disconnectBlocked": "다시 로그인할 때까지 {agents}을(를) 실행할 수 없어요.",
   "mobile.server.providers.sectionRuntime": "런타임",
   "mobile.server.providers.updateTo": "{version}(으)로 업데이트",

@@ -1183,6 +1183,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "使用量をリセットできませんでした。もう一度お試しください。",
   "mobile.server.providers.sectionSignIn": "サインイン",
   "mobile.server.providers.signInBrowser": "ブラウザーでサインイン",
+  "mobile.server.providers.chatgptBrowserHint":
+    "ブラウザーでサインインし、最後のページのアドレスをコピーして Pokebots に貼り付けてください。",
   "mobile.server.providers.disconnectBlocked": "再びサインインするまで、{agents} は動作できません。",
   "mobile.server.providers.sectionRuntime": "ランタイム",
   "mobile.server.providers.updateTo": "{version} にアップデート",

@@ -55,6 +55,8 @@ export const messages = {
   "provider.action.install": "安装",
   "provider.action.signIn": "登录",
   "provider.action.apiKey": "API 密钥",
+  "provider.action.useBrowser": "使用浏览器",
+  "provider.codeLogin.pasteLinkHint": "{page} · 在浏览器中登录，然后复制最后一页的地址并粘贴到 Pokebots。",
   "provider.action.signInWithCode": "用验证码登录",
   "provider.action.signInMainlandChina": "用 {site} 登录（中国大陆）",
   "provider.action.pasteAddress": "粘贴地址",

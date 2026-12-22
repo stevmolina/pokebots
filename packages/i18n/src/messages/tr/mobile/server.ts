@@ -1207,6 +1207,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Kullanım sıfırlanamadı. Tekrar deneyin.",
   "mobile.server.providers.sectionSignIn": "Oturum açma",
   "mobile.server.providers.signInBrowser": "Tarayıcıda oturum aç",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Tarayıcıda oturum aç, son sayfanın adresini kopyala ve Pokebots’a yapıştır.",
   "mobile.server.providers.disconnectBlocked": "Yeniden oturum açana kadar {agents} çalışamaz.",
   "mobile.server.providers.sectionRuntime": "Çalışma ortamı",
   "mobile.server.providers.updateTo": "{version} sürümüne güncelle",

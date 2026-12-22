@@ -1308,6 +1308,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "Не удалось сбросить использование. Попробуйте ещё раз.",
   "mobile.server.providers.sectionSignIn": "Вход",
   "mobile.server.providers.signInBrowser": "Войти в браузере",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Войдите в браузере, скопируйте адрес последней страницы и вставьте его в Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} не смогут работать, пока вы снова не войдёте.",
   "mobile.server.providers.sectionRuntime": "Среда выполнения",
   "mobile.server.providers.updateTo": "Обновить до {version}",

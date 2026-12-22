@@ -619,6 +619,7 @@
 }
 
 .provider-picker-list {
+  container-type: inline-size;
   overflow: hidden;
   border: 1px solid var(--openbot-border-strong);
   border-radius: var(--openbot-radius-md);
@@ -686,6 +687,23 @@
 
 /* The actions share the grid cell the row reserves for them. In this variant the buttons carry
    their own trailing margin, which both separates them and holds the last one off the edge. */
+
+@container (max-width: 520px) {
+  .provider-picker-account {
+    flex-wrap: wrap;
+  }
+  .provider-picker-option.provider-picker-methods {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block-end: 8px;
+  }
+  .provider-picker-methods .provider-picker-actions {
+    padding-inline-start: 12px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
 .provider-picker-actions {
   display: flex;
   align-items: center;

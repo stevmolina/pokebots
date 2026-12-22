@@ -463,6 +463,7 @@ function SignInSection({
         ? t("mobile.server.providers.relayWaiting")
         : null;
   const url = signIn.kind === "starting" ? null : signIn.kind === "relay" ? (signIn.page?.url ?? null) : signIn.url;
+  const chatgptBrowser = chatgpt && signIn.kind === "relay" && signIn.page?.paste;
   // The steps show before the page opens: in the browser, the user cannot see this screen.
   const steps =
     signIn.kind === "code"
@@ -478,7 +479,7 @@ function SignInSection({
             t("mobile.server.providers.pasteStepCopy"),
             t("mobile.server.providers.pasteStepReturn"),
           ]
-        : signIn.kind === "relay" && signIn.page?.paste
+        : !chatgptBrowser && signIn.kind === "relay" && signIn.page?.paste
           ? [
               t("mobile.server.providers.relayStepSignIn"),
               t("mobile.server.providers.relayStepBlank"),
@@ -492,6 +493,7 @@ function SignInSection({
       : undefined;
   return (
     <>
+      {chatgptBrowser ? <SettingsNote>{t("mobile.server.providers.chatgptBrowserHint")}</SettingsNote> : null}
       {steps ? (
         <SettingsSection>
           <SignInSteps steps={steps} />
