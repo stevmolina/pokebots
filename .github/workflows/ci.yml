@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/sidebar-machine-switch-'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -1506,6 +1506,19 @@ jobs:
         with:
           name: sidebar-machine-switch
           path: .openbot-build/sidebar-machine-switch/
+          if-no-files-found: ignore
+
+      - name: Check All machines search during a server refresh
+        run: bun scripts/all-machines-agent-refresh-e2e.ts
+
+      - name: Upload All machines search proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: all-machines-agent-refresh
+          path: |
+            .openbot-build/all-machines-agent-refresh/*.json
+            .openbot-build/all-machines-agent-refresh/*.png
           if-no-files-found: ignore
 
       - name: Check the Artifact composer
