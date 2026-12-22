@@ -6,6 +6,7 @@ import { Link, router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Globe from "lucide-react-native/icons/globe";
+import UsersRound from "lucide-react-native/icons/users-round";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { useUniwind } from "uniwind";
@@ -429,7 +430,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography>
-                  {marked ? <SharedMark color={calmColors.time} /> : null}
+                  {marked ? <SharedMark room={Boolean(channel.room)} color={calmColors.time} /> : null}
                 </View>
                 <Typography style={[previewType.rowTime, { color: calmColors.time }]}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -465,7 +466,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                   >
                     {channel.name}
                   </Typography.Paragraph>
-                  {marked ? <SharedMark /> : null}
+                  {marked ? <SharedMark room={Boolean(channel.room)} /> : null}
                 </View>
                 <Typography.Paragraph className="text-muted" style={typeScale.caption}>
                   {formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)}
@@ -517,13 +518,15 @@ export const ChannelListRow = memo(function ChannelListRow({
   );
 });
 
-/** The mark of a channel that other Pokebots servers share through a room on Rooms. */
-function SharedMark({ color }: { color?: string }) {
+/** The mark of a shared room, or of a channel that other Pokebots servers share through Rooms. */
+function SharedMark({ room, color }: { room: boolean; color?: string }) {
   const { t } = useText();
   const muted = String(useThemeColor("muted"));
+  // As on desktop, a room shows two people and a linked channel the globe.
+  const Mark = room ? UsersRound : Globe;
   return (
-    <View accessible accessibilityLabel={t("mobile.channel.bridge.sharedMark")}>
-      <Globe size={12} color={color ?? muted} />
+    <View accessible accessibilityLabel={t(room ? "mobile.channel.room.shared" : "mobile.channel.bridge.sharedMark")}>
+      <Mark size={12} color={color ?? muted} />
     </View>
   );
 }

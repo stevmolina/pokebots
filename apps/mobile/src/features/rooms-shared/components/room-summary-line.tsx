@@ -1,7 +1,7 @@
 import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import Globe from "lucide-react-native/icons/globe";
+import UsersRound from "lucide-react-native/icons/users-round";
 import { View } from "react-native";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
@@ -11,7 +11,7 @@ import { peopleNames } from "../model/shared-room";
 const NAMED_PEOPLE = 3;
 
 /**
- * "Ana, Ben and you" under the room name in the chat header. `mark` adds the globe, for a room whose
+ * "Ana, Ben and you" under the room name in the chat header. `mark` adds the two people, for a room whose
  * picture does not already say that it is shared.
  */
 export function RoomSummaryLine({ room, mark }: { room: SharedRoomView; mark: boolean }) {
@@ -30,7 +30,7 @@ export function RoomSummaryLine({ room, mark }: { room: SharedRoomView; mark: bo
       accessibilityLabel={`${t("mobile.channel.room.shared")}, ${summary}`}
       className="flex-row items-center gap-1"
     >
-      {mark ? <Globe size={11} color={muted} /> : null}
+      {mark ? <UsersRound size={11} color={muted} /> : null}
       <Typography.Paragraph className="min-w-0 shrink text-muted" numberOfLines={1} style={typeScale.small}>
         {summary}
       </Typography.Paragraph>
