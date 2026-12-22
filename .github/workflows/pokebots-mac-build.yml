@@ -15,6 +15,8 @@ on:
 
 permissions:
   contents: read
+  # To read the claims of this run.
+  actions: read
 
 # Each commit of main gets its own build, so a newer merge never cancels one that the Mac waits for.
 concurrency:
@@ -34,40 +36,50 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
-      # An artifact name can exist once in a run, so only one machine can make the claim.
+      # Both machines can save a claim with the same name. The oldest one (the lowest ID) wins.
       - name: Write the claim
         run: echo "${{ matrix.runner }}" > "$RUNNER_TEMP/claim.txt"
 
       - name: Claim the build
-        id: claim
-        continue-on-error: true
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: claim-${{ github.run_attempt }}
           path: ${{ runner.temp }}/claim.txt
           retention-days: 1
 
+      - name: Check that this claim is the first
+        id: claim
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINE: ${{ steps.upload.outputs.artifact-id }}
+          CLAIMS: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts?name=claim-${{ github.run_attempt }}
+        run: |
+          first="$(gh api "$CLAIMS" --jq '[.artifacts[].id] | min')"
+          echo "First claim: $first. This machine: $MINE."
+          if [[ "$first" == "$MINE" ]]; then echo "won=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Check out
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Bun and Node
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         uses: ./.github/actions/setup-bun
         with:
           install: none
 
       - name: Build
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/custom-build-install.sh --unsigned
 
       - name: Open the app and check that it stays open
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         run: |
           app="$PWD/dist-custom/mac-arm64/Pokebots.app"
           codesign --verify --deep --strict "$app"
@@ -79,11 +91,11 @@ jobs:
 
       # One archive: the artifact ZIP drops symbolic links and the executable bit.
       - name: Pack
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         run: tar -czf "$RUNNER_TEMP/Pokebots.app.tar.gz" -C dist-custom/mac-arm64 Pokebots.app
 
       - name: Save the app
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pokebots-everyday-mac
@@ -94,7 +106,7 @@ jobs:
           retention-days: 7
 
       - name: Save the screenshot
-        if: steps.claim.outcome == 'success'
+        if: steps.claim.outputs.won == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: opened-screenshot
