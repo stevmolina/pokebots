@@ -120,7 +120,7 @@ export interface ConversationChannelSource {
   /** The words of the empty message box, when the channel has its own. */
   placeholder?: (() => string | undefined) | undefined;
   /** Bots of other people that a mention can name, after the member agents. */
-  guests?: (() => readonly ComposerGuest[]) | undefined;
+  guests?: (() => readonly ComposerGuest[] | undefined) | undefined;
   /** A room that people of other servers are in. Its messages never name a server. */
   sharedRoom?: (() => boolean) | undefined;
   /** Actions of the chat header, after the title. */

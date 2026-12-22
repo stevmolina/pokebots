@@ -271,7 +271,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     },
     guests: () => {
       const current = room();
-      if (!current) return [];
+      if (!current) return undefined;
       const members = new Set(page()?.channel.members.map((member) => member.agentId));
       const mine = channels.agents().filter((agent) => members.has(agent.id));
       return roomGuests(

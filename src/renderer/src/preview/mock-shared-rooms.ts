@@ -249,7 +249,8 @@ export function createMockSharedRooms(
         superseded: false,
         message: {
           id: `room-message-${index + 1}`,
-          author: role,
+          // The host stores its own notes as system messages, which the chat draws as marker lines.
+          author: author.kind === "coordinator" ? "system" : role,
           text,
           createdAt: at(minutesAgo),
           status: "completed",

@@ -841,7 +841,7 @@ export function ConversationComposer() {
               agentId={props.agent?.id}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={
-                Boolean(channel) && (props.mentionAgents ?? props.agents).length + (channel?.guests?.().length ?? 0) > 1
+                Boolean(channel) && (props.mentionAgents ?? props.agents).length + (channel?.guests?.()?.length ?? 0) > 1
               }
               guests={channel?.guests?.()}
               skills={installedSkills()}

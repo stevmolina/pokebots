@@ -8,6 +8,7 @@ import {
   MessageAvatar,
   MessageContent,
   MessageHeader,
+  UserAvatar,
 } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
 import { children, createMemo, For, Show } from "solid-js";
@@ -42,6 +43,11 @@ export interface ChatMessageAuthor {
   chatColor?: AvatarColor | undefined;
   /** Who owns a bot of a shared room, shown muted after its name: a person's name, or "You". */
   owner?: string | undefined;
+  /**
+   * "start" puts another person on the left, with their initials beside the bubble, as a shared room
+   * does. Without it, every person stands on the right.
+   */
+  side?: "start" | undefined;
   /** The other Pokebots server of a message that came through a linked room. Its name shows after the author's. */
   origin?: { server: string; serverKey: string } | undefined;
 }
@@ -136,6 +142,11 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const own = () => props.author.kind === "you";
   const member = () => props.author.kind === "member";
   const person = () => own() || member();
+  // Where the row stands. A person on the left keeps a bubble, so a bubble is a person there too.
+  const atStart = () => member() && props.author.side === "start";
+  const align = () => (person() && !atStart() ? "end" : "start");
+  // A face, or the space for one, stands before every row that is not on the right.
+  const faced = () => !person() || atStart();
   // A memo, because `Bubble` reads the variant more than once.
   const variant = createMemo(() => conversationBubbleVariant(props.message));
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
@@ -151,9 +162,10 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     "message-entry",
     {
       "message-entry-animated": props.animate === true,
-      "message-entry-user": person(),
+      "message-entry-user": person() && !atStart(),
       "message-entry-agent": !person(),
-      "message-entry-with-author": props.showAuthor === true && !person(),
+      "message-entry-person-start": atStart(),
+      "message-entry-with-author": props.showAuthor === true && faced(),
       "message-entry-actions-beside": beside(),
     },
     props.class,
@@ -241,7 +253,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const bubble = (content: JSX.Element): JSX.Element => (
     <Bubble
-      align={person() ? "end" : "start"}
+      align={align()}
       variant={variant()}
       data-author={person() ? "user" : "assistant"}
       data-streaming={props.message.streaming === true ? "" : undefined}
@@ -253,7 +265,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       <Show when={(props.reactions?.length ?? 0) > 0}>
         <BubbleReactions
           class="message-reaction-anchor"
-          align={person() ? "start" : "end"}
+          align={align() === "end" ? "start" : "end"}
           overflowCount={props.reactionOverflowCount}
           role="group"
           aria-label={t("chat.row.reactions", {
@@ -315,6 +327,15 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const body = (): JSX.Element => (
     <>
+      <Show when={props.showAuthor && atStart()}>
+        <MessageAvatar class="message-author-avatar">
+          <UserAvatar
+            class="shared-avatar"
+            user={{ name: props.author.name, email: "", avatarUrl: null }}
+            decorative
+          />
+        </MessageAvatar>
+      </Show>
       <Show when={props.showAuthor && !person()}>
         <MessageAvatar class="message-author-avatar">
           <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
@@ -331,7 +352,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </Show>
         </MessageAvatar>
       </Show>
-      <Show when={props.showAuthor === false && !person()}>
+      <Show when={props.showAuthor === false && faced()}>
         <div class="message-author-gutter" aria-hidden="true" />
       </Show>
       <MessageContent>
@@ -412,7 +433,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         // The trigger is the row, so it draws the `Message` primitive's element itself:
         // `as={Message}` would spread Kobalte's own props onto the DOM.
         data-slot="message"
-        data-align={person() ? "end" : "start"}
+        data-align={align()}
         aria-label={t("chat.row.label", { name: props.author.name })}
         data-author={person() ? "user" : "assistant"}
         data-chat-search-message={props["data-chat-search-message"]}

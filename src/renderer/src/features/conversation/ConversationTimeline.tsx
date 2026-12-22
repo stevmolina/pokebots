@@ -457,8 +457,10 @@ export function ConversationTimeline() {
   // the team. The member id seeds the colour of the name and the bubble, so it stays the same before
   // presence loads, after the person leaves, and on mobile.
   const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
+    // A shared room shows its people on the left with their own names, and never names a server.
+    const shared = channel?.sharedRoom?.() === true;
     // A person on another server, through a linked room: the name, then the server.
-    const bridged = channel?.sharedRoom?.() ? null : bridgedAuthorOrigin(sender);
+    const bridged = shared ? null : bridgedAuthorOrigin(sender);
     if (bridged)
       return {
         kind: "member",
@@ -472,6 +474,7 @@ export function ConversationTimeline() {
       name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
       avatarSeed: sender.id,
       chatColor: member?.chatColor,
+      ...(shared ? { side: "start" as const } : {}),
     };
   };
   /**
