@@ -1378,7 +1378,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
                       {option.type === "agent" ? (
                         <AgentAvatar agent={option.agent} />
                       ) : option.type === "guest" ? (
-                        <AgentAvatar seed={`${option.guest.owner}/${option.guest.name}`} />
+                        <AgentAvatar
+                          seed={option.guest.face.seed}
+                          hue={option.guest.face.hue}
+                          color={option.guest.face.color}
+                        />
                       ) : option.type === "everyone" ? (
                         <span class="mention-picker-skill-icon" aria-hidden="true">
                           <UsersRound />

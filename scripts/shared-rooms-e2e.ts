@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { storedBridge } from "@pokebots/contracts/channel-bridge";
 import type { AgentSummary, ChannelMessage } from "@pokebots/contracts/ipc";
-import type { SharedRoomsRequest } from "@pokebots/contracts/shared-rooms";
+import { type SharedRoomsRequest, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
@@ -340,6 +340,12 @@ async function fullService(service: RoomsUnderTest) {
       ),
     );
     check("Each side lists the other person's agents", true);
+    const listed = storedSharedRoom(ana.channels.store.get(a))?.people ?? [];
+    check(
+      "Ana's room has the look of Ben's bot",
+      sharedRoomFace(listed, "Ben", "Analyst").seed === "ben-analyst",
+      listed,
+    );
 
     await ana.send(a, "Hello Ben, welcome.");
     const hello = await until("Ben reads Ana", () => ben.find(b, "Hello Ben"));

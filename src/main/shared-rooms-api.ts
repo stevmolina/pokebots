@@ -54,7 +54,9 @@ export const decodeRoomDetail = decode(
         tag: optional(text),
         label: optional(text),
         online: optional(Schema.Boolean),
-        bots: optional(Schema.Array(Schema.Struct({ name: text, open: optional(Schema.Boolean) }))),
+        bots: optional(
+          Schema.Array(Schema.Struct({ name: text, open: optional(Schema.Boolean), look: optional(Schema.String) })),
+        ),
       }),
     ),
   }),

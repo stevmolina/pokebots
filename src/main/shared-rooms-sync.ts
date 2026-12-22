@@ -19,9 +19,11 @@ import {
 } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, Channel, ChannelMessage } from "@pokebots/contracts/ipc";
+import type { AvatarColor, AvatarHue } from "@pokebots/contracts/ipc-agent-identity";
 import {
   SHARED_ROOM_AGENT_LIMIT,
   SHARED_ROOM_FILE_BYTES,
+  SHARED_ROOM_LOOK_LIMIT,
   SHARED_ROOM_PEOPLE_LIMIT,
   type SharedRoomPerson,
 } from "@pokebots/contracts/shared-rooms";
@@ -64,7 +66,13 @@ export interface SharedRoomsHost {
   };
   channels: ChannelService;
   mailbox: MailboxStore;
-  agents: () => readonly { id: string; name: string }[];
+  agents: () => readonly {
+    id: string;
+    name: string;
+    avatarSeed?: string;
+    avatarHue?: AvatarHue | null;
+    avatarColor?: AvatarColor | null;
+  }[];
   /** Folders of this computer whose paths never leave it in a message. */
   privateRoots: () => readonly string[];
 }
@@ -153,9 +161,12 @@ export class SharedRoomsSync implements SharedRoomTransport {
         online: member.online ?? null,
         // Without the list from the service, the agents seen writing stay.
         agents: bots
-          ? (member.bots ?? [])
-              .slice(0, SHARED_ROOM_AGENT_LIMIT)
-              .map((bot) => ({ name: bot.name.slice(0, 80), open: bot.open === true }))
+          ? (member.bots ?? []).slice(0, SHARED_ROOM_AGENT_LIMIT).map((bot) => ({
+              name: bot.name.slice(0, 80),
+              open: bot.open === true,
+              // Untrusted and only for the picture: a long one is dropped, the reader checks the rest.
+              ...(bot.look && bot.look.length <= SHARED_ROOM_LOOK_LIMIT ? { look: bot.look } : {}),
+            }))
           : (room.people.find((person) => person.id === member.id)?.agents ?? []),
       };
     });

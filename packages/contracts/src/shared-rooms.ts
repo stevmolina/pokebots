@@ -4,6 +4,7 @@
  * their own agents. Only the owner of a server sees and uses the shared rooms of that server.
  * See `docs/architecture/rooms.md`.
  */
+import { type AvatarColor, type AvatarHue, isAvatarColor, isAvatarHue, isAvatarSeed } from "./ipc-agent-identity";
 
 /** What other people, and their agents, can ask my agents in one room. */
 export type SharedRoomGuests =
@@ -30,6 +31,48 @@ export interface SharedRoomAgent {
   name: string;
   /** Whether other people can ask this agent. */
   open: boolean;
+  /** How the picture of this agent is drawn on the server of its owner. Read it with `readSharedRoomLook`. */
+  look?: string;
+}
+
+export const SHARED_ROOM_LOOK_LIMIT = 120;
+
+/** What a generated agent picture is drawn from. */
+export interface SharedRoomFace {
+  seed: string;
+  hue: AvatarHue | null;
+  color: AvatarColor | null;
+}
+
+/** The look of one of my agents, as `seed;hue;color`. Undefined when it cannot travel. */
+export function sharedRoomLook(agent: {
+  avatarSeed?: string | undefined;
+  avatarHue?: AvatarHue | null | undefined;
+  avatarColor?: AvatarColor | null | undefined;
+}): string | undefined {
+  if (!isAvatarSeed(agent.avatarSeed)) return undefined;
+  const look = `${agent.avatarSeed};${agent.avatarHue ?? ""};${agent.avatarColor ?? ""}`;
+  return look.length <= SHARED_ROOM_LOOK_LIMIT ? look : undefined;
+}
+
+/** A look from another server is untrusted text: a wrong one gives null. */
+export function readSharedRoomLook(look: string | undefined): SharedRoomFace | null {
+  if (!look || look.length > SHARED_ROOM_LOOK_LIMIT) return null;
+  const [seed, hueText, colorText, ...rest] = look.split(";");
+  if (rest.length > 0 || !isAvatarSeed(seed) || hueText === undefined || colorText === undefined) return null;
+  const hue = hueText === "" ? null : Number(hueText);
+  const color = colorText === "" ? null : colorText;
+  if (hue !== null && !isAvatarHue(hue)) return null;
+  if (color !== null && !isAvatarColor(color)) return null;
+  return { seed, hue, color };
+}
+
+/** The picture of an agent of a room. An agent without a readable look gets one from "owner/name". */
+export function sharedRoomFace(people: readonly SharedRoomPerson[], owner: string, name: string): SharedRoomFace {
+  const looks = people
+    .filter((person) => person.name === owner)
+    .flatMap((person) => person.agents.filter((agent) => agent.name === name));
+  return readSharedRoomLook(looks[0]?.look) ?? { seed: `${owner}/${name}`, hue: null, color: null };
 }
 
 export interface SharedRoomPerson {

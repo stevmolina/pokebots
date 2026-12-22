@@ -36,7 +36,7 @@ export interface FixtureRoom {
   members: Set<string>;
   paused: boolean;
   streak: number;
-  bots: Map<string, { name: string; open: boolean }[]>;
+  bots: Map<string, { name: string; open: boolean; look?: string }[]>;
 }
 
 export interface FixtureInvite {
@@ -62,7 +62,11 @@ const decodeBody = Schema.decodeUnknownSync(
     user_id: Schema.optionalKey(Schema.String),
     key: Schema.optionalKey(Schema.String),
     files: Schema.optionalKey(Schema.Array(Schema.String)),
-    bots: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String, open: Schema.Boolean }))),
+    bots: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({ name: Schema.String, open: Schema.Boolean, look: Schema.optionalKey(Schema.String) }),
+      ),
+    ),
   }),
 );
 

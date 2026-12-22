@@ -1,4 +1,4 @@
-import type { SharedRoomPerson, SharedRoomView } from "@pokebots/contracts/shared-rooms";
+import { type SharedRoomPerson, type SharedRoomView, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type { TextValue } from "@pokebots/ui/text";
 
@@ -37,6 +37,7 @@ export function roomGuests(room: SharedRoomView, myBotNames: readonly string[]):
   const taken = [...myBotNames, ...theirs.map((bot) => bot.name)].map((name) => name.toLowerCase());
   return theirs.map((bot) => {
     const shared = taken.filter((name) => name === bot.name.toLowerCase()).length > 1;
-    return { ...bot, mention: shared ? `@${bot.name} (${bot.owner})` : `@${bot.name}` };
+    const face = sharedRoomFace(room.people, bot.owner, bot.name);
+    return { ...bot, face, mention: shared ? `@${bot.name} (${bot.owner})` : `@${bot.name}` };
   });
 }

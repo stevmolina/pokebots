@@ -1,9 +1,11 @@
-import type {
-  SharedRoomContact,
-  SharedRoomGuests,
-  SharedRoomInvitee,
-  SharedRoomPerson,
-  SharedRoomView,
+import {
+  type SharedRoomContact,
+  type SharedRoomFace,
+  type SharedRoomGuests,
+  type SharedRoomInvitee,
+  type SharedRoomPerson,
+  type SharedRoomView,
+  sharedRoomFace,
 } from "@pokebots/contracts/shared-rooms";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 
@@ -88,6 +90,8 @@ export interface RoomMention {
   name: string;
   /** The owner of another person's agent. Null for `everyone`. */
   owner: string | null;
+  /** What the picture of that agent is drawn from. Null for `everyone`. */
+  face: SharedRoomFace | null;
 }
 
 /** The mentions after my own agents: the open agents of other people, then everyone. */
@@ -98,8 +102,13 @@ export function roomMentions(room: SharedRoomView, everyone: string): RoomMentio
         ? []
         : person.agents
             .filter((agent) => agent.open)
-            .map((agent) => ({ key: `${person.id}:${agent.name}`, name: agent.name, owner: person.name })),
+            .map((agent) => ({
+              key: `${person.id}:${agent.name}`,
+              name: agent.name,
+              owner: person.name,
+              face: sharedRoomFace(room.people, person.name, agent.name),
+            })),
     ),
-    { key: "everyone", name: everyone, owner: null },
+    { key: "everyone", name: everyone, owner: null, face: null },
   ];
 }

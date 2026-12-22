@@ -1,4 +1,5 @@
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
+import { sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 /*
  * The open channel as the props of the conversation view. The desktop and the browser client build
  * the view from the same channel store; each gives the reader, the waiting requests and the routine
@@ -286,15 +287,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         .flatMap((person) =>
           person.agents.map((agent) => {
             // The same face as beside its messages.
-            const seed = `${person.name}/${agent.name}`;
+            const face = sharedRoomFace(room()?.people ?? [], person.name, agent.name);
             return {
-              id: `guest:${seed}`,
+              id: `guest:${person.name}/${agent.name}`,
               name: agent.name,
               title: "",
               description: "",
-              avatarSeed: seed,
-              avatarHue: null,
-              avatarColor: null,
+              avatarSeed: face.seed,
+              avatarHue: face.hue,
+              avatarColor: face.color,
               avatarUrl: null,
               remote: true,
             };
@@ -309,13 +310,17 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         const agent = channels.agents().find((candidate) => candidate.id === id);
         const shared = page()?.messages.find((entry) => entry.author.id === id)?.author.shared;
         if (agent) return { kind: "agent", name: agent.name, agent, avatarSeed: id, owner: t("sharedRooms.you") };
-        if (shared?.kind === "agent")
+        if (shared?.kind === "agent") {
+          const face = sharedRoomFace(room()?.people ?? [], shared.owner ?? "", shared.name);
           return {
             kind: "agent",
             name: shared.name,
-            avatarSeed: `${shared.owner}/${shared.name}`,
+            avatarSeed: face.seed,
+            avatarHue: face.hue,
+            avatarColor: face.color,
             owner: shared.you ? t("sharedRooms.you") : shared.owner,
           };
+        }
       }
       // An agent on another server, through a linked room: the name, then the server.
       const bridged = bridgedAuthorOrigin({ id, name: agentName(id) });

@@ -21,6 +21,7 @@ import {
   type SharedRoomPendingInvite,
   type SharedRoomsRequest,
   type SharedRoomsResult,
+  sharedRoomLook,
 } from "@pokebots/contracts/shared-rooms";
 import {
   type StoredSharedRoom,
@@ -281,11 +282,14 @@ export class SharedRoomsService {
     const agents = this.options.agents();
     const seen = new Set<string>();
     const bots = channel.members
-      .flatMap((member) => agents.find((agent) => agent.id === member.agentId)?.name ?? [])
-      .map((name) => name.trim().slice(0, 60))
-      .filter((name) => name && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
+      .flatMap((member) => agents.find((agent) => agent.id === member.agentId) ?? [])
+      .map((agent) => ({ agent, name: agent.name.trim().slice(0, 60) }))
+      .filter(({ name }) => name && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
       .slice(0, SHARED_ROOM_AGENT_LIMIT)
-      .map((name) => ({ name, open }));
+      .map(({ agent, name }) => {
+        const look = sharedRoomLook(agent);
+        return { name, open, ...(look ? { look } : {}) };
+      });
     const signature = JSON.stringify(bots);
     if (this.#bots.get(channelId) === signature) return;
     this.#bots.set(channelId, signature);

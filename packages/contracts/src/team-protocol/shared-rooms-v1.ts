@@ -60,7 +60,7 @@ const person = fields({
   role: oneOf("owner", "member"),
   you: boolean,
   online: nullable(boolean),
-  agents: list(fields({ name: string(120), open: boolean }), 24),
+  agents: list(fields({ name: string(120), open: boolean }, { look: string(120) }), 24),
 });
 const view = fields({
   roomId: identifier,

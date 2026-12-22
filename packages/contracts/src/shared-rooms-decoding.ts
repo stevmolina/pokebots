@@ -6,6 +6,7 @@ import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "./runtime-values";
 import {
   SHARED_ROOM_AGENT_LIMIT,
+  SHARED_ROOM_LOOK_LIMIT,
   SHARED_ROOM_PEOPLE_LIMIT,
   SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomAgent,
@@ -174,7 +175,11 @@ export function decodeSharedRoomsRequest(value: unknown): SharedRoomsRequest {
 
 function agent(value: unknown): SharedRoomAgent {
   const entry = record(value);
-  return { name: text(entry.name, SHARED_ROOM_PERSON_NAME_LIMIT), open: flag(entry.open) };
+  return {
+    name: text(entry.name, SHARED_ROOM_PERSON_NAME_LIMIT),
+    open: flag(entry.open),
+    ...(entry.look === undefined ? {} : { look: text(entry.look, SHARED_ROOM_LOOK_LIMIT) }),
+  };
 }
 
 function person(value: unknown): SharedRoomPerson {

@@ -1,4 +1,5 @@
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import type { SharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import type { AppTextKey } from "@pokebots/i18n";
 import { Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@pokebots/ui";
 import type { ComposerAgent, ComposerBrowserTab, ComposerMcpServer, ComposerSkill, ComposerThread } from "../../data";
@@ -22,6 +23,8 @@ export interface ComposerGuest {
   owner: string;
   /** The text that addresses it, such as `@Designer`. */
   mention: string;
+  /** What its picture is drawn from. */
+  face: SharedRoomFace;
 }
 
 export type PickerOption =

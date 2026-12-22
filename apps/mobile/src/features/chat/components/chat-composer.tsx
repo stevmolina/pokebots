@@ -1023,12 +1023,12 @@ export const ChatComposer = memo(function ChatComposer({
                   inputRef.current?.focus();
                 }}
               >
-                {mention.owner === null ? (
+                {mention.face === null ? (
                   <View className="size-7 items-center justify-center rounded-full bg-default">
                     <Users size={16} color={String(muted)} />
                   </View>
                 ) : (
-                  <BloubAvatarThumbnail seed={mention.key} hue={null} color={null} size={28} />
+                  <BloubAvatarThumbnail {...mention.face} size={28} />
                 )}
                 <Typography.Paragraph numberOfLines={1} className="flex-1">
                   {mention.name}

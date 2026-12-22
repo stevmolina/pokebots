@@ -120,6 +120,8 @@ with a `bridge.room` record. Old bridged channels do not change.
   A message that is more than 24 hours old when it arrives starts nothing.
 
 A model sees each person by their Rooms name, also the owner of the server.
+For each agent of a room, the server shares its name, whether others can ask it, and its `look` (the seed,
+hue and colour of its generated picture), so that each screen shows the same picture. A photo is not shared.
 
 ### Who starts what
 

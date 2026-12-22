@@ -1,4 +1,10 @@
-import type { AttachmentSummary, AvatarColor, ConversationReaction, InstalledSkill } from "@pokebots/contracts/ipc";
+import type {
+  AttachmentSummary,
+  AvatarColor,
+  AvatarHue,
+  ConversationReaction,
+  InstalledSkill,
+} from "@pokebots/contracts/ipc";
 import {
   Bubble,
   BubbleContent,
@@ -36,6 +42,9 @@ export interface ChatMessageAuthor {
   agent?: AgentProfile | undefined;
   /** The face to draw when the profile is gone: the author id keeps deleted agents apart. */
   avatarSeed?: string | undefined;
+  /** The hue and colour of that face, when they are known without the profile. */
+  avatarHue?: AvatarHue | null | undefined;
+  avatarColor?: AvatarColor | null | undefined;
   /**
    * The chat color of a person. The row does not draw it: every person has the same neutral bubble,
    * and an agent's reply has no bubble. The agent dock still tints an agent's bubble.
@@ -151,13 +160,15 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   // A memo, because `Bubble` reads the variant more than once.
   const variant = createMemo(() => conversationBubbleVariant(props.message));
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
+  const hue = () => (props.author.agent ? props.author.agent.avatarHue : props.author.avatarHue) ?? null;
+  const color = () => (props.author.agent ? props.author.agent.avatarColor : props.author.avatarColor) ?? null;
   // A colour literal in an inline style is refused by `check:ui`, and rightly: this is the agent's
   // own head colour, read through the same helper the action markers use, so a name matches the
   // face beside it.
   const authorStyle = () => {
     const currentSeed = seed();
     if (own() || currentSeed === undefined) return undefined;
-    return `--message-author-color: ${avatarHeadColor(currentSeed, props.author.agent?.avatarHue ?? null, props.author.agent?.avatarColor ?? null)}`;
+    return `--message-author-color: ${avatarHeadColor(currentSeed, hue(), color())}`;
   };
   const rowClass = () => [
     "message-entry",
@@ -336,7 +347,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       </Show>
       <Show when={props.showAuthor && !person()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
+          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} hue={hue()} color={color()} />}>
             {(agent) => (
               <Button
                 variant="ghost"

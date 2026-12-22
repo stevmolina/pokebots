@@ -6,6 +6,7 @@ import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
+import { type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import CircleX from "lucide-react-native/icons/circle-x";
@@ -450,6 +451,8 @@ type ChatUpload = NonNullable<ChatMessageListProps["upload"]>;
 interface MessageRowShared {
   agents: MobileAgent[];
   agentsById: ReadonlyMap<string, MobileAgent>;
+  /** The people of a shared room, for the picture of another person's agent. */
+  roomPeople: readonly SharedRoomPerson[] | undefined;
   serverId: string;
   canSend: boolean;
   muted: ViewStyle["backgroundColor"];
@@ -847,6 +850,11 @@ const MessageRow = memo(function MessageRow({
     sharedAuthor?.kind === "agent" ? (sharedAuthor.you ? t("mobile.channel.room.you") : sharedAuthor.owner) : undefined;
   // A workspace file is in the workspace of the agent that wrote the message, as on desktop. A person's
   // message in a channel names shared files only.
+  // An agent that is not on this server: in a shared room its owner says how its picture is drawn.
+  const roomFace =
+    !speaker && sharedAuthor?.kind === "agent" && shared.roomPeople
+      ? sharedRoomFace(shared.roomPeople, sharedAuthor.owner ?? "", sharedAuthor.name)
+      : null;
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
   const fileBody = message.kind === "message" ? message.body : "";
   const finishedBody = message.kind !== "message" || !isStreamingReply(message);
@@ -1058,9 +1066,9 @@ const MessageRow = memo(function MessageRow({
               <BloubAvatarThumbnail
                 agentId={speaker?.id}
                 serverId={speaker?.serverId}
-                seed={speaker?.avatarSeed ?? message.speaker.id}
-                hue={speaker?.avatarHue ?? null}
-                color={speaker?.avatarColor ?? null}
+                seed={speaker?.avatarSeed ?? roomFace?.seed ?? message.speaker.id}
+                hue={speaker?.avatarHue ?? roomFace?.hue ?? null}
+                color={speaker?.avatarColor ?? roomFace?.color ?? null}
                 size={20}
               />
             ) : null}
@@ -2022,10 +2030,12 @@ export const ChatMessageList = memo(function ChatMessageList({
   // The rows keep clear of the side insets: the rail of iPhone Duo and the edges in landscape.
   const listWidth = columnWidth - insets.left - insets.right - LIST_PADDING * 2;
   const messageFiles = useMessageFileOpener(target.serverId);
+  const roomPeople = target.kind === "channel" ? target.room?.people : undefined;
   const shared = useMemo<MessageRowShared>(
     () => ({
       agents,
       agentsById,
+      roomPeople,
       serverId: target.serverId,
       canSend,
       muted,
@@ -2067,6 +2077,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     [
       agents,
       agentsById,
+      roomPeople,
       target.kind,
       target.serverId,
       canSend,
