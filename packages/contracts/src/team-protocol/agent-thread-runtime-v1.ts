@@ -103,7 +103,8 @@ function taskAnswer(path: string): OptionalRouteCodec["response"] {
   return codec.response;
 }
 
-const thread = fields({ taskId: identifier, provider, model, reasoningEffort: effort });
+export const THREAD_RUNTIME_FIELDS = { provider, model, reasoningEffort: effort } as const;
+const thread = fields({ taskId: identifier, ...THREAD_RUNTIME_FIELDS });
 
 export const AGENT_THREAD_RUNTIME_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [

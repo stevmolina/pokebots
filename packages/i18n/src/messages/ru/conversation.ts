@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "Сервер не в сети",
   "conversation.header.publish": "Опубликовать агента",
   "conversation.header.modelsUnavailable": "Модели станут доступны после подключения CLI агента.",
+  "conversation.header.undoModelChange": "Отменить смену модели",
+  "conversation.header.useAgentModel": "Использовать модель агента",
   "conversation.header.modelNextTurn": "После этого хода",
   "conversation.header.modelNextTurnDetail": "{running} завершит этот ход. {next} начнёт со следующего.",
   "conversation.sidePanel.label": "Боковая панель",

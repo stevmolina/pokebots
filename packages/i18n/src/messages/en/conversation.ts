@@ -59,6 +59,8 @@ export const messages = defineMessages("conversation", {
   "conversation.header.remoteOffline": "Server is offline",
   "conversation.header.publish": "Publish agent",
   "conversation.header.modelsUnavailable": "Models are available after an agent CLI connects.",
+  "conversation.header.undoModelChange": "Undo model change",
+  "conversation.header.useAgentModel": "Use the agent’s model",
   "conversation.header.modelNextTurn": "After this turn",
   "conversation.header.modelNextTurnDetail": "{running} finishes this turn. {next} starts with the next one.",
   "conversation.sidePanel.label": "Side panel",

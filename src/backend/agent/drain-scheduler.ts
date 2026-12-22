@@ -165,6 +165,8 @@ export interface DrainHooks {
    * started; it schedules the drain again when it ends.
    */
   followPendingRuntime(agentId: string): boolean;
+  pendingRuntimeTaskIds(agentId: string): readonly string[];
+  followPendingTaskRuntime(agentId: string, taskId: string): boolean;
   /**
    * Starts the move of a task's thread, which runs on its own model and which a usage limit holds, to
    * the first ready model of its agent's backup order. True when a move started; it schedules the
@@ -301,6 +303,7 @@ export class DrainScheduler {
    * empty, so the end of the drain schedules them once: the schedule moves to a backup model.
    */
   readonly #requeuedAtLimit = new Set<string>();
+  readonly #taskRuntimeHolds = new Map<string, number>();
   readonly #settingsHolds = new Map<string, number>();
   readonly #unconfirmedStarts = new Set<NodeJS.Timeout>();
   /**
@@ -474,7 +477,7 @@ export class DrainScheduler {
   #heldBy(lane: Lane): string | null {
     const { agentId, taskId } = lane;
     if (this.#hooks.isDeleting(agentId)) return "deleting";
-    if (this.#settingsHolds.has(agentId)) return "session-settings";
+    if (this.#settingsHolds.has(agentId) || this.holdsTaskRuntime(agentId, taskId)) return "session-settings";
     if (this.#laneTurnActive(lane)) return "active-turn";
     if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     // The provider has one turn of the agent at a time, so each lane waits for the turn of any other.
@@ -700,15 +703,20 @@ export class DrainScheduler {
    * message that can start.
    */
   #scheduleDrain(agentId: string, followUsageLimit = true): void {
-    if (this.#scheduleLane(mainLane(agentId), followUsageLimit)) return;
-    this.#scheduleSideLanes(agentId);
+    const movingAgent = this.#scheduleLane(mainLane(agentId), followUsageLimit);
+    this.#scheduleSideLanes(agentId, movingAgent);
   }
 
   /**
    * Schedules each task and channel lane whose next message can start. A lane with a start that is
    * still "starting" has none, so its drain would find nothing and schedule the lane again with no end.
    */
-  #scheduleSideLanes(agentId: string): void {
+  #scheduleSideLanes(agentId: string, movingAgent = false): void {
+    if (this.#hooks.isStopping() || !this.#providers.isReady()) return;
+    // A thread applies its choice even without a queued message or an available turn slot.
+    for (const taskId of this.#hooks.pendingRuntimeTaskIds(agentId))
+      this.#hooks.followPendingTaskRuntime(agentId, taskId);
+    if (movingAgent) return;
     for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
       if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
   }
@@ -750,6 +758,19 @@ export class DrainScheduler {
     return false;
   }
 
+  taskRuntimeBusy(agentId: string, taskId: string): boolean {
+    const lane = { agentId, taskId };
+    return this.#laneRunning(lane) || this.#compactionHolds(lane);
+  }
+
+  holdsTaskRuntime(agentId: string, taskId: string | null): boolean {
+    return this.#taskRuntimeHolds.has(laneKey({ agentId, taskId }));
+  }
+
+  holdTaskRuntime(agentId: string, taskId: string): (wake?: boolean) => void {
+    return this.#hold(this.#taskRuntimeHolds, laneKey({ agentId, taskId }), agentId);
+  }
+
   holdSessionSettings(agentId: string): () => void {
     return this.#hold(this.#settingsHolds, agentId);
   }
@@ -759,16 +780,16 @@ export class DrainScheduler {
     return this.#settingsHolds.has(agentId);
   }
 
-  #hold(holds: Map<string, number>, agentId: string): () => void {
-    holds.set(agentId, (holds.get(agentId) ?? 0) + 1);
+  #hold(holds: Map<string, number>, key: string, agentId = key): (wake?: boolean) => void {
+    holds.set(key, (holds.get(key) ?? 0) + 1);
     let released = false;
-    return () => {
+    return (wake = true) => {
       if (released) return;
       released = true;
-      const remaining = (holds.get(agentId) ?? 1) - 1;
-      if (remaining > 0) holds.set(agentId, remaining);
-      else holds.delete(agentId);
-      this.scheduleDrain(agentId);
+      const remaining = (holds.get(key) ?? 1) - 1;
+      if (remaining > 0) holds.set(key, remaining);
+      else holds.delete(key);
+      if (wake) this.scheduleDrain(agentId);
     };
   }
 
@@ -843,6 +864,9 @@ export class DrainScheduler {
     if (this.#hooks.isStopping()) return;
     const { agentId, taskId } = lane;
     const key = laneKey(lane);
+    const ownTaskId = laneTaskId(lane);
+    if (ownTaskId !== null && this.#providers.isReady() && this.#hooks.followPendingTaskRuntime(agentId, ownTaskId))
+      return;
     const hold =
       (this.#drainingLanes.has(key) && "drain-running") ||
       this.#heldBy(lane) ||

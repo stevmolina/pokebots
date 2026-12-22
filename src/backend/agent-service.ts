@@ -2132,6 +2132,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         ...(options.brainStartContext ? { brainStartContext: options.brainStartContext } : {}),
         followPendingRuntime: (agentId) => this.#startPendingRuntime(agentId),
+        pendingRuntimeTaskIds: (agentId) => this.#tasks.pendingRuntimeTaskIds(agentId),
+        followPendingTaskRuntime: (agentId, taskId) => this.#startPendingTaskRuntime(agentId, taskId),
         followThreadUsageLimit: (agentId, taskId) => this.#followThreadUsageLimit(agentId, taskId),
         followUsageLimit: (agentId) => {
           if (this.#startPendingRuntime(agentId)) return true;
@@ -4941,12 +4943,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const move = this.#threadLimitMove(agentId, taskId);
     if (!move) return false;
     this.#threadLimitMoves.add(moveKey);
+    let moved = false;
+    const release = this.#drain.holdTaskRuntime(agentId, taskId);
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
         // The task can be deleted between the check of the drain and this move.
         if (!this.#tasks.has(agentId, taskId)) return;
         const task = this.#tasks.require(agentId, taskId);
-        yield* this.#applyTaskRuntime(task, move.runtime, false);
+        yield* this.#endpoints.runExclusive(() => this.#applyTaskRuntime(task, move.runtime, false));
+        moved = true;
         this.#appendThreadMessage(
           agentId,
           task.threadId,
@@ -4966,7 +4971,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.catchCause((cause) =>
           Effect.sync(() => this.#emitError("usage_limit_switch_failed", Cause.squash(cause), agentId)),
         ),
-        Effect.ensuring(Effect.sync(() => this.#threadLimitMoves.delete(moveKey))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.#threadLimitMoves.delete(moveKey);
+            release(moved);
+          }),
+        ),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       ),
     );
@@ -7749,29 +7759,119 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
   }
 
-  /**
-   * Sets the provider, model and effort of one side thread, or returns it to its agent with `inherit`.
-   * The agent's own chat and its other threads keep their runtime. A thread with a started turn is
-   * refused: the change applies to the next turn of this thread only, so no other thread blocks it.
-   */
+  #taskRuntimeBusy(task: AgentThreadRecord): boolean {
+    return (
+      this.#drain.taskRuntimeBusy(task.agentId, task.taskId) ||
+      this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId != null ||
+      this.#store.database.readActiveTurnId(task.agentId, task.threadId) !== null
+    );
+  }
+
+  /** Updates only this thread. The released remote route still refuses a running thread. */
   readonly updateTaskRuntime = Effect.fn("AgentService.updateTaskRuntime")(function* (
     this: AgentService,
     input: UpdateAgentTaskRuntimeInput,
+    queueWhileBusy = false,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
-    const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
-    if (input.inherit) {
-      yield* this.#applyTaskRuntime(task, null, false);
-      return;
-    }
-    const agent = yield* lifecycleStep("find agent", () => {
-      const found = this.#store.get(input.agentId);
-      if (!found) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
-      return found;
-    });
-    const current = agentForThread(this.#store.database, agent, task.threadId);
-    const runtime = yield* this.#resolveTaskRuntime(current, input, false);
-    yield* this.#applyTaskRuntime(task, runtime, false);
+    yield* this.#endpoints.runExclusive(() =>
+      Effect.gen({ self: this }, function* () {
+        const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
+        if (input.cancelPending) {
+          yield* this.#setPendingTaskRuntime(task, undefined);
+          return;
+        }
+        const agent = yield* this.#taskRuntimeOwner(task);
+        const current = agentWithThreadRuntime(agent, task.runtime);
+        const runtime = input.inherit
+          ? null
+          : yield* this.#resolveTaskRuntime(
+              !queueWhileBusy || task.pendingRuntime === undefined
+                ? current
+                : agentWithThreadRuntime(agent, task.pendingRuntime),
+              input,
+              false,
+            );
+        if (queueWhileBusy && this.#taskRuntimeBusy(task)) {
+          yield* this.#validateTaskRuntime(agent, runtime);
+          yield* this.#setPendingTaskRuntime(task, runtime);
+          this.#drain.scheduleDrain(task.agentId);
+          return;
+        }
+        const release = this.#drain.holdTaskRuntime(task.agentId, task.taskId);
+        yield* this.#applyTaskRuntime(task, runtime, false, true).pipe(Effect.ensuring(Effect.sync(release)));
+      }),
+    );
   }).bind(this);
+
+  readonly #setPendingTaskRuntime = Effect.fn("AgentService.setPendingTaskRuntime")(function* (
+    this: AgentService,
+    task: AgentThreadRecord,
+    runtime: AgentTaskRuntime | null | undefined,
+  ) {
+    yield* lifecycleStep("store pending thread runtime", () => {
+      this.#tasks.setPendingRuntime(task, runtime);
+      this.#tasks.changed(task.agentId);
+    });
+  });
+
+  #startPendingTaskRuntime(agentId: string, taskId: string): boolean {
+    if (this.#removal.deleting().has(agentId) || !this.#tasks.has(agentId, taskId)) return false;
+    if (this.#drain.holdsTaskRuntime(agentId, taskId)) return true;
+    const task = this.#tasks.require(agentId, taskId);
+    if (task.pendingRuntime === undefined || task.closedAt !== null || this.#taskRuntimeBusy(task)) return false;
+    const release = this.#drain.holdTaskRuntime(agentId, taskId);
+    Effect.runFork(
+      this.#endpoints
+        .runExclusive(() =>
+          Effect.gen({ self: this }, function* () {
+            if (this.#removal.deleting().has(agentId) || !this.#tasks.has(agentId, taskId)) return;
+            // Another request can change or cancel it while this effect waits for the settings lock.
+            const latest = this.#tasks.require(agentId, taskId);
+            const pending = latest.pendingRuntime;
+            if (pending === undefined || latest.closedAt !== null || this.#taskRuntimeBusy(latest)) return;
+            yield* Effect.gen({ self: this }, function* () {
+              const agent = yield* this.#taskRuntimeOwner(latest);
+              const runtime =
+                pending && (yield* this.#resolveTaskRuntime(agentWithThreadRuntime(agent, pending), pending, false));
+              yield* this.#applyTaskRuntime(latest, runtime, false, true);
+            }).pipe(
+              Effect.catch((failure) => {
+                this.#emitError("pending_thread_runtime_switch_failed", failure, agentId);
+                return this.#setPendingTaskRuntime(latest, undefined);
+              }),
+            );
+          }),
+        )
+        .pipe(
+          Effect.catch((failure) =>
+            Effect.sync(() => this.#emitError("pending_thread_runtime_switch_failed", failure, agentId)),
+          ),
+          Effect.ensuring(Effect.sync(release)),
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+    );
+    return true;
+  }
+
+  readonly #taskRuntimeOwner = Effect.fn("AgentService.taskRuntimeOwner")(function* (
+    this: AgentService,
+    task: AgentThreadRecord,
+  ) {
+    return yield* lifecycleStep("find agent", () => {
+      const agent = this.#store.get(task.agentId);
+      if (!agent) throw new Error(sourceText("error.agent.unknown", { id: task.agentId }));
+      return agent;
+    });
+  });
+
+  #validateTaskRuntime(agent: AgentSummary, runtime: AgentTaskRuntime | null) {
+    return lifecycleStep("validate thread runtime", () => {
+      if (!runtime) return;
+      this.#providers.requireProviderOn(runtime.provider);
+      if (runtime.provider !== providerForAgent(agent) && agent.access === "workspace")
+        throw new AgentSettingsRefused(sourceText("error.agent.threadProviderNeedsMoreAccess"));
+    });
+  }
 
   readonly #resolveTaskRuntime = Effect.fn("AgentService.resolveTaskRuntime")(function* (
     this: AgentService,
@@ -7827,26 +7927,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     task: AgentThreadRecord,
     runtime: AgentTaskRuntime | null,
     fresh: boolean,
+    clearPending = false,
   ): Effect.fn.Return<void, AgentLifecycleFailed> {
-    const agent = yield* lifecycleStep("find agent", () => {
-      const found = this.#store.get(task.agentId);
-      if (!found) throw new Error(sourceText("error.agent.unknown", { id: task.agentId }));
-      return found;
-    });
-    const previous = agentForThread(this.#store.database, agent, task.threadId);
+    const agent = yield* this.#taskRuntimeOwner(task);
+    const previous = agentWithThreadRuntime(agent, task.runtime);
     const next = agentWithThreadRuntime(agent, runtime);
-    const busy = () =>
-      this.#mailbox.taskStarted(task.agentId, task.taskId) ||
-      this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId != null ||
-      this.#store.database.readActiveTurnId(task.agentId, task.threadId) !== null;
     yield* lifecycleStep("validate thread runtime", () => {
-      if (!fresh && busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
-      if (runtime) {
-        this.#providers.requireProviderOn(runtime.provider);
-        if (runtime.provider !== providerForAgent(agent) && agent.access === "workspace")
-          throw new AgentSettingsRefused(sourceText("error.agent.threadProviderNeedsMoreAccess"));
-      }
+      if (!fresh && this.#taskRuntimeBusy(task))
+        throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
     });
+    yield* this.#validateTaskRuntime(agent, runtime);
     const providerChanged = providerForAgent(previous) !== providerForAgent(next);
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (providerChanged && !fresh) {
@@ -7858,24 +7948,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const steps = yield* this.#threads.readWorkSteps(session);
         if (steps !== null) captures.push([session, steps]);
       }
-      // The reads take time, and a message sent in it can start a turn.
-      yield* lifecycleStep("validate thread runtime", () => {
-        if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
-      });
+      for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
     }
     yield* lifecycleStep("store thread runtime", () => {
-      this.#tasks.setRuntime(task, runtime);
-      if (providerChanged) {
-        this.#store.database.deactivateProviderSessions(task.threadId);
-      } else if (!fresh) {
-        const session = this.#store.database
-          .listProviderSessions(task.threadId)
-          .find((one) => one.state === "active" && one.provider === next.provider);
-        if (session)
-          this.#store.database.updateProviderSessionConfig(session.id, task.threadId, next.model, next.reasoningEffort);
-      }
+      // The handoff can await provider I/O. Recheck the thread before writing.
+      const current = this.#tasks.require(task.agentId, task.taskId);
+      if (current.closedAt !== task.closedAt || (!fresh && this.#taskRuntimeBusy(current)))
+        throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));
+      const database = this.#store.database;
+      withDatabaseTransaction(database, () => {
+        this.#tasks.setRuntime(task, runtime);
+        if (clearPending) this.#tasks.setPendingRuntime(task, undefined);
+        if (providerChanged) database.deactivateProviderSessions(task.threadId);
+        else if (!fresh) {
+          const session = database
+            .listProviderSessions(task.threadId)
+            .find((one) => one.state === "active" && one.provider === next.provider);
+          if (session)
+            database.updateProviderSessionConfig(session.id, task.threadId, next.model, next.reasoningEffort);
+        }
+      });
+      this.#tasks.changed(task.agentId);
     });
-    if (providerChanged) for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
     this.#drain.scheduleDrain(task.agentId);
   }).bind(this);
 

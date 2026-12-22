@@ -334,6 +334,10 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "モデルを再読み込み",
   "mobile.agent.calmModel.new": "新着",
   "mobile.agent.calmModel.olderModels": "以前のモデル",
+  "mobile.agent.calmModel.modelNextTurnDetail":
+    "このターンは {running} で完了します。次のターンから {next} を使います。",
+  "mobile.agent.calmModel.undoModelChange": "モデル変更を取り消す",
+  "mobile.agent.calmModel.useAgentModel": "エージェントのモデルを使う",
   "mobile.agent.calmModel.threadNote":
     "このチャットだけを変更します。エージェントと他のチャットのモデルはそのままです。",
   "mobile.agent.calmModel.noMatches": "検索に一致するモデルはありません。",

@@ -88,6 +88,7 @@ export interface AgentThreadRecord {
   routineId: string | null;
   /** The runtime this thread chose. Null when it follows its agent. */
   runtime: AgentTaskRuntime | null;
+  pendingRuntime: AgentTaskRuntime | null | undefined;
   /** The runner that runs this thread's agent process (migration 67), or null for this server. */
   runOn: string | null;
 }
@@ -234,14 +235,15 @@ export class AgentThreadStore {
   }
 
   /** The task ids of the open threads of this agent, oldest first, so a thread that waits longer starts first. */
-  openTaskIds(agentId: string): string[] {
+  openTaskIds(agentId: string, pendingRuntimeOnly = false): string[] {
     return databaseRows(
       this.#database.connection
         .prepare(
           `SELECT COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads
-           WHERE agent_id = ? AND archived_at IS NULL ORDER BY created_at, thread_id`,
+           WHERE agent_id = ? AND archived_at IS NULL
+           AND (? = 0 OR pending_runtime IS NOT NULL) ORDER BY created_at, thread_id`,
         )
-        .all(agentId),
+        .all(agentId, Number(pendingRuntimeOnly)),
     ).map((row) => requiredStringColumn(row, "task_id"));
   }
 
@@ -645,7 +647,14 @@ export class AgentThreadStore {
     );
   }
 
-  /** The runtime of this thread, or null to follow the agent again. A change leaves `updated_at` as it was. */
+  /** SQL null means no pending change. JSON null means the next turn follows the agent. */
+  setPendingRuntime(threadId: string, runtime: AgentTaskRuntime | null | undefined): void {
+    this.#database.connection
+      .prepare("UPDATE projection_agent_threads SET pending_runtime = ? WHERE thread_id = ?")
+      .run(runtime === undefined ? null : JSON.stringify(runtime), threadId);
+  }
+
+  /** Changes the current runtime without changing the order of threads in the list. */
   setRuntime(threadId: string, runtime: AgentTaskRuntime | null): void {
     this.#database.connection
       .prepare(`UPDATE projection_agent_threads SET provider = ?, model = ?, reasoning_effort = ? WHERE thread_id = ?`)
@@ -823,6 +832,7 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
         : null,
     routineId: optionalStringColumn(row, "routine_id"),
     runtime: decodeRuntime(row),
+    pendingRuntime: decodePendingRuntime(optionalStringColumn(row, "pending_runtime")),
     runOn: optionalStringColumn(row, "run_on") || null,
   };
 }
@@ -835,4 +845,14 @@ function decodeRuntime(row: DynamicRecord): AgentTaskRuntime | null {
     reasoningEffort: optionalStringColumn(row, "reasoning_effort"),
   };
   return isAgentTaskRuntime(runtime) ? runtime : null;
+}
+
+function decodePendingRuntime(json: string | null): AgentTaskRuntime | null | undefined {
+  if (json === null) return undefined;
+  try {
+    const value = JSON.parse(json);
+    return value === null || isAgentTaskRuntime(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }

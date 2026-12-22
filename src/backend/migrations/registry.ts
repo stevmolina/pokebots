@@ -59,6 +59,7 @@ import { migration as migration0065 } from "./0065-thread-event-compaction";
 import { migration as migration0066 } from "./0066-agent-thread-runtime";
 import { migration as migration0067 } from "./0067-session-placement";
 import { migration as migration0068 } from "./0068-hot-query-indexes";
+import { migration as migration0069 } from "./0069-pending-thread-runtime";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -124,4 +125,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0066,
   migration0067,
   migration0068,
+  migration0069,
 ];

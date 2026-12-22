@@ -86,6 +86,7 @@ function expectRowsKept(before: Contents, after: Contents): void {
               provider: null,
               model: null,
               reasoning_effort: null,
+              pending_runtime: null,
             }
           : {}),
         ...row,
@@ -103,11 +104,11 @@ function columns(db: DatabaseSync, table: string): string[] {
 }
 
 function expectColumnsAdded(db: DatabaseSync): void {
-  for (const table of PLACED_TABLES) expect(columns(db, table).at(-1), table).toBe("run_on");
+  for (const table of PLACED_TABLES) expect(columns(db, table), table).toContain("run_on");
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 68 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 69 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -202,9 +203,9 @@ describe("session placement migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = PLACED_TABLES.map((table) => columns(db, table));
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=69; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=70; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(PLACED_TABLES.map((table) => columns(db, table))).toEqual(columnsBefore);
@@ -216,7 +217,7 @@ describe("session placement migration", () => {
     migrateOpenBotDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 66 at most: version 67 is newer than it supports.
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });

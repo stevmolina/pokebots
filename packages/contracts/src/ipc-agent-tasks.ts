@@ -150,6 +150,8 @@ export interface UpdateAgentTaskRuntimeInput extends AgentTaskInput {
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;
   inherit?: boolean;
+  /** Cancels a waiting change without touching the current choice. */
+  cancelPending?: boolean;
 }
 
 /**
@@ -215,6 +217,8 @@ export interface AgentTask {
    * `agent-tasks-v1` routes.
    */
   runtime?: AgentTaskRuntime | null;
+  /** Absent with no waiting change. Null means use the agent’s model after this turn. */
+  pendingRuntime?: AgentTaskRuntime | null;
   /**
    * The runner that runs this thread's agent process (`agent-thread-placement-v1`). Absent or null means
    * the home server. Never sent on the frozen `agent-tasks-v1` routes: a joined client reads the
@@ -412,6 +416,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
     (value.routineId === undefined || value.routineId === null || isIdentifier(value.routineId)) &&
     // Read with `isAgentTaskRuntime`: a provider that this build does not know must not fail the whole list.
     (value.runtime === undefined || value.runtime === null || isDynamicRecord(value.runtime)) &&
+    (value.pendingRuntime == null || isAgentTaskRuntime(value.pendingRuntime)) &&
     (value.runOn === undefined || value.runOn === null || isIdentifier(value.runOn)) &&
     (value.firstMessageId === undefined || isIdentifier(value.firstMessageId))
   );

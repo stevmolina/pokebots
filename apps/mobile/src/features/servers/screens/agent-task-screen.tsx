@@ -178,8 +178,6 @@ function AgentTaskChat({
   const { t, errorMessage } = useText();
   const leaveTask = useLeaveChat();
   const { serverId, id: agentId } = target;
-  // On a host with `agent-thread-runtime-v1` the sheet changes this thread only; else the whole agent.
-  const modelButton = useAgentModelButton({ id: agentId, serverId }, taskId);
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const isDraft = taskId === DRAFT_THREAD_ID;
@@ -240,6 +238,7 @@ function AgentTaskChat({
     queryFn: () => loadAgentTaskConversation({ agentId, taskId }, serverId),
   });
   const task = list.data?.tasks.find((item) => item.id === taskId);
+  const modelButton = useAgentModelButton({ id: agentId, serverId }, taskId, task);
   // The reader's membership marks their own messages, which they can delete, and names the other members.
   const memberId = server?.membershipId ?? null;
   const accountUserId = useMobileSession().session?.user.id ?? null;

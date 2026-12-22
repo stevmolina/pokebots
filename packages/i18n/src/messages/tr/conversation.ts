@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "Sunucu çevrimdışı",
   "conversation.header.publish": "Ajanı yayımla",
   "conversation.header.modelsUnavailable": "Modeller bir ajan CLI'sı bağlandıktan sonra kullanılabilir.",
+  "conversation.header.undoModelChange": "Model değişikliğini geri al",
+  "conversation.header.useAgentModel": "Ajanın modelini kullan",
   "conversation.header.modelNextTurn": "Bu turdan sonra",
   "conversation.header.modelNextTurnDetail": "{running} bu turu bitirir. {next} bir sonrakiyle başlar.",
   "conversation.sidePanel.label": "Yan panel",

@@ -78,6 +78,7 @@ function expectRowsKept(before: Contents, after: Contents): void {
         reasoning_effort: null,
         // Migration 67 adds the session runner, null for every old session.
         run_on: null,
+        pending_runtime: null,
       })),
     );
   }
@@ -95,7 +96,7 @@ function routineIndex(db: DatabaseSync): SQLOutputValue | undefined {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 68 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 69 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -125,7 +126,10 @@ describe("agent thread routine migration", () => {
       const before = contents(db);
       migrateOpenBotDatabase(db);
       expectRowsKept(before, contents(db));
-      expect(threadColumns(db).slice(-8, -4)).toEqual([...BRANCH_COLUMNS, "routine_id"]);
+      expect(threadColumns(db).filter((name) => BRANCH_COLUMNS.includes(name) || name === "routine_id")).toEqual([
+        ...BRANCH_COLUMNS,
+        "routine_id",
+      ]);
       expect(routineIndex(db)).toContain("WHERE routine_id IS NOT NULL");
       expectHealthy(db);
     });
@@ -169,9 +173,9 @@ describe("agent thread routine migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = threadColumns(db);
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=69; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=70; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(threadColumns(db)).toEqual(columnsBefore);
@@ -184,7 +188,7 @@ describe("agent thread routine migration", () => {
     migrateOpenBotDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 58 at most: version 59 is newer than it supports.
-    db.exec("INSERT INTO schema_migrations VALUES(69, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });

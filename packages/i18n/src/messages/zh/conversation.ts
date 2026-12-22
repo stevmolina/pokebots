@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "服务器离线",
   "conversation.header.publish": "发布助手",
   "conversation.header.modelsUnavailable": "助手 CLI 连接后即可选择模型。",
+  "conversation.header.undoModelChange": "撤销模型更改",
+  "conversation.header.useAgentModel": "使用智能体的模型",
   "conversation.header.modelNextTurn": "本轮结束后",
   "conversation.header.modelNextTurnDetail": "{running} 将完成本轮。{next} 从下一轮开始。",
   "conversation.sidePanel.label": "侧边面板",

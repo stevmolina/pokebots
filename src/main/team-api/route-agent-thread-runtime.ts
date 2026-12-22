@@ -9,6 +9,10 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
 import {
+  AGENT_THREAD_PENDING_RUNTIME_CAPABILITY,
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import {
   AGENT_THREAD_RUNTIME_CAPABILITY,
   AGENT_THREAD_RUNTIME_LIMIT,
   AGENT_THREAD_RUNTIME_ROUTES,
@@ -47,15 +51,28 @@ export async function routeAgentThreadRuntime(
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, member, json } = context;
-  if (method !== "POST" || !Object.values(AGENT_THREAD_RUNTIME_ROUTES).some((path) => path === url.pathname))
+  const queued = Object.values(AGENT_THREAD_PENDING_RUNTIME_ROUTES).some((path) => path === url.pathname);
+  if (
+    method !== "POST" ||
+    (!queued && !Object.values(AGENT_THREAD_RUNTIME_ROUTES).some((path) => path === url.pathname))
+  )
     return "unmatched";
-  if (!tasks || !capabilities.has(AGENT_THREAD_RUNTIME_CAPABILITY))
+  if (!tasks || !capabilities.has(queued ? AGENT_THREAD_PENDING_RUNTIME_CAPABILITY : AGENT_THREAD_RUNTIME_CAPABILITY))
     throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
   const body = await readJson(request);
   const agentId = stringField(body, "agentId");
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
+  if (url.pathname === AGENT_THREAD_PENDING_RUNTIME_ROUTES.list) {
+    const threads = tasks
+      .listTasks(agentId)
+      .tasks.flatMap((task) =>
+        task.pendingRuntime === undefined ? [] : [{ taskId: task.id, pendingRuntime: task.pendingRuntime }],
+      )
+      .slice(0, AGENT_THREAD_RUNTIME_LIMIT);
+    return json(200, { agentId, threads });
+  }
   if (url.pathname === AGENT_THREAD_RUNTIME_ROUTES.list) {
     const threads = tasks
       .listTasks(agentId)
@@ -81,7 +98,8 @@ export async function routeAgentThreadRuntime(
     return json(200, await settle(() => runCauseEffect(tasks.startTask(input, memberSender(member)))));
   }
   const change: UpdateAgentTaskRuntimeInput = { agentId, taskId: stringField(body, "taskId") };
-  if (body.inherit === true) change.inherit = true;
+  if (queued && body.cancelPending === true) change.cancelPending = true;
+  else if (body.inherit === true) change.inherit = true;
   else {
     // A choice names the fields that change. A value that this build does not know is refused.
     if (body.provider !== undefined) {
@@ -98,7 +116,7 @@ export async function routeAgentThreadRuntime(
       change.reasoningEffort = body.reasoningEffort;
     }
   }
-  await settle(() => runCauseEffect(tasks.updateTaskRuntime(change)));
+  await settle(() => runCauseEffect(queued ? tasks.updateTaskRuntime(change, true) : tasks.updateTaskRuntime(change)));
   return json(200, {});
 }
 

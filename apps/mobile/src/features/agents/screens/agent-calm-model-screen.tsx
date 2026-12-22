@@ -4,6 +4,7 @@ import {
   type AgentReasoningEffort,
   type AgentTaskRuntime,
   providerDisplayName,
+  type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
@@ -91,13 +92,10 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
     enabled: available && threadScope && !isDraft,
     retry: false,
   });
-  const ownRuntime = !threadScope
-    ? null
-    : isDraft
-      ? (draftPick ?? null)
-      : (taskList.data?.tasks.find((task) => task.id === taskId)?.runtime ?? null);
-  // What the sheet shows as chosen: the thread's own model, else the agent's.
-  const run = ownRuntime ?? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
+  const task = threadScope ? taskList.data?.tasks.find((task) => task.id === taskId) : undefined;
+  const agentRuntime = { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
+  const currentRuntime = (threadScope && isDraft ? draftPick : task?.runtime) ?? agentRuntime;
+  const run = task?.pendingRuntime === undefined ? currentRuntime : (task.pendingRuntime ?? agentRuntime);
   // The Run on row shows only when the server grants it and a computer besides the home can run a session.
   const placementScope = available && workspace.canChooseSessionMachine(serverId);
   const machines = useQuery({
@@ -173,8 +171,27 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
       setDraftThreadRuntime(serverId, agent.id, runtime);
       return;
     }
-    await workspace.updateAgentTaskRuntime({ agentId: agent.id, taskId: taskId ?? "", ...runtime }, serverId);
+    await updateThread(runtime);
+  }
+
+  async function updateThread(change: Omit<UpdateAgentTaskRuntimeInput, "agentId" | "taskId">): Promise<void> {
+    await workspace.updateAgentTaskRuntime({ agentId: agent.id, taskId: taskId ?? "", ...change }, serverId);
     await queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id) });
+  }
+
+  async function changeThreadDefault(change: { inherit: true } | { cancelPending: true }): Promise<void> {
+    if (pending.current || !available) return;
+    pending.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateThread(change);
+    } catch (cause) {
+      setError(errorMessage(cause, t("mobile.agent.edit.failed")));
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   }
 
   async function chooseEffort(effort: AgentReasoningEffort): Promise<void> {
@@ -244,6 +261,35 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
     <>
       <SettingsContent headerOverlaysContent={false}>
         {threadScope ? <SettingsNote>{t("mobile.agent.calmModel.threadNote")}</SettingsNote> : null}
+        {task?.pendingRuntime !== undefined ? (
+          <>
+            <SettingsNote>
+              {t("mobile.agent.calmModel.modelNextTurnDetail", {
+                running: [
+                  currentRuntime.model,
+                  currentRuntime.reasoningEffort && t(EFFORT_LABELS[currentRuntime.reasoningEffort]),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                next: [run.model, run.reasoningEffort && t(EFFORT_LABELS[run.reasoningEffort])]
+                  .filter(Boolean)
+                  .join(" · "),
+              })}
+            </SettingsNote>
+            <SettingsSection>
+              <SettingsRow disclosure={false} onPress={() => void changeThreadDefault({ cancelPending: true })}>
+                <Typography.Paragraph>{t("mobile.agent.calmModel.undoModelChange")}</Typography.Paragraph>
+              </SettingsRow>
+            </SettingsSection>
+          </>
+        ) : null}
+        {task && (task.runtime || task.pendingRuntime) && task.pendingRuntime !== null ? (
+          <SettingsSection>
+            <SettingsRow disclosure={false} onPress={() => void changeThreadDefault({ inherit: true })}>
+              <Typography.Paragraph>{t("mobile.agent.calmModel.useAgentModel")}</Typography.Paragraph>
+            </SettingsRow>
+          </SettingsSection>
+        ) : null}
         {error ? <SettingsNote>{error}</SettingsNote> : null}
         {!available ? (
           <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>

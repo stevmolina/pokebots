@@ -479,6 +479,15 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       open !== undefined && tasks.runtimeSettable()
         ? {
             current: open ? (open.runtime ?? null) : tabs.draftRuntime(agentId),
+            ...(open && open.pendingRuntime !== undefined
+              ? {
+                  pending: open.pendingRuntime,
+                  onUndo: () => void tasks.updateTaskRuntime({ agentId, taskId: open.id, cancelPending: true }),
+                }
+              : {}),
+            ...(open && (open.runtime || open.pendingRuntime) && open.pendingRuntime !== null
+              ? { onInherit: () => void tasks.updateTaskRuntime({ agentId, taskId: open.id, inherit: true }) }
+              : {}),
             onChange: async (runtime) => {
               if (open) return tasks.updateTaskRuntime({ agentId, taskId: open.id, ...runtime });
               tabs.setDraftRuntime(agentId, runtime);

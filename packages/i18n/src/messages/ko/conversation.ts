@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "서버가 오프라인입니다",
   "conversation.header.publish": "에이전트 게시",
   "conversation.header.modelsUnavailable": "에이전트 CLI가 연결되면 모델을 사용할 수 있어요.",
+  "conversation.header.undoModelChange": "모델 변경 취소",
+  "conversation.header.useAgentModel": "에이전트 모델 사용",
   "conversation.header.modelNextTurn": "이번 턴 이후",
   "conversation.header.modelNextTurnDetail": "{running}이(가) 이번 턴을 마치고, 다음 턴부터 {next}이(가) 시작돼요.",
   "conversation.sidePanel.label": "사이드 패널",
