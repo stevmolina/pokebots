@@ -20,6 +20,8 @@ export interface ServerWorkspaceReadsInput {
    * repeats, and this gets the answer after `onWorkspaceReady` gave no status.
    */
   onLateStatus?: (status: AgentStatus) => void;
+  /** False once a status event of the host gave the status. An event is newer than a late read, so the read stops. */
+  statusMissing?: () => boolean;
   getStatus: () => Promise<AgentStatus>;
   listModels: () => Promise<ClientAgentModelOption[]>;
   listAgents: () => Promise<ClientAgentSummary[]>;
@@ -38,11 +40,14 @@ export interface ServerWorkspaceReadsInput {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Reads the status until the host gives it. Null when a newer load replaced this one. */
-async function readStatusUntilAnswered(input: ServerWorkspaceReadsInput): Promise<AgentStatus | null> {
-  for (let attempt = 0; input.isCurrent(); attempt += 1) {
+/** Reads the status until the host gives it. Null when `wanted` ends first. */
+async function readStatusUntilAnswered(
+  getStatus: () => Promise<AgentStatus>,
+  wanted: () => boolean,
+): Promise<AgentStatus | null> {
+  for (let attempt = 0; wanted(); attempt += 1) {
     try {
-      return await input.getStatus();
+      return await getStatus();
     } catch {
       // The agents came, so the link works. Only this answer is missing.
       const delay = Math.min(STATUS_RETRY_MS * 2 ** attempt, STATUS_RETRY_LIMIT_MS);
@@ -73,8 +78,17 @@ export async function loadServerWorkspaceReads(input: ServerWorkspaceReadsInput)
   );
 
   const onLateStatus = input.onLateStatus;
-  const statusRead = onLateStatus ? readStatusUntilAnswered(input) : input.getStatus();
-  const roster = Promise.all([input.listAgents(), input.listConversationReads().catch(() => null)]);
+  let failed = false;
+  const statusWanted = () => !failed && input.isCurrent() && (input.statusMissing?.() ?? true);
+  const statusRead = onLateStatus ? readStatusUntilAnswered(input.getStatus, statusWanted) : input.getStatus();
+  const roster = Promise.all([
+    input.listAgents().catch((error: unknown) => {
+      // The next load reads the status again.
+      failed = true;
+      throw error;
+    }),
+    input.listConversationReads().catch(() => null),
+  ]);
   const [status, [agents, reads]] = await Promise.all([
     onLateStatus ? Promise.race([statusRead, roster.then(() => wait(STATUS_GRACE_MS)).then(() => null)]) : statusRead,
     roster,
@@ -92,7 +106,7 @@ export async function loadServerWorkspaceReads(input: ServerWorkspaceReadsInput)
   });
   if (onLateStatus && status === null)
     void statusRead.then((late) => {
-      if (late && input.isCurrent()) onLateStatus(late);
+      if (late && statusWanted()) onLateStatus(late);
     });
   void modelsPromise;
 }
