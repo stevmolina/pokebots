@@ -11,13 +11,14 @@ import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { addressChip, type PeopleChip } from "../model/shared-room";
+import { addressChip, contactChip, type PeopleChip, submittedPerson, typedPeople } from "../model/shared-room";
 
 const SUGGESTION_LIMIT = 6;
 
 /**
- * One field for the people to invite: `@alias`, ID or email. The keyboard's Done, a comma or a space
- * makes a chip. Contacts are suggestions.
+ * One field for the people to invite: `@alias`, ID or email. A comma or a semicolon makes a chip, and
+ * so does a space after an address. Any other space stays, so the search can find a full name. The
+ * keyboard's Done takes the one contact that matches, else what is typed. Contacts are suggestions.
  */
 export function RoomPeopleField({
   serverId,
@@ -54,12 +55,13 @@ export function RoomPeopleField({
     onTextChange("");
   };
   const commit = () => {
-    const chip = addressChip(text);
+    // The answer for an earlier text stays in the list while the next one loads; Done ignores it.
+    const chip = submittedPerson(text, contacts.isPlaceholderData ? [] : suggestions);
     if (chip) add(chip);
   };
   const addContact = (contact: SharedRoomContact) => {
     void haptics.selection();
-    add({ key: `contact:${contact.id}`, label: contact.name, invitee: { contactId: contact.id } });
+    add(contactChip(contact));
   };
   return (
     <View className="gap-2">
@@ -75,10 +77,9 @@ export function RoomPeopleField({
         editable={!disabled}
         value={text}
         onChangeText={(next) => {
-          if (!/[\s,;]$/u.test(next)) return onTextChange(next);
-          const chip = addressChip(next);
-          if (chip) add(chip);
-          else onTextChange("");
+          const typed = typedPeople(next);
+          if (typed.chip) add(typed.chip);
+          else onTextChange(typed.text);
         }}
         onSubmitEditing={commit}
         onFocus={() => setFocused(true)}

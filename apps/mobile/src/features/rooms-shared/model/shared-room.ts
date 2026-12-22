@@ -1,4 +1,5 @@
 import type {
+  SharedRoomContact,
   SharedRoomGuests,
   SharedRoomInvitee,
   SharedRoomPerson,
@@ -33,6 +34,31 @@ export function addressChip(text: string): PeopleChip | null {
   const address = text.trim().replace(/[,;]+$/u, "");
   if (!address) return null;
   return { key: `address:${address.toLocaleLowerCase()}`, label: address, invitee: { address } };
+}
+
+export function contactChip(contact: SharedRoomContact): PeopleChip {
+  return { key: `contact:${contact.id}`, label: contact.name, invitee: { contactId: contact.id } };
+}
+
+/** An ID as the service shows it, such as `7K3M-Q9TD`. */
+const ID_FORM = /^[a-z0-9]{4}-[a-z0-9]{4}$/iu;
+
+/**
+ * What one change of the people field gives: a chip and an empty field, or the text as typed. A comma
+ * or a semicolon ends an entry. A space ends it only when the text is an address (`@alias`, email or
+ * ID), so that a contact with a space in the name can still be searched.
+ */
+export function typedPeople(next: string): { chip: PeopleChip | null; text: string } {
+  const typed = next.trim();
+  const ends = /[,;]\s*$/u.test(next) || (/\s$/u.test(next) && (typed.includes("@") || ID_FORM.test(typed)));
+  return ends ? { chip: addressChip(next), text: "" } : { chip: null, text: next };
+}
+
+/** What Done adds: the one contact that matches the typed text, else the text as an address. */
+export function submittedPerson(text: string, matches: readonly SharedRoomContact[]): PeopleChip | null {
+  const [only, ...others] = matches;
+  if (text.trim() && only && others.length === 0) return contactChip(only);
+  return addressChip(text);
 }
 
 /** `7K3M-Q9TD`, `@ana` and the ID together, or null for a service with no aliases. */
