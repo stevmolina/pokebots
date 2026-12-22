@@ -384,7 +384,8 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
 `OpenBot Custom` before. A launchd job on his Mac updates that app; agents do not.
 
 - The job (`scripts/custom-auto-update.sh`) checks `origin/main` every 5 minutes. GitHub builds the
-  app (`.github/workflows/pokebots-mac-build.yml`, no key). The job downloads it, signs it with the
+  app (`.github/workflows/pokebots-mac-build.yml`, no key, on
+  the first free machine of two types). The job downloads it, signs it with the
   certificate of the Mac and stages it for approval. The Mac builds the app itself only when GitHub has
   no build, no free machine for 45 minutes, or no download. After approval, the app checks for local work and sessions that run
   here for joined servers before the copy and before it quits. A busy or silent app keeps the
