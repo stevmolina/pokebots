@@ -310,6 +310,15 @@
   white-space: nowrap;
 }
 
+/* The time is hidden until a hover, so it gives way first and holds no room from the names. */
+.message-entry-person-start .message-author-name > .message-time,
+.message-author-name:has(> .message-author-owner) > .message-time {
+  min-width: 0;
+  flex: 0 1000000 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .message-author-name > .message-author-owner {
   min-width: 2ch;
   flex: 0 1000 auto;
