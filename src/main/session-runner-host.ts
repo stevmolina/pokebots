@@ -26,6 +26,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
+import { providerLabel } from "../backend/agent/thread-items";
 import type { AgentProvider } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
@@ -468,6 +469,15 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return null;
   }
 
+  providerRefusal(runOn: string, provider: AgentProvider): string | null {
+    const live = this.#live.get(runOn);
+    if (!live || live.providers.includes(provider)) return null;
+    return sourceText("error.agent.runnerNoProvider", {
+      machine: this.#known.get(runOn)?.name ?? runOn,
+      provider: providerLabel(provider),
+    });
+  }
+
   client(runOn: string, session: string): RemoteSessionClient | null {
     return this.#sessions.get(`${runOn}\n${session}`)?.client ?? null;
   }
@@ -494,7 +504,11 @@ export class SessionRunnerHost implements SessionRunnerPort {
       },
       catch: (error) =>
         error instanceof SessionRunnerCallFailed
-          ? new Error(sourceText("error.agent.runnerRefused", { reason: error.message }))
+          ? // The runner's own words can send the person to a setting that it does not have.
+            new Error(
+              this.providerRefusal(runOn, input.provider) ??
+                sourceText("error.agent.runnerRefused", { reason: error.message }),
+            )
           : error instanceof Error
             ? error
             : new Error(String(error)),

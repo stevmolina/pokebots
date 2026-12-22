@@ -219,6 +219,8 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Een bot met toegang ‘Alleen werkruimte’ draait alleen op zijn server. Kies eerst ‘Volledige toegang’ in de botinstellingen.",
   "error.agent.runnerUnknown": "Deze server kent die machine niet.",
+  "error.agent.runnerNoProvider":
+    "{machine} kan {provider} niet uitvoeren. Kies een ander model of een andere machine.",
   "error.agent.runnerRefused": "De computer heeft deze sessie niet uitgevoerd: {reason}",
   "error.agent.workPushFailed": "Het werk van deze sessie kon niet naar git worden opgeslagen: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

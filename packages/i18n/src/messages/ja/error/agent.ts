@@ -213,6 +213,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "「ワークスペースのみ」のボットは自分のサーバーでのみ動きます。先にボットの設定で「フルアクセス」を選んでください。",
   "error.agent.runnerUnknown": "このサーバーはそのマシンを認識していません。",
+  "error.agent.runnerNoProvider": "{machine}では{provider}を実行できません。別のモデルか別のマシンを選んでください。",
   "error.agent.runnerRefused": "コンピューターがこのセッションを実行しませんでした: {reason}",
   "error.agent.workPushFailed": "このセッションの作業を git に保存できませんでした: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

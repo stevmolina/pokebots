@@ -192,6 +192,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "يعمل البوت ذو وصول «مساحة العمل فقط» على خادمه فقط. اختر «وصول كامل» في إعدادات البوت أولًا.",
   "error.agent.runnerUnknown": "هذا الخادم لا يعرف ذلك الجهاز.",
+  "error.agent.runnerNoProvider": "لا يمكن لـ {machine} تشغيل {provider}. اختر نموذجًا آخر أو جهازًا آخر.",
   "error.agent.runnerRefused": "لم يشغّل الكمبيوتر هذه الجلسة: {reason}",
   "error.agent.workPushFailed": "تعذر حفظ عمل هذه الجلسة في git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

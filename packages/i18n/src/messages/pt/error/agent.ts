@@ -203,6 +203,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     'Um bot com acesso "Espaço de trabalho" só é executado no próprio servidor. Escolha primeiro "Acesso completo" nas definições do bot.',
   "error.agent.runnerUnknown": "Este servidor não conhece essa máquina.",
+  "error.agent.runnerNoProvider": "{machine} não pode executar {provider}. Escolha outro modelo ou outra máquina.",
   "error.agent.runnerRefused": "O computador não executou esta sessão: {reason}",
   "error.agent.workPushFailed": "Não foi possível salvar o trabalho desta sessão no git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

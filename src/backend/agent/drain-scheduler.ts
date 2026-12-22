@@ -208,6 +208,8 @@ export interface TaskLanes {
   oneTurnAtATime(agentId: string): boolean;
   /** Whether this task is the side thread of a routine, whose runs each get their own session. */
   isRoutineThread(taskId: string): boolean;
+  /** Records on the thread why its message did not start. The caller redacts the reason. */
+  startFailed(taskId: string, message: string): void;
 }
 
 /**
@@ -1700,6 +1702,8 @@ export class DrainScheduler {
             }
           }
           yield* this.#mailbox.markTerminal(delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
+          const failedTaskId = laneTaskId({ agentId: delivery.recipientAgentId, taskId: laneId });
+          if (failedTaskId !== null) this.#tasks.startFailed(failedTaskId, reason);
           if (context.agentTaskRequest) this.#hooks.postAgentTaskResult(context, reason);
           // The provider did not read the answers that were to start with it, so they wait for the next turn.
           for (const { delivery: companion } of batch) {

@@ -14,6 +14,12 @@ export interface SessionRunnerPort {
    * no longer manages the agent).
    */
   refusal(runOn: string, agentId: string): string | null;
+  /**
+   * Null when `runOn` has `provider` on, installed and signed in, or is offline (`refusal` says that).
+   * Otherwise the sentence for the person. It reads the last report of the runner, so it is for the
+   * choice of a machine or a model. A turn asks the runner itself.
+   */
+  providerRefusal(runOn: string, provider: AgentProvider): string | null;
   /** The open client of this session on this runner, or null. */
   client(runOn: string, session: string): RemoteSessionClient | null;
   /** Opens the session on the runner, or returns the client that is already open. */
