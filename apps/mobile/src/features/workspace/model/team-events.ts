@@ -57,6 +57,10 @@ export function syncEventQueries(
     void applyMobileQueueEvent(queryClient, serverId, event);
   }
   applyTaskEvent(queryClient, scope, serverId, event);
+  if (event.type === "shiply-changed") {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.shiply(scope, serverId) });
+    return;
+  }
   if (event.type === "usage-changed") {
     queryClient.setQueryData<PlanLimits>(queryKeys.planLimits(scope, serverId), (current) =>
       current ? { ...current, usage: withUsageEvent(current.usage, event.usage) } : current,

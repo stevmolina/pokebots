@@ -11,6 +11,7 @@ import {
   MessageCircleQuestionMark,
   Plus,
   Puzzle,
+  Smartphone,
   Sparkles,
   X,
 } from "@pokebots/ui";
@@ -35,6 +36,8 @@ export interface ComposerAddMenuProps {
   onTeach?: (() => void) | undefined;
   /** Without it, no side question item. */
   onSideQuestion?: (() => void) | undefined;
+  /** Opens the device picker. Without it, no device item. */
+  onDevice?: (() => void) | undefined;
   /** Without it, no voice conversation item. */
   onVoice?: (() => void) | undefined;
   /** Opens a new side thread of the agent. Without it, no New session item. It asks nothing first. */
@@ -140,6 +143,19 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 <DropdownMenu.Item onSelectAfterClose={() => create()()}>
                   <Sparkles aria-hidden="true" />
                   <span>{t("composer.add.artifact")}</span>
+                </DropdownMenu.Item>
+              )}
+            </Show>
+            <Show when={props.onDevice}>
+              {(open) => (
+                <DropdownMenu.Item
+                  onSelectAfterClose={() => {
+                    // The menu gives the focus back first, and the picker takes it after that.
+                    requestAnimationFrame(() => open()());
+                  }}
+                >
+                  <Smartphone aria-hidden="true" />
+                  <span>{t("composer.add.device")}</span>
                 </DropdownMenu.Item>
               )}
             </Show>

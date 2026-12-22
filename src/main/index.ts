@@ -124,6 +124,7 @@ import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
+import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
 import { teamIpcHandlers } from "./ipc/team-handlers";
@@ -1000,6 +1001,7 @@ function registerIpcHandlers({
   rooms,
   channelBridge,
   agentComputer,
+  shiply,
   passwordManagers,
   vault,
   billing,
@@ -1155,6 +1157,7 @@ function registerIpcHandlers({
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
+    ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
@@ -1873,12 +1876,17 @@ if (!hasSingleInstanceLock) {
         interfaceSize,
         trace,
         appBehavior,
+        shiply,
       } = built;
 
       crashTrace = trace;
       setIpcCallObserver((call) => trace.record({ kind: "ipc", ...call }));
       service.on("event", (event) => trace.observeAgentEvent(event));
       service.on("event", (event) => forwardAgentEvent("local", event));
+      // Not an agent service event: a joined member gets only their own, from the Team API server.
+      shiply.service.onChanged((member) => {
+        if (member === shiply.member()) forwardAgentEvent("local", { type: "shiply-changed" });
+      });
       // A routine or its owner can be deleted outside the events API. Its route is then revoked here.
       // Turns and channel messages also send these events, so only a deleted owner starts a sync.
       let webhookAgentIds = new Set(service.listAgents().map((agent) => agent.id));

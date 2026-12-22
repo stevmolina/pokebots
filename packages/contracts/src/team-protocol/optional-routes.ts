@@ -171,6 +171,7 @@ import { SESSION_RUNNER_PAUSE_CODECS } from "./session-runner-pause-v1";
 import { SESSION_RUNNER_CODECS } from "./session-runner-v1";
 import { SESSION_RUNNER_V2_CODECS } from "./session-runner-v2";
 import { SHARED_TABLES_CODECS } from "./shared-tables-v1";
+import { SHIPLY_CODECS } from "./shiply-v1";
 import { SIDE_QUESTION_CODECS } from "./side-question-v1";
 import { SIDEBAR_FOLDERS_CODECS } from "./sidebar-folders-v1";
 import { SIDEBAR_PINS_CODECS } from "./sidebar-pins-v1";
@@ -211,6 +212,7 @@ export type { OptionalRouteCodec } from "./admin-wire";
 const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...BRAIN_CODECS,
   ...AGENT_ADMIN_CODECS,
+  ...SHIPLY_CODECS,
   ...AGENT_MEMORIES_CODECS,
   ...SKILLS_ADMIN_CODECS,
   ...SHARED_TABLES_CODECS,

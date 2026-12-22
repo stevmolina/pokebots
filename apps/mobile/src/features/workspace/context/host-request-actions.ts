@@ -237,6 +237,7 @@ import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/rout
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
 import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SHARED_TABLES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-tables-v1";
+import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_CAPABILITY,
@@ -457,6 +458,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Effect } from "effect";
 import * as Crypto from "expo-crypto";
 import { createProviderAdmin } from "@/features/servers/model/provider-admin";
+import { createShiplyPort } from "@/features/shiply/model/shiply-api";
 import { saveAgentAvatar, savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { decodeConversationSearchPage } from "@/features/workspace/model/conversation";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
@@ -634,6 +636,7 @@ type HostRequestActions = Pick<
   | "disconnectPasswordManager"
   | "roomsRequest"
   | "agentComputer"
+  | "shiply"
   | "loadVault"
   | "loadVaultCodes"
   | "saveVaultItem"
@@ -803,6 +806,7 @@ export function createHostRequestChecks(
     canSearchFiles: (serverId) => has(serverId, CONVERSATION_FILE_SEARCH_CAPABILITY),
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
+    canUseShiply: (serverId) => has(serverId, SHIPLY_CAPABILITY),
     canUseRooms: (serverId) =>
       options?.directRooms === true ||
       has(serverId, ROOMS_CAPABILITY) ||
@@ -1064,6 +1068,7 @@ export function createHostRequestActions({
               decodeRoomsResultFromHost,
               input,
             ),
+    shiply: createShiplyPort((serverId) => capabilityApi(serverId, SHIPLY_CAPABILITY, "mobile.shiply.notSupported")),
     agentComputer: createAgentComputerPort(
       (serverId) => (method, path, decode, body) =>
         capabilityApi(

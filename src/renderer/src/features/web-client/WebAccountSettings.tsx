@@ -31,7 +31,7 @@ import { SidebarChatOrderSelect } from "@pokebots/ui/features/settings/SidebarCh
 import { SoundChoiceSelect } from "@pokebots/ui/features/settings/SoundChoiceSelect";
 import { createSettingsProfileStore } from "@pokebots/ui/features/settings/stores/profile-store";
 import { useText } from "@pokebots/ui/text";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, Loading, lazy, onCleanup, Show } from "solid-js";
 import { readActionSoundChoice, setActionSoundChoice } from "../../action-sounds";
 import { setShowAgentSteps, useShowAgentSteps } from "../../agent-steps-preference";
 import { setCompactMessageActions, useCompactMessageActions } from "../../compact-message-actions-preference";
@@ -47,6 +47,7 @@ import {
 } from "../conversation/stores/gemini-live-preference";
 import { ChatBackdropSetting } from "../settings/ChatBackdropSetting";
 import { MotionSwitches } from "../settings/MotionSwitches";
+import type { ShiplyCalls } from "../shiply/shiply-port";
 import { connectionLogText } from "./connection-log";
 import type { WebAccountCalls } from "./web-account";
 import { sendWebAnalyticsChoice, setWebAnalyticsEnabled } from "./web-analytics";
@@ -54,6 +55,8 @@ import { setWebChatBackground, useWebChatBackground } from "./web-chat-backgroun
 import { setWebLiveVoice, useWebLiveVoice } from "./web-live-voice";
 import type { WebNotificationSettings } from "./web-notification-settings";
 import type { WebPush } from "./web-push";
+
+const ShiplySettings = lazy(() => import("../shiply/ShiplySettings"));
 
 const TABS = ["preferences", "profile", "machines"] as const;
 type WebAccountSettingsTab = (typeof TABS)[number];
@@ -95,6 +98,9 @@ export interface WebAccountSettingsProps {
   /** The levels of each host and its agents, which apply on all devices of the user. */
   notifications: WebNotificationSettings;
   /** Web Push of this browser: notifications while no window of the app shows. */
+  /** The Shiply link of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
+  shiply?: ShiplyCalls | undefined;
+  openUrl: (url: string) => void;
   webPush?: WebPush | undefined;
   /** Opens Preferences at the notification row of one host. Each nonce opens once. */
   notificationFocusRequest?: { serverId: string; nonce: number } | null | undefined;
@@ -242,6 +248,13 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
             canRevokeSession
             onSignOut={props.onSignOut}
           />
+          <Show when={props.shiply} keyed>
+            {(calls) => (
+              <Loading>
+                <ShiplySettings calls={calls} openUrl={props.openUrl} />
+              </Loading>
+            )}
+          </Show>
         </Tabs.Content>
 
         <Tabs.Content value="machines" class="settings-modal-tab-panel" data-tab="machines">

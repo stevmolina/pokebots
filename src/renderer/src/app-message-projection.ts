@@ -14,6 +14,7 @@ import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   computerLiveViewEvent,
+  deviceSessionEvent,
   hostedSiteConversationEvent,
   isChannelChangeMarker,
   isContextResetMarker,
@@ -535,6 +536,8 @@ function chatActionMarker(
   if (signIn) return { kind: "mcp-sign-in", mcpServerId: signIn.mcpServerId, timestamp: message.createdAt };
   const liveView = computerLiveViewEvent(message);
   if (liveView) return { kind: "computer-live-view", machineId: liveView.machineId, timestamp: message.createdAt };
+  const deviceSession = deviceSessionEvent(message);
+  if (deviceSession) return { kind: "device-session", event: deviceSession, timestamp: message.createdAt };
   const install = serverInstallEvent(message);
   if (install) return { kind: "server-install", ...install, timestamp: message.createdAt };
   const issue = feedbackSentIssue(message);

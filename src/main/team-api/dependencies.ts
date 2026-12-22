@@ -46,6 +46,7 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { PokebotsIntegrationRoutes } from "./route-pokebots-integrations";
+import type { ShiplyConversations, TeamApiShiply } from "./route-shiply";
 import type { TeamApiVoiceDictionary } from "./route-voice-dictionary";
 // What `TeamApiServer` needs from the rest of the main process, and nothing else.
 //
@@ -220,11 +221,12 @@ type TeamApiAgentMethods = Pick<
   | "respondToBrowserTakeover"
 >;
 
-export type TeamApiAgents = TeamApiAgentMethods & {
-  /** With `memberId`, the event is only for the connections of that member. */
-  on: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
-  off: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
-};
+export type TeamApiAgents = TeamApiAgentMethods &
+  Partial<ShiplyConversations> & {
+    /** With `memberId`, the event is only for the connections of that member. */
+    on: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
+    off: (event: "event", listener: (event: AgentEvent, memberId?: string) => void) => void;
+  };
 
 /**
  * The MCP half of `AgentService`, kept as its own option rather than folded into `TeamApiAgents`:
@@ -949,6 +951,8 @@ export interface TeamApiOptions {
   browserView?: TeamApiBrowserView | undefined;
   /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */
   deviceView?: TeamApiDeviceView | undefined;
+  /** Present, so the host advertises `shiply-v1`: each member links their own Shiply account. */
+  shiply?: TeamApiShiply | undefined;
   remoteScreen?: TeamApiRemoteScreen | undefined;
   /** The roles that may control this computer through remote desktop. Every member when not set. */
   remoteControlAccess?: (() => RemoteControlAccess) | undefined;

@@ -3,6 +3,7 @@ import { Typography } from "heroui-native";
 import type { LucideIcon } from "lucide-react-native";
 import Camera from "lucide-react-native/icons/camera";
 import Images from "lucide-react-native/icons/images";
+import MonitorSmartphone from "lucide-react-native/icons/monitor-smartphone";
 import Paperclip from "lucide-react-native/icons/paperclip";
 import Sparkles from "lucide-react-native/icons/sparkles";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -187,6 +188,7 @@ export function ChatAttachmentPanel({
   onClose,
   onUseSkill,
   onCreateArtifact,
+  onUseDevice,
   progress,
 }: {
   /**
@@ -209,6 +211,8 @@ export function ChatAttachmentPanel({
   /** Present when the chat's agent has skills: the row writes `@` in the field and offers them. */
   onUseSkill?: () => void;
   onCreateArtifact?: () => void;
+  /** Present on a server with Shiply devices: the row opens the device picker. */
+  onUseDevice?: () => void;
   /**
    * 0 with the card gone, 1 with it open. Shared with the composer, so the
    * plus comes back on the same frame the card stops covering it.
@@ -240,7 +244,7 @@ export function ChatAttachmentPanel({
   // The card already rides the keyboard's lift, so the camera takes the room
   // that is left above it.
   const [keyboardInset] = useState(() => Math.max(0, (Keyboard.metrics()?.height ?? 0) - keyboardOffset));
-  const rowCount = 3 + (onUseSkill ? 1 : 0) + (onCreateArtifact ? 1 : 0) + (context ? 1 : 0);
+  const rowCount = 3 + (onUseSkill ? 1 : 0) + (onCreateArtifact ? 1 : 0) + (onUseDevice ? 1 : 0) + (context ? 1 : 0);
   // The highest point the card can reach, from the screen's bottom edge, before the keyboard lift.
   const roomTop = height - insets.top - keyboardInset - CAMERA_TOP_GAP;
   // The card opens above the composer, not over it: the draft, the plus and Send stay in view.
@@ -268,6 +272,7 @@ export function ChatAttachmentPanel({
   const labels = {
     artifact: t("mobile.chat.artifact.create"),
     useSkill: t("mobile.chat.attachment.useSkill"),
+    device: t("mobile.shiply.menu"),
     files: t("mobile.chat.attachment.files"),
     photos: t("mobile.chat.attachment.photos"),
     camera: t("mobile.chat.attachment.camera"),
@@ -395,7 +400,13 @@ export function ChatAttachmentPanel({
             }}
           >
             {(onCreateArtifact ? [labels.artifact] : [])
-              .concat(onUseSkill ? [labels.useSkill] : [], labels.files, labels.photos, labels.camera)
+              .concat(
+                onUseDevice ? [labels.device] : [],
+                onUseSkill ? [labels.useSkill] : [],
+                labels.files,
+                labels.photos,
+                labels.camera,
+              )
               .map((label) => (
                 <Typography.Paragraph key={label}>{label}</Typography.Paragraph>
               ))}
@@ -466,6 +477,17 @@ export function ChatAttachmentPanel({
               optionsStyle,
             ]}
           >
+            {onUseDevice ? (
+              <AttachmentOption
+                index={(context ? 4 : 3) + (onUseSkill ? 1 : 0) + (onCreateArtifact ? 1 : 0)}
+                icon={MonitorSmartphone}
+                label={labels.device}
+                foreground={foreground}
+                progress={progress}
+                disabled={false}
+                onPress={() => choose(onUseDevice)}
+              />
+            ) : null}
             {onCreateArtifact ? (
               <AttachmentOption
                 index={(context ? 4 : 3) + (onUseSkill ? 1 : 0)}

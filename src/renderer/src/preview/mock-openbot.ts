@@ -282,6 +282,7 @@ import { createMockTeam, type MockTeamOptions } from "./mock-team";
 import { createMockVault } from "./mock-vault";
 import { createMockVoice, type MockVoiceOptions } from "./mock-voice";
 import { type MockWorkflowSeed, mockWorkflows } from "./mock-workflows";
+import { createShiplyMock, previewShiply, type ShiplyMockOptions } from "./shiply-mock";
 
 export interface MockOpenBotOptions
   extends MockProviderRuntimeOptions,
@@ -292,6 +293,8 @@ export interface MockOpenBotOptions
     MockSkillsOptions,
     MockHostUpdateOptions,
     MockRoutineResultsOptions {
+  /** The Shiply fixtures. The default is a linked member with no session. */
+  shiply?: ShiplyMockOptions | undefined;
   appInfo?: AppInfo;
   analyticsPreference?: AnalyticsPreference;
   /** The first value of the first-run analytics box. Clear, as in a region that asks for consent. */
@@ -1596,6 +1599,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
     device: previewDevice(),
+    shiply: previewShiply(createShiplyMock(options.shiply), () => emitAgentEvent({ type: "shiply-changed" })),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
       stop: async (id) => {

@@ -40,6 +40,7 @@ import { messages as server } from "./server";
 import { messages as settings } from "./settings";
 import { shared } from "./shared";
 import { messages as sharedTable } from "./sharedTable";
+import { messages as shiply } from "./shiply";
 import { messages as sidebar } from "./sidebar";
 import { messages as sitePage } from "./sitePage";
 import { messages as skill } from "./skill";
@@ -90,6 +91,7 @@ export const nl = {
   ...memory,
   ...skill,
   ...sharedTable,
+  ...shiply,
   ...preview,
   ...browser,
   ...marketplace,

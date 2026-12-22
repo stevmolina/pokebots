@@ -19,6 +19,7 @@ import type { AgentTemplatePublishCalls } from "../agent-templates/agent-templat
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
 import type { DeviceCalls } from "../device/device-port";
 import type { FilesPort } from "../files/files-port";
+import type { ShiplyCalls } from "../shiply/shiply-port";
 import type { AgentFoldersApi, AgentInstructionsApi } from "./agent-folders-port";
 import type { SharedTableCalls } from "./conversation-port";
 import type { ConversationProps } from "./conversation-types";
@@ -85,6 +86,8 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  /** The Shiply devices of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
+  shiplyCalls?: ShiplyCalls | undefined;
   /** Asks the connected host a side question. Absent, the host does not serve `side-question-v1`. */
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   /**

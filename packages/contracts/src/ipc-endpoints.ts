@@ -27,6 +27,29 @@ import type {
 import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
+import type {
+  ShiplyApproveInput,
+  ShiplyControlInput,
+  ShiplyControlResult,
+  ShiplyDeviceList,
+  ShiplyFrameInput,
+  ShiplyFrameResult,
+  ShiplyHostOfferInput,
+  ShiplyReplayChunk,
+  ShiplyReplayInput,
+  ShiplyRequest,
+  ShiplyRequestInput,
+  ShiplyRoute,
+  ShiplyRouteInput,
+  ShiplySession,
+  ShiplySessionList,
+  ShiplySessionRef,
+  ShiplySessionsInput,
+  ShiplyStartInput,
+  ShiplyStartResult,
+  ShiplyStatus,
+  ShiplyStopResult,
+} from "./team-protocol/shiply-v1";
 // The one channel list. Each endpoint holds its wire value, the group it belongs to, and whether it
 // is a request the renderer invokes or an event the main process sends. That is what lets a
 // registrar bind its handlers as an object keyed by endpoint, so a channel with no handler, and a
@@ -1727,6 +1750,26 @@ export const IPC_ENDPOINTS = {
     /** The https live view link of one machine (the payload is its id) that this person may open, or null. */
     liveView: scopedRequest<string, string | null, "required">()("agent-computer:live-view"),
   },
+  // Shiply devices of the person who asks (`shiply-v1` on a joined server). A change arrives as the
+  // `shiply-changed` agent event of that server, the local server included.
+  shiply: {
+    status: scopedQuery<ShiplyStatus, "required">()("shiply:status"),
+    linkStart: scopedQuery<ShiplyStatus, "required">()("shiply:link-start"),
+    linkCancel: scopedQuery<ShiplyStatus, "required">()("shiply:link-cancel"),
+    unlink: scopedQuery<ShiplyStatus, "required">()("shiply:unlink"),
+    setHostOffer: scopedRequest<ShiplyHostOfferInput, ShiplyStatus, "required">()("shiply:set-host-offer"),
+    devices: scopedQuery<ShiplyDeviceList, "required">()("shiply:devices"),
+    route: scopedRequest<ShiplyRouteInput, ShiplyRoute, "required">()("shiply:route"),
+    start: scopedRequest<ShiplyStartInput, ShiplyStartResult, "required">()("shiply:start"),
+    approve: scopedRequest<ShiplyApproveInput, ShiplyStartResult, "required">()("shiply:approve"),
+    request: scopedRequest<ShiplyRequestInput, ShiplyRequest, "required">()("shiply:request"),
+    sessions: scopedRequest<ShiplySessionsInput, ShiplySessionList, "required">()("shiply:sessions"),
+    session: scopedRequest<ShiplySessionRef, ShiplySession, "required">()("shiply:session"),
+    frame: scopedRequest<ShiplyFrameInput, ShiplyFrameResult, "required">()("shiply:frame"),
+    control: scopedRequest<ShiplyControlInput, ShiplyControlResult, "required">()("shiply:control"),
+    stop: scopedRequest<ShiplySessionRef, ShiplyStopResult, "required">()("shiply:stop"),
+    replay: scopedRequest<ShiplyReplayInput, ShiplyReplayChunk, "required">()("shiply:replay"),
+  },
   // The Device pane (`device-view-v1` on a joined server). The window that starts a view gets its
   // frames as `viewEvent`; starting another view replaces it.
   device: {
@@ -2742,6 +2785,7 @@ export const IPC_GROUP_PATHS = {
   independent: "independent",
   agentComputer: "agentComputer",
   device: "device",
+  shiply: "shiply",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",

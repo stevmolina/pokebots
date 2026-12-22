@@ -1224,6 +1224,26 @@ another device, the host sends the provider's sign-in link, and for Codex, Grok,
 one-time code, to that computer or browser, which shows them and opens the link only when the admin
 asks. The provider's CLI on the host receives the login; no token travels to the admin.
 
+## Shiply devices
+
+Shiply (`https://devices.mcpbox.dev`) books real and virtual devices. Nothing goes to Shiply until a
+person links their own Shiply account. Each member of a server has a separate link. The host keeps
+the link tokens encrypted by the operating system, in a file of its own. It does not send a token to
+a client, another member or an agent.
+
+The host sends to Shiply:
+
+- at link time, the name of the computer, a random id of the computer and the permissions that it asks for;
+- the goal text of a device request, the device that the person or agent selected, and each action on it,
+  which includes typed text and URLs;
+- the input that a person gives while they control a live device;
+- only when the owner of the host turns on "Offer this computer's devices": the name of the computer,
+  the list of its booted iOS simulators, pictures of a leased simulator, and a video of each lease.
+
+The screen of a leased simulator can show what is on it. The offer is off by default, and only the
+link of the owner sees the simulators. Removing the link revokes it at Shiply and deletes it on the
+host, also while Shiply cannot be reached.
+
 ## Other network connections
 
 Network traffic can also occur when:

@@ -481,6 +481,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:mcp-member-access
 
+      - name: Run the Shiply devices E2E test
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:shiply
+
       - name: Run the server mute and unmute E2E test
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:server-mute
@@ -929,6 +933,7 @@ jobs:
             .openbot-build/sign-in-relay-paste-e2e/
             .openbot-build/sign-in-relay-replay-e2e/
             .openbot-build/mcp-member-access-e2e/
+            .openbot-build/shiply-e2e/
             .openbot-build/server-mute-e2e/
             .openbot-build/desktop-notifications-e2e/
             .openbot-build/push-notification-away-e2e/

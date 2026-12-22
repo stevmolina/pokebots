@@ -62,6 +62,8 @@ import {
   channelAllowsBrowser,
   channelBrowserAgent,
   computerLiveViewItemType,
+  type DeviceSessionEvent,
+  deviceSessionItemType,
   isMessageReaction,
   isSettingLinkId,
   marketplaceSuggestionItemType,
@@ -85,6 +87,8 @@ import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentComputerApi } from "../agent-computer/agent-computer-api";
 import { handleAgentComputerTool, isAgentComputerTool } from "../agent-computer/agent-computer-tools";
 import type { AgentTables } from "../agent-data/agent-tables";
+import type { AgentDeviceHost, AgentDeviceOrigin } from "../agent-devices/device-host";
+import { handleDeviceTool, isDeviceTool } from "../agent-devices/device-tools";
 import type { AgentStore } from "../agent-store";
 import {
   type AgentTasks,
@@ -592,6 +596,8 @@ export interface OpenBotToolRouterOptions {
   agentComputerCredential?: ((memberId: string) => IntegrationCredential<"computer"> | undefined) | undefined;
   /** The member whose allowance a turn that no person asked for uses while this computer has no key. */
   agentComputerOwnerId?: (() => string | null) | undefined;
+  /** The Shiply devices. Without it, the `device_*` tools answer that they are not available. */
+  agentDevices?: AgentDeviceHost | undefined;
   /** This build's version and system for `send_feedback`; null where this process does not know them. */
   feedbackFacts?: FeedbackFacts | null | undefined;
   /** Sends approved `send_feedback` text; null where this process has no account service. */
@@ -662,6 +668,9 @@ export class OpenBotToolRouter {
   readonly #agentComputer: AgentComputerApi | null;
   readonly #agentComputerCredential: (memberId: string) => IntegrationCredential<"computer"> | undefined;
   readonly #agentComputerOwnerId: () => string | null;
+  readonly #agentDevices: AgentDeviceHost | null;
+  /** The sessions that agents started, by thread and lease, so that a stop releases them. */
+  readonly #deviceSessions = new Map<string, Map<string, { member: string; task: string; lease: string }>>();
   readonly #feedbackFacts: FeedbackFacts | null;
   readonly #feedback: AgentFeedback | null;
   readonly #feedbackWithdrawal: FeedbackWithdrawal | null;
@@ -735,6 +744,7 @@ export class OpenBotToolRouter {
     this.#agentComputer = options.agentComputer ?? null;
     this.#agentComputerCredential = options.agentComputerCredential ?? (() => undefined);
     this.#agentComputerOwnerId = options.agentComputerOwnerId ?? (() => null);
+    this.#agentDevices = options.agentDevices ?? null;
     this.#feedbackFacts = options.feedbackFacts ?? null;
     this.#feedback = options.feedback ?? null;
     this.#feedbackWithdrawal = options.feedbackWithdrawal ?? null;
@@ -1143,6 +1153,11 @@ export class OpenBotToolRouter {
             }
             if (isAgentComputerTool(toolRequest.params.tool)) {
               const result = yield* this.#agentComputerTool(client, toolRequest, toolRequest.params);
+              if (!toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
+              return;
+            }
+            if (isDeviceTool(toolRequest.params.tool)) {
+              const result = yield* this.#deviceTool(toolRequest, toolRequest.params);
               if (!toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
               return;
             }
@@ -3334,6 +3349,102 @@ export class OpenBotToolRouter {
     if (!result.success) this.#rememberToolFailure(params.threadId, params.tool, result);
     return result;
   });
+
+  /**
+   * The `device_*` tools, with the Shiply link of the person who asked, as `#computerAccount` picks
+   * one. A turn of several people, or of an external chat, gets none.
+   */
+  readonly #deviceTool = Effect.fn("OpenBotToolRouter.deviceTool")(function* (
+    this: OpenBotToolRouter,
+    request: AppServerRequest,
+    params: DynamicToolCallParams,
+  ) {
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    const host = this.#agentDevices;
+    if (!agentId || !isDeviceTool(params.tool)) return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
+    if (!host) return openBotToolFailure(sourceText("error.shiply.unavailable"));
+    const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
+    const [requester, another] = this.#turnRequesters(agentId, params.turnId);
+    if (another) return openBotToolFailure(sourceText("error.shiply.agentSeveralPeople"));
+    if (this.#servesExternalChat(agentId, params.turnId, threadId))
+      return openBotToolFailure(sourceText("error.shiply.agentExternalChat"));
+    if (!requester) return openBotToolFailure(sourceText("error.shiply.agentNotLinked"));
+    const member = host.memberKey(requester);
+    const origin: AgentDeviceOrigin = { agentId, threadId };
+    const result = yield* handleDeviceTool(host, {
+      tool: params.tool,
+      arguments: params.arguments,
+      member,
+      origin,
+      callId: `${params.turnId}:${params.callId}`,
+      onSession: (session) => this.noteDeviceSession(member, origin, session, params.turnId),
+      onApproval: (requestId) => this.#postDeviceCard(origin, params.turnId, { kind: "request", requestId }),
+      onStopped: (ref) => this.#deviceSessions.get(threadId)?.delete(ref.lease),
+    }).pipe(Effect.raceFirst(requestAborted(request.signal)));
+    if (!result.success) this.#rememberToolFailure(params.threadId, params.tool, result);
+    return result;
+  });
+
+  noteDeviceRequest(origin: AgentDeviceOrigin, requestId: string): void {
+    this.#postDeviceCard(origin, randomUUID(), { kind: "request", requestId });
+  }
+
+  /** A session of an agent started: the chat shows its card, and a stop of the chat releases it. */
+  noteDeviceSession(
+    member: string,
+    origin: AgentDeviceOrigin,
+    session: { task: string; lease: string; state: string },
+    turnId?: string,
+  ): void {
+    const { task, lease } = session;
+    if (session.state === "ended" || session.state === "failed") return;
+    const sessions = this.#deviceSessions.get(origin.threadId) ?? new Map();
+    sessions.set(lease, { member, task, lease });
+    this.#deviceSessions.set(origin.threadId, sessions);
+    this.#postDeviceCard(origin, turnId ?? randomUUID(), { kind: "session", task, lease });
+  }
+
+  /** Releases the devices that agents started in this chat, after a stop or a delete of it. */
+  releaseDeviceSessions(threadId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const host = this.#agentDevices;
+      const sessions = [...(this.#deviceSessions.get(threadId)?.values() ?? [])];
+      this.#deviceSessions.delete(threadId);
+      if (!host) return Effect.void;
+      return Effect.forEach(
+        sessions,
+        ({ member, task, lease }) =>
+          host
+            .stopSession(member, { task, lease })
+            .pipe(Effect.catch(() => Effect.sync(() => logger.warn("A device could not be released.")))),
+        { discard: true },
+      );
+    });
+  }
+
+  /**
+   * The inline card of a device, once for each lease or request. A channel or a Slack, Discord,
+   * Telegram or WhatsApp thread gets none, as for the live view card. True when the chat shows it.
+   */
+  #postDeviceCard(origin: AgentDeviceOrigin, turnId: string, event: DeviceSessionEvent): boolean {
+    const { agentId, threadId } = origin;
+    if (this.#channels.store.channelForThread(threadId) || this.#messaging.store.linkForThread(threadId)) return false;
+    let itemType: string;
+    try {
+      itemType = deviceSessionItemType(event);
+    } catch {
+      return false;
+    }
+    const messages = this.#conversation.ensureSnapshot(agentId, threadId).messages;
+    if (messages.some((message) => message.itemType === itemType)) return true;
+    this.#postSystemCard(agentId, threadId, turnId, {
+      itemType,
+      text: sourceText(event.kind === "session" ? "status.agent.deviceSession" : "status.agent.deviceApproval"),
+      eventType: event.kind === "session" ? "device.session_started" : "device.approval_requested",
+      detail: {},
+    });
+    return true;
+  }
 
   /**
    * The MCP tools. A change waits for the user's approval, given at once for an agent with Full

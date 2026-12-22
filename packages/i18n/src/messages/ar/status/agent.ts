@@ -121,6 +121,8 @@ export const messages = {
   "status.agent.mcpServerRemove": "إزالة خادم MCP {name} وتسجيل دخوله من كل وكيل على هذا الخادم.",
   "status.agent.mcpToolCall": "تشغيل الأداة {tool} من خادم MCP {name}.",
   "status.agent.mcpSignInRequested": "يحتاج خادم MCP {name} إلى تسجيل الدخول. سجّل الدخول من المتجر، التطبيقات، {name}.",
+  "status.agent.deviceApproval": "يطلب الوكيل جهازًا مدفوعًا. يجب أن يوافق شخص عليه من الأجهزة.",
+  "status.agent.deviceSession": "بدأ الوكيل جهازًا. افتحه من الأجهزة.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",

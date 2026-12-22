@@ -309,6 +309,11 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     hideBrowserPanel,
     setSidePanelMaximized,
     openSidePanelPane,
+    shiply,
+    shiplyPane,
+    showShiplyPane,
+    shiplyPickerOpen,
+    setShiplyPickerOpen,
     toggleSidePanel,
     closeSidePanelPane,
     openSidePanelFile,
@@ -562,6 +567,14 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       server.kind === "local" ? localDevicesAvailable() : serverSupportsCapability(server, DEVICE_VIEW_CAPABILITY);
     return available ? { serverId: server.id, calls: desktopDeviceCalls() } : undefined;
   };
+  const shiplySession = () => {
+    const view = shiplyPane();
+    return view?.kind === "session" ? view : undefined;
+  };
+  const localShiplyDevice = () => {
+    const view = shiplyPane();
+    return view?.kind === "local" ? view.udid : undefined;
+  };
   const filesTitle = () => channel?.name() ?? props.agent?.name ?? "this chat";
   /** A channel message shows in this view. An agent chat opens it as a search result does. */
   function showFileMessage(messageId: string) {
@@ -580,7 +593,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const sidePanelPanes = createMemo((): SidePanelPane[] => [
     ...(props.browserEnabled !== false && channelBrowserPane() ? (["browser"] as const) : []),
     ...(filesServer() && filesSource() ? (["files"] as const) : []),
-    ...(deviceTarget() ? (["device"] as const) : []),
+    ...(deviceTarget() || shiplyPane() ? (["device"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
   /** The subagent in the Subagent pane, from the newest turn that has it. */
@@ -832,13 +845,50 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       </Show>
 
       {/* Keyed by the server, so another server gets its own view. */}
-      <Show when={activeRightPanel() === "device" && deviceTarget()?.serverId} keyed>
+      <Show when={activeRightPanel() === "device" && !shiplySession() && deviceTarget()?.serverId} keyed>
         {(serverId) => (
           <Loading>
             <DevicePanel
               serverId={serverId}
               calls={deviceTarget()?.calls ?? desktopDeviceCalls()}
+              initialDeviceId={localShiplyDevice()}
               onClose={() => closeSidePanelPane("device")}
+            />
+          </Loading>
+        )}
+      </Show>
+
+      {/* Keyed by the open, so another session gets its own view and its own control. */}
+      <Show when={activeRightPanel() === "device" && shiplySession()?.id} keyed>
+        {(_id) => (
+          <Loading>
+            <Show when={untrack(shiply)}>
+              {(target) => (
+                <ShiplyDevicePane
+                  target={target()}
+                  session={untrack(() => shiplySession()) ?? { task: "", lease: "" }}
+                  takeControl={untrack(() => shiplySession()?.control ?? false)}
+                  onClose={() => closeSidePanelPane("device")}
+                />
+              )}
+            </Show>
+          </Loading>
+        )}
+      </Show>
+
+      <Show when={shiplyPickerOpen() && shiply()}>
+        {(target) => (
+          <Loading>
+            <ShiplyPickerDialog
+              target={target()}
+              serverName={props.server?.name}
+              threadId={props.threads?.open?.threadId ?? props.agent?.threadId ?? undefined}
+              openUrl={(url) => void conversationRuntime(props).openUrl(url)}
+              onOpenSession={(session) =>
+                showShiplyPane({ kind: "session", task: session.task, lease: session.lease, control: false })
+              }
+              onOpenLocal={(udid) => showShiplyPane({ kind: "local", udid })}
+              onClose={() => setShiplyPickerOpen(false)}
             />
           </Loading>
         )}
@@ -1218,5 +1268,7 @@ const BrowserFullViewAdapter = lazy(() => import("./BrowserFullViewAdapter"));
 const FilePreviewPanel = lazy(() => import("./FilePreviewPanel"));
 const ChatFilesPanel = lazy(() => import("../files/ChatFilesPanel"));
 const DevicePanel = lazy(() => import("../device/DevicePanel"));
+const ShiplyDevicePane = lazy(() => import("../shiply/ShiplyDevicePane"));
+const ShiplyPickerDialog = lazy(() => import("../shiply/ShiplyPickerDialog"));
 
 const BrowserPreviewSidebar = lazy(() => import("./BrowserPreviewSidebar"));
