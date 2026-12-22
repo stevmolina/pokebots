@@ -1,15 +1,11 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { Button, Dialog, Field, Input } from "@pokebots/ui";
-import { For, Show } from "solid-js";
-import { avatarArtworkColor, avatarColorChoices, isAvatarArtworkColorChoice } from "../../bloub-avatar";
+import { Show } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "./AgentAvatar";
-import { avatarColorChoiceLabel } from "./avatar-hue-label";
-import { FIRST_AGENT_AVATAR_SEEDS, type FirstAgentDraft } from "./FirstAgentSetup";
+import type { FirstAgentDraft } from "./FirstAgentSetup";
 import { instructionsTooLong } from "./InstructionsLimit";
-
-/** The face choices are small. At the default eye size their eyes are too small to compare. */
-const FACE_CHOICE_EYE_SCALE = 1.25;
+import { MascotPicker } from "./MascotPicker";
 
 export interface NewAgentDialogProps {
   value: FirstAgentDraft;
@@ -29,7 +25,6 @@ export function NewAgentDialog(props: NewAgentDialogProps) {
   const { t, sourceText } = useText();
   const canSubmit = () =>
     Boolean(props.value.name.trim()) && !instructionsTooLong(props.value.purpose) && !props.submitting;
-  const automaticColor = () => props.value.avatarHue === null && (props.value.avatarColor ?? null) === null;
 
   function updateDraft(updates: Partial<FirstAgentDraft>): void {
     if (props.submitting) return;
@@ -67,81 +62,15 @@ export function NewAgentDialog(props: NewAgentDialogProps) {
               />
             </div>
 
-            <fieldset class="first-agent-avatar-fieldset new-agent-dialog-fieldset" disabled={props.submitting}>
-              <legend class="sr-only">{t("agent.setup.color")}</legend>
-              <div class="first-agent-color-options">
-                <Button
-                  variant="ghost"
-                  type="button"
-                  size="sm"
-                  class="first-agent-color-choice"
-                  aria-label={t("agent.setup.colorAutomatic")}
-                  aria-pressed={automaticColor() ? "true" : "false"}
-                  data-cuelume-tap="select"
-                  onClick={() => updateDraft({ avatarHue: null, avatarColor: null })}
-                >
-                  <span
-                    class="first-agent-color-swatch"
-                    style={{ background: avatarArtworkColor(props.value.avatarSeed, null) }}
-                  />
-                </Button>
-                <For each={avatarColorChoices(props.value.avatarSeed)}>
-                  {(option) => (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      size="sm"
-                      class="first-agent-color-choice"
-                      aria-label={t("agent.setup.colorOption", { color: t(avatarColorChoiceLabel(option)) })}
-                      aria-pressed={
-                        isAvatarArtworkColorChoice(
-                          props.value.avatarSeed,
-                          option,
-                          props.value.avatarHue,
-                          props.value.avatarColor,
-                        )
-                          ? "true"
-                          : "false"
-                      }
-                      data-cuelume-tap="select"
-                      onClick={() => updateDraft({ avatarHue: option.hue, avatarColor: option.color })}
-                    >
-                      <span class="first-agent-color-swatch" style={{ background: option.swatch }} />
-                    </Button>
-                  )}
-                </For>
-              </div>
-            </fieldset>
-
-            <fieldset class="first-agent-avatar-fieldset new-agent-dialog-fieldset" disabled={props.submitting}>
-              <legend class="sr-only">{t("agent.setup.face")}</legend>
-              <div class="first-agent-face-options">
-                <For each={FIRST_AGENT_AVATAR_SEEDS}>
-                  {(seed, index) => (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      size="sm"
-                      class="first-agent-face-choice"
-                      aria-label={t("agent.setup.faceOption", { number: index() + 1 })}
-                      aria-pressed={props.value.avatarSeed === seed ? "true" : "false"}
-                      data-cuelume-tap="select"
-                      onClick={() => updateDraft({ avatarSeed: seed })}
-                    >
-                      <AgentAvatar
-                        seed={seed}
-                        hue={props.value.avatarHue}
-                        color={props.value.avatarColor ?? null}
-                        motion="idle"
-                        animationOffset={index() * 0.16}
-                        eyeScale={FACE_CHOICE_EYE_SCALE}
-                      />
-                    </Button>
-                  )}
-                </For>
-              </div>
-            </fieldset>
-
+            <div class="first-mascots">
+              <MascotPicker
+                seed={props.value.avatarSeed}
+                hue={props.value.avatarHue}
+                color={props.value.avatarColor ?? null}
+                disabled={Boolean(props.submitting)}
+                onChange={(choice) => updateDraft(choice)}
+              />
+            </div>
             <Field label={t("agent.setup.name")} required>
               <Input
                 value={props.value.name}

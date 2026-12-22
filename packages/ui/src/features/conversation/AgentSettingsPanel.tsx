@@ -1,4 +1,3 @@
-import type { ExpressionId } from "@norbert_bodziony/bloub";
 import {
   agentProviderDescriptor,
   agentProviderName,
@@ -51,34 +50,17 @@ import {
   Input,
   Pencil,
   Popover,
-  RotateCcw,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Shuffle,
   SlidingTabs,
   Switch,
   Text,
   X,
 } from "@pokebots/ui";
 import { normalizeAvatarFile } from "@pokebots/ui/avatar-image";
-import {
-  AVATAR_EXPRESSIONS,
-  AVATAR_STYLES,
-  type AvatarColorChoice,
-  type AvatarStyle,
-  avatarColorChoices,
-  avatarDefaultSeed,
-  avatarHueForColor,
-  avatarSeedForFace,
-  avatarStyleForSeed,
-  bloubAvatarProfile,
-  isAvatarArtworkColorChoice,
-  SUPPORTED_AVATAR_SILHOUETTES,
-  type SupportedAvatarSilhouetteId,
-} from "@pokebots/ui/bloub-avatar";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { findModelOption } from "@pokebots/ui/components/provider-accounts";
 import { ResizableTextarea } from "@pokebots/ui/components/ResizableTextarea";
@@ -100,20 +82,9 @@ import {
 } from "@pokebots/ui/features/browser/BrowserProfileSelect";
 import { errorReference } from "@pokebots/user-errors";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createStore,
-  For,
-  onCleanup,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { avatarColorChoiceLabel } from "../agents/avatar-hue-label";
-import { POKEBOTS_MASCOTS } from "../agents/pokebots-mascots";
+import { type MascotChoice, MascotPicker } from "../agents/MascotPicker";
 import { SERVER_NOTIFICATION_LEVEL_LABELS } from "../servers/ServerActionItems";
 import { AgentChatColorRow } from "../settings/ChatColorSetting";
 import { AgentDeleteHistoryDialog } from "./AgentDeleteHistoryDialog";
@@ -519,14 +490,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
   const agentForeignProvider = () => foreignProvider(props.agent.provider);
   /** The provider whose capabilities apply. A foreign agent leaves `draft.runtime.provider` stale. */
   const knownProvider = () => (agentForeignProvider() === undefined ? draft.runtime.provider : undefined);
-  /** The shape, eyes and automatic colour that the saved seed draws. */
-  const avatarFace = createMemo(() => bloubAvatarProfile(draft.avatar.seed, null));
-  /** Plush or flat. The saved seed says which, so every app that knows styles draws the same one. */
-  const avatarStyle = createMemo(() => avatarStyleForSeed(draft.avatar.seed));
-  const avatarResetSeed = createMemo(() => avatarDefaultSeed(props.agent.id, avatarStyle()));
-  const avatarColorSelected = (choice: AvatarColorChoice) =>
-    isAvatarArtworkColorChoice(draft.avatar.seed, choice, draft.avatar.hue, draft.avatar.color);
-  const automaticColorSelected = () => draft.avatar.hue === null && draft.avatar.color === null;
   let avatarPickerRoot: HTMLDivElement | undefined;
   let avatarFileInput: HTMLInputElement | undefined;
   let lastSignature: string | undefined;
@@ -612,7 +575,10 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
           state.avatar.seed = agent.avatarSeed;
           state.avatar.hue = agent.avatarHue;
           state.avatar.color = agent.avatarColor ?? null;
-          if (agentChanged) state.avatar.pickerOpen = false;
+          if (agentChanged) {
+            state.avatar.pickerOpen = false;
+            state.avatar.uploadBusy = false;
+          }
         });
       }),
   );
@@ -809,17 +775,6 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
-  /** Saves one Pokebots mascot as the agent picture, through the same path as an upload. */
-  async function selectMascot(url: string): Promise<void> {
-    try {
-      const response = await fetch(url);
-      const blob = await response.blob();
-      await uploadAgentAvatar(new File([blob], "pokebots-mascot.webp", { type: "image/webp" }));
-    } catch (error) {
-      reportSaveError(props.agent.id, error, t("agentSettings.avatar.processFailed"));
-    }
-  }
-
   async function uploadAgentAvatar(file: File | undefined): Promise<void> {
     if (!file) return;
     setDraft((state) => {
@@ -840,42 +795,34 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     }
   }
 
-  /**
-   * Saves a generated face. The automatic colour comes from the seed, so a face on the automatic colour
-   * that the new seed would colour differently keeps `color` as a chosen one. Back on the agent's own
-   * seed, a hue that only kept the colour of that seed is automatic again.
-   */
-  async function selectGeneratedAvatar(seed: string, color: string): Promise<void> {
-    const seedColor = bloubAvatarProfile(seed, null).color;
-    let hue: AvatarHue | null | undefined;
-    if (automaticColorSelected() && seedColor !== color) hue = avatarHueForColor(color) ?? undefined;
-    else if (
-      seed === props.agent.id &&
-      draft.avatar.color === null &&
-      draft.avatar.hue === avatarHueForColor(seedColor)
-    ) {
-      hue = null;
-    }
-    if (avatarUrl() && !(await setCustomAvatar(null))) return;
+  async function chooseMascot(choice: MascotChoice): Promise<void> {
+    const id = props.agent.id;
+    const photo = avatarUrl();
+    const previous = { ...draft.avatar };
     setDraft((state) => {
-      state.avatar.seed = seed;
-      if (hue !== undefined) state.avatar.hue = hue;
+      state.avatar.seed = choice.avatarSeed;
+      state.avatar.hue = choice.avatarHue;
+      state.avatar.color = choice.avatarColor;
+      state.avatar.uploadBusy = true;
     });
-    await saveAgentPatch(hue === undefined ? { avatarSeed: seed } : { avatarSeed: seed, avatarHue: hue });
-  }
-
-  /** Draws the chosen shape, eyes or style, and keeps the rest of the face. */
-  async function selectAvatarFace(change: {
-    shape?: SupportedAvatarSilhouetteId;
-    expression?: ExpressionId;
-    style?: AvatarStyle;
-  }): Promise<void> {
-    const current = avatarFace();
-    const face = { shape: change.shape ?? current.shape, expression: change.expression ?? current.expression };
-    const style = change.style ?? avatarStyle();
-    // A face control must save the explicit face that its preview shows.
-    const seed = avatarSeedForFace(props.agent.id, face, style);
-    await selectGeneratedAvatar(seed, current.color);
+    const saved = await saveAgentPatch(choice, id);
+    // Keep an uploaded photo until the underlying mascot has saved successfully.
+    if (saved && photo && id === props.agent.id && avatarUrl() === photo) {
+      try {
+        await props.onSetAgentAvatar(id, null);
+      } catch (error) {
+        reportSaveError(id, error, t("agentSettings.avatar.saveFailed"));
+      }
+    }
+    if (disposed || id !== props.agent.id) return;
+    setDraft((state) => {
+      if (!saved) {
+        state.avatar.seed = previous.seed;
+        state.avatar.hue = previous.hue;
+        state.avatar.color = previous.color;
+      }
+      state.avatar.uploadBusy = false;
+    });
   }
 
   async function selectModel(
@@ -1184,8 +1131,11 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         <Pencil class="agent-settings-avatar-badge-icon" />
                       </span>
                     </Popover.Trigger>
-                    <Popover.Content class="avatar-editor" aria-hidden={draft.avatar.pickerOpen ? undefined : "true"}>
-                      <Popover.Title class="sr-only">{t("agentSettings.avatar.editor")}</Popover.Title>
+                    <Popover.Content
+                      class="avatar-editor mascot-editor"
+                      aria-hidden={draft.avatar.pickerOpen ? undefined : "true"}
+                    >
+                      <Popover.Title class="mascot-title">{t("agentSettings.avatar.editor")}</Popover.Title>
                       <Input
                         ref={(element) => (avatarFileInput = element)}
                         class="sr-only"
@@ -1194,240 +1144,44 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                         accept="image/png,image/jpeg,image/gif,image/webp"
                         onChange={(event) => void uploadAgentAvatar(event.currentTarget.files?.[0])}
                       />
-                      <div class="avatar-editor-heading">
-                        <span>{t("agentSettings.avatar.image")}</span>
-                        <div class="avatar-editor-actions">
-                          <Show when={avatarUrl()}>
-                            <Button
-                              variant="outline"
-                              type="button"
-                              disabled={draft.avatar.uploadBusy}
-                              onClick={() => void setCustomAvatar(null)}
-                            >
-                              {t("common.remove")}
-                            </Button>
-                          </Show>
-                        </div>
+                      <div class="mascot-preview">
+                        <AgentAvatar
+                          seed={draft.avatar.seed}
+                          hue={draft.avatar.hue}
+                          color={draft.avatar.color}
+                          url={avatarUrl()}
+                        />
                       </div>
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        class={["avatar-image-upload", { "avatar-image-upload-active": Boolean(avatarUrl()) }]}
+                      <MascotPicker
+                        seed={draft.avatar.seed}
+                        hue={draft.avatar.hue}
+                        color={draft.avatar.color}
+                        photo={Boolean(avatarUrl())}
                         disabled={draft.avatar.uploadBusy}
-                        onClick={() => avatarFileInput?.click()}
-                      >
-                        <span class="avatar-image-upload-preview">
-                          <Show
-                            when={avatarUrl()}
-                            fallback={
-                              <svg aria-hidden="true" viewBox="0 0 24 24">
-                                <path d="M12 5v14M5 12h14" />
-                              </svg>
-                            }
-                          >
-                            <AgentAvatar
-                              seed={draft.avatar.seed}
-                              hue={draft.avatar.hue}
-                              color={draft.avatar.color}
-                              url={avatarUrl()}
-                            />
-                          </Show>
-                        </span>
-                        <span>
-                          <strong>
-                            {avatarUrl()
-                              ? t("agentSettings.avatar.replaceImage")
-                              : t("agentSettings.avatar.uploadImage")}
-                          </strong>
-                          <small>{t("agentSettings.avatar.imageHint")}</small>
-                        </span>
-                      </Button>
-                      <div class="avatar-editor-heading">
-                        <span>{t("agentSettings.avatar.mascots")}</span>
-                      </div>
-                      <fieldset class="avatar-face-grid" aria-label={t("agentSettings.avatar.mascots")}>
-                        <For each={[...POKEBOTS_MASCOTS]}>
-                          {(mascot, index) => (
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              class="avatar-face-choice"
-                              disabled={draft.avatar.uploadBusy}
-                              aria-label={t("agentSettings.avatar.mascotOption", { number: index() + 1 })}
-                              onClick={() => void selectMascot(mascot)}
-                            >
-                              <img
-                                src={mascot}
-                                alt=""
-                                draggable={false}
-                                style={{
-                                  width: "100%",
-                                  height: "100%",
-                                  "object-fit": "cover",
-                                  "border-radius": "var(--openbot-radius-md)",
-                                }}
-                              />
-                            </Button>
-                          )}
-                        </For>
-                      </fieldset>
-                      <div class="avatar-editor-divider" />
-                      <div class="avatar-editor-heading">
-                        <span>{t("agentSettings.avatar.shape")}</span>
-                        <div class="avatar-editor-heading-end">
-                          <SlidingTabs.Root
-                            value={avatarStyle()}
-                            onChange={(value) => {
-                              const style = AVATAR_STYLES.find((option) => option === value);
-                              if (style && style !== avatarStyle()) void selectAvatarFace({ style });
-                            }}
-                          >
-                            <SlidingTabs.List class="avatar-style-tabs" aria-label={t("agentSettings.avatar.style")}>
-                              <SlidingTabs.Trigger value="plush">
-                                {t("agentSettings.avatar.stylePlush")}
-                              </SlidingTabs.Trigger>
-                              <SlidingTabs.Trigger value="flat">
-                                {t("agentSettings.avatar.styleFlat")}
-                              </SlidingTabs.Trigger>
-                            </SlidingTabs.List>
-                          </SlidingTabs.Root>
-                          <div class="avatar-editor-actions">
-                            <Show when={draft.avatar.seed !== avatarResetSeed()}>
-                              <IconButton
-                                variant="outline"
-                                type="button"
-                                label={t("agentSettings.avatar.resetToId")}
-                                onClick={() =>
-                                  void selectGeneratedAvatar(
-                                    avatarResetSeed(),
-                                    bloubAvatarProfile(props.agent.id, null).color,
-                                  )
-                                }
-                              >
-                                <RotateCcw aria-hidden="true" />
-                              </IconButton>
-                            </Show>
-                            <IconButton
-                              variant="outline"
-                              type="button"
-                              label={t("agentSettings.avatar.shuffle")}
-                              onClick={() => void selectAvatarFace(randomAvatarFace(avatarFace()))}
-                            >
-                              <Shuffle aria-hidden="true" />
-                            </IconButton>
-                          </div>
-                        </div>
-                      </div>
-                      <fieldset
-                        class="avatar-face-grid avatar-shape-grid"
-                        aria-label={t("agentSettings.avatar.shapes")}
-                      >
-                        <For each={SUPPORTED_AVATAR_SILHOUETTES}>
-                          {(shape, index) => (
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              class={[
-                                "avatar-face-choice",
-                                { "avatar-choice-selected": !avatarUrl() && avatarFace().shape === shape },
-                              ]}
-                              aria-label={t("agentSettings.avatar.shapeOption", { number: index() + 1 })}
-                              aria-pressed={!avatarUrl() && avatarFace().shape === shape ? "true" : "false"}
-                              data-cuelume-tap="select"
-                              onClick={() => void selectAvatarFace({ shape })}
-                            >
-                              <AgentAvatar
-                                seed={draft.avatar.seed}
-                                hue={draft.avatar.hue}
-                                color={draft.avatar.color}
-                                shape={shape}
-                                transition="cut"
-                              />
-                            </Button>
-                          )}
-                        </For>
-                      </fieldset>
-                      <div class="avatar-editor-divider" />
-                      <div class="avatar-editor-heading">
-                        <span>{t("agentSettings.avatar.eyes")}</span>
-                      </div>
-                      <fieldset
-                        class="avatar-face-grid avatar-eyes-grid"
-                        aria-label={t("agentSettings.avatar.eyesLabel")}
-                      >
-                        <For each={AVATAR_EXPRESSIONS}>
-                          {(expression, index) => (
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              class={[
-                                "avatar-face-choice",
-                                { "avatar-choice-selected": !avatarUrl() && avatarFace().expression === expression },
-                              ]}
-                              aria-label={t("agentSettings.avatar.eyesOption", { number: index() + 1 })}
-                              aria-pressed={!avatarUrl() && avatarFace().expression === expression ? "true" : "false"}
-                              data-cuelume-tap="select"
-                              onClick={() => void selectAvatarFace({ expression })}
-                            >
-                              <AgentAvatar
-                                seed={draft.avatar.seed}
-                                hue={draft.avatar.hue}
-                                color={draft.avatar.color}
-                                expression={expression}
-                                transition="cut"
-                              />
-                            </Button>
-                          )}
-                        </For>
-                      </fieldset>
-                      <div class="avatar-editor-divider" />
-                      <div class="avatar-editor-heading">
-                        <span>{t("agentSettings.avatar.color")}</span>
-                      </div>
-                      <fieldset class="avatar-color-grid" aria-label={t("agentSettings.avatar.colorLabel")}>
+                        onChange={(choice) => void chooseMascot(choice)}
+                      />
+                      <div class="mascot-upload">
                         <Button
                           variant="ghost"
                           type="button"
-                          class={["avatar-color-choice", { "avatar-choice-selected": automaticColorSelected() }]}
-                          aria-label={t("agentSettings.avatar.autoColor")}
-                          aria-pressed={automaticColorSelected() ? "true" : "false"}
-                          data-cuelume-tap="select"
-                          onClick={() => {
-                            setDraft((state) => {
-                              state.avatar.hue = null;
-                              state.avatar.color = null;
-                            });
-                            void saveAgentPatch({ avatarHue: null, avatarColor: null });
-                          }}
+                          title={t("agentSettings.avatar.imageHint")}
+                          disabled={draft.avatar.uploadBusy}
+                          onClick={() => avatarFileInput?.click()}
                         >
-                          <span class="avatar-color-swatch avatar-color-swatch-auto">
-                            {t("agentSettings.avatar.autoInitial")}
-                          </span>
+                          +{" "}
+                          {avatarUrl() ? t("agentSettings.avatar.replaceImage") : t("agentSettings.avatar.uploadImage")}
                         </Button>
-                        <For each={avatarColorChoices(draft.avatar.seed)}>
-                          {(option) => (
-                            <Button
-                              variant="ghost"
-                              type="button"
-                              class={["avatar-color-choice", { "avatar-choice-selected": avatarColorSelected(option) }]}
-                              aria-label={t("agentSettings.avatar.hueColor", {
-                                hue: t(avatarColorChoiceLabel(option)),
-                              })}
-                              aria-pressed={avatarColorSelected(option) ? "true" : "false"}
-                              data-cuelume-tap="select"
-                              onClick={() => {
-                                setDraft((state) => {
-                                  state.avatar.hue = option.hue;
-                                  state.avatar.color = option.color;
-                                });
-                                void saveAgentPatch({ avatarHue: option.hue, avatarColor: option.color });
-                              }}
-                            >
-                              <span class="avatar-color-swatch" style={{ background: option.swatch }} />
-                            </Button>
-                          )}
-                        </For>
-                      </fieldset>
+                        <Show when={avatarUrl()}>
+                          <Button
+                            variant="outline"
+                            type="button"
+                            disabled={draft.avatar.uploadBusy}
+                            onClick={() => void setCustomAvatar(null)}
+                          >
+                            {t("common.remove")}
+                          </Button>
+                        </Show>
+                      </div>
                     </Popover.Content>
                   </Popover.Root>
                 </div>
@@ -1976,19 +1730,3 @@ const ACCESS_LABEL = {
   ask: "agentSettings.access.ask",
   full: "agentSettings.access.full",
 } as const satisfies Record<AgentPermissionLevel, AppTextKey>;
-
-/** Another shape and other eyes, never the ones the face has now. */
-function randomAvatarFace(current: { shape: SupportedAvatarSilhouetteId; expression: ExpressionId }): {
-  shape: SupportedAvatarSilhouetteId;
-  expression: ExpressionId;
-} {
-  return {
-    shape: randomOther(SUPPORTED_AVATAR_SILHOUETTES, current.shape),
-    expression: randomOther(AVATAR_EXPRESSIONS, current.expression),
-  };
-}
-
-function randomOther<T>(items: readonly T[], current: T): T {
-  const others = items.filter((item) => item !== current);
-  return others[Math.floor(Math.random() * others.length)] ?? current;
-}

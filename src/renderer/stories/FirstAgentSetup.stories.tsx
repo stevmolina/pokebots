@@ -12,9 +12,9 @@ import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT_STATUS, STORY_MODELS } from "./fixtures";
 
-// The first face, as the app picks one at random. Story args are made before a provider renders, so
+// Story args are made before a provider renders, so
 // the default name is English.
-const DEFAULT_FIRST_AGENT_DRAFT = createFirstAgentDraft(() => 0);
+const DEFAULT_FIRST_AGENT_DRAFT = createFirstAgentDraft();
 
 function draftFromSuggestion(suggestion: FirstAgentSuggestion): FirstAgentDraft {
   const { t } = currentText();

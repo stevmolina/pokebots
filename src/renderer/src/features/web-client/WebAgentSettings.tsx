@@ -157,6 +157,7 @@ export function WebAgentSettings(props: {
         initialMessage: createAgentInitialMessage(value, props.capabilities.includes(AGENT_WELCOME_CAPABILITY)),
         avatarSeed: value.avatarSeed,
         avatarHue: value.avatarHue,
+        avatarColor: value.avatarColor ?? null,
         ...(supportsModelSelection() && selectedModel && isKnownAgentProvider(selectedModel.provider)
           ? {
               provider: selectedModel.provider,

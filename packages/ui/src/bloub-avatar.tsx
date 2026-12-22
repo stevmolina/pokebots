@@ -4,6 +4,8 @@ import { POKEBOTS_LANDING_ARTWORK, pokebotsDefaultPortrait } from "@pokebots/bra
 import type { AvatarColor, AvatarHue } from "@pokebots/contracts/ipc";
 import { render } from "@solidjs/web";
 import { flush } from "solid-js";
+import { mascotImage } from "./features/agents/mascot-color";
+import { mascotForSeed } from "./features/agents/pokebots-mascots";
 import { POKEBOTS_PORTRAIT_IMAGES } from "./features/agents/pokebots-portraits";
 
 /**
@@ -56,7 +58,12 @@ export function createStaticAvatarSvg(
     svg.setAttribute("aria-hidden", "true");
     svg.setAttribute("focusable", "false");
     const image = document.createElementNS("http://www.w3.org/2000/svg", "image");
-    image.setAttribute("href", POKEBOTS_PORTRAIT_IMAGES[portrait]);
+    const mascot = mascotForSeed(seed);
+    image.setAttribute("href", mascot?.src ?? POKEBOTS_PORTRAIT_IMAGES[portrait]);
+    if (mascot && (color || hue !== null))
+      void mascotImage(mascot, bloubAvatarProfile(seed, hue, color).color).then((url) =>
+        image.setAttribute("href", url),
+      );
     image.setAttribute("width", "100");
     image.setAttribute("height", "100");
     svg.appendChild(image);

@@ -2579,18 +2579,6 @@ textarea {
   white-space: nowrap;
 }
 
-.avatar-editor-heading-end {
-  display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
-}
-
-/* The heading is upper case. The style tabs keep the case of other tabs. */
-.avatar-style-tabs {
-  text-transform: none;
-  letter-spacing: normal;
-}
-
 .avatar-editor-actions {
   display: flex;
   align-items: center;
@@ -2776,17 +2764,6 @@ textarea {
 }
 
 /* The eyes are the only change in this grid, so its faces are larger. */
-.avatar-eyes-grid .avatar-face-choice {
-  height: 46px;
-}
-
-.avatar-eyes-grid .agent-avatar {
-  --agent-avatar-optical-offset: calc(38px * -0.14);
-
-  width: 38px;
-  height: 38px;
-}
-
 .avatar-color-grid {
   display: grid;
   min-width: 0;
