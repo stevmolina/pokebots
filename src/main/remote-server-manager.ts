@@ -715,6 +715,24 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       // after a few seconds already read it after its first drop.
       if (wasOnline && firstDrop) this.emit("directoryInvalidated");
     });
+    // The network of this computer is away and the connection waits for it. The user sees the same state
+    // as after a drop, but nothing connects again: the same connection comes back, or it disconnects.
+    this.#webrtcTransport?.on("pathLost", (serverId) => {
+      if (this.#events.isReconnectSuspended(serverId)) return;
+      this.#connections.setState(serverId, "offline");
+      this.#presence.markOffline(serverId);
+      this.#emitChanged();
+    });
+    this.#webrtcTransport?.on("pathRestored", (serverId) => {
+      if (this.#events.isReconnectSuspended(serverId)) return;
+      this.#events.transportConnected(serverId);
+      this.#events.markSeenOnline(serverId);
+      this.#connections.setState(serverId, "online");
+      this.#connections.clearIssue(serverId);
+      this.#emitChanged();
+      const transport = this.#webrtcTransport;
+      if (transport) this.#background(transport.requestRuntimeSnapshot(serverId).pipe(Effect.catch(() => Effect.void)));
+    });
     // A failed attempt can end with no error event, such as a timeout. The server then stayed offline
     // with no issue, and the full-window loading screen waits for an issue to end (#5273).
     // The failure says why, so a host that is online on Signal does not read as "not reachable" (#6873).
@@ -1219,6 +1237,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#webrtcTransport?.resume();
     yield* this.#events.wake();
   }).bind(this);
+
+  /** The network of this computer came back. Each server that waits for its backoff connects at once. */
+  networkReturned(): void {
+    this.#events.networkReturned();
+  }
 
   /**
    * The screen unlocked or the user became active. After a sleep this is a wake that the user sees,

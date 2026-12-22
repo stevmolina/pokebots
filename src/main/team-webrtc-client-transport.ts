@@ -107,6 +107,9 @@ interface TeamWebRtcClientTransportEvents {
   connected: [hostId: string];
   /** `wasConnected`: a connection in use ended, not an attempt. */
   disconnected: [hostId: string, wasConnected: boolean, reason?: DevicePeerCloseReason];
+  /** A connection in use lost its network and waits for it. `pathRestored` or `disconnected` follows. */
+  pathLost: [hostId: string];
+  pathRestored: [hostId: string];
   event: [hostId: string, event: AgentEvent | TeamRealtimeEvent];
   path: [hostId: string, path: "p2p" | "relay", iceCandidate?: TeamWebRtcIceCandidate];
   error: [hostId: string, code: string, message: string];
@@ -216,6 +219,10 @@ interface ActiveHost {
   expiresAt: number;
   principalId: string;
   connected: boolean;
+  /** The connection waits for the network. New requests fail before they are sent. */
+  pathLost: boolean;
+  /** Signal held this attempt until the host came back. The connection trace shows it. */
+  hostWaited: boolean;
   /** compact-rpc-v1: `auth-complete` was sent and RPCs are pipelined while `auth-confirmed` is still in flight. */
   awaitingConfirmation: boolean;
   connecting: Deferred.Deferred<void, RemoteWorkflowError> | null;
@@ -359,6 +366,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     options.bridge.on("rpcBulkClosed", this.#onRpcBulkClosed);
     options.bridge.on("data", developmentLink(this.#onData, half, options.developmentDownlinkKbps ?? 0));
     options.bridge.on("path", this.#onPath);
+    options.bridge.on("pathLost", this.#onPathLost);
+    options.bridge.on("pathRestored", this.#onPathRestored);
     options.bridge.on("error", this.#onError);
     options.bridge.on("signalReady", this.#onSignalReady);
     options.bridge.on("signalOpen", this.#onSignalOpen);
@@ -600,7 +609,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
    * to reconcile its own state with the transport's needs to be able to ask.
    */
   isConnected(hostId: string): boolean {
-    return this.#active.get(hostId)?.connected === true;
+    const active = this.#active.get(hostId);
+    return active?.connected === true && !active.pathLost;
   }
 
   readonly request = Effect.fn("TeamWebRtcClient.request")(function* (
@@ -1237,6 +1247,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       this.#options.bridge.off("rpcBulkClosed", this.#onRpcBulkClosed);
       this.#options.bridge.off("data", this.#onData);
       this.#options.bridge.off("path", this.#onPath);
+      this.#options.bridge.off("pathLost", this.#onPathLost);
+      this.#options.bridge.off("pathRestored", this.#onPathRestored);
       this.#options.bridge.off("error", this.#onError);
       this.#options.bridge.off("signalReady", this.#onSignalReady);
       this.#options.bridge.off("signalOpen", this.#onSignalOpen);
@@ -1281,7 +1293,14 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       yield* this.disconnect(hostId);
       current = undefined;
     }
-    if (current?.connected) return;
+    // The peer sends what it holds when the network returns. A request that is not sent yet fails now, as
+    // after a drop, so it cannot run minutes later.
+    if (current?.connected) {
+      if (this.#active.get(hostId)?.pathLost !== true || retryNow) return;
+      return yield* new RemoteWorkflowError({
+        cause: new TeamWebRtcRequestError(503, "remote_disconnected", sourceText("error.remote.hostDisconnected")),
+      });
+    }
     const connecting = current?.connecting;
     if (connecting) return yield* Deferred.await(connecting);
     const retry = this.#connectRetries.get(hostId);
@@ -1301,6 +1320,8 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       expiresAt: current?.expiresAt ?? 0,
       principalId,
       connected: false,
+      pathLost: false,
+      hostWaited: false,
       awaitingConfirmation: false,
       connecting: null,
       cancelled: false,
@@ -1516,6 +1537,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // A Signal socket that opens again says it again. The first one sets the limit.
         if (waitingHostId !== hostId || hostWaited) return;
         hostWaited = true;
+        active.hostWaited = true;
         clearTimeout(timer);
         timer = setTimeout(
           () => this.#onError(hostId, "host_unavailable", sourceText("error.remote.hostOffline")),
@@ -1685,7 +1707,23 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   };
 
   readonly #onSignalReady = (hostId: string): void => {
-    if (this.#active.has(hostId)) this.#options.connectTrace?.mark(hostId, "signal");
+    const active = this.#active.get(hostId);
+    // `held`: the step has the time that the host was away, not the time of the network.
+    if (active) this.#options.connectTrace?.mark(hostId, "signal", active.hostWaited ? "held" : "ok");
+  };
+
+  readonly #onPathLost = (hostId: string): void => {
+    const active = this.#active.get(hostId);
+    if (!active?.connected) return;
+    active.pathLost = true;
+    this.emit("pathLost", hostId);
+  };
+
+  readonly #onPathRestored = (hostId: string): void => {
+    const active = this.#active.get(hostId);
+    if (!active?.pathLost) return;
+    active.pathLost = false;
+    this.emit("pathRestored", hostId);
   };
 
   readonly #onConnected = (hostId: string, binding?: { localFingerprint: string; remoteFingerprint: string }): void => {
@@ -1769,6 +1807,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     this.#sentCapabilityKeys.delete(hostId);
     this.#clearEventAck(hostId);
     active.connected = false;
+    active.pathLost = false;
     active.awaitingConfirmation = false;
     this.#lastEventSequence.delete(hostId);
     for (const [requestId, pending] of this.#pending) {

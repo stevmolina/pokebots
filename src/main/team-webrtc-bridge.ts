@@ -41,9 +41,12 @@ interface TeamWebRtcBridgeEvents {
   ];
   connected: [peerId: string, binding?: { localFingerprint: string; remoteFingerprint: string }];
   disconnected: [peerId: string, reason?: DevicePeerCloseReason];
+  /** The network of this computer came back. */
+  networkReturned: [];
   /**
-   * A host child peer stopped getting ICE consent answers, as when iOS suspends the phone app. The
-   * peer stays open: the phone can come back on it. `pathRestored` follows when it does.
+   * A host child peer stopped getting ICE consent answers, as when iOS suspends the phone app, or a
+   * client peer lost its network. The peer stays open: it can come back on the same connection.
+   * `pathRestored` follows when it does, and `disconnected` when it does not.
    */
   pathLost: [peerId: string];
   pathRestored: [peerId: string];
@@ -402,6 +405,7 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
       );
       return;
     }
+    if (message.type === "network-online") this.emit("networkReturned");
     if (!message.peerId) return;
     if (
       message.type === "incoming-peer" &&

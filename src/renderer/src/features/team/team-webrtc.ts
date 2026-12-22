@@ -1,6 +1,7 @@
 import { isString } from "@pokebots/contracts/runtime-values";
 import { decodeSignalServerMessage } from "@pokebots/contracts/signal-protocol/decode";
 import {
+  SIGNAL_DEFAULT_RECONNECT_GRACE_MS,
   SIGNAL_NO_READY_CLOSE_CODE,
   SIGNAL_PROTOCOL_VERSION,
   SIGNAL_TURN_REFRESH_INTERVAL_MS,
@@ -143,8 +144,19 @@ interface PeerState {
   iceRestarts: number;
   /** Set by `replaceSignal`: after a network change the path can be dead while it still reports `connected`. */
   restartIceOnReady: boolean;
-  /** A host child whose path failed. Main counts the phone as away until the path comes back. */
+  /**
+   * Main knows that the path is lost, until it comes back. On a host child, its phone counts as away.
+   * On a client, the server shows as offline while the peer waits for the network.
+   */
   pathLost: boolean;
+  /** When the path of a client was lost, or 0. */
+  pathLostAt: number;
+  /** When Signal last answered this client. After `pathLostAt`, it shows that the network works. */
+  signalAnsweredAt: number;
+  /** When the current Signal socket started to connect. */
+  signalStartedAt: number;
+  /** How long Signal keeps the connection of a client whose socket is gone. */
+  reconnectGraceMs: number;
   signalChain: Promise<void>;
   closed: boolean;
   /** When the host received the first offer for this device. */
@@ -158,10 +170,18 @@ interface PeerState {
 // After a sleep or a network change the path can stay `disconnected` or `failed`. Trigger an ICE
 // restart quickly (`ICE_RESTART_DELAY_MS`, matching mobile/web) instead of stalling 8 seconds. If
 // the Signal socket from before is half-open so no answer arrives, replace Signal at
-// `SIGNAL_RENEW_DELAY_MS` and drop at `DISCONNECT_GRACE_MS`.
+// `SIGNAL_RENEW_DELAY_MS` and drop at `DISCONNECT_GRACE_MS`. Without a network a new connection fails
+// too, so the peer then waits up to `NETWORK_WAIT_MS` and recovers with an ICE restart. When Signal
+// answers again, the restart has `PATH_RESTART_LIMIT_MS`, and then a new connection starts.
 const ICE_RESTART_DELAY_MS = 2_000;
 const SIGNAL_RENEW_DELAY_MS = 8_000;
 const DISCONNECT_GRACE_MS = 15_000;
+const PATH_RESTART_LIMIT_MS = 8_000;
+// Less than the 10 minutes that Signal and a host that multiplexes keep the connection of a client.
+// An older Signal names a shorter time in `ready`, or none, and that time applies.
+const NETWORK_WAIT_MS = 2 * 60_000;
+// Longer than a TLS connection takes on a bad link (8 s), so a slow socket is not closed too soon.
+const SIGNAL_CONNECT_LIMIT_MS = 16_000;
 const CACHED_ICE_SERVERS_TTL_MS = 15 * 60_000;
 const PREPARED_CONNECTION_LIFETIME_MS = 60_000;
 // Signal can accept a host's hello and not answer, and a socket can become half-open. The host then
@@ -203,7 +223,7 @@ const dataChannelNames = ["rpc", "events", "files", "desktop"] as const;
 // device can connect until the app restarts. A connection that would restart once more than this is
 // dropped instead, and the client connects again on a new one.
 const maximumIceRestarts = 10;
-let mainPort: MessagePort;
+let mainPort: MessagePort | undefined;
 
 const receiveMainPort = (event: MessageEvent): void => {
   if (event.source !== window || event.data !== "openbot-team-webrtc-port") return;
@@ -211,12 +231,12 @@ const receiveMainPort = (event: MessageEvent): void => {
   if (!port) throw new Error("The Team WebRTC message port is missing.");
   window.removeEventListener("message", receiveMainPort);
   mainPort = port;
-  mainPort.onmessage = (event: MessageEvent<BridgeCommand>) => {
+  port.onmessage = (event: MessageEvent<BridgeCommand>) => {
     const command = event.data;
     if (command.type === "send" && trySendSynchronously(command)) return;
     void handleCommand(command);
   };
-  mainPort.start();
+  port.start();
   post({ type: "bridge-ready" });
 };
 window.addEventListener("message", receiveMainPort);
@@ -226,6 +246,7 @@ window.addEventListener("message", receiveMainPort);
 // that, and every device reads the host as offline until the app restarts.
 window.addEventListener("online", () => {
   for (const state of peers.values()) if (!state.signalHost) replaceSignal(state);
+  if (mainPort) post({ type: "network-online" });
 });
 
 /**
@@ -309,6 +330,10 @@ async function handleCommand(command: BridgeCommand): Promise<void> {
         iceRestarts: 0,
         restartIceOnReady: false,
         pathLost: false,
+        pathLostAt: 0,
+        signalAnsweredAt: 0,
+        signalStartedAt: 0,
+        reconnectGraceMs: SIGNAL_DEFAULT_RECONNECT_GRACE_MS,
         signalChain: Promise.resolve(),
         closed: false,
         offerAt: null,
@@ -467,6 +492,7 @@ function connectSignal(state: PeerState, prepared: WebSocket | null = null): voi
   }
   const socket = prepared ?? new WebSocket(state.signalUrl);
   state.socket = socket;
+  state.signalStartedAt = Date.now();
   // The frames of the old socket are skipped. A new host socket does not wait for them.
   if (state.role === "host") state.signalChain = Promise.resolve();
   const sendHello = () => {
@@ -554,6 +580,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
   // resume token renews the socket with no new ticket. Main then waits longer for the connection.
   if (message.type === "host-waiting") {
     discardPreparedClientConnection(state);
+    signalRefusedPath(state);
     state.reconnectAttempt = 0;
     state.resumeToken = message.resumeToken;
     post({ type: "host-waiting", peerId: state.id });
@@ -568,6 +595,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     return;
   }
   if (message.type === "error") {
+    signalRefusedPath(state);
     if (message.code === "rate_limited") {
       signalRetryAt = Date.now() + 60_000;
       state.socket?.close();
@@ -598,6 +626,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
   }
   if (message.type === "ready") {
     state.reconnectAttempt = 0;
+    state.signalAnsweredAt = Date.now();
     // Null on the `ready` of the host's socket, and on the `ready` that answers a `turn-refresh`.
     const turnRefresh = message.connectionId === null;
     if (state.offerPending && Date.now() - state.preparedAt > PREPARED_CONNECTION_LIFETIME_MS) {
@@ -619,6 +648,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     // Null on the `ready` that answers a TURN refresh: new credentials for the connection already
     // open, not a new connection.
     state.connectionId = message.connectionId ?? state.connectionId;
+    if (!turnRefresh) state.reconnectGraceMs = message.reconnectGraceMs ?? SIGNAL_DEFAULT_RECONNECT_GRACE_MS;
     state.iceServers = message.iceServers;
     if (state.role === "client" && state.iceServers.length > 0 && !state.privateNetwork) {
       cachedIceServersBySignalUrl.set(state.signalUrl, { servers: state.iceServers, at: Date.now() });
@@ -880,7 +910,7 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
     if (connection.connectionState === "connected") {
       clearPathRecovery(state);
       void reportSelectedPath(state, connection).catch(() => undefined);
-      if (state.signalHost && state.pathLost) {
+      if (state.pathLost) {
         state.pathLost = false;
         post({ type: "peer-path-restored", peerId: state.id });
       }
@@ -1239,12 +1269,36 @@ function recoverPath(state: PeerState, connection: RTCPeerConnection): void {
     state.signalRenewTimer = null;
     if (lost()) replaceSignal(state);
   }, SIGNAL_RENEW_DELAY_MS);
-  state.disconnectedTimer = window.setTimeout(() => {
+  state.pathLostAt = Date.now();
+  const check = () => {
     state.disconnectedTimer = null;
     if (!lost()) return;
-    disconnect(state.id, "path-lost-grace");
-    post({ type: "peer-disconnected", peerId: state.id, reason: "path-lost-grace" });
-  }, DISCONNECT_GRACE_MS);
+    const now = Date.now();
+    const networkWorks = navigator.onLine && state.signalAnsweredAt >= state.pathLostAt;
+    const deadline = networkWorks
+      ? Math.max(state.pathLostAt + DISCONNECT_GRACE_MS, state.signalAnsweredAt + PATH_RESTART_LIMIT_MS)
+      : state.pathLostAt + Math.min(NETWORK_WAIT_MS, state.reconnectGraceMs);
+    if (now >= deadline) {
+      disconnect(state.id, "path-lost-grace");
+      post({ type: "peer-disconnected", peerId: state.id, reason: "path-lost-grace" });
+      return;
+    }
+    if (!state.pathLost) {
+      state.pathLost = true;
+      post({ type: "peer-path-lost", peerId: state.id });
+    }
+    // The network can come back with no `online` event, as after a router restart. The normal wait
+    // between Signal sockets grows to 30 s, so a client with a lost path looks for it more often.
+    if (!networkWorks && navigator.onLine && (!state.socket || now - state.signalStartedAt >= SIGNAL_CONNECT_LIMIT_MS))
+      replaceSignal(state);
+    state.disconnectedTimer = window.setTimeout(check, Math.min(deadline - now, PATH_RESTART_LIMIT_MS));
+  };
+  state.disconnectedTimer = window.setTimeout(check, DISCONNECT_GRACE_MS);
+}
+
+/** The network works, but Signal has no host for this client: a lost path has only the short grace. */
+function signalRefusedPath(state: PeerState): void {
+  if (state.pathLostAt) state.signalAnsweredAt = state.pathLostAt;
 }
 
 function clearPathRecovery(state: PeerState): void {
@@ -1254,6 +1308,7 @@ function clearPathRecovery(state: PeerState): void {
   state.iceRecoveryTimer = null;
   state.signalRenewTimer = null;
   state.disconnectedTimer = null;
+  state.pathLostAt = 0;
 }
 
 /** Pre-gathers ICE candidates using cached ICE servers while Signal connects. */
@@ -1531,7 +1586,7 @@ function channelKind(label: string): "rpc" | "events" | "files" | "desktop" | nu
 }
 
 function post(message: MainBridgeMessage): void {
-  mainPort.postMessage(message);
+  mainPort?.postMessage(message);
 }
 
 function connectionState(connection: RTCPeerConnection): NonNullable<MainBridgeMessage["connectionState"]> | undefined {

@@ -79,6 +79,10 @@ const REMOTE_HOST_RECENTLY_ONLINE_MS = 10 * 60_000;
 // this delay, not with the backoff, so the user does not wait for a long delay after the start.
 const HOSTED_SERVER_START_RETRY_MS = 5_000;
 const REMOTE_EVENT_HEALTHY_MS = 30_000;
+// After the network returns, DNS and the address can need a moment more. A link that comes and goes
+// starts at most one round of attempts in the gap, because each attempt spends a ticket.
+const NETWORK_RETURN_SETTLE_MS = 300;
+const NETWORK_RETURN_GAP_MS = 15_000;
 /** How many of the other joined servers connect at once at a cold start. */
 const COLD_CONNECT_LIMIT = 3;
 /** The longest head start of the open server at a cold start. Its attempt continues after this time. */
@@ -186,6 +190,9 @@ export class RemoteEventStream {
   readonly #transportDrops = new Map<string, number>();
   /** Hosted servers that start after a wake request. */
   readonly #startingHosts = new Set<string>();
+  #networkReturnTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the last round of attempts after a network return started. */
+  #networkReturnedAt = 0;
   #appFocused = true;
   #enabled = false;
   /** The computer sleeps or is in a dark wake. No reconnect starts until `wake`. */
@@ -290,6 +297,8 @@ export class RemoteEventStream {
     this.#controllers.clear();
     for (const timer of this.#reconnectTimers.values()) clearTimeout(timer);
     this.#reconnectTimers.clear();
+    if (this.#networkReturnTimer) clearTimeout(this.#networkReturnTimer);
+    this.#networkReturnTimer = null;
     this.#reconnectAttempts.clear();
     this.#offlineHosts.clear();
     this.#seenOnlineAt.clear();
@@ -492,6 +501,38 @@ export class RemoteEventStream {
       this.clearReconnectBackoff(server.id);
       if (server.transport === "webrtc-v2") yield* this.ensure(server.id);
       else yield* this.restart(server.id);
+    }
+  }).bind(this);
+
+  /**
+   * The network of this computer came back. Each server that waits for its backoff connects once now, and
+   * its backoff starts again: the network caused it, not the host. A host that Signal reported offline
+   * keeps its long delay, because the network of this computer says nothing about it.
+   */
+  networkReturned(): void {
+    if (!this.#enabled || this.#networkReturnTimer) return;
+    const gapEnds = this.#networkReturnedAt + NETWORK_RETURN_GAP_MS;
+    this.#networkReturnTimer = setTimeout(
+      () => {
+        this.#networkReturnTimer = null;
+        if (!this.#enabled || this.#suspended) return;
+        this.#networkReturnedAt = Date.now();
+        void Effect.runPromise(this.#retryAfterNetworkReturn()).catch(() => undefined);
+      },
+      Math.max(NETWORK_RETURN_SETTLE_MS, gapEnds - Date.now()),
+    );
+  }
+
+  readonly #retryAfterNetworkReturn = Effect.fn("RemoteEventStream.retryAfterNetworkReturn")(function* (
+    this: RemoteEventStream,
+  ) {
+    for (const { id } of this.#servers.servers) {
+      if (this.#offlineHosts.has(id)) continue;
+      // A connection that cannot stay up keeps the backoff of its drops.
+      const drops = this.#transportDrops.get(id);
+      if (drops) this.#reconnectAttempts.set(id, drops);
+      else this.#reconnectAttempts.delete(id);
+      yield* this.retryNow(id);
     }
   }).bind(this);
 
