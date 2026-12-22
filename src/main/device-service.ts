@@ -47,12 +47,17 @@ export interface DeviceHelperProcess {
 
 type SpawnDeviceHelper = (script: string, args: string[], env: Record<string, string>) => DeviceHelperProcess;
 
+interface HostDeviceSummary extends DeviceSummary {
+  /** The device class reported by simctl. User-selected names do not identify a model. */
+  simulatorModel?: "iphone" | "ipad" | "watch";
+}
+
 export interface DeviceServiceOptions {
   /** The helper's own state folder. It must not be shared with another tool's serve-sim. */
   stateDirectory: string;
   spawnHelper: SpawnDeviceHelper;
   /** Lists booted simulators. Defaults to `xcrun simctl list -j devices booted`. */
-  listBooted?: () => Promise<DeviceSummary[]>;
+  listBooted?: () => Promise<HostDeviceSummary[]>;
   /** How long a helper runs after its last watch ends, so a pane that reopens is fast. */
   idleStopMs?: number;
   /** Overrides the platform check, for a test. */
@@ -74,7 +79,7 @@ export interface DeviceWatch {
 /** The service a Team API gateway and the local pane read. A test gives its own. */
 export interface DeviceSource {
   readonly available: boolean;
-  list(): Effect.Effect<DeviceSummary[], DeviceError>;
+  list(): Effect.Effect<HostDeviceSummary[], DeviceError>;
   /** `automated`: the input of this watch comes from software, not from a person. */
   watch(
     deviceId: string,
@@ -466,7 +471,7 @@ async function freeLoopbackPort(): Promise<number> {
 }
 
 /** Booted simulators, from `xcrun simctl`. A runtime key such as `...SimRuntime.iOS-27-2` names the OS. */
-async function listBootedSimulators(): Promise<DeviceSummary[]> {
+async function listBootedSimulators(): Promise<HostDeviceSummary[]> {
   const output = await new Promise<string>((resolve, reject) => {
     execFile(
       "/usr/bin/xcrun",
@@ -479,21 +484,26 @@ async function listBootedSimulators(): Promise<DeviceSummary[]> {
 }
 
 /** The booted devices in the output of `simctl list -j devices`. */
-function bootedSimulators(output: unknown): DeviceSummary[] {
+function bootedSimulators(output: unknown): HostDeviceSummary[] {
   const runtimes = isDynamicRecord(output) && isDynamicRecord(output.devices) ? output.devices : {};
-  const devices: DeviceSummary[] = [];
+  const devices: HostDeviceSummary[] = [];
   for (const [runtime, entries] of Object.entries(runtimes)) {
     if (!Array.isArray(entries)) continue;
     const os = /SimRuntime\.([A-Za-z]+)-([0-9-]+)$/u.exec(runtime);
     for (const entry of entries) {
       if (!isDynamicRecord(entry)) continue;
       if (entry.state !== "Booted" || typeof entry.udid !== "string" || typeof entry.name !== "string") continue;
+      const type = typeof entry.deviceTypeIdentifier === "string" ? entry.deviceTypeIdentifier : "";
+      const model = /^com\.apple\.CoreSimulator\.SimDeviceType\.(iPhone|iPad|Apple-Watch)(?:-|$)/u.exec(type)?.[1];
+      const simulatorModel =
+        model === "iPhone" ? "iphone" : model === "iPad" ? "ipad" : model === "Apple-Watch" ? "watch" : null;
       devices.push({
         id: entry.udid,
         name: entry.name.slice(0, 200),
         source: "simulator",
         platform: (os?.[1] ?? "ios").toLowerCase().slice(0, 32),
         osVersion: os ? `${os[1]} ${os[2]?.replaceAll("-", ".")}`.slice(0, 64) : "",
+        ...(simulatorModel ? { simulatorModel } : {}),
       });
     }
   }

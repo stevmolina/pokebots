@@ -19,7 +19,7 @@ import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { useShiplyStop } from "../components/device-session-card";
 import { ShiplyNote } from "../components/shiply-card";
-import { isShiplyNotFound, isShiplySessionOver, shiplySessionState } from "../model/shiply-text";
+import { isShiplyNotFound, isShiplySessionOver, SHIPLY_CONTROL_TEXT, shiplySessionState } from "../model/shiply-text";
 import { useShiplyControl, useShiplyFrame, useShiplyServer, useShiplySession } from "../model/use-shiply";
 
 /** Full screen reads faster than a card. */
@@ -153,7 +153,7 @@ export function DeviceLiveScreen() {
       : stopping
         ? t("mobile.shiply.state.stopping")
         : session.state === "ready"
-          ? t(`mobile.shiply.control.${holding ? "you" : session.control}`)
+          ? t(SHIPLY_CONTROL_TEXT[holding ? "you" : session.control])
           : t(shiplySessionState(session));
   const failure = control.error ?? stopError;
 

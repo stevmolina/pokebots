@@ -74,6 +74,7 @@ const SIMULATOR = {
   name: "iPhone E2E",
   source: "simulator" as const,
   platform: "ios" as const,
+  simulatorModel: "iphone" as const,
   osVersion: "iOS 27.2",
 };
 
@@ -234,7 +235,23 @@ function standInDevices() {
   const state = { personDriving: false, watchers: 0 };
   const source: DeviceSource = {
     available: true,
-    list: () => Effect.succeed([SIMULATOR]),
+    list: () =>
+      Effect.succeed([
+        SIMULATOR,
+        {
+          ...SIMULATOR,
+          id: "E2E-IPAD",
+          name: "Renamed simulator",
+          simulatorModel: "ipad",
+        },
+        {
+          id: "UNSUPPORTED",
+          name: "TV",
+          source: "simulator",
+          platform: "tvos",
+          osVersion: "tvOS 27.2",
+        },
+      ]),
     watch: (_deviceId: string, watcher: DeviceWatcher) =>
       Effect.sync(() => {
         state.watchers += 1;
@@ -595,7 +612,7 @@ try {
     const down = await status(owner);
     assert.equal(down.state, "offline");
     assert.ok(down.reason);
-    assert.equal((await devicesOf(owner)).devices.length, 1);
+    assert.ok((await devicesOf(owner)).devices.some((device) => device.id === `local:${SIMULATOR.id}`));
     fixture.setOffline(false);
     await sessionsOf(owner);
     assert.equal((await status(owner)).state, "linked");
@@ -671,6 +688,12 @@ try {
     await until(async () => (await status(owner)).hostOffer?.connected);
     await until(() => fixture.hostPolls.length > 1);
     assert.ok(fixture.hostPolls.every((poll) => poll.email === OWNER_EMAIL));
+    const firstPoll = fixture.hostPolls[0]?.devices;
+    assert.ok(Array.isArray(firstPoll));
+    assert.deepEqual(
+      firstPoll.filter(isDynamicRecord).map((device) => device.model),
+      ["iphone", "ipad"],
+    );
     const local = (await devicesOf(owner)).devices.filter((device) => device.id === `local:${SIMULATOR.id}`);
     assert.equal(local.length, 1);
     assert.ok(local[0]?.shiplyId?.startsWith("host:"));

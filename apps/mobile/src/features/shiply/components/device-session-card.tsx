@@ -12,6 +12,7 @@ import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import {
   isShiplyNotFound,
   isShiplySessionOver,
+  SHIPLY_CONTROL_TEXT,
   shiplyDeviceDetail,
   shiplySessionCost,
   shiplySessionState,
@@ -126,7 +127,7 @@ export const DeviceSessionCard = memo(function DeviceSessionCard({
       : over
         ? t(shiplySessionState(session))
         : session.state === "ready"
-          ? t(`mobile.shiply.control.${session.control}`)
+          ? t(SHIPLY_CONTROL_TEXT[session.control])
           : t(shiplySessionState(session));
 
   return (

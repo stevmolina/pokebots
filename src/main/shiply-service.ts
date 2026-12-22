@@ -523,7 +523,7 @@ export class ShiplyService {
           computer: null,
           os: device.platform,
           kind: "simulator",
-          model: null,
+          model: device.simulatorModel ?? null,
           browser: null,
           provider: null,
           availability: "available",

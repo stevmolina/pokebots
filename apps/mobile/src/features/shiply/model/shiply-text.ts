@@ -56,6 +56,20 @@ export function isShiplySessionOver(session: ShiplySession | undefined): boolean
   return session?.state === "ended" || session?.state === "failed";
 }
 
+const SESSION_STATE_TEXT: Record<ShiplySession["state"], MobileTextKey> = {
+  starting: "mobile.shiply.state.starting",
+  ready: "mobile.shiply.state.ready",
+  stopping: "mobile.shiply.state.stopping",
+  ended: "mobile.shiply.state.ended",
+  failed: "mobile.shiply.state.failed",
+};
+
+export const SHIPLY_CONTROL_TEXT: Record<ShiplySession["control"], MobileTextKey> = {
+  agent: "mobile.shiply.control.agent",
+  you: "mobile.shiply.control.you",
+  person: "mobile.shiply.control.person",
+};
+
 /** How a session is now, or how it ended. */
 export function shiplySessionState(session: ShiplySession): MobileTextKey {
   if (session.state === "ended") {
@@ -74,5 +88,5 @@ export function shiplySessionState(session: ShiplySession): MobileTextKey {
         return "mobile.shiply.state.ended";
     }
   }
-  return `mobile.shiply.state.${session.state}`;
+  return SESSION_STATE_TEXT[session.state];
 }

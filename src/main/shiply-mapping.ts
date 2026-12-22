@@ -67,6 +67,7 @@ function placed(hostId: string, shiplyId: string, where: unknown): { id: string;
 
 function computerName(value: unknown): string | null {
   if (isDynamicRecord(value)) return optionalWords(value.name, 200);
+  if (typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu.test(value)) return null;
   return optionalWords(value, 200);
 }
 

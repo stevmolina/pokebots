@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
-import type { DeviceSummary, DeviceViewInput, DeviceViewKey } from "@pokebots/contracts/team-protocol/device-view-v1";
+import type { DeviceViewInput, DeviceViewKey } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { decodeShiplyInputAction, type ShiplyInputAction } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -169,16 +169,19 @@ export class ShiplyHostBridge {
   async #offered() {
     const source = this.#options.devices;
     if (!source) return [];
-    const devices: DeviceSummary[] = await Effect.runPromise(source.list().pipe(Effect.orElseSucceed(() => [])));
+    const devices = await Effect.runPromise(source.list().pipe(Effect.orElseSucceed(() => [])));
     return devices
-      .filter((device) => device.source === "simulator" && /^[A-Za-z0-9_.:-]{1,100}$/u.test(device.id))
+      .filter(
+        (device) =>
+          device.source === "simulator" && device.simulatorModel && /^[A-Za-z0-9_.:-]{1,100}$/u.test(device.id),
+      )
       .slice(0, 64)
       .map((device) => ({
         id: device.id,
         name: shiplyLabel(device.name, "Simulator"),
-        os: device.platform,
+        os: "ios",
         kind: "simulator",
-        model: null,
+        model: device.simulatorModel,
         osVersion: device.osVersion?.slice(0, 40) ?? null,
         capabilities: ["screen", "tap", "input"],
       }));
