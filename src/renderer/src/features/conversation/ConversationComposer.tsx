@@ -73,6 +73,7 @@ const RECONNECT_NOTICE_DELAY_MS = 2000;
 export function ConversationComposer() {
   const {
     agentReady,
+    agentStarting,
     canSend,
     providerUpdateRequired,
     attachmentAction,
@@ -206,8 +207,6 @@ export function ConversationComposer() {
     empty: () => currentDraft().text.length === 0,
     conversationKey: () => currentChatConversationKey() ?? "",
   });
-  /** The agent has no final status yet: the host is starting it, or its first status has not arrived. */
-  const agentStarting = () => props.agentStatus.phase === "starting" || props.agentStatus.phase === "restarting";
   // A provider start, restart or server reconnect is short. Keys typed in it must not drop, so only a
   // lasting stop locks the text. Sending still waits for the agent. Without an agent, no draft keeps the text.
   const editorLocked = () => !agentReady() && !((props.agent || channel) && agentStarting());
