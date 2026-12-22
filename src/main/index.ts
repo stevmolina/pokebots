@@ -404,13 +404,15 @@ if (commandLineUserDataDirectory) {
   );
 }
 app.setName("OpenBot");
+const desktopBeta = process.env.POKEBOTS_DESKTOP_BETA === "1";
+if (desktopBeta) app.setName("Pokebots Desktop");
 // After `userData` has its final path and before the app is ready: renderers read `TZ` when they start.
 const systemTimezone =
   serverMode || hostedServer || localServerChild
     ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
     : localTimezone;
 app.enableSandbox();
-if (process.platform === "win32") app.setAppUserModelId("app.openbot.desktop");
+if (process.platform === "win32") app.setAppUserModelId(desktopBeta ? "xyz.pokebots.desktop" : "app.openbot.desktop");
 // Windows #11233: a start from a Microsoft Store app kept the data in that app's folder. Start again
 // outside it, before the single-instance lock and before any file goes into `userData`. `process.exit`,
 // as for a second launch: the new process must be able to take the lock.
@@ -1464,6 +1466,8 @@ async function presentApplication(): Promise<void> {
     (policy) => app.setActivationPolicy(policy),
     () => app.dock?.show() ?? Promise.resolve(),
   );
+  // The beta has its own launcher and must leave the existing protocol handler alone.
+  if (desktopBeta) return;
   // Linux registers the scheme through xdg-settings, which can only name a desktop entry that
   // exists, so an AppImage writes its own first. On Windows the NSIS installer writes the scheme
   // (`build/installer.nsh`), and each start writes it again for installs from before that script.

@@ -1,0 +1,190 @@
+name: Pokebots desktop beta
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Desktop version (three numbers)
+        default: "1.0.0"
+        required: true
+        type: string
+      publish:
+        description: Publish a separate prerelease from main
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/pokebots-desktop.yml
+      - scripts/pokebots-desktop-config.ts
+
+permissions:
+  contents: read
+
+env:
+  POKEBOTS_DESKTOP_VERSION: ${{ inputs.version || '1.0.0' }}
+
+jobs:
+  package:
+    if: github.repository == 'stevmolina/pokebots'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun
+      - name: Build native installer
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENBOT_BRAND_AUTH_API_URL: https://api.pokebots.xyz
+          OPENBOT_BRAND_SIGNAL_URL: wss://signal.pokebots.xyz/v1/signal
+          POKEBOTS_DESKTOP_BETA: "1"
+        run: |
+          set -euo pipefail
+          # Git Bash tar treats a drive letter as a remote host. Use Windows tar.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export PATH="$(cygpath -u "$WINDIR")/System32:$PATH"
+            tar --version
+          fi
+          bun scripts/pokebots-desktop-config.ts
+          bun run voice:prepare-runtime
+          bun run prepare:remote-desktop-runtime
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bun run verify:remote-desktop-runtime --linux
+          else
+            bun run verify:remote-desktop-runtime --windows
+          fi
+          bun run prepare:cua-driver
+          bun run build
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            bun run build:runner
+            target=(--linux deb)
+          else
+            target=(--win nsis)
+          fi
+          bunx --no-install electron-builder "${target[@]}" --x64 --publish never --config .openbot-build/desktop.json
+      - name: Install for the current Windows user and wait for the UI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item "dist/Pokebots-$env:POKEBOTS_DESKTOP_VERSION-win-x64.exe"
+          $setup = Start-Process $installer.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Setup failed" }
+          $exe = @(Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Pokebots Desktop.exe')
+          if ($exe.Count -ne 1) { throw "Expected one installed app" }
+          if (Test-Path "$($exe[0].DirectoryName)/resources/app-update.yml") { throw "Unexpected updater" }
+          $app = Start-Process $exe[0].FullName -PassThru
+          $trace = "$env:APPDATA/Pokebots Desktop/logs/trace.ndjson"
+          for ($i=0; $i -lt 120; $i++) {
+            if ($app.HasExited) { throw "App closed" }
+            if ((Test-Path $trace) -and (Select-String -Path $trace -SimpleMatch '"kind":"ipc"' -Quiet)) { break }
+            Start-Sleep 1
+          }
+          if ($i -eq 120) { throw "Window did not load" }
+          Start-Sleep 5
+          if ($app.HasExited) { throw "App closed" }
+          Add-Type -AssemblyName System.Windows.Forms
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Size
+          $image = New-Object System.Drawing.Bitmap($size.Width, $size.Height)
+          $graphics = [System.Drawing.Graphics]::FromImage($image)
+          $graphics.CopyFromScreen(0,0,0,0,$size)
+          $image.Save("$pwd/windows.png",[System.Drawing.Imaging.ImageFormat]::Png)
+          $app.Kill()
+      - name: Install the Debian package and wait for the UI
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          deb="./dist/Pokebots-$POKEBOTS_DESKTOP_VERSION-linux-x64.deb"
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb imagemagick "$deb"
+          test ! -f "$(dirname "$(readlink -f /usr/bin/pokebots-desktop)")/resources/app-update.yml"
+          xvfb-run -a bash -e <<'SH'
+          pokebots-desktop &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          trace="$HOME/.config/Pokebots Desktop/logs/trace.ndjson"
+          for i in {1..120}; do
+            kill -0 "$pid"
+            if grep -Fq '"kind":"ipc"' "$trace" 2>/dev/null; then
+              sleep 5
+              kill -0 "$pid"
+              import -window root linux.png
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+          SH
+      - name: Save launch evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-${{ runner.os }}
+          path: |
+            windows.png
+            linux.png
+          if-no-files-found: error
+      - name: Save verified package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            dist/Pokebots-*.exe
+            dist/Pokebots-*.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  mac:
+    if: github.repository == 'stevmolina/pokebots'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Verify the public Apple silicon disk image and launch a copy
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/stevmolina/pokebots/releases/download/v1.0.0/Pokebots-1.0.0-arm64.dmg -o mac.dmg
+          echo "48895296d88394515df9f36c1e15020325d6abd5abcc67b27330e1251bc079de  mac.dmg" | shasum -a 256 -c -
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/volume" mac.dmg
+          app="$RUNNER_TEMP/Pokebots Desktop.app"
+          ditto "$RUNNER_TEMP/volume/Pokebots Desktop.app" "$app"
+          hdiutil detach "$RUNNER_TEMP/volume"
+          codesign --verify --deep --strict "$app"
+          spctl --assess --type execute "$app"
+          open "$app"
+          sleep 25
+          pgrep -f "$app/Contents/MacOS/Pokebots Desktop"
+          screencapture -x mac.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launch-Mac
+          path: mac.png
+          if-no-files-found: error
+
+  publish:
+    needs: [package, mac]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: installer-*
+          merge-multiple: true
+      - name: Publish without changing the Mac update channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$POKEBOTS_DESKTOP_VERSION"
+          files=("Pokebots-$version-win-x64.exe" "Pokebots-$version-linux-x64.deb")
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "desktop-$version" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Pokebots Desktop $version beta" \
+            --notes "Windows x64 (unsigned, SmartScreen may show a warning) and Debian/Ubuntu x64. Install updates manually. For Mac see https://pokebots.xyz." \
+            "${files[@]}" SHA256SUMS.txt

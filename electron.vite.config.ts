@@ -22,6 +22,7 @@ const devWatch = { exclude: ["**/node_modules/**"] };
 export default defineConfig({
   main: {
     define: {
+      "process.env.POKEBOTS_DESKTOP_BETA": JSON.stringify(process.env.POKEBOTS_DESKTOP_BETA ?? ""),
       "process.env.POKEBOTS_PUBLIC_MAC": JSON.stringify(process.env.POKEBOTS_PUBLIC_MAC ?? ""),
       // The commit of a Mac build, which tells two builds of one version apart (`providerCliAppBuild`).
       "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(process.env.POKEBOTS_BUILD_COMMIT ?? ""),
