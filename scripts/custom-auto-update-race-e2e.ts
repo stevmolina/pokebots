@@ -175,7 +175,7 @@ async function step(name: string, body: () => Promise<object>): Promise<void> {
 }
 
 function stageApprovedBuild(directory: string, commit: string): void {
-  const contents = join(directory, "repo", "dist-custom", "mac-arm64", "Pokebots.app", "Contents");
+  const contents = join(directory, "offer", "Pokebots.app", "Contents");
   mkdirSync(join(contents, "MacOS"), { recursive: true });
   writeFileSync(join(contents, "Info.plist"), "<plist/>");
   writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
