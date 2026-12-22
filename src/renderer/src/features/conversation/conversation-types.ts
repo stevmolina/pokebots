@@ -275,6 +275,7 @@ export interface ConversationProps {
    */
   onSignInProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   /** The code sign-in, for a provider that has one, when the browser sign-in is slow or fails. */
+  browserAlternative?: boolean | undefined;
   onSignInWithCodeProvider?: ((provider: AgentProviderId) => void) | undefined;
   /** Open the Providers section of this server's settings, where the user adds an endpoint. */
   onManageProviders?: ((trigger: HTMLElement) => void) | undefined;

@@ -205,6 +205,8 @@ function AccountPage({
     !apiKeyAccount &&
     (account.state === "signed-out" || account.state === "error") &&
     accounts.code?.offered(provider) === true;
+  const chatgpt = provider === "codex";
+  const browserSignIn = accounts.canSignIn(provider);
   const value = (text: string) => (
     <Typography.Paragraph numberOfLines={1} className="shrink text-grouped-secondary">
       {text}
@@ -266,20 +268,21 @@ function AccountPage({
             </SettingsRow>
           </SettingsSection>
         ) : null
-      ) : accounts.canSignIn(provider) || codeSignIn ? (
-        <SettingsSection footer={t("mobile.server.providers.relayHint")}>
-          {accounts.canSignIn(provider) ? (
+      ) : browserSignIn || codeSignIn ? (
+        <SettingsSection footer={!chatgpt && browserSignIn ? t("mobile.server.providers.relayHint") : undefined}>
+          {browserSignIn ? (
             <SettingsRow
               disclosure={false}
               disabled={pending !== null}
               leading={<RowIcon icon={RefreshCw} tone="accent" />}
+              supportingText={chatgpt ? t("mobile.server.providers.chatgptBrowserHint") : undefined}
               onPress={() =>
                 // The sign-in page runs the relayed sign-in and comes back here when it ends.
                 openSignIn({ serverId, provider, method: "relay", account: account.id })
               }
             >
               <Typography.Paragraph className="text-accent">
-                {t("mobile.server.providers.accountSignInAgain")}
+                {t(chatgpt ? "mobile.server.providers.signInBrowser" : "mobile.server.providers.accountSignInAgain")}
               </Typography.Paragraph>
             </SettingsRow>
           ) : null}

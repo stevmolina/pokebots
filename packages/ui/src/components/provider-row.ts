@@ -92,6 +92,15 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
   const codeFallback = createCodeSignInFallback(connecting);
   const codeFallbackOffered = () =>
     browserConnect() && alternative() === "code" && !off() && state() !== "available" && codeFallback.offered();
+  // ChatGPT offers both methods up front. On the web the primary method is the code.
+  const showMethods = () =>
+    option().id === "codex" && !off() && !available() && connectKind() !== null && alternative() !== null;
+  const primaryLabel = () =>
+    showMethods() && !connecting()
+      ? t(alternative() === "address" ? "provider.action.signInWithCode" : "provider.action.useBrowser")
+      : null;
+  const secondaryLabel = () =>
+    t(alternative() === "address" ? "provider.action.useBrowser" : "provider.action.signInWithCode");
   const signInAlternative = () => {
     codeFallback.startedWithCode();
     host.connection?.alternative(option().id);
@@ -264,6 +273,9 @@ export function createProviderRow(option: () => ProviderPickerOption, host: Prov
     connectOptional,
     runtimeAction,
     codeFallbackOffered,
+    showMethods,
+    primaryLabel,
+    secondaryLabel,
     signInAlternative,
     mainlandChinaSite,
     connectInMainlandChina,

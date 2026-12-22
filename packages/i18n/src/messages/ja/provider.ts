@@ -49,6 +49,9 @@ export const messages = {
   "provider.action.install": "インストール",
   "provider.action.signIn": "サインイン",
   "provider.action.apiKey": "API キー",
+  "provider.action.useBrowser": "ブラウザを使う",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · ブラウザーでサインインし、最後のページのアドレスをコピーして Pokebots に貼り付けてください。",
   "provider.action.signInWithCode": "コードでログイン",
   "provider.action.signInMainlandChina": "{site} でログイン (中国)",
   "provider.action.pasteAddress": "アドレスを貼り付け",

@@ -1,4 +1,4 @@
-// Downloads the provider CLIs that a server downloads at its start (Claude, Codex, Cursor, Grok) for a
+// Downloads the provider CLIs that a server downloads at its start (including Antigravity) for a
 // Linux target, through the real runtime manager and the real release files, and checks that each one
 // is ready. The CLIs are off for the manager, so it checks the pinned checksums and does not run the
 // Linux binary: this script runs on any computer. A Linux server also runs `--version` on each one.

@@ -1548,6 +1548,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.resetUsageFailed": "Could not reset the usage. Try again.",
   "mobile.server.providers.sectionSignIn": "Sign-in",
   "mobile.server.providers.signInBrowser": "Sign in in the browser",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Sign in in your browser, then copy the last page’s address and paste it into Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} cannot run until you sign in again.",
   "mobile.server.providers.sectionRuntime": "Runtime",
   "mobile.server.providers.updateTo": "Update to {version}",

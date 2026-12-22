@@ -151,7 +151,9 @@ export function relayDescriptionKey(page: McpSignInRelaySource) {
  * The open button and the address field of a relayed sign-in. A page that returns nowhere has no
  * field, so only a failed open shows under the button.
  */
-export function McpSignInRelayControls(props: McpSignInRelayActions & { page: McpSignInRelaySource }) {
+export function McpSignInRelayControls(
+  props: McpSignInRelayActions & { page: McpSignInRelaySource; concise?: boolean },
+) {
   const { t, errorMessage } = useText();
   const [address, setAddress] = createSignal("");
   const [sending, setSending] = createSignal(false);
@@ -203,7 +205,11 @@ export function McpSignInRelayControls(props: McpSignInRelayActions & { page: Mc
         <form class="mcp-sign-in-relay-form" onSubmit={send}>
           <Field
             label={t("mcp.signIn.relayAddress")}
-            description={t(props.page.listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")}
+            description={
+              props.concise && !props.page.listening
+                ? undefined
+                : t(props.page.listening ? "mcp.signIn.relayPasteHint" : "mcp.signIn.relayPasteRequired")
+            }
             error={error()}
           >
             <div class="mcp-sign-in-relay-row">

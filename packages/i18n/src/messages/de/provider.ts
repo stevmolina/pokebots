@@ -54,6 +54,9 @@ export const messages = {
   "provider.action.install": "Installieren",
   "provider.action.signIn": "Anmelden",
   "provider.action.apiKey": "API-Schlüssel",
+  "provider.action.useBrowser": "Im Browser",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · Melde dich im Browser an und kopiere die Adresse der letzten Seite in Pokebots.",
   "provider.action.signInWithCode": "Mit Code anmelden",
   "provider.action.signInMainlandChina": "Mit {site} anmelden (China)",
   "provider.action.pasteAddress": "Adresse einfügen",

@@ -140,6 +140,7 @@ export interface ProviderCodeLoginDialogProps {
 
 export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
   const { t } = useText();
+  let opener: HTMLElement | undefined;
   const waiting = () => (props.state.phase === "waiting" ? props.state : null);
   const pasting = () => (props.state.phase === "paste" ? props.state : null);
   const linking = () => (props.state.phase === "link" ? props.state : null);
@@ -163,6 +164,8 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
     if (!relayed) return t("provider.codeLogin.description");
     if (!relayed.page)
       return t("provider.codeLogin.relayStarting", { name: props.providerName, host: relayed.hostName });
+    if (relayed.page.pasteable && !relayed.page.listening)
+      return t("provider.codeLogin.pasteLinkHint", { page: relayed.page.authorizeHost });
     return t(relayDescriptionKey(relayed.page), { page: relayed.page.authorizeHost, host: relayed.hostName });
   };
   const remaining = createCountdown(() => waiting()?.expiresAt ?? pasting()?.expiresAt ?? linking()?.expiresAt ?? null);
@@ -176,8 +179,28 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
     >
       <Dialog.Portal>
         <Dialog.Overlay class="provider-code-login-backdrop">
-          <Dialog.Content class="provider-code-login-dialog" data-page={hostPage() ? "" : undefined} as="section">
-            <header class="provider-code-login-header">
+          <Dialog.Content
+            onCloseAutoFocus={(event) => {
+              if (!opener?.isConnected) return;
+              event.preventDefault();
+              opener.focus({ preventScroll: true });
+            }}
+            class="provider-code-login-dialog"
+            data-page={hostPage() ? "" : undefined}
+            as="section"
+          >
+            <header
+              class="provider-code-login-header"
+              tabIndex={-1}
+              ref={(header) => {
+                // Move focus before the dialog hides the opener from assistive technology.
+                const active = document.activeElement;
+                opener = active instanceof HTMLElement && active !== document.body ? active : undefined;
+                queueMicrotask(() => {
+                  if (header.isConnected && document.activeElement === opener) header.focus({ preventScroll: true });
+                });
+              }}
+            >
               <Dialog.Title class="provider-code-login-title">
                 {linking()
                   ? t("provider.codeLogin.linkTitle", { name: props.providerName })
@@ -398,6 +421,7 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
                     {(page) => (
                       <>
                         <McpSignInRelayControls
+                          concise
                           page={page()}
                           onOpen={() => props.onOpenRelayPage?.()}
                           onPaste={(address) => props.onPasteRelayAddress?.(address) ?? Promise.resolve()}

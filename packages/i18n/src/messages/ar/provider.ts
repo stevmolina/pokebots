@@ -66,6 +66,9 @@ export const messages = {
   "provider.action.install": "تثبيت",
   "provider.action.signIn": "تسجيل الدخول",
   "provider.action.apiKey": "مفتاح API",
+  "provider.action.useBrowser": "استخدام المتصفح",
+  "provider.codeLogin.pasteLinkHint":
+    "{page} · سجّل الدخول في المتصفح، ثم انسخ عنوان الصفحة الأخيرة والصقه في Pokebots.",
   "provider.action.signInWithCode": "تسجيل الدخول برمز",
   "provider.action.signInMainlandChina": "تسجيل الدخول باستخدام {site} (الصين)",
   "provider.action.pasteAddress": "لصق العنوان",

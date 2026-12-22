@@ -203,6 +203,7 @@ export function ServerProviderScreen() {
   const connectable = !runtime || runtime.phase === "ready";
   const connect = row.signIn;
   const alternative = connectable ? row.alternativeSignIn : null;
+  const chatgpt = provider === "codex";
   const version = runtime?.version ?? row.status?.version ?? null;
   const cliSource = row.status?.cliSource;
   // The host lists only a provider that can hold more than one account.
@@ -303,7 +304,7 @@ export function ServerProviderScreen() {
           footer={
             message
               ? sourceText(message)
-              : connectable && connect
+              : connectable && connect && !(chatgpt && connect === "relay")
                 ? t(connect === "relay" ? "mobile.server.providers.relayHint" : "mobile.server.providers.connectHint")
                 : connectOnComputer
                   ? t("mobile.server.providers.connectOnComputer")
@@ -324,10 +325,21 @@ export function ServerProviderScreen() {
               disclosure={false}
               disabled={busy}
               leading={<RowIcon icon={state === "available" ? RefreshCw : LogIn} tone="accent" />}
+              supportingText={
+                chatgpt && connect === "relay" ? t("mobile.server.providers.chatgptBrowserHint") : undefined
+              }
               onPress={() => openSignIn(connect)}
             >
               <Typography.Paragraph className="text-accent">
-                {t(state === "available" ? "mobile.server.providers.reconnect" : "mobile.server.providers.connect")}
+                {t(
+                  chatgpt
+                    ? connect === "code"
+                      ? "mobile.server.providers.accountSignInWithCode"
+                      : "mobile.server.providers.signInBrowser"
+                    : state === "available"
+                      ? "mobile.server.providers.reconnect"
+                      : "mobile.server.providers.connect",
+                )}
               </Typography.Paragraph>
             </SettingsRow>
           ) : null}
@@ -336,6 +348,7 @@ export function ServerProviderScreen() {
               disclosure={false}
               disabled={busy}
               leading={<RowIcon icon={Globe} tone="accent" />}
+              supportingText={chatgpt ? t("mobile.server.providers.chatgptBrowserHint") : undefined}
               onPress={() => openSignIn(alternative)}
             >
               <Typography.Paragraph className="text-accent">
@@ -768,6 +781,7 @@ function ProviderAccountsSection({
   const planAccounts = accounts.filter(
     (account) => account.id !== CLAUDE_API_KEY_ACCOUNT_ID && !isProviderKeyAccount(provider, account.id),
   );
+  const chatgpt = provider === "codex";
   const poolOffered = onPoolChange !== null && (planAccounts.length > 1 || Boolean(pool));
   return (
     <SettingsSection
@@ -838,10 +852,13 @@ function ProviderAccountsSection({
         <SettingsRow
           disclosure={false}
           disabled={busy}
-          leading={<RowIcon icon={UserPlus} tone="accent" />}
+          leading={<RowIcon icon={chatgpt ? Globe : UserPlus} tone="accent" />}
+          supportingText={chatgpt ? t("mobile.server.providers.chatgptBrowserHint") : undefined}
           onPress={onAdd}
         >
-          <Typography.Paragraph className="text-accent">{t("mobile.server.providers.addAccount")}</Typography.Paragraph>
+          <Typography.Paragraph className="text-accent">
+            {t(chatgpt ? "mobile.server.providers.signInBrowser" : "mobile.server.providers.addAccount")}
+          </Typography.Paragraph>
         </SettingsRow>
       ) : null}
       {canAddWithCode ? (
@@ -852,7 +869,9 @@ function ProviderAccountsSection({
           onPress={onAddWithCode}
         >
           <Typography.Paragraph className="text-accent">
-            {t("mobile.server.providers.addAccountWithCode")}
+            {t(
+              chatgpt ? "mobile.server.providers.accountSignInWithCode" : "mobile.server.providers.addAccountWithCode",
+            )}
           </Typography.Paragraph>
         </SettingsRow>
       ) : null}

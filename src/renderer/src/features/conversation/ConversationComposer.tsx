@@ -580,6 +580,7 @@ export function ConversationComposer() {
             }
             signingIn={signInRequired()?.connectionState === "connecting"}
             onSignIn={(provider) => props.onSignInProvider?.(provider)}
+            browserAlternative={props.browserAlternative}
             onSignInWithCode={props.onSignInWithCodeProvider}
           />
         )}

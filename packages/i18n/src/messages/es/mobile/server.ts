@@ -1239,6 +1239,8 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "No se pudo restablecer el uso. Inténtalo de nuevo.",
   "mobile.server.providers.sectionSignIn": "Inicio de sesión",
   "mobile.server.providers.signInBrowser": "Iniciar sesión en el navegador",
+  "mobile.server.providers.chatgptBrowserHint":
+    "Inicia sesión en el navegador, copia la dirección de la última página y pégala en Pokebots.",
   "mobile.server.providers.disconnectBlocked": "{agents} no podrán funcionar hasta que vuelvas a iniciar sesión.",
   "mobile.server.providers.sectionRuntime": "Entorno de ejecución",
   "mobile.server.providers.updateTo": "Actualizar a {version}",

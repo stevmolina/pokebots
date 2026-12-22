@@ -1119,6 +1119,7 @@ export const messages = {
   "mobile.server.providers.resetUsageFailed": "无法重置用量。请重试。",
   "mobile.server.providers.sectionSignIn": "登录",
   "mobile.server.providers.signInBrowser": "在浏览器中登录",
+  "mobile.server.providers.chatgptBrowserHint": "在浏览器中登录，然后复制最后一页的地址并粘贴到 Pokebots。",
   "mobile.server.providers.disconnectBlocked": "重新登录之前，{agents} 无法运行。",
   "mobile.server.providers.sectionRuntime": "运行时",
   "mobile.server.providers.updateTo": "更新到 {version}",
