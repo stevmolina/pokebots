@@ -207,7 +207,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "Geen account gevonden",
   "mobile.channel.room.failMember": "Al in de ruimte",
   "mobile.channel.room.failSelf": "Dat ben jij",
-  "mobile.channel.room.failLimit": "Te veel uitnodigingen. Probeer het later.",
+  "mobile.channel.room.failLimit": "Te veel uitnodigingen. Probeer het later opnieuw.",
   "mobile.channel.room.failOther": "Niet verzonden",
   "mobile.channel.room.shared": "Gedeelde ruimte",
   "mobile.channel.room.onlyYou": "Alleen jij",

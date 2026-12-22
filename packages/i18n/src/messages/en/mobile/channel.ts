@@ -200,7 +200,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.failNotFound": "No account found",
   "mobile.channel.room.failMember": "Already in the room",
   "mobile.channel.room.failSelf": "This is you",
-  "mobile.channel.room.failLimit": "Too many invitations. Try later.",
+  "mobile.channel.room.failLimit": "Too many invitations. Try again later.",
   "mobile.channel.room.failOther": "Not sent",
   "mobile.channel.room.shared": "Shared room",
   "mobile.channel.room.settings": "Room settings",

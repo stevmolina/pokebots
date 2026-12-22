@@ -211,7 +211,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "לא נמצא חשבון",
   "mobile.channel.room.failMember": "כבר בחדר",
   "mobile.channel.room.failSelf": "זה החשבון שלך",
-  "mobile.channel.room.failLimit": "יותר מדי הזמנות. נסו מאוחר יותר.",
+  "mobile.channel.room.failLimit": "יותר מדי הזמנות. נסו שוב מאוחר יותר.",
   "mobile.channel.room.failOther": "לא נשלח",
   "mobile.channel.room.shared": "חדר משותף",
   "mobile.channel.room.onlyYou": "רק אני",

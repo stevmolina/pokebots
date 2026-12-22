@@ -200,7 +200,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "계정을 찾을 수 없음",
   "mobile.channel.room.failMember": "이미 방에 있음",
   "mobile.channel.room.failSelf": "본인입니다",
-  "mobile.channel.room.failLimit": "초대가 너무 많습니다. 나중에 시도하세요.",
+  "mobile.channel.room.failLimit": "초대가 너무 많습니다. 나중에 다시 시도하세요.",
   "mobile.channel.room.failOther": "보내지 못함",
   "mobile.channel.room.shared": "공유 방",
   "mobile.channel.room.onlyYou": "나만",

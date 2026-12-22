@@ -229,7 +229,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "Nie znaleziono konta",
   "mobile.channel.room.failMember": "Jest już w pokoju",
   "mobile.channel.room.failSelf": "To Ty",
-  "mobile.channel.room.failLimit": "Za dużo zaproszeń. Spróbuj później.",
+  "mobile.channel.room.failLimit": "Za dużo zaproszeń. Spróbuj ponownie później.",
   "mobile.channel.room.failOther": "Nie wysłano",
   "mobile.channel.room.shared": "Wspólny pokój",
   "mobile.channel.room.onlyYou": "Tylko Ty",

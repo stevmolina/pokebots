@@ -203,7 +203,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "アカウントが見つかりません",
   "mobile.channel.room.failMember": "すでにルームにいます",
   "mobile.channel.room.failSelf": "あなた自身です",
-  "mobile.channel.room.failLimit": "招待が多すぎます。後でお試しください。",
+  "mobile.channel.room.failLimit": "招待が多すぎます。後でもう一度お試しください。",
   "mobile.channel.room.failOther": "送信できませんでした",
   "mobile.channel.room.shared": "共有ルーム",
   "mobile.channel.room.onlyYou": "あなただけ",

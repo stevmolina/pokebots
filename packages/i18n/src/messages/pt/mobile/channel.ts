@@ -208,7 +208,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "Conta não encontrada",
   "mobile.channel.room.failMember": "Já está na sala",
   "mobile.channel.room.failSelf": "É você",
-  "mobile.channel.room.failLimit": "Muitos convites. Tente mais tarde.",
+  "mobile.channel.room.failLimit": "Muitos convites. Tente novamente mais tarde.",
   "mobile.channel.room.failOther": "Não enviado",
   "mobile.channel.room.shared": "Sala compartilhada",
   "mobile.channel.room.onlyYou": "Só você",

@@ -205,7 +205,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "Hesap bulunamadı",
   "mobile.channel.room.failMember": "Zaten odada",
   "mobile.channel.room.failSelf": "Bu sizsiniz",
-  "mobile.channel.room.failLimit": "Çok fazla davet. Sonra deneyin.",
+  "mobile.channel.room.failLimit": "Çok fazla davet. Daha sonra yeniden deneyin.",
   "mobile.channel.room.failOther": "Gönderilemedi",
   "mobile.channel.room.shared": "Ortak oda",
   "mobile.channel.room.onlyYou": "Yalnızca siz",

@@ -235,7 +235,7 @@ export const messages = {
   "mobile.channel.room.failNotFound": "لم يُعثر على حساب",
   "mobile.channel.room.failMember": "موجود في الغرفة",
   "mobile.channel.room.failSelf": "هذا أنت",
-  "mobile.channel.room.failLimit": "دعوات كثيرة. حاول لاحقًا.",
+  "mobile.channel.room.failLimit": "دعوات كثيرة. حاول مرة أخرى لاحقًا.",
   "mobile.channel.room.failOther": "لم تُرسل",
   "mobile.channel.room.shared": "غرفة مشتركة",
   "mobile.channel.room.onlyYou": "أنت فقط",
