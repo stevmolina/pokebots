@@ -9,10 +9,7 @@ import { SIDEBAR_UNASSIGNED_SECTION_ID } from "@pokebots/contracts/ipc";
 export const SIDEBAR_SETTLED_SECTION_ID = "chat-section:settled";
 
 /** The sections that the app makes, in their first order. The user moves them, but no server knows their place. */
-const BUILT_IN_SECTION_IDS: readonly string[] = [
-  SIDEBAR_SETTLED_SECTION_ID,
-  SIDEBAR_UNASSIGNED_SECTION_ID,
-];
+const BUILT_IN_SECTION_IDS: readonly string[] = [SIDEBAR_SETTLED_SECTION_ID, SIDEBAR_UNASSIGNED_SECTION_ID];
 
 export function isSidebarBuiltInSection(sectionId: string): boolean {
   return BUILT_IN_SECTION_IDS.includes(sectionId);
