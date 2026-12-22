@@ -465,12 +465,14 @@ export class ChannelService {
     change: (bridge: ChannelBridge | null) => ChannelBridge | null,
     note?: { author: { id: string; name: string }; text: string },
   ) {
-    return yield* this.#serialize(
+    let pausedNow = false;
+    const changed = yield* this.#serialize(
       channelId,
       channelSync(() => {
         const channel = this.store.get(channelId);
         const current = storedBridge(channel);
         const next = change(current);
+        pausedNow = next?.paused === true && current?.paused !== true;
         if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
         const { bridge: _previous, ...rest } = channel;
         const updated: Channel = next ? { ...rest, bridge: next } : rest;
@@ -480,6 +482,37 @@ export class ChannelService {
         return result;
       }),
     );
+    if (pausedNow && storedSharedRoom(changed)) yield* this.#stopSharedWork(channelId);
+    return changed;
+  });
+
+  /**
+   * The owner of a shared room paused all bots. The work of this server in the room stops, so no
+   * answer of it arrives in the room after the pause. A person can continue a stopped task.
+   */
+  readonly #stopSharedWork = Effect.fn("ChannelService.stopSharedWork")(function* (
+    this: ChannelService,
+    channelId: string,
+  ) {
+    this.shared.paused(channelId);
+    const tasks = (yield* channelSync(() => this.store.tasks(channelId))).filter(
+      (task) => task.state === "queued" || task.state === "running" || task.state === "waiting",
+    );
+    if (!tasks.length) return;
+    yield* channelSync(() =>
+      this.store.update(this.store.get(channelId), {
+        tasks: tasks.map(
+          (task): ChannelTask => ({
+            ...task,
+            state: "paused",
+            revision: task.revision + 1,
+            error: sourceText("error.backend.channelTaskStopped"),
+          }),
+        ),
+      }),
+    );
+    this.publish(channelId);
+    yield* this.interruptTasks(channelId, tasks);
   });
 
   /**

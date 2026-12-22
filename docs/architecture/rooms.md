@@ -136,6 +136,13 @@ A model sees each person by their Rooms name, also the owner of the server.
   - `off`: nothing starts.
 - A request that follows the message of another person is also a request of that person.
 
+**Pause all bots.** The owner of the room pauses it. The service writes a `paused` event, so each
+waiting server learns of it at once. Each server stores the pause, stops its own bot work in the room
+and drops the answers that wait or run. A person can continue a stopped task after the pause. A bot
+answer that was not in the room when the pause arrived stays on its own server and is never posted.
+A `resumed` event ends the pause. An older service writes no event, so a server learns of the pause
+when its wait ends. A server ignores an event type that it does not know.
+
 ### Limits
 
 | What | Limit |

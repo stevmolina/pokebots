@@ -644,6 +644,44 @@ async function fullService(service: RoomsUnderTest) {
       after.map((reply) => reply.status),
     );
 
+    const halted = await ana.run({
+      kind: "create",
+      name: "Stop room",
+      people: [{ address: "ben@example.com" }],
+      agentIds: ["ana-writer"],
+      guests: "answer",
+    });
+    const haltInvite = await until("Ben sees the invitation of the stop room", async () =>
+      (await ben.run({ kind: "state" })).invitations?.find((item) => item.roomName === "Stop room"),
+    );
+    const haltB = (
+      await ben.run({ kind: "accept", invitationId: haltInvite.id, agentIds: ["ben-analyst"], guests: "work" })
+    ).channelId;
+    const haltA = halted.channelId;
+    assert.ok(haltA && haltB);
+    await ana.send(haltA, "@Analyst start the report");
+    await until("Ben's Analyst gets a task", () => ben.tasks(haltB).length === 1);
+    ben.asked.length = 0;
+    await ana.run({ kind: "pause", channelId: haltA, paused: true });
+    await until("Ben learns of the pause", () => ben.channels.store.get(haltB).bridge?.paused === true, 1_000);
+    check("The pause stops the running work on the other server", ben.tasks(haltB)[0]?.state === "paused");
+    await ana.send(haltA, "@Analyst right after the pause");
+    await new Promise((done) => setTimeout(done, 1_000));
+    check(
+      "After the pause, a mention on the other server starts nothing",
+      ben.tasks(haltB).length === 1 && ben.asked.length === 0,
+      ben.tasks(haltB),
+    );
+    // A turn that ends after all: its answer stays on its own server.
+    await ben.finish(haltB, "ben-analyst", "LATE-ANSWER after the pause.");
+    await quiet();
+    await ana.run({ kind: "pause", channelId: haltA, paused: false });
+    await until("Ben learns that the pause ended", () => ben.channels.store.get(haltB).bridge?.paused !== true);
+    await ben.send(haltB, "We go on.");
+    await until("Ana reads Ben again", () => ana.find(haltA, "We go on."));
+    await quiet();
+    check("An answer from the pause does not reach the room later", !ana.find(haltA, "LATE-ANSWER"));
+
     const side = await ana.run({
       kind: "create",
       name: "Side room",
