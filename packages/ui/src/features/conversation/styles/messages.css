@@ -2320,6 +2320,7 @@ button.chat-action-target:active,
 :root[data-openbot-window-unfocused] .agent-activity-entry[data-plain="true"] .agent-activity-shine-text,
 :root[data-openbot-window-unfocused] .chat-action-target-status-in-progress .ui-marker-icon svg,
 :root[data-openbot-window-unfocused] .image-generation-glow,
-:root[data-openbot-window-unfocused] .media-generation-label[data-shine] {
+:root[data-openbot-window-unfocused] .media-generation-label[data-shine],
+:root[data-openbot-window-unfocused] .chat-activity-mark[data-animated] > svg[data-activity="working"] {
   animation-play-state: paused;
 }

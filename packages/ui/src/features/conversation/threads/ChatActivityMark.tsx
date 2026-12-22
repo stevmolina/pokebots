@@ -218,6 +218,7 @@ export function ChatActivityMark(props: {
       <span class="chat-activity-mark" aria-hidden="true" ref={element}>
         <svg
           aria-hidden="true"
+          data-activity={props.activity}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

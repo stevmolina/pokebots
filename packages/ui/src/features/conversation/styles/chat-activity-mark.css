@@ -22,8 +22,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .chat-activity-mark[data-animated] .chat-activity-working {
-    transform-origin: center;
+  /* Turn the <svg> box, not the <path>, so the compositor can do the rotation. */
+  .chat-activity-mark[data-animated] > svg[data-activity="working"] {
     animation: chat-activity-spin 2s linear infinite;
   }
 
