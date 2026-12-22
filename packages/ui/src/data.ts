@@ -19,6 +19,7 @@ import type {
   ConversationReaction,
   ConversationSubagent,
   ConversationTurnTrace,
+  DeviceSessionEvent,
   HostedSiteConversationEvent,
   ImageGenerationInfo,
   InstalledSkill,
@@ -211,6 +212,8 @@ export type ChatActionMarkerModel =
   | { kind: "mcp-sign-in"; mcpServerId: string; timestamp: string }
   /** The agent started a cloud computer. The chat shows a card that opens its live view. */
   | { kind: "computer-live-view"; machineId: string; timestamp: string }
+  /** The chat asked for a Shiply device. The chat shows a card of the session or of the approval. */
+  | { kind: "device-session"; event: DeviceSessionEvent; timestamp: string }
   /**
    * The agent got a one-time command that installs a server. The chat shows a card that waits for the
    * server. `name` is the name that the command gives it; `expiresAt` is in milliseconds since the epoch.

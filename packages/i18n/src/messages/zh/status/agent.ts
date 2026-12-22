@@ -110,6 +110,8 @@ export const messages = {
   "status.agent.mcpServerRemove": "从该服务器上的每个助手移除 MCP 服务器 {name} 及其登录。",
   "status.agent.mcpToolCall": "运行 MCP 服务器 {name} 的工具 {tool}。",
   "status.agent.mcpSignInRequested": "MCP 服务器 {name} 需要登录。请在 市场、应用、{name} 中登录。",
+  "status.agent.deviceApproval": "代理请求使用付费设备。需要有人在“设备”中批准。",
+  "status.agent.deviceSession": "代理启动了一台设备。请在“设备”中打开。",
   "status.agent.uiBlockClosedByMessage": "因新消息而关闭",
   "status.agent.vaultAdded": "已保存到保险库：{name}",
   "status.agent.vaultUpdated": "已在保险库中修改：{name}",

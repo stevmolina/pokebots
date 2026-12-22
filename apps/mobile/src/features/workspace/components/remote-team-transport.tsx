@@ -146,6 +146,12 @@ function liveVoiceErrorText(path: string, status: number, body: unknown): string
   return isDynamicRecord(body) && isString(body.error) && body.error ? body.error : null;
 }
 
+/** A Shiply route fails with a short reason for the person, such as why a device did not start. */
+function shiplyErrorText(path: string, body: unknown): string | null {
+  if (!path.startsWith("/v1/shiply/")) return null;
+  return isDynamicRecord(body) && isString(body.error) && body.error ? body.error.slice(0, 500) : null;
+}
+
 /**
  * How long a page that is ready waits for the hints that the phone kept. The read is a small file;
  * a keychain that does not answer must not hold the connection.
@@ -364,7 +370,9 @@ export const RemoteTeamTransport = memo(
             throw new InactiveRequestError(currentText().t("mobile.workspace.error.formUnavailable"));
           if (result.status !== undefined && result.status >= 400)
             throw referencedError(
-              liveVoiceErrorText(path, result.status, result.body) ?? sourceText("error.remote.serverRequestFailed"),
+              liveVoiceErrorText(path, result.status, result.body) ??
+                shiplyErrorText(path, result.body) ??
+                sourceText("error.remote.serverRequestFailed"),
               referenceFrom("http", result.status),
             );
           return decode(result.body);

@@ -451,6 +451,40 @@ function AuthenticatedStack() {
         }}
       />
       <Stack.Screen
+        name="device-picker"
+        // The header comes from the route's `_layout.tsx`: Android draws no header on a formSheet route.
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
+        name="device-live"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          // Every finger on the picture is the device's, so only the screen edge goes back.
+          fullScreenGestureEnabled: false,
+          gestureEnabled: true,
+          headerShown: true,
+          headerBackButtonDisplayMode: "minimal",
+        }}
+      />
+      <Stack.Screen
+        name="device-replay"
+        options={{
+          animation: pushAnimation,
+          contentStyle: { backgroundColor: background },
+          headerShown: true,
+          headerBackButtonDisplayMode: "minimal",
+          title: t("mobile.shiply.replay"),
+        }}
+      />
+      <Stack.Screen
         name="remote-desktop/[serverId]"
         options={{
           animation: pushAnimation,

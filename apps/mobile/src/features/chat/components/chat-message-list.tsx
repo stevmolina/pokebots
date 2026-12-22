@@ -102,6 +102,8 @@ import {
   tintedMessageColor,
   useMessageColor,
 } from "@/features/settings/model/message-color";
+import { DeviceApprovalCard } from "@/features/shiply/components/device-approval-card";
+import { DeviceSessionCard } from "@/features/shiply/components/device-session-card";
 import { stopReadAloud } from "@/features/voice/model/message-reading";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { agentActivityMood, type MobileAgentActivity } from "@/features/workspace/model/agent-activity";
@@ -1025,6 +1027,10 @@ const MessageRow = memo(function MessageRow({
       />
     ) : message.kind === "computer-live-view" ? (
       <ChatComputerLiveViewCard key={message.id} serverId={serverId} machineId={message.machineId} />
+    ) : message.kind === "device-session" ? (
+      <DeviceSessionCard key={message.id} serverId={serverId} task={message.task} lease={message.lease} />
+    ) : message.kind === "device-request" ? (
+      <DeviceApprovalCard key={message.id} serverId={serverId} requestId={message.requestId} />
     ) : message.kind === "subagents" ? (
       <ChatSubagents
         key={message.id}

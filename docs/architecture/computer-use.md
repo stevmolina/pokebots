@@ -543,6 +543,30 @@ entry disabled. A registration failure stops the thread with steps to repair the
 turn off Computer Use. The application-access questions from the driver still use their existing
 approval flow.
 
+## Shiply devices
+
+A member of a host links their own [Shiply](https://devices.mcpbox.dev) account and uses its devices
+(`shiply-v1`). The host holds the tokens and calls Shiply; clients and agents never get one.
+
+- `src/main/shiply-link-store.ts`: one encrypted link for each member key, in its own file. The key is
+  the member id of the Team session, or `local` on a computer without an account.
+- `src/main/shiply-accounts.ts`: the device authorization flow and refresh. One refresh runs at a time
+  for each link, and the new refresh token is saved before use. `invalid_grant` and `LINK_REVOKED`
+  give the state `reconnect`. A network or server error gives `offline` and keeps the link.
+- `src/main/shiply-service.ts`: each operation takes a member key and uses only that link. A paid
+  device waits as a request in memory for 30 minutes. Only `approve` with the shown highest cost
+  books it, and the approval token stays in the process.
+- `src/main/shiply-live.ts`: one event stream for each member who uses devices, with a slow poll while
+  it is broken. `shiply-changed` carries no data and goes only to that member's connections.
+- `src/main/shiply-host-bridge.ts`: offers the booted simulators of the Device pane, for the owner's
+  link, only while the owner turns the offer on. It answers `busy` while a person drives a simulator.
+- `src/backend/agent-devices/`: the `device_*` agent tools. They use the link of the person who asked.
+  No tool approves. Stop of a turn, Delete history and thread deletion release the devices that the
+  agent booked in that chat. The host does not remember these across a restart; Shiply ends an idle lease.
+
+`OPENBOT_SHIPLY_URL` sets another origin for development (HTTPS, or HTTP on loopback).
+Repeatable proof: `bun run test:shiply`.
+
 ## Native Agent Computer
 
 `src/backend/agent-computer/agent-computer-api.ts` owns the Agent Computer REST adapter at

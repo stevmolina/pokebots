@@ -14,7 +14,7 @@ import { usePlatform } from "../../platform";
 import { beam } from "../../theme-sweep";
 import { remoteUpdateServer, serverRoleCanAdminister } from "../servers/server-capabilities";
 import { useServerSettings } from "../servers/server-settings";
-import { serverUpdateRows, showServerUpdate, startServerUpdate } from "../servers/server-update-flow";
+import { serverUpdateRows, startServerUpdate, updateListedServer } from "../servers/server-update-flow";
 import { useServers } from "../servers/servers-context";
 import { serverUpdateRequested, updateAllServers } from "../servers/update-all-servers";
 import { useUpdates } from "./updates-context";
@@ -127,7 +127,7 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
                 ? undefined
                 : (button: HTMLButtonElement) =>
                     row.opensHere
-                      ? showServerUpdate(row.serverId)
+                      ? updateListedServer(row, serverRoleCanAdminister(server))
                       : openServerSettings(row.serverId, button, "updates"),
           } satisfies SidebarUpdateItem,
         },

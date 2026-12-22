@@ -111,6 +111,9 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Erinnerungen: {saved} gespeichert, {updated} aktualisiert, {forgotten} vergessen, {notChanged} nicht geändert, weil ein anderer Thread sie zuerst geändert hat.",
   "status.agent.mcpToolCall": "Das Tool {tool} des MCP-Servers {name} ausführen.",
+  "status.agent.deviceApproval":
+    "Der Agent fragt nach einem kostenpflichtigen Gerät. Eine Person muss es unter Geräte freigeben.",
+  "status.agent.deviceSession": "Der Agent hat ein Gerät gestartet. Öffne es unter Geräte.",
   "status.agent.uiBlockClosedByMessage": "Durch neue Nachricht geschlossen",
   "status.agent.nextStepContinues":
     "Der Agent hat vor dem nächsten Schritt angehalten. Er macht weiter ({current} von {limit}).",

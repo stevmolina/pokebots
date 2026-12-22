@@ -293,6 +293,7 @@ import {
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
+import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
@@ -529,6 +530,7 @@ import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-ses
 import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
 import { routeSharedRooms } from "./team-api/route-shared-rooms";
 import { routeSharedTables } from "./team-api/route-shared-tables";
+import { routeShiply } from "./team-api/route-shiply";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";
 import { routeSidebarPins } from "./team-api/route-sidebar-pins";
@@ -875,6 +877,7 @@ export class TeamApiServer {
   #agentListener: ((event: AgentEvent, memberId?: string) => void) | null = null;
   #sidebarLayoutListener: ((layout: SidebarLayoutSnapshot) => void) | null = null;
   #stopAgentAccessListener: (() => void) | null = null;
+  #stopShiplyListener: (() => void) | null = null;
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   /** The live voice sessions of members, so that each ends with the logical session that started it. */
@@ -985,6 +988,7 @@ export class TeamApiServer {
     this.#options.sidebarLayout.on("changed", this.#sidebarLayoutListener);
     // A change from Settings on this computer and one from a joined admin both arrive here.
     this.#stopAgentAccessListener = this.#options.agentAccess?.subscribe(() => this.agentAccessChanged()) ?? null;
+    this.#stopShiplyListener = this.#options.shiply?.onChanged((memberId) => this.#sendShiplyChanged(memberId)) ?? null;
     this.#stopMachineAlertListener =
       this.#options.machine?.subscribe((memberId, event) => {
         if (memberId) this.#sendMachineAlert(memberId, event);
@@ -1031,6 +1035,8 @@ export class TeamApiServer {
     this.#sidebarLayoutListener = null;
     this.#stopAgentAccessListener?.();
     this.#stopAgentAccessListener = null;
+    this.#stopShiplyListener?.();
+    this.#stopShiplyListener = null;
     this.#stopMachineAlertListener?.();
     this.#stopMachineAlertListener = null;
     this.#options.remoteComputers?.detach();
@@ -1204,6 +1210,22 @@ export class TeamApiServer {
       appearance: identity.appearance,
     };
     client.send(JSON.stringify(event));
+  }
+
+  /**
+   * Tells each device of the member that their Shiply devices changed. The event has no data: the
+   * client reads again with its own session.
+   */
+  #sendShiplyChanged(memberId: string): void {
+    const event: ShiplyChangedEvent = { type: "shiply-changed" };
+    for (const [client, connection] of this.#eventClients) {
+      if (
+        connection.memberId === memberId &&
+        connection.capabilities.has(SHIPLY_CAPABILITY) &&
+        client.readyState === webSockets.WebSocket.OPEN
+      )
+        client.send(JSON.stringify(event));
+    }
   }
 
   #sendHostRestart(client: Ws.WebSocket, connection: EventClientState): void {
@@ -1738,6 +1760,7 @@ export class TeamApiServer {
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
+      if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeAgentComputer(
           context,
@@ -3499,6 +3522,7 @@ export class TeamApiServer {
           return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
+        if (capability === SHIPLY_CAPABILITY) return this.#options.shiply !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;
         if (capability === BROWSER_SECRET_VAULT_CAPABILITY) return this.#options.vault !== undefined;

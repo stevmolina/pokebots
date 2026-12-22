@@ -1751,6 +1751,16 @@ export function ChatView({
                 ? () => setArtifactDraft(artifactKey)
                 : undefined
             }
+            onUseDevice={
+              workspace().canUseShiply(target.serverId)
+                ? () =>
+                    router.push({
+                      pathname: "/device-picker",
+                      // The card of the new session shows in this chat's thread.
+                      params: { serverId: target.serverId, ...(threadId ? { threadId } : {}) },
+                    })
+                : undefined
+            }
             onUseSkill={mentionSkills?.length ? () => setSkillPickerVersion((version) => version + 1) : undefined}
             progress={menuProgress}
           />

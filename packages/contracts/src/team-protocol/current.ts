@@ -220,6 +220,7 @@ import { SESSION_RUNNER_V2_CAPABILITY } from "./session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "./setting-link-markers-v1";
 import { SHARED_ROOMS_CAPABILITY } from "./shared-rooms-v1";
 import { SHARED_TABLES_CAPABILITY } from "./shared-tables-v1";
+import { SHIPLY_CAPABILITY } from "./shiply-v1";
 import { SIDE_QUESTION_CAPABILITY } from "./side-question-v1";
 import { SIDEBAR_FOLDERS_CAPABILITY } from "./sidebar-folders-v1";
 import { SIDEBAR_PINS_CAPABILITY } from "./sidebar-pins-v1";
@@ -929,6 +930,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_PENDING_RUNTIME_CAPABILITY, V10],
   [SHARED_ROOMS_CAPABILITY, POKEBOTS],
   [SESSION_RUNNER_PAUSE_CAPABILITY, POKEBOTS],
+  [SHIPLY_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

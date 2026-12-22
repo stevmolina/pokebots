@@ -110,6 +110,8 @@ export type AgentEvent =
   | { type: "shared-rooms-changed" }
   /** The Vault of this server changed. Server settings of a joined server read it again. */
   | { type: "vault-changed" }
+  /** The Shiply link, devices or sessions of this person changed (`shiply-v1`). Views read them again. */
+  | { type: "shiply-changed" }
   /** The named browser profiles of this server, or the profile of one of its agents, changed. */
   | { type: "browser-profiles-changed" }
   /** A Library folder of this server, or the folder of one of its files, changed. Views read the folders again. */
@@ -317,6 +319,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "crm-changed":
     case "shared-rooms-changed":
     case "vault-changed":
+    case "shiply-changed":
     case "browser-profiles-changed":
     case "library-folders-changed":
     case "usage-credits-changed":

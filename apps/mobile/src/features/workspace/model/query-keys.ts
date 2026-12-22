@@ -59,6 +59,9 @@ export const queryKeys = {
   /** The public Marketplace catalog of one account service: a list read, or one listing. */
   marketplace: (apiUrl: string | null, ...parts: (string | null)[]) => ["marketplace", apiUrl, ...parts],
 
+  /** The Shiply reads of the member on one server. `shiply-changed` reads them again by prefix. */
+  shiply: (scope: QueryScope, serverId: string, ...parts: string[]) => ["shiply", ...scope, serverId, ...parts],
+
   /** Every agent record. Without a scope, the records of all accounts and servers. */
   agentInfo: (
     ...prefix: [] | [scope: QueryScope, serverId: string] | [scope: QueryScope, serverId: string, agentId: string]

@@ -1,7 +1,7 @@
 // Run with `bun run test:update-all-servers`. One click on Update all in the real app must reach every server that
 // the user administers: one that this session thinks is up to date, one that it knows is out of date, one
 // that cannot update, and one that is offline. The offline one gets the update when it is back, also after
-// this app restarted into its own update. Writes a report and screenshots to
+// this app restarted into its own update. The button of one server starts the same restart. Writes a report and screenshots to
 // `.openbot-build/update-all-servers-e2e/`.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -364,6 +364,22 @@ try {
   check("each server shows that it updated, and no request is left", () => {
     assert.equal(stored, "{}");
     return stored;
+  });
+  // The next version: the button of one server, not Update all.
+  assert(hosts.known);
+  hosts.known.calls = [];
+  hosts.known.status = { ...hosts.known.status, phase: "available", availableVersion: "0.82.0" };
+  await page.reload();
+  await openDetails();
+  await page.locator('.sidebar-updates-row[data-state="available"]').filter({ hasText: "Office" }).waitFor();
+  await row("Office").getByRole("button").click();
+  await page.locator('.sidebar-updates-row[data-state="updating"]').filter({ hasText: "Office" }).waitFor();
+  const questions = await page.locator('[role="alertdialog"]').count();
+  await shot("6-one-server");
+  check("the button of one server starts the timed restart with no question", () => {
+    assert.deepEqual(hosts.known?.calls, ["start:timed"]);
+    assert.equal(questions, 0);
+    return hosts.known?.calls;
   });
   check("the page has no error", () => {
     assert.deepEqual(pageErrors, []);

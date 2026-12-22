@@ -213,6 +213,7 @@ export const messages = defineMessages("chat", {
   "chat.marker.skillSuggestion": "Suggested a skill",
   "chat.marker.mcpSignIn": "Asked you to sign in to an MCP server",
   "chat.marker.computerLiveView": "Started a cloud computer",
+  "chat.marker.deviceSession": "Device session",
   "chat.marker.serverInstall": "Made a command to install a server",
   "chat.marker.skill.created": "Created skill",
   "chat.marker.skill.revised": "Revised skill",

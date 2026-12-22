@@ -47,12 +47,17 @@ export interface DeviceHelperProcess {
 
 type SpawnDeviceHelper = (script: string, args: string[], env: Record<string, string>) => DeviceHelperProcess;
 
+interface HostDeviceSummary extends DeviceSummary {
+  /** The device class reported by simctl. User-selected names do not identify a model. */
+  simulatorModel?: "iphone" | "ipad" | "watch";
+}
+
 export interface DeviceServiceOptions {
   /** The helper's own state folder. It must not be shared with another tool's serve-sim. */
   stateDirectory: string;
   spawnHelper: SpawnDeviceHelper;
   /** Lists booted simulators. Defaults to `xcrun simctl list -j devices booted`. */
-  listBooted?: () => Promise<DeviceSummary[]>;
+  listBooted?: () => Promise<HostDeviceSummary[]>;
   /** How long a helper runs after its last watch ends, so a pane that reopens is fast. */
   idleStopMs?: number;
   /** Overrides the platform check, for a test. */
@@ -74,12 +79,21 @@ export interface DeviceWatch {
 /** The service a Team API gateway and the local pane read. A test gives its own. */
 export interface DeviceSource {
   readonly available: boolean;
-  list(): Effect.Effect<DeviceSummary[], DeviceError>;
-  watch(deviceId: string, watcher: DeviceWatcher): Effect.Effect<DeviceWatch, DeviceError>;
+  list(): Effect.Effect<HostDeviceSummary[], DeviceError>;
+  /** `automated`: the input of this watch comes from software, not from a person. */
+  watch(
+    deviceId: string,
+    watcher: DeviceWatcher,
+    options?: { automated?: boolean },
+  ): Effect.Effect<DeviceWatch, DeviceError>;
+  /** True when a person sent input to the device a short time ago. */
+  personDriving?(deviceId: string): boolean;
 }
 
 const HELPER_START_TIMEOUT_MS = 20_000;
 const DEFAULT_IDLE_STOP_MS = 20_000;
+/** How long after its last input a person still drives a device. */
+const PERSON_DRIVING_MS = 30_000;
 const MAX_BUFFERED_STREAM_BYTES = 2 * DEVICE_VIEW_MAX_FRAME_BYTES;
 /** What serve-sim's control socket reads after the tag. */
 type ControlMessage =
@@ -154,6 +168,7 @@ export class DeviceService implements DeviceSource {
   readonly #options: DeviceServiceOptions;
   readonly #helpers = new Map<string, Helper>();
   readonly #starting = new Map<string, Promise<Helper>>();
+  readonly #personInputAt = new Map<string, number>();
   #stopped = false;
 
   constructor(options: DeviceServiceOptions) {
@@ -174,6 +189,7 @@ export class DeviceService implements DeviceSource {
     this: DeviceService,
     deviceId: string,
     watcher: DeviceWatcher,
+    options?: { automated?: boolean },
   ) {
     if (!this.available || this.#stopped)
       return yield* new DeviceError({ message: sourceText("error.backend.deviceUnavailable") });
@@ -190,7 +206,10 @@ export class DeviceService implements DeviceSource {
     if (helper.config) watcher.config(helper.config);
     if (helper.lastFrame) watcher.frame(helper.lastFrame);
     const watch: DeviceWatch = {
-      input: (input) => this.#input(helper, input),
+      input: (input) => {
+        if (!options?.automated && input.type !== "ack") this.#personInputAt.set(deviceId, Date.now());
+        this.#input(helper, input);
+      },
       stop: () =>
         Effect.sync(() => {
           if (!helper.watchers.delete(watcher) || helper.watchers.size > 0 || helper.ended) return;
@@ -203,6 +222,10 @@ export class DeviceService implements DeviceSource {
     };
     return watch;
   }).bind(this);
+
+  personDriving(deviceId: string): boolean {
+    return Date.now() - (this.#personInputAt.get(deviceId) ?? 0) < PERSON_DRIVING_MS;
+  }
 
   /** Stops every helper. The app calls this when it quits. */
   readonly stop = Effect.fn("DeviceService.stop")(function* (this: DeviceService) {
@@ -448,7 +471,7 @@ async function freeLoopbackPort(): Promise<number> {
 }
 
 /** Booted simulators, from `xcrun simctl`. A runtime key such as `...SimRuntime.iOS-27-2` names the OS. */
-async function listBootedSimulators(): Promise<DeviceSummary[]> {
+async function listBootedSimulators(): Promise<HostDeviceSummary[]> {
   const output = await new Promise<string>((resolve, reject) => {
     execFile(
       "/usr/bin/xcrun",
@@ -461,21 +484,26 @@ async function listBootedSimulators(): Promise<DeviceSummary[]> {
 }
 
 /** The booted devices in the output of `simctl list -j devices`. */
-function bootedSimulators(output: unknown): DeviceSummary[] {
+function bootedSimulators(output: unknown): HostDeviceSummary[] {
   const runtimes = isDynamicRecord(output) && isDynamicRecord(output.devices) ? output.devices : {};
-  const devices: DeviceSummary[] = [];
+  const devices: HostDeviceSummary[] = [];
   for (const [runtime, entries] of Object.entries(runtimes)) {
     if (!Array.isArray(entries)) continue;
     const os = /SimRuntime\.([A-Za-z]+)-([0-9-]+)$/u.exec(runtime);
     for (const entry of entries) {
       if (!isDynamicRecord(entry)) continue;
       if (entry.state !== "Booted" || typeof entry.udid !== "string" || typeof entry.name !== "string") continue;
+      const type = typeof entry.deviceTypeIdentifier === "string" ? entry.deviceTypeIdentifier : "";
+      const model = /^com\.apple\.CoreSimulator\.SimDeviceType\.(iPhone|iPad|Apple-Watch)(?:-|$)/u.exec(type)?.[1];
+      const simulatorModel =
+        model === "iPhone" ? "iphone" : model === "iPad" ? "ipad" : model === "Apple-Watch" ? "watch" : null;
       devices.push({
         id: entry.udid,
         name: entry.name.slice(0, 200),
         source: "simulator",
         platform: (os?.[1] ?? "ios").toLowerCase().slice(0, 32),
         osVersion: os ? `${os[1]} ${os[2]?.replaceAll("-", ".")}`.slice(0, 64) : "",
+        ...(simulatorModel ? { simulatorModel } : {}),
       });
     }
   }

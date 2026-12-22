@@ -149,6 +149,8 @@ export function ConversationComposer() {
     sendStarting,
     channel,
     sideThreadOpen,
+    shiply,
+    setShiplyPickerOpen,
   } = useConversationViewScope();
   const modelPicker = useAgentModelPicker("composer");
   const { t, sourceText: localizeSourceText } = useText();
@@ -926,6 +928,7 @@ export function ConversationComposer() {
               onTeach={surface.menu().onTeach}
               onSideQuestion={askSideQuestion()}
               onVoice={surface.menu().onVoice}
+              onDevice={shiply() ? () => setShiplyPickerOpen(true) : undefined}
               newChat={newChatMenuItem()}
             />
             <div class="composer-primary-actions">

@@ -397,6 +397,7 @@ import {
   serverUpdateRows,
   showServerUpdate,
   startServerUpdate,
+  updateListedServer,
 } from "../servers/server-update-flow";
 import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
@@ -4028,7 +4029,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 ? undefined
                 : (button: HTMLButtonElement) =>
                     row.opensHere
-                      ? showServerUpdate(row.serverId)
+                      ? updateListedServer(row, serverRoleCanAdminister(target))
                       : void openServerSettings(row.serverId, button, "updates"),
           } satisfies SidebarUpdateItem,
         },
@@ -4927,6 +4928,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onSignOut={signOut}
                         notifications={notificationSettings}
                         webPush={webPush}
+                        shiply={runtime.shiplyCalls}
+                        openUrl={(url) => void runtime.openUrl(url)}
                         notificationFocusRequest={notificationFocusRequest()}
                       />
                     </Loading>
