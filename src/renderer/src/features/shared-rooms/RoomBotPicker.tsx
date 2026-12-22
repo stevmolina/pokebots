@@ -58,7 +58,7 @@ export function GuestsSelect(props: { value: SharedRoomGuests; onChange: (value:
               }}
             </SelectValue>
           </SelectTrigger>
-          <SelectContent />
+          <SelectContent class="shared-room-select" />
         </Select>
       </div>
       <Show when={props.value === "work"}>
