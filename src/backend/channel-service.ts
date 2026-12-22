@@ -114,6 +114,8 @@ export interface ChannelHooks {
   contextCharacters?(agentId: string, threadId: string): number;
   /** A guest answer of a shared room: no tools. Null when the agent's provider cannot run without them. */
   answerWithoutTools?: SharedRoomChannelPort["answerWithoutTools"];
+  /** How long the messages of a shared room gather before a model reads them. For tests. */
+  sharedRoomDelay?: number;
   /** Whether a background generation may start and still leave one for the user's own. */
   spareGeneration?(): boolean;
   /**
@@ -326,6 +328,9 @@ export class ChannelService {
       wake: (channelId) => this.wake(channelId),
       serialize: (channelId, operation) => this.#serialize(channelId, operation),
       ...(hooks.answerWithoutTools ? { answerWithoutTools: hooks.answerWithoutTools } : {}),
+      judge: (agent, prompt) => hooks.generate(agent, prompt, [], true),
+      held: (agentId) => hooks.usageLimited?.(agentId) === true,
+      ...(hooks.sharedRoomDelay === undefined ? {} : { judgeDelay: hooks.sharedRoomDelay }),
     });
   }
 
@@ -622,8 +627,8 @@ export class ChannelService {
   });
 
   /**
-   * A message of the server's owner in a shared room. Only a mention of one of their agents, or
-   * `@everyone`, starts work: no lead and no routing turn.
+   * A message of the server's owner in a shared room. A mention of one of their agents, `@everyone`
+   * or a reply to an agent starts work at once. For another message a small model names who answers.
    */
   readonly #sendShared = Effect.fn("ChannelService.sendShared")(function* (
     this: ChannelService,
@@ -710,7 +715,7 @@ export class ChannelService {
         if (input.createdAt) message.message.createdAt = input.createdAt;
         if (input.attachments.length) message.message.attachments = input.attachments;
         const plan = input.quiet
-          ? { tasks: [], guests: [], stopped: false, busy: false }
+          ? { tasks: [], guests: [], stopped: false, busy: false, open: false }
           : this.shared.plan(channel, room, message.id, text, this.shared.decide(channel, room, message));
         message.taskId = plan.tasks[0]?.id ?? null;
         yield* channelSync(() => this.store.update(channel, { messages: [message], tasks: plan.tasks }, operationId));

@@ -20,6 +20,8 @@ export interface StoredSharedRoom {
   /** My Rooms account. */
   me: { id: string; name: string; tag: string };
   settings: SharedRoomSettings;
+  /** Absent in a room from before agents worked together by default. The host then turns it on once. */
+  defaults?: 1;
   /** The people as the service last listed them, me included. */
   people: SharedRoomPerson[];
   connection: SharedRoomConnection;

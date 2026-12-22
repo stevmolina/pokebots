@@ -91,7 +91,7 @@ export function startRoomsApiFixture(options: {
   const full = options.features === true;
   const people = Object.values(options.people);
   // The tag that the service shows after a name comes from the account id.
-  if (full) for (const item of people) item.tag = createHash("sha256").update(item.id).digest("hex").slice(0, 4);
+  for (const item of people) item.tag = createHash("sha256").update(item.id).digest("hex").slice(0, 4);
   const byId = (id: string) => people.find((item) => item.id === id);
   const contactOf = (id: string) => {
     const item = byId(id);
@@ -361,7 +361,10 @@ export function startRoomsApiFixture(options: {
         return Response.json({ invite: `https://rooms.example/join/${invite}`, uses: body.uses, expires_at: null });
       }
       const since = Number(url.searchParams.get("since") ?? "0");
-      const after = () => messages.filter((message) => message.room === room.id && message.id > since).slice(0, 50);
+      const after = () =>
+        messages
+          .filter((message) => message.room === room.id && message.id > since)
+          .slice(0, Number(url.searchParams.get("limit") ?? 50));
       const shown = (list: FixtureMessage[]) =>
         list.map(({ key: _key, ...message }) => {
           if (full) return message;
