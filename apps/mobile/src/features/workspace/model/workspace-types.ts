@@ -234,10 +234,10 @@ import type { BrowserViewBridgeEvent, RemoteBrowserViewSession } from "@/feature
 import type { MobileChannelStore } from "@/features/channels/model/channel-store";
 import type { MessageFileTarget } from "@/features/chat/model/message-file-target";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
+import type { ShiplyPort } from "@/features/shiply/model/shiply-api";
 import type { RemoteDesktopConnection } from "@/features/workspace/components/remote-team-transport";
 import type { MobileConversationStore } from "./conversation-store";
 import type { LiveWorkspaceStore } from "./live-workspace-store";
-import type { ShiplyPort } from "@/features/shiply/model/shiply-api";
 import type { PendingApproval } from "./pending-approvals";
 
 /** An export file on this phone, read when it is sent. */

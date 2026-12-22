@@ -210,13 +210,7 @@ function CardPreview({
       }),
     [height],
   );
-  const { uri } = useShiplyFrame(
-    serverId,
-    { task, lease },
-    online && focused && foreground,
-    CARD_FRAME_MS,
-    visible,
-  );
+  const { uri } = useShiplyFrame(serverId, { task, lease }, online && focused && foreground, CARD_FRAME_MS, visible);
   return (
     <Pressable
       accessibilityRole="button"

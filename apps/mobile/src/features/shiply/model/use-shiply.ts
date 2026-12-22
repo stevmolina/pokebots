@@ -88,10 +88,7 @@ export function useShiplyFrame(
       let delay = intervalMs;
       try {
         if (!shows.current || (await shows.current())) {
-          const result = await api.frame(
-            { task, lease, ...(etag.current ? { etag: etag.current } : {}) },
-            serverId,
-          );
+          const result = await api.frame({ task, lease, ...(etag.current ? { etag: etag.current } : {}) }, serverId);
           if (stopped) return;
           if (result.frame) {
             etag.current = result.frame.etag;

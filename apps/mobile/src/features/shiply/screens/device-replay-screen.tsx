@@ -34,7 +34,7 @@ type Replay =
  * The private replay of one session. The video comes over the Team connection into a temporary
  * file, which is deleted when the screen closes.
  */
-function useReplayFile(serverId: string, task: string, lease: string, attempt: number): Replay {
+function useReplayFile(serverId: string, task: string, lease: string): Replay {
   const { api, enabled } = useShiplyServer(serverId);
   const [replay, setReplay] = useState<Replay>({ state: "loading", share: 0 });
   useEffect(() => {
@@ -83,15 +83,20 @@ function useReplayFile(serverId: string, task: string, lease: string, attempt: n
       cancelled = true;
       remove();
     };
-  }, [api, attempt, enabled, lease, serverId, task]);
+  }, [api, enabled, lease, serverId, task]);
   return replay;
 }
 
 export function DeviceReplayScreen() {
+  // Retry mounts the view again, so it reads the video from the start.
+  const [attempt, setAttempt] = useState(0);
+  return <ReplayView key={attempt} onRetry={() => setAttempt((value) => value + 1)} />;
+}
+
+function ReplayView({ onRetry }: { onRetry: () => void }) {
   const { t, format } = useText();
   const { serverId, task, lease } = useLocalSearchParams<{ serverId: string; task: string; lease: string }>();
-  const [attempt, setAttempt] = useState(0);
-  const replay = useReplayFile(serverId, task, lease, attempt);
+  const replay = useReplayFile(serverId, task, lease);
   const session = useShiplySession(serverId, { task, lease }).data;
   const { scope, online } = useShiplyServer(serverId);
   const queryClient = useQueryClient();
@@ -122,7 +127,7 @@ export function DeviceReplayScreen() {
           variant="secondary"
           onPress={() => {
             void queryClient.invalidateQueries({ queryKey: queryKeys.shiply(scope, serverId) });
-            setAttempt((value) => value + 1);
+            onRetry();
           }}
         >
           <Button.Label>{t("common.retry")}</Button.Label>

@@ -22,13 +22,13 @@ import type {
   VideoGenerationInfo,
 } from "@pokebots/contracts/ipc";
 import {
-  deviceSessionEvent,
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   channelRoutineRequest,
   channelRoutingConversationEvent,
   computerLiveViewEvent,
+  deviceSessionEvent,
   isAgentAnswer,
   isContextResetMarker,
   marketplaceSuggestionEvent,

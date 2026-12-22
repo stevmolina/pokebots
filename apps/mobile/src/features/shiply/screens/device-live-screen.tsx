@@ -6,7 +6,14 @@ import { type LayoutChangeEvent, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { clamp, clampFraction, fittedRect, type Point, type Size, toFraction } from "@/features/browser/model/live-view-geometry";
+import {
+  clamp,
+  clampFraction,
+  fittedRect,
+  type Point,
+  type Size,
+  toFraction,
+} from "@/features/browser/model/live-view-geometry";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";

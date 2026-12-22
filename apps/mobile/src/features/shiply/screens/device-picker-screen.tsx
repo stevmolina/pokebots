@@ -8,14 +8,19 @@ import { useThemeColor } from "heroui-native/hooks";
 import Check from "lucide-react-native/icons/check";
 import { useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
-import { SettingsContent, SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import {
+  SettingsContent,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/features/settings/components/settings-content";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
 import { DeviceApprovalCard } from "../components/device-approval-card";
-import { SHIPLY_AVAILABILITY_TEXT, isShiplySessionOver, shiplyDeviceDetail, shiplyMoney } from "../model/shiply-text";
+import { isShiplySessionOver, SHIPLY_AVAILABILITY_TEXT, shiplyDeviceDetail, shiplyMoney } from "../model/shiply-text";
 import { useShiplyServer } from "../model/use-shiply";
 
 /** The code is checked this often while the person approves the link. */
@@ -29,7 +34,9 @@ export function DevicePickerScreen() {
   const { serverId, threadId } = useLocalSearchParams<{ serverId: string; threadId?: string }>();
   const { api, scope, enabled, online, reconnecting, supported } = useShiplyServer(serverId);
   const queryClient = useQueryClient();
-  const live = useAppForeground() && useIsFocused();
+  const foreground = useAppForeground();
+  const focused = useIsFocused();
+  const live = foreground && focused;
   const [accent] = useThemeColor(["accent"]);
   const [goal, setGoal] = useState("");
   const [asked, setAsked] = useState("");
@@ -218,9 +225,7 @@ export function DevicePickerScreen() {
           <Button
             variant="primary"
             isDisabled={busy}
-            onPress={() =>
-              account.state === "offline" ? void status.refetch() : link(() => api.linkStart(serverId))
-            }
+            onPress={() => (account.state === "offline" ? void status.refetch() : link(() => api.linkStart(serverId)))}
           >
             <Button.Label>
               {t(
@@ -286,9 +291,7 @@ export function DevicePickerScreen() {
         value={goal}
         onChangeText={setGoal}
       />
-      <SettingsSection
-        footer={devices.data?.policy?.stopped ? t("mobile.shiply.stopped") : undefined}
-      >
+      <SettingsSection footer={devices.data?.policy?.stopped ? t("mobile.shiply.stopped") : undefined}>
         <SettingsRow
           checked={selected === null}
           disclosure={false}

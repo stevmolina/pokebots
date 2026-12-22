@@ -1,5 +1,5 @@
-import type { ShiplyDevice, ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import type { ShiplyDevice, ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import type { AppFormat, MobileTextKey, MobileTranslate } from "@pokebots/i18n/mobile";
 
 /** True when the host answers that the thing does not exist for this member. */

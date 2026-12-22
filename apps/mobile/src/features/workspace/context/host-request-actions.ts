@@ -237,6 +237,7 @@ import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/rout
 import { SERVER_AUDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/server-audit-v1";
 import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SHARED_TABLES_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-tables-v1";
+import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_CAPABILITY,
@@ -244,7 +245,6 @@ import {
 } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@pokebots/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@pokebots/contracts/team-protocol/skill-learning-v1";
-import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/skills-admin-v1";
 import { STORAGE_DISK_CAPABILITY, STORAGE_DISK_ROUTES } from "@pokebots/contracts/team-protocol/storage-disk-v1";
 import {
