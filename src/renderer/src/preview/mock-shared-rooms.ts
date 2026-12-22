@@ -36,7 +36,7 @@ export interface MockSharedRoomsHost {
 /** A state of the seeded room that a story shows. */
 export interface MockSharedRoomsScenario {
   /** What the room chat says about itself. */
-  room?: Partial<Pick<SharedRoomView, "connection" | "paused" | "stopped" | "role" | "name">>;
+  room?: Partial<Pick<SharedRoomView, "connection" | "paused" | "stopped" | "role" | "name" | "settings">>;
   /** No other person yet, and no message. */
   alone?: boolean;
   /** An invitation still waits, with `alone`. */
