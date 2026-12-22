@@ -1,4 +1,5 @@
 import {
+  canLeaveSharedRoom,
   SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomPerson,
   type SharedRoomSettings,
@@ -242,7 +243,7 @@ export function RoomLeave({
   const { t } = useText();
   const { channelStore } = useMobileWorkspaceActions();
   const { pending: busy, error, run } = useRoomAction();
-  if (!room.features.includes("members") && room.connection !== "removed") return null;
+  if (!canLeaveSharedRoom(room)) return null;
 
   function leave() {
     void haptics.notification("warning");

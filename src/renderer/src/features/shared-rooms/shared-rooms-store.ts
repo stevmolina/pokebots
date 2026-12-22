@@ -141,5 +141,3 @@ export function createSharedRoomsStore(options: {
     close,
   };
 }
-
-export type SharedRoomsStore = ReturnType<typeof createSharedRoomsStore>;

@@ -1,4 +1,5 @@
 import {
+  managesSharedRoom,
   SHARED_ROOM_TOGETHER_LIMITS,
   type SharedRoomPendingInvite,
   type SharedRoomPerson,
@@ -122,7 +123,7 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
                     <ItemDescription>{detail(person)}</ItemDescription>
                   </Show>
                 </ItemContent>
-                <Show when={owner() && !person.you}>
+                <Show when={managesSharedRoom(props.room) && !person.you}>
                   <ItemActions>
                     <DropdownMenu.Root placement="bottom-end" gutter={4}>
                       <DropdownMenu.Trigger
@@ -272,7 +273,7 @@ export function RoomBotSettings(props: { channelId: string; room: SharedRoomView
           label={t("sharedRooms.pauseMine")}
         />
       </Show>
-      <Show when={props.room.role === "owner"}>
+      <Show when={props.room.role === "owner" && props.room.features.includes("members")}>
         <SwitchField
           checked={props.room.paused}
           onChange={(paused) => void request.send({ kind: "pause", channelId: props.channelId, paused })}

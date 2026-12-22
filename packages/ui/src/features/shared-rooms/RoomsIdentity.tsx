@@ -66,7 +66,7 @@ export function RoomsIdentity(props: {
             />
             <Button
               ref={(element) => {
-                trigger = element as HTMLButtonElement;
+                if (element instanceof HTMLButtonElement) trigger = element;
               }}
               variant="ghost"
               size="sm"

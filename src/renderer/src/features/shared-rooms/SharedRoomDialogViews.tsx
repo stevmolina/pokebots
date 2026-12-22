@@ -29,7 +29,7 @@ import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import { addressChip, PeopleField, type PeopleFieldProps, type PersonChip } from "./PeopleField";
 import { type RoomBot, RoomBotPicker } from "./RoomBotPicker";
 
-export interface RoomServer {
+interface RoomServer {
   id: string;
   name: string;
 }

@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { type ChannelDraft, type ChannelSummary, canAdministerServer, isChannelDraft } from "@pokebots/contracts/ipc";
+import { managesSharedRoom } from "@pokebots/contracts/shared-rooms";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
@@ -141,7 +142,7 @@ function ChannelForm({
   const disabled = saving || !available || finished || Boolean(channel?.archived);
   // A shared room: its name is the room's, it has no lead, and Leave room takes the place of Delete.
   const room = channel?.room;
-  const renames = !room || (room.role === "owner" && room.features.includes("members") && room.connection === "ok");
+  const renames = !room || managesSharedRoom(room);
   // Discard turns prevention off before it repeats the action, so the hook does not warn.
   const [discarding, setDiscarding] = useState(false);
   usePreventRemove(!discarding && !finished && (dirty || saving), ({ repeat }) => {

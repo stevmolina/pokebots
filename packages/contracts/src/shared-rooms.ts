@@ -77,6 +77,16 @@ export interface SharedRoomView {
   features: SharedRoomFeature[];
 }
 
+/** The person can change the room itself: its name and who is in it. An older service cannot do that. */
+export function managesSharedRoom(room: SharedRoomView): boolean {
+  return room.role === "owner" && room.connection === "ok" && room.features.includes("members");
+}
+
+/** An older service has no way to leave. A person who is out of the room already can always go. */
+export function canLeaveSharedRoom(room: SharedRoomView): boolean {
+  return room.connection === "removed" || room.features.includes("members");
+}
+
 export interface SharedRoomContact {
   id: string;
   name: string;

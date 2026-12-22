@@ -1,6 +1,7 @@
 /** The right-click menu on a channel, in the pinned strip and in a section alike. */
 
 import type { ChannelSummary } from "@pokebots/contracts/ipc";
+import { canLeaveSharedRoom } from "@pokebots/contracts/shared-rooms";
 import { ContextMenu, Hash, Link2, LogOut, Pin, PinOff, RotateCcw } from "@pokebots/ui";
 import { Show } from "solid-js";
 import { useText } from "../../text";
@@ -13,6 +14,7 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
   const { openDelete, props } = useSidebarScope();
   const { t } = useText();
   const ref = (): SidebarPinnedItem => ({ kind: "channel", id: menuProps.channel.id });
+  const canLeave = () => menuProps.channel.room !== undefined && canLeaveSharedRoom(menuProps.channel.room);
   return (
     <ContextMenu.Portal>
       <ContextMenu.Content class="agent-context-menu" aria-label={t("sidebar.channelMenu.label")}>
@@ -44,7 +46,7 @@ export function SidebarChannelContextMenu(menuProps: { channel: ChannelSummary; 
             </ContextMenu.Item>
           )}
         </Show>
-        <Show when={menuProps.channel.room && props.sharedRooms}>
+        <Show when={canLeave() && props.sharedRooms}>
           {(rooms) => (
             <>
               <ContextMenu.Separator />

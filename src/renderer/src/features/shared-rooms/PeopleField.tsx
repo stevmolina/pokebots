@@ -12,7 +12,7 @@ export interface PersonChip {
   failure?: SharedRoomInviteFailure;
 }
 
-export const FAILURE_KEYS = {
+const FAILURE_KEYS = {
   "not-found": "sharedRooms.failure.notFound",
   "already-member": "sharedRooms.failure.alreadyMember",
   self: "sharedRooms.failure.self",

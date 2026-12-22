@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { Channel, ChannelBrowser, ChannelDraft, ChannelIcon } from "@pokebots/contracts/ipc";
+import { canLeaveSharedRoom, managesSharedRoom } from "@pokebots/contracts/shared-rooms";
 import {
   Button,
   buttonVariants,
@@ -324,6 +325,14 @@ export function ChannelEditor(props: ChannelEditorProps) {
   }
 
   const room = () => channel()?.room;
+  const nameLocked = () => {
+    const shared = room();
+    return shared !== undefined && !managesSharedRoom(shared);
+  };
+  const canLeave = () => {
+    const shared = room();
+    return shared !== undefined && canLeaveSharedRoom(shared);
+  };
   /** A room takes bots, and a channel takes members. */
   const addLabel = () => (room() ? "sharedRooms.addBot" : "channel.members.add");
   /** The room name while its owner types it. */
@@ -420,7 +429,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
           placeholder={t("channel.form.namePlaceholder")}
           maxlength={INPUT_LIMITS.agentName}
           value={roomName() ?? room()?.name ?? fields.name}
-          disabled={room() !== undefined && room()?.role !== "owner"}
+          disabled={nameLocked()}
           onValueChange={(name) => {
             if (room()) {
               setRoomName(name);
@@ -690,7 +699,7 @@ export function ChannelEditor(props: ChannelEditorProps) {
         )}
       </Show>
       <Show when={room()}>{links()}</Show>
-      <Show when={channels.sharedRooms.supported() && room() && channel()?.id} keyed>
+      <Show when={channels.sharedRooms.supported() && canLeave() && channel()?.id} keyed>
         {(channelId) => <RoomLeave channelId={channelId} />}
       </Show>
     </div>
