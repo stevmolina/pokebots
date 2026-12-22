@@ -24,6 +24,12 @@ export function threadDraftKey(target: { agentId: string; serverId: string }, th
   return `${composerDraftKey(target)}\0${threadId}`;
 }
 
+/**
+ * The draft of a message that left the message box of a new thread and still waits for its files. It is
+ * in memory only: the pending message keeps the text.
+ */
+export const OUTGOING_THREAD_PREFIX = "outgoing:";
+
 /** Drops every cached body belonging to one agent. */
 export function deleteAgentMessageBodies(messages: Map<string, string>, agentId: string): void {
   const prefix = `${agentId}\0`;

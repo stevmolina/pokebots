@@ -8,6 +8,7 @@ import {
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
+import { isAgentTaskActive } from "@pokebots/team-client/agent-tasks";
 import { isHostDisconnect } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
@@ -34,6 +35,9 @@ const RUNTIME_RETRY_MS = 20_000;
 /** How often it goes out again by itself before the thread shows its old model. */
 const RUNTIME_RETRY_LIMIT = 3;
 
+/** The shortest time between two reads of a running thread's waiting model change. */
+const PENDING_RUNTIME_READ_MS = 15_000;
+
 /** A read of the thread list of one agent. */
 interface ListRequest {
   progressChanged: boolean;
@@ -58,7 +62,7 @@ function mergeRuntimeInput(
   before: UpdateAgentTaskRuntimeInput,
   after: UpdateAgentTaskRuntimeInput,
 ): UpdateAgentTaskRuntimeInput {
-  if (after.inherit || before.inherit) return after;
+  if (after.inherit || before.inherit || after.cancelPending || before.cancelPending) return after;
   return { ...before, ...after };
 }
 
@@ -68,6 +72,7 @@ function chosenRuntime(
   current: AgentTaskRuntime | null | undefined,
 ): AgentTaskRuntime | null | undefined {
   if (input.inherit) return null;
+  if (input.cancelPending) return current;
   const provider = input.provider ?? current?.provider;
   const model = input.model ?? current?.model;
   const reasoningEffort = input.reasoningEffort ?? current?.reasoningEffort;
@@ -136,6 +141,11 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
 /** What the waiting messages of a task are, as each list of the task gives them. */
 function queuedKey(task: AgentTask): string {
   return JSON.stringify(task.queuedMessages.map((message) => [message.deliveryId, message.text]));
+}
+
+/** What a waiting model change follows: the turns of the threads. */
+function taskTurnKey(snapshot: AgentTasksSnapshot): string {
+  return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.activeTurnId ?? ""}`).join("|");
 }
 
 export function taskUnreadKey(snapshot: AgentTasksSnapshot): string {
@@ -629,19 +639,38 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     // Each progress line sends a list too. Only a saved message or an end of a turn changes a count.
     const before = stored ? untrack(() => taskUnreadKey(stored)) : undefined;
+    const turns = stored ? untrack(() => taskTurnKey(stored)) : undefined;
     const staleQueue = applySnapshot(snapshot);
-    const pendingChanged =
+    // The event leaves out the model changes that wait. A turn that starts or ends can apply one.
+    const readsPending =
       snapshot.agentId === activeAgentId() &&
       options.refreshPendingRuntime?.() &&
       snapshot.tasks.some((task) => task.runtime === undefined);
     if (
-      pendingChanged ||
+      (readsPending && taskTurnKey(snapshot) !== turns) ||
       staleQueue ||
       (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id)))
     )
       void loadTasks(snapshot.agentId);
     // The host sends no event when a read mark moves, so a changed list reads the marks again.
-    else if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
+    else {
+      if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
+      if (readsPending) readPendingLater(snapshot.agentId);
+    }
+  }
+
+  let pendingRead: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(pendingRead));
+
+  /**
+   * Another device can change the model of a running thread, and the event does not say so. Each progress
+   * line sends an event, so the list is read at most once in this time, not once per line.
+   */
+  function readPendingLater(agentId: string): void {
+    pendingRead ??= setTimeout(() => {
+      pendingRead = undefined;
+      if (scopeIsCurrent() && agentId === untrack(activeAgentId)) void loadTasks(agentId);
+    }, PENDING_RUNTIME_READ_MS);
   }
 
   /** What a thread's unread count can follow: the threads, their states and their last changes. */
@@ -1133,8 +1162,19 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** The own runtime of a side thread, with the choice that is still on its way. Null: it follows its agent. */
   function taskRuntime(task: AgentTask): AgentTaskRuntime | null {
-    const choice = runtimeChoices().get(task.id);
+    const choice = isAgentTaskActive(task) ? undefined : runtimeChoices().get(task.id);
     return choice === undefined ? (task.runtime ?? null) : choice;
+  }
+
+  /** The runtime that a running thread gets after its turn. Undefined: no change waits. */
+  function pendingTaskRuntime(task: AgentTask): AgentTaskRuntime | null | undefined {
+    const choice = isAgentTaskActive(task) ? runtimeChoices().get(task.id) : undefined;
+    return choice === undefined ? task.pendingRuntime : choice;
+  }
+
+  /** The runtime that the next change of a thread builds on: the waiting one before the current one. */
+  function changedRuntime(task: AgentTask | undefined): AgentTaskRuntime | null | undefined {
+    return task?.pendingRuntime === undefined ? task?.runtime : task.pendingRuntime;
   }
 
   /**
@@ -1149,8 +1189,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const { agentId, taskId } = input;
     const task = untrack(() => lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId));
     const held = runtimeSaves.get(taskId);
-    const base = held ? chosenRuntime(held.next ?? held.sent, task?.runtime) : task?.runtime;
-    showRuntimeChoice(taskId, chosenRuntime(input, base));
+    const current = changedRuntime(task);
+    const base = held ? chosenRuntime(held.next ?? held.sent, current) : current;
+    // An undo has no choice to show: the thread shows what the host has.
+    showRuntimeChoice(taskId, input.cancelPending ? undefined : chosenRuntime(input, base));
     if (held) {
       held.next = mergeRuntimeInput(held.next ?? held.sent, input);
       if (held.lost) void sendRuntime(held);
@@ -1214,8 +1256,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     setLists((current) => {
       const task = current.snapshots[input.agentId]?.tasks.find((entry) => entry.id === input.taskId);
       if (!task) return;
-      const runtime = chosenRuntime(input, task.runtime);
-      if (runtime !== undefined) task.runtime = runtime;
+      if (input.cancelPending) {
+        delete task.pendingRuntime;
+        return;
+      }
+      const runtime = chosenRuntime(input, changedRuntime(task));
+      if (runtime === undefined) return;
+      // A running thread keeps its runtime until its turn ends.
+      if (isAgentTaskActive(task)) task.pendingRuntime = runtime;
+      else {
+        task.runtime = runtime;
+        delete task.pendingRuntime;
+      }
     });
   }
 
@@ -1453,6 +1505,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runtimeSettable,
     placements,
     taskRuntime,
+    pendingTaskRuntime,
     updateTaskRuntime,
     rememberTask,
     deleteTask,

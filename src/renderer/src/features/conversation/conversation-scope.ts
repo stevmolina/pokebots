@@ -1069,11 +1069,12 @@ export function createConversationViewScope(props: ConversationProps) {
     setActiveChatSearchIndex: setActiveThreadSearchIndex,
   });
   // Another thread, or the agent's own chat, has other messages, so the search of the thread closes.
-  // A new thread has no task (`null`), and the agent's own chat has no thread (`undefined`).
+  // A new thread has no task (`null`), and the agent's own chat has no thread (`undefined`). A thread that
+  // starts keeps its view when it gets its task.
   createEffect(
     () => {
       const open = props.threads?.open;
-      return open === undefined ? undefined : (open?.id ?? null);
+      return open === undefined ? undefined : (props.threads?.viewId ?? open?.id ?? null);
     },
     () => {
       if (untrack(threadSearchOpen)) threadSearch.closeChatSearch(false);
@@ -1142,14 +1143,16 @@ export function createConversationViewScope(props: ConversationProps) {
       restoreTranscript: (...args) => composer.restoreVoiceTranscript(...args),
     },
     thread: {
-      openDraftKey: () => threadComposer.openDraftKey(),
+      isOpen: (key) => threadComposer.openDraftKey() === (key && threadComposer.currentKey(key)),
       appendTranscript: (key, text) => {
         threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, text));
-        if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);
+        if (threadComposer.openDraftKey() === threadComposer.currentKey(key))
+          setThreadFocusRequest((current) => current + 1);
       },
-      send: async (key) => {
+      send: async (recordedKey) => {
         // The transcript was just appended; the send reads the draft, so apply that write first.
         flush();
+        const key = threadComposer.currentKey(recordedKey);
         const threads = props.threads;
         if (!threads || threadComposer.openDraftKey() !== key) return;
         // While a queued message is in the message box, Send saves it in its place.
@@ -1199,12 +1202,17 @@ export function createConversationViewScope(props: ConversationProps) {
   /** The recording, or its preparation, is for the open side thread. */
   const threadVoiceOwned = () => {
     const key = threadComposer.openDraftKey();
-    return key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
+    return key !== undefined && voicePhase() !== "idle" && voiceOwnerKey() === key;
+  };
+  /** The draft that the recording writes to now: a thread that starts gives its draft to its task. */
+  const voiceOwnerKey = () => {
+    const owner = voiceThreadKey();
+    return owner === undefined ? undefined : threadComposer.currentKey(owner);
   };
   // A recording ends when the message box that it writes to closes or is covered: its text then stays
   // in the draft that it was for.
   createEffect(
-    () => ({ key: threadComposer.openDraftKey(), owner: voiceThreadKey(), recording: voicePhase() === "recording" }),
+    () => ({ key: threadComposer.openDraftKey(), owner: voiceOwnerKey(), recording: voicePhase() === "recording" }),
     ({ key, owner, recording }) => {
       if (recording && owner !== key) stopVoiceRecording();
     },
@@ -1222,7 +1230,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const threadVoiceLiveText = () => {
     const live = voiceLiveTranscript();
     const key = threadComposer.openDraftKey();
-    return live && key !== undefined && live.threadKey === key ? live.text : "";
+    return live?.threadKey !== undefined && threadComposer.currentKey(live.threadKey) === key ? live.text : "";
   };
   const voiceLimitNotice = () => {
     const reached = voiceLimitReached();
@@ -1262,7 +1270,7 @@ export function createConversationViewScope(props: ConversationProps) {
       return {
         chat: JSON.stringify([
           agentConversationKey(props.server?.id ?? "local", conversationOwnerId(props) ?? ""),
-          open === undefined ? null : (open?.id ?? ""),
+          open === undefined ? null : (props.threads?.viewId ?? open?.id ?? ""),
         ]),
         key: openPromptKey(),
         hasText: untrack(composerHasText),

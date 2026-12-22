@@ -193,6 +193,13 @@ const AGENT_NAME_MARKER = "\u0000";
 export interface AgentThreadViewProps {
   /** Null for a new thread: its first message starts it. */
   task: AgentTask | null;
+  /** The new thread, after its first message left and before the host has it. `task` is null then. */
+  starting?: { title: string; failed: boolean } | undefined;
+  /**
+   * The id of the thread for the view alone. It stays the same when a thread that starts gets its task,
+   * so the view keeps its scroll position. Default: the id of the task.
+   */
+  viewId?: string | undefined;
   /** How many threads of the agent can run at the same time. */
   limit: number;
   /**
@@ -559,20 +566,19 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     atEnd = true;
     newer.onLoad();
   }
-  let shownTaskId = untrack(() => props.task?.id);
+  /** The thread that the view shows. A thread that starts keeps its id here when it gets its task. */
+  const viewId = () => props.viewId ?? props.task?.id;
+  let shownTaskId = untrack(viewId);
   const activityLabel = nextAgentActivityLabel();
   const fades = createScrollFades();
   // The view stays when another thread opens in its place, so each thread opens at its latest message.
   // The effect can run again with the same thread, which must not move the reader.
-  createEffect(
-    () => props.task?.id,
-    (taskId) => {
-      if (taskId === shownTaskId) return;
-      shownTaskId = taskId;
-      atEnd = true;
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    },
-  );
+  createEffect(viewId, (taskId) => {
+    if (taskId === shownTaskId) return;
+    shownTaskId = taskId;
+    atEnd = true;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
   onSettled(() => {
     const element = scroller;
     const list = element?.firstElementChild;
@@ -682,9 +688,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     return () => setDeleteTargetId(message.id);
   };
   const deleteMessage = (messageId: string) => props.onDeleteMessage?.(messageId) ?? Promise.resolve();
-  const title = () => props.task?.title ?? t("conversation.threads.new");
+  const title = () => props.task?.title ?? props.starting?.title ?? t("conversation.threads.new");
   const placeholder = () =>
-    props.task
+    props.task || props.starting
       ? // The tab already names the thread, and a title can be a whole message.
         t("conversation.threads.view.placeholder", { name: props.agent.name })
       : t("conversation.threads.view.newPlaceholder", { name: props.agent.name });
@@ -991,6 +997,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const running = () =>
     props.task?.state === "running" && !props.approval && !props.waitsForAnswer ? props.task : undefined;
+  /** The first message is on its way, so the thread works. A message that failed or waits says so on its row. */
+  const starting = () => {
+    if (props.task || !props.starting || props.starting.failed) return false;
+    const first = shownRows()[0];
+    const state = first ? props.pendingSends?.status(first.id)?.state : undefined;
+    return state === "sending" || state === "waiting";
+  };
   const queued = () => (props.task && props.task.queuedMessages.length > 0 ? props.task : undefined);
   // As in the agent's chat: a live turn hides the row, also while it waits for an approval or an answer.
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
@@ -1059,7 +1072,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (rows.length > 0) return rows;
     return hold() ? [{ id: task.id, text: task.title }] : undefined;
   };
-  const draftRows = createComposerRowsResize(() => props.task?.id ?? "");
+  const draftRows = createComposerRowsResize(() => viewId() ?? "");
   const hasRow = () =>
     Boolean(props.onRemoveAttachment) &&
     ((props.rowAttachments?.length ?? 0) > 0 ||
@@ -1101,7 +1114,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           />
         )}
       </Show>
-      <Show when={props.task && !props.hideTitle}>
+      <Show when={(props.task || props.starting) && !props.hideTitle}>
         <div class="agent-thread-title">
           <MessageSquareText aria-hidden="true" />
           <span>{title()}</span>
@@ -1360,18 +1373,17 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               );
             }}
           </For>
-          <Show when={running()}>
-            {(task) => (
-              <div class="virtual-chat-row virtual-chat-row-activity">
-                <AgentActivityIndicator
-                  agent={props.agent}
-                  label={activityLabel}
-                  detail={task().progress}
-                  steps={props.activeSteps}
-                  stepsOpenByDefault={props.stepsOpenByDefault}
-                />
-              </div>
-            )}
+          {/* One row for the start and the turn after it, so it does not draw again when the host answers. */}
+          <Show when={running() !== undefined || starting()}>
+            <div class="virtual-chat-row virtual-chat-row-activity">
+              <AgentActivityIndicator
+                agent={props.agent}
+                label={activityLabel}
+                detail={running()?.progress}
+                steps={running() ? props.activeSteps : undefined}
+                stepsOpenByDefault={props.stepsOpenByDefault}
+              />
+            </div>
           </Show>
           <Show when={backgroundWorkSince()}>
             {(since) => (

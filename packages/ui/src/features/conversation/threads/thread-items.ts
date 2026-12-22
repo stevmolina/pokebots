@@ -58,6 +58,8 @@ export interface ThreadListsInput {
   /** Whether a new session shows. */
   draft: boolean;
   draftTitle: string;
+  /** The threads whose first message is on its way. The host does not have them yet. */
+  starting?: readonly ThreadItem[] | undefined;
   /** Side threads that wait to be deleted: they show nowhere. */
   hidden: ReadonlySet<string>;
   /** What the running turn of a side thread waits for the user to do, if anything. */
@@ -99,6 +101,7 @@ export function threadLists(input: ThreadListsInput): ThreadLists {
     if (task.state === "closed") archived.push(item);
     else open.push(item);
   }
+  if (input.starting) open.push(...input.starting);
   open.sort(compareThreadItems);
   archived.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   const sources = new Map<string, string>();
