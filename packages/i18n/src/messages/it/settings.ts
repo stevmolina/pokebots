@@ -577,7 +577,7 @@ export const messages = {
   "settings.updates.actionFailed": "Impossibile aggiornare Pokebots.",
   "settings.updates.autoInstall.title": "Installa gli aggiornamenti automaticamente",
   "settings.updates.autoInstall.description":
-    "Pokebots si riavvia con un aggiornamento scaricato quando gli agenti sono inattivi. I membri dei tuoi server vengono disconnessi per un breve periodo.",
+    "Pokebots installa insieme gli aggiornamenti della giornata, una volta per notte. Gli agenti continuano dopo il riavvio. I membri dei tuoi server vengono disconnessi per un breve periodo.",
   "settings.updates.autoUpdateProviders.title": "Aggiorna i provider automaticamente",
   "settings.updates.autoUpdateProviders.description":
     "Quando è pronta una nuova versione di una CLI del provider scaricata da Pokebots, Pokebots la installa. Una chat in corso termina prima. Le tue CLI restano come sono.",

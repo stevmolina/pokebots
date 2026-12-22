@@ -755,7 +755,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "ينزّل {name} كل إصدار جديد من Pokebots عند صدوره.",
   "server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "server.update.autoInstallDescription":
-    "يُعاد تشغيل {name} إلى تحديث تم تنزيله عندما يكون وكلاؤه خاملين. ينقطع اتصال الأعضاء لوقت قصير ثم يعيدون الاتصال تلقائيًا.",
+    "يثبّت {name} تحديثات اليوم معًا مرة واحدة كل ليلة. يواصل وكلاؤه العمل بعد إعادة التشغيل، ويعيد الأعضاء الاتصال تلقائيًا.",
   "server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
   "server.update.autoProvidersDescription":
     "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",

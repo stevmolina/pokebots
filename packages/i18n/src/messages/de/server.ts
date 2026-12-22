@@ -623,7 +623,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} lädt jede neue Pokebots-Version herunter, sobald sie erscheint.",
   "server.update.autoInstallTitle": "Updates automatisch installieren",
   "server.update.autoInstallDescription":
-    "{name} startet mit einem heruntergeladenen Update neu, sobald seine Agenten inaktiv sind. Mitglieder werden kurz getrennt und automatisch erneut verbunden.",
+    "{name} installiert die Updates eines Tages zusammen, einmal pro Nacht. Die Agenten machen nach dem Neustart weiter, und Mitglieder werden automatisch erneut verbunden.",
   "server.update.autoProvidersTitle": "Anbieter automatisch aktualisieren",
   "server.update.autoProvidersDescription":
     "Wenn eine neue Version einer Anbieter-CLI, die Pokebots geladen hat, bereit ist, installiert Pokebots sie. Ein laufender Chat endet zuerst. Ihre eigenen CLIs bleiben unverändert.",

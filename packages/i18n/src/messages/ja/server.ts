@@ -589,7 +589,7 @@ export const messages = {
     "{name} は Pokebots の新しいバージョンが公開されるたびにダウンロードします。",
   "server.update.autoInstallTitle": "アップデートを自動的にインストールする",
   "server.update.autoInstallDescription":
-    "{name} は、エージェントがアイドル状態になると、ダウンロードしたアップデートを適用して再起動します。メンバーの接続は短時間切れ、自動的に再接続されます。",
+    "{name} は 1 日分のアップデートをまとめて、毎晩 1 回インストールします。エージェントは再起動後に作業を続け、メンバーは自動的に再接続されます。",
   "server.update.autoProvidersTitle": "プロバイダーを自動的に更新する",
   "server.update.autoProvidersDescription":
     "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",

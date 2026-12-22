@@ -582,7 +582,7 @@ export const messages = defineMessages("settings", {
   "settings.updates.actionFailed": "Could not update Pokebots.",
   "settings.updates.autoInstall.title": "Install updates automatically",
   "settings.updates.autoInstall.description":
-    "Pokebots restarts into a downloaded update when the agents are idle. Members of your servers are disconnected for a short time.",
+    "Pokebots installs the updates of a day together, once a night. Agents continue after the restart. Members of your servers are disconnected for a short time.",
   "settings.updates.autoUpdateProviders.title": "Update providers automatically",
   "settings.updates.autoUpdateProviders.description":
     "When a newer version of a provider CLI that Pokebots downloaded is ready, Pokebots installs it. A running chat finishes first. Your own CLIs stay as they are.",

@@ -1850,7 +1850,7 @@ export const messages = {
   "mobile.server.update.autoDownloadDescription": "{name} מוריד כל גרסה חדשה של Pokebots כשהיא יוצאת.",
   "mobile.server.update.autoInstallTitle": "התקנת עדכונים אוטומטית",
   "mobile.server.update.autoInstallDescription":
-    "{name} מופעל מחדש לתוך עדכון שהורד כשהסוכנים שלו לא פעילים. חברים מתנתקים לזמן קצר ומתחברים שוב אוטומטית.",
+    "{name} מתקין את העדכונים של היום יחד, פעם אחת בלילה. הסוכנים שלו ממשיכים לאחר ההפעלה מחדש, והחברים מתחברים שוב אוטומטית.",
   "mobile.server.update.autoProvidersTitle": "עדכון ספקים אוטומטי",
   "mobile.server.update.autoProvidersDescription":
     "כשגרסה חדשה של CLI של ספק ש-Pokebots הוריד מוכנה, Pokebots מתקין אותה. שיחה פעילה מסתיימת קודם. ה-CLI שלך נשארים כפי שהם.",

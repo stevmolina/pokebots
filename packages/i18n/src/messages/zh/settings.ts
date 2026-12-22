@@ -545,7 +545,7 @@ export const messages = {
   "settings.updates.actionFailed": "无法更新 Pokebots。",
   "settings.updates.autoInstall.title": "自动安装更新",
   "settings.updates.autoInstall.description":
-    "助手空闲时，Pokebots 会重启并应用已下载的更新。你的服务器成员会短暂断开连接。",
+    "Pokebots 会将一天的更新合并，每晚安装一次。助手会在重启后继续工作。你的服务器成员会短暂断开连接。",
   "settings.updates.autoUpdateProviders.title": "自动更新提供方",
   "settings.updates.autoUpdateProviders.description":
     "当 Pokebots 下载的提供方 CLI 有新版本时，Pokebots 会安装它。进行中的聊天会先完成。您自己的 CLI 保持不变。",

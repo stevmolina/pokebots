@@ -571,7 +571,7 @@ export const messages = {
   "settings.updates.actionFailed": "Kan Pokebots niet bijwerken.",
   "settings.updates.autoInstall.title": "Installeer updates automatisch",
   "settings.updates.autoInstall.description":
-    "Pokebots start opnieuw met een gedownloade update wanneer de agents inactief zijn. Leden van je servers worden kort losgekoppeld.",
+    "Pokebots installeert de updates van een dag samen, één keer per nacht. De agents gaan na de herstart verder. Leden van je servers worden kort losgekoppeld.",
   "settings.updates.autoUpdateProviders.title": "Providers automatisch bijwerken",
   "settings.updates.autoUpdateProviders.description":
     "Als een nieuwe versie van een provider-CLI die Pokebots heeft gedownload klaar is, installeert Pokebots die. Een lopende chat eindigt eerst. Je eigen CLI's blijven zoals ze zijn.",
