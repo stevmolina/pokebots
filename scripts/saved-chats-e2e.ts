@@ -23,7 +23,7 @@ import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { plugin } from "bun";
 import { Effect } from "effect";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 import { build } from "vite";
 import { argument } from "./channel-e2e-support";
 import { tailwindPropertyFallbackRemoval } from "./tailwind-property-fallback";
@@ -36,6 +36,7 @@ declare global {
       liveReads: () => number;
       readMarks: () => string[];
       stream: (delta: string) => void;
+      dropCopy: () => void;
       connect: (state: "online" | "offline") => void;
     };
   }
@@ -711,7 +712,7 @@ async function gateChecks(): Promise<void> {
 // The screen, through the real renderer.
 // ---------------------------------------------------------------------------------------------------
 
-async function openFixture(): Promise<{ browser: Browser; open: (query?: string) => Promise<Page> }> {
+async function openFixture(): Promise<{ browser: Browser; open: (query?: string, opener?: Page) => Promise<Page> }> {
   const result = await build({
     configFile: false,
     logLevel: "error",
@@ -736,26 +737,28 @@ async function openFixture(): Promise<{ browser: Browser; open: (query?: string)
       process.env.CHROME_PATH ??
       (process.env.CI ? chromium.executablePath() : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
   });
-  // One context, so a second page has the saved workspace of the first one, as a restarted app has.
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await context.route("http://fixture.local/**", (route) => {
-    const path = new URL(route.request().url()).pathname.slice(1);
-    if (path === "")
+  const serve = (context: BrowserContext) =>
+    context.route("http://fixture.local/**", (route) => {
+      const path = new URL(route.request().url()).pathname.slice(1);
+      if (path === "")
+        return route.fulfill({
+          contentType: "text/html",
+          body: `<!doctype html><html lang="en"><head><link rel="stylesheet" href="/${css.fileName}"></head><body><script type="module" src="/${entry.fileName}"></script></body></html>`,
+        });
+      const file = files.get(path);
+      if (!file) return route.fulfill({ status: 404 });
+      if (file.type === "chunk") return route.fulfill({ contentType: "text/javascript", body: file.code });
       return route.fulfill({
-        contentType: "text/html",
-        body: `<!doctype html><html lang="en"><head><link rel="stylesheet" href="/${css.fileName}"></head><body><script type="module" src="/${entry.fileName}"></script></body></html>`,
+        ...(file.fileName.endsWith(".css") ? { contentType: "text/css" } : {}),
+        body: typeof file.source === "string" ? file.source : Buffer.from(file.source),
       });
-    const file = files.get(path);
-    if (!file) return route.fulfill({ status: 404 });
-    if (file.type === "chunk") return route.fulfill({ contentType: "text/javascript", body: file.code });
-    return route.fulfill({
-      ...(file.fileName.endsWith(".css") ? { contentType: "text/css" } : {}),
-      body: typeof file.source === "string" ? file.source : Buffer.from(file.source),
     });
-  });
   return {
     browser,
-    open: async (query = "") => {
+    // Each page has its own saved workspace. With an opener it has the one of that page, as a restarted app has.
+    open: async (query = "", opener) => {
+      const context = opener?.context() ?? (await browser.newContext({ viewport: { width: 1280, height: 800 } }));
+      if (!opener) await serve(context);
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       const copies = broken === "no-saved-ui" ? "no-copy&" : "";
@@ -776,81 +779,181 @@ async function inView(page: Page, index: number): Promise<boolean> {
 
 async function uiChecks(): Promise<void> {
   const { browser, open } = await openFixture();
+  /** One check on its own page. A check that fails leaves a picture. */
+  const onPage = async <T>(query: string, name: string, run: (page: Page) => Promise<T>): Promise<T> => {
+    const page = await open(query);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    try {
+      return await run(page);
+    } catch (error) {
+      await shot(page, `failed-${name}`);
+      if (pageErrors.length > 0) throw new Error(`Errors of the page: ${pageErrors.join("; ")}`, { cause: error });
+      throw error;
+    } finally {
+      await page.context().close();
+    }
+  };
   const shot = (page: Page, name: string) =>
     page.screenshot({ path: join(OUT, `${broken ? `${broken}-` : ""}${name}.png`) });
   try {
-    await check("ui: a saved chat shows while the live page loads", async () => {
-      const page = await open();
-      await agentRow(page).waitFor();
-      const shown = await timed(async () => {
+    await check("ui: a saved chat shows while the live page loads", () =>
+      onPage("", "live", async (page) => {
+        await agentRow(page).waitFor();
+        const shown = await timed(async () => {
+          await agentRow(page).click();
+          await line(page, 29)
+            .waitFor({ timeout: 3_000 })
+            .catch(async (error) => {
+              await shot(page, "loading");
+              throw error;
+            });
+        });
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await shot(page, "saved");
+        assert.ok(await inView(page, 29), "The saved chat is not at its end.");
+        assert.equal(await line(page, 31).count(), 0);
+        assert.deepEqual(
+          await page.evaluate(() => window.savedChats.readMarks()),
+          [],
+          "The saved chat marked a message.",
+        );
+
+        // Text that streams before the live page comes. The page must hold it one time, in order.
+        await page.evaluate(() => {
+          window.savedChats.stream("First piece,");
+          window.savedChats.stream(" second piece. ");
+          // The screen holds the last word of a stream until a space comes after it.
+        });
+        const row = await line(page, 28).elementHandle();
+        assert.ok(row);
+        await page.evaluate(() => window.savedChats.release("live"));
+        await line(page, 31).waitFor();
+        await page.getByText("First piece, second piece.").waitFor();
+        assert.ok(await row.evaluate((node) => node.isConnected), "The live page made new rows.");
+        assert.ok(await inView(page, 31), "The live chat is not at its end.");
+        await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+        await shot(page, "live");
+        const marks = await page.evaluate(() => window.savedChats.readMarks());
+        return { clickToShownMs: shown.ms, marksAfterLivePage: marks };
+      }),
+    );
+
+    await check("ui: a saved chat shows after a restart while the server is offline", () =>
+      onPage("", "offline", async (before) => {
+        await agentRow(before).click();
+        await line(before, 29).waitFor();
+        // The next start opens on the chat that was open before, so no click is necessary.
+        const page = await open("state=offline", before);
+        await before.close();
+        await line(page, 29).waitFor();
+        await shot(page, "offline");
+        assert.equal(await page.evaluate(() => window.savedChats.liveReads()), 0);
+        await page.evaluate(() => {
+          window.savedChats.connect("online");
+          window.savedChats.release("live");
+        });
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await page.evaluate(() => window.savedChats.release("live"));
+        await line(page, 31).waitFor();
+        return { shown: true };
+      }),
+    );
+
+    await check("ui: a saved chat stays when the live read fails", () =>
+      onPage("", "error", async (page) => {
         await agentRow(page).click();
-        await line(page, 29)
-          .waitFor({ timeout: 3_000 })
-          .catch(async (error) => {
-            await shot(page, "loading");
-            throw error;
-          });
-      });
-      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
-      await shot(page, "saved");
-      assert.ok(await inView(page, 29), "The saved chat is not at its end.");
-      assert.equal(await line(page, 31).count(), 0);
-      assert.deepEqual(
-        await page.evaluate(() => window.savedChats.readMarks()),
-        [],
-        "The saved chat marked a message.",
-      );
+        await line(page, 29).waitFor();
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await page.evaluate(() => window.savedChats.release("error"));
+        const retry = page.getByRole("button", { name: /Retry|Try again/u }).first();
+        await retry.waitFor();
+        await shot(page, "failed");
+        assert.ok(await line(page, 29).isVisible(), "The saved chat went away.");
+        assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
+        return { shown: true };
+      }),
+    );
 
-      // Text that streams before the live page comes. The page must hold it one time, in order.
-      await page.evaluate(() => {
-        window.savedChats.stream("First piece,");
-        window.savedChats.stream(" second piece.");
-      });
-      const row = await line(page, 28).elementHandle();
-      assert.ok(row);
-      await page.evaluate(() => window.savedChats.release("live"));
-      await line(page, 31).waitFor();
-      await page.getByText("First piece, second piece.").waitFor();
-      assert.ok(await row.evaluate((node) => node.isConnected), "The live page made new rows.");
-      assert.ok(await inView(page, 31), "The live chat is not at its end.");
-      await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
-      await shot(page, "live");
-      const marks = await page.evaluate(() => window.savedChats.readMarks());
-      await page.close();
-      return { clickToShownMs: shown.ms, marksAfterLivePage: marks };
-    });
+    await check("ui: a chat that is gone on the host leaves the screen", () =>
+      onPage("", "gone", async (page) => {
+        await agentRow(page).click();
+        await line(page, 29).waitFor();
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await page.evaluate(() => {
+          window.savedChats.dropCopy();
+          window.savedChats.release("error");
+        });
+        await line(page, 29).waitFor({ state: "detached" });
+        await shot(page, "gone");
+        return { shown: false };
+      }),
+    );
 
-    await check("ui: a saved chat shows after a restart while the server is offline", async () => {
-      const page = await open("state=offline");
-      await agentRow(page).click();
-      await line(page, 29).waitFor();
-      await shot(page, "offline");
-      assert.equal(await page.evaluate(() => window.savedChats.liveReads()), 0);
-      await page.evaluate(() => {
-        window.savedChats.connect("online");
-        window.savedChats.release("live");
-      });
-      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
-      await page.evaluate(() => window.savedChats.release("live"));
-      await line(page, 31).waitFor();
-      await page.close();
-      return { shown: true };
-    });
+    await check("ui: a saved chat shows for an agent that works", () =>
+      onPage("", "working", async (page) => {
+        await agentRow(page).waitFor();
+        // The agent writes before the click, and goes on after it.
+        await page.evaluate(() => window.savedChats.stream("First piece,"));
+        await agentRow(page).click();
+        await line(page, 29).waitFor({ timeout: 3_000 });
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await page.evaluate(() => window.savedChats.stream(" second piece. "));
+        await shot(page, "working");
+        assert.equal(await line(page, 31).count(), 0, "The stream shows without the messages before it.");
+        await page.evaluate(() => window.savedChats.release("live"));
+        await page.getByText("First piece, second piece.").waitFor();
+        const text = await line(page, 31).innerText();
+        assert.equal(text.split("piece").length - 1, 2, `The streamed text is not there one time: ${text}`);
+        return { shown: true };
+      }),
+    );
 
-    await check("ui: a saved chat stays when the live read fails", async () => {
-      const page = await open();
-      await agentRow(page).click();
-      await line(page, 29).waitFor();
-      await page.waitForFunction(() => window.savedChats.liveReads() > 0);
-      await page.evaluate(() => window.savedChats.release("error"));
-      const retry = page.getByRole("button", { name: /Retry|Try again/u }).first();
-      await retry.waitFor();
-      await shot(page, "failed");
-      assert.ok(await line(page, 29).isVisible(), "The saved chat went away.");
-      assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
-      await page.close();
-      return { shown: true };
-    });
+    await check("ui: a second click while an agent works shows no text two times", () =>
+      onPage("", "second-click", async (page) => {
+        await agentRow(page).click();
+        await line(page, 29).waitFor();
+        await page.evaluate(() => window.savedChats.stream("First piece,"));
+        const readsBefore = await page.evaluate(() => window.savedChats.liveReads());
+        // The read of this click has the first piece, which also waits behind the saved chat.
+        await page
+          .getByRole("button", { name: /Research/u })
+          .last()
+          .click();
+        await page.waitForFunction((before) => window.savedChats.liveReads() > before, readsBefore);
+        await page.evaluate(() => {
+          window.savedChats.stream(" second piece. ");
+          window.savedChats.release("live");
+        });
+        await page.getByText("second piece.").waitFor();
+        const text = await line(page, 31).innerText();
+        assert.equal(text.split("piece").length - 1, 2, `The streamed text is not there one time: ${text}`);
+        return { shown: true };
+      }),
+    );
+
+    await check("ui: a long stream behind a saved chat has a limit, and loses no text", () =>
+      onPage("", "long-stream", async (page) => {
+        await agentRow(page).click();
+        await line(page, 29).waitFor();
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        const readsBefore = await page.evaluate(() => {
+          for (let index = 0; index < 2_100; index += 1) window.savedChats.stream(`w${index} `);
+          window.savedChats.release("live");
+          return window.savedChats.liveReads();
+        });
+        // The held text went over the limit, so the chat reads the page one more time.
+        await page.waitForFunction((before) => window.savedChats.liveReads() > before, readsBefore);
+        await page.evaluate(() => window.savedChats.release("live"));
+        await page.getByText("w2099").first().waitFor();
+        const words = (await page.getByText("w2099").first().innerText()).match(/w\d+/gu) ?? [];
+        assert.deepEqual(
+          words,
+          Array.from({ length: 2_100 }, (_, index) => `w${index}`),
+        );
+        return { deltas: 2_100, reads: await page.evaluate(() => window.savedChats.liveReads()) };
+      }),
+    );
   } finally {
     await browser.close();
   }
@@ -888,7 +991,7 @@ if (wanted("ui")) await uiChecks();
 
 const proofs: Awaited<ReturnType<typeof provedBreak>>[] = [];
 if (!broken) {
-  for (const name of Object.keys(BREAKS).filter(isBreak)) {
+  for (const name of (process.argv.includes("--no-proof") ? [] : Object.keys(BREAKS)).filter(isBreak)) {
     if (only && !BREAKS[name].some((expected) => expected.startsWith(`${only}:`))) continue;
     const proof = await provedBreak(name);
     proofs.push(proof);

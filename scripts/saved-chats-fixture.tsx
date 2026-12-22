@@ -15,6 +15,8 @@ declare global {
       liveReads: () => number;
       readMarks: () => string[];
       stream: (delta: string) => void;
+      /** The main process deletes a copy when the host says that the chat is gone. */
+      dropCopy: () => void;
       connect: (state: ServerSummary["state"]) => void;
     };
   }
@@ -69,18 +71,37 @@ api.agent.listAgents = async (serverId) => {
   if (serverId === team.id && offline()) throw new Error("The server is offline.");
   return listAgents(serverId);
 };
+let streamed = 90;
+let streamedText = "";
+/** The page that the host has now: a read holds the text that streamed before the read, and no more. */
+function livePage(): ConversationPage {
+  const page = chatPage(SAVED_COUNT + 2, streamed);
+  return {
+    ...page,
+    messages: page.messages.map((message, index) =>
+      index === SAVED_COUNT + 1 ? { ...message, text: message.text + streamedText } : message,
+    ),
+  };
+}
+let copyGone = options.has("no-copy");
 let live = Promise.withResolvers<void>();
 let liveReads = 0;
+const readMarks: string[] = [];
 const { readConversationPage } = api.agent;
 api.agent.readConversationPage = async (input, serverId) => {
   if (input.agentId !== AGENT) return readConversationPage(input, serverId);
   if ((input.limit ?? 0) > 1) liveReads += 1;
+  const page = livePage();
   await live.promise;
-  return chatPage(SAVED_COUNT + 2, 90);
+  const newest = `message-${SAVED_COUNT + 1}`;
+  // The newest message is unread until the renderer marks it.
+  const readState = readMarks.length
+    ? { unreadCount: 0, firstUnreadMessageId: null, throughMessageId: newest }
+    : { unreadCount: 1, firstUnreadMessageId: newest, throughMessageId: `message-${SAVED_COUNT - 1}` };
+  return { ...page, readState };
 };
 api.agent.readSavedConversationPage = async ({ agentId, taskId }) =>
-  options.has("no-copy") || agentId !== AGENT || taskId ? null : chatPage(SAVED_COUNT, 80);
-const readMarks: string[] = [];
+  copyGone || agentId !== AGENT || taskId ? null : chatPage(SAVED_COUNT, 80);
 const { markConversationRead } = api.agent;
 api.agent.markConversationRead = async (input, serverId) => {
   if (input.agentId === AGENT) readMarks.push(input.throughMessageId ?? "all");
@@ -93,7 +114,6 @@ api.servers.onEvent = (listener) => {
   return () => listeners.delete(listener);
 };
 
-let streamed = 90;
 window.savedChats = {
   release: (answer) => {
     const held = live;
@@ -105,6 +125,7 @@ window.savedChats = {
   readMarks: () => readMarks,
   stream: (delta) => {
     streamed += 1;
+    streamedText += delta;
     mock.emitAgentEvent({
       type: "conversation-delta",
       agentId: AGENT,
@@ -115,6 +136,9 @@ window.savedChats = {
       createdAt: chatMessage(SAVED_COUNT + 1).createdAt,
       revision: streamed,
     });
+  },
+  dropCopy: () => {
+    copyGone = true;
   },
   connect: (state) => {
     servers = servers.map((server) => (server.id === team.id ? { ...server, state, connectionSequence: 2 } : server));

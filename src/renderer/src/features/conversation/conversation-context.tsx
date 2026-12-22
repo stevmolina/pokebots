@@ -280,20 +280,22 @@ const Conversation = createSimpleContext({
       releaseHeldDeltas(agentId);
     }
 
-    function releaseHeldDeltas(agentId: string): void {
-      const held = heldDeltas.get(agentId);
-      if (!held) return;
+    function releaseHeldDeltas(agentId: string, liveRevision = -1): void {
+      // The revision of the page that came now shows in the store only after the next flush, so the
+      // text that the page holds already is dropped here.
+      const held = heldDeltas.get(agentId)?.filter((event) => event.revision > liveRevision);
       heldDeltas.delete(agentId);
+      if (!held?.length) return;
       queuedDeltas = [...held, ...queuedDeltas];
       cancelDeltaFrame ??= onNextFrame(flushConversationDeltas);
     }
 
     /** A page or a snapshot of a chat is in place: it replaces the saved copy, and the text that waited follows it. */
-    function noteLiveChat(agentId: string): void {
+    function noteLiveChat(agentId: string, revision: number): void {
       if (liveChats.has(agentId)) return;
       liveChats.add(agentId);
       forgetSavedChat(agentId);
-      releaseHeldDeltas(agentId);
+      releaseHeldDeltas(agentId, revision);
       if (droppedDeltas.delete(agentId)) setAgentChatOpenRevision((current) => current + 1);
     }
 
@@ -491,7 +493,7 @@ const Conversation = createSimpleContext({
       updateConversation(agentId, (conversation) => {
         conversation.loaded = true;
       });
-      noteLiveChat(agentId);
+      noteLiveChat(agentId, -1);
     }
 
     function removeConversation(agentId: string): void {
@@ -939,7 +941,7 @@ const Conversation = createSimpleContext({
         trimToLatestPage(conversation);
         if (sourceMessages !== snapshot.messages) conversation.page = { hasOlder: true, olderCursor: null };
       });
-      noteLiveChat(agentId);
+      noteLiveChat(agentId, snapshot.revision);
       const presentedRequestKey = presentedPromptResolutions()[agentId];
       const promptKey = ownChatAttentionKey(agentId);
       const pendingPrompt = pendingPrompts()[promptKey];
@@ -1023,7 +1025,7 @@ const Conversation = createSimpleContext({
       flushConversationDeltas();
       if (page.revision < (conversations[page.agentId]?.revision ?? -1)) {
         // The page completes a chat that had streamed text only, so it takes the place of the saved copy.
-        if (merge !== "older" && keepOlderHistoryPlace(page)) noteLiveChat(page.agentId);
+        if (merge !== "older" && keepOlderHistoryPlace(page)) noteLiveChat(page.agentId, page.revision);
         return false;
       }
       for (const message of page.messages) {
@@ -1084,7 +1086,7 @@ const Conversation = createSimpleContext({
         conversation.revision = page.revision;
         conversation.loaded = true;
       });
-      noteLiveChat(page.agentId);
+      noteLiveChat(page.agentId, page.revision);
       if (merge === "latest")
         for (const messageId of openExchangesOutside(conversations[page.agentId]?.messages ?? [], page.messages))
           refreshOpenExchange(page.agentId, messageId);

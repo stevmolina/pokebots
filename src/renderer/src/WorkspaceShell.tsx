@@ -283,6 +283,16 @@ export function WorkspaceShell(props: {
   const savedChatShown = () => agentChatOpen() && savedChat(activeAgent()?.id ?? "") !== undefined;
   const connectionShown = () =>
     (!serversLoaded() || !scope.connection.synced || (remote() && !scope.loaded())) && !blockedRemoteServer();
+  // Above `reconnectingServers`: that memo reads it at once, when the window opens on a saved workspace.
+  const connectionPhase = () =>
+    serverWorkspacePhase({
+      hostedSleep: activeServer()?.hostedSleep,
+      updating: activeServer()?.hostRestart?.state === "restarting" && !connectionFailure(),
+      blocked: serversLoadFailed(),
+      waiting: scope.connection.failed,
+      loading: activeServer()?.state === "online",
+      hasContent: scope.connection.hasContent,
+    });
   /**
    * The open server failed and will try again, and the workspace was already on screen.
    * The sidebar shows a count. The pane shows no banner. A first load still uses its screen.
@@ -297,15 +307,6 @@ export function WorkspaceShell(props: {
   const reconnectingServers = createMemo(() =>
     toolbarReconnectServers(servers(), activeServer()?.id, quietReconnect()),
   );
-  const connectionPhase = () =>
-    serverWorkspacePhase({
-      hostedSleep: activeServer()?.hostedSleep,
-      updating: activeServer()?.hostRestart?.state === "restarting" && !connectionFailure(),
-      blocked: serversLoadFailed(),
-      waiting: scope.connection.failed,
-      loading: activeServer()?.state === "online",
-      hasContent: scope.connection.hasContent,
-    });
   // The first load covers the whole window. A server that is offline, sleeps, fails or waits shows its
   // screen in the pane only, so the user can select another server from the rail.
   const fullWindowLoading = () =>
