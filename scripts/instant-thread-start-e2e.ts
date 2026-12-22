@@ -109,6 +109,7 @@ interface Tasks {
   loadTasks(agentId: string): Promise<boolean>;
   reload(): void;
   updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean>;
+  applyEvent(event: { type: "agent-tasks-changed"; snapshot: AgentTasksSnapshot }): void;
   conversation(taskId: string): ConversationSnapshot | undefined;
 }
 interface Tabs {
@@ -122,7 +123,12 @@ interface Threads {
   starting?: { id: string; title: string; failed: boolean };
   viewId?: string;
   header: { activeId: string; sessions: { id: string; title: string; status: { kind: string } }[] };
-  runtime?: { current: AgentTaskRuntime | null; onChange(runtime: AgentTaskRuntime): Promise<boolean> };
+  runtime?: {
+    current: AgentTaskRuntime | null;
+    pending?: AgentTaskRuntime | null;
+    onUndo?: () => void;
+    onChange(runtime: AgentTaskRuntime): Promise<boolean>;
+  };
 }
 interface Composer {
   openDraftKey(): string | undefined;
@@ -270,6 +276,7 @@ function createHost() {
     return task;
   }
   const sent = new Set<string>();
+  let listReads = 0;
   const snapshot = (agentId: string): AgentTasksSnapshot => ({
     agentId,
     limit: 4,
@@ -280,6 +287,8 @@ function createHost() {
     sends,
     reads,
     runtimes,
+    listReads: () => listReads,
+    snapshot,
     tasks: () => [...byClientId.values()],
     texts: (taskId: string) => (messages.get(taskId) ?? []).map((message) => message.text),
     /** The next list reads wait, and answer with the list from when they arrived. */
@@ -292,6 +301,7 @@ function createHost() {
     },
     port: {
       listTasks: (agentId: string) => {
+        listReads += 1;
         const list = snapshot(agentId);
         return lists ? new Promise((done) => lists?.push(() => done(list))) : Promise.resolve(list);
       },
@@ -325,7 +335,10 @@ function createHost() {
         call(runtimes, input, () => {
           const task = [...byClientId.values()].find((entry) => entry.id === input.taskId);
           const { provider, model, reasoningEffort } = input;
-          if (task && provider && model && reasoningEffort) task.runtime = { provider, model, reasoningEffort };
+          if (task && input.cancelPending) delete task.pendingRuntime;
+          // As the host does: a running thread takes the change after its turn.
+          else if (task && provider && model && reasoningEffort)
+            task[task.activeTurnId ? "pendingRuntime" : "runtime"] = { provider, model, reasoningEffort };
         }),
     },
   };
@@ -362,6 +375,7 @@ function createWindow(options: { capabilities?: string[] } = {}) {
         pageable: never,
         aroundReadable: never,
         runtimeSettable: always,
+        refreshPendingRuntime: always,
         placeable: never,
         reloadKey: connection,
       });
@@ -456,6 +470,16 @@ function createWindow(options: { capabilities?: string[] } = {}) {
       setConnection((current) => current + 1);
       flush();
     },
+    /** A progress line of the open agent's threads, as a joined server sends it: with no model of a thread. */
+    progress(line: string) {
+      const list = host.snapshot(AGENT);
+      const tasks = list.tasks.map(({ runtime: _runtime, pendingRuntime: _pending, ...task }) => ({
+        ...task,
+        progress: line,
+      }));
+      server().tasks.applyEvent({ type: "agent-tasks-changed", snapshot: { ...list, tasks } });
+      flush();
+    },
     selectAgent(id: string) {
       setAgentId(id);
       flush();
@@ -510,6 +534,10 @@ async function scenario(name: string, run: (app: Window) => Promise<void>, optio
     clearTimeout(timer);
     app.stop();
   }
+}
+/** Waits for a state. The time limit of the scenario ends a wait that does not come true. */
+async function until(ready: () => boolean): Promise<void> {
+  while (!ready()) await frame();
 }
 const last = <Value>(list: readonly Value[]): Value => {
   const value = list.at(-1);
@@ -613,9 +641,10 @@ await scenario(
     for (const attempt of [1, 2, 3, 4]) {
       assert.equal(app.host.starts.length, attempt);
       last(app.host.starts).lose(timedOut());
-      await sleep(WATCHDOG_MS + 30);
-      await frame();
+      if (attempt < 4) await until(() => app.host.starts.length > attempt);
     }
+    await until(() => app.pendingSends.list(app.key())[0]?.state === "failed");
+    await sleep(WATCHDOG_MS + 30);
     assert.equal(app.host.starts.length, 4, "the automatic repeats end");
     const send = app.pendingSends.list(app.key())[0];
     assert.equal(send?.state, "failed");
@@ -794,26 +823,61 @@ await scenario("many quick model changes send the first and the last", async (ap
   for (const model of ["a", "b", "c", "d", "e"]) {
     void app.threads().runtime?.onChange(RUNTIME(model));
     flush();
-    assert.equal(app.threads().runtime?.current?.model, model, "the choice shows at once");
+    assert.equal(app.threads().runtime?.pending?.model, model, "the choice shows at once");
   }
   await frame();
   assert.equal(app.host.runtimes.length, 1, "one change is in flight");
   last(app.host.runtimes).answer();
   await frame();
-  assert.equal(app.threads().runtime?.current?.model, "e");
+  assert.equal(app.threads().runtime?.pending?.model, "e");
   last(app.host.runtimes).answer();
   await frame();
   assert.deepEqual(
     app.host.runtimes.map((call) => call.input.model),
     ["a", "e"],
   );
-  assert.equal(app.threads().runtime?.current?.model, "e");
+  assert.equal(app.threads().runtime?.pending?.model, "e");
   void app.threads().runtime?.onChange(RUNTIME("f"));
   await frame();
   last(app.host.runtimes).refuse();
   await frame();
-  assert.equal(app.threads().runtime?.current?.model, "e", "a refusal shows the old model again");
+  assert.equal(app.threads().runtime?.pending?.model, "e", "a refusal shows the old model again");
   assert.equal(errorToasts.length, 1);
+});
+
+await scenario("an undo takes the waiting model back, also behind a change on its way", async (app) => {
+  await app.newThread("one");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  void app.threads().runtime?.onChange(RUNTIME("a"));
+  await frame();
+  assert.equal(app.threads().runtime?.onUndo, undefined, "the host does not have the change yet");
+  last(app.host.runtimes).answer();
+  await frame();
+  void app.threads().runtime?.onChange(RUNTIME("b"));
+  void app.threads().runtime?.onUndo?.();
+  await frame();
+  last(app.host.runtimes).answer();
+  await frame();
+  assert.equal(last(app.host.runtimes).input.cancelPending, true);
+  last(app.host.runtimes).answer();
+  await frame();
+  assert.equal(app.threads().runtime?.pending, undefined);
+  assert.equal(app.host.tasks()[0]?.pendingRuntime, undefined);
+  assert.equal(app.host.runtimes.length, 3);
+});
+
+await scenario("the progress lines of a running thread do not read its list each time", async (app) => {
+  await app.newThread("one");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  const before = app.host.listReads();
+  for (let line = 0; line < 20; line += 1) app.progress(`step ${line}`);
+  await frame();
+  assert.equal(app.host.listReads(), before);
+  assert.equal(app.threads().open?.progress, "step 19");
 });
 
 await scenario("a model change that the link lost goes out again after the reconnect", async (app) => {
@@ -826,14 +890,14 @@ await scenario("a model change that the link lost goes out again after the recon
   app.link(false);
   last(app.host.runtimes).refuse(dropped());
   await frame();
-  assert.equal(app.threads().runtime?.current?.model, "a", "the choice stays");
+  assert.equal(app.threads().runtime?.pending?.model, "a", "the choice stays");
   app.reconnect();
   await frame();
   assert.equal(app.host.runtimes.length, 2);
   last(app.host.runtimes).answer();
   await frame();
-  assert.equal(app.threads().runtime?.current?.model, "a");
-  assert.equal(app.host.tasks()[0]?.runtime?.model, "a");
+  assert.equal(app.threads().runtime?.pending?.model, "a");
+  assert.equal(app.host.tasks()[0]?.pendingRuntime?.model, "a");
 });
 
 await scenario("a model chosen while the thread starts goes to the thread, once", async (app) => {
@@ -852,7 +916,7 @@ await scenario("a model chosen while the thread starts goes to the thread, once"
     app.host.runtimes.map((call) => call.input.model),
     ["c"],
   );
-  assert.equal(app.threads().runtime?.current?.model, "c");
+  assert.equal(app.threads().runtime?.pending?.model, "c");
 });
 
 const failed = report.filter((entry) => !entry.ok);
