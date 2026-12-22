@@ -11,7 +11,7 @@ import {
   Text,
 } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
-import { onCleanup, onMount, Show } from "solid-js";
+import { onSettled, Show } from "solid-js";
 
 /** The first screen of the web client when the account has no computer to connect to. */
 export function WebConnectComputer(props: {
@@ -31,15 +31,15 @@ export function WebConnectComputer(props: {
   // Public sign-up creates a private server after email verification. Other installations
   // may need a manual connection and must keep their existing setup options.
   if (window.location.origin === "https://app.pokebots.xyz" || window.location.origin === "https://pokebots.xyz") {
-    onMount(() => {
+    onSettled(() => {
       const timer = window.setInterval(() => {
         if (!document.hidden && !props.loading && !props.failed) props.onRefresh();
       }, 5000);
       const stop = window.setTimeout(() => window.clearInterval(timer), 180000);
-      onCleanup(() => {
+      return () => {
         window.clearInterval(timer);
         window.clearTimeout(stop);
-      });
+      };
     });
     return (
       <section class="conversation-panel web-connect" aria-labelledby="web-connect-title">
