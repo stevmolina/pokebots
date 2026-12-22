@@ -1,4 +1,5 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
+import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 
 const TITLE_PROMPT_MAX_CHARS = 800;
@@ -22,13 +23,20 @@ function stripMarkdownLine(line: string): string {
     .trim();
 }
 
+/** Attachments show as file names and tags as words: a quote is its text, so no encoded marker reaches a title. */
+function plainMessageText(text: string): string {
+  return expandChatTagReferences(expandAttachmentReferences(text), (reference) =>
+    reference.kind === "quote" ? reference.name : undefined,
+  );
+}
+
 function truncateTitle(text: string): string {
   return text.length > INPUT_LIMITS.agentTaskTitle ? `${text.slice(0, INPUT_LIMITS.agentTaskTitle - 1)}…` : text;
 }
 
 /** The first clean line of the text, cut to the title limit. An attachment reference shows as its file name. */
 export function taskTitle(text: string): string {
-  const expanded = expandAttachmentReferences(text);
+  const expanded = plainMessageText(text);
   const line =
     expanded
       .split("\n")
@@ -39,7 +47,7 @@ export function taskTitle(text: string): string {
 
 /** Builds a short, single-turn prompt for generating a concise session title from the first user message. */
 export function buildTaskTitlePrompt(userMessage: string): string {
-  const expanded = expandAttachmentReferences(userMessage).trim();
+  const expanded = plainMessageText(userMessage).trim();
   const excerpt = expanded.length > TITLE_PROMPT_MAX_CHARS ? `${expanded.slice(0, TITLE_PROMPT_MAX_CHARS)}…` : expanded;
   return [
     "Write a concise 3 to 6 word title summarizing the user's request below.",
