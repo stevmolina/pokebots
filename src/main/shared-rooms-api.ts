@@ -61,7 +61,6 @@ export const decodeRoomDetail = decode(
 );
 export const decodeMessages = decode(Schema.Struct({ messages: Schema.Array(message), room: optional(room) }));
 export type RoomMessage = Schema.Schema.Type<typeof message>;
-export const decodeSent = decode(Schema.Struct({ id: Schema.Number }));
 export const decodeUploaded = decode(Schema.Struct({ file: Schema.Struct({ id: text }) }));
 export const decodeContacts = decode(Schema.Struct({ contacts: Schema.Array(person) }));
 export const decodeContact = decode(Schema.Struct({ contact: person }));

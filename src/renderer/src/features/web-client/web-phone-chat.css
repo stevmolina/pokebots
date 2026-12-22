@@ -207,6 +207,12 @@
     justify-content: flex-start;
   }
 
+  /* The actions of another person in a shared room stand under each bubble, as for a bot. Beside
+     it, they would fit after a short line and not after a long one. */
+  .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-person-start .message-action-row {
+    flex-basis: 100%;
+  }
+
   /* The person's message is the one neutral bubble, on the trailing edge. */
   .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-user .ui-bubble-content,
   .web-app-frame[data-web-mobile-pane="conversation"] .message-entry-person-start .ui-bubble-content {

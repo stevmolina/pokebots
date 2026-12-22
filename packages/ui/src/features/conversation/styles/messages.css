@@ -240,7 +240,7 @@
   .message-entry-actions-beside .message-author-avatar {
     position: absolute;
     bottom: anchor(--message-bubble bottom);
-    left: 0;
+    inset-inline-start: 0;
   }
 }
 

@@ -104,7 +104,7 @@ function startProxy(origin: string, offline: ReadonlySet<string>) {
         const reply = await fetch(`${origin}${url.pathname}${url.search}`, {
           method: request.method,
           headers: request.headers,
-          body: request.method === "GET" ? undefined : await request.arrayBuffer(),
+          ...(request.method === "GET" ? {} : { body: await request.arrayBuffer() }),
           redirect: "manual",
           signal: gone.signal,
         });

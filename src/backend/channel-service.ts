@@ -324,7 +324,7 @@ export class ChannelService {
       publish: (channelId) => this.publish(channelId),
       wake: (channelId) => this.wake(channelId),
       serialize: (channelId, operation) => this.#serialize(channelId, operation),
-      answerWithoutTools: hooks.answerWithoutTools,
+      ...(hooks.answerWithoutTools ? { answerWithoutTools: hooks.answerWithoutTools } : {}),
     });
   }
 

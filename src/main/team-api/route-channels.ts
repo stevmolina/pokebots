@@ -215,7 +215,7 @@ export async function routeChannels(
  * A shared room is the server owner's only. No other person sees it in a route, an event or a
  * notification (`shared-rooms-v1`).
  */
-export function seesSharedRoom(role: MemberRole, channel: Channel): boolean {
+function seesSharedRoom(role: MemberRole, channel: Channel): boolean {
   return role === "owner" || !isSharedRoomChannel(channel);
 }
 
