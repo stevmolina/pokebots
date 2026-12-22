@@ -163,9 +163,18 @@ export async function startRooms(options: { features: boolean; database: string 
     me,
     api,
     messages: async (roomId) => {
-      const { json } = await api("ana", `/rooms/${roomId}/messages?since=0&limit=200`);
-      if (!isDynamicRecord(json) || !Array.isArray(json.messages)) throw new Error("No messages.");
-      return json.messages.map((message: unknown) => {
+      // The real service gives at most 50 messages for each request.
+      const rows: unknown[] = [];
+      for (let since = 0; ; ) {
+        const { json } = await api("ana", `/rooms/${roomId}/messages?since=${since}&limit=50`);
+        if (!isDynamicRecord(json) || !Array.isArray(json.messages)) throw new Error("No messages.");
+        const last = json.messages.at(-1);
+        const next = isDynamicRecord(last) ? Number(last.id) : since;
+        if (!(next > since)) break;
+        rows.push(...json.messages);
+        since = next;
+      }
+      return rows.map((message: unknown) => {
         const item = isDynamicRecord(message) ? message : {};
         return {
           id: Number(item.id ?? 0),
