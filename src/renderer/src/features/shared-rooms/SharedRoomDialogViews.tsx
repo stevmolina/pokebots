@@ -379,6 +379,7 @@ export function InvitePeopleDialogView(
     });
   const people = createPeople(() => failedChips(props.failed, []));
   const [link, setLink] = createSignal("");
+  const [linkWritten, setLinkWritten] = createSignal(false);
 
   function submit() {
     const invitees = people.invitees();
@@ -394,8 +395,14 @@ export function InvitePeopleDialogView(
   async function copyLink() {
     await request.run(async () => {
       const made = await props.onLink();
-      await navigator.clipboard.writeText(made);
       setLink(made);
+      // A browser can refuse the clipboard after the wait. The link stays, and one press copies it.
+      try {
+        await navigator.clipboard.writeText(made);
+        setLinkWritten(true);
+      } catch {
+        setLinkWritten(false);
+      }
     });
   }
 
@@ -441,7 +448,12 @@ export function InvitePeopleDialogView(
           }
         >
           {(made) => (
-            <CopyButton value={made()} label={t("sharedRooms.copyLink")} copiedLabel={t("sharedRooms.linkCopied")} />
+            <CopyButton
+              value={made()}
+              label={t("sharedRooms.copyLink")}
+              copiedLabel={t("sharedRooms.linkCopied")}
+              written={linkWritten()}
+            />
           )}
         </Show>
         <Button
