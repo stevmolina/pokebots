@@ -5,7 +5,3 @@
 ### Changed
 
 - On a slow connection to a joined server, the chat that you open now loads before the lists and panels around it.
-
-### Fixed
-
-- The desktop app no longer opens to an empty window when it starts on a joined server that is not connected yet.
