@@ -178,7 +178,7 @@ export const ChatHeader = memo(function ChatHeader({
           <Typography.Paragraph className="font-semibold" numberOfLines={1} style={typeScale.rowTitle}>
             {title ?? target.name}
           </Typography.Paragraph>
-          <RoomSummaryLine room={room} mark={hasOwnPicture(channelPicture)} />
+          <RoomSummaryLine room={room} mark={target.kind === "channel" && hasOwnPicture(target)} />
         </View>
       ) : (
         <Typography.Paragraph className="font-semibold min-w-0 shrink" numberOfLines={1} style={typeScale.rowTitle}>
