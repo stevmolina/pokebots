@@ -58,6 +58,6 @@ Open **Run on** to compare the home and the online machines. An updated runner r
 
 CPU use is an average of samples from the last three minutes. The menu also shows available memory, free disk space and the number of active turns. An idle thread does not use a slot. The default limit on a runner is four. To change it, set `POKEBOTS_RUNNER_MAX_THREADS` to a positive integer in the runner service environment and restart the runner.
 
-At the thread limit, or after five minutes below 1 GiB of available memory, a machine can suggest a quieter one. Wait for the current turn to finish and select the suggestion to move. No thread moves automatically.
+At the thread limit, or after five minutes below 1 GiB of available memory, a machine can suggest a quieter one. Wait for the current turn to finish, then open the machine menu and select the suggestion to move. On desktop and web, an amber dot on the machine icon marks it. No thread moves automatically.
 
 If the selected runner goes offline, you can cancel the send or move the thread home and send there. A disconnected runner cannot push files. Its local work stays on that machine.

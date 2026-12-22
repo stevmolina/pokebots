@@ -1,4 +1,4 @@
-import { Button, buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server } from "@pokebots/ui";
+import { buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
@@ -132,6 +132,12 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
     if (!target || target.id === machine.id || !target.online) return undefined;
     return { machine, target };
   };
+  const suggestionText = () => {
+    const suggested = suggestion();
+    return suggested
+      ? t("composer.runOn.busySuggest", { machine: label(suggested.machine), target: label(suggested.target) })
+      : undefined;
+  };
   const choose = (machine: RunOnMachine) => {
     if (!isCurrent(machine)) props.onChange(machine.kind === "home" ? null : machine.id);
   };
@@ -150,36 +156,19 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
         >
           <DropdownMenu.Trigger
             class={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} composer-run-on-trigger`}
-            aria-label={`${t("composer.runOn.label")}: ${t("composer.runOn.current", { machine: currentLabel() })}`}
-            title={t("composer.runOn.current", { machine: currentLabel() })}
+            aria-label={[
+              `${t("composer.runOn.label")}: ${t("composer.runOn.current", { machine: currentLabel() })}`,
+              suggestionText(),
+            ]
+              .filter(Boolean)
+              .join(". ")}
+            title={suggestionText() ?? t("composer.runOn.current", { machine: currentLabel() })}
           >
             <MachineIcon machine={current()} />
+            <Show when={suggestion()}>
+              <span class="composer-run-on-dot" aria-hidden="true" />
+            </Show>
           </DropdownMenu.Trigger>
-          <Show when={suggestion()}>
-            {(suggested) => (
-              <Button
-                variant="ghost"
-                size="xs"
-                type="button"
-                class="composer-run-on-suggest"
-                disabled={props.busy}
-                onClick={() => choose(suggested().target)}
-                aria-label={t("composer.runOn.busySuggest", {
-                  machine: label(suggested().machine),
-                  target: label(suggested().target),
-                })}
-                title={t("composer.runOn.busySuggest", {
-                  machine: label(suggested().machine),
-                  target: label(suggested().target),
-                })}
-              >
-                {t("composer.runOn.busySuggest", {
-                  machine: label(suggested().machine),
-                  target: label(suggested().target),
-                })}
-              </Button>
-            )}
-          </Show>
           <DropdownMenu.Portal>
             <DropdownMenu.Content class="composer-run-on-menu" aria-label={t("composer.runOn.menuTitle")}>
               <p class="ui-menu-label" aria-hidden="true">
@@ -194,6 +183,21 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                 <p class="composer-run-on-note" role="status">
                   {t("composer.runOn.removed")}
                 </p>
+              </Show>
+              <Show when={suggestion()}>
+                {(suggested) => (
+                  <>
+                    <DropdownMenu.Item
+                      class="composer-run-on-suggest"
+                      disabled={props.busy}
+                      onSelect={() => choose(suggested().target)}
+                    >
+                      <span class="composer-run-on-dot" aria-hidden="true" />
+                      <span>{suggestionText()}</span>
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Separator />
+                  </>
+                )}
               </Show>
               <For each={props.machines} keyed={(machine) => machine.id}>
                 {(machine) => (
