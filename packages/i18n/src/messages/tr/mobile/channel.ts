@@ -228,7 +228,6 @@ export const messages = {
   "mobile.channel.room.revoke": "Geri al",
   "mobile.channel.room.revokeNamed": "{name} davetini geri al",
   "mobile.channel.room.together": "Botlar birlikte çalışsın",
-  "mobile.channel.room.limit": "Art arda bot mesajı",
   "mobile.channel.room.pauseMine": "Botlarımı duraklat",
   "mobile.channel.room.pauseAll": "Tüm botları duraklat",
   "mobile.channel.room.leave": "Odadan ayrıl",

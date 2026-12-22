@@ -226,7 +226,6 @@ export const messages = {
   "mobile.channel.room.revoke": "取り消す",
   "mobile.channel.room.revokeNamed": "{name} さんの招待を取り消す",
   "mobile.channel.room.together": "ボット同士の連携",
-  "mobile.channel.room.limit": "ボットの連続メッセージ数",
   "mobile.channel.room.pauseMine": "自分のボットを一時停止",
   "mobile.channel.room.pauseAll": "すべてのボットを一時停止",
   "mobile.channel.room.leave": "ルームを退出",

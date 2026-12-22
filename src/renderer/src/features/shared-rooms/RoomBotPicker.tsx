@@ -70,14 +70,8 @@ export function GuestsSelect(props: { value: SharedRoomGuests; onChange: (value:
   );
 }
 
-/** "Your bots": none chosen at first, and it may stay so. "Others can" appears once one is chosen. */
-export function RoomBotPicker(props: {
-  bots: RoomBot[];
-  chosen: string[];
-  onChange: (chosen: string[]) => void;
-  guests: SharedRoomGuests;
-  onGuests: (guests: SharedRoomGuests) => void;
-}) {
+/** "Your bots": which of my bots come to the room. It may stay empty. */
+export function RoomBotPicker(props: { bots: RoomBot[]; chosen: string[]; onChange: (chosen: string[]) => void }) {
   const { t } = useText();
   const prefix = createUniqueId();
   const [search, setSearch] = createSignal("");
@@ -139,11 +133,6 @@ export function RoomBotPicker(props: {
             </div>
           </div>
         </fieldset>
-      </Show>
-      <Show when={props.chosen.length}>
-        <div class="shared-block">
-          <GuestsSelect value={props.guests} onChange={props.onGuests} />
-        </div>
       </Show>
     </>
   );

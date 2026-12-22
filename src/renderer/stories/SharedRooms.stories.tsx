@@ -1,5 +1,6 @@
 import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decoding";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
@@ -135,6 +136,10 @@ export const BotsStopped: Story = room({ room: { stopped: true } });
 export const Paused: Story = room({ room: { paused: true } });
 export const Member: Story = room({ room: { role: "member" } });
 export const BotsPaused: Story = room({ botsPaused: true });
+/** A room from before agents worked together by default: its settings offer to turn that on. */
+export const NotTogether: Story = room({
+  room: { settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, together: false } },
+});
 export const LongNames: Story = room({ longNames: true });
 export const LongNamesLight: Story = { ...room({ longNames: true }), globals: light };
 
@@ -182,19 +187,22 @@ export const NewRoomDialogRefused: Story = createWith(async () => {
 export const NewRoomDialogBusy: Story = createWith(() => new Promise<void>(() => undefined));
 export const NewRoomDialogLight: Story = { ...create, globals: light };
 
-const invitation: Story = {
+const invitationWith = (mine: typeof bots): Story => ({
   render: () => (
     <JoinRoomDialogView
       roomName="Pricing review"
       from="Ben"
-      bots={bots}
+      bots={mine}
       server={server}
       onJoin={async () => undefined}
       onDecline={async () => undefined}
       onClose={() => undefined}
     />
   ),
-};
+});
+const invitation = invitationWith(bots);
+/** A person with one bot: it is already chosen. */
+export const InvitationDialogOneBot: Story = invitationWith(bots.slice(0, 1));
 export const InvitationDialog: Story = invitation;
 export const InvitationDialogLight: Story = { ...invitation, globals: light };
 

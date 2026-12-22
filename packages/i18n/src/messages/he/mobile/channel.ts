@@ -234,7 +234,6 @@ export const messages = {
   "mobile.channel.room.revoke": "ביטול",
   "mobile.channel.room.revokeNamed": "ביטול ההזמנה של {name}",
   "mobile.channel.room.together": "שיתוף פעולה בין בוטים",
-  "mobile.channel.room.limit": "הודעות בוטים ברצף",
   "mobile.channel.room.pauseMine": "השהיית הבוטים שלי",
   "mobile.channel.room.pauseAll": "השהיית כל הבוטים",
   "mobile.channel.room.leave": "יציאה מהחדר",

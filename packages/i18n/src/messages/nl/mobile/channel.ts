@@ -230,7 +230,6 @@ export const messages = {
   "mobile.channel.room.revoke": "Intrekken",
   "mobile.channel.room.revokeNamed": "Uitnodiging voor {name} intrekken",
   "mobile.channel.room.together": "Bots laten samenwerken",
-  "mobile.channel.room.limit": "Botberichten op rij",
   "mobile.channel.room.pauseMine": "Mijn bots pauzeren",
   "mobile.channel.room.pauseAll": "Alle bots pauzeren",
   "mobile.channel.room.leave": "Ruimte verlaten",

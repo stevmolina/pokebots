@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "3-24 karakter: a-z harfleri, rakam, _ veya -.",
   "sharedRooms.addBot": "Bot ekle",
   "sharedRooms.together": "Botlar birlikte çalışsın",
-  "sharedRooms.turnLimit": "Tur sınırı",
-  "sharedRooms.turns": { one: "{count} tur", other: "{count} tur" },
   "sharedRooms.pauseMine": "Botlarımı duraklat",
   "sharedRooms.pauseAll": "Tüm botları duraklat",
   "sharedRooms.leave": "Odadan ayrıl",

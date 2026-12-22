@@ -105,6 +105,14 @@ export interface SharedRoomSettings {
   paused: boolean;
 }
 
+/** How my agents start in a new room: they work with each other, and answer other people without tools. */
+export const SHARED_ROOM_DEFAULT_SETTINGS: SharedRoomSettings = {
+  guests: "answer",
+  together: true,
+  togetherLimit: 10,
+  paused: false,
+};
+
 export type SharedRoomConnection =
   | "ok"
   /** The room cannot be reached. Messages wait and go when it can. */

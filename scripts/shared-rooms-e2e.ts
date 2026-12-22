@@ -443,8 +443,23 @@ async function fullService(service: RoomsUnderTest) {
       await quiet();
       return made();
     };
+    check(
+      "Agents work together in a new room, with no setting",
+      [ana, ben].every((host) => {
+        const channel = host.channels.store.get(host === ana ? a : b);
+        const settings = storedSharedRoom(channel)?.settings;
+        return settings?.together === true && settings.togetherLimit === 10 && settings.guests === "answer";
+      }),
+    );
+    const usual = await chain("usual", 10);
+    check("In a new room, the chain stops after ten agent messages", usual === 10, usual);
+    for (const [host, channelId] of [
+      [ana, a],
+      [ben, b],
+    ] as const)
+      await host.run({ kind: "settings", channelId, settings: { together: false } });
     const short = await chain("short", 3);
-    check("A handoff chain stops after three agent messages", short === 3, short);
+    check("With agents working together off, a chain stops after three agent messages", short === 3, short);
     check(
       "An answer that follows another server's message runs without tools",
       ana.asked.some((item) => item.agentId === "ana-writer"),

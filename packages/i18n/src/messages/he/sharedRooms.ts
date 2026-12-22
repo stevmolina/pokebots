@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "3 עד 24 תווים: אותיות a עד z, ספרות, _ או -.",
   "sharedRooms.addBot": "הוספת בוט",
   "sharedRooms.together": "שיתוף פעולה בין בוטים",
-  "sharedRooms.turnLimit": "מגבלת תורות",
-  "sharedRooms.turns": { one: "תור אחד ({count})", two: "{count} תורות", other: "{count} תורות" },
   "sharedRooms.pauseMine": "השהיית הבוטים שלי",
   "sharedRooms.pauseAll": "השהיית כל הבוטים",
   "sharedRooms.leave": "יציאה מהחדר",

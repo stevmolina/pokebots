@@ -74,8 +74,6 @@ export const messages = {
   "sharedRooms.aliasRule": "a~z, 숫자, _, - 3~24자.",
   "sharedRooms.addBot": "봇 추가",
   "sharedRooms.together": "봇끼리 협업",
-  "sharedRooms.turnLimit": "턴 한도",
-  "sharedRooms.turns": { other: "{count}턴" },
   "sharedRooms.pauseMine": "내 봇 일시 중지",
   "sharedRooms.pauseAll": "모든 봇 일시 중지",
   "sharedRooms.leave": "방 나가기",

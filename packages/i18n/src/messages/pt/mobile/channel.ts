@@ -231,7 +231,6 @@ export const messages = {
   "mobile.channel.room.revoke": "Revogar",
   "mobile.channel.room.revokeNamed": "Revogar o convite de {name}",
   "mobile.channel.room.together": "Bots trabalham juntos",
-  "mobile.channel.room.limit": "Mensagens de bots seguidas",
   "mobile.channel.room.pauseMine": "Pausar meus bots",
   "mobile.channel.room.pauseAll": "Pausar todos os bots",
   "mobile.channel.room.leave": "Sair da sala",

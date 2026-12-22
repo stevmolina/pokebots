@@ -257,7 +257,6 @@ export const messages = {
   "mobile.channel.room.revoke": "Cofnij",
   "mobile.channel.room.revokeNamed": "Cofnij zaproszenie dla {name}",
   "mobile.channel.room.together": "Boty współpracują",
-  "mobile.channel.room.limit": "Wiadomości botów z rzędu",
   "mobile.channel.room.pauseMine": "Wstrzymaj moje boty",
   "mobile.channel.room.pauseAll": "Wstrzymaj wszystkie boty",
   "mobile.channel.room.leave": "Opuść pokój",

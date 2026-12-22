@@ -1,18 +1,19 @@
 // The preview's shared rooms: an in-memory Rooms account of Ana, with Ben as a teammate, one waiting
 // invitation and one room chat. Every request changes this state, so the UI can be built against it.
 import { type AgentEvent, CHANNEL_CHANGE_ITEM_TYPE, type Channel, type ChannelMessage } from "@pokebots/contracts/ipc";
-import type {
-  SharedRoomContact,
-  SharedRoomFeature,
-  SharedRoomGuests,
-  SharedRoomInvitation,
-  SharedRoomInvitee,
-  SharedRoomMe,
-  SharedRoomPendingInvite,
-  SharedRoomPerson,
-  SharedRoomsRequest,
-  SharedRoomsResult,
-  SharedRoomView,
+import {
+  SHARED_ROOM_DEFAULT_SETTINGS,
+  type SharedRoomContact,
+  type SharedRoomFeature,
+  type SharedRoomGuests,
+  type SharedRoomInvitation,
+  type SharedRoomInvitee,
+  type SharedRoomMe,
+  type SharedRoomPendingInvite,
+  type SharedRoomPerson,
+  type SharedRoomsRequest,
+  type SharedRoomsResult,
+  type SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
 
 const HERO_PICTURE = `data:image/svg+xml,${encodeURIComponent(
@@ -143,7 +144,7 @@ export function createMockSharedRooms(
         name: input.name,
         role: input.role,
         people: [you(input.role, input.agentIds, input.guests), ...input.others],
-        settings: { guests: input.guests, together: false, togetherLimit: 10, paused: false },
+        settings: { ...SHARED_ROOM_DEFAULT_SETTINGS, guests: input.guests },
         paused: false,
         connection: "ok",
         stopped: false,

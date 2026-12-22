@@ -220,7 +220,6 @@ export const messages = {
   "mobile.channel.room.revoke": "撤销",
   "mobile.channel.room.revokeNamed": "撤销对 {name} 的邀请",
   "mobile.channel.room.together": "允许机器人协作",
-  "mobile.channel.room.limit": "机器人连续消息数",
   "mobile.channel.room.pauseMine": "暂停我的机器人",
   "mobile.channel.room.pauseAll": "暂停所有机器人",
   "mobile.channel.room.leave": "退出房间",
