@@ -77,16 +77,57 @@ export interface SharedRoomsHost {
   privateRoots: () => readonly string[];
 }
 
+/** Whether a message was in the room when I joined it. */
+function beforeJoin(room: StoredSharedRoom, message: RoomMessage): boolean {
+  if (message.id <= room.joinedThrough) return true;
+  return room.joinedAt !== undefined && message.at != null && Date.parse(message.at) <= room.joinedAt;
+}
+
+/** A URL stays as it is: its path is not a path of this computer. */
+const URL_PATTERN = /([a-z][a-z0-9+.-]+:\/\/[^\s"'`<>)\]]*)/giu;
+/** The usual private places, a drive letter and the home shortcut. Each needs a separator after it. */
+const PRIVATE_PLACES = String.raw`(?:\/(?:home|Users|root|tmp|var|srv|opt|private|data)|[A-Za-z]:|~)[\\/]`;
+/** A path starts after one of these, never in the middle of a word. */
+const BEFORE_PATH = "(?<=^|[\\s\"'`(\\[{<=:,])";
+
+const lastName = (path: string) =>
+  path
+    .replace(/\\ /gu, " ")
+    .replace(/[\\/]+$/u, "")
+    .split(/[\\/]/u)
+    .at(-1) ?? "";
+
 /** The text of a message as it goes to other servers: tags as words, and no path of this computer. */
 export function outgoingSharedText(value: string, privateRoots: readonly string[]): string {
-  let text = expandChatTagReferences(value)
+  const text = expandChatTagReferences(value)
     .replace(/!?\[([^\]\n]*)\]\((?!https?:|mailto:)[^)\n]*\)/giu, "$1")
     .replace(/file:\/\/\S+/giu, "");
-  for (const root of [...privateRoots, homedir()].filter((path) => path.length > 1)) {
-    const escaped = root.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    text = text.replace(new RegExp(`${escaped}[^\\s"'\`)\\]]*`, "gu"), (path) => basename(path));
-  }
-  return text;
+  const literal = (path: string) => path.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  const roots = [...privateRoots, homedir()]
+    .map((root) => root.replace(/[\\/]+$/u, ""))
+    .filter((root) => root.length > 1)
+    .flatMap((root) => (root.includes(" ") ? [root, root.replaceAll(" ", "\\ ")] : [root]))
+    .sort((a, b) => b.length - a.length)
+    // A root ends at a separator or where the word ends: "/data" is not the start of "/database".
+    .map((root) => `${literal(root)}(?=[\\\\/]|$|[\\s"'\`)\\]}>,;:!?]|\\.(?:\\s|$))`);
+  const start = `(?:${[...roots, PRIVATE_PLACES].join("|")})`;
+  // In quotes or backticks, a path can have spaces.
+  const quoted = new RegExp(`(?<![\\p{L}\\p{N}])(["'\`])(${start}(?:(?!\\1)[^\\n])*)\\1`, "gu");
+  const plain = new RegExp(`${BEFORE_PATH}${start}(?:\\\\ |[^\\s"'\`()\\[\\]{}<>])*`, "gu");
+  return text
+    .split(URL_PATTERN)
+    .map((part, index) =>
+      index % 2
+        ? part
+        : part
+            .replace(quoted, (_match, quote: string, path: string) => `${quote}${lastName(path)}${quote}`)
+            .replace(plain, (match) => {
+              // The punctuation of the sentence stays.
+              const path = match.replace(/[.,;:!?]+$/u, "");
+              return `${lastName(path)}${match.slice(path.length)}`;
+            }),
+    )
+    .join("");
 }
 
 export class SharedRoomsSync implements SharedRoomTransport {
@@ -212,8 +253,9 @@ export class SharedRoomsSync implements SharedRoomTransport {
   ) {
     const event = message.event;
     const person = event?.user;
-    if (event?.type === "removed" && person?.id === room.me.id) return yield* this.state(channel.id, "removed");
-    if (!event || message.id <= room.joinedThrough) return;
+    // An event from before the join, such as an earlier removal, never changes my state.
+    if (!event || beforeJoin(room, message)) return;
+    if (event.type === "removed" && person?.id === room.me.id) return yield* this.state(channel.id, "removed");
     if (event.type === "renamed") {
       return yield* this.host.channels.sharedNote({
         channelId: channel.id,
@@ -282,7 +324,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
       text: shown,
       createdAt: Number.isNaN(at) ? null : new Date(at).toISOString(),
       attachments: files.attachments,
-      quiet: message.id <= room.joinedThrough || Date.now() - at > LATE_MS,
+      quiet: beforeJoin(room, message) || Date.now() - at > LATE_MS,
     });
   });
 

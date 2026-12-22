@@ -238,6 +238,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Dieser Kanal ist mit keinem Raum verknüpft.",
   "error.team.sessionRunnerCallNotFound": "Diese Sitzungsanfrage ist nicht mehr offen.",
   "error.team.sharedRoomRemoved": "Du bist nicht mehr in diesem Raum.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Verlasse diesen geteilten Raum, bevor du den Chat löschst.",
+  "error.team.sharedRoomGuestToolsOff": "Andere können deine Bots in diesem Raum nicht mehr mit Werkzeugen nutzen. Erlaube das, bevor du diese Aufgabe fortsetzt.",
   "error.team.sharedRoomAliasTaken": "Dieser Alias ist vergeben.",
   "error.team.sharedRoomFeatureMissing": "Rooms kann das noch nicht.",
 } as const satisfies PartialTranslation<typeof source>;

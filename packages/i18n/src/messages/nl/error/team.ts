@@ -230,6 +230,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Dit kanaal is niet aan een ruimte gekoppeld.",
   "error.team.sessionRunnerCallNotFound": "Dat sessieverzoek staat niet meer open.",
   "error.team.sharedRoomRemoved": "Je zit niet meer in deze ruimte.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Verlaat deze gedeelde ruimte voordat je de chat verwijdert.",
+  "error.team.sharedRoomGuestToolsOff": "Anderen kunnen je bots in deze ruimte niet meer met tools gebruiken. Sta dit toe voordat je deze taak hervat.",
   "error.team.sharedRoomAliasTaken": "Die alias is al bezet.",
   "error.team.sharedRoomFeatureMissing": "Rooms kan dit nog niet.",
 } as const satisfies PartialTranslation<typeof source>;

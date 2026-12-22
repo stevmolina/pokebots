@@ -211,6 +211,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "此频道未链接到房间。",
   "error.team.sessionRunnerCallNotFound": "该会话请求已不再打开。",
   "error.team.sharedRoomRemoved": "你已不在此房间中。",
+  "error.team.sharedRoomLeaveBeforeDelete": "请先退出此共享房间，再删除聊天。",
+  "error.team.sharedRoomGuestToolsOff": "其他人在此房间中已无法使用你的机器人的工具。请先允许，再继续此任务。",
   "error.team.sharedRoomAliasTaken": "该别名已被使用。",
   "error.team.sharedRoomFeatureMissing": "Rooms 暂时无法执行此操作。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -24,6 +24,7 @@ import {
   sharedRoomLook,
 } from "@pokebots/contracts/shared-rooms";
 import {
+  SHARED_ROOM_GUEST_PREFIX,
   type StoredSharedRoom,
   sharedRoomStopped,
   sharedRoomView,
@@ -31,7 +32,7 @@ import {
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { Effect, Exit, Scope } from "effect";
+import { Deferred, Effect, Exit, Scope } from "effect";
 import type { ChannelBridgeService } from "./channel-bridge-service";
 import type { RoomsCallReply } from "./rooms-service";
 import {
@@ -87,7 +88,7 @@ export interface SharedRoomsServiceOptions extends SharedRoomsHost {
   bridge: ChannelBridgeService;
   /** Tells the clients that the invitations or the rooms changed. */
   notify: () => void;
-  timing?: { invitations?: number; cache?: number };
+  timing?: { invitations?: number; cache?: number; historyPages?: number };
 }
 
 export class SharedRoomsService {
@@ -96,6 +97,8 @@ export class SharedRoomsService {
   #account: { at: number; value: Account | null } | null = null;
   #invitations: { at: number; value: SharedRoomInvitation[] } | null = null;
   readonly #bots = new Map<string, string>();
+  /** The accepts and opens that run now, by invitation or room. */
+  readonly #opening = new Map<string, Deferred.Deferred<string, SharedRoomsError>>();
 
   constructor(readonly options: SharedRoomsServiceOptions) {
     this.sync = new SharedRoomsSync(options);
@@ -304,8 +307,90 @@ export class SharedRoomsService {
     else logger.info("The agents of a shared room were listed.", { roomId: bridge.roomId, count: bots.length });
   });
 
+  /** Runs one open for each key. A second caller gets the result of the first one. */
+  #once(key: string, open: Effect.Effect<string, SharedRoomsError>): Effect.Effect<string, SharedRoomsError> {
+    return Effect.suspend(() => {
+      const running = this.#opening.get(key);
+      if (running) return Deferred.await(running);
+      const result = Deferred.makeUnsafe<string, SharedRoomsError>();
+      this.#opening.set(key, result);
+      return open.pipe(
+        Effect.onExit((exit) => {
+          this.#opening.delete(key);
+          return Deferred.done(result, exit);
+        }),
+      );
+    });
+  }
+
+  /** Where the history of a room ends now. What it holds shows in the chat, and starts nothing. */
+  readonly #joinPoint = Effect.fn("SharedRoomsService.joinPoint")(function* (this: SharedRoomsService, root: string) {
+    let joinedThrough = 0;
+    for (let page = 0; page < (this.options.timing?.historyPages ?? HISTORY_PAGES); page += 1) {
+      const messages = (yield* this.#ask(decodeMessages, `${root}/messages?since=${joinedThrough}&limit=100`)).messages;
+      if (!messages.length) return { joinedThrough };
+      joinedThrough = Math.max(joinedThrough, ...messages.map((message) => message.id));
+    }
+    // The history goes on: the time of the join covers the rest.
+    return { joinedThrough, joinedAt: Date.now() };
+  });
+
+  /** The chat of a room that I joined again: my state starts new, and old events do not change it. */
+  readonly #rejoin = Effect.fn("SharedRoomsService.rejoin")(function* (
+    this: SharedRoomsService,
+    channelId: string,
+    account: Account,
+    owner: Owner,
+    agentIds: string[],
+    guests: SharedRoomGuests,
+  ) {
+    const { root, channel } = yield* this.#linked(channelId);
+    const detail = yield* this.#ask(decodeRoomDetail, root);
+    const since = yield* this.#joinPoint(root);
+    yield* this.sync.patch(channelId, (bridge, { joinedAt: _joinedAt, ...room }) => {
+      const next: StoredSharedRoom = {
+        ...room,
+        ...since,
+        me: { id: account.me.id, name: account.me.name, tag: account.me.tag },
+        role: detail.room.role === "owner" ? "owner" : "member",
+        settings: { ...room.settings, guests },
+        connection: "ok",
+        features: account.features,
+      };
+      return {
+        ...bridge,
+        paused: detail.room.paused === true,
+        room: { ...next, people: this.sync.people(detail, next) },
+      };
+    });
+    if (agentIds.length)
+      yield* this.options.channels
+        .command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId,
+            update: true,
+            draft: {
+              name: channel.name,
+              title: channel.title,
+              instructions: channel.instructions,
+              members: agentIds.map((agentId) => ({ agentId })),
+              leadAgentId: null,
+              isolated: true,
+            },
+          },
+          owner,
+        )
+        .pipe(Effect.mapError((failure) => new SharedRoomsError({ cause: failure.cause })));
+    this.#bots.delete(channelId);
+    this.options.bridge.watch(channelId);
+    yield* this.#publishBots(channelId).pipe(Effect.ignore);
+    this.options.notify();
+  });
+
   /** The chat of a room on this server: the one that exists, or a new one that is linked to it. */
-  readonly #openRoom = Effect.fn("SharedRoomsService.openRoom")(function* (
+  readonly #makeRoom = Effect.fn("SharedRoomsService.makeRoom")(function* (
     this: SharedRoomsService,
     account: Account,
     owner: Owner,
@@ -313,20 +398,20 @@ export class SharedRoomsService {
     agentIds: string[],
     guests: SharedRoomGuests,
     fresh: boolean,
+    accepted: boolean,
   ) {
     const existing = this.#rooms().get(target.id);
-    if (existing) return existing;
+    if (existing) {
+      // An accepted invitation means that I was not in the room, also when the chat does not show it yet.
+      const removed = storedSharedRoom(this.options.channels.store.get(existing))?.connection === "removed";
+      if (accepted || removed) yield* this.#rejoin(existing, account, owner, agentIds, guests);
+      return existing;
+    }
     // A channel that "Share across servers" linked to this room stays as it is: a room has one chat here.
     if (this.#bridged(target.id)) return yield* refused("error.team.bridgeRoomLinked");
     const root = `/rooms/${encodeURIComponent(target.id)}`;
     const detail = yield* this.#ask(decodeRoomDetail, root);
-    let joinedThrough = 0;
-    // What the room holds now shows in the chat, and starts nothing.
-    for (let page = 0; !fresh && page < HISTORY_PAGES; page += 1) {
-      const messages = (yield* this.#ask(decodeMessages, `${root}/messages?since=${joinedThrough}&limit=100`)).messages;
-      if (!messages.length) break;
-      joinedThrough = Math.max(joinedThrough, ...messages.map((message) => message.id));
-    }
+    const since = fresh ? { joinedThrough: 0 } : yield* this.#joinPoint(root);
     const channelId = randomUUID();
     const name = detail.room.name.slice(0, NAME_LIMIT);
     yield* this.options.channels
@@ -354,7 +439,7 @@ export class SharedRoomsService {
       people: [],
       connection: "ok",
       features: account.features,
-      joinedThrough,
+      ...since,
     };
     const people = this.sync.people(detail, stored);
     const sentAfter = this.options.channels.store.messages(channelId, undefined, 1).at(-1)?.sequence ?? 0;
@@ -376,6 +461,17 @@ export class SharedRoomsService {
     this.options.notify();
     return channelId;
   });
+
+  #openRoom(
+    account: Account,
+    owner: Owner,
+    target: { id: string; name: string },
+    agentIds: string[],
+    guests: SharedRoomGuests,
+    { fresh = false, accepted = false } = {},
+  ): Effect.Effect<string, SharedRoomsError> {
+    return this.#once(`room:${target.id}`, this.#makeRoom(account, owner, target, agentIds, guests, fresh, accepted));
+  }
 
   /** Invites each person. One failure leaves the others, and the room stays. */
   readonly #invite = Effect.fn("SharedRoomsService.invite")(function* (
@@ -489,20 +585,27 @@ export class SharedRoomsService {
           name: request.name.slice(0, NAME_LIMIT),
           notice: sourceText("status.host.bridgeRoomNotice"),
         });
-        const channelId = yield* this.#openRoom(account, owner, created.room, request.agentIds, request.guests, true);
+        const channelId = yield* this.#openRoom(account, owner, created.room, request.agentIds, request.guests, {
+          fresh: true,
+        });
         const failed = yield* this.#invite(account, created.room.id, request.people);
         return this.#answer(channelId, { channelId, failed });
       }
       case "accept": {
         yield* this.#agents(request.agentIds);
-        const accepted = yield* this.#ask(
-          decodeRoom,
-          `/invites/${encodeURIComponent(request.invitationId)}/accept`,
-          {},
-          "error.team.bridgeInviteInvalid",
-        );
-        this.#invitations = null;
-        const channelId = yield* this.#openRoom(account, owner, accepted.room, request.agentIds, request.guests, false);
+        const accept = Effect.gen({ self: this }, function* () {
+          const accepted = yield* this.#ask(
+            decodeRoom,
+            `/invites/${encodeURIComponent(request.invitationId)}/accept`,
+            {},
+            "error.team.bridgeInviteInvalid",
+          );
+          this.#invitations = null;
+          return yield* this.#openRoom(account, owner, accepted.room, request.agentIds, request.guests, {
+            accepted: true,
+          });
+        });
+        const channelId = yield* this.#once(`invite:${request.invitationId}`, accept);
         return this.#answer(channelId, { channelId });
       }
       case "decline": {
@@ -523,13 +626,13 @@ export class SharedRoomsService {
         if (reply.status === 403 && waitingForOwner(reply.json))
           return yield* refused("error.team.bridgeWaitingForOwner");
         const joined = yield* this.#read(decodeRoom, reply, "error.team.bridgeInviteInvalid");
-        const channelId = yield* this.#openRoom(account, owner, joined.room, request.agentIds, request.guests, false);
+        const channelId = yield* this.#openRoom(account, owner, joined.room, request.agentIds, request.guests);
         return this.#answer(channelId, { channelId });
       }
       case "open": {
         yield* this.#agents(request.agentIds);
         const detail = yield* this.#ask(decodeRoomDetail, `/rooms/${encodeURIComponent(request.roomId)}`);
-        const channelId = yield* this.#openRoom(account, owner, detail.room, request.agentIds, request.guests, false);
+        const channelId = yield* this.#openRoom(account, owner, detail.room, request.agentIds, request.guests);
         return this.#answer(channelId, { channelId });
       }
       case "people": {
@@ -634,8 +737,11 @@ export class SharedRoomsService {
     if (room.connection !== gone && !features.includes("members"))
       return yield* refused("error.team.sharedRoomFeatureMissing");
     // The chat goes to Deleted channels, which a running task refuses. Say so before I leave.
-    if (this.options.channels.store.tasks(channelId).some((task) => task.state === "running"))
-      return yield* refused("error.backend.channelArchiveRunning");
+    // A task for another person stops with the leave, so it does not count.
+    const mine = this.options.channels.store
+      .tasks(channelId)
+      .filter((task) => !task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX));
+    if (mine.some((task) => task.state === "running")) return yield* refused("error.backend.channelArchiveRunning");
     if (room.connection !== gone) {
       const reply = yield* this.#call(`${root}/leave`, {});
       // A room that I am not in any more counts as left.

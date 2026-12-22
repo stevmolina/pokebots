@@ -43,7 +43,7 @@ import {
   type UpdateChannelMemoryInput,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
+import { SHARED_ROOM_GUEST_PREFIX, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
@@ -466,6 +466,7 @@ export class ChannelService {
     note?: { author: { id: string; name: string }; text: string },
   ) {
     let pausedNow = false;
+    let guestsOut = false;
     const changed = yield* this.#serialize(
       channelId,
       channelSync(() => {
@@ -473,6 +474,12 @@ export class ChannelService {
         const current = storedBridge(channel);
         const next = change(current);
         pausedNow = next?.paused === true && current?.paused !== true;
+        const [before, after] = [current?.room, next?.room];
+        guestsOut =
+          before !== undefined &&
+          after !== undefined &&
+          ((before.settings.guests === "work" && after.settings.guests !== "work") ||
+            (before.connection !== "removed" && after.connection === "removed"));
         if (JSON.stringify(next) === JSON.stringify(current) && !note) return channel;
         const { bridge: _previous, ...rest } = channel;
         const updated: Channel = next ? { ...rest, bridge: next } : rest;
@@ -483,20 +490,25 @@ export class ChannelService {
       }),
     );
     if (pausedNow && storedSharedRoom(changed)) yield* this.#stopSharedWork(channelId);
+    else if (guestsOut) yield* this.#stopSharedWork(channelId, { guestsOnly: true });
     return changed;
   });
 
   /**
    * The owner of a shared room paused all bots. The work of this server in the room stops, so no
    * answer of it arrives in the room after the pause. A person can continue a stopped task.
+   * With `guestsOnly`, only the work for other people stops: they lost the right to it.
    */
   readonly #stopSharedWork = Effect.fn("ChannelService.stopSharedWork")(function* (
     this: ChannelService,
     channelId: string,
+    { guestsOnly = false } = {},
   ) {
     this.shared.paused(channelId);
     const tasks = (yield* channelSync(() => this.store.tasks(channelId))).filter(
-      (task) => task.state === "queued" || task.state === "running" || task.state === "waiting",
+      (task) =>
+        (!guestsOnly || task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX)) &&
+        (task.state === "queued" || task.state === "running" || task.state === "waiting"),
     );
     if (!tasks.length) return;
     yield* channelSync(() =>
@@ -513,6 +525,8 @@ export class ChannelService {
     );
     this.publish(channelId);
     yield* this.interruptTasks(channelId, tasks);
+    // My own requests that waited behind the stopped work start now.
+    if (guestsOnly) yield* this.wake(channelId);
   });
 
   /**
@@ -968,6 +982,10 @@ export class ChannelService {
       Effect.gen({ self: this }, function* () {
         if (this.#deletedChannels.has(channelId)) return;
         const channel = yield* channelSync(() => this.store.get(channelId));
+        // Without the row, Rooms listening would read the room with all tools: leave it first.
+        const room = storedSharedRoom(channel);
+        if (room && room.connection !== "removed")
+          return yield* channelFailure(new Error(sourceText("error.team.sharedRoomLeaveBeforeDelete")));
         const pump = this.#pumps.get(channelId);
         this.#deletedChannels.add(channelId);
         // A summary that runs after a turn would write to the deleted rows.
@@ -1499,6 +1517,14 @@ export class ChannelService {
       command.type === "reassign"
         ? branch.filter((task) => task.id === selected.id || task.state === "paused" || task.state === "failed")
         : branch;
+    if (command.type !== "stop" && affected.some((task) => task.rootTaskId.startsWith(SHARED_ROOM_GUEST_PREFIX))) {
+      // A task for another person starts again only while they can still use my bots with tools.
+      const room = storedSharedRoom(channel);
+      if (room?.connection === "removed")
+        return yield* channelFailure(new Error(sourceText("error.team.sharedRoomRemoved")));
+      if (room && room.settings.guests !== "work")
+        return yield* channelFailure(new Error(sourceText("error.team.sharedRoomGuestToolsOff")));
+    }
     const updated = affected.map(
       (task): ChannelTask => ({
         ...task,

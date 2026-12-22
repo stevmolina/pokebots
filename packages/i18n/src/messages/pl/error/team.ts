@@ -218,6 +218,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Ten kanał nie jest połączony z pokojem.",
   "error.team.sessionRunnerCallNotFound": "To żądanie sesji nie jest już otwarte.",
   "error.team.sharedRoomRemoved": "Nie jesteś już w tym pokoju.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Opuść ten wspólny pokój, zanim usuniesz czat.",
+  "error.team.sharedRoomGuestToolsOff": "Inne osoby nie mogą już korzystać w tym pokoju z narzędzi Twoich botów. Zezwól na to, zanim wznowisz to zadanie.",
   "error.team.sharedRoomAliasTaken": "Ten alias jest zajęty.",
   "error.team.sharedRoomFeatureMissing": "Rooms jeszcze tego nie potrafi.",
 } as const satisfies PartialTranslation<typeof source>;

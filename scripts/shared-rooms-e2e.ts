@@ -34,6 +34,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { ChannelBridgeService } from "../src/main/channel-bridge-service";
 import { RoomsService } from "../src/main/rooms-service";
 import { SharedRoomsService } from "../src/main/shared-rooms-service";
+import { outgoingSharedText } from "../src/main/shared-rooms-sync";
 import { LATE_MARK, type RoomsUnderTest, realService, startRooms } from "./shared-rooms-e2e-service";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/shared-rooms-e2e");
@@ -66,7 +67,13 @@ function agentSummary(root: string, id: string, name: string): AgentSummary {
   };
 }
 
-async function openHost(service: RoomsUnderTest, directory: string, person: string, agents: Array<[string, string]>) {
+async function openHost(
+  service: RoomsUnderTest,
+  directory: string,
+  person: string,
+  agents: Array<[string, string]>,
+  historyPages?: number,
+) {
   const database = new OpenBotDatabase(directory);
   await Effect.runPromise(database.initialize());
   const summaries = agents.map(([id, name]) => agentSummary(directory, id, name));
@@ -115,7 +122,7 @@ async function openHost(service: RoomsUnderTest, directory: string, person: stri
     notify: () => {
       notified += 1;
     },
-    timing: { invitations: 150, cache: 0 },
+    timing: { invitations: 150, cache: 0, ...(historyPages ? { historyPages } : {}) },
   });
   await Effect.runPromise(bridge.start());
   await Effect.runPromise(shared.start());
@@ -803,6 +810,167 @@ async function guestLimit(service: RoomsUnderTest) {
   }
 }
 
+/** Deleting, joining again, a long history, lost rights, two opens at once and outgoing paths. */
+async function hardening(service: RoomsUnderTest) {
+  const hosts: Host[] = [];
+  const open = async (person: string, agents: Array<[string, string]>, historyPages?: number) => {
+    const host = await openHost(service, join(root, `hard-${person}`), person, agents, historyPages);
+    hosts.push(host);
+    return host;
+  };
+  try {
+    const ana = await open("ana", []);
+    // One page of history at a join, so that a short room is already too long to read to its end.
+    const ben = await open("ben", [["ben-analyst", "Analyst"]], 1);
+    const cara = await open("cara", []);
+    const make = async (name: string, email: string) => {
+      const made = await ana.run({
+        kind: "create",
+        name,
+        people: [{ address: email }],
+        agentIds: [],
+        guests: "answer",
+      });
+      assert.ok(made.channelId && made.room);
+      return { a: made.channelId, roomId: made.room.roomId };
+    };
+    const invitation = (host: Host, name: string) =>
+      until(`an invitation to ${name}`, async () =>
+        (await host.run({ kind: "state" })).invitations?.find((item) => item.roomName === name),
+      );
+    const state = (id: string) => storedSharedRoom(ben.channels.store.get(id))?.connection;
+    const remove = async (a: string, b: string) => {
+      await ana.run({ kind: "remove", channelId: a, personId: service.me.ben.id });
+      await until("Ben shows removed", () => state(b) === "removed");
+    };
+    const task = (b: string) => ben.tasks(b)[0];
+    const resume = (b: string) =>
+      runCauseEffect(
+        ben.channels.command(
+          {
+            type: "resume",
+            operationId: crypto.randomUUID(),
+            channelId: b,
+            taskId: task(b)?.id ?? "",
+            recipientAgentId: null,
+          },
+          ben.owner,
+        ),
+      );
+
+    const first = await make("Hard room", "ben@example.com");
+    const accept: SharedRoomsRequest = {
+      kind: "accept",
+      invitationId: (await invitation(ben, "Hard room")).id,
+      agentIds: ["ben-analyst"],
+      guests: "work",
+    };
+    const twice = await Promise.all([ben.run(accept), ben.run(accept)]);
+    const b = twice[0].channelId ?? "";
+    check(
+      "Two accepts at the same time give one chat",
+      b !== "" && twice[1].channelId === b && ben.channels.store.ids().length === 1,
+      twice.map((result) => result.channelId),
+    );
+    const { link } = await ana.run({ kind: "link", channelId: first.a });
+    const join_: SharedRoomsRequest = { kind: "join", link: link ?? "", agentIds: [], guests: "answer" };
+    const joins = await Promise.all([cara.run(join_), cara.run(join_)]);
+    check(
+      "Two opens of one room at the same time give one chat",
+      joins[0].channelId === joins[1].channelId && cara.channels.store.ids().length === 1,
+      joins.map((result) => result.channelId),
+    );
+
+    await assert.rejects(runCauseEffect(ben.channels.deleteChannel(b)), {
+      message: sourceText("error.team.sharedRoomLeaveBeforeDelete"),
+    });
+    check(
+      "A joined shared room cannot be deleted, so Rooms listening still ignores it",
+      ben.channels.store.sharedRoomIds().has(first.roomId),
+    );
+
+    await ana.send(first.a, "@Analyst run the report");
+    await until("the guest task", () => ben.tasks(b).length === 1);
+    await ben.run({ kind: "settings", channelId: b, settings: { guests: "answer" } });
+    check("Leaving `work` stops the waiting task of another person", task(b)?.state === "paused", task(b));
+    await assert.rejects(resume(b), { message: sourceText("error.team.sharedRoomGuestToolsOff") });
+    check("A stopped task of another person does not continue without `work`", task(b)?.state === "paused");
+    await ben.run({ kind: "settings", channelId: b, settings: { guests: "work" } });
+    await resume(b);
+    check("With `work` again, the task continues", task(b)?.state === "queued");
+    await remove(first.a, b);
+    check("A removal stops the waiting task of another person", task(b)?.state === "paused", task(b));
+    await assert.rejects(resume(b), { message: sourceText("error.team.sharedRoomRemoved") });
+
+    const again = async (channelId: string) => {
+      await ana.run({ kind: "invite", channelId: first.a, people: [{ address: "ben@example.com" }] });
+      const invite = await invitation(ben, "Hard room");
+      const result = await ben.run({ kind: "accept", invitationId: invite.id, agentIds: [], guests: "answer" });
+      await ana.send(first.a, `Welcome back ${channelId}.`);
+      await until("Ben reads again", () => ben.find(result.channelId ?? "", `Welcome back ${channelId}.`));
+      await quiet();
+      return result.channelId ?? "";
+    };
+    const reopened = await again("one");
+    check("A person invited again gets the same chat, open again", reopened === b && state(b) === "ok", state(b));
+    await remove(first.a, b);
+    await runCauseEffect(ben.channels.deleteChannel(b));
+    check("A removed person can delete the chat", !ben.channels.store.exists(b));
+    const fresh = await again("two");
+    check("An old removal does not close a new chat of the room", state(fresh) === "ok", state(fresh));
+    await ben.run({ kind: "leave", channelId: fresh });
+    await runCauseEffect(ben.channels.deleteChannel(fresh));
+    check("After a leave, the chat can be deleted", !ben.channels.store.exists(fresh));
+
+    // The real service takes 30 posts a minute from one account.
+    if (!service.real) {
+      const long = await make("Long room", "ben@example.com");
+      const invite = await invitation(ben, "Long room");
+      for (let count = 1; count <= 60; count += 1)
+        await service.api("ana", `/rooms/${long.roomId}/messages`, { body: `Line ${count}` });
+      await service.api("ana", `/rooms/${long.roomId}/messages`, { body: "@Analyst an old request" });
+      ben.asked.length = 0;
+      const joined = await ben.run({
+        kind: "accept",
+        invitationId: invite.id,
+        agentIds: ["ben-analyst"],
+        guests: "answer",
+      });
+      const id = joined.channelId ?? "";
+      await until("Ben reads the old request", () => ben.find(id, "@Analyst an old request"));
+      await quiet();
+      check("A message from before the join starts nothing, past the pages that are read", ben.asked.length === 0);
+      await ana.send(long.a, "@Analyst a new request");
+      await until("a new request starts", () => ben.asked.length === 1);
+      check("A message after the join still starts the bot", true);
+    }
+
+    const roots = ["/data", "/Users/ana/Library/Application Support/Pokebots"];
+    const cases: [string, string][] = [
+      ["see https://x.com/database and /data/a/b.txt", "see https://x.com/database and b.txt"],
+      ["https://example.com/home/ana/page?f=/tmp/x", "https://example.com/home/ana/page?f=/tmp/x"],
+      ["keep x.com/var/page and /database", "keep x.com/var/page and /database"],
+      ["and/or, /pause, 12/22, a ~ b", "and/or, /pause, 12/22, a ~ b"],
+      ["open /home/ana/notes.txt, then stop.", "open notes.txt, then stop."],
+      ['open "/Users/ana/My Files/plan v2.pdf" now', 'open "plan v2.pdf" now'],
+      ["run `~/work dir/build.sh`", "run `build.sh`"],
+      ["in /Users/ana/Library/Application Support/Pokebots/db.sqlite", "in db.sqlite"],
+      ["at /Users/ana/My\\ Files/a.txt", "at a.txt"],
+      ["(C:\\Users\\Ana\\secret.doc)", "(secret.doc)"],
+      ["D:/repo/src/index.ts", "index.ts"],
+      ["[/var/log/app.log] /srv/x/y /opt/a/b /private/etc/c /root/.ssh/id", "[app.log] y b c id"],
+      ["--out=/tmp/build/out.zip", "--out=out.zip"],
+      ["the folder /data.", "the folder data."],
+    ];
+    const wrong = cases
+      .map(([text, expected]) => ({ text, expected, got: outgoingSharedText(text, roots) }))
+      .filter((item) => item.got !== item.expected);
+    check("Outgoing text loses the private paths and keeps URLs and normal words", wrong.length === 0, wrong);
+  } finally {
+    for (const host of hosts) await host.close();
+  }
+}
+
 /** The service without aliases, member actions, agent lists, files and once-only sends. */
 async function baseService(service: RoomsUnderTest) {
   const hosts: Host[] = [];
@@ -900,6 +1068,7 @@ try {
   await against(true, "full.db", async (service) => {
     await fullService(service);
     await guestLimit(service);
+    await hardening(service);
   });
   if (older) await against(false, "base.db", baseService);
 } catch (error) {

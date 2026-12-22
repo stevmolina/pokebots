@@ -219,6 +219,8 @@ export const messages = {
   "error.team.bridgeNotLinked": "Этот канал не связан с комнатой.",
   "error.team.sessionRunnerCallNotFound": "Этот запрос на сеанс больше не открыт.",
   "error.team.sharedRoomRemoved": "Вы больше не в этой комнате.",
+  "error.team.sharedRoomLeaveBeforeDelete": "Покиньте эту общую комнату, прежде чем удалить чат.",
+  "error.team.sharedRoomGuestToolsOff": "Другие люди больше не могут использовать инструменты ваших ботов в этой комнате. Разрешите это, прежде чем продолжить задачу.",
   "error.team.sharedRoomAliasTaken": "Этот псевдоним занят.",
   "error.team.sharedRoomFeatureMissing": "Rooms пока не умеет это делать.",
 } as const satisfies PartialTranslation<typeof source>;
