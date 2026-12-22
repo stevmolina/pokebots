@@ -59,7 +59,11 @@ try {
     const id = mode === "return" ? "review" : "review-final";
     await click(id === "review" ? "Finish" : "Replace");
     await chat.locator(`[data-chat-search-message="${id}"] table`).waitFor({ state: "attached" });
-    if (mode === "return") await toggle(false);
+    const summaryText = chat.locator(`[data-chat-search-message="${id}"] p`).filter({ hasText: "End of review." });
+    if (mode === "return") {
+      await toggle(false);
+      await summaryText.waitFor();
+    }
     await click("Append");
     await chat.locator('[data-chat-search-message="next-reply"]').waitFor({ state: "attached" });
     if (mode === "covered") {
@@ -77,6 +81,7 @@ try {
         await chat.getByText("Scheduling", { exact: true }).waitFor();
       }
       await page.setViewportSize({ width, height: 1050 });
+      await summaryText.waitFor();
       await settle();
       const result = await chat.evaluate((el, key) => {
         const find = (selector: string) => {
