@@ -7,9 +7,9 @@
  * pill in a column.
  *
  * The open chat list is one scroll: the main agent and the pinned chats, the Needs you, Working and
- * Done sections (`SidebarChatSections`), each folder with its bots and "No folder" (`SidebarChatDock`),
- * then the Recent and Settled sections, closed by default. Each section label opens and closes its own
- * section. The "All machines" view keeps the same list for the chats of every server, with machine chips
+ * Done sections (`SidebarChatSections`), then each folder with its bots, "No folder" and the Recent and
+ * Settled sections, closed by default, in the order of this device (`SidebarChatDock`). Each section label
+ * opens and closes its own section. The "All machines" view keeps the same list for the chats of every server, with machine chips
  * on top.
  */
 
@@ -36,7 +36,7 @@ import { ServerMark } from "../servers/ServerRail";
 import { ShortcutLabel } from "../shortcuts/ShortcutHint";
 import { type ShortcutId, type ShortcutPlatform, shortcutAria, shortcutText } from "../shortcuts/shortcut-registry";
 import { SidebarChatDock, useSidebarChatDockGroups, useSidebarDockOpenState } from "./SidebarChatDock";
-import { SidebarRecentSections, SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSections";
+import { SidebarWorkingSection, useSidebarChatSections } from "./SidebarChatSections";
 import { SidebarEmptyState } from "./SidebarEmptyState";
 import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
@@ -580,8 +580,7 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
             {(view) => <SidebarMachineNotices view={view()} />}
           </Show>
           <SidebarWorkingSection sections={sections} />
-          <SidebarChatDock groups={groups()} open={dockOpen} />
-          <SidebarRecentSections sections={sections} />
+          <SidebarChatDock groups={groups()} open={dockOpen} sections={sections} />
         </div>
       </div>
       {/* The free area takes the room under a short list. */}

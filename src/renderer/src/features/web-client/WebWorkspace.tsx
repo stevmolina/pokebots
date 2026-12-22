@@ -411,6 +411,7 @@ import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAl
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { createServerThreadSettlement, receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
+import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "../sidebar/sidebar-top-orders";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
@@ -3277,6 +3278,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
   const [allMachinesActive, setAllMachinesActive] = createSignal(true);
   const allMachinesOn = () => allMachinesActive() && servers().length > 1;
+  const topOrders = createSidebarTopOrders(`openbot:web-sidebar-top-order:${props.accountId}`);
+  const topOrderView = () => (allMachinesOn() ? ALL_MACHINES_VIEW : (server()?.id ?? ""));
   const allMachinesOrder = createAllMachinesSectionOrder(`openbot:web-all-machines-section-order:${props.accountId}`);
   const shelfScope = (serverId: string | undefined) =>
     `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`;
@@ -4666,6 +4669,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     }
                     chatOrder={layout.sidebarChatOrder()}
                     onChatOrderChange={layout.setSidebarChatOrder}
+                    topOrder={topOrders.topOrder(topOrderView())}
+                    onTopOrderChange={(order) => topOrders.saveTopOrder(topOrderView(), order)}
                     collapsedSectionIds={workspace.preferences.collapsedSidebarSectionIds()}
                     onMutateLayout={mutateSidebarLayoutForView}
                     sectionDuplicateSupported={

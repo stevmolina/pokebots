@@ -13,6 +13,7 @@ import {
   sidebarFolderHeight,
   sidebarFolderParents,
 } from "@pokebots/contracts/ipc";
+import { chatListText } from "@pokebots/team-client/chat-state";
 import { createMemo, createSignal } from "solid-js";
 import type { AgentProfile } from "../../../data";
 import { currentText } from "../../../text";
@@ -27,6 +28,7 @@ import {
   sidebarListFilterIsSet,
 } from "../sidebar-list-filter";
 import { sidebarPinnedItemKey } from "../sidebar-pins";
+import { SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "../sidebar-top-order";
 import type { ResolvedPinnedItem, SidebarChatItem, SidebarProps } from "../sidebar-types";
 
 /** When a chat last had activity, in epoch milliseconds: the agent's last update, or the channel's last message. */
@@ -604,6 +606,8 @@ export function createSidebarDataStore(deps: {
     const { t } = currentText();
     if (sectionId === SIDEBAR_PEOPLE_SECTION_ID) return t("sidebar.section.people");
     if (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return t("sidebar.section.unassigned");
+    if (sectionId === SIDEBAR_RECENT_SECTION_ID) return t(chatListText.recent);
+    if (sectionId === SIDEBAR_SETTLED_SECTION_ID) return t(chatListText.settled);
     const names = sidebarFolderAncestors(folderParents(), sectionId).flatMap((ancestorId) => {
       const name = customSectionById().get(ancestorId)?.name;
       return name === undefined ? [] : [name];

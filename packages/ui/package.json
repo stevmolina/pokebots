@@ -430,6 +430,7 @@
     "./features/sidebar/sidebar-filtering": "./src/features/sidebar/sidebar-filtering.ts",
     "./features/sidebar/sidebar-pins": "./src/features/sidebar/sidebar-pins.ts",
     "./features/sidebar/sidebar-scope": "./src/features/sidebar/sidebar-scope.ts",
+    "./features/sidebar/sidebar-top-order": "./src/features/sidebar/sidebar-top-order.ts",
     "./features/sidebar/sidebar-types": "./src/features/sidebar/sidebar-types.ts",
     "./features/sidebar/stores/announcement-store": "./src/features/sidebar/stores/announcement-store.ts",
     "./features/sidebar/stores/data-store": "./src/features/sidebar/stores/data-store.ts",

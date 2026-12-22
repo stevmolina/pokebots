@@ -9,6 +9,7 @@ import {
   mergeAllMachinesSidebar,
   resolveAllMachinesLayoutAction,
 } from "../src/renderer/src/features/servers/all-machines-sidebar";
+import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "../src/renderer/src/features/sidebar/sidebar-top-orders";
 import "../src/renderer/src/styles.css";
 
 declare global {
@@ -17,10 +18,14 @@ declare global {
     mutateServer: (serverId: string, action: SidebarLayoutAction) => Promise<SidebarLayoutSnapshot>;
     setOffline: (serverId: string | null) => void;
     refreshLayouts: () => Promise<void>;
+    /** Adds a bot in no folder, and settles the chat of one bot. */
+    showHelper: () => void;
   }
 }
 
 const noop = () => {};
+/** The bots that stay in the list when they are in no folder. */
+const LOOSE: Record<string, string[]> = { mac: ["helper"], vps: ["clients"] };
 /** "old" is a server that keeps its folders flat. */
 const NESTING = new Set(["mac", "vps"]);
 
@@ -47,13 +52,24 @@ function Fixture(props: { initial: Record<string, SidebarLayoutSnapshot> }) {
   const [layouts, setLayouts] = createSignal(props.initial);
   const [offline, setOffline] = createSignal<string | null>(null);
   const { sectionOrder, saveSectionOrder } = createAllMachinesSectionOrder("fixture:section-order");
+  const topOrders = createSidebarTopOrders("fixture:top-order");
+  const [helper, setHelper] = createSignal(localStorage.getItem("fixture:helper") === "true");
+  window.showHelper = () => {
+    localStorage.setItem("fixture:helper", "true");
+    setHelper(true);
+  };
   window.setOffline = (serverId) => void setOffline(serverId);
   window.refreshLayouts = async () => void setLayouts(await window.readLayouts());
   const merged = createMemo(() =>
     mergeAllMachinesSidebar({
       sources: Object.entries(layouts()).map(([serverId, layout]) => ({
         serverId,
-        agents: serverId === offline() ? [] : Object.keys(layout.agentAssignments).map(agent),
+        agents:
+          serverId === offline()
+            ? []
+            : [...new Set([...Object.keys(layout.agentAssignments), ...(helper() ? (LOOSE[serverId] ?? []) : [])])].map(
+                agent,
+              ),
         agentStates: {},
         agentMoods: {},
         layout: serverId === offline() ? null : layout,
@@ -91,6 +107,8 @@ function Fixture(props: { initial: Record<string, SidebarLayoutSnapshot> }) {
         agentMoods={{}}
         layout={merged().layout}
         foldersSupported
+        topOrder={topOrders.topOrder(ALL_MACHINES_VIEW)}
+        onTopOrderChange={(order) => topOrders.saveTopOrder(ALL_MACHINES_VIEW, order)}
         collapsedSectionIds={[]}
         pinnedItems={[]}
         peopleOrder={[]}
@@ -131,7 +149,8 @@ function Fixture(props: { initial: Record<string, SidebarLayoutSnapshot> }) {
         }}
         activeThreads={{
           main: () => ({ phase: "idle", unread: false, eventAt: 0 }),
-          preference: () => ({}),
+          preference: (_serverId, agentId) =>
+            helper() && agentId.endsWith("writing") ? { settledAt: 1, settledBy: "user", serverDecides: true } : {},
           update: noop,
           reconnecting: () => false,
         }}

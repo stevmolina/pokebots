@@ -15,7 +15,7 @@ import { ChatListLoadMore } from "../conversation/threads/AgentSessions";
 import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/ChatActivityMark";
 import { chatAttentionLabel } from "../conversation/threads/chat-groups";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
-import { SidebarDockHeadContent } from "./SidebarDockHead";
+import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
 import { groupSidebarChats, type SidebarChatGroup, sidebarChatItem } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
 import {
@@ -30,6 +30,7 @@ import {
   sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
 } from "./sidebar-thread-shelves";
+import { SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
 import type { SidebarActiveThreads, SidebarChatItem, SidebarThreadPreferenceUpdate } from "./sidebar-types";
 
 type AgentChat = Extract<SidebarChatItem, { kind: "agent" }>;
@@ -492,7 +493,7 @@ export function useSidebarChatSections(input: {
   };
 }
 
-type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
+export type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
 
 const groupLabels = {
   needsYou: chatListText.needsYou,
@@ -508,8 +509,15 @@ const groupLabels = {
  * as a folder label. The rows stay in the DOM while the section is closed, so it opens and closes with the
  * motion of the folders. Settled adds a page when the member scrolls to its end; it has no "more" row.
  */
-function SidebarChatGroupSection(props: { group: SidebarChatGroup; sections: SidebarChatSectionsModel }) {
+function SidebarChatGroupSection(props: {
+  group: SidebarChatGroup;
+  sections: SidebarChatSectionsModel;
+  /** The section that the user moves among the folders. Without it, the section keeps its place. */
+  sectionId?: string;
+}) {
+  const { dragOffset, sectionDragClasses, topOrderMovable } = useSidebarScope();
   const { t } = useText();
+  const movableId = () => (topOrderMovable() ? props.sectionId : undefined);
   const bodyId = createUniqueId();
   const count = () => props.sections.groups()[props.group].length;
   const rows = createMemo(() => props.sections.visibleRows(props.group));
@@ -519,23 +527,23 @@ function SidebarChatGroupSection(props: { group: SidebarChatGroup; sections: Sid
     props.group === "doneUnread" && props.sections.groups().doneUnread.some((row) => chatState(row) === "doneUnread");
   return (
     <Show when={count() > 0}>
-      <section class="sidebar-work-section" aria-label={t(groupLabels[props.group])} data-group={props.group}>
+      <section
+        class={["sidebar-work-section sidebar-section", sectionDragClasses(movableId() ?? "")]}
+        style={`--sidebar-drag-y: ${dragOffset(movableId() ?? "").y}px;`}
+        aria-label={t(groupLabels[props.group])}
+        data-group={props.group}
+        data-section-id={movableId()}
+      >
         <h2 class="sidebar-work-head">
-          <Button
-            variant="ghost"
-            type="button"
-            class="sidebar-dock-head"
-            aria-expanded={open() ? "true" : "false"}
-            aria-controls={bodyId}
-            onClick={() => props.sections.toggle(props.group)}
-          >
-            <SidebarDockHeadContent
-              name={t(groupLabels[props.group])}
-              count={count()}
-              open={open()}
-              unread={unread()}
-            />
-          </Button>
+          <SidebarBuiltInHead
+            sectionId={props.sectionId}
+            bodyId={bodyId}
+            name={t(groupLabels[props.group])}
+            count={count()}
+            open={open()}
+            unread={unread()}
+            onToggle={() => props.sections.toggle(props.group)}
+          />
         </h2>
         <div
           class="sidebar-section-collapse"
@@ -585,16 +593,16 @@ export function SidebarWorkingSection(props: { sections: SidebarChatSectionsMode
   );
 }
 
-/**
- * Recent and Settled: under the folders, each a top-level section with its own label. Snoozed shows only
- * when old data has a snoozed chat.
- */
-export function SidebarRecentSections(props: { sections: SidebarChatSectionsModel }) {
+export function SidebarRecentSection(props: { sections: SidebarChatSectionsModel }) {
+  return <SidebarChatGroupSection sections={props.sections} group="recent" sectionId={SIDEBAR_RECENT_SECTION_ID} />;
+}
+
+/** Settled. Snoozed goes over it, and shows only when old data has a snoozed chat. */
+export function SidebarSettledSection(props: { sections: SidebarChatSectionsModel }) {
   return (
     <>
-      <SidebarChatGroupSection sections={props.sections} group="recent" />
       <SidebarChatGroupSection sections={props.sections} group="snoozed" />
-      <SidebarChatGroupSection sections={props.sections} group="settled" />
+      <SidebarChatGroupSection sections={props.sections} group="settled" sectionId={SIDEBAR_SETTLED_SECTION_ID} />
     </>
   );
 }

@@ -18,6 +18,7 @@ declare global {
   interface Window {
     setOffline: (serverId: string | null) => void;
     refreshLayouts: () => Promise<void>;
+    showHelper: () => void;
   }
 }
 
@@ -92,11 +93,11 @@ const context = await browser.newContext({ viewport: size, recordVideo: { dir: o
 const page = await context.newPage();
 page.setDefaultTimeout(10_000);
 
-async function open(): Promise<void> {
+async function open(first = "Home"): Promise<void> {
   await page.goto("http://fixture.local/");
   await page.addStyleTag({ content: styles });
   await page.addScriptTag({ type: "module", content: script });
-  await header("Home").waitFor();
+  await header(first).waitFor();
 }
 
 function header(name: string) {
@@ -172,8 +173,26 @@ async function drag(source: string, target: string, at: { heading: number } | { 
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
   }
   await page.locator(".sidebar-section-drop-before, .sidebar-section-drop-after").first().waitFor();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
   if (shot) await page.screenshot({ path: resolve(out, `${shot}.png`) });
   await page.mouse.up();
+}
+
+/** Checks the top of the list with "No folder", Recent and Settled, and the edits that the servers got. */
+async function topStep(name: string, run: () => Promise<void>, expected: string[], expectedEdits: string[]) {
+  edits.length = 0;
+  await run();
+  const labels = page.locator(".sidebar-dock > [data-section-id] > :is(header, h2) .sidebar-dock-name");
+  let view: string[] = [];
+  for (let attempt = 0; attempt < 100 && view.join() !== expected.join(); attempt += 1) {
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 50)));
+    view = await labels.allTextContents();
+  }
+  const sent = edits.map((edit) => `${edit.serverId}:${edit.type}`);
+  report.steps.push({ name, view, edits: sent });
+  assert.deepEqual(view, expected, name);
+  assert.deepEqual(sent, expectedEdits, name);
+  process.stdout.write(`- ${name}\n`);
 }
 
 async function step(name: string, run: () => Promise<void>, expected: string[], expectedEdits: string[]) {
@@ -205,7 +224,7 @@ try {
     Object.fromEntries([...stores].map(([serverId, store]) => [serverId, store.getSnapshot()])),
   );
   await page.exposeFunction("mutateServer", mutateServer);
-  await step("the first list has the machines one after the other", open, Object.values(MACHINES).flat(), []);
+  await step("the first list has the machines one after the other", () => open(), Object.values(MACHINES).flat(), []);
   await page.screenshot({ path: resolve(out, "before.png") });
   await step(
     "a folder goes between two folders of another machine",
@@ -235,7 +254,12 @@ try {
   );
   assert.deepEqual(serverOrder("old"), ["Ops", "Archive"]);
   await page.screenshot({ path: resolve(out, "after.png") });
-  await step("the order stays after a reload", open, ["Ops", "Home", "Clients", "Research", "Archive", "Writing"], []);
+  await step(
+    "the order stays after a reload",
+    () => open(),
+    ["Ops", "Home", "Clients", "Research", "Archive", "Writing"],
+    [],
+  );
   await step(
     "Move down in the menu steps over a folder of another machine",
     async () => {
@@ -356,6 +380,74 @@ try {
     ["Writing", "Ops", "Research", "Clients", "Travel", "Archive"],
     ["mac:delete", "vps:delete", "old:delete"],
   );
+  await topStep(
+    "No folder, Recent and Settled start after the folders",
+    () => page.evaluate(() => window.showHelper()),
+    ["Writing", "Ops", "Research", "Clients", "Travel", "Archive", "No folder", "Recent", "Settled"],
+    [],
+  );
+  await topStep(
+    "Recent goes to the top, and no server gets an edit",
+    async () => {
+      await header("Recent").evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await drag("Recent", "Writing", { heading: 0.2 }, "recent-during");
+    },
+    ["Recent", "Writing", "Ops", "Research", "Clients", "Travel", "Archive", "No folder", "Settled"],
+    [],
+  );
+  await page.screenshot({ path: resolve(out, "recent-top.png") });
+  await topStep(
+    "No folder goes between two folders",
+    async () => {
+      await header("No folder").evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await drag("No folder", "Ops", { heading: 0.8 });
+    },
+    ["Recent", "Writing", "Ops", "No folder", "Research", "Clients", "Travel", "Archive", "Settled"],
+    [],
+  );
+  await topStep(
+    "a folder dropped on Recent goes over it, and its server gets the new order",
+    async () => {
+      await header("Clients").evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await drag("Clients", "Recent", { heading: 0.2 });
+    },
+    ["Clients", "Recent", "Writing", "Ops", "No folder", "Research", "Travel", "Archive", "Settled"],
+    ["vps:nest"],
+  );
+  await topStep(
+    "a folder steps over a section that is no folder without an edit",
+    async () => {
+      await openMenu(header("Ops"));
+      await page.getByRole("menuitem", { name: "Move down" }).click();
+    },
+    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Archive", "Settled"],
+    [],
+  );
+  await topStep(
+    "Move up moves Settled",
+    async () => {
+      await openMenu(header("Settled"));
+      await page.getByRole("menuitem", { name: "Move up" }).click();
+    },
+    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    [],
+  );
+  await topStep(
+    "a bot dropped on No folder leaves its folder",
+    async () => {
+      await dragBot("clients", "No folder");
+      await botIn("No folder", "clients").waitFor();
+    },
+    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    ["vps:move-agent"],
+  );
+  await topStep(
+    "the whole order stays after a reload",
+    () => open("Recent"),
+    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    [],
+  );
+  await page.screenshot({ path: resolve(out, "sections-after.png") });
   report.passed = true;
 } finally {
   await context.close();

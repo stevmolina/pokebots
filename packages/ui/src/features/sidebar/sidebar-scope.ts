@@ -12,6 +12,7 @@ import { createContext, createEffect, createMemo, createSignal, onCleanup, useCo
 import { createScrollFades } from "../../components/createScrollFades";
 import { createSidebarDragEngine } from "./createSidebarDragEngine";
 import { SIDEBAR_NO_LIST_FILTER } from "./sidebar-list-filter";
+import { isSidebarBuiltInSection, sidebarTopOrder } from "./sidebar-top-order";
 import { SIDEBAR_DOCK_CLOSED_PREFIX, type SidebarProps, sidebarChatOrderSortsSections } from "./sidebar-types";
 import { createSidebarAnnouncementStore } from "./stores/announcement-store";
 import { createSidebarDataStore } from "./stores/data-store";
@@ -94,7 +95,24 @@ export function createSidebarScope(props: SidebarProps) {
     (props.allMachines?.sectionServers.get(sectionId) ?? []).filter(serverIsMutable);
   const sectionMutable = (sectionId: string) =>
     layoutMutable() && (!props.allMachines || sectionMutableServers(sectionId).length > 0);
-  const sectionDraggable = (sectionId: string) => layoutDraggable() && sectionMutable(sectionId);
+  /** Whether this device keeps the places of "No folder", Recent and Settled among the folders. */
+  const topOrderMovable = () => dockActive() && props.onTopOrderChange !== undefined;
+  const topOrder = createMemo(() =>
+    sidebarTopOrder(
+      props.topOrder ?? [],
+      props.layout.order.filter((id) => customSectionById().has(id) && sectionParent(id) === null),
+    ),
+  );
+  // The chat list knows which of these sections have chats. It gives the answer before a section renders.
+  let builtInSectionIsShown = (_sectionId: string) => true;
+  const setBuiltInSectionIsShown = (isShown: (sectionId: string) => boolean) => {
+    builtInSectionIsShown = isShown;
+  };
+  const shownTopOrder = () => topOrder().filter((id) => !isSidebarBuiltInSection(id) || builtInSectionIsShown(id));
+  const sectionDraggable = (sectionId: string) =>
+    isSidebarBuiltInSection(sectionId) && topOrderMovable()
+      ? !listFiltered()
+      : layoutDraggable() && sectionMutable(sectionId);
   const chatsReorderableInSection = () =>
     layoutDraggable() && !dockActive() && !sidebarChatOrderSortsSections(props.chatOrder);
   const {
@@ -164,7 +182,9 @@ export function createSidebarScope(props: SidebarProps) {
   };
   /** All machines always has the rules, as its list mixes servers with and without folders in folders. */
   const dragFolders = (sectionId: string) =>
-    sectionFoldersSupported(sectionId) || (props.allMachines && sectionDraggable(sectionId))
+    isSidebarBuiltInSection(sectionId) ||
+    sectionFoldersSupported(sectionId) ||
+    (props.allMachines && sectionDraggable(sectionId))
       ? { canNest: sectionCanNest, isInside: sectionIsInside, parent: sectionParent }
       : null;
 
@@ -203,6 +223,8 @@ export function createSidebarScope(props: SidebarProps) {
     sectionFoldersSupported,
     sectionLabel,
     sectionParent,
+    shownTopOrder,
+    topOrder: () => (topOrderMovable() ? topOrder() : null),
     visiblePinnedKeys,
     visibleSectionIds,
   });
@@ -235,8 +257,9 @@ export function createSidebarScope(props: SidebarProps) {
     folders: dragFolders,
     sectionIsCollapsed,
     toggleSection,
+    topOrderMovable,
     visiblePinnedKeys,
-    visibleSectionIds,
+    visibleSectionIds: () => (topOrderMovable() ? shownTopOrder() : visibleSectionIds()),
   });
 
   // `pointerover` also fires when a menu closes and the pointer moves on, which a `pointerleave` on
@@ -371,7 +394,10 @@ export function createSidebarScope(props: SidebarProps) {
     sectionSiblingIndex,
     sectionUnreadCount,
     setAgentListElement,
+    setBuiltInSectionIsShown,
     toggleDockGroup,
+    topOrder,
+    topOrderMovable,
     setDragListElement,
     setListFilter,
     setSectionNameInput,

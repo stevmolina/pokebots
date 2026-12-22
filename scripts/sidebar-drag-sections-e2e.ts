@@ -196,10 +196,12 @@ const createdSectionIds: string[] = [];
 let originalAssignments: Record<string, string> = {};
 let allChatIds: string[] = [];
 let originalAllMachines: string | null = null;
+let originalTopOrder: string | null = null;
 
 try {
   await page.locator(".sidebar-chat-list").waitFor({ state: "visible", timeout: 60_000 });
   originalAllMachines = await page.evaluate(() => window.localStorage.getItem("openbot:sidebar-all-machines"));
+  originalTopOrder = await page.evaluate(() => window.localStorage.getItem("openbot:sidebar-top-order"));
   if (originalAllMachines === "true") {
     await page.evaluate(() => window.localStorage.setItem("openbot:sidebar-all-machines", "false"));
     await page.reload();
@@ -330,6 +332,38 @@ try {
     const persisted = (await getLayout(page)).agentAssignments[dragChat.id];
     assert.equal(persisted, betaId, "Bot assignment did not persist across reload");
     return { persisted };
+  });
+
+  await step("No folder moves over the folders of one machine, stays there, and sends no edit", async () => {
+    const shownOrder = () =>
+      page
+        .locator(".sidebar-dock > [data-section-id]")
+        .evaluateAll((sections) => sections.map((section) => section.getAttribute("data-section-id") ?? ""));
+    const isOverFolders = (order: string[]) =>
+      order.includes(alphaId) && order.indexOf(SIDEBAR_UNASSIGNED_SECTION_ID) === order.indexOf(alphaId) - 1;
+    const revision = (await getLayout(page)).revision;
+    const source = page.locator(`[data-section-id="${SIDEBAR_UNASSIGNED_SECTION_ID}"] > header button`);
+    await source.scrollIntoViewIfNeeded();
+    const target = page.locator(`[data-section-id="${alphaId}"] > header`);
+    const dt = await page.evaluateHandle(() => new DataTransfer());
+    const send = async (on: typeof source, type: string, y: number) => {
+      const box = await on.boundingBox();
+      assert.ok(box);
+      await on.dispatchEvent(type, { clientX: box.x + 60, clientY: box.y + box.height * y, dataTransfer: dt });
+      await waitFrames(page, 3);
+    };
+    await send(source, "dragstart", 0.5);
+    await send(target, "dragover", 0.1);
+    await saveScreenshot(page, "no-folder-mid-drag.png");
+    await send(target, "drop", 0.1);
+    await source.dispatchEvent("dragend", { dataTransfer: dt });
+    const order = await waitFor(page, "No folder over Drag Alpha", shownOrder, isOverFolders, 10_000);
+    await page.reload();
+    await page.locator(`[data-section-id="${alphaId}"]`).waitFor({ state: "visible", timeout: 60_000 });
+    await waitFor(page, "No folder over Drag Alpha after a reload", shownOrder, isOverFolders, 10_000);
+    await saveScreenshot(page, "no-folder-moved.png");
+    assert.equal((await getLayout(page)).revision, revision, "The move changed the layout of the server");
+    return { order };
   });
 
   await step("dropping bot on its own section (Beta) is a no-op", async () => {
@@ -531,6 +565,10 @@ try {
       if (value === null) window.localStorage.removeItem("openbot:sidebar-all-machines");
       else window.localStorage.setItem("openbot:sidebar-all-machines", value);
     }, originalAllMachines);
+    await page.evaluate((value) => {
+      if (value === null) window.localStorage.removeItem("openbot:sidebar-top-order");
+      else window.localStorage.setItem("openbot:sidebar-top-order", value);
+    }, originalTopOrder);
     for (const chatId of allChatIds) {
       const target = originalAssignments[chatId] ?? null;
       await page.evaluate(

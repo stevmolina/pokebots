@@ -216,6 +216,13 @@ export interface SidebarProps {
   chatOrder?: SidebarChatOrder | undefined;
   /** Saves the user's choice of order. Without it, the list menu has no "Sort chats" item. */
   onChatOrderChange?: ((order: SidebarChatOrder) => void) | undefined;
+  /**
+   * The saved order of the top folders, "No folder", Recent and Settled on this device, from
+   * `onTopOrderChange`. Empty, or with ids that are gone, it is completed by `sidebarTopOrder`.
+   */
+  topOrder?: readonly string[] | undefined;
+  /** Saves that order. Without it, "No folder", Recent and Settled stay after the folders. */
+  onTopOrderChange?: ((order: string[]) => void) | undefined;
   collapsedSectionIds: string[];
   onMutateLayout: (action: SidebarLayoutAction) => Promise<void>;
   /**

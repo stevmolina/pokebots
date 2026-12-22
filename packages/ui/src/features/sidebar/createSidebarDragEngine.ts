@@ -40,6 +40,7 @@ import {
   sidebarDropTargetsEqual,
 } from "./sidebar-drag-model";
 import type { SidebarPinnedItem } from "./sidebar-pins";
+import { isSidebarBuiltInSection } from "./sidebar-top-order";
 import type { SidebarChatItem, SidebarProps } from "./sidebar-types";
 import type { SidebarDragWriters } from "./stores/drag-state-store";
 
@@ -68,6 +69,8 @@ export interface SidebarDragEngineDeps {
   sectionIsCollapsed: (sectionId: string) => boolean;
   /** Opens or closes a section, as a click on its header does. */
   toggleSection: (sectionId: string) => void;
+  /** Whether "No folder", Recent and Settled move among the folders. */
+  topOrderMovable: () => boolean;
   visiblePinnedKeys: () => string[];
   visibleSectionIds: () => string[];
 }
@@ -230,19 +233,19 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     personDragSlots = measurement.people;
     pinnedDragSlots = measurement.pinned;
     dragGeometry = measurement.geometry;
-    // The dock shows People and "Settled" after the folders whatever the layout order, so a folder
-    // dropped beside them would land elsewhere than it shows.
-    if (deps.dockFolders() && dragSession?.source.kind === "section") {
-      sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
+    if (dragSession?.source.kind !== "section") return;
+    const sourceId = dragSession.source.id;
+    // The dock shows People in "No folder" whatever the layout order, so a folder dropped beside it would
+    // land elsewhere than it shows. "No folder" is a place only when the device keeps its order.
+    if (deps.dockFolders() || deps.props.allMachines) {
       sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
+      if (!deps.topOrderMovable()) sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
     }
     // In All machines, a folder can go beside a top folder of any server, but in a folder only when its
     // servers have that folder too. A nested folder that cannot take it is no target: its top folder is.
-    if (deps.props.allMachines && dragSession?.source.kind === "section") {
-      const sourceId = dragSession.source.id;
+    // "No folder", Recent and Settled go in no folder.
+    if (deps.props.allMachines || isSidebarBuiltInSection(sourceId)) {
       const folders = deps.folders(sourceId);
-      sectionDragSlots.delete(SIDEBAR_UNASSIGNED_SECTION_ID);
-      sectionDragSlots.delete(SIDEBAR_PEOPLE_SECTION_ID);
       for (const sectionId of [...sectionDragSlots.keys()]) {
         const parentId = folders?.parent(sectionId) ?? null;
         if (parentId !== null && !folders?.canNest(sourceId, parentId)) sectionDragSlots.delete(sectionId);

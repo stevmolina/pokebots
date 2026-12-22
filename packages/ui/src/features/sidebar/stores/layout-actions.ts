@@ -21,6 +21,7 @@ import type {
   SidebarDropTarget,
 } from "../sidebar-drag-model";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "../sidebar-pins";
+import { isSidebarBuiltInSection } from "../sidebar-top-order";
 import { type SidebarChatItem, type SidebarProps, sidebarChatOrderSortsSections } from "../sidebar-types";
 
 export function createSidebarLayoutActions(deps: {
@@ -48,6 +49,10 @@ export function createSidebarLayoutActions(deps: {
   sectionFoldersSupported: (sectionId: string) => boolean;
   sectionLabel: (sectionId: string) => string;
   sectionParent: (sectionId: string) => string | null;
+  /** The top folders, "No folder", Recent and Settled in view order, or null when only folders move. */
+  topOrder: () => string[] | null;
+  /** The sections of `topOrder` that are on the screen. */
+  shownTopOrder: () => string[];
   visiblePinnedKeys: () => string[];
   visibleSectionIds: () => string[];
 }) {
@@ -69,6 +74,8 @@ export function createSidebarLayoutActions(deps: {
     sectionFoldersSupported,
     sectionLabel,
     sectionParent,
+    shownTopOrder,
+    topOrder,
     visiblePinnedKeys,
     visibleSectionIds,
   } = deps;
@@ -85,23 +92,63 @@ export function createSidebarLayoutActions(deps: {
 
   /** The folders next to this one, in its parent or at the top, and its index among them. */
   function sectionSiblingIndex(sectionId: string): { index: number; total: number } {
+    if (topOrder()?.includes(sectionId)) {
+      const shown = shownTopOrder();
+      return { index: shown.indexOf(sectionId), total: shown.length };
+    }
     const siblings = movable(movesByNest(sectionId) ? sectionChildren(sectionParent(sectionId)) : visibleSectionIds());
     return { index: siblings.indexOf(sectionId), total: siblings.length };
   }
 
+  function announcePosition(sectionId: string, siblings: string[]): void {
+    announce(
+      t("sidebar.announce.movedToPosition", {
+        name: sectionLabel(sectionId),
+        position: siblings.indexOf(sectionId) + 1,
+        total: siblings.length,
+      }),
+    );
+  }
+
   /** Puts a folder with its folders in `parentId` (null: the top), before `beforeSectionId` or last. */
-  function nestSection(sectionId: string, parentId: string | null, beforeSectionId: string | null): void {
+  function nestSection(
+    sectionId: string,
+    parentId: string | null,
+    beforeSectionId: string | null,
+    onMoved = () => announcePosition(sectionId, movable(sectionChildren(parentId))),
+  ): void {
     if (!sectionCanNest(sectionId, parentId)) return;
-    void props.onMutateLayout({ type: "nest", sectionId, parentId, beforeSectionId }).then(() => {
-      const siblings = movable(sectionChildren(parentId));
-      announce(
-        t("sidebar.announce.movedToPosition", {
-          name: sectionLabel(sectionId),
-          position: siblings.indexOf(sectionId) + 1,
-          total: siblings.length,
-        }),
+    void props.onMutateLayout({ type: "nest", sectionId, parentId, beforeSectionId }).then(onMoved, announceError);
+  }
+
+  /**
+   * Puts a section beside another one at the top of the list. The server gets an edit only when the order
+   * of the folders changes. The device saves its order after the server accepts that edit.
+   */
+  function placeTopSection(sectionId: string, target: SectionDropTarget, before: readonly string[]): void {
+    const order = before.filter((id) => id !== sectionId);
+    const index = order.indexOf(target.sectionId);
+    if (index < 0) return;
+    order.splice(index + (target.placement === "after" ? 1 : 0), 0, sectionId);
+    const save = () => {
+      props.onTopOrderChange?.(order);
+      const shown = new Set([...shownTopOrder(), sectionId]);
+      announcePosition(
+        sectionId,
+        order.filter((id) => shown.has(id)),
       );
-    }, announceError);
+    };
+    const folders = order.filter((id) => !isSidebarBuiltInSection(id));
+    const foldersBefore = before.filter((id) => !isSidebarBuiltInSection(id));
+    const place = folders.indexOf(sectionId);
+    if (place < 0 || folders.join("\n") === foldersBefore.join("\n")) {
+      save();
+      return;
+    }
+    const next = folders[place + 1];
+    const previous = folders[place - 1];
+    if (next !== undefined) moveFolderBeside(sectionId, { sectionId: next, placement: "before" }, save);
+    else if (previous !== undefined) moveFolderBeside(sectionId, { sectionId: previous, placement: "after" }, save);
   }
 
   /** The folder menu's "Move to": the end of another folder, or of the top of the list. */
@@ -111,6 +158,14 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function moveSection(sectionId: string, direction: "up" | "down"): void {
+    const top = topOrder();
+    if (top?.includes(sectionId)) {
+      const shown = shownTopOrder();
+      const neighbour = shown[shown.indexOf(sectionId) + (direction === "up" ? -1 : 1)];
+      if (!neighbour) return;
+      placeTopSection(sectionId, { sectionId: neighbour, placement: direction === "up" ? "before" : "after" }, top);
+      return;
+    }
     if (movesByNest(sectionId)) {
       const parentId = sectionParent(sectionId);
       const siblings = movable(sectionChildren(parentId));
@@ -199,6 +254,12 @@ export function createSidebarLayoutActions(deps: {
 
   function reorderDraggedSection(sourceSectionId: string, target: SectionDropTarget): void {
     if (sourceSectionId === target.sectionId) return;
+    const top = topOrder();
+    if (top?.includes(target.sectionId)) placeTopSection(sourceSectionId, target, top);
+    else moveFolderBeside(sourceSectionId, target);
+  }
+
+  function moveFolderBeside(sourceSectionId: string, target: SectionDropTarget, onMoved?: () => void): void {
     if (movesByNest(sourceSectionId)) {
       const parentId = sectionParent(target.sectionId);
       const siblings = movable(sectionChildren(parentId)).filter((sectionId) => sectionId !== sourceSectionId);
@@ -208,6 +269,7 @@ export function createSidebarLayoutActions(deps: {
         sourceSectionId,
         parentId,
         target.placement === "before" ? target.sectionId : (siblings[index + 1] ?? null),
+        onMoved,
       );
       return;
     }
@@ -225,17 +287,17 @@ export function createSidebarLayoutActions(deps: {
     const visibleOrder = movable(visibleSectionIds()).filter((sectionId) => sectionId !== sourceSectionId);
     const visibleTargetIndex = visibleOrder.indexOf(target.sectionId);
     const visibleInsertionIndex = visibleTargetIndex + (target.placement === "after" ? 1 : 0);
-    void props.onMutateLayout({ type: "move", sectionId: sourceSectionId, direction, steps }).then(
-      () =>
-        announce(
-          t("sidebar.announce.movedToPosition", {
-            name: sectionLabel(sourceSectionId),
-            position: visibleInsertionIndex + 1,
-            total: visibleOrder.length + 1,
-          }),
-        ),
-      announceError,
-    );
+    const announceMove = () =>
+      announce(
+        t("sidebar.announce.movedToPosition", {
+          name: sectionLabel(sourceSectionId),
+          position: visibleInsertionIndex + 1,
+          total: visibleOrder.length + 1,
+        }),
+      );
+    void props
+      .onMutateLayout({ type: "move", sectionId: sourceSectionId, direction, steps })
+      .then(onMoved ?? announceMove, announceError);
   }
 
   function pinDraggedSidebarItem(): boolean {
