@@ -1,4 +1,4 @@
-import { deviceSessionEvent } from "@pokebots/contracts/device-session-events";
+import { deviceSessionEvent } from "@pokebots/contracts/ipc";
 import { feedbackSentIssue } from "@pokebots/contracts/feedback";
 import { serverInstallEvent } from "@pokebots/contracts/hosted-servers";
 import type {

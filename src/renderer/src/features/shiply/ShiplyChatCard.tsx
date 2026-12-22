@@ -1,4 +1,4 @@
-import type { DeviceSessionEvent } from "@pokebots/contracts/device-session-events";
+import type { DeviceSessionEvent } from "@pokebots/contracts/ipc";
 import { Skeleton } from "@pokebots/ui";
 import { Loading, lazy, Show } from "solid-js";
 import type { ShiplyOpen } from "./ShiplySessionCard";

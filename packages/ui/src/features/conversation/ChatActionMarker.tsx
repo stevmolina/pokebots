@@ -1405,6 +1405,7 @@ function markerAccessibleLabel(
     marker.kind === "setting-link" ||
     marker.kind === "mcp-sign-in" ||
     marker.kind === "computer-live-view" ||
+    marker.kind === "device-session" ||
     marker.kind === "server-install" ||
     marker.kind === "model-switch" ||
     marker.kind === "channel-change" ||

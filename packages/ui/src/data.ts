@@ -1,5 +1,5 @@
 import type { AgentProviderId, AgentProviderRef } from "@pokebots/contracts/agent-providers";
-import type { DeviceSessionEvent } from "@pokebots/contracts/device-session-events";
+import type { DeviceSessionEvent } from "@pokebots/contracts/ipc";
 import type {
   AgentAccess,
   AgentExchangeSummary,
