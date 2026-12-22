@@ -11,7 +11,7 @@ const DEFAULT_PREFERENCE: UpdatePreference = {
   autoDownload: true,
   allowRemoteUpdates: true,
   autoInstall: false,
-  autoUpdateProviders: false,
+  autoUpdateProviders: true,
 };
 
 // `allowRemoteUpdates`, `autoInstall` and `autoUpdateProviders` came later in the same version 1 file. A file without them

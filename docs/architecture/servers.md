@@ -1916,7 +1916,7 @@ parts.
 
 `host-update-v1` carries two switches (download and install). The third update switch, "Update providers
 automatically", is `autoUpdateProviders` in the same `openbot-update-preference-v1.json`. It makes the host
-update each provider CLI that it downloaded itself (Codex, Claude, Cursor and the others) when the hourly
+update each provider CLI that it downloaded itself (on by default; Codex, Claude, Cursor and the others) when the hourly
 check finds a newer version, and start at once on the update that the last check found. `host-update-v1` is
 frozen, so `host-provider-update-v1` (Pokebots only) adds one admin route, `/v1/admin/host/update/providers`.
 An empty body reads `{ autoUpdateProviders }`; a body with the boolean sets it. `RequestedUpdate.changeProviderUpdates`

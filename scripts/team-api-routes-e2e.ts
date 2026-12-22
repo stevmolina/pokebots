@@ -7931,8 +7931,8 @@ async function runRouteChecks() {
       capabilities,
     });
     check(
-      "an admin reads the default: providers do not update automatically",
-      adminRead.status === 200 && isDeepStrictEqual(adminRead.body, { autoUpdateProviders: false }),
+      "an admin reads the default: providers update automatically",
+      adminRead.status === 200 && isDeepStrictEqual(adminRead.body, { autoUpdateProviders: true }),
       summary(adminRead),
     );
     const unsupported = await call("POST", HOST_PROVIDER_UPDATE_ROUTES.settings, { token: adaToken, json: {} });

@@ -438,7 +438,7 @@ import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/pr
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
 import { PromptCacheTtlPreferenceStore } from "./prompt-cache-ttl-preference-store";
 import { ProviderAccountsHost } from "./provider-accounts-host";
-import { createProviderCliAppVersionStore } from "./provider-cli-app-version-store";
+import { createProviderCliAppVersionStore, providerCliAppBuild } from "./provider-cli-app-version-store";
 import { ProviderCredentialStore } from "./provider-credential-store";
 import { createProviderDetection, type ProviderDetection } from "./provider-detection";
 import { PROVIDER_DETECTION_SETTINGS_FILE, ProviderDetectionSettingsStore } from "./provider-detection-settings-store";
@@ -3458,7 +3458,11 @@ export async function createApplicationServices({
   });
   providerRuntimes.on("status", forwardProviderRuntimeStatus);
   // After the status forward, so the offer a check finds reaches the renderer.
-  const appUpgraded = providerCliAppVersion.get().appVersion !== app.getVersion();
+  const appBuild = providerCliAppBuild(app.getVersion(), [
+    process.env.POKEBOTS_BUILD_COMMIT,
+    process.env.OPENBOT_IMAGE_REVISION,
+  ]);
+  const appUpgraded = providerCliAppVersion.get().appVersion !== appBuild;
   // A hosted server checks after its disk restore: the check reads and removes CLI versions, and the
   // start of the server waits for its own files first.
   if (diskRestoring()) {
@@ -3471,7 +3475,7 @@ export async function createApplicationServices({
     providerRuntimes.startUpdateChecks({ updateInstalled: appUpgraded });
   }
   if (appUpgraded)
-    void runCauseEffect(providerCliAppVersion.set({ appVersion: app.getVersion() })).catch((error) =>
+    void runCauseEffect(providerCliAppVersion.set({ appVersion: appBuild })).catch((error) =>
       logger.warn("The provider CLI app version did not save.", toLogValue(error)),
     );
   // A tool runtime that becomes ready changes what the MCP servers resolve to, for every

@@ -3,10 +3,10 @@
 // starts the update of each managed CLI with no offer shown first, leaves a CLI the user installed
 // and an off provider alone, and that a start with no upgrade only offers the update. An off provider
 // gets no offer until it is turned on, and loses it when it is turned off again (#3319). Also checks
-// that the stored app version that decides "upgrade" is read back.
+// that the stored app build that decides "upgrade" is read back, and that two builds of one version differ.
 // With the "Update providers automatically" switch on, each check updates the managed CLIs with no
 // offer, and turning the switch on starts the update at once. A CLI the user installed, a CLI that
-// `OPENBOT_<PROVIDER>_PATH` points at and an off provider stay untouched. The switch is off by default
+// `OPENBOT_<PROVIDER>_PATH` points at and an off provider stay untouched. The switch is on by default
 // in the update preference file and is read back after a save.
 // `bun scripts/provider-update-after-app-upgrade-e2e.ts`.
 // Writes .openbot-build/provider-update-after-app-upgrade-e2e/report.json.
@@ -17,7 +17,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { ManagedProviderId } from "@pokebots/contracts/agent-providers";
 import type { ProviderRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { createProviderCliAppVersionStore } from "../src/main/provider-cli-app-version-store";
+import { createProviderCliAppVersionStore, providerCliAppBuild } from "../src/main/provider-cli-app-version-store";
 import { ProviderRuntimeManager } from "../src/main/provider-runtime-manager";
 import { readUpdatePreference, writeUpdatePreference } from "../src/main/update-preference-store";
 
@@ -36,6 +36,7 @@ const CONFIGURED: ManagedProviderId = "codex";
 interface Report {
   passed: boolean;
   versionStore?: { missing: string | null; saved: string | null };
+  appBuild?: { mac: string; server: string; development: string };
   upgrade?: {
     phases: Record<string, string[]>;
     offeredBeforeUpdate: boolean;
@@ -129,6 +130,15 @@ try {
   assert.equal(report.versionStore.missing, null, "no stored version reads as an upgrade");
   assert.equal(report.versionStore.saved, "9.9.9", "the app version is read back on the next start");
 
+  report.appBuild = {
+    mac: providerCliAppBuild("9.9.9", ["e35572dd84eb541a38bf4258e0598c24c759f332", undefined]),
+    server: providerCliAppBuild("9.9.9", ["", "6d9cf6c09452782465756dbe5c3e6584467bcfc2"]),
+    development: providerCliAppBuild("9.9.9", ["", "unknown"]),
+  };
+  assert.notEqual(report.appBuild.mac, saved.get().appVersion, "a new build of the same version is an upgrade");
+  assert.notEqual(report.appBuild.server, report.appBuild.mac, "two commits of one version are two builds");
+  assert.equal(report.appBuild.development, "9.9.9", "a build with no commit uses its version");
+
   const upgrade = await startManager("upgrade", [MANAGED, SYSTEM, OFF]);
   managers.push(upgrade.manager);
   assert.equal(upgrade.manager.getStatus().providers[MANAGED].version, OLD_VERSION);
@@ -196,17 +206,17 @@ try {
     JSON.stringify({ version: 1, autoDownload: true, allowRemoteUpdates: true, autoInstall: true }),
   );
   const olderPreference = await runCauseEffect(readUpdatePreference(preferencePath));
-  await runCauseEffect(writeUpdatePreference(preferencePath, { autoUpdateProviders: true }));
+  await runCauseEffect(writeUpdatePreference(preferencePath, { autoUpdateProviders: false }));
   const savedPreference = await runCauseEffect(readUpdatePreference(preferencePath));
   report.autoUpdatePreference = {
     missing: missingPreference.autoUpdateProviders,
     olderFile: olderPreference.autoUpdateProviders,
     saved: savedPreference.autoUpdateProviders,
   };
-  assert.equal(report.autoUpdatePreference.missing, false, "the switch is off by default");
-  assert.equal(report.autoUpdatePreference.olderFile, false, "an older preference file reads as off");
+  assert.equal(report.autoUpdatePreference.missing, true, "the switch is on by default");
+  assert.equal(report.autoUpdatePreference.olderFile, true, "an older preference file reads as on");
   assert.equal(olderPreference.autoInstall, true, "the other switches of an older file are kept");
-  assert.equal(report.autoUpdatePreference.saved, true, "the switch is read back after a save");
+  assert.equal(report.autoUpdatePreference.saved, false, "a user who turns the switch off keeps it off");
   assert.equal(savedPreference.autoInstall, true, "a save of the switch keeps the other switches");
 
   process.env[`OPENBOT_${CONFIGURED.toUpperCase()}_PATH`] = join(root, "own-codex");

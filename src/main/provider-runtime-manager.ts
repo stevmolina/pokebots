@@ -185,7 +185,7 @@ export interface ProviderRuntimeManagerOptions {
   /**
    * The "Update providers automatically" switch. While it is on, each check updates every provider
    * CLI that OpenBot downloaded and that has a newer version, as the first check after an app upgrade
-   * does. Off by default.
+   * does. The preference file has it on by default (`update-preference-store.ts`).
    */
   autoUpdateProviders?: () => boolean;
   /** The installed runtimes, shared by every profile on this computer. See `providerRuntimeRoot`. */

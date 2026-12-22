@@ -570,8 +570,9 @@ metadata until the offered runtime passes the existing download and install chec
 preload decoder. Cancellation and failure preserve the previous installation and its update offer.
 
 After an app upgrade, main updates the managed CLIs with no offer (#3164).
-`openbot-provider-cli-app-version-v1.json` in `userData` keeps the app version that last started the
-update checks. A different or missing version calls `startUpdateChecks({ updateInstalled: true })`.
+`openbot-provider-cli-app-version-v1.json` in `userData` keeps the app build that last started the
+update checks: the version and the commit, such as `0.73.0+e35572dd84`, because Pokebots ships many
+builds of one version. A different or missing build calls `startUpdateChecks({ updateInstalled: true })`.
 Until the first check starts the downloads, `getStatus` does not offer the CLIs that it will update. That check then starts the
 download of each managed CLI that has a newer version, before it sends its status, so the renderer
 announces no offer. A CLI the user installed, an explicit path and an off provider keep the normal

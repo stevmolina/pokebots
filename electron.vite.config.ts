@@ -21,7 +21,11 @@ const devWatch = { exclude: ["**/node_modules/**"] };
 
 export default defineConfig({
   main: {
-    define: { "process.env.POKEBOTS_PUBLIC_MAC": JSON.stringify(process.env.POKEBOTS_PUBLIC_MAC ?? "") },
+    define: {
+      "process.env.POKEBOTS_PUBLIC_MAC": JSON.stringify(process.env.POKEBOTS_PUBLIC_MAC ?? ""),
+      // The commit of a Mac build, which tells two builds of one version apart (`providerCliAppBuild`).
+      "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(process.env.POKEBOTS_BUILD_COMMIT ?? ""),
+    },
     // Workspace sources ship as TypeScript and must be bundled for the packaged app.
     plugins: [
       ...serviceDefaults,
