@@ -269,6 +269,7 @@ export const messages = defineMessages("chat", {
   },
   "chat.daySummary.routines": { one: "{count} completed routine", other: "{count} completed routines" },
   "chat.daySummary.messages": { one: "{count} message with agents", other: "{count} messages with agents" },
+  "chat.daySummary.changes": { one: "{count} routine change", other: "{count} routine changes" },
   "chat.daySummary.show": "Show the completed work",
   "chat.daySummary.hide": "Hide the completed work",
   "chat.daySummary.accessible": "{label}",

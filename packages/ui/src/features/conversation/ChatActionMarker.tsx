@@ -504,11 +504,15 @@ function DaySummaryMarker(
     const count = runCount(issue);
     return count > 0 ? runIssueCountLabel(t, issue, count) : null;
   };
-  const messageCount = () => props.summary.entries.filter((entry) => entry.marker.kind === "agent-message").length;
+  const kindCount = (kind: "agent-message" | "routine-lifecycle") =>
+    props.summary.entries.filter((entry) => entry.marker.kind === kind).length;
   const label = () =>
     [
       runCount("succeeded") > 0 ? t("chat.daySummary.routines", { count: runCount("succeeded") }) : null,
-      messageCount() > 0 ? t("chat.daySummary.messages", { count: messageCount() }) : null,
+      kindCount("agent-message") > 0 ? t("chat.daySummary.messages", { count: kindCount("agent-message") }) : null,
+      kindCount("routine-lifecycle") > 0
+        ? t("chat.daySummary.changes", { count: kindCount("routine-lifecycle") })
+        : null,
       issueLabel("interrupted"),
       issueLabel("cancelled"),
     ]

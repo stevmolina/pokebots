@@ -242,6 +242,7 @@ export const messages = {
   },
   "chat.daySummary.routines": { one: "{count} tamamlanan rutin", other: "{count} tamamlanan rutin" },
   "chat.daySummary.messages": { one: "{count} ajan mesajı", other: "{count} ajan mesajı" },
+  "chat.daySummary.changes": { one: "{count} rutin değişikliği", other: "{count} rutin değişikliği" },
   "chat.daySummary.show": "Tamamlanan işi göster",
   "chat.daySummary.hide": "Tamamlanan işi gizle",
   "chat.daySummary.accessible": "{label}",

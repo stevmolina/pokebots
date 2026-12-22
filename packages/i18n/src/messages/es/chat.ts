@@ -250,6 +250,7 @@ export const messages = {
   },
   "chat.daySummary.routines": { one: "{count} rutina completada", other: "{count} rutinas completadas" },
   "chat.daySummary.messages": { one: "{count} mensaje con agentes", other: "{count} mensajes con agentes" },
+  "chat.daySummary.changes": { one: "{count} cambio de rutina", other: "{count} cambios de rutinas" },
   "chat.daySummary.show": "Mostrar el trabajo completado",
   "chat.daySummary.hide": "Ocultar el trabajo completado",
   "chat.daySummary.accessible": "{label}",

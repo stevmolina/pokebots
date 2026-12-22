@@ -255,6 +255,7 @@ export const messages = {
     two: "שתי הודעות עם סוכנים",
     other: "{count} הודעות עם סוכנים",
   },
+  "chat.daySummary.changes": { one: "שינוי אחד בשגרות", two: "שני שינויים בשגרות", other: "{count} שינויים בשגרות" },
   "chat.daySummary.show": "הצגת העבודה שהושלמה",
   "chat.daySummary.hide": "הסתרת העבודה שהושלמה",
   "chat.daySummary.accessible": "{label}",

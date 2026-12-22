@@ -234,6 +234,7 @@ export const messages = {
   },
   "chat.daySummary.routines": { one: "已完成自动化任务 {count} 个", other: "已完成自动化任务 {count} 个" },
   "chat.daySummary.messages": { one: "与助手的消息 {count} 条", other: "与助手的消息 {count} 条" },
+  "chat.daySummary.changes": { one: "自动化任务更改 {count} 次", other: "自动化任务更改 {count} 次" },
   "chat.daySummary.show": "显示已完成的工作",
   "chat.daySummary.hide": "隐藏已完成的工作",
   "chat.daySummary.accessible": "{label}",
