@@ -307,7 +307,8 @@ export function createMockChannels(
           sequence: list.length + 1,
           author: {
             kind: "member",
-            id: "preview",
+            // The preview account, so the app knows a sent message as the reader's own.
+            id: channel.room ? "local-user:user-1" : "preview",
             name: "You",
             ...(channel.room ? { shared: { name: "Ana", kind: "person" as const, you: true } } : {}),
           },

@@ -371,15 +371,15 @@
 .room-thread-faces {
   display: flex;
   flex: none;
+  gap: var(--openbot-space-1);
 }
 .room-thread-faces > .agent-avatar {
   width: var(--openbot-space-6);
   height: var(--openbot-space-6);
 }
-.room-thread-faces > * + * {
-  margin-inline-start: calc(-1 * var(--openbot-space-1));
-}
+/* In a narrow chat the time gives way first: the count tells the reader what is new. */
 .room-thread-count {
+  flex: 0 1 auto;
   overflow: hidden;
   color: var(--openbot-text-primary);
   font-weight: var(--openbot-weight-medium);
@@ -387,6 +387,8 @@
   white-space: nowrap;
 }
 .room-thread-time {
+  flex: 0 9999 auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--openbot-text-muted);
   text-overflow: ellipsis;
