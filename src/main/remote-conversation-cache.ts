@@ -472,7 +472,7 @@ function encodeSavedFile(key: SavedConversationKey, page: string): string {
 /** Null for a file that is old or is not of this chat. A page that is not valid throws. */
 function decodeSavedFile(text: string, key: SavedConversationKey): SavedConversation | null {
   const end = text.indexOf("\n");
-  const header: unknown = JSON.parse(text.slice(0, end));
+  const header = JSON.parse(text.slice(0, end));
   if (
     !isDynamicRecord(header) ||
     header.version !== FILE_VERSION ||
