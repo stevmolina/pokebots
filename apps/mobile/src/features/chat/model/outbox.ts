@@ -18,7 +18,14 @@ export type OutboxTarget =
       reopen: boolean;
       expectedTurnId: string | null;
     }
-  | { kind: "channel"; serverId: string; channelId: string; recipientAgentId: string | null };
+  | {
+      kind: "channel";
+      serverId: string;
+      channelId: string;
+      recipientAgentId: string | null;
+      /** The first message of the room thread that the message goes to. Absent for the main chat. */
+      threadRootId?: string;
+    };
 
 /**
  * `waiting` has not reached the host: the server is offline, or an earlier message of the chat
@@ -112,12 +119,17 @@ export function outboxChatKey(target: { kind: "agent" | "channel"; serverId: str
   return `${target.kind}:${target.serverId}:${target.id}`;
 }
 
+/** The id of a channel's chat on this phone. Each thread of a shared room has a draft and an outbox of its own. */
+export function channelChatId(channelId: string, threadRootId: string | undefined): string {
+  return threadRootId === undefined ? channelId : `${channelId}#${threadRootId}`;
+}
+
 export function outboxTargetKey(target: OutboxTarget): string {
   if (target.kind === "task") return JSON.stringify(["task", target.serverId, target.agentId, target.taskId]);
   return outboxChatKey({
     kind: target.kind,
     serverId: target.serverId,
-    id: target.kind === "agent" ? target.agentId : target.channelId,
+    id: target.kind === "agent" ? target.agentId : channelChatId(target.channelId, target.threadRootId),
   });
 }
 
@@ -186,13 +198,15 @@ function decodeTarget(value: unknown): OutboxTarget | null {
     value.kind === "channel" &&
     isString(value.channelId) &&
     value.channelId &&
-    isNullableString(value.recipientAgentId)
+    isNullableString(value.recipientAgentId) &&
+    (value.threadRootId === undefined || (isString(value.threadRootId) && value.threadRootId))
   )
     return {
       kind: "channel",
       serverId: value.serverId,
       channelId: value.channelId,
       recipientAgentId: value.recipientAgentId,
+      ...(value.threadRootId === undefined ? {} : { threadRootId: value.threadRootId }),
     };
   return null;
 }

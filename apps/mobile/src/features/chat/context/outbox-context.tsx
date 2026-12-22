@@ -268,6 +268,7 @@ async function deliverOutboxMessage(
             recipientAgentId: target.recipientAgentId,
             replyToMessageId: message.replyToMessageId,
             attachmentDraftIds: ids,
+            ...(target.threadRootId === undefined ? {} : { threadRootId: target.threadRootId }),
           },
           { waitForRefresh: true },
         );

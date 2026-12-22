@@ -6,6 +6,7 @@ import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
+import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
 import { type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -93,6 +94,7 @@ import {
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
+import { RoomThreadRow } from "@/features/rooms-shared/components/room-thread-row";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import {
@@ -384,6 +386,12 @@ interface ChatMessageListProps {
   topInset: number;
   onRetryHistory: () => void;
   onReply?: (message: ChatBubbleMessage) => void;
+  /** Opens a thread of a shared room, by the id of its first message. Absent where the chat has no threads. */
+  onOpenThread?: (rootId: string, write: boolean) => void;
+  /** The messages that can have a thread. Keep the set stable while its ids stay the same. */
+  threadRootIds?: ReadonlySet<string>;
+  /** The threads that show a line, by the message that each line stands under. */
+  threadLines?: ReadonlyMap<string, readonly RoomThreadLine[]>;
   /** Copies the conversation through a message of `branchPoints` into a new thread. */
   onBranch?: (message: ChatBubbleMessage) => void;
   /** Deletes a message for everyone. Absent where the host cannot delete messages. */
@@ -497,6 +505,8 @@ interface MessageRowShared {
   canPin: boolean;
   /** The pinned messages of this chat. Empty where the chat cannot pin. */
   pinnedIds: ReadonlySet<string>;
+  /** The messages that can have a thread, in a shared room. */
+  threadRootIds: ReadonlySet<string>;
   /** The open channels that the text of a message can go to. Empty where it cannot go to one. */
   sendChannels: readonly { id: string; name: string }[];
   canSelectText: boolean;
@@ -519,6 +529,8 @@ interface MessageRowShared {
   ) => Promise<void>;
   actions: {
     reply: (message: ChatBubbleMessage) => void;
+    /** `write` shows the keyboard, after Reply in thread. */
+    openThread: (rootId: string, write: boolean) => void;
     branch: (message: ChatBubbleMessage) => void;
     selectQuestion: (messageId: string) => void;
     react: (message: ChatBubbleMessage, emoji: string | null) => Promise<void>;
@@ -766,6 +778,9 @@ const MessageRow = memo(function MessageRow({
             reactions: bubble.reactions,
             onReact: shared.canReact ? (emoji) => shared.actions.react(bubble, emoji) : undefined,
             onReply: shared.canReply ? () => shared.actions.reply(bubble) : undefined,
+            onReplyInThread: shared.threadRootIds.has(bubble.id)
+              ? () => shared.actions.openThread(bubble.id, true)
+              : undefined,
             onBranch: shared.branchPoints.has(bubble.id) ? () => shared.actions.branch(bubble) : undefined,
             onSelectText: selectable ? () => shared.actions.selectText(bubble) : undefined,
             onDelete:
@@ -1289,6 +1304,7 @@ interface RowContextValue {
   outboxStatuses: ReadonlyMap<string, OutboxRowStatus> | undefined;
   selectingMessageId: string | null;
   turnSummaries: ReadonlyMap<string, TurnStepsSummary> | undefined;
+  threadLines: ReadonlyMap<string, readonly RoomThreadLine[]> | undefined;
   onOpenTurn: ((turnId: string) => void) | undefined;
   /** The day and time above each message that opens a day. */
   dayLabels: ReadonlyMap<string, string>;
@@ -1492,6 +1508,16 @@ function ChatRow({ item }: { item: VisibleMessage }) {
       ) : (
         messageRow
       )}
+      {row.threadLines?.get(message.id)?.map((line) => (
+        <RoomThreadRow
+          key={line.rootId}
+          line={line}
+          agentsById={row.shared.agentsById}
+          people={row.shared.roomPeople}
+          own={message.kind === "message" && message.author === "user"}
+          onOpen={() => row.shared.actions.openThread(line.rootId, false)}
+        />
+      ))}
       {row.branchDivider?.rowId === message.id ? (
         <BranchDividerRow label={row.branchDivider.label} onOpen={row.branchDivider.onOpen} muted={row.shared.muted} />
       ) : null}
@@ -1673,6 +1699,9 @@ export const ChatMessageList = memo(function ChatMessageList({
   topInset,
   onRetryHistory,
   onReply,
+  onOpenThread,
+  threadRootIds = NO_IDS,
+  threadLines,
   onBranch,
   onDeleteMessage,
   deletesAnyMessage = false,
@@ -1948,6 +1977,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const selectionArea = useRef<ViewInstance | null>(null);
   const actionHandlers = useRef({
     onReply,
+    onOpenThread,
     onBranch,
     onReact,
     onDeleteMessage,
@@ -1962,6 +1992,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   });
   actionHandlers.current = {
     onReply,
+    onOpenThread,
     onBranch,
     onReact,
     onDeleteMessage,
@@ -1977,6 +2008,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const actions = useMemo<MessageRowShared["actions"]>(
     () => ({
       reply: (message) => actionHandlers.current.onReply?.(message),
+      openThread: (rootId, write) => actionHandlers.current.onOpenThread?.(rootId, write),
       branch: (message) => actionHandlers.current.onBranch?.(message),
       selectQuestion: (messageId) => actionHandlers.current.onSelectQuestion?.(messageId),
       react: async (message, emoji) => actionHandlers.current.onReact?.(message, emoji),
@@ -2029,6 +2061,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const canMarkUnread = Boolean(onMarkUnread);
   const canPin = Boolean(onTogglePin);
   const shownPinnedIds = onTogglePin ? pinnedMessageIds : NO_IDS;
+  const shownThreadRootIds = onOpenThread ? threadRootIds : NO_IDS;
   const shownSendChannels = onSendToChannel ? sendChannels : NO_CHANNELS;
   const canSelectText = Boolean(onSelectText);
   const canSelectQuestion = Boolean(onSelectQuestion);
@@ -2068,6 +2101,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       canMarkUnread,
       canPin,
       pinnedIds: shownPinnedIds,
+      threadRootIds: shownThreadRootIds,
       sendChannels: shownSendChannels,
       canSelectText,
       canSelectQuestion,
@@ -2110,6 +2144,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       canMarkUnread,
       canPin,
       shownPinnedIds,
+      shownThreadRootIds,
       shownSendChannels,
       canSelectText,
       canSelectQuestion,
@@ -2188,6 +2223,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       outboxStatuses,
       selectingMessageId,
       turnSummaries,
+      threadLines,
       onOpenTurn,
       dayLabels,
       calmStampColor,
@@ -2214,6 +2250,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       outboxStatuses,
       selectingMessageId,
       turnSummaries,
+      threadLines,
       onOpenTurn,
       dayLabels,
       calmStampColor,

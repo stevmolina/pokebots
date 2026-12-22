@@ -1,4 +1,6 @@
-import type { RespondToPromptInput } from "@pokebots/contracts/ipc";
+import type { ChannelPage, RespondToPromptInput } from "@pokebots/contracts/ipc";
+import { roomConversation, roomThreadLines } from "@pokebots/contracts/room-threads";
+import { isSharedSpeech } from "@pokebots/contracts/shared-rooms-stored";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -6,10 +8,13 @@ import { ChatView } from "@/features/chat/components/chat-view";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
-import { projectChannelMessages } from "@/features/chat/model/chat-messages";
+import { keptIdSet, projectChannelMessages } from "@/features/chat/model/chat-messages";
+import { requestComposerFocus } from "@/features/chat/model/composer-requests";
+import { channelChatId } from "@/features/chat/model/outbox";
 import { type TurnStepsSummary, unansweredChannelTurnSummaries } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { roomLine } from "@/features/rooms-shared/model/shared-room";
+import { useRoomThreadPages } from "@/features/rooms-shared/model/use-room-thread-pages";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import {
   useApprovalRequests,
@@ -25,12 +30,59 @@ import { useChannel } from "../components/use-channels";
 import { channelTaskActivities, channelTasksNeedingAction } from "../model/channel-task-actions";
 import { firstUnreadChannelMessageId } from "../model/channel-unread";
 
-export function ChannelChatScreen() {
-  const { channelId, serverId } = useLocalSearchParams<{ channelId: string; serverId: string }>();
-  return <ChannelChat key={`${serverId}:${channelId}`} channelId={channelId} serverId={serverId} />;
+/**
+ * The messages of the main chat, or of one thread. A question that waits in a thread is in the main
+ * chat too, so a person who does not open the thread can answer it.
+ */
+function shownConversation(room: ChannelPage, threadRootId: string | null): ChannelPage {
+  const shown = roomConversation(room, threadRootId);
+  if (threadRootId !== null || shown === room) return shown;
+  const ids = new Set(shown.messages.map((entry) => entry.id));
+  const waits = (entry: ChannelPage["messages"][number]) =>
+    !entry.superseded && entry.message.questionPrompt !== undefined && !entry.message.questionPrompt.resolution;
+  return { ...shown, messages: room.messages.filter((entry) => ids.has(entry.id) || waits(entry)) };
 }
 
-function ChannelChat({ channelId, serverId }: { channelId: string; serverId: string }) {
+/** The first unread message of the main chat. Null when only replies of threads are unread. */
+function firstUnreadMainMessageId(room: ChannelPage, main: ChannelPage, unreadCount: number, memberId: string | null) {
+  const first = firstUnreadChannelMessageId(room.messages, unreadCount, memberId);
+  const sequence = room.messages.find((entry) => entry.id === first)?.sequence;
+  if (sequence === undefined) return null;
+  return main.messages.find((entry) => entry.sequence >= sequence && entry.author.id !== memberId)?.id ?? null;
+}
+
+export function ChannelChatScreen() {
+  const { channelId, serverId } = useLocalSearchParams<{ channelId: string; serverId: string }>();
+  return <ChannelChat key={`${serverId}:${channelId}`} channelId={channelId} serverId={serverId} threadRootId={null} />;
+}
+
+/** One thread of a shared room: its first message, the replies, and a message box of its own. */
+export function RoomThreadScreen() {
+  const { channelId, serverId, rootId } = useLocalSearchParams<{
+    channelId: string;
+    serverId: string;
+    rootId: string;
+  }>();
+  return (
+    <ChannelChat
+      key={`${serverId}:${channelId}:${rootId}`}
+      channelId={channelId}
+      serverId={serverId}
+      threadRootId={rootId}
+    />
+  );
+}
+
+function ChannelChat({
+  channelId,
+  serverId,
+  threadRootId,
+}: {
+  channelId: string;
+  serverId: string;
+  /** The first message of the thread on the screen, or null for the main chat. */
+  threadRootId: string | null;
+}) {
   const { t } = useText();
   const leaveChat = useLeaveChat();
   // The chat does not show the latest message of each agent, so a new message keeps the same list and
@@ -41,7 +93,13 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   // only when this route unmounts; the workspace pauses network reads in the background.
   // Only this channel: a change to another channel of the server does not render the chat again.
   const state = useChannel(serverId, channelId);
-  const page = state.page;
+  const inThread = threadRootId !== null;
+  // The host gives the room with its threads in one list. The screen shows the main chat or one thread.
+  const roomPage = state.page;
+  const page = useMemo(
+    () => (roomPage ? shownConversation(roomPage, threadRootId) : undefined),
+    [roomPage, threadRootId],
+  );
   const summary = state.summary;
   const channel = summary ?? page?.channel;
   const online = server?.state === "online";
@@ -57,6 +115,14 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       projectChannelMessages(page?.messages ?? [], page?.tasks ?? [], server?.membershipId ?? null, progressUpdates),
     [page?.messages, page?.tasks, server?.membershipId, progressUpdates],
   );
+  // A reply can quote a message of the room outside this thread.
+  const referenceMessages = useMemo(
+    () =>
+      roomPage === page
+        ? messages
+        : projectChannelMessages(roomPage?.messages ?? [], roomPage?.tasks ?? [], server?.membershipId ?? null),
+    [roomPage, page, messages, server?.membershipId],
+  );
   // A host with channel-attention-v1 names the thread of each member in this channel. A request on
   // one of them belongs here, and not in the agent's own chat.
   const threadIds = useMemo(
@@ -70,11 +136,12 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   // The card waits for the page, which the answer needs.
   const threadWaits = useThreadWaits(serverId);
   const liveQuestions = useMemo(() => {
-    if (!online || archived || !threadIds || !page) return [];
+    // The host does not say which thread such a question is about, so its card is in the main chat.
+    if (!online || archived || !threadIds || !roomPage || inThread) return [];
     const key = (agentId: string, turnId: string | undefined, requestId: string | number) =>
       `${agentId}\n${turnId ?? ""}\n${String(requestId)}`;
     const saved = new Set(
-      page.messages.flatMap((entry) =>
+      roomPage.messages.flatMap((entry) =>
         entry.message.questionPrompt
           ? [key(entry.author.id, entry.message.turnId, entry.message.questionPrompt.requestId)]
           : [],
@@ -95,7 +162,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
           ]
         : [],
     );
-  }, [online, archived, threadIds, page, threadWaits]);
+  }, [online, archived, threadIds, roomPage, inThread, threadWaits]);
   const shownMessages = useMemo(
     () => (liveQuestions.length > 0 ? [...messages, ...liveQuestions.map((question) => question.message)] : messages),
     [messages, liveQuestions],
@@ -103,13 +170,13 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   const serverApprovals = useApprovalRequests(serverId);
   const approvals = useMemo(() => {
     if (archived) return [];
-    if (threadIds) return serverApprovals.filter((approval) => threadIds.has(approval.threadId));
-    // An older host: as on the desktop, a member's approval belongs here while that member runs a task of this channel.
+    if (threadIds && !inThread) return serverApprovals.filter((approval) => threadIds.has(approval.threadId));
+    // In a thread of a room, and on an older host: as on the desktop, a member's approval belongs here while that member runs a task of this chat.
     const workers = new Set(
       (page?.tasks ?? []).flatMap((task) => (task.state === "running" && task.ownerAgentId ? [task.ownerAgentId] : [])),
     );
     return serverApprovals.filter((approval) => workers.has(approval.agentId));
-  }, [serverApprovals, archived, threadIds, page?.tasks]);
+  }, [serverApprovals, archived, threadIds, inThread, page?.tasks]);
   const serverBrowserRequests = useBrowserRequests(serverId);
   // A member that asks in this channel waits for the person, and its row says what for. The steps
   // rows read this work also while the server is offline, so a running turn does not show as finished.
@@ -118,7 +185,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
     const working = channelTaskActivities(page?.tasks ?? [], page?.messages ?? [], channel?.leadAgentId ?? null);
     const waits = new Map<string, MobileAgentWaitReason>();
     for (const approval of approvals) waits.set(approval.agentId, "approval");
-    for (const request of serverBrowserRequests)
+    for (const request of inThread ? [] : serverBrowserRequests)
       if (threadIds?.has(request.threadId)) waits.set(request.agentId, "takeover");
     for (const entry of page?.messages ?? [])
       if (
@@ -152,6 +219,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
     approvals,
     serverBrowserRequests,
     threadIds,
+    inThread,
     liveQuestions,
   ]);
   const room = channel?.room;
@@ -196,7 +264,8 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
   // page that the host sends for this visit.
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const [freshPage, setFreshPage] = useState<"waiting" | "loaded" | "failed">("waiting");
-  const hasUnread = (summary?.unreadCount ?? 0) > 0;
+  // The host counts the replies of threads too. The line is of the main chat only.
+  const hasUnread = !inThread && (summary?.unreadCount ?? 0) > 0;
   const store = state.store;
   const readsPage = online && hasUnread && unreadLine === null;
   useEffect(() => {
@@ -223,7 +292,9 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       messageId:
         freshPage === "failed"
           ? null
-          : firstUnreadChannelMessageId(page.messages, summary.unreadCount, server?.membershipId ?? null),
+          : inThread || !roomPage
+            ? null
+            : firstUnreadMainMessageId(roomPage, page, summary.unreadCount, server?.membershipId ?? null),
     });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   // The line shows above the first of these messages that has a row.
@@ -262,6 +333,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       .catch(() => setOlderError(true))
       .finally(() => setOlderLoading(false));
   }, [store, serverId, channelId, olderLoading]);
+  useRoomThreadPages(roomPage, page, threadRootId, online, loadOlder);
   // The phone keeps a message while the server is offline and sends it when it is back.
   const canSend = Boolean(channel) && !archived && !removedFromRoom;
   const messageDelete = useMessageDelete(serverId, { kind: "channel", channelId });
@@ -303,8 +375,41 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       // A shared room also has a bridge on the host: the room view takes its place.
       bridge: channel?.bridge && !channel.room ? { servers: channel.bridge.servers } : null,
       room: channel?.room ?? null,
+      ...(threadRootId === null ? {} : { threadRootId }),
     }),
-    [channelId, serverId, name, members, channel?.icon, channel?.imageUrl, channel?.bridge, channel?.room],
+    [
+      channelId,
+      serverId,
+      name,
+      members,
+      channel?.icon,
+      channel?.imageUrl,
+      channel?.bridge,
+      channel?.room,
+      threadRootId,
+    ],
+  );
+  // The threads of a shared room, in its main chat. A thread has no threads of its own.
+  const threadsShown = !inThread && Boolean(room) && state.canThreadRooms;
+  const threadLines = useMemo(
+    () => (threadsShown ? roomThreadLines(roomPage?.messages ?? []) : undefined),
+    [threadsShown, roomPage?.messages],
+  );
+  const lastThreadRootIds = useRef<ReadonlySet<string> | null>(null);
+  const threadRootIds = useMemo(() => {
+    const entries = threadsShown && canSend ? (page?.messages ?? []) : [];
+    lastThreadRootIds.current = keptIdSet(
+      lastThreadRootIds.current,
+      entries.flatMap((entry) => (entry.threadRootId === undefined && isSharedSpeech(entry) ? [entry.id] : [])),
+    );
+    return lastThreadRootIds.current;
+  }, [threadsShown, canSend, page?.messages]);
+  const openThread = useCallback(
+    (rootId: string, write: boolean) => {
+      if (write) requestComposerFocus({ serverId, channelId: channelChatId(channelId, rootId) });
+      router.push({ pathname: "/channel-thread/[channelId]", params: { channelId, serverId, rootId } });
+    },
+    [channelId, serverId],
   );
   // A pull past the latest message opens the channel's info sheet on top of this chat, unless
   // Settings turns the pull off.
@@ -319,7 +424,7 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       agents={serverAgents}
       mentionAgents={members}
       projectedMessages={shownMessages}
-      referenceMessages={messages}
+      referenceMessages={referenceMessages}
       ready={Boolean(page)}
       historyLoadFailed={Boolean(state.error) || (!state.loading && !channel)}
       canSend={canSend}
@@ -335,6 +440,9 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       liveChannel={liveChannel}
       questionForm={questionForm}
       onSelectQuestion={selectPrompt}
+      onOpenThread={threadsShown ? openThread : undefined}
+      threadRootIds={threadRootIds}
+      threadLines={threadLines}
       approvals={approvals}
       channelThreadIds={threadIds}
       unreadLineMessageIds={unreadLineMessageIds}
@@ -345,15 +453,16 @@ function ChannelChat({ channelId, serverId }: { channelId: string; serverId: str
       readBoundary={throughSequence ? String(throughSequence) : null}
       markRead={markRead}
       fetchHistory={fetchHistory}
-      hasOlder={page?.olderCursor != null}
+      // A thread with its first message has all of its messages.
+      hasOlder={page?.olderCursor != null && !page.messages.some((entry) => entry.id === threadRootId)}
       olderLoading={olderLoading}
       olderError={olderError}
       loadOlder={loadOlder}
-      needsAction={channelTasksNeedingAction(page?.tasks ?? []).length > 0}
+      needsAction={!inThread && channelTasksNeedingAction(roomPage?.tasks ?? []).length > 0}
       channelLeadAgentId={channel?.leadAgentId ?? null}
       channelTurnSummaries={turnSummaries}
       onLeave={leaveChat}
-      onPullPastEnd={pullOn ? openInfo : null}
+      onPullPastEnd={pullOn && !inThread ? openInfo : null}
     />
   );
 }

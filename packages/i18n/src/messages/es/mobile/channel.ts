@@ -224,6 +224,18 @@ export const messages = {
   "mobile.channel.room.lineSignedOut": "Sin sesión en Rooms. Inicia sesión desde los ajustes de la sala.",
   "mobile.channel.room.lineOffline": "Los mensajes se envían cuando vuelva la conexión.",
   "mobile.channel.room.linePaused": "Los bots están en pausa en esta sala.",
+  "mobile.channel.room.threadReply": "Responder en hilo",
+  "mobile.channel.room.thread": "Hilo",
+  "mobile.channel.room.threadReplies": {
+    one: "{count} respuesta",
+    many: "{count} respuestas",
+    other: "{count} respuestas",
+  },
+  "mobile.channel.room.threadEarlier": {
+    one: "{count} respuesta en un hilo anterior",
+    many: "{count} respuestas en un hilo anterior",
+    other: "{count} respuestas en un hilo anterior",
+  },
   "mobile.channel.room.invitePeople": "Invitar personas",
   "mobile.channel.room.personActions": "{name}, opciones",
   "mobile.channel.room.removeTitle": "¿Quitar a {name}?",

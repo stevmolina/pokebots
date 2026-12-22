@@ -33,6 +33,7 @@ import {
 } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@pokebots/contracts/team-protocol/chat-history-v1";
+import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
 import { SHARED_ROOMS_CAPABILITY, SHARED_ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { sourceText } from "@pokebots/i18n/source";
@@ -65,6 +66,8 @@ export interface ChannelState {
   canBridge: boolean;
   /** The host has shared rooms (`shared-rooms-v1`). Only the owner of the server uses them. */
   canShareRooms: boolean;
+  /** The host keeps the threads of a shared room (`room-threads-v1`). */
+  canThreadRooms: boolean;
   loading: boolean;
   /** The host list has loaded at least once, or the host has no channels to list. */
   listed: boolean;
@@ -81,6 +84,7 @@ const FLAG_KEYS: readonly (keyof ChannelFlags)[] = [
   "canUseContextActions",
   "canBridge",
   "canShareRooms",
+  "canThreadRooms",
   "loading",
   "listed",
   "error",
@@ -111,6 +115,7 @@ const EMPTY: ChannelState = {
   canUseContextActions: false,
   canBridge: false,
   canShareRooms: false,
+  canThreadRooms: false,
   loading: false,
   listed: false,
   error: null,
@@ -247,6 +252,7 @@ export class MobileChannelStore {
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
       canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
       canShareRooms: capabilities.includes(SHARED_ROOMS_CAPABILITY),
+      canThreadRooms: capabilities.includes(ROOM_THREADS_CAPABILITY),
       // A host without channels has its whole list already: none. A kept copy goes.
       ...(supported ? {} : { listed: true, channels: [], pages: new Map() }),
     });
@@ -267,6 +273,7 @@ export class MobileChannelStore {
       canUseContextActions: capabilities.includes(CHAT_HISTORY_CAPABILITY),
       canBridge: capabilities.includes(CHANNEL_BRIDGE_CAPABILITY),
       canShareRooms: capabilities.includes(SHARED_ROOMS_CAPABILITY),
+      canThreadRooms: capabilities.includes(ROOM_THREADS_CAPABILITY),
       channels,
       pages: new Map(pages.filter((page) => ids.has(page.channel.id)).map((page) => [page.channel.id, page])),
     });
