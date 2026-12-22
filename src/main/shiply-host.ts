@@ -90,6 +90,8 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
   return {
     service,
     bridge,
+    /** The member key of the person at this computer. */
+    member: options.owner,
     agentHost,
     /** The agent tools are listed when a member has a link or this computer has devices. */
     toolsShown: () => accounts.linkedMembers().length > 0 || (options.devices?.available ?? false),

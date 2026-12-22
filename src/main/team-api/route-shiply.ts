@@ -56,7 +56,7 @@ export async function routeShiply(
   const body = await readJson(request);
   const id = member.id;
   const owner = { owner: member.role === "owner" };
-  const answer = async (): Promise<unknown> => {
+  const answer = async (): Promise<object> => {
     switch (url.pathname) {
       case SHIPLY_ROUTES.status:
         return service.status(id, owner);

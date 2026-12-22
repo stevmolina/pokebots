@@ -122,6 +122,8 @@ export const messages = {
   "status.agent.mcpToolCall": "De tool {tool} van de MCP-server {name} uitvoeren.",
   "status.agent.mcpSignInRequested":
     "De MCP-server {name} vraagt om in te loggen. Log in via Marktplaats, Apps, {name}.",
+  "status.agent.deviceApproval": "De agent vraagt om een betaald apparaat. Een persoon moet het goedkeuren onder Apparaten.",
+  "status.agent.deviceSession": "De agent heeft een apparaat gestart. Open het onder Apparaten.",
   "status.agent.uiBlockClosedByMessage": "Gesloten door een nieuw bericht",
   "status.agent.vaultAdded": "Opgeslagen in de Kluis: {name}",
   "status.agent.vaultUpdated": "Gewijzigd in de Kluis: {name}",

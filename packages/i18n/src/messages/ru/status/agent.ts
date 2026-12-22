@@ -110,6 +110,8 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Память: сохранено {saved}, обновлено {updated}, забыто {forgotten}, не изменено {notChanged}, потому что другая ветка изменила их раньше.",
   "status.agent.mcpToolCall": "Запустить инструмент {tool} MCP-сервера {name}.",
+  "status.agent.deviceApproval": "Агент просит платное устройство. Человек должен подтвердить это в разделе «Устройства».",
+  "status.agent.deviceSession": "Агент запустил устройство. Откройте его в разделе «Устройства».",
   "status.agent.uiBlockClosedByMessage": "Закрыто новым сообщением",
   "status.agent.nextStepContinues": "Агент остановился перед следующим шагом. Он продолжает ({current} из {limit}).",
   "status.agent.planContinues": "В плане есть незавершённые шаги. Агент продолжает ({current} из {limit}).",

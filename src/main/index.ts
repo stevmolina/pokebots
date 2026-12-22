@@ -72,7 +72,6 @@ import { acpRegistryIpcHandlers } from "./ipc/acp-registry-handlers";
 import { agentAdminIpcHandlers } from "./ipc/agent-admin-handlers";
 import { agentComputerIpcHandlers } from "./ipc/agent-computer-handlers";
 import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
-import { SHIPLY_LOCAL_MEMBER } from "./shiply-host";
 import { agentDockIpcHandlers } from "./ipc/agent-dock-handlers";
 import { agentFolderIpcHandlers } from "./ipc/agent-folder-handlers";
 import { agentIpcHandlers } from "./ipc/agent-handlers";
@@ -1153,11 +1152,7 @@ function registerIpcHandlers({
     ...roomsIpcHandlers({ rooms, centralAuth, remoteServers }),
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
-    ...shiplyIpcHandlers({
-      shiply: shiply.service,
-      member: () => host.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER,
-      remoteServers,
-    }),
+    ...shiplyIpcHandlers({ shiply: shiply.service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
@@ -1876,6 +1871,7 @@ if (!hasSingleInstanceLock) {
         interfaceSize,
         trace,
         appBehavior,
+        shiply,
       } = built;
 
       crashTrace = trace;
@@ -1884,7 +1880,7 @@ if (!hasSingleInstanceLock) {
       service.on("event", (event) => forwardAgentEvent("local", event));
       // Not an agent service event: a joined member gets only their own, from the Team API server.
       shiply.service.onChanged((member) => {
-        if (member === (host.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER))
+        if (member === shiply.member())
           forwardAgentEvent("local", { type: "shiply-changed" });
       });
       // A routine or its owner can be deleted outside the events API. Its route is then revoked here.

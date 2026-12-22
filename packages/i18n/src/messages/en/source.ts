@@ -17,6 +17,7 @@ import { messages as errorMessaging } from "./error/messaging";
 import { messages as errorProvider } from "./error/provider";
 import { messages as errorReference } from "./error/reference";
 import { messages as errorRemote } from "./error/remote";
+import { messages as errorShiply } from "./error/shiply";
 import { messages as errorSite } from "./error/site";
 import { messages as errorSkill } from "./error/skill";
 import { messages as errorStorage } from "./error/storage";
@@ -53,6 +54,7 @@ export const source = {
   ...errorBackend,
   ...errorSkill,
   ...errorMarketplace,
+  ...errorShiply,
   ...errorSite,
   ...errorBilling,
   ...errorAttachment,

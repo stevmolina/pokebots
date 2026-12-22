@@ -2695,6 +2695,22 @@
     "tr",
     "zh"
   ],
+  "mobile.chat.computerLiveView.subtitle": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "tr",
+    "zh"
+  ],
   "mobile.chat.computerLiveView.title": [
     "ar",
     "de",
@@ -8174,22 +8190,6 @@
     "zh"
   ],
   "webClient.settings.connectionLog.title": [
-    "ar",
-    "de",
-    "es",
-    "fr",
-    "he",
-    "it",
-    "ja",
-    "ko",
-    "nl",
-    "pl",
-    "pt",
-    "ru",
-    "tr",
-    "zh"
-  ],
-  "mobile.chat.computerLiveView.subtitle": [
     "ar",
     "de",
     "es",

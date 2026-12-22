@@ -2632,11 +2632,13 @@ export async function createApplicationServices({
   // The Shiply link of each member, and the simulators that the owner offers to Shiply.
   // `host` is built later, after the agent service; the owner is read when it is needed.
   let shiplyOwnerHost: HostService | null = null;
+  /** The owner of a server without an account, who signs in with a password. */
+  let shiplyTeamOwner: () => string | null = () => null;
   const shiply = await createShiplyHost({
     path: join(app.getPath("userData"), SHIPLY_LINKS_FILE),
     cipher: secretCipher,
     devices: simulatorDevices,
-    owner: () => shiplyOwnerHost?.conversationSender()?.id ?? SHIPLY_LOCAL_MEMBER,
+    owner: () => shiplyOwnerHost?.conversationSender()?.id ?? shiplyTeamOwner() ?? SHIPLY_LOCAL_MEMBER,
     url: process.env.OPENBOT_SHIPLY_URL,
     fetch: accountServiceFetch,
     shrinkFrame: scaleDeviceFrame,
@@ -4206,10 +4208,6 @@ export async function createApplicationServices({
     void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
     roomsListener?.refresh();
   };
-  shiplyOwnerHost = host;
-  shiply.bridge.sync();
-  // The signed-in person is the owner of the offer, so a change of account starts or stops the polls.
-  centralAuth.on("changed", shiply.bridge.sync);
   centralAuth.on("changed", checkNativeIntegrations);
   const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
   nativeIntegrationCheck.unref?.();
@@ -4687,6 +4685,11 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  shiplyOwnerHost = host;
+  shiplyTeamOwner = () => teamStore.getOwnerMemberId();
+  shiply.bridge.sync();
+  // The signed-in person is the owner of the offer, so a change of account starts or stops the polls.
+  centralAuth.on("changed", shiply.bridge.sync);
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
   const signedInState = centralAuth.getState();
   if (localServerChild) {

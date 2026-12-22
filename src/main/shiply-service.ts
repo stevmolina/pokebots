@@ -253,7 +253,7 @@ export class ShiplyService {
         return this.#startResult(member, pending.input, pending.origin, started);
       } catch (error) {
         // The same key never books twice, so the person can press Approve again.
-        if (pending.value.state === "starting") this.#setRequest(pending, { state: "pending" });
+        if (this.#requestState(pending) === "starting") this.#setRequest(pending, { state: "pending" });
         throw error;
       }
     });
@@ -533,6 +533,11 @@ export class ShiplyService {
 
   #requestByKey(member: string, key: string): PendingRequest | undefined {
     return [...this.#requests.values()].find((pending) => pending.member === member && pending.input.key === key);
+  }
+
+  /** Read through a method, because the compiler does not see that an `await` changed it. */
+  #requestState(pending: PendingRequest): ShiplyRequest["state"] {
+    return pending.value.state;
   }
 
   #setRequest(pending: PendingRequest, change: Partial<ShiplyRequest>): void {
