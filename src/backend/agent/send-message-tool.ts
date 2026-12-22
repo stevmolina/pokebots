@@ -162,9 +162,14 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       .map(({ delivery }) => host.mailbox.messagingOrigin(delivery.id))
       .find((origin) => origin !== null);
     // A request from a side thread: the teammate's answer goes back to that thread.
-    const senderTaskId = turnDeliveries
-      .map(({ delivery }) => host.mailbox.taskIdForDelivery(delivery.id))
-      .find((taskId) => taskId !== null);
+    const senderThreadId = host.conversation.publicThreadId(senderAgentId, params.threadId);
+    const ownerOnly = isOwnerThread(senderThreadId);
+    // A turn that the provider started itself has no delivery. In a thread for the owner only, the thread
+    // names the task, so the message and its answer stay out of the own chat, which other members read.
+    const senderTaskId =
+      turnDeliveries
+        .map(({ delivery }) => host.mailbox.taskIdForDelivery(delivery.id))
+        .find((taskId) => taskId !== null) ?? (ownerOnly ? host.tasks.taskForThread(senderThreadId) : null);
     // Another session of this agent is allowed. The session that is running this call is not:
     // that delivery would answer itself.
     if (recipientValues.includes(senderAgentId)) {
@@ -211,7 +216,6 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     }
 
     const text = params.arguments.text;
-    const ownerOnly = isOwnerThread(host.conversation.publicThreadId(senderAgentId, params.threadId));
 
     if (openNewThread) {
       const targets = recipientValues.map((agentId) => ({
@@ -290,6 +294,9 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     } else if (requestedTaskId) {
       const [singleRecipient] = recipientValues;
       if (!singleRecipient) throw new Error(sourceText("error.backend.recipientRequired"));
+      // Any member can ask an agent to send this, so a thread for the owner only does not exist here.
+      if (isOwnerThread(requestedTaskId) && !ownerOnly)
+        return openBotToolFailure(sourceText("error.backend.threadNotFound"));
       const target = host.tasks.validateMessageTarget(singleRecipient, requestedTaskId);
       if (!target.ok) return openBotToolFailure(target.error);
       taskId = target.task.taskId;

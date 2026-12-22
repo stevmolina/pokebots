@@ -308,7 +308,8 @@ export class AgentTasks implements TaskLanes {
 
   /**
    * Open side threads that are not routine runs, newest first. `list_agents` and `read_agent`
-   * return this so another session can be named by `taskId`.
+   * return this so another session can be named by `taskId`. A thread for the owner only is not in it:
+   * any member can ask an agent for the list.
    */
   openThreadSummaries(
     agentId: string,
@@ -317,7 +318,7 @@ export class AgentTasks implements TaskLanes {
     const queued = new Set(this.#mailbox.queuedTaskIds(agentId));
     return this.#store
       .list(agentId)
-      .filter((task) => task.closedAt === null && task.routineId === null)
+      .filter((task) => task.closedAt === null && task.routineId === null && !isOwnerThread(task.threadId))
       .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0))
       .slice(0, limit)
       .map((task) => ({

@@ -198,7 +198,8 @@ other members it is not in a list, a search, an event or a notification, and a r
 of the tasks that it starts and of its branches. The history tools of the agent do not read these threads from
 another chat, because any member can ask the agent there. Such a task cannot
 wait for a later event, and it can message a teammate only in a new thread, which is for the owner only too. Its
-session gets no memory review and stays out of an export of the server. The result does not go in the channel, because
+session gets no memory review, cannot change memories or post in a channel, and stays out of an export of the server.
+An agent does not list it, cannot message it from another chat, and sends no result of it to one. The result does not go in the channel, because
 a channel row reaches the room and later prompts. The owner reads it in a second card and presses **Share in
 the room** or **Keep private**. For a request in a thread, the answer, the notes and the shared result stay in
 that thread: the mark of the task holds its first message, also after a restart.

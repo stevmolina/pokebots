@@ -641,6 +641,8 @@ export class SharedRoomChannel {
     if (!open || !agent) return;
     const prompt = this.#prompt(open.channel, open.room, agent, request.requestId);
     if (prompt === null) return;
+    // Read before the turn: the owner can delete the request while the model works.
+    const thread = this.#thread(request.channelId, request.requestId);
     const queue = this.#queue(request.channelId);
     const { pauses } = queue;
     const stillOpen = () => queue.pauses === pauses && this.#open(request.channelId) !== null;
@@ -650,7 +652,6 @@ export class SharedRoomChannel {
       queue.unanswered.push(Date.now());
       return;
     }
-    const thread = this.#thread(request.channelId, request.requestId);
     let { text } = answer;
     if (answer.action) {
       const proposal = this.proposals?.propose(request.channelId, agent, prompt.asker, answer.action, thread);

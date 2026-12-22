@@ -342,6 +342,14 @@ const SHARED_ROOM_REFUSED_TOOLS: ReadonlySet<string> = new Set([
   "forget_memory",
 ]);
 
+/** The tools that put words where other members read them: the memories of the agent and the channels. */
+const OWNER_THREAD_REFUSED_TOOLS: ReadonlySet<string> = new Set([
+  "remember",
+  "forget_memory",
+  "set_memory_inclusion",
+  "send_to_channel",
+]);
+
 /** What `pin_message` tells the agent when the host refuses its pin. */
 const PIN_REFUSALS: Record<AgentPinRefusal, string> = {
   "not-found": "That message cannot be pinned: it is still streaming, it is a status line, or it was deleted.",
@@ -2377,6 +2385,10 @@ export class OpenBotToolRouter {
         taskChannelId: channelId,
       });
     }
+    if (OWNER_THREAD_REFUSED_TOOLS.has(params.tool) && isOwnerThread(executionThreadId))
+      return openBotToolFailure(
+        "This tool does not work in this task, because other members can read what it saves or posts. Put the result in your final answer: only the owner reads it.",
+      );
     if (params.tool === "send_to_channel") {
       if (channelId) return openBotToolFailure("Use channel_assign or channel_transfer for channel work.");
       // A channel result does not come back, so the person in the external chat would get no answer (#6160).

@@ -2804,7 +2804,9 @@ export class MailboxStore {
       return null;
     const answerTaskId = this.answerTaskId(teammateId, request.id, [requesterId]);
     const taskId = answerTaskId && taskOpen(answerTaskId) ? answerTaskId : undefined;
-    if (answerTaskId && !taskId && isOwnerThread(answerTaskId)) return null;
+    const workTaskId = this.taskIdForDelivery(deliveryId);
+    if (!(taskId && isOwnerThread(taskId)) && [answerTaskId, workTaskId].some((id) => id && isOwnerThread(id)))
+      return null;
     yield* this.enqueue({
       sender: { kind: "agent", agentId: teammateId },
       recipientAgentIds: [requesterId],

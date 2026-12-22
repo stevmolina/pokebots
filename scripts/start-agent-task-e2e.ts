@@ -659,7 +659,7 @@ async function fixtureLog(tag: string) {
 type TaskToolArguments = z.input<
   typeof startAgentTaskToolSchema | typeof startTaskToolSchema | typeof stopAgentTaskToolSchema
 >;
-type MessageToolArguments = { recipientAgentIds: string[]; text: string; newThread?: boolean };
+type MessageToolArguments = { recipientAgentIds: string[]; text: string; newThread?: boolean; taskId?: string };
 const command = (tag: string, tool: string, args: TaskToolArguments | MessageToolArguments | Record<string, string>) =>
   `<<CALL${JSON.stringify({ tag, tool, args })}CALL>>`;
 const launchInfo = z.object({ threadId: z.string(), agentId: z.string() });
@@ -1772,6 +1772,27 @@ try {
   const teammate = (await tasks(target.id, ownerToken)).filter(({ id }) => id.startsWith("openbot-thread-owner-"));
   assert.equal(teammate.length, 1);
   assert.ok(!(await tasks(target.id)).some(({ id }) => id === teammate[0]?.id));
+  // Any member can ask an agent in its main chat to list these threads or to message one.
+  for (const [tag, asker, tool, args] of [
+    ["OPEN-THREADS", roomBot.id, "read_agent", {}],
+    ["OPEN-THREADS-TEAMMATE", target.id, "read_agent", { agentId: roomBot.id }],
+    ["OPEN-THREADS-ALL", target.id, "list_agents", {}],
+  ] as const) {
+    await send(asker, command(tag, tool, args));
+    const answer = (await fixtureLog(tag)).result;
+    assert.equal(answer?.success, true, tag);
+    assert.ok(!JSON.stringify(answer).includes("openbot-thread-owner-"), tag);
+  }
+  const askResult = { recipientAgentIds: [roomBot.id], text: "RUN ROOM-REPEAT", taskId: ownerTask.id };
+  await send(target.id, command("ROOM-ASK-RESULT", "send_message", askResult));
+  assert.equal((await fixtureLog("ROOM-ASK-RESULT")).result?.success, false);
+  assert.ok(!(await fixtureEntries()).some(({ tag }) => tag === "ROOM-REPEAT"));
+  // What it learns does not go in the memories of the agent or in a channel, which members read.
+  await approve(command("ROOM-REMEMBER", "remember", { text: "May revenue was 12." }));
+  assert.equal((await fixtureLog("ROOM-REMEMBER")).result?.success, false);
+  await approve(command("ROOM-CHANNEL", "send_to_channel", { channelId: roomId, text: "May revenue was 12." }));
+  const posted = (await fixtureLog("ROOM-CHANNEL")).result;
+  assert.ok(posted?.success === false && posted.contentItems[0]?.text.includes("does not work in this task"));
   report.checks.approvedRoomActionIsHiddenFromOtherMembers = true;
   assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text === "RESULT ROOM-ACTION"));
   await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));

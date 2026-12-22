@@ -66,7 +66,7 @@ export interface SharedRoomLaunchMark {
   id: string;
   channelId: string;
   /** The thread of the room that the request came from. Absent for the main chat. */
-  threadRootId?: string;
+  threadRootId?: string | undefined;
 }
 
 /** The mark on the launch of an approved action: its id, the thread of the request, and its room. */
