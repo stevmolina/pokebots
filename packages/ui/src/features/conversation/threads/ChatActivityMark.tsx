@@ -106,14 +106,22 @@ function ActivityPaths(props: { activity: ChatActivity }) {
       return (
         <>
           <path opacity=".25" d="M3 6h17M3 12h13M3 18h10" />
-          <path class="chat-activity-write" d="M3 6h17M3 12h13M3 18h10" />
+          <g class="chat-activity-write">
+            <svg aria-hidden="true" x="2.15" width="41.7" height="24" viewBox="2.15 0 41.7 24">
+              <path d="M3 6h17M3 12h13M3 18h10" />
+            </svg>
+          </g>
         </>
       );
     case "testing":
       return (
         <>
           <circle cx="12" cy="12" r="9" opacity=".55" />
-          <path class="chat-activity-check" d="M7 12l3 3 7-7" />
+          <g class="chat-activity-check">
+            <svg aria-hidden="true" x="6.15" width="10.9" height="24" viewBox="6.15 0 10.9 24">
+              <path d="M7 12l3 3 7-7" />
+            </svg>
+          </g>
         </>
       );
     case "running":
@@ -218,7 +226,6 @@ export function ChatActivityMark(props: {
       <span class="chat-activity-mark" aria-hidden="true" ref={element}>
         <svg
           aria-hidden="true"
-          data-activity={props.activity}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
