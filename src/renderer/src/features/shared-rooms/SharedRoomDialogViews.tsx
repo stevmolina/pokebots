@@ -359,9 +359,10 @@ export function InvitePeopleDialogView(
     failed: NonNullable<SharedRoomsResult["failed"]>;
     me: SharedRoomMe | null;
     signIn?: SignInNotice;
-    onInvite: (people: SharedRoomInvitee[]) => Promise<NonNullable<SharedRoomsResult["failed"]>>;
-    /** A new invite link of the room. */
-    onLink: () => Promise<string>;
+    /** Who got no invitation. Nothing when the account signed out: the dialog then shows the sign-in. */
+    onInvite: (people: SharedRoomInvitee[]) => Promise<SharedRoomsResult["failed"]>;
+    /** A new invite link of the room. Nothing when the account signed out. */
+    onLink: () => Promise<string | undefined>;
     onSaveAlias: (alias: string) => Promise<void>;
     onClose: () => void;
   },
@@ -387,6 +388,7 @@ export function InvitePeopleDialogView(
     void request.run(async () => {
       const sent = people.people();
       const failed = await props.onInvite(invitees);
+      if (!failed) return;
       if (failed.length) people.setPeople(failedChips(failed, sent));
       else props.onClose();
     });
@@ -395,6 +397,7 @@ export function InvitePeopleDialogView(
   async function copyLink() {
     await request.run(async () => {
       const made = await props.onLink();
+      if (!made) return;
       setLink(made);
       // A browser can refuse the clipboard after the wait. The link stays, and one press copies it.
       try {

@@ -38,6 +38,8 @@ export interface MockSharedRoomsScenario {
   room?: Partial<Pick<SharedRoomView, "connection" | "paused" | "stopped" | "role" | "name">>;
   /** No other person yet, and no message. */
   alone?: boolean;
+  /** An invitation still waits, with `alone`. */
+  waiting?: boolean;
   /** How many invitations wait. One without it. */
   invitations?: number;
   /** Names of 40 unbroken characters. */
@@ -46,6 +48,8 @@ export interface MockSharedRoomsScenario {
   botsPaused?: boolean;
   /** Messages of the room that the reader has not seen. */
   unread?: number;
+  /** No Rooms account is connected. */
+  signedOut?: boolean;
   /** What the Rooms service can do. An old one has none of this. */
   features?: SharedRoomFeature[];
 }
@@ -308,7 +312,7 @@ export function createMockSharedRooms(
     if (scenario.alone) {
       people = people.filter((person) => person.you);
       host.messages.set(channelId, []);
-      pending.delete(channelId);
+      if (!scenario.waiting) pending.delete(channelId);
     }
     if (scenario.longNames) people = people.map((person) => (person.you ? person : { ...person, name: long }));
     const role = scenario.room?.role;
@@ -336,6 +340,7 @@ export function createMockSharedRooms(
   });
 
   async function execute(request: SharedRoomsRequest): Promise<SharedRoomsResult> {
+    if (scenario.signedOut) return { connected: false };
     switch (request.kind) {
       case "state":
         return {
@@ -456,7 +461,8 @@ export function createMockSharedRooms(
     }
   }
 
-  const unread = (channelId: string) => (host.channels.get(channelId)?.room ? (scenario.unread ?? 0) : 0);
+  const unread = (channelId: string) =>
+    host.channels.get(channelId)?.room?.roomId === "r_launch_week" ? (scenario.unread ?? 0) : 0;
 
   return { execute, unread };
 }

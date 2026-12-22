@@ -198,15 +198,13 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
       signIn={signIn()}
       onInvite={async (people) => {
         const result = await store.execute({ kind: "invite", channelId: dialog.channelId, people }, serverId());
-        if (!result.connected) {
-          setConnected(false);
-          throw new Error(t("sharedRooms.signedOut"));
-        }
+        if (!result.connected) return void setConnected(false);
         await channels.refresh();
         return result.failed ?? [];
       }}
       onLink={async () => {
         const result = await store.execute({ kind: "link", channelId: dialog.channelId }, serverId());
+        if (!result.connected) return void setConnected(false);
         if (!result.link) throw new Error(t("sharedRooms.failed"));
         return result.link;
       }}

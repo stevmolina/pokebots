@@ -1,3 +1,4 @@
+import { LOCAL_SERVER_ID } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { decodeSharedRoomsRequest } from "@pokebots/contracts/shared-rooms-decoding";
 import { ROOMS_CAPABILITY, ROOMS_ROUTE } from "@pokebots/contracts/team-protocol/rooms-v1";
@@ -74,7 +75,7 @@ const webRuntimeWith =
     const base = mockWebRuntimeFor(mock, events);
     const request: TeamApiRequest = async (_method, path, decode, body) => {
       if (path === SHARED_ROOMS_ROUTE)
-        return decode(await mock.api.sharedRooms.execute(decodeSharedRoomsRequest(body)));
+        return decode(await mock.api.sharedRooms.execute(decodeSharedRoomsRequest(body), LOCAL_SERVER_ID));
       if (path !== ROOMS_ROUTE) throw new Error(`No preview answer for ${path}.`);
       const field = isDynamicRecord(body) ? body : {};
       if (field.kind === "wait") return new Promise(() => {});
@@ -123,6 +124,10 @@ export const Sidebar: Story = { render: () => <RoomApp open={false} privateChann
 /** A Rooms service from before aliases, member lists and files. */
 export const OldService: Story = room({ features: [] });
 export const Alone: Story = room({ alone: true });
+/** A room that only I am in, with an invitation that waits for an answer. */
+export const Waiting: Story = room({ alone: true, waiting: true });
+/** No Rooms account: the new room dialog shows the sign-in. */
+export const AccountSignedOut: Story = { render: () => <RoomApp open={false} scenario={{ signedOut: true }} /> };
 export const Offline: Story = room({ room: { connection: "offline" } });
 export const SignedOut: Story = room({ room: { connection: "signed-out" } });
 export const Removed: Story = room({ room: { connection: "removed" } });
@@ -172,7 +177,7 @@ const createWith = (onCreate: () => Promise<void>): Story => ({
   ),
 });
 export const NewRoomDialogRefused: Story = createWith(async () => {
-  throw new Error("Connect your Rooms account to use this room.");
+  throw new Error("Rooms did not answer. Try again.");
 });
 export const NewRoomDialogBusy: Story = createWith(() => new Promise<void>(() => undefined));
 export const NewRoomDialogLight: Story = { ...create, globals: light };
@@ -232,6 +237,8 @@ const web = (createRuntime: WebRuntimeFactory): Story => ({
         createRuntime={createRuntime}
         language="system"
         onChangeLanguage={() => {}}
+        appearance="system"
+        onChangeAppearance={() => {}}
       />
     </div>
   ),
