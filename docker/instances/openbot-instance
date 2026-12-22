@@ -797,6 +797,30 @@ wait_healthy() {
   return 1
 }
 
+# The hours between two automatic updates of instance $1. 0 updates as soon as an image is published.
+auto_update_hours() {
+  local hours
+  hours=$(setting "$1" OPENBOT_AUTO_UPDATE_HOURS)
+  hours=${hours:-20}
+  if ! [[ $hours =~ ^[0-9]{1,4}$ ]]; then
+    auto_log "$1" "OPENBOT_AUTO_UPDATE_HOURS=$hours is not a number of hours; using 20." >&2
+    hours=20
+  fi
+  echo "$((10#$hours))"
+}
+
+# The container of instance $1 is older than the time between two automatic updates. An update makes
+# the container again, so its age is the time since the last one. Each update disconnects every
+# client two times, and each push to `main` publishes an image, so the images of a day go in together.
+auto_update_due() {
+  local hours created
+  hours=$(auto_update_hours "$1")
+  [ "$hours" -gt 0 ] || return 0
+  created=$(docker inspect --format '{{.Created}}' "openbot-$1") || return 1
+  created=$(date -d "$created" +%s) || return 1
+  [ "$(($(date +%s) - created))" -ge "$((hours * 3600))" ]
+}
+
 # Updates instance $1 to the newest image of its env file when no agent works: pulls, backs up /data,
 # makes the container again and checks that it comes back. When it does not, it restores the backup
 # and the old image, and skips that image from then on. Holds the lock of the instance throughout.
@@ -815,6 +839,7 @@ auto_update_one() {
   fi
   lock_instance "$name"
   container_running "openbot-$name" || return 0
+  auto_update_due "$name" || return 0
   # Each pull leaves the image before it without a tag. Delete those that no container uses first, so
   # they do not fill the disk, also while busy agents delay the update. Tagged images stay.
   docker image prune --force --filter "label=$IMAGE_LABEL" >/dev/null ||

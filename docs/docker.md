@@ -282,7 +282,10 @@ its env file keeps that tag and offers no update in the app. An instance made be
 ### Automatic updates (Pokebots)
 
 `openbot-instance-auto-update.timer` runs `openbot-instance auto-update --all` every 10 minutes, so
-each instance updates by itself, as the Mac app does. A push to `main` publishes
+each instance updates by itself, about once a day. An update disconnects the clients two times: for
+the backup and for the new container. So the images of a day go in together, 20 hours or more after the
+last update. `OPENBOT_AUTO_UPDATE_HOURS` in the env file changes the time; `0` installs each image.
+An update from the app and `openbot-instance upgrade <name>` do not wait. A push to `main` publishes
 `ghcr.io/stevmolina/pokebots:latest`, the default image of the instances. For each instance it:
 
 1. pulls the image and stops when the container already runs it, or when it is older than the
