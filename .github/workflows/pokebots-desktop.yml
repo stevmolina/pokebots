@@ -46,6 +46,11 @@ jobs:
           POKEBOTS_DESKTOP_BETA: "1"
         run: |
           set -euo pipefail
+          # Git Bash tar treats a drive letter as a remote host. Use Windows tar.
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export PATH="$(cygpath -u "$WINDIR")/System32:$PATH"
+            tar --version
+          fi
           bun scripts/pokebots-desktop-config.ts
           bun run voice:prepare-runtime
           bun run prepare:remote-desktop-runtime
