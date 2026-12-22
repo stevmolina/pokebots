@@ -841,7 +841,8 @@ export function ConversationComposer() {
               agentId={props.agent?.id}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={
-                Boolean(channel) && (props.mentionAgents ?? props.agents).length + (channel?.guests?.()?.length ?? 0) > 1
+                Boolean(channel) &&
+                (props.mentionAgents ?? props.agents).length + (channel?.guests?.()?.length ?? 0) > 1
               }
               guests={channel?.guests?.()}
               skills={installedSkills()}
@@ -877,11 +878,14 @@ export function ConversationComposer() {
               onSubmitAlternate={submitOnModEnter()}
               sendShortcut={deviceSendShortcut(props.platform)}
               dictation={{ text: voiceLiveText(), final: voicePhase() === "transcribing" }}
-              onPasteFiles={(files, selection, text) => {
-                if (!channel?.attachmentsHidden?.()) pasteFiles(files, selection, undefined, text);
-              }}
+              // Without a receiver for files, a long paste stays text, as it must where no file can go.
+              onPasteFiles={
+                channel?.attachmentsHidden?.()
+                  ? undefined
+                  : (files, selection, text) => pasteFiles(files, selection, undefined, text)
+              }
               onCopyAttachments={editorSurface().onCopyAttachments}
-              onPasteAttachments={editorSurface().onPasteAttachments}
+              onPasteAttachments={channel?.attachmentsHidden?.() ? undefined : editorSurface().onPasteAttachments}
               onOpenAttachment={(attachment) =>
                 canPreviewAttachment(attachment)
                   ? void previewAttachment(attachment)
