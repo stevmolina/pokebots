@@ -198,6 +198,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     '"Yalnızca çalışma alanı" erişimli bir bot yalnızca kendi sunucusunda çalışır. Önce bot ayarlarında "Tam erişim" seçeneğini seçin.',
   "error.agent.runnerUnknown": "Bu sunucu o makineyi tanımıyor.",
+  "error.agent.runnerNoProvider": "{machine}, {provider} çalıştıramaz. Başka bir model veya başka bir makine seç.",
   "error.agent.runnerRefused": "Bilgisayar bu oturumu çalıştırmadı: {reason}",
   "error.agent.workPushFailed": "Bu oturumun işi git'e kaydedilemedi: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

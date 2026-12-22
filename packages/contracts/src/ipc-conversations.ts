@@ -83,6 +83,12 @@ export interface ReadConversationPageInput {
   limit?: number;
 }
 
+/** The saved newest page of one chat of a joined server: the agent's own chat, or a side thread. */
+export interface ReadSavedConversationPageInput {
+  agentId: string;
+  taskId?: string | undefined;
+}
+
 export interface ConversationPage {
   agentId: string;
   threadId: string | null;

@@ -1,4 +1,5 @@
 import { createStore } from "solid-js";
+import { isConnectionLoss } from "../../../connection-loss";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft, ConversationTarget, SendMessageResult } from "../conversation-types";
 
@@ -98,6 +99,12 @@ const LINK_DROPPED_REFERENCE = "http/503/remote_disconnected";
 const OFFLINE_WATCHDOG_MS = 20_000;
 
 /**
+ * How often a send that the host stores once goes out again by itself while the server list shows no
+ * disconnect. After that it is a normal failure with Retry. A reconnect starts the count again.
+ */
+const LINK_RETRY_LIMIT = 3;
+
+/**
  * How long the chat may take to load after a reconnect. A lost send that the chat does not show in
  * this time reads as not delivered.
  */
@@ -140,8 +147,11 @@ export function createPendingSendStore(
     describeError?: (error: unknown) => { message: string | null; reference: string | null };
     /** How long the chat may take to load after a reconnect. A test sets 0. */
     checkGraceMs?: number;
+    /** How long a send waits for a reconnect that the server list does not show. */
+    offlineWatchdogMs?: number;
   } = {},
 ) {
+  const offlineWatchdogMs = options.offlineWatchdogMs ?? OFFLINE_WATCHDOG_MS;
   const checkGraceMs = options.checkGraceMs ?? CHECK_GRACE_MS;
   const describeError =
     options.describeError ??
@@ -158,6 +168,8 @@ export function createPendingSendStore(
   const [sends, setSends] = createStore<Record<string, PendingSend[]>>({});
   // The send function of each pending message, kept for Retry.
   const deliverers = new Map<string, DeliverPendingSend>();
+  /** How often each send went out again with no reconnect in the server list. */
+  const linkRetries = new Map<string, number>();
 
   function publish(key: string): void {
     const queue = (queues.get(key) ?? []).map((send) => ({ ...send }));
@@ -218,6 +230,7 @@ export function createPendingSendStore(
         const currentKey = current.key;
         if ("messageId" in result) {
           deliverers.delete(next.clientMessageId);
+          linkRetries.delete(next.clientMessageId);
           next.state = "sent";
           next.messageId = result.messageId;
           next.starting = !next.queued;
@@ -233,14 +246,14 @@ export function createPendingSendStore(
           serverRetrySafe.get(next.serverId) === false &&
           !serverReadiness.has(next.serverId)
         ) {
-          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.deliveryUnconfirmed ||= answerLost(next, result.reference ?? null);
           next.state = "failed";
           next.retrySafe = false;
           next.error = result.error;
           next.errorReference = result.reference ?? null;
           startCheck(next);
         } else if (waitsForReconnect(next, result.reference ?? null)) {
-          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.deliveryUnconfirmed ||= answerLost(next, result.reference ?? null);
           next.error = result.error;
           next.errorReference = result.reference ?? null;
           const reconnected =
@@ -248,7 +261,7 @@ export function createPendingSendStore(
           next.state = reconnected ? "waiting" : "offline";
           if (!reconnected) watchOffline(next);
         } else {
-          next.deliveryUnconfirmed ||= result.reference === LINK_DROPPED_REFERENCE;
+          next.deliveryUnconfirmed ||= answerLost(next, result.reference ?? null);
           next.state = "failed";
           next.error = result.error;
           next.errorReference = result.reference ?? null;
@@ -260,23 +273,40 @@ export function createPendingSendStore(
       });
   }
 
+  /** Whether the host may have stored the message of a failure without answering. */
+  function answerLost(send: PendingSend, reference: string | null): boolean {
+    if (reference === LINK_DROPPED_REFERENCE) return true;
+    return send.retrySafe && isConnectionLoss(reference) && !NOT_SENT_REFERENCES.has(reference ?? "");
+  }
+
   /** Whether a failure leaves the message safe to send once more after the server connects again. */
   function waitsForReconnect(send: PendingSend, reference: string | null): boolean {
     if (!send.serverId || !reference) return false;
     if (NOT_SENT_REFERENCES.has(reference)) return true;
-    return reference === LINK_DROPPED_REFERENCE && pendingSendRetrySafe(send);
+    return isConnectionLoss(reference) && pendingSendRetrySafe(send);
   }
 
-  /** Turns an `offline` send into a failure with Retry when no reconnect ends the wait. */
+  /**
+   * Ends an `offline` wait that no reconnect ends. A send that the host stores once goes out again, a
+   * few times. Then, and for each other send, it becomes a failure with Retry.
+   */
   function watchOffline(send: PendingSend): void {
     window.setTimeout(() => {
       const live = locate(send.clientMessageId);
       if (!live || live.send !== send || send.state !== "offline" || !serverReady(send.serverId)) return;
+      const retries = linkRetries.get(send.clientMessageId) ?? 0;
+      if (pendingSendRetrySafe(send) && retries < LINK_RETRY_LIMIT) {
+        linkRetries.set(send.clientMessageId, retries + 1);
+        send.state = "waiting";
+        publish(live.key);
+        pump(live.key);
+        return;
+      }
       send.state = "failed";
       startCheck(send);
       publish(live.key);
       pump(live.key);
-    }, OFFLINE_WATCHDOG_MS);
+    }, offlineWatchdogMs);
   }
 
   /**
@@ -343,6 +373,7 @@ export function createPendingSendStore(
         let resumed = false;
         for (const send of queue)
           if (send.state === "offline" && send.serverId === server.id) {
+            linkRetries.delete(send.clientMessageId);
             send.state = "waiting";
             resumed = true;
           } else if (send.serverId === server.id && send.check === "reconnecting") {
@@ -360,7 +391,7 @@ export function createPendingSendStore(
   function add(
     target: PendingSendTarget,
     input: Pick<PendingSend, "draft" | "text" | "retrySafe"> &
-      Partial<Pick<PendingSend, "voiceRecordingDraftId" | "queued" | "serverId">>,
+      Partial<Pick<PendingSend, "voiceRecordingDraftId" | "queued" | "serverId" | "clientMessageId">>,
     deliver: DeliverPendingSend,
   ): void {
     const key = pendingSendKey(target);
@@ -368,12 +399,12 @@ export function createPendingSendStore(
       voiceRecordingDraftId: null,
       queued: false,
       serverId: typeof target === "string" ? null : target.serverId,
+      clientMessageId: crypto.randomUUID(),
       ...input,
       deliveryUnconfirmed: false,
       check: null,
       starting: false,
       late: false,
-      clientMessageId: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
       state: "waiting",
       messageId: null,
@@ -427,6 +458,7 @@ export function createPendingSendStore(
     if (send?.state !== "failed" && send?.state !== "offline") return undefined;
     if (forEdit && send.deliveryUnconfirmed) return undefined;
     deliverers.delete(clientMessageId);
+    linkRetries.delete(clientMessageId);
     queues.set(
       key,
       (queues.get(key) ?? []).filter((item) => item !== send),
@@ -437,23 +469,33 @@ export function createPendingSendStore(
   }
 
   /**
-   * Moves a pending send from one key to another, such as when the first message of a new side
-   * thread creates its thread id and the tab switches to that thread.
+   * Moves pending sends from one key to another, in their order: when the first message of a new side
+   * thread creates its thread, the messages behind it follow it there. With a `clientMessageId`, only
+   * that send moves.
    */
-  function move(from: PendingSendTarget, to: PendingSendTarget, clientMessageId: string): void {
+  function move(from: PendingSendTarget, to: PendingSendTarget, clientMessageId?: string): void {
     const fromKey = pendingSendKey(from);
     const toKey = pendingSendKey(to);
     if (fromKey === toKey) return;
     const queue = queues.get(fromKey) ?? [];
-    const send = queue.find((item) => item.clientMessageId === clientMessageId);
-    if (!send) return;
+    const moves = (send: PendingSend) => clientMessageId === undefined || send.clientMessageId === clientMessageId;
+    const moved = queue.filter(moves);
+    if (moved.length === 0) return;
     queues.set(
       fromKey,
-      queue.filter((item) => item !== send),
+      queue.filter((send) => !moves(send)),
     );
-    queues.set(toKey, [...(queues.get(toKey) ?? []), send]);
+    queues.set(toKey, [...(queues.get(toKey) ?? []), ...moved]);
     publish(fromKey);
     publish(toKey);
+  }
+
+  /** Changes what a send holds before it leaves, such as when a file that it waits for arrived. */
+  function update(clientMessageId: string, content: Pick<PendingSend, "draft" | "text">): void {
+    const live = locate(clientMessageId);
+    if (!live) return;
+    Object.assign(live.send, content);
+    publish(live.key);
   }
 
   /**
@@ -480,7 +522,11 @@ export function createPendingSendStore(
       arrived(send);
     if (!queue.some(drawn)) return;
     const unblocked = queue.some(arrived);
-    for (const send of queue) if (arrived(send)) deliverers.delete(send.clientMessageId);
+    for (const send of queue)
+      if (arrived(send)) {
+        deliverers.delete(send.clientMessageId);
+        linkRetries.delete(send.clientMessageId);
+      }
     queues.set(
       key,
       queue.filter((send) => !drawn(send)),
@@ -508,6 +554,10 @@ export function createPendingSendStore(
     retry,
     remove,
     move,
+    update,
+    /** Whether a chat still has sends that did not arrive. It reads the last change at once. */
+    hasUnsent: (target: PendingSendTarget): boolean =>
+      (queues.get(pendingSendKey(target)) ?? []).some((send) => send.state !== "sent"),
     settle,
   };
 }

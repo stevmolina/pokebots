@@ -136,6 +136,11 @@ export function decodeConversationPageFromMain(value: unknown): ConversationPage
   };
 }
 
+/** The saved page of a joined server's chat, or null when this computer has no copy. */
+export function decodeSavedConversationPage(value: unknown): ConversationPage | null {
+  return value === null ? null : decodeConversationPageFromMain(value);
+}
+
 export function decodeConversationFileSearchPage(value: unknown): ConversationFileSearchPage {
   const item = decodeRecord(value, "conversation file search page");
   if (!Array.isArray(item.results)) throw new Error("Invalid conversation file search results.");

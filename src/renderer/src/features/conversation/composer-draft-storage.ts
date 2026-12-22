@@ -1,9 +1,11 @@
 import { rewriteAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { DRAFT_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { createEffect, onCleanup } from "solid-js";
+import { isStartingThreadId } from "../agent-threads/starting-threads";
 import { windowNavigationStorage } from "../window/chat-window";
 import { EMPTY_DRAFT } from "./composer-draft";
-import { composerDraftKey } from "./conversation-keys";
+import { composerDraftKey, OUTGOING_THREAD_PREFIX } from "./conversation-keys";
 import type { ComposerDraft } from "./conversation-types";
 
 const COMPOSER_DRAFTS_STORAGE_KEY = "openbot:composer-drafts";
@@ -90,7 +92,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
         JSON.stringify({
           agents: storableDrafts(agents),
           channels: storableDrafts(owner.channelDrafts()),
-          threads: storableThreadDrafts(threads),
+          threads: storableThreadDrafts(withoutStartingThreads(threads)),
         }),
       );
     } catch {
@@ -131,6 +133,26 @@ function storableDrafts(drafts: Drafts): Record<string, { text: string }> {
       return text.trim() ? [[key, { text }]] : [];
     }),
   );
+}
+
+/**
+ * A thread that the host did not confirm is gone after a restart. Its text goes to the new thread of its
+ * agent, as the text of each other message that did not arrive goes back to its message box.
+ */
+function withoutStartingThreads(threads: Drafts): Drafts {
+  const kept: Drafts = {};
+  const add = (key: string, draft: ComposerDraft) => {
+    const held = kept[key];
+    kept[key] = held ? { ...held, text: [held.text, draft.text].filter((text) => text.trim()).join("\n\n") } : draft;
+  };
+  for (const [key, draft] of Object.entries(threads)) {
+    const split = key.lastIndexOf("\0") + 1;
+    const threadId = key.slice(split);
+    // The pending message has the text of a draft that waits for its files.
+    if (threadId.startsWith(OUTGOING_THREAD_PREFIX)) continue;
+    add(isStartingThreadId(threadId) ? `${key.slice(0, split)}${DRAFT_THREAD_ID}` : key, draft);
+  }
+  return kept;
 }
 
 /** A side thread's draft is stored as its text only, as `storableDrafts` keeps it. */

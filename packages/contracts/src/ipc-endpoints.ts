@@ -336,6 +336,7 @@ import type {
   OpenMessageLinkInput,
   PasteMessageLinkInput,
   ReadConversationPageInput,
+  ReadSavedConversationPageInput,
   RespondToPromptInput,
   SearchConversationFilesInput,
   SearchConversationMessagesInput,
@@ -2047,6 +2048,10 @@ export const IPC_ENDPOINTS = {
     deleteAgent: scopedRequest<string, void>()("agent:delete"),
     readConversation: scopedRequest<string, ConversationWithReadState>()("agent:read-conversation"),
     readConversationPage: scopedRequest<ReadConversationPageInput, ConversationPage>()("agent:read-conversation-page"),
+    // The copy that this computer keeps of a joined server's chat. It makes no request to the server.
+    readSavedConversationPage: scopedRequest<ReadSavedConversationPageInput, ConversationPage | null>()(
+      "agent:read-saved-conversation-page",
+    ),
     searchConversationMessages: scopedRequest<SearchConversationMessagesInput, ConversationSearchPage>()(
       "agent:search-conversation-messages",
     ),

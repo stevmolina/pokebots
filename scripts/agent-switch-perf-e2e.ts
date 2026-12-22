@@ -12,9 +12,13 @@
 // - `early`: right after the first chat read, it opens each agent of `--agents` in turn and waits for
 //   its chat read. The lists of the other agents still load in this phase.
 // - `settled`: after no request is in flight for a while, it opens the same agents again.
+// - `return`: it opens this computer's own workspace and then the joined server again, as a click on the
+//   server rail does. The renderer drops the chats of a server at a switch, so this shows what a chat
+//   that this computer keeps saves.
 // For each chat read it records the requests in flight when the read started (the read included), the
 // time of the read, the time from the click to the end of the read, and the time from the click to the
-// first frame that shows the chat's messages without a loading screen. It also counts the requests
+// first frame that shows the chat's messages without a loading screen. A saved chat shows before its
+// read ends, so compare the last time between two revisions. It also counts the requests
 // of the whole run and the highest number in flight. The request file of main gives each request, so
 // `OPENBOT_DEV_SYNC_PROFILE=1` is necessary.
 // Writes .openbot-build/agent-switch-perf/<label>/report.json and, with --compare, comparison.md.
@@ -36,6 +40,7 @@ const SYNC_FILE = "dev-sync-profile.ndjson";
 const POLL_MS = 100;
 /** No request in flight for this long ends the `early` phase. */
 const QUIET_MS = 2_000;
+const RETURNS = 3;
 const CHAT_READ = /^\/v1\/agents\/[^/]+\/conversation-page/;
 const logger = createOpenBotLogger(NAME);
 
@@ -46,7 +51,7 @@ const agents = (argument("agents") ?? "Scale 1,Scale 2,Scale 3").split(",").map(
 const compare = argument("compare");
 
 interface ChatRead {
-  phase: "start" | "early" | "settled";
+  phase: "start" | "early" | "settled" | "return";
   agent: string | null;
   /** Requests in flight when the chat read started, the read included. */
   inFlight: number;
@@ -55,7 +60,7 @@ interface ChatRead {
   clickToReadMs: number | null;
   /**
    * From the click to the first frame that shows the chat's messages and no loading screen. For the
-   * `start` read, from the reload.
+   * `start` read, from the reload. For a `return` read, from the selection of the server.
    */
   clickToShownMs: number;
 }
@@ -72,7 +77,8 @@ interface Report {
   peakInFlight: number;
   /** Requests by route, most first, for the routes with more than 3. */
   repeatedRoutes: Record<string, number>;
-  summary: Record<ChatRead["phase"], PhaseSummary>;
+  /** A report of an older script has no `return` phase. */
+  summary: Record<Exclude<ChatRead["phase"], "return">, PhaseSummary> & { return?: PhaseSummary };
 }
 
 function isRequestRecord(value: unknown): value is RemoteRequestRecord {
@@ -202,6 +208,52 @@ async function switchTo(page: Page, syncPath: string, name: string, phase: ChatR
   return result;
 }
 
+/** Leaves the joined server for this computer's own workspace, and measures the way back. */
+async function returnTo(page: Page, syncPath: string, name: string): Promise<ChatRead> {
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll(".conversation-scroll [data-chat-search-message]")].map((row) =>
+      row.getAttribute("data-chat-search-message"),
+    ),
+  );
+  const remoteId = await page.evaluate<string>(`(async () => {
+    const servers = await window.openbot.servers.list();
+    const remote = servers.find((server) => server.active);
+    const local = servers.find((server) => server.kind === "local");
+    if (remote?.kind !== "remote" || !local) throw new Error("The joined server is not open.");
+    await window.openbot.servers.select(local.id);
+    return remote.id;
+  })()`);
+  await page.waitForFunction(
+    (left) => {
+      const gone = new Set(left);
+      return ![...document.querySelectorAll(".conversation-scroll [data-chat-search-message]")].some((row) =>
+        gone.has(row.getAttribute("data-chat-search-message")),
+      );
+    },
+    rows,
+    { polling: POLL_MS, timeout: WAIT_MS },
+  );
+  const { at, before } = await page.evaluate<{ at: number; before: (string | null)[] }>(`(() => {
+    const before = [...document.querySelectorAll(".conversation-scroll [data-chat-search-message]")].map((row) =>
+      row.getAttribute("data-chat-search-message"));
+    const at = performance.timeOrigin + performance.now();
+    void window.openbot.servers.select(${JSON.stringify(remoteId)});
+    return { at, before };
+  })()`);
+  const shown = await shownAt(page, name, before);
+  const read = await poll(page, `the chat read of ${name} after the return`, () => chatReadAfter(syncPath, at));
+  const result: ChatRead = {
+    phase: "return",
+    agent: name,
+    inFlight: read.inFlight,
+    readMs: Math.round(read.endedAt - read.startedAt),
+    clickToReadMs: Math.round(read.endedAt - at),
+    clickToShownMs: Math.round(shown - at),
+  };
+  logger.info(`return ${name}: ${JSON.stringify(result)}`);
+  return result;
+}
+
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -221,13 +273,14 @@ function summarize(reads: readonly ChatRead[]): Report["summary"] {
       clickToShownMs: median(sample.map((read) => read.clickToShownMs)),
     };
   };
-  return { start: phase("start"), early: phase("early"), settled: phase("settled") };
+  return { start: phase("start"), early: phase("early"), settled: phase("settled"), return: phase("return") };
 }
 
 function comparison(before: Report, after: Report): string {
-  const rows = (["start", "early", "settled"] as const).map((phase) => {
+  const rows = (["start", "early", "settled", "return"] as const).flatMap((phase) => {
     const a = before.summary[phase];
     const b = after.summary[phase];
+    if (!a || !b) return [];
     return `| ${phase} | ${a.inFlight} → ${b.inFlight} | ${a.readMs} → ${b.readMs} | ${a.clickToReadMs ?? "-"} → ${b.clickToReadMs ?? "-"} | ${a.clickToShownMs} → ${b.clickToShownMs} |`;
   });
   return [
@@ -306,6 +359,7 @@ try {
   for (const record of run) routes[record.route] = (routes[record.route] ?? 0) + 1;
 
   for (const name of [...agents.slice(1), first]) reads.push(await switchTo(page, syncPath, name, "settled"));
+  for (let round = 0; round < RETURNS; round += 1) reads.push(await returnTo(page, syncPath, first));
 
   const report: Report = {
     label,

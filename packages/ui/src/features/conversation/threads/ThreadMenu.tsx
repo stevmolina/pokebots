@@ -165,6 +165,7 @@ function screenBottomEdge() {
  */
 export function ThreadMenu(props: ThreadHeaderProps) {
   const { t } = useText();
+  const activeKind = () => props.sessions.find((session) => session.id === props.activeId)?.kind;
   return (
     <div class="agent-threads-header">
       <HeaderMenu
@@ -188,7 +189,7 @@ export function ThreadMenu(props: ThreadHeaderProps) {
             <MessageCirclePlus aria-hidden="true" />
             {t("conversation.chats.new")}
           </DropdownMenu.Item>
-          <Show when={props.activeId !== "draft" && props.onCopyLink}>
+          <Show when={activeKind() !== "draft" && props.onCopyLink}>
             {(copyLink) => (
               <DropdownMenu.Item onSelectAfterClose={() => copyLink()(props.activeId)}>
                 <Link2 aria-hidden="true" />

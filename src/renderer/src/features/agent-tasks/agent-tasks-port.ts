@@ -1,4 +1,4 @@
-import type { AgentTaskInput, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
+import type { AgentTaskInput, ConversationPage, OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 import { noteAgentRequest } from "../../agent-requests";
 
 /** Where each session of an agent runs. Missing where the server cannot place sessions. */
@@ -46,6 +46,11 @@ export interface AgentTasksPort
   readTaskPage?: OpenBotDesktopApi["agent"]["readTaskPage"];
   /** The messages of a thread around one message, so a jump to it reads one part. Missing where the server cannot read it. */
   readTaskAround?: OpenBotDesktopApi["agent"]["readTaskAround"];
+  /**
+   * The copy of a thread that this computer keeps for a joined server. Missing on the web client, which
+   * keeps no chats, and on this computer's own threads, which its database gives at once.
+   */
+  readSavedTask?: ((input: AgentTaskInput) => Promise<ConversationPage | null>) | undefined;
   /** Missing where the server cannot branch a conversation. The branch actions then do not show. */
   branchTask?: OpenBotDesktopApi["agent"]["branchTask"];
   /** Deletes one message of a thread. Missing where the server cannot delete messages. */
@@ -71,6 +76,7 @@ export function agentTasksPort(server: string): AgentTasksPort {
     readTask: (input) => agent.readTask(input, server),
     readTaskPage: (input) => agent.readTaskPage(input, server),
     readTaskAround: (input) => agent.readTaskAround(input, server),
+    readSavedTask: server === "local" ? undefined : (input) => agent.readSavedConversationPage(input, server),
     startTask: (input) => {
       noteAgentRequest(server, input.agentId);
       return agent.startTask(input, server);

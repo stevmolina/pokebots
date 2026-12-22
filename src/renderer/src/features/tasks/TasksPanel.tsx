@@ -164,7 +164,7 @@ function createTasksVoice(controls: TasksVoiceControls): TasksVoiceAdapter {
     },
     thread: {
       // The Tasks composer stays shown with a task open, so only a task recording ends when its panel closes.
-      openDraftKey: () => (taskId() === undefined ? undefined : (controls.openTaskId() ?? undefined)),
+      isOpen: (key) => key === undefined || controls.openTaskId() === key,
       appendTranscript: controls.appendTaskTranscript,
       send: controls.sendTask,
       reportError: (message) => actionToast.error(message),

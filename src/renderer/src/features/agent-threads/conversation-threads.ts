@@ -42,6 +42,7 @@ import type {
   PromptAnswerOptions,
   SideThread,
   ThreadPlacement,
+  ThreadRuntimeControl,
 } from "../conversation/conversation-types";
 import type { ServerThreadSettlementSource } from "../sidebar/sidebar-active-threads";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
@@ -244,14 +245,24 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const { agent, tasks, tabs, approvals, prompts, takeovers, onCompactContext, draftAgents } = input;
   const agentId = agent.id;
   const snapshot = tasks.snapshot(agentId);
-  const list = snapshot?.tasks ?? [];
+  const list = snapshot?.tasks ?? tabs.startedTasks(agentId);
   const activeId = tabs.activeId(agentId);
+  const startingThreads = tabs.starting(agentId);
+  /** The open thread, while the host does not have it yet. */
+  const starting = startingThreads.find((entry) => entry.id === activeId);
   const listInput: ThreadListsInput = {
     main: { title: input.mainTitle, updatedAt: agent.updatedAt, ...input.mainChat() },
     activeId,
     draft: tabs.hasDraft(agentId),
     tasks: list,
     draftTitle: input.newThreadTitle,
+    starting: startingThreads.map((entry) => ({
+      id: entry.id,
+      kind: "draft",
+      title: entry.title || input.newThreadTitle,
+      updatedAt: entry.createdAt,
+      status: { kind: entry.failed ? "failed" : "working" },
+    })),
     hidden: tabs.hidden(),
     waitsFor: (task) => taskWaitsFor(task, { approvals, prompts, takeovers }),
     unread: (task) => tasks.unreadCount(task),
@@ -265,7 +276,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const open =
     activeId === MAIN_THREAD_ID
       ? undefined
-      : activeId === DRAFT_THREAD_ID
+      : activeId === DRAFT_THREAD_ID || starting
         ? null
         : list.find((task) => task.id === activeId);
   const approval = open ? taskApproval(open, approvals) : undefined;
@@ -280,60 +291,90 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   };
   const focus = tabs.messageFocus();
   /**
-   * The Run on menu of a session. `taskId` is null for the agent's own chat. The draft keeps its choice
-   * until its first message starts the thread there. Missing while the host has no runner to choose.
+   * The Run on menu of a session. `taskId` is null for the agent's own chat. The draft, or the thread that
+   * starts, keeps its choice until the host has the thread. Missing while the host has no runner to choose.
    */
   const placement = (taskId: string | null, busy: boolean, draft = false): ThreadPlacement | undefined => {
     const { placements } = tasks;
     if (!placements.available()) return undefined;
+    const draftRunOn = () => (starting ? starting.runOn : tabs.draftRunOn(agentId));
+    const setDraftRunOn = (runOn: string | null) => {
+      if (starting) tabs.setStartRunOn(starting.id, runOn);
+      else tabs.setDraftRunOn(agentId, runOn);
+    };
     let checkedRunOn: string | null | undefined;
     return {
       machines: placements.machines(agentId),
       onOpenIndependent: (url) => input.onOpenIndependent(url, agentId, draft ? undefined : taskId),
       independentServers: placements.independentServers(agentId),
-      current: draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId),
+      current: draft ? draftRunOn() : placements.runOn(agentId, taskId),
       busy,
       fresh: draft,
       // Opening the menu reads the machines now; the row's watch reads them once per agent.
       onRefresh: () => void placements.refresh(agentId, true),
       onWatch: () => placements.watch(agentId),
       onChange: (runOn) => {
-        if (draft) tabs.setDraftRunOn(agentId, runOn);
+        if (draft) setDraftRunOn(runOn);
         else void placements.move(agentId, taskId, runOn);
       },
-      sendGuard: {
-        // Reads the machines again, so the question reflects the state at send time. A chat or
-        // thread on the home sends without a reload: there is no remote placement to re-check.
-        check: async () => {
-          const before = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
-          if (before === null) return { ok: true as const };
-          // A host that does not answer must not hold Send. While the link is down, or when the read
-          // is slow, the last known list decides. The host itself refuses a send that it cannot run.
-          if (!input.reconnecting) await waitUpTo(placements.refresh(agentId, true), PLACEMENT_READ_WAIT_MS);
-          const runOn = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
-          if (runOn === null) return { ok: true as const };
-          checkedRunOn = runOn;
-          const known = placements.machines(agentId);
-          // The list is empty until its first read, so an empty list says nothing about this machine.
-          if (known.length === 0) return { ok: true as const };
-          const machine = known.find((candidate) => candidate.id === runOn);
-          if (!machine) return { ok: false as const, reason: "removed" as const, machine: runOn };
-          if (!machine.online)
-            return { ok: false as const, reason: "offline" as const, machine: placements.machineName(agentId, runOn) };
-          return { ok: true as const };
-        },
-        moveHome: async () => {
-          // The dialog stays open while the person decides: a target change since the check
-          // owns the choice now, so a stale move home sends nothing.
-          const now = draft ? tabs.draftRunOn(agentId) : placements.runOn(agentId, taskId);
-          if (checkedRunOn !== undefined && now !== checkedRunOn) return false;
-          if (draft) {
-            tabs.setDraftRunOn(agentId, null);
-            return true;
-          }
-          return placements.move(agentId, taskId, null);
-        },
-      },
+      // A start that left keeps its machine, and the messages behind it follow it.
+      sendGuard:
+        starting?.attempted && draft
+          ? undefined
+          : {
+              // Reads the machines again, so the question reflects the state at send time. A chat or
+              // thread on the home sends without a reload: there is no remote placement to re-check.
+              check: async () => {
+                const before = draft ? draftRunOn() : placements.runOn(agentId, taskId);
+                if (before === null) return { ok: true as const };
+                // A host that does not answer must not hold Send. While the link is down, or when the read
+                // is slow, the last known list decides. The host itself refuses a send that it cannot run.
+                // The first message of a thread does not wait at all: its thread shows at once.
+                const read = input.reconnecting ? undefined : placements.refresh(agentId, true);
+                if (read && draft) void read.catch(() => undefined);
+                else if (read) await waitUpTo(read, PLACEMENT_READ_WAIT_MS);
+                const runOn = draft ? draftRunOn() : placements.runOn(agentId, taskId);
+                if (runOn === null) return { ok: true as const };
+                checkedRunOn = runOn;
+                const known = placements.machines(agentId);
+                // The list is empty until its first read, so an empty list says nothing about this machine.
+                if (known.length === 0) return { ok: true as const };
+                const machine = known.find((candidate) => candidate.id === runOn);
+                if (!machine) return { ok: false as const, reason: "removed" as const, machine: runOn };
+                if (!machine.online)
+                  return {
+                    ok: false as const,
+                    reason: "offline" as const,
+                    machine: placements.machineName(agentId, runOn),
+                  };
+                return { ok: true as const };
+              },
+              moveHome: async () => {
+                // The dialog stays open while the person decides: a target change since the check
+                // owns the choice now, so a stale move home sends nothing.
+                const now = draft ? draftRunOn() : placements.runOn(agentId, taskId);
+                if (checkedRunOn !== undefined && now !== checkedRunOn) return false;
+                if (draft) {
+                  setDraftRunOn(null);
+                  return true;
+                }
+                return placements.move(agentId, taskId, null);
+              },
+            },
+    };
+  };
+  /** The model change that waits for the end of the running turn. The host can undo one that it has. */
+  const pendingRuntimeControl = (task: AgentTask | null): Partial<ThreadRuntimeControl> => {
+    if (!task) return {};
+    const pending = tasks.pendingTaskRuntime(task);
+    return {
+      ...(pending === undefined ? {} : { pending }),
+      ...(task.pendingRuntime === undefined
+        ? {}
+        : { onUndo: () => void tasks.updateTaskRuntime({ agentId, taskId: task.id, cancelPending: true }) }),
+      ...((task.runtime || pending) && pending !== null
+        ? { onInherit: () => void tasks.updateTaskRuntime({ agentId, taskId: task.id, inherit: true }) }
+        : {}),
     };
   };
   const mainBusy = () => {
@@ -438,6 +479,19 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       onMove: (id, index) => tabs.moveSide(agentId, id, index),
     },
     open,
+    starting: starting
+      ? { id: starting.id, title: starting.title || input.newThreadTitle, failed: starting.failed }
+      : undefined,
+    starts:
+      open === null
+        ? {
+            begin: (text, clientMessageId) => tabs.beginStart(agentId, text, clientMessageId),
+            deliver: (startId, ...message) => tabs.deliverStart(agentId, startId, ...message),
+            finish: (startId) => tabs.finishStart(agentId, startId),
+            cancel: (startId) => tabs.cancelStart(agentId, startId),
+          }
+        : undefined,
+    viewId: open ? tabs.viewId(agentId, open.id) : starting?.id,
     tasks: list,
     limit: snapshot?.limit ?? 1,
     running: list.filter(isAgentTaskActive).length,
@@ -451,20 +505,23 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       open
         ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
-    onDeliver: (text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer, clientMessageId) =>
-      open
-        ? tabs.deliver(
-            agentId,
-            open.id,
-            text,
-            attachmentDraftIds,
-            replyToMessageId,
-            createArtifact,
-            queueOnly,
-            steer,
-            clientMessageId,
-          )
-        : tabs.deliverDraft(agentId, text, attachmentDraftIds, clientMessageId),
+    // A new thread starts with `starts`, which shows it at once.
+    ...(open
+      ? {
+          onDeliver: (text, attachmentDraftIds, replyToMessageId, createArtifact, queueOnly, steer, clientMessageId) =>
+            tabs.deliver(
+              agentId,
+              open.id,
+              text,
+              attachmentDraftIds,
+              replyToMessageId,
+              createArtifact,
+              queueOnly,
+              steer,
+              clientMessageId,
+            ),
+        }
+      : {}),
     onStop: () => {
       if (open) tasks.stopTask(agentId, open.id);
     },
@@ -473,24 +530,17 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       open === undefined
         ? placement(null, mainBusy())
         : open === null
-          ? placement(null, false, true)
+          ? placement(null, starting?.attempted === true, true)
           : placement(open.id, isAgentTaskActive(open)),
     runtime:
       open !== undefined && tasks.runtimeSettable()
         ? {
-            current: open ? (open.runtime ?? null) : tabs.draftRuntime(agentId),
-            ...(open && open.pendingRuntime !== undefined
-              ? {
-                  pending: open.pendingRuntime,
-                  onUndo: () => void tasks.updateTaskRuntime({ agentId, taskId: open.id, cancelPending: true }),
-                }
-              : {}),
-            ...(open && (open.runtime || open.pendingRuntime) && open.pendingRuntime !== null
-              ? { onInherit: () => void tasks.updateTaskRuntime({ agentId, taskId: open.id, inherit: true }) }
-              : {}),
+            current: open ? tasks.taskRuntime(open) : starting ? starting.runtime : tabs.draftRuntime(agentId),
+            ...pendingRuntimeControl(open),
             onChange: async (runtime) => {
               if (open) return tasks.updateTaskRuntime({ agentId, taskId: open.id, ...runtime });
-              tabs.setDraftRuntime(agentId, runtime);
+              if (starting) tabs.setStartRuntime(starting.id, runtime);
+              else tabs.setDraftRuntime(agentId, runtime);
               return true;
             },
           }
@@ -510,7 +560,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     onCompactContext: open && onCompactContext ? () => onCompactContext(open.id) : undefined,
     // Custom: the new thread moves to another agent. The draft of this agent closes, and the other agent's opens.
     onChangeDraftAgent:
-      draftAgents && open === null ? (target) => changeDraftAgent(input, draftAgents, target) : undefined,
+      draftAgents && open === null && !starting ? (target) => changeDraftAgent(input, draftAgents, target) : undefined,
     // Only this computer moves a queued message to a new thread.
     onRunQueuedMessage: tasks.queuedMessageMovable()
       ? (deliveryId) => void tabs.runQueuedMessage(agentId, deliveryId)

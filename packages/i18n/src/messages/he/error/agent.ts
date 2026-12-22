@@ -192,6 +192,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     'בוט עם גישת "סביבת עבודה בלבד" רץ רק בשרת שלו. בחרו קודם "גישה מלאה" בהגדרות הבוט.',
   "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
+  "error.agent.runnerNoProvider": "{machine} לא יכול להריץ את {provider}. יש לבחור מודל אחר או מחשב אחר.",
   "error.agent.runnerRefused": "המחשב לא הריץ את השיחה הזו: {reason}",
   "error.agent.workPushFailed": "לא ניתן לשמור את העבודה של השיחה הזו ב-git: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

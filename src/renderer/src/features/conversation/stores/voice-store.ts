@@ -116,8 +116,8 @@ export interface VoiceStoreDeps {
 
 /** What a recording for a side thread needs. The agent's own chat is covered while a thread is open. */
 interface VoiceThreadHooks {
-  /** The draft key of the open side thread. Undefined while the agent's own chat is open. */
-  openDraftKey: () => string | undefined;
+  /** Whether the side thread with this draft key is open. Undefined asks for the agent's own chat. */
+  isOpen: (key: string | undefined) => boolean;
   appendTranscript: (key: string, text: string) => void;
   /** Sends the thread's draft, when that thread is still open. The message box stays locked until it ends. */
   send: (key: string) => Promise<void>;
@@ -149,7 +149,8 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const fail = (message: string) =>
       threadKey === undefined ? deps.setConversationError(target, message) : deps.thread?.reportError(message);
     // A recording also ends when its message box closes or is covered before the microphone opens.
-    const stillOpen = () => deps.viewIsMounted() && deps.thread?.openDraftKey() === threadKey;
+    const stillOpen = () =>
+      deps.viewIsMounted() && (deps.thread ? deps.thread.isOpen(threadKey) : threadKey === undefined);
     if (threadKey === undefined) {
       deps.setVoiceLimitReached?.(target, false);
       deps.clearConversationError(target);

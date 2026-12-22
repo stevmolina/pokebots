@@ -45,6 +45,7 @@ import { createOpenBotLogger, type LogValue, redactText, toLogValue } from "@pok
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Stream } from "effect";
 import lockValue from "../../native-runtime.lock.json";
 import { type AgentRuntimeLock, parseAgentRuntimeLock } from "../../scripts/agent-runtime-lock";
+import { isProviderTimeout } from "../backend/agent/provider-status";
 import { PROCESSOR_FEATURE_MISSING } from "../backend/agent-client";
 import {
   type BundledProviderExecutables,
@@ -66,6 +67,7 @@ import {
   createAutomaticUpdateFailureStore,
   recordAutomaticUpdateFailure,
 } from "./provider-automatic-update-failures";
+import { createDownloadPace, type DownloadPaceLimits } from "./provider-download-pace";
 import { isSafeLinkTarget } from "./provider-runtime-archive";
 import {
   type ArchiveDigest,
@@ -159,6 +161,7 @@ const HELD_STAGE_WAIT_MS = 60_000;
  * claim exists to serialise. `takeLock` clears an abandoned claim, and what it leaves behind while
  * it does carries the `.replaced-` prefix.
  */
+const PARTIAL_FILE = /\.partial(?:\.json)?$/u;
 const STAGING_PREFIXES = [".staging-", ".installing-", ".replaced-"];
 /** How often a running app asks upstream for a newer provider CLI. A user can also ask at any time. */
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -169,8 +172,18 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
  * Provider CLIs release every few days at 100-600 MB a copy, so each copy kept longer adds up.
  */
 const AWAKE_RETENTION_CHECKS = 3;
-/** How many automatic updates download at once. All of them together can fill a slow connection. */
-const AUTOMATIC_DOWNLOADS = 2;
+/** How many automatic updates download at once. More than one can fill a slow connection. */
+const AUTOMATIC_DOWNLOADS = 1;
+/** How long after the start of the update checks no automatic download starts, so the workspace connects first. */
+const AUTOMATIC_START_DELAY_MS = 2 * 60_000;
+/** How long an archive or partial download that no download touched is kept, to resume or to install again. */
+const PARTIAL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** The failures of an activation that say the computer was too slow, not that the new copy is bad. */
+const TIMEOUT_MESSAGES: ReadonlySet<string> = new Set([
+  "error.provider.cliTimedOut",
+  "error.provider.cliTimedOutRefresh",
+  "error.provider.acpUnresponsive",
+]);
 /**
  * How long a failed automatic update waits before each new try. After the last one, the hourly check
  * tries again.
@@ -178,11 +191,21 @@ const AUTOMATIC_DOWNLOADS = 2;
 const AUTOMATIC_RETRY_WAITS_MS: readonly number[] = [60_000, 5 * 60_000, 15 * 60_000];
 /** How long automatic updates of a CLI fail before the user hears of it. */
 const LASTING_FAILURE_MS = 24 * 60 * 60 * 1000;
+/** The wait before an automatic download asks again after its connection closed. */
+const RECONNECT_WAIT_MS = 1_000;
+/** The longest one sleep of a paused download, so one that the user takes over goes on at once. */
+const PAUSE_STEP_MS = 250;
 /** How long a first install waits for the release check before it takes the pinned version. */
 const RELEASE_CHECK_WAIT_MS = 10_000;
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-type PartialMetadata = { url: string; etag: string | null; expectedBytes: number };
+type PartialMetadata = {
+  url: string;
+  etag: string | null;
+  expectedBytes: number;
+  /** The hash of a finished archive that installed, kept for a release whose source publishes none. */
+  sha256?: string;
+};
 /**
  * Where a download task was when it failed, for the log line. A failed update removes what it
  * installed, so this line is the only record of how far it got. `activate` is the swap into the
@@ -221,6 +244,10 @@ export interface ProviderRuntimeManagerOptions {
   availableDiskBytes?: () => Promise<number>;
   /** The waits, in turn, before a failed automatic update tries again. Tests shorten them. */
   automaticRetryWaitsMs?: readonly number[];
+  /** How long after `startUpdateChecks` no automatic download starts. Tests shorten it. */
+  automaticStartDelayMs?: number;
+  /** The speed limit of an automatic download. Tests change its numbers. */
+  automaticDownloadPace?: DownloadPaceLimits;
   /** How long automatic updates fail before the failure counts as lasting. Tests shorten it. */
   lastingFailureMs?: number;
   /** How long a commit waits for a stage that another program holds open. Tests shorten it. */
@@ -342,6 +369,15 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #automaticSlots = new Set<ManagedRuntimeId>();
   /** Running updates that no user asked for. A user who asks for one of them takes it out. */
   readonly #automatic = new Set<ManagedRuntimeId>();
+  /**
+   * The versions whose new copy did not start, for a reason other than a slow computer, each with
+   * that failure. An automatic try does not download one again; a user's download does.
+   */
+  readonly #rejectedStarts = new Map<string, ProviderRuntimeFailure>();
+  readonly #automaticStartDelayMs: number;
+  readonly #automaticDownloadPace: DownloadPaceLimits | undefined;
+  /** No automatic download starts before this time. */
+  #automaticAllowedAt = 0;
   /** Failed automatic tries of each CLI since the start of the app. */
   readonly #automaticTries = new Map<ManagedRuntimeId, number>();
 
@@ -365,6 +401,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     this.#heldSourceWaitsMs = options.heldSourceWaitsMs ?? HELD_SOURCE_WAITS_MS;
     this.#automaticRetryWaitsMs = options.automaticRetryWaitsMs ?? AUTOMATIC_RETRY_WAITS_MS;
     this.#lastingFailureMs = options.lastingFailureMs ?? LASTING_FAILURE_MS;
+    this.#automaticStartDelayMs = options.automaticStartDelayMs ?? AUTOMATIC_START_DELAY_MS;
+    this.#automaticDownloadPace = options.automaticDownloadPace;
     this.#automaticFailures = createAutomaticUpdateFailureStore(
       join(this.#downloads, "automatic-update-failures-v1.json"),
     );
@@ -397,6 +435,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       yield* this.#automaticFailures.load().pipe(Effect.ignore);
       this.#failingUpdates = { ...this.#automaticFailures.get().failures };
       yield* this.#removeAbandonedStagingEffect();
+      yield* this.#removeStalePartialsEffect();
       yield* Effect.forEach(RUNTIMES, (runtime) => this.#inspectEffect(runtime, true), {
         concurrency: "unbounded",
         discard: true,
@@ -633,6 +672,15 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     if (this.#checkTimer || !this.#target || this.#stopping) return;
     this.#checkIntervalMs = options.intervalMs ?? UPDATE_CHECK_INTERVAL_MS;
     this.#updateInstalled = options.updateInstalled ?? false;
+    this.#automaticAllowedAt = Date.now() + this.#automaticStartDelayMs;
+    const target = this.#target;
+    if (this.#automaticStartDelayMs > 0)
+      Effect.runFork(
+        Effect.forkIn(
+          Effect.sleep(this.#automaticStartDelayMs).pipe(Effect.andThen(this.#startQueuedUpdates(target))),
+          this.#scope,
+        ),
+      );
     const check = () => void runCauseEffect(this.checkForUpdates()).catch(() => undefined);
     this.#checkTimer = setInterval(check, this.#checkIntervalMs);
     this.#checkTimer.unref();
@@ -683,11 +731,17 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           !configuredCliPath(provider),
       );
       this.#rejected.clear();
-      yield* Effect.forEach(
-        this.#stopping ? [] : repairs,
-        (provider) => Effect.ignore(this.#startDownload(provider, target)),
-        { discard: true },
+      const repair = Effect.suspend(() =>
+        Effect.forEach(
+          this.#stopping ? [] : repairs.filter((provider) => this.#cliInUse(provider)),
+          (provider) => Effect.ignore(this.#startDownload(provider, target)),
+          { discard: true },
+        ),
       );
+      // A repair is an automatic download too, so it also waits for the workspace to connect.
+      const delay = this.#automaticAllowedAt - Date.now();
+      if (delay > 0) yield* Effect.forkIn(Effect.sleep(delay).pipe(Effect.andThen(repair)), this.#scope);
+      else yield* repair;
       this.#revision += 1;
       this.emit("status", this.getStatus());
       const now = Date.now();
@@ -728,6 +782,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   /** Gives each free download slot to the next automatic update that waits for one. */
   #startQueuedUpdates(target: RuntimeTarget): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      // The timer of `startUpdateChecks` calls this again when the wait ends.
+      if (Date.now() < this.#automaticAllowedAt) return;
       for (const provider of this.#automaticQueue) {
         if (this.#stopping || this.#automaticSlots.size >= AUTOMATIC_DOWNLOADS) return;
         this.#automaticQueue.delete(provider);
@@ -862,6 +918,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       // at once, not at the next hourly check, so a sibling's collector keeps it from now on. When a
       // sibling collected that version meanwhile, the provider reads the store again.
       for (const provider of PROVIDERS) {
+        // A provider that is off keeps no download for a later try.
+        if (this.#target && !this.#isProviderOn(provider) && !this.#cliInUse(provider) && !this.#tasks.has(provider))
+          yield* this.#removeRuntimePartialsEffect(provider, this.#target);
         const executable = this.executablePath(provider);
         if (!executable || !this.#cliInUse(provider) || this.#tasks.has(provider)) continue;
         if (yield* pathExists(executable)) {
@@ -1260,6 +1319,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (this.#stopping)
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.closing")) });
       yield* runtimeSync(() => signal.throwIfAborted());
+      const rejected = this.#rejectedStarts.get(`${spec.runtime}-${spec.version}`);
+      if (rejected && this.#automatic.has(spec.runtime)) return yield* rejected;
       this.#setStatus(spec.runtime, { phase: "downloading", progress: 0, message: null, version: installed.version });
       yield* this.#activateEffect(spec, signal, true);
     });
@@ -1349,9 +1410,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           // The download runs before `updateRuntime`, which holds new turns of every agent on the
           // provider. Its agents keep working on the installed version while the bytes arrive, and
           // only the swap waits for their turns (#11613).
-          // The archive stays until the new copy runs. A copy that installs but does not connect,
-          // such as one that answers too late, is removed below, and a Retry installs it again from
-          // the archive when it still verifies, without a second download (#11713).
+          // The archive stays until the new copy runs. A copy that installs but does not connect is
+          // removed below. When it only answered too late, the next try installs it again from the
+          // archive, without a second download (#11713).
           if (download) installed = yield* this.#runDownloadEffect(spec, signal);
           // The wait for the provider's turns can be long, and uses no network.
           yield* this.#releaseAutomaticSlot(spec.runtime);
@@ -1382,12 +1443,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (Result.isFailure(result)) {
         // An install that verified stays when the app stops while the update waits for the provider's
         // turns: the next start runs it, as it runs one that a sibling installed, and nothing downloads again.
-        if (installed && !this.#stopping)
+        if (installed && !this.#stopping) {
           yield* runtimeIO(() => rm(this.#installRoot(spec), { recursive: true, force: true }));
+          // `activate` is set once the running provider takes the copy. A failure there that is not a
+          // timeout is the copy's own, so its archive goes too.
+          if (this.#stages.get(spec.runtime) === "activate" && !signal.aborted && !isSlowStart(result.failure.cause)) {
+            this.#rejectedStarts.set(`${spec.runtime}-${spec.version}`, result.failure);
+            yield* this.#removePartialEffect(spec);
+          }
+        }
         return yield* result.failure;
       }
+      this.#rejectedStarts.delete(`${spec.runtime}-${spec.version}`);
       // Also the archives of other versions, such as one that a failed update kept and that no Retry used.
-      if (download) yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
+      yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
       // This instance runs the version now. Its stamp is also what lets `removeDownload` remove an
       // install it made itself: the install leaves the directory with a time no stamp recorded.
       yield* this.#stampInUseEffect(spec.runtime, this.#installRoot(spec));
@@ -1403,6 +1472,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<boolean, ProviderRuntimeFailure, Scope.Scope> {
       this.#stages.set(spec.runtime, "download");
       yield* runtimeIO(async () => await mkdir(this.#downloadRoot(), { recursive: true }));
+      // A newer version replaces the archive that an older one kept, before the space check.
+      yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target, spec.version);
       yield* this.#requireDiskSpaceEffect(spec);
       const partialPath = this.#partialPath(spec);
       const metadataPath = this.#partialMetadataPath(spec);
@@ -1410,18 +1481,105 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       // No digest is Grok's upstream release, which x.ai publishes no hash for and TLS alone vouches for.
       const digest = spec.archiveDigest;
       // An earlier attempt can get every byte and then fail while it stages them. A Retry installs
-      // those bytes when they still verify, instead of downloading them again.
-      if (previous.complete && digest) {
+      // those bytes when they still verify, instead of downloading them again. A source with no
+      // digest verifies against the hash recorded when the archive installed.
+      const kept: ArchiveDigest | null =
+        digest ?? (previous.sha256 ? { algorithm: "sha256", hex: previous.sha256 } : null);
+      if (previous.complete && kept) {
         this.#stages.set(spec.runtime, "verify");
-        if (yield* digestMatches(partialPath, digest)) {
+        if (yield* digestMatches(partialPath, kept)) {
           this.#setFinishing(spec.runtime);
           return yield* this.#installEffect(spec, partialPath);
         }
         this.#stages.set(spec.runtime, "download");
       }
+      // An automatic download takes the file in pieces and waits between them (`createDownloadPace`).
+      // Read again on each step: a user who presses Update takes the download over at full speed.
+      const limited = () => !signal.aborted && this.#automatic.has(spec.runtime);
+      const pace = createDownloadPace(this.#automaticDownloadPace);
+      let inPieces = true;
+      let resume = previous;
+      let furthest = previous.offset;
+      let etag: string | null = null;
+      while (true) {
+        const piece = inPieces && limited() ? pace.pieceBytes() : null;
+        const startedAt = performance.now();
+        const cutPiece = () => limited() && performance.now() - startedAt > pace.longestPieceMs;
+        const transfer = yield* Effect.result(
+          this.#transferEffect(spec, signal, resume, piece, cutPiece).pipe(Effect.scoped),
+        );
+        const size = yield* fileSize(partialPath);
+        // Only a longer file than ever before earns another request, so this ends.
+        const more = size < spec.downloadBytes && size > furthest && !signal.aborted;
+        if (Result.isSuccess(transfer)) {
+          etag = transfer.success.etag;
+          // A server that does not answer with the piece asked for sends the whole file from then on.
+          if (piece !== null && !transfer.success.inPieces) inPieces = false;
+          if (!(more && piece !== null)) break;
+          const wait = pace.pauseAfter(size - transfer.success.offset, performance.now() - startedAt);
+          yield* pauseWhile(wait, limited);
+        } else {
+          // A download that takes hours can lose a connection. It goes on from the bytes saved.
+          if (!(more && limited())) return yield* transfer.failure;
+          yield* Effect.sleep(RECONNECT_WAIT_MS);
+        }
+        furthest = size;
+        resume = yield* readPartialState(partialPath, metadataPath, spec);
+      }
+
+      this.#setFinishing(spec.runtime);
+      this.#stages.set(spec.runtime, "verify");
+      const downloaded = yield* runtimeIO(async () => await stat(partialPath));
+      if (downloaded.size !== spec.downloadBytes) {
+        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.downloadSize")) });
+      }
+      if (digest && !(yield* digestMatches(partialPath, digest))) {
+        yield* this.#removePartialEffect(spec);
+        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.downloadIntegrity")) });
+      }
+
+      const committed = yield* this.#installEffect(spec, partialPath);
+      // The install verified, so these bytes are good. Best effort: without the hash, a later try
+      // downloads again.
+      if (!digest)
+        yield* sha256File(partialPath).pipe(
+          Effect.flatMap((sha256) =>
+            runtimeIO(() =>
+              writeFile(
+                metadataPath,
+                `${JSON.stringify({ url: spec.url, etag, expectedBytes: spec.downloadBytes, sha256 } satisfies PartialMetadata)}\n`,
+              ),
+            ),
+          ),
+          Effect.ignore,
+        );
+      return committed;
+    }).pipe(Effect.scoped, Effect.mapError(diskFullFailure));
+  }
+
+  /**
+   * Asks for the bytes that the partial file lacks, or for the next `piece` of them, and appends
+   * them. Answers where the bytes start, the response's `etag`, and whether the server sent only the
+   * piece. `cutPiece` ends a piece early.
+   */
+  #transferEffect(
+    spec: RuntimeSpec,
+    signal: AbortSignal,
+    previous: { offset: number; metadata: PartialMetadata | null },
+    piece: number | null,
+    cutPiece: () => boolean,
+  ): Effect.Effect<{ offset: number; etag: string | null; inPieces: boolean }, ProviderRuntimeFailure, Scope.Scope> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<
+      { offset: number; etag: string | null; inPieces: boolean },
+      ProviderRuntimeFailure,
+      Scope.Scope
+    > {
+      const partialPath = this.#partialPath(spec);
+      const metadataPath = this.#partialMetadataPath(spec);
       let offset = previous.offset;
+      let end = piece === null ? null : Math.min(offset + piece, spec.downloadBytes) - 1;
       let response = yield* Effect.acquireRelease(
-        this.#fetchRuntimeEffect(spec, signal, offset, previous.metadata?.etag ?? null),
+        this.#fetchRuntimeEffect(spec, signal, offset, previous.metadata?.etag ?? null, end),
         releaseDownloadResponse,
       );
       if (
@@ -1431,12 +1589,18 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         yield* runtimeIO(async () => await response.body?.cancel().catch(() => undefined));
         yield* this.#removePartialEffect(spec);
         offset = 0;
+        end = null;
         response = yield* Effect.acquireRelease(
-          this.#fetchRuntimeEffect(spec, signal, 0, null),
+          this.#fetchRuntimeEffect(spec, signal, 0, null, null),
           releaseDownloadResponse,
         );
       }
-      if (!response.ok || (offset > 0 && response.status !== 206)) {
+      const inPieces = end !== null && response.status === 206;
+      if (
+        !response.ok ||
+        (offset > 0 && response.status !== 206) ||
+        (inPieces && offset === 0 && !isValidPartialResponse(response, 0, spec.downloadBytes, null))
+      ) {
         return yield* new ProviderRuntimeFailure({
           cause: new Error(sourceText("error.provider.downloadHttp", { status: response.status })),
         });
@@ -1453,7 +1617,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
             { mode: 0o600 },
           ),
       );
-      yield* streamResponse(response, partialPath, offset, signal, (received) => {
+      const enough = inPieces ? cutPiece : () => false;
+      yield* streamResponse(response, partialPath, offset, signal, enough, (received) => {
         const progress = Math.min(99, Math.floor((received / spec.downloadBytes) * 100));
         if (progress !== this.#statuses[spec.runtime].progress) {
           this.#setStatus(spec.runtime, {
@@ -1464,20 +1629,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           });
         }
       });
-
-      this.#setFinishing(spec.runtime);
-      this.#stages.set(spec.runtime, "verify");
-      const downloaded = yield* runtimeIO(async () => await stat(partialPath));
-      if (downloaded.size !== spec.downloadBytes) {
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.downloadSize")) });
-      }
-      if (digest && !(yield* digestMatches(partialPath, digest))) {
-        yield* this.#removePartialEffect(spec);
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.downloadIntegrity")) });
-      }
-
-      return yield* this.#installEffect(spec, partialPath);
-    }).pipe(Effect.scoped, Effect.mapError(diskFullFailure));
+      return { offset, etag, inPieces };
+    });
   }
 
   /** Answers whether this instance committed the install, or adopted the one it found. */
@@ -1705,6 +1858,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     signal: AbortSignal,
     offset: number,
     etag: string | null,
+    /** The last byte to ask for, or `null` for the rest of the file. */
+    end: number | null,
   ): Effect.Effect<Response, ProviderRuntimeFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<Response, ProviderRuntimeFailure> {
       return yield* runtimeIO((effectSignal) =>
@@ -1713,7 +1868,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           redirect: "follow",
           headers: {
             "User-Agent": "OpenBot-runtime-installer",
-            ...(offset > 0 ? { Range: `bytes=${offset}-`, ...(etag ? { "If-Range": etag } : {}) } : {}),
+            ...(offset > 0 || end !== null ? { Range: `bytes=${offset}-${end ?? ""}` } : {}),
+            ...(offset > 0 && etag ? { "If-Range": etag } : {}),
           },
         }),
       ).pipe(
@@ -1803,18 +1959,52 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   }
 
   /**
-   * Removes the partial downloads of each version of a runtime for a target. The download root
-   * belongs to this profile, and one runtime downloads one version at a time. A file that does not
-   * go stays: the copy runs, and a later removal tries again.
+   * Removes the partial downloads of each version of a runtime for a target, or with `olderThan` only
+   * of the versions before it. The download root belongs to this profile, and one runtime downloads
+   * one version at a time. A file that does not go stays: the copy runs, and a later removal tries
+   * again.
    */
-  #removeRuntimePartialsEffect(runtime: ManagedRuntimeId, target: RuntimeTarget): Effect.Effect<void> {
+  #removeRuntimePartialsEffect(
+    runtime: ManagedRuntimeId,
+    target: RuntimeTarget,
+    olderThan?: string,
+  ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const prefix = `${runtime}-${target}-`;
       const downloads = yield* runtimeIO(async () => await readdir(this.#downloadRoot()).catch(() => []));
       yield* Effect.forEach(
-        downloads.filter((name) => name.startsWith(prefix) && /\.partial(?:\.json)?$/u.test(name)),
+        downloads.filter((name) => {
+          if (!name.startsWith(prefix) || !PARTIAL_FILE.test(name)) return false;
+          return (
+            olderThan === undefined || olderVersion(name.slice(prefix.length).replace(PARTIAL_FILE, ""), olderThan)
+          );
+        }),
         (name) => runtimeIO(() => rm(join(this.#downloadRoot(), name), { force: true })).pipe(Effect.ignore),
         { concurrency: "unbounded", discard: true },
+      );
+    }).pipe(Effect.ignore);
+  }
+
+  /** Removes each download whose files no download wrote for `PARTIAL_RETENTION_MS`. */
+  #removeStalePartialsEffect(): Effect.Effect<void> {
+    return runtimeIO(async () => {
+      const root = this.#downloadRoot();
+      const names = (await readdir(root).catch(() => [])).filter((name) => PARTIAL_FILE.test(name));
+      const written = new Map<string, number>();
+      const paths = await Promise.all(
+        names.map(async (name) => {
+          const key = name.replace(PARTIAL_FILE, "");
+          const modified = await stat(join(root, name)).then(
+            (value) => value.mtimeMs,
+            () => Number.POSITIVE_INFINITY,
+          );
+          written.set(key, Math.max(written.get(key) ?? 0, modified));
+          return { key, path: join(root, name) };
+        }),
+      );
+      const stale = Date.now() - PARTIAL_RETENTION_MS;
+      await Promise.all(
+        paths.filter(({ key }) => (written.get(key) ?? 0) <= stale).map(({ path }) => rm(path, { force: true })),
       );
     }).pipe(Effect.ignore);
   }
@@ -2386,6 +2576,7 @@ const streamResponse = Effect.fn("ProviderRuntime.streamResponse")(function* (
   path: string,
   offset: number,
   signal: AbortSignal,
+  enough: () => boolean,
   onProgress: (received: number) => void,
 ) {
   const body = response.body;
@@ -2411,6 +2602,7 @@ const streamResponse = Effect.fn("ProviderRuntime.streamResponse")(function* (
           });
           received += chunk.value.byteLength;
           onProgress(received);
+          if (enough()) break;
         }
         yield* Effect.callback<void, ProviderRuntimeFailure>((resume) => {
           const onError = (cause: Error) => resume(Effect.fail(new ProviderRuntimeFailure({ cause })));
@@ -2435,8 +2627,11 @@ const readPartialState = Effect.fn("ProviderRuntime.readPartialState")(function*
   partialPath: string,
   metadataPath: string,
   spec: RuntimeSpec,
-): Effect.fn.Return<{ offset: number; metadata: PartialMetadata | null; complete: boolean }, ProviderRuntimeFailure> {
-  const restart = { offset: 0, metadata: null, complete: false };
+): Effect.fn.Return<
+  { offset: number; metadata: PartialMetadata | null; complete: boolean; sha256: string | null },
+  ProviderRuntimeFailure
+> {
+  const restart = { offset: 0, metadata: null, complete: false, sha256: null };
   const content = yield* Effect.result(
     Effect.all([runtimeIO(() => readFile(metadataPath, "utf8")), runtimeIO(() => stat(partialPath))], {
       concurrency: "unbounded",
@@ -2459,11 +2654,13 @@ const readPartialState = Effect.fn("ProviderRuntime.readPartialState")(function*
   )
     return restart;
   // Every byte arrived and a later step failed. The caller checks the digest before it uses them.
-  if (partial.size === spec.downloadBytes) return { ...restart, complete: true };
+  if (partial.size === spec.downloadBytes)
+    return { ...restart, complete: true, sha256: isString(metadata.sha256) ? metadata.sha256 : null };
   return {
     offset: partial.size,
     metadata: { url: metadata.url, etag: metadata.etag, expectedBytes: metadata.expectedBytes },
     complete: false,
+    sha256: null,
   };
 });
 
@@ -2497,6 +2694,21 @@ function emptyStatus(message: string | null = null): ProviderRuntimeStatus {
 
 function readyStatus(version: string): ProviderRuntimeStatus {
   return { phase: "ready", progress: 100, message: null, version };
+}
+
+/** Waits `ms`, in short steps, and ends the wait as soon as `limited` is false. */
+const pauseWhile = Effect.fn("ProviderRuntime.pauseWhile")(function* (ms: number, limited: () => boolean) {
+  const until = performance.now() + ms;
+  for (let left = ms; left > 0 && limited(); left = until - performance.now())
+    yield* Effect.sleep(Math.min(left, PAUSE_STEP_MS));
+});
+
+/** Whether a new copy failed only because it, or the computer, answered too late. */
+function isSlowStart(error: unknown, depth = 0): boolean {
+  if (!(error instanceof Error)) return false;
+  if (isProviderTimeout(error) || matchingSourceKeys(error.message).some((key) => TIMEOUT_MESSAGES.has(key)))
+    return true;
+  return depth < 4 && isSlowStart(error.cause, depth + 1);
 }
 
 function abortError(): Error {

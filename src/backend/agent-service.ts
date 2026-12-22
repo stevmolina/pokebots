@@ -7846,6 +7846,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               input,
               false,
             );
+        const next = providerForAgent(agentWithThreadRuntime(agent, runtime));
+        yield* lifecycleStep("validate thread runtime", () => {
+          const refusal =
+            task.runOn !== null && next !== providerForAgent(current)
+              ? this.#sessionRunners?.providerRefusal(task.runOn, next)
+              : null;
+          if (refusal) throw new AgentSettingsRefused(refusal);
+        });
         if (queueWhileBusy && this.#taskRuntimeBusy(task)) {
           yield* this.#validateTaskRuntime(agent, runtime);
           yield* this.#setPendingTaskRuntime(task, runtime);
@@ -8120,7 +8128,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A Workspace only agent is confined to its workspace here; a runner has no such limit.
         if (agent.access === "workspace")
           throw new AgentSettingsRefused(sourceText("error.agent.runnerNeedsFullAccess"));
-        const refusal = runners.refusal(target, agent.id);
+        const provider = providerForAgent(task ? agentWithThreadRuntime(agent, task.runtime) : agent);
+        const refusal = runners.refusal(target, agent.id) ?? runners.providerRefusal(target, provider);
         if (refusal !== null) throw new AgentSettingsRefused(refusal);
       }
       if (busy()) throw new AgentSettingsRefused(sourceText("error.backend.threadStillRunning"));

@@ -1,8 +1,9 @@
 # Privacy
 
 Pokebots is local-first, but it is not offline-only. Agent workspaces, conversations, attachments,
-browser data, and team data stay on the computer that runs Pokebots. One exception is the
-encrypted copy that the signed-in mobile app keeps of what it shows (see the mobile section below).
+browser data, and team data stay on the computer that runs Pokebots. There are two exceptions: the
+encrypted copy that the signed-in mobile app keeps of what it shows (see the mobile section below),
+and the encrypted copy that the desktop app keeps of the recent chats of the servers that you joined.
 If you [pair two private servers](docs/independent-threads.md), they share the selected
 agent profiles, skill instructions, memory and independent thread directory directly.
 Moving an independent thread also copies its transcript and workspace to the new
@@ -527,6 +528,22 @@ restart for an update. The desktop app keeps the copies in the `remote-pictures`
 folder; the web client keeps the agent pictures in the Cache storage of openbot.run in your browser.
 The copies stay on that computer or in that browser. They are deleted when you sign out, when
 another account signs in, when the server leaves your list, and when the server ends your access.
+
+The desktop app also keeps a copy of the newest messages of the chats and side threads that you opened
+on a joined server, so that a chat shows at once on a slow connection and while the server is offline.
+A chat that you did not open yourself can also have a copy when the app loaded it. The copies hold the
+message text and the names of the attached files, not the files. They are in the `remote-conversations`
+folder of the app's data folder, encrypted with the operating system's secret storage. When that storage
+is not available, the copies stay in memory and are gone when the app quits. The app keeps at most 60
+chats and 16 MB for each server, and deletes a copy after 30 days without an update.
+
+The copies stay on that computer. They are deleted when you sign out, when your session expires, when
+another account signs in, when the server leaves your list, and when the server ends your access. When
+you delete messages, clear a chat, or delete a side thread or an agent, the app deletes that copy too.
+When this happens on another device, the app changes or deletes the copy after the server tells it, usually
+in less than a minute, or after the app connects to that server again. **While the app cannot reach the server, a
+message that was deleted on another device can still show in the copy.** The web client keeps no copy of
+chats.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
 the avatar without an account session.

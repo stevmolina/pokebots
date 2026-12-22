@@ -8,11 +8,14 @@ import {
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
+import { isAgentTaskActive } from "@pokebots/team-client/agent-tasks";
+import { isHostDisconnect } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { isConnectionLoss } from "../../connection-loss";
 import { measureUiClickToPaint } from "../../renderer-timing";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -26,6 +29,55 @@ import { createSessionPlacements } from "./session-placement-state";
  * the other, so this is also the number of background requests in flight.
  */
 const BACKGROUND_LIST_READS = 3;
+
+/** A model choice whose answer did not come, with no reconnect to wait for, goes out again after this time. */
+const RUNTIME_RETRY_MS = 20_000;
+/** How often it goes out again by itself before the thread shows its old model. */
+const RUNTIME_RETRY_LIMIT = 3;
+
+/** The shortest time between two reads of a running thread's waiting model change. */
+const PENDING_RUNTIME_READ_MS = 15_000;
+
+/** A read of the thread list of one agent. */
+interface ListRequest {
+  progressChanged: boolean;
+  /** The tasks that an action made during the read. The answer can be older than they are. */
+  remembered: AgentTask[];
+}
+
+/** The model choice of one side thread on its way to the host. Only the newest choice waits behind it. */
+interface RuntimeSave {
+  sent: UpdateAgentTaskRuntimeInput;
+  next: UpdateAgentTaskRuntimeInput | null;
+  /** The answer got lost. The choice goes out again, after the reconnect when the link dropped. */
+  lost: boolean;
+  retries: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  done: Promise<boolean>;
+  settle: (saved: boolean) => void;
+}
+
+/** One change after another: a later part takes the place of the same part before it. */
+function mergeRuntimeInput(
+  before: UpdateAgentTaskRuntimeInput,
+  after: UpdateAgentTaskRuntimeInput,
+): UpdateAgentTaskRuntimeInput {
+  if (after.inherit || before.inherit || after.cancelPending || before.cancelPending) return after;
+  return { ...before, ...after };
+}
+
+/** The runtime that a change gives: null returns the thread to its agent. Undefined when a part is not known. */
+function chosenRuntime(
+  input: UpdateAgentTaskRuntimeInput,
+  current: AgentTaskRuntime | null | undefined,
+): AgentTaskRuntime | null | undefined {
+  if (input.inherit) return null;
+  if (input.cancelPending) return current;
+  const provider = input.provider ?? current?.provider;
+  const model = input.model ?? current?.model;
+  const reasoningEffort = input.reasoningEffort ?? current?.reasoningEffort;
+  return provider && model && reasoningEffort ? { provider, model, reasoningEffort } : undefined;
+}
 
 export type AgentTaskEvent = Extract<
   AgentEvent,
@@ -91,12 +143,25 @@ function queuedKey(task: AgentTask): string {
   return JSON.stringify(task.queuedMessages.map((message) => [message.deliveryId, message.text]));
 }
 
+/** What a waiting model change follows: the turns of the threads. */
+function taskTurnKey(snapshot: AgentTasksSnapshot): string {
+  return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.activeTurnId ?? ""}`).join("|");
+}
+
 export function taskUnreadKey(snapshot: AgentTasksSnapshot): string {
   return snapshot.tasks.map((task) => `${task.id}:${task.state}:${task.outcome}:${task.updatedAt}`).join("|");
 }
 
+/** The revision of a saved copy. Each live revision is above it. */
+export const SAVED_REVISION = -1;
+
 interface AgentTasksState {
   conversations: Record<string, ConversationSnapshot>;
+  /**
+   * The copy that this computer keeps of a joined server's thread. A thread shows it until its live
+   * conversation comes. It is apart from `conversations`, so no change, count or read mark uses it.
+   */
+  saved: Record<string, ConversationSnapshot>;
   history: Record<string, TaskHistory>;
 }
 
@@ -219,7 +284,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
   onCleanup(backgroundReads.clear);
   const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
-  const [state, setState] = createStore<AgentTasksState>({ conversations: {}, history: {} });
+  const [state, setState] = createStore<AgentTasksState>({ conversations: {}, saved: {}, history: {} });
   const placements = createSessionPlacements({
     port: () => (placeable() ? port().placement : undefined),
     scopeIsCurrent,
@@ -237,11 +302,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return next;
     });
   }
-  const listRequests = new Map<string, { progressChanged: boolean }>();
+  const listRequests = new Map<string, ListRequest>();
   const readRequests = new Map<string, number>();
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
   const readMarks = new Map<string, string>();
+  /** The threads that show a saved copy. A store write shows only after the next flush, so this holds them now. */
+  const savedShown = new Set<string>();
+  /** The message that the person saw at the end of a saved copy. The mark moves when the live thread has it. */
+  const savedReads = new Map<string, string>();
   /** The threads whose mark move did not answer yet. A list read can be older than the move. */
   const marking = new Set<string>();
   /** The threads that a tab shows now. Their conversations stay loaded. */
@@ -351,6 +420,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
           hidden.delete(taskId);
         }
       }
+      for (const [taskId, conversation] of Object.entries(current.saved))
+        if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) delete current.saved[taskId];
     });
     return staleQueue;
   }
@@ -375,12 +446,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const stored = state.conversations[taskId];
     if (stored && snapshot.revision < stored.revision) return;
     const before = rememberNewest(taskId, snapshot);
+    savedShown.delete(taskId);
     const changedOutside =
       stored !== undefined &&
       state.history[taskId]?.hasNewer === true &&
       snapshot.revision > stored.revision &&
       before === newestMessages.get(taskId);
     setState((current) => {
+      delete current.saved[taskId];
       const held = current.conversations[taskId];
       const history = current.history[taskId];
       if (held && history?.hasNewer) {
@@ -421,6 +494,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
       else current.history[taskId] = { hasOlder: true, hasNewer: false, loading: false, paged: false };
     });
     keepHiddenConversation(taskId);
+    const seen = savedReads.get(taskId);
+    savedReads.delete(taskId);
+    // After the flush that shows the live thread: its unread line takes the count from before the mark.
+    if (seen && snapshot.messages.some((message) => message.id === seen))
+      queueMicrotask(() => {
+        if (scopeIsCurrent()) markTaskRead(snapshot.agentId, taskId, seen);
+      });
     if (changedOutside) void readPartAgain(snapshot.agentId, taskId);
   }
 
@@ -582,19 +662,38 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const known = stored && untrack(branchable) ? new Set(stored.tasks.map((task) => task.id)) : undefined;
     // Each progress line sends a list too. Only a saved message or an end of a turn changes a count.
     const before = stored ? untrack(() => taskUnreadKey(stored)) : undefined;
+    const turns = stored ? untrack(() => taskTurnKey(stored)) : undefined;
     const staleQueue = applySnapshot(snapshot);
-    const pendingChanged =
+    // The event leaves out the model changes that wait. A turn that starts or ends can apply one.
+    const readsPending =
       snapshot.agentId === activeAgentId() &&
       options.refreshPendingRuntime?.() &&
       snapshot.tasks.some((task) => task.runtime === undefined);
     if (
-      pendingChanged ||
+      (readsPending && taskTurnKey(snapshot) !== turns) ||
       staleQueue ||
       (known && snapshot.tasks.some((task) => task.branch === undefined && !known.has(task.id)))
     )
       void loadTasks(snapshot.agentId);
     // The host sends no event when a read mark moves, so a changed list reads the marks again.
-    else if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
+    else {
+      if (taskUnreadKey(snapshot) !== before) void loadUnread(snapshot.agentId);
+      if (readsPending) readPendingLater(snapshot.agentId);
+    }
+  }
+
+  let pendingRead: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(pendingRead));
+
+  /**
+   * Another device can change the model of a running thread, and the event does not say so. Each progress
+   * line sends an event, so the list is read at most once in this time, not once per line.
+   */
+  function readPendingLater(agentId: string): void {
+    pendingRead ??= setTimeout(() => {
+      pendingRead = undefined;
+      if (scopeIsCurrent() && agentId === untrack(activeAgentId)) void loadTasks(agentId);
+    }, PENDING_RUNTIME_READ_MS);
   }
 
   /** What a thread's unread count can follow: the threads, their states and their last changes. */
@@ -614,7 +713,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Reads an agent's thread list only. Resolves true when this read is the newest list. */
   function readList(agentId: string): Promise<boolean> {
-    const request = { progressChanged: false };
+    const request: ListRequest = { progressChanged: false, remembered: [] };
     listRequests.set(agentId, request);
     return port()
       .listTasks(agentId)
@@ -638,7 +737,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
           });
           return false;
         }
-        setSnapshot(snapshot);
+        const listed = new Set(snapshot.tasks.map((task) => task.id));
+        const missing = request.remembered.filter((task) => !listed.has(task.id));
+        setSnapshot(missing.length ? { ...snapshot, tasks: [...missing, ...snapshot.tasks] } : snapshot);
         return true;
       })
       .catch((error) => {
@@ -758,11 +859,50 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return totals;
   });
 
+  /** Shows the copy that this computer keeps of a thread, until the live conversation comes. */
+  function showSavedConversation(agentId: string, taskId: string): void {
+    const read = port().readSavedTask;
+    if (!read || untrack(() => state.conversations[taskId] ?? state.saved[taskId])) return;
+    void read({ agentId, taskId })
+      .then((page) => {
+        if (!page || !scopeIsCurrent()) return;
+        const { threadId, messages } = page;
+        setState((current) => {
+          // The draft has the writes that wait, so a live conversation that came first always wins.
+          if (current.conversations[taskId]) return;
+          savedShown.add(taskId);
+          current.saved[taskId] = { agentId, threadId, activeTurnId: null, revision: SAVED_REVISION, messages };
+        });
+      })
+      // Without a copy, the thread shows its loading state as before.
+      .catch(() => undefined);
+  }
+
+  /**
+   * The live read failed. Main drops the copy when the host says that the thread is gone, and keeps it for
+   * a failure of the network. So the thread shows its copy only while main still has one.
+   */
+  function recheckSavedConversation(agentId: string, taskId: string): void {
+    const read = port().readSavedTask;
+    if (!read || !savedShown.has(taskId)) return;
+    void read({ agentId, taskId })
+      .then((page) => {
+        if (page || !scopeIsCurrent()) return;
+        savedShown.delete(taskId);
+        savedReads.delete(taskId);
+        setState((current) => {
+          delete current.saved[taskId];
+        });
+      })
+      .catch(() => undefined);
+  }
+
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
     const startedAt = performance.now();
     const request = (readRequests.get(taskId) ?? 0) + 1;
     readRequests.set(taskId, request);
+    showSavedConversation(agentId, taskId);
     void port()
       .readTask({ agentId, taskId })
       .then((snapshot) => {
@@ -778,6 +918,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       })
       .catch((error) => {
         if (!scopeIsCurrent() || readRequests.get(taskId) !== request) return;
+        recheckSavedConversation(agentId, taskId);
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.read")));
       });
@@ -785,6 +926,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Adds a task that an action returned, so its tab shows before the list event arrives. */
   function rememberTask(task: AgentTask): void {
+    const remembered = listRequests.get(task.agentId)?.remembered;
+    if (remembered?.every((entry) => entry.id !== task.id)) remembered.push(task);
     setLists((current) => {
       const snapshot = current.snapshots[task.agentId];
       if (!snapshot) return;
@@ -1064,19 +1207,142 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  const runtimeSaves = new Map<string, RuntimeSave>();
+  /** The model choices that the host has not confirmed. The picker shows them before the list does. */
+  const [runtimeChoices, setRuntimeChoices] = createSignal<ReadonlyMap<string, AgentTaskRuntime | null>>(new Map());
+  onCleanup(() => {
+    for (const save of runtimeSaves.values()) clearTimeout(save.timer);
+  });
+
+  function showRuntimeChoice(taskId: string, runtime: AgentTaskRuntime | null | undefined): void {
+    setRuntimeChoices((current) => {
+      const next = new Map(current);
+      if (runtime === undefined) next.delete(taskId);
+      else next.set(taskId, runtime);
+      return next;
+    });
+  }
+
+  /** The own runtime of a side thread, with the choice that is still on its way. Null: it follows its agent. */
+  function taskRuntime(task: AgentTask): AgentTaskRuntime | null {
+    const choice = isAgentTaskActive(task) ? undefined : runtimeChoices().get(task.id);
+    return choice === undefined ? (task.runtime ?? null) : choice;
+  }
+
+  /** The runtime that a running thread gets after its turn. Undefined: no change waits. */
+  function pendingTaskRuntime(task: AgentTask): AgentTaskRuntime | null | undefined {
+    const choice = isAgentTaskActive(task) ? runtimeChoices().get(task.id) : undefined;
+    return choice === undefined ? task.pendingRuntime : choice;
+  }
+
+  /** The runtime that the next change of a thread builds on: the waiting one before the current one. */
+  function changedRuntime(task: AgentTask | undefined): AgentTaskRuntime | null | undefined {
+    return task?.pendingRuntime === undefined ? task?.runtime : task.pendingRuntime;
+  }
+
   /**
    * Sets the provider, model and effort of one side thread, or returns it to its agent with `inherit`.
-   * The agent and its other threads keep their runtime. Gives `false` when the server refused (for
-   * example while the thread runs); the toast says why.
+   * The agent and its other threads keep their runtime. The thread shows the choice at once. One change
+   * of a thread is in flight at a time, and only the newest choice goes out after it. Gives `false` when
+   * the server refused (for example while the thread runs): the toast says why, and the thread shows its
+   * old runtime again. A choice whose answer the link lost goes out again.
    */
-  async function updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean> {
-    if (!untrack(runtimeSettable)) return false;
-    const done = await runAction(() => port().updateTaskRuntime(input), "conversation.threads.error.runtime");
-    if (done === null) return false;
-    // The list carries the thread's runtime; read it again so the picker shows the new choice.
-    if (scopeIsCurrent()) void loadTasks(input.agentId);
-    return true;
+  function updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean> {
+    if (!untrack(runtimeSettable)) return Promise.resolve(false);
+    const { agentId, taskId } = input;
+    const task = untrack(() => lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId));
+    const held = runtimeSaves.get(taskId);
+    const current = changedRuntime(task);
+    const base = held ? chosenRuntime(held.next ?? held.sent, current) : current;
+    // An undo has no choice to show: the thread shows what the host has.
+    showRuntimeChoice(taskId, input.cancelPending ? undefined : chosenRuntime(input, base));
+    if (held) {
+      held.next = mergeRuntimeInput(held.next ?? held.sent, input);
+      if (held.lost) void sendRuntime(held);
+      return held.done;
+    }
+    let settle: RuntimeSave["settle"] = () => {};
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    const save: RuntimeSave = { sent: input, next: null, lost: false, retries: 0, timer: undefined, done, settle };
+    runtimeSaves.set(taskId, save);
+    void sendRuntime(save);
+    return done;
   }
+
+  async function sendRuntime(save: RuntimeSave): Promise<void> {
+    clearTimeout(save.timer);
+    save.lost = false;
+    const { agentId, taskId } = save.sent;
+    let failure: { error: unknown } | undefined;
+    do {
+      save.sent = save.next ?? save.sent;
+      save.next = null;
+      const { sent } = save;
+      failure = await port()
+        .updateTaskRuntime(sent)
+        .then(
+          () => undefined,
+          (error: unknown) => ({ error }),
+        );
+      if (!failure && scopeIsCurrent()) storeRuntime(sent);
+    } while (save.next);
+    if (failure && scopeIsCurrent()) {
+      const { t, errorDetails, errorMessage } = currentText();
+      const fallback = t("conversation.threads.error.runtime");
+      const { reference } = errorDetails(failure.error, fallback);
+      if (isHostDisconnect(reference)) {
+        // The reconnect sends it again. The host sets the same runtime twice without harm.
+        save.lost = true;
+        return;
+      }
+      if (isConnectionLoss(reference) && save.retries < RUNTIME_RETRY_LIMIT) {
+        save.retries += 1;
+        save.lost = true;
+        save.timer = setTimeout(() => void sendRuntime(save), RUNTIME_RETRY_MS);
+        return;
+      }
+      actionToast.error(errorMessage(failure.error, fallback));
+    }
+    runtimeSaves.delete(taskId);
+    if (scopeIsCurrent()) {
+      showRuntimeChoice(taskId, undefined);
+      // The list carries the thread's runtime; read it again so the picker shows what the host has.
+      void loadTasks(agentId);
+    }
+    save.settle(!failure);
+  }
+
+  /** Puts a runtime that the host took in the stored list, before the next read of the list has it. */
+  function storeRuntime(input: UpdateAgentTaskRuntimeInput): void {
+    setLists((current) => {
+      const task = current.snapshots[input.agentId]?.tasks.find((entry) => entry.id === input.taskId);
+      if (!task) return;
+      if (input.cancelPending) {
+        delete task.pendingRuntime;
+        return;
+      }
+      const runtime = chosenRuntime(input, changedRuntime(task));
+      if (runtime === undefined) return;
+      // A running thread keeps its runtime until its turn ends.
+      if (isAgentTaskActive(task)) task.pendingRuntime = runtime;
+      else {
+        task.runtime = runtime;
+        delete task.pendingRuntime;
+      }
+    });
+  }
+
+  /** Sends the model choices again that a dropped link took with it. */
+  function resumeRuntimeSaves(): void {
+    for (const save of runtimeSaves.values()) {
+      if (!save.lost) continue;
+      save.retries = 0;
+      void sendRuntime(save);
+    }
+  }
+  createEffect(options.reloadKey, resumeRuntimeSaves);
 
   async function deleteTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
     const done = await runAction(
@@ -1086,6 +1352,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (done === null || !scopeIsCurrent()) return false;
     setState((current) => {
       delete current.conversations[taskId];
+      delete current.saved[taskId];
       delete current.history[taskId];
     });
     hidden.delete(taskId);
@@ -1105,8 +1372,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     await remove({ agentId, taskId, messageId });
     if (!scopeIsCurrent()) return;
     setState((current) => {
-      const conversation = current.conversations[taskId];
-      if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
+      for (const conversation of [current.conversations[taskId], current.saved[taskId]])
+        if (conversation) conversation.messages = conversation.messages.filter((message) => message.id !== messageId);
     });
   }
 
@@ -1137,6 +1404,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
         readMarks.delete(taskId);
         if (scopeIsCurrent()) void loadUnread(agentId);
       });
+  }
+
+  /**
+   * The mark of a thread in view. A saved copy can be old, so it moves no mark. The person did see the
+   * message, so the live thread moves the mark when it comes with that message.
+   */
+  function markTaskSeen(agentId: string, taskId: string, throughMessageId: string): void {
+    if (savedShown.has(taskId)) savedReads.set(taskId, throughMessageId);
+    else markTaskRead(agentId, taskId, throughMessageId);
   }
 
   /** The newest messages of a thread: the loaded conversation, else a read of it. */
@@ -1179,7 +1455,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     // The tab's read of the newest messages can have come in meanwhile, with the message in it.
     if (loaded()) return true;
     let replaced = false;
+    savedShown.delete(taskId);
     setState((current) => {
+      delete current.saved[taskId];
       const held = current.conversations[taskId];
       const history = current.history[taskId];
       const messages = part.conversation.messages;
@@ -1237,7 +1515,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   function reload(): void {
     if (!available()) return;
-    const agentIds = new Set(Object.values(state.conversations).map((conversation) => conversation.agentId));
+    resumeRuntimeSaves();
+    const agentIds = new Set(
+      [...Object.values(state.conversations), ...Object.values(state.saved)].map(({ agentId }) => agentId),
+    );
     const active = activeAgentId();
     if (active) agentIds.add(active);
     // A running thread can end while the server is away, and the sidebar shows its agent as working.
@@ -1248,6 +1529,10 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (!loaded) return;
         for (const [taskId, conversation] of Object.entries(state.conversations)) {
           if (conversation.agentId === agentId) openTask(agentId, taskId);
+        }
+        // A saved copy that still shows waits for a read that failed while the server was away.
+        for (const [taskId, conversation] of Object.entries(state.saved)) {
+          if (conversation.agentId === agentId && !state.conversations[taskId]) openTask(agentId, taskId);
         }
       });
     }
@@ -1262,7 +1547,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     sendingToTask: (taskId: string): boolean => taskSends().has(taskId),
     snapshot: (agentId: string): AgentTasksSnapshot | undefined => lists.snapshots[agentId],
     taskMessages,
-    conversation: (taskId: string): ConversationSnapshot | undefined => state.conversations[taskId],
+    conversation: (taskId: string): ConversationSnapshot | undefined =>
+      state.conversations[taskId] ?? state.saved[taskId],
     /** The thread has messages before the loaded ones, and whether it reads them now. Undefined while it is not known. */
     olderMessages: (taskId: string): { loading: boolean } | undefined => {
       const history = state.history[taskId];
@@ -1300,11 +1586,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
     renameTask,
     runtimeSettable,
     placements,
+    taskRuntime,
+    pendingTaskRuntime,
     updateTaskRuntime,
+    rememberTask,
     deleteTask,
     canDeleteMessage,
     deleteTaskMessage,
-    markTaskRead,
+    markTaskRead: markTaskSeen,
     markAllTasksRead,
     taskHasMessage,
     loadMessage,

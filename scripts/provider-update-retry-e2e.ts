@@ -1,6 +1,6 @@
 // Checks issue #11713 on the real `ProviderRuntimeManager`, with a small Codex package served by a
 // fake download and no network. The first update downloads and installs the package, but the new copy
-// does not connect, as when it answers too late. The failed install is removed, so a broken copy does
+// does not answer in time. The failed install is removed, so a broken copy does
 // not start at the next launch, and the row shows Retry. The Retry installs the copy again from the
 // archive of the first try, without a second download. Once the copy runs, the archives of each
 // version go.
@@ -12,6 +12,7 @@ import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ProviderRuntimeSnapshot } from "@pokebots/contracts/ipc";
+import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
 import lockValue from "../native-runtime.lock.json";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -96,7 +97,11 @@ const manager = new ProviderRuntimeManager({
       Effect.flatMap(() => {
         starts += 1;
         return starts === 1
-          ? Effect.fail(new ProviderRuntimeFailure({ cause: new Error("ChatGPT did not answer in time.") }))
+          ? Effect.fail(
+              new ProviderRuntimeFailure({
+                cause: new Error(sourceText("error.provider.cliTimedOut", { provider: "ChatGPT" })),
+              }),
+            )
           : Effect.void;
       }),
     ),

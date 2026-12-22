@@ -171,6 +171,11 @@ export interface ConversationProps {
   contextState?: AgentContextState | undefined;
   runtime?: ConversationRuntime | undefined;
   notice?: JSX.Element | undefined;
+  /**
+   * The messages are the copy that this computer keeps of a joined server's chat. The live page is on
+   * its way, so the chat does not load older messages or settle where it opens yet.
+   */
+  savedCopy?: boolean | undefined;
   /** A history refresh failure. The loaded messages stay visible. */
   historyLoadError?: string | null | undefined;
   onRetryHistory?: (() => void) | undefined;
@@ -597,6 +602,12 @@ export interface ConversationThreads {
   side: SideThreads;
   /** The open side thread, or null for a new thread. Undefined while the agent's own chat is open. */
   open: AgentTask | null | undefined;
+  /** The open thread, while it starts. `open` is null then. */
+  starting?: StartingThreadView | undefined;
+  /** Present while a new thread or a thread that starts is open. */
+  starts?: ThreadStarts | undefined;
+  /** One id for the view of the open side thread. It stays when a thread that starts gets its task. */
+  viewId?: string | undefined;
   /** All side threads of the agent that the host lists, also the closed ones. */
   tasks: readonly AgentTask[];
   /** How many side threads of the agent can run at the same time. */
@@ -708,8 +719,38 @@ export interface ConversationThreads {
   onOpenMessage: (taskId: string | null, messageId: string) => Promise<boolean>;
 }
 
+/** A new thread whose first message left the message box, before the host knows of the thread. */
+interface StartingThreadView {
+  /** The id of the thread until the host answers. No request to the host can name it. */
+  id: string;
+  title: string;
+  /** The host refused the start. The first message shows why. */
+  failed: boolean;
+}
+
+/** Starts a thread on screen at once, and on the host in the background. */
+export interface ThreadStarts {
+  /** Shows the thread of a first message. Gives the id that it has until the host answers. */
+  begin: (text: string, clientMessageId: string) => string;
+  /** Sends a message to the thread `startId`. The first one starts it and gives `startedTaskId`. */
+  deliver: (
+    startId: string,
+    text: string,
+    attachmentDraftIds: string[],
+    replyToMessageId?: string | null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
+    clientMessageId?: string,
+  ) => Promise<ThreadSendResult>;
+  /** The thread takes the id of its task. Move its messages and its draft in the same step. */
+  finish: (startId: string) => void;
+  /** The user took the first message back: the thread is a new thread again. */
+  cancel: (startId: string) => void;
+}
+
 /** The model of the open thread, and the action that changes it. */
-interface ThreadRuntimeControl {
+export interface ThreadRuntimeControl {
   /** The thread's own choice, or null while it follows its agent. */
   current: AgentTaskRuntime | null;
   pending?: AgentTaskRuntime | null;

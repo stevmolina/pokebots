@@ -2046,6 +2046,26 @@ and replaces it when the host answers (`src/renderer/src/features/servers/remote
   a new picture is a miss and replaces the copy. Sign-out, a change of account, server removal and
   the end of access (`authentication_required`, a revoked session) delete the copies; a download
   that started before the delete stores nothing.
+- The frame has no message text. Desktop keeps the newest page of each chat and side thread that it read
+  from a joined server in the main process (`src/main/remote-conversation-cache.ts`, folder
+  `remote-conversations` in `userData`, encrypted with `safeStorage`, one account, 60 chats and 16 MB
+  for each server, 30 days). `RemoteServerManager.#hostRequest` writes a copy after each read of the
+  newest page, and the renderer reads it with `readSavedConversationPage`. The copy shows until the
+  live page comes. It marks nothing read, sends no notice, and has no active turn or open prompt.
+  Text that streams while the copy shows waits, and applies after the live page. Web keeps no chats, and
+  mobile has its own cache.
+- The copy follows the host. A request that deletes messages, a 403 or 404 for the chat, a list without
+  the agent or the thread, sign-out, server removal and the end of access delete the copy. A read that
+  started before the delete saves nothing. An event for a side thread changes its copy.
+  `src/main/remote-conversation-freshness.ts` reads a changed chat that no window shows, 5 seconds after
+  its last change and at most 60 seconds after the first one. After a connection, and each hour, it asks for one message of
+  each saved chat and reads only a chat with another revision. It makes one request at a time for each
+  server, with a pause that grows on a slow link. The agent list cannot tell this: a delete of one
+  message does not change its preview or its time.
+- The open chat goes first. While the read of a chat or a side thread waits, `src/main/remote-read-gate.ts`
+  holds the background reads to that server, for 2 seconds at most. Then at most 6 of them are out at the
+  same time. Only the routes in its list wait. Writes, sends, prompts, files, the queue and each route that is not
+  in the list never wait.
 - A frame agent's row shows no preview: the last message is not known, so it does not say that
   there are no messages. Until the host lists channels, the sidebar sets `channelPreviewsPending`,
   and a channel row with no last message shows no preview and no time.

@@ -3,10 +3,12 @@ import { TOAST_DURATION, toast } from "@pokebots/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { isConnectionLoss } from "../../connection-loss";
 import { measureUiClickToPaint } from "../../renderer-timing";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type { ThreadSendResult } from "../conversation/conversation-types";
+import { isStartingThreadId, type StartingThread, type StartingThreads, startingThreads } from "./starting-threads";
 import {
   type AgentThreadTabs,
   addPendingThreadDelete,
@@ -28,6 +30,8 @@ export interface AgentThreadTabsOptions {
   serverId: () => string;
   activeAgentId: () => string | undefined;
   tasks: AgentTasks;
+  /** The threads that wait for their start. Default: the ones of this window. */
+  starts?: StartingThreads | undefined;
 }
 
 /**
@@ -40,6 +44,7 @@ export interface AgentThreadTabsOptions {
  */
 export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const { serverId, activeAgentId, tasks } = options;
+  const starts = options.starts ?? startingThreads;
   const scopeIsCurrent = createScopeGuard();
   /** The server of this state. On desktop the server scope makes the state again for each server. */
   const ownServerId = untrack(serverId);
@@ -73,9 +78,20 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   /** The message that a side thread scrolls to when it shows, after a click on "Branched from". */
   const [messageFocus, setMessageFocus] = createSignal<ThreadMessageFocus | null>(null);
 
-  const storedTabs = (agentId: string): AgentThreadTabs => tabsByServer()[serverId()]?.[agentId] ?? NO_TABS;
+  /** The id of the task of a thread that started, for the id that it had before. Other ids stay. */
+  function currentId(id: string): string {
+    const start = isStartingThreadId(id) ? starts.get(id) : undefined;
+    return start?.done && start.task ? start.task.id : id;
+  }
+  function storedTabs(agentId: string): AgentThreadTabs {
+    const stored = tabsByServer()[serverId()]?.[agentId] ?? NO_TABS;
+    return stored.active === null ? stored : { ...stored, active: currentId(stored.active) };
+  }
+  /** The threads that this window started. They show before the first thread list of the agent loads. */
+  const startedTasks = (agentId: string): AgentTask[] =>
+    starts.started(serverId()).flatMap((entry) => (entry.task && entry.agentId === agentId ? [entry.task] : []));
   const task = (agentId: string, id: string): AgentTask | undefined =>
-    tasks.snapshot(agentId)?.tasks.find((entry) => entry.id === id);
+    (tasks.snapshot(agentId)?.tasks ?? startedTasks(agentId)).find((entry) => entry.id === id);
   const shown = (agentId: string, id: string): boolean => {
     const entry = task(agentId, id);
     return entry !== undefined && entry.state !== "closed" && !hidden().has(id);
@@ -86,10 +102,11 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const keptSideIds = (agentId: string): string[] =>
     tasks.snapshot(agentId) ? sideIds(agentId) : storedTabs(agentId).side.filter((id) => !hidden().has(id));
   const hasDraft = (agentId: string) => drafts().has(agentId);
-  /** The main session of an agent: a side thread, a new session, or the agent's own chat. */
+  /** The main session of an agent: a side thread, also one that starts, a new session, or the agent's own chat. */
   function activeId(agentId: string): string {
     const active = storedTabs(agentId).active;
     if (active === DRAFT_THREAD_ID) return hasDraft(agentId) ? DRAFT_THREAD_ID : MAIN_THREAD_ID;
+    if (active !== null && isStartingThreadId(active)) return starts.get(active) ? active : MAIN_THREAD_ID;
     return active !== null && shown(agentId, active) ? active : MAIN_THREAD_ID;
   }
 
@@ -132,8 +149,9 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
    * Opens a session and makes it the main session. A new session that the user leaves without a
    * message closes.
    */
-  function open(agentId: string, id: string): void {
+  function open(agentId: string, target: string): void {
     const startedAt = performance.now();
+    const id = currentId(target);
     if (id !== DRAFT_THREAD_ID) setDraft(agentId, false);
     writeTabs(agentId, { active: id === MAIN_THREAD_ID ? null : id, side: sideWithout(agentId, id) });
     measureUiClickToPaint("switch-thread", startedAt, performance.now() - startedAt);
@@ -394,20 +412,28 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     );
   }
 
-  function activateStartedDraft(agentId: string, startedId: string): void {
-    if (!scopeIsCurrent()) {
-      // The user left the server while its files loaded. The thread started there, and is its main session (#9123).
-      const stored = readThreadTabs();
-      const tabs = stored[ownServerId]?.[agentId] ?? NO_TABS;
-      const active = tabs.active === DRAFT_THREAD_ID ? startedId : tabs.active;
-      writeThreadTabs({ ...stored, [ownServerId]: { ...stored[ownServerId], [agentId]: { ...tabs, active } } });
-      return;
-    }
-    const stillOpen = activeId(agentId) === DRAFT_THREAD_ID;
+  /** Ends the new session of an agent: a thread took its place. */
+  function endDraft(agentId: string): void {
     setDraftRuntime(agentId, null);
     setDraftRunOn(agentId, null);
     setDraft(agentId, false);
-    writeTabs(agentId, { active: stillOpen ? startedId : storedTabs(agentId).active });
+  }
+
+  /** Puts a thread in the place of `from` as the main session, unless the user opened another one. */
+  function replaceActive(agentId: string, from: string, to: string): void {
+    if (scopeIsCurrent()) {
+      const { active } = tabsByServer()[serverId()]?.[agentId] ?? NO_TABS;
+      if (active === from) writeTabs(agentId, { active: to });
+      return;
+    }
+    // The user left the server while the thread started. It is still the main session there (#9123).
+    const stored = readThreadTabs();
+    const tabs = stored[ownServerId]?.[agentId] ?? NO_TABS;
+    if (tabs.active !== from) return;
+    writeThreadTabs({
+      ...stored,
+      [ownServerId]: { ...stored[ownServerId], [agentId]: { ...tabs, active: to } },
+    });
   }
 
   /** The first message of a new session starts the thread, which takes its place as the main session. */
@@ -420,30 +446,134 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       draftRunOn(agentId),
     );
     if (!started) return false;
-    activateStartedDraft(agentId, started.id);
+    replaceActive(agentId, DRAFT_THREAD_ID, started.id);
+    if (scopeIsCurrent()) endDraft(agentId);
     return true;
   }
 
-  /** Starts a new session with optimistic pending-send result reporting. */
-  async function deliverDraft(
+  /**
+   * Shows the thread of a first message at once, in the place of the new session, before the host knows
+   * of it. Gives the id that the thread has until the host answers.
+   */
+  function beginStart(agentId: string, text: string, clientMessageId: string): string {
+    const entry = starts.add({
+      serverId: ownServerId,
+      agentId,
+      text,
+      clientMessageId,
+      runtime: draftRuntime(agentId),
+      runOn: draftRunOn(agentId),
+    });
+    replaceActive(agentId, DRAFT_THREAD_ID, entry.id);
+    if (scopeIsCurrent()) endDraft(agentId);
+    return entry.id;
+  }
+
+  /**
+   * Delivers a message to a thread that `beginStart` made: the first one starts the thread on the host,
+   * with a `clientMessageId` that the host keeps, so a repeat gives the same thread. A message after the
+   * start goes to the thread.
+   */
+  async function deliverStart(
     agentId: string,
+    startId: string,
     text: string,
     attachmentDraftIds: string[],
+    replyToMessageId: string | null = null,
+    createArtifact?: boolean,
+    queueOnly?: boolean,
+    steer?: boolean,
     clientMessageId?: string,
   ): Promise<ThreadSendResult> {
+    const entry = starts.get(startId);
+    if (entry?.task)
+      return deliver(
+        agentId,
+        entry.task.id,
+        text,
+        attachmentDraftIds,
+        replyToMessageId,
+        createArtifact,
+        queueOnly,
+        steer,
+        clientMessageId,
+      );
+    starts.update(startId, { attempted: true, failed: false });
     const result = await tasks.startTaskResult(
       agentId,
       text,
       attachmentDraftIds,
       clientMessageId,
-      draftRuntime(agentId) ?? undefined,
-      draftRunOn(agentId),
+      entry?.runtime ?? undefined,
+      entry?.runOn,
     );
-    if ("error" in result) return result;
-    activateStartedDraft(agentId, result.task.id);
+    if ("error" in result) {
+      // The host made no thread, so the next try can start with another model or machine.
+      if (!isConnectionLoss(result.reference))
+        starts.update(startId, { failed: true, attempted: false, runtimeChanged: false });
+      return result;
+    }
+    starts.update(startId, { task: result.task });
     // A host that cannot name the first message leaves the id empty: the thread settles by content.
     return { messageId: result.task.firstMessageId ?? "", startedTaskId: result.task.id };
   }
+
+  /**
+   * The thread takes the id of its task. The caller moves the pending messages and the message box in the
+   * same step, so the view never shows one without the other.
+   */
+  function finishStart(agentId: string, startId: string): void {
+    const entry = starts.get(startId);
+    if (!entry?.task || entry.done) return;
+    starts.update(startId, { done: true });
+    replaceActive(agentId, startId, entry.task.id);
+    if (entry.runtimeChanged && entry.runtime)
+      void tasks.updateTaskRuntime({ agentId, taskId: entry.task.id, ...entry.runtime });
+  }
+
+  /** The user took the first message back. The thread becomes a new session again, with its model and machine. */
+  function cancelStart(agentId: string, startId: string): void {
+    const entry = starts.get(startId);
+    if (!entry || entry.done) return;
+    const wasActive = activeId(agentId) === startId;
+    starts.remove(startId);
+    if (!wasActive) return;
+    startNew(agentId);
+    setDraftRuntime(agentId, entry.runtime);
+    setDraftRunOn(agentId, entry.runOn);
+  }
+
+  /** Sets the model of a thread that starts. A start on its way keeps its model, and the task gets the new one. */
+  function setStartRuntime(startId: string, runtime: AgentTaskRuntime): void {
+    const entry = starts.get(startId);
+    if (entry) starts.update(startId, { runtime, runtimeChanged: entry.attempted });
+  }
+
+  /** Sets the machine of a thread that starts, before its start leaves. */
+  function setStartRunOn(startId: string, runOn: string | null): void {
+    if (starts.get(startId)?.attempted === false) starts.update(startId, { runOn });
+  }
+
+  /** The threads of an agent that the host did not confirm yet. */
+  const starting = (agentId: string): StartingThread[] => starts.waiting(serverId(), agentId);
+
+  /** One id for the view of a thread, before and after its start, so the view does not open it again. */
+  const viewId = (agentId: string, id: string): string =>
+    starts.started(serverId()).find((entry) => entry.agentId === agentId && entry.task?.id === id)?.id ?? id;
+
+  // A start can end after a server switch, in the state of the server from before. The state that shows
+  // the server now adds the thread to its list.
+  const listedStarts = new Set(untrack(() => starts.started(ownServerId)).map((entry) => entry.id));
+  createEffect(
+    () => starts.started(ownServerId),
+    (entries) => {
+      for (const entry of entries) {
+        if (listedStarts.has(entry.id)) continue;
+        listedStarts.add(entry.id);
+        if (entry.task) tasks.rememberTask(entry.task);
+      }
+    },
+  );
 
   /** Runs a queued message of the agent's own chat in a new thread, and opens it. */
   async function runQueuedMessage(agentId: string, deliveryId: string): Promise<void> {
@@ -480,6 +610,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     forgetPendingThreadDeletes(serverId(), agentId);
     writeThreadsSeenThrough(serverId(), agentId, null);
     setDraft(agentId, false);
+    starts.forgetAgent(serverId(), agentId);
     writeTabs(agentId, null);
   }
 
@@ -502,7 +633,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       const agentId = activeAgentId();
       if (!agentId) return null;
       const ids = [activeId(agentId), ...sideIds(agentId)].filter(
-        (id) => id !== MAIN_THREAD_ID && id !== DRAFT_THREAD_ID && !tasks.conversation(id),
+        (id) => id !== MAIN_THREAD_ID && id !== DRAFT_THREAD_ID && !isStartingThreadId(id) && !tasks.conversation(id),
       );
       return ids.length === 0 ? null : [agentId, ...ids].join("\n");
     },
@@ -533,7 +664,15 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     send,
     deliver,
     sendDraft,
-    deliverDraft,
+    beginStart,
+    deliverStart,
+    finishStart,
+    cancelStart,
+    setStartRuntime,
+    setStartRunOn,
+    starting,
+    startedTasks,
+    viewId,
     draftRuntime,
     setDraftRuntime,
     draftRunOn,
