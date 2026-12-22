@@ -36,7 +36,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
-import type { AgentMessage, AgentProfile } from "../../data";
+import type { AgentMessage, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import {
   AttachmentCards,
@@ -354,7 +354,8 @@ export function MessageBody(props: {
    * time. With no quote, only the note shows.
    */
   referenceState?: "loading" | "unavailable" | undefined;
-  agents: AgentProfile[];
+  /** Whom a mention in the text can name. */
+  agents: ComposerAgent[];
   skills?: InstalledSkill[] | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;

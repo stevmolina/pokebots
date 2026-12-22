@@ -384,8 +384,8 @@ export function ChannelEditor(props: ChannelEditorProps) {
           onClick={props.onOpenRoutines}
         />
       </SettingsLinkGroup>
-      {/* The host refuses both for an archived channel. */}
-      <Show when={channels.contextActionsSupported() && !channel()?.archived && channel()}>
+      {/* The host refuses both for an archived channel. A room does not offer them. */}
+      <Show when={!room() && channels.contextActionsSupported() && !channel()?.archived && channel()}>
         {(current) => (
           <ChannelContextActions
             channelName={current().name}

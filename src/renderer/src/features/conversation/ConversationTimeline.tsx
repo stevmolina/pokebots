@@ -597,6 +597,11 @@ export function ConversationTimeline() {
       </>
     );
   };
+  /* In a shared room a message can name a bot of another person. My own bot of the same name wins. */
+  const mentionable = createMemo(() => {
+    const guests = channel?.mentionedGuests?.() ?? [];
+    return guests.length ? [...guests, ...props.agents] : props.agents;
+  });
   /* The agent of this chat as the author of its own message. */
   const ownAgentAuthor = (): ChatMessageAuthor => ({
     kind: "agent",
@@ -1213,6 +1218,10 @@ export function ConversationTimeline() {
                                                                 marker={marker()}
                                                                 agents={props.agents}
                                                                 announce={arrives}
+                                                                hideTime={
+                                                                  channel?.sharedRoom?.() === true &&
+                                                                  marker().kind === "channel-change"
+                                                                }
                                                                 routineAvailable={routineMarkerAvailable(
                                                                   marker(),
                                                                   availableRoutineIds(),
@@ -1699,7 +1708,7 @@ export function ConversationTimeline() {
                             // Its bubble enters with all of its text, so the height does not grow while the
                             // words fade in, and a complete answer does not look as if it still arrives.
                             textAtOnce={props.responseStyle === "natural"}
-                            agents={props.agents}
+                            agents={mentionable()}
                             skills={installedSkills()}
                             referencedMessage={referencedMessage()}
                             referencedAuthorName={referencedAuthorName()}

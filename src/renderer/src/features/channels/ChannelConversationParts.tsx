@@ -290,7 +290,6 @@ function RoomNotice(props: { room: SharedRoomView }) {
   const text = () => {
     if (props.room.connection === "offline") return t("sharedRooms.connectionOffline");
     if (props.room.paused) return t("sharedRooms.paused");
-    if (props.room.stopped) return t("sharedRooms.stopped");
     if (props.room.settings.paused) return t("sharedRooms.botsPaused");
     return undefined;
   };

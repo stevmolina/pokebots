@@ -289,3 +289,31 @@
   > .ui-bubble-content {
   border-end-start-radius: var(--openbot-radius-sm);
 }
+
+/*
+ * The author line stays one line, also in a chat column beside a wide panel. The owner gives way
+ * first and the name last, and each ends in an ellipsis.
+ */
+.message-entry-person-start .message-author-name,
+.message-author-name:has(> .message-author-owner) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.message-entry-person-start .message-author-name > :first-child,
+.message-author-name:has(> .message-author-owner) > :first-child {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-author-name > .message-author-owner {
+  min-width: 2ch;
+  flex: 0 1000 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

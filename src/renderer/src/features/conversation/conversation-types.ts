@@ -35,7 +35,7 @@ import type {
   WorkspaceDirectory,
 } from "@pokebots/contracts/ipc";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
-import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@pokebots/ui/data";
+import type { AgentMessage, AgentProfile, ComposerAgent, ComposerThreadMessageMatch } from "@pokebots/ui/data";
 import type { BrowserViewRuntime } from "@pokebots/ui/features/browser/BrowserLiveView";
 import type { ChannelWorker } from "@pokebots/ui/features/channels/ChannelActivityIndicator";
 import type { AwaitingReplyItem } from "@pokebots/ui/features/conversation/AwaitingReplies";
@@ -121,6 +121,8 @@ export interface ConversationChannelSource {
   placeholder?: (() => string | undefined) | undefined;
   /** Bots of other people that a mention can name, after the member agents. */
   guests?: (() => readonly ComposerGuest[] | undefined) | undefined;
+  /** The bots of other people in a shared room, for the chips of mentions in messages. */
+  mentionedGuests?: (() => readonly ComposerAgent[]) | undefined;
   /** A room that people of other servers are in. Its messages never name a server. */
   sharedRoom?: (() => boolean) | undefined;
   /** Actions of the chat header, after the title. */

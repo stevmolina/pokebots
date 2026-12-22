@@ -52,7 +52,6 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.addPeople": "Invite people",
   "sharedRooms.messageEveryone": "Message everyone in {name}",
   "sharedRooms.messageLabel": "Message to the shared room",
-  "sharedRooms.stopped": "Your bots stopped at the turn limit. Send a message to let them continue.",
   "sharedRooms.paused": "The owner paused all bots.",
   "sharedRooms.botsPaused": "Your bots are paused in this room.",
   "sharedRooms.connectionOffline": "Messages send when the connection is back.",

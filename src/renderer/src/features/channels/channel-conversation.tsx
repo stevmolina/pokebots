@@ -280,6 +280,26 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       );
     },
     sharedRoom: () => room() !== undefined,
+    mentionedGuests: () =>
+      (room()?.people ?? [])
+        .filter((person) => !person.you)
+        .flatMap((person) =>
+          person.agents.map((agent) => {
+            // The same face as beside its messages.
+            const seed = `${person.name}/${agent.name}`;
+            return {
+              id: `guest:${seed}`,
+              name: agent.name,
+              title: "",
+              description: "",
+              avatarSeed: seed,
+              avatarHue: null,
+              avatarColor: null,
+              avatarUrl: null,
+              remote: true,
+            };
+          }),
+        ),
     HeaderActions: () => <ChannelHeaderActions channelId={channelId} />,
     attachmentsHidden: () => room()?.features.includes("files") === false,
     ownMessage: ownRow,

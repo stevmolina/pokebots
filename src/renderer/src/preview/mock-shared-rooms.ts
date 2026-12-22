@@ -318,6 +318,33 @@ export function createMockSharedRooms(
     const role = scenario.room?.role;
     if (role === "member")
       people = people.map((person) => ({ ...person, role: person.you ? ("member" as const) : ("owner" as const) }));
+    if (scenario.room?.stopped) {
+      // The host says it in the history, so the chat says it there only.
+      const list = host.messages.get(channelId) ?? [];
+      const last = list.at(-1);
+      if (last) {
+        const note = "Your bots stopped at the turn limit. Send a message to let them continue.";
+        host.messages.set(channelId, [
+          ...list,
+          {
+            ...last,
+            id: "room-message-limit",
+            sequence: last.sequence + 1,
+            author: { id: "coordinator", kind: "coordinator", name: "" },
+            message: {
+              id: "room-message-limit",
+              author: "system",
+              text: note,
+              createdAt: new Date(Date.now() - 60_000).toISOString(),
+              status: "completed",
+              replyToMessageId: null,
+              itemType: CHANNEL_CHANGE_ITEM_TYPE,
+              source: "system",
+            },
+          },
+        ]);
+      }
+    }
     save(channel, {
       ...room,
       people,
