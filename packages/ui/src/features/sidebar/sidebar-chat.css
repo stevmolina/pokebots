@@ -193,16 +193,6 @@
   flex: none;
 }
 
-/* The machine of a folder, only when the folders come from more than one machine. */
-.sidebar-dock-machine {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-transform: none;
-  letter-spacing: normal;
-  white-space: nowrap;
-}
-
 /* A closed group with an unread chat: the label in the primary text and semibold, as an unread title. */
 .sidebar-chat .sidebar-dock-head.ui-button .sidebar-dock-label[data-unread] {
   color: var(--openbot-text-primary);
