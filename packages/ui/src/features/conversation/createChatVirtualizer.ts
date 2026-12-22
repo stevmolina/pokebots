@@ -219,6 +219,43 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     return previous ? count > STATIC_CHAT_LIMIT - STATIC_CHAT_RETURN : count > STATIC_CHAT_LIMIT;
   });
   let refreshQueued = false;
+  const detachedRows = new Set<TItemElement>();
+  let attachmentObserver: ResizeObserver | undefined;
+  let disposed = false;
+
+  function observeDetachedRow(row: TItemElement): void {
+    detachedRows.add(row);
+    attachmentObserver ??= new ResizeObserver(measureAttachedRows);
+    attachmentObserver.observe(row, { box: "border-box" });
+  }
+
+  function measureAttachedRows(): void {
+    const scrollElement = options.getScrollElement();
+    for (const row of detachedRows) {
+      const rowIsCurrent = scrollElement?.contains(row);
+      if (rowIsCurrent && !row.isConnected) continue;
+      detachedRows.delete(row);
+      attachmentObserver?.unobserve(row);
+      if (rowIsCurrent) virtualizer.measureElement(row);
+    }
+    if (detachedRows.size === 0) {
+      attachmentObserver?.disconnect();
+      attachmentObserver = undefined;
+    }
+  }
+
+  function removeUnmountedRows(): void {
+    if (disposed) return;
+    const scrollElement = options.getScrollElement();
+    if (scrollElement && !scrollElement.isConnected) {
+      // Removing a whole chat also disconnects its mounted rows.
+      for (const row of virtualizer.elementsCache.values()) {
+        if (scrollElement.contains(row)) observeDetachedRow(row);
+      }
+    }
+    virtualizer.measureElement(null);
+    if (detachedRows.size > 0) measureAttachedRows();
+  }
 
   const refresh = (): void => {
     const measured = [...virtualizer.getVirtualItems()];
@@ -257,8 +294,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     // `elementsCache` + `ResizeObserver` otherwise pin every unmounted `.virtual-chat-row` subtree
     // forever across scrolls and agent switches (measured at 114k-567k leaked DOM nodes).
     // Calling `measureElement(null)` after the DOM update evicts and unobserves every disconnected node.
-    virtualizer.measureElement(null);
-    queueMicrotask(() => virtualizer.measureElement(null));
+    removeUnmountedRows();
+    queueMicrotask(removeUnmountedRows);
   };
 
   const scheduleRefresh = (): void => {
@@ -331,9 +368,12 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     virtualizer._willUpdate();
     scheduleRefresh();
     return () => {
+      disposed = true;
       releaseOlderPage?.();
       if (reanchorFrame !== undefined) cancelAnimationFrame(reanchorFrame);
       endPointerGesture?.();
+      attachmentObserver?.disconnect();
+      detachedRows.clear();
       virtualizer.measureElement(null);
       virtualizer.elementsCache.clear();
       virtualizer.itemSizeCache.clear();
@@ -354,7 +394,14 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       }
       // Solid can run a ref before data-index and the row contents are committed.
       queueMicrotask(() => {
-        if (element.isConnected) virtualizer.measureElement(element);
+        if (disposed || !options.getScrollElement()?.contains(element)) return;
+        if (element.isConnected) {
+          virtualizer.measureElement(element);
+          return;
+        }
+        // A chat can finish rendering before its container enters the document.
+        // Register these rows once attached so ResizeObserver can measure them.
+        observeDetachedRow(element);
       });
     },
     scrollMargin: options.scrollMargin,
