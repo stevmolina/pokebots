@@ -521,6 +521,7 @@ export function createSidebarDataStore(deps: {
     if (props.allMachines) {
       const sourceServer = props.allMachines.sectionServers.get(sectionId);
       if (!sourceServer || sourceServer !== props.allMachines.sectionServers.get(parentId)) return false;
+      if (!props.allMachines.foldersSupportedServerIds?.has(sourceServer)) return false;
     }
     return sectionDepth(parentId) + 1 + sidebarFolderHeight(folderParents(), sectionId) < SIDEBAR_FOLDER_LEVELS;
   }

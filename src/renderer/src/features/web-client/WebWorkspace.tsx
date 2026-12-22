@@ -258,6 +258,7 @@ import { WebBrainPage } from "../brain/WebBrainPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { IntegrationProfiles } from "../integrations/IntegrationProfiles";
 import { paletteSessions } from "../search/search-palette-sessions";
+import { createAllMachinesSectionOrder } from "../servers/all-machines-section-order";
 import {
   machineAgentActivity,
   mergeAllMachinesSidebar,
@@ -3271,6 +3272,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   /** Show bots from every connected server in one unified sidebar by default when multiple servers exist. */
   const [allMachinesActive, setAllMachinesActive] = createSignal(true);
   const allMachinesOn = () => allMachinesActive() && servers().length > 1;
+  const allMachinesOrder = createAllMachinesSectionOrder(`openbot:web-all-machines-section-order:${props.accountId}`);
   const shelfScope = (serverId: string | undefined) =>
     `${props.accountId}:${serverId ?? workspace.state.host?.hostId ?? ""}`;
   const openHostScope = () => shelfScope(undefined);
@@ -3720,6 +3722,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       sources,
       activeServerId: activeHostId,
       filter: null,
+      sectionOrder: allMachinesOrder.sectionOrder(),
     });
   });
   async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
@@ -3729,18 +3732,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     }
     const merged = allMachinesSidebar();
     if (!merged) return;
-    const resolved = resolveAllMachinesLayoutAction(merged, action);
-    if (!resolved) return;
-    if (resolved.serverId === workspace.state.host?.hostId) {
-      await workspace.mutateSidebarLayout(resolved.action);
-      return;
-    }
-    const mutateBackground = backgroundHosts?.mutateSidebarLayout;
-    if (!mutateBackground) return;
-    const layout = await mutateBackground(resolved.serverId, resolved.action);
-    setBackgroundLayouts((draft) => {
-      draft[resolved.serverId] = layout;
+    const resolved = resolveAllMachinesLayoutAction(merged, action, {
+      sectionOrder: allMachinesOrder.sectionOrder(),
+      foldersSupported: (serverId) => allMachinesFoldersServerIds().has(serverId),
     });
+    if (!resolved) return;
+    if (resolved.action) {
+      if (resolved.serverId === workspace.state.host?.hostId) await workspace.mutateSidebarLayout(resolved.action);
+      else {
+        const mutateBackground = backgroundHosts?.mutateSidebarLayout;
+        if (!mutateBackground) return;
+        const layout = await mutateBackground(resolved.serverId, resolved.action);
+        setBackgroundLayouts((draft) => {
+          draft[resolved.serverId] = layout;
+        });
+      }
+    }
+    if (resolved.sectionOrder) allMachinesOrder.saveSectionOrder(resolved.sectionOrder);
   }
   const sidebarThreads = createMemo(() => {
     const own = ownSidebarThreads();

@@ -1321,6 +1321,7 @@ function WorkspacePickers() {
       }),
       activeServerId: activeServerId(),
       filter: allMachines.filter(),
+      sectionOrder: allMachines.sectionOrder(),
     });
   });
   const searchAgents = createMemo(() => {

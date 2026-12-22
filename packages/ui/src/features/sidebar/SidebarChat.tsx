@@ -533,6 +533,9 @@ function SidebarChatList(listProps: { onTitleHiddenChange: (hidden: boolean) => 
       aria-label={t("sidebar.nav.label")}
       class="agent-list sidebar-chat-list"
       data-sidebar-dragging={draggingKind()}
+      // While the list scrolls under the pointer, Chrome sends "dragenter" for each new row and no
+      // "dragover". Without an answer to it, a drop at that moment is lost.
+      onDragEnter={updateSidebarNativeDrag}
       onDragOver={updateSidebarNativeDrag}
       onDragLeave={handleListDragLeave}
       onDrop={dropSidebarNativeDrag}

@@ -426,6 +426,7 @@ export function WorkspaceSidebar(props: {
       ),
       activeServerId: activeServerId(),
       filter: allMachines.filter(),
+      sectionOrder: allMachines.sectionOrder(),
     });
   });
 
@@ -501,10 +502,16 @@ export function WorkspaceSidebar(props: {
     }
     const merged = allMachinesSidebar();
     if (!merged) return;
-    const resolved = resolveAllMachinesLayoutAction(merged, action);
+    const resolved = resolveAllMachinesLayoutAction(merged, action, {
+      sectionOrder: allMachines.sectionOrder(),
+      foldersSupported: (serverId) => allMachinesFoldersServerIds().has(serverId),
+    });
     if (!resolved) return;
-    if (resolved.serverId === activeServerId()) await mutateSidebarLayout(resolved.action);
-    else await allMachines.mutateSidebarLayout(resolved.serverId, resolved.action);
+    if (resolved.action) {
+      if (resolved.serverId === activeServerId()) await mutateSidebarLayout(resolved.action);
+      else await allMachines.mutateSidebarLayout(resolved.serverId, resolved.action);
+    }
+    if (resolved.sectionOrder) allMachines.saveSectionOrder(resolved.sectionOrder);
   }
   const sidebarThreadLanes = createMemo(() => {
     const current = threadLanes();

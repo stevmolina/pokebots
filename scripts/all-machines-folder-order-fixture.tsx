@@ -1,0 +1,154 @@
+// The real chat sidebar in All machines, with three machines. The page asks the script for each server edit.
+import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentProfile } from "@pokebots/ui/data";
+import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
+import { render } from "@solidjs/web";
+import { createMemo, createSignal } from "solid-js";
+import { createAllMachinesSectionOrder } from "../src/renderer/src/features/servers/all-machines-section-order";
+import {
+  mergeAllMachinesSidebar,
+  resolveAllMachinesLayoutAction,
+} from "../src/renderer/src/features/servers/all-machines-sidebar";
+import "../src/renderer/src/styles.css";
+
+declare global {
+  interface Window {
+    readLayouts: () => Promise<Record<string, SidebarLayoutSnapshot>>;
+    mutateServer: (serverId: string, action: SidebarLayoutAction) => Promise<SidebarLayoutSnapshot>;
+    setOffline: (serverId: string | null) => void;
+    refreshLayouts: () => Promise<void>;
+  }
+}
+
+const noop = () => {};
+/** "old" is a server that keeps its folders flat. */
+const NESTING = new Set(["mac", "vps"]);
+
+function agent(id: string): AgentProfile {
+  return {
+    id,
+    name: `${id.charAt(0).toUpperCase()}${id.slice(1)} bot`,
+    provider: "codex",
+    model: "gpt-5",
+    reasoningEffort: "medium",
+    preview: "Ready",
+    avatarSeed: id,
+    time: "",
+    title: "",
+    description: "",
+    threadId: null,
+    avatarHue: null,
+    avatarUrl: null,
+    notifications: true,
+  };
+}
+
+function Fixture(props: { initial: Record<string, SidebarLayoutSnapshot> }) {
+  const [layouts, setLayouts] = createSignal(props.initial);
+  const [offline, setOffline] = createSignal<string | null>(null);
+  const { sectionOrder, saveSectionOrder } = createAllMachinesSectionOrder("fixture:section-order");
+  window.setOffline = (serverId) => void setOffline(serverId);
+  window.refreshLayouts = async () => void setLayouts(await window.readLayouts());
+  const merged = createMemo(() =>
+    mergeAllMachinesSidebar({
+      sources: Object.entries(layouts()).map(([serverId, layout]) => ({
+        serverId,
+        agents: serverId === offline() ? [] : Object.keys(layout.agentAssignments).map(agent),
+        agentStates: {},
+        agentMoods: {},
+        layout: serverId === offline() ? null : layout,
+      })),
+      activeServerId: "mac",
+      filter: null,
+      sectionOrder: sectionOrder(),
+    }),
+  );
+  async function mutate(action: SidebarLayoutAction): Promise<void> {
+    const edit = resolveAllMachinesLayoutAction(merged(), action, {
+      sectionOrder: sectionOrder(),
+      foldersSupported: (serverId) => NESTING.has(serverId),
+    });
+    if (!edit) return;
+    if (edit.action) {
+      const layout = await window.mutateServer(edit.serverId, edit.action);
+      setLayouts((current) => ({ ...current, [edit.serverId]: layout }));
+    }
+    if (edit.sectionOrder) saveSectionOrder(edit.sectionOrder);
+  }
+  return (
+    <div class="app-frame" style={{ width: "375px", height: "100vh" }}>
+      <Sidebar
+        serverName="All machines"
+        agents={merged().agents}
+        activeAgentId=""
+        people={[]}
+        directThreads={[]}
+        activeDirectMemberId={null}
+        agentStates={{}}
+        agentMoods={{}}
+        layout={merged().layout}
+        foldersSupported
+        collapsedSectionIds={[]}
+        pinnedItems={[]}
+        peopleOrder={[]}
+        onToggleSection={noop}
+        onSelectAgent={noop}
+        onSelectPerson={noop}
+        onCreateAgent={noop}
+        onEditAgent={noop}
+        onDeleteAgent={async () => {}}
+        compact={false}
+        onExpand={noop}
+        onOpenSearch={noop}
+        onOpenMarketplace={noop}
+        onMutateLayout={mutate}
+        onPin={noop}
+        onUnpin={noop}
+        onReorderPinned={noop}
+        onReorderPeople={noop}
+        pages={{
+          current: "chats",
+          pinned: [],
+          onPinChange: noop,
+          onChats: noop,
+          onUsage: noop,
+          onSettings: noop,
+          onCollapse: noop,
+          help: {
+            news: [],
+            onOpenWhatsNew: noop,
+            onOpenChangelog: noop,
+            onOpenGuides: noop,
+            onOpenDiscord: noop,
+            onReportProblem: noop,
+            onSendFeedback: noop,
+          },
+          usageRows: [],
+          shortcutPlatform: "mac",
+        }}
+        activeThreads={{
+          main: () => ({ phase: "idle", unread: false, eventAt: 0 }),
+          preference: () => ({}),
+          update: noop,
+          reconnecting: () => false,
+        }}
+        allMachines={{
+          activeServerId: "mac",
+          machines: [],
+          agentServers: merged().agentServers,
+          sectionServers: merged().sectionServers,
+          mutableServerIds: new Set(["mac", "vps", "old"]),
+          foldersSupportedServerIds: NESTING,
+          attention: {},
+          filter: null,
+          onOpenAgent: noop,
+          onFilterChange: noop,
+          onRetry: noop,
+          onCreateAgent: noop,
+        }}
+      />
+    </div>
+  );
+}
+
+void window.readLayouts().then((initial) => render(() => <Fixture initial={initial} />, document.body));
