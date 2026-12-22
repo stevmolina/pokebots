@@ -126,11 +126,11 @@ export class SharedRoomsService {
   /** Rooms from before agents worked together by default get it once. A later change by the person stays. */
   readonly #applyDefaults = Effect.fn("SharedRoomsService.applyDefaults")(function* (this: SharedRoomsService) {
     const { together, togetherLimit } = SHARED_ROOM_DEFAULT_SETTINGS;
-    for (const channel of this.options.channels.store.list("")) {
-      const room = storedSharedRoom(channel);
+    for (const channelId of this.options.channels.store.ids()) {
+      const room = storedSharedRoom(this.options.channels.store.get(channelId));
       if (!room || room.defaults) continue;
       yield* this.sync
-        .patch(channel.id, (bridge, stored) => ({
+        .patch(channelId, (bridge, stored) => ({
           ...bridge,
           room: {
             ...stored,
