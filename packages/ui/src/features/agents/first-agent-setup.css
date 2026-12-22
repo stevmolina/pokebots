@@ -78,84 +78,6 @@
   pointer-events: none;
 }
 
-.first-agent-avatar-fieldset {
-  min-width: 0;
-  margin: 0;
-  border: 0;
-  padding: 0;
-}
-
-/* The automatic color and 17 colors: two full rows of 9, as in the agent settings. */
-.first-agent-color-options {
-  display: grid;
-  grid-template-columns: repeat(9, 28px);
-  justify-content: center;
-  gap: var(--openbot-space-1);
-}
-
-.first-agent-face-options {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--openbot-space-0-5);
-}
-
-.ui-button.first-agent-color-choice,
-.ui-button.first-agent-face-choice {
-  box-sizing: border-box;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  border-color: transparent;
-  background: transparent;
-  padding: 0;
-  border-radius: var(--openbot-radius-md);
-}
-
-.ui-button.first-agent-face-choice {
-  display: grid;
-  width: 33px;
-  height: 33px;
-  flex-basis: 33px;
-  place-items: center;
-  padding: 0;
-}
-
-.ui-button.first-agent-color-choice {
-  border-radius: var(--openbot-radius-pill);
-}
-
-.ui-button.first-agent-color-choice:hover:not(:disabled),
-.ui-button.first-agent-face-choice:hover:not(:disabled) {
-  background: var(--openbot-hover);
-}
-
-.first-agent-face-choice[aria-pressed="true"] {
-  border-color: var(--openbot-accent-text);
-  box-shadow: 0 0 0 2px var(--openbot-accent-soft);
-}
-
-.first-agent-color-swatch {
-  display: block;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
-}
-
-/* The swatch draws its own ring, so the ring and the dot share one box and stay concentric. */
-.first-agent-color-choice[aria-pressed="true"] .first-agent-color-swatch {
-  outline: 1px solid var(--openbot-accent-text);
-  outline-offset: 4px;
-}
-
-.first-agent-face-choice .agent-avatar {
-  --agent-avatar-optical-offset: -3.25px;
-
-  width: 24px;
-  height: 24px;
-}
-
 .first-agent-fields {
   display: grid;
   gap: var(--openbot-space-3);
@@ -360,11 +282,6 @@
     height: 62px;
   }
 
-  .first-agent-face-options {
-    gap: var(--openbot-space-0-5);
-    flex-wrap: wrap;
-  }
-
   .first-agent-suggestions {
     padding-inline: var(--openbot-space-4);
   }
@@ -376,11 +293,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .first-agent-color-choice,
-  .first-agent-face-choice {
-    transition: none;
-  }
-
   .first-agent-suggestion-viewport .ui-button.first-agent-suggestion-card {
     transition: none;
   }
@@ -459,12 +371,6 @@
   pointer-events: none;
 }
 
-.new-agent-dialog .first-agent-face-options {
-  flex-wrap: wrap;
-  max-width: calc(6 * 33px + 5 * var(--openbot-space-0-5));
-  margin-inline: auto;
-}
-
 .new-agent-dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -478,17 +384,26 @@
   }
 }
 
+.first-mascots,
+.avatar-editor.mascot-editor {
+  --mascot-radius: calc(var(--openbot-radius-dialog) + 1px);
+  --mascot-tile-radius: calc((var(--openbot-radius-md) + var(--openbot-radius-lg)) / 2);
+  --mascot-label: calc(var(--openbot-text-sm) - 2px);
+  --mascot-caption: calc(var(--openbot-text-sm) - 1px);
+  --mascot-reset: calc(var(--openbot-text-xl) + 1px);
+}
+
 .avatar-editor.mascot-editor {
   box-sizing: border-box;
   width: 324px;
   max-width: calc(100vw - 20px);
   max-height: min(calc(100dvh - 16px), var(--kb-popper-content-available-height, 100dvh));
-  border-radius: 17px;
+  border-radius: var(--mascot-radius);
   padding: 16px;
 }
 .mascot-title {
   text-align: start;
-  font-size: 15px;
+  font-size: var(--openbot-text-lg);
   font-weight: 600;
   margin: 0;
 }
@@ -520,7 +435,7 @@
   margin-bottom: 10px;
   padding: 0;
   color: var(--openbot-text-secondary);
-  font-size: 11px;
+  font-size: var(--mascot-label);
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -530,7 +445,7 @@
   font-weight: 400;
   text-transform: none;
   letter-spacing: normal;
-  font-size: 12px;
+  font-size: var(--mascot-caption);
 }
 .mascot-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -544,7 +459,7 @@
   width: 100%;
   height: 56px;
   padding: 0;
-  border-radius: 10px;
+  border-radius: var(--mascot-tile-radius);
 }
 .mascot-grid img {
   height: 49px;
@@ -576,8 +491,8 @@
   height: auto;
   aspect-ratio: 1;
   padding: 0;
-  border-radius: 50%;
-  font-size: 17px;
+  border-radius: var(--openbot-radius-pill);
+  font-size: var(--mascot-reset);
 }
 .mascot-colors .ui-button[aria-pressed="true"] {
   outline: 2px solid var(--openbot-text-primary);
@@ -592,5 +507,5 @@
   background: var(--openbot-bg-control-hover);
   color: var(--openbot-text-primary);
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--mascot-tile-radius);
 }
