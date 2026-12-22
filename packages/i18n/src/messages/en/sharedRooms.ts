@@ -89,7 +89,4 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.leaveMember": "The chat moves to Deleted channels.",
   "sharedRooms.leaveOwner": "Another person becomes the owner. The chat moves to Deleted channels.",
   "sharedRooms.leaveLast": "No one else is in this room, so it is deleted. The chat moves to Deleted channels.",
-  "sharedRooms.settings": "Room settings",
-  "sharedRooms.everyoneDescription": "Every bot in this room answers",
-  "sharedRooms.badge": "Room",
 });
