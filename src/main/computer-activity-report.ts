@@ -45,12 +45,16 @@ export class ComputerActivityReport {
   constructor(options: ComputerActivityReportOptions) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    this.#checkMs = Math.min(5_000, Math.max(1_000, Math.floor(options.awayAfterMs / 6)));
+    // Half the away window keeps host push suppression accurate with a full half-window margin
+    // while cutting periodic RPCs 3x compared to the old 5s (/ 6) interval.
+    this.#checkMs = Math.max(1_000, Math.floor(options.awayAfterMs / 2));
   }
 
   start(): void {
     if (this.#timer) return;
+    this.check();
     this.#timer = setInterval(() => this.check(), this.#checkMs);
+    this.#timer.unref?.();
   }
 
   dispose(): void {

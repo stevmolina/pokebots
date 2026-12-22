@@ -2,6 +2,7 @@ import { providerDisplayName } from "@pokebots/contracts/agent-providers";
 import {
   type AgentEvent,
   type AgentRuntimeSnapshot,
+  type AgentStatus,
   type AttachmentSummary,
   type ConversationMessage,
   LOCAL_SERVER_ID,
@@ -113,6 +114,7 @@ export function AgentEventBridge() {
   const { applyAgentStatus, refreshAgentProviders } = useProviders();
   const {
     agentList,
+    agentStatus,
     setModelOptions,
     explicitlyOpenedAgentChatId,
     applyStoredAgents,
@@ -187,6 +189,7 @@ export function AgentEventBridge() {
   /** Whether main sent a runtime snapshot to this page, which it does only after the page loaded. */
   let snapshotReceived = false;
   let modelRefresh = 0;
+  let lastModelRefreshKey: string | null = null;
 
   function handleAgentEvent(event: AgentEvent) {
     // Streamed text waits for the next frame. Other events apply it first, so each one sees the text
@@ -199,18 +202,28 @@ export function AgentEventBridge() {
       flushConversationDeltas();
     }
     switch (event.type) {
-      case "status":
+      case "status": {
+        const previousKey = providerReadinessKey(agentStatus());
+        const nextKey = providerReadinessKey(event.status);
         applyAgentStatus(event.status);
-        if (event.status.phase === "ready" || event.status.phase === "blocked") {
+        if (
+          (event.status.phase === "ready" || event.status.phase === "blocked") &&
+          nextKey !== previousKey &&
+          nextKey !== lastModelRefreshKey
+        ) {
+          lastModelRefreshKey = nextKey;
           const request = ++modelRefresh;
           void agentsPort()
             .agent.listModels()
             .then((models) => {
               if (request === modelRefresh) setModelOptions(models);
             })
-            .catch(() => undefined);
+            .catch(() => {
+              if (lastModelRefreshKey === nextKey) lastModelRefreshKey = null;
+            });
         }
         return;
+      }
       case "usage-changed":
         applyAccountUsage(event.usage);
         return;
@@ -642,27 +655,54 @@ export function AgentEventBridge() {
 
   onSettled(() => {
     if (soundLevel(null) === "all" && !platform.chatWindow) prepareCompletionSound();
+    let disposed = false;
+    const queuedEvents: AgentEvent[] = [];
+    let flushScheduled = false;
+    const flushQueuedEvents = () => {
+      flushScheduled = false;
+      if (disposed || queuedEvents.length === 0) {
+        queuedEvents.length = 0;
+        return;
+      }
+      const batchEvents = queuedEvents.splice(0, queuedEvents.length);
+      flush(() => {
+        for (const event of batchEvents) {
+          handleAgentEvent(event);
+          if (event.type === "runtime-snapshot") snapshotReceived = true;
+        }
+      });
+      // The main window also gets each event, so a chat window does not play or read it a second time.
+      if (platform.chatWindow) return;
+      const serverId = activeServerId();
+      for (const event of batchEvents) {
+        playAgentEventSound(event);
+        readDictatedReplies(event, serverId);
+      }
+    };
+    const enqueueEvent = (event: AgentEvent) => {
+      queuedEvents.push(event);
+      if (flushScheduled) return;
+      flushScheduled = true;
+      queueMicrotask(flushQueuedEvents);
+    };
     const unsubscribe = agentsPort().agent.onEvent((event) => {
       if (event.type === "channels-changed") {
         void channels.changed(event.channelId);
         return;
       }
-      flush(() => handleAgentEvent(event));
-      if (event.type === "runtime-snapshot") snapshotReceived = true;
-      // The main window also gets each event, so a chat window does not play or read it a second time.
-      if (platform.chatWindow) return;
-      playAgentEventSound(event);
-      readDictatedReplies(event, activeServerId());
+      enqueueEvent(event);
     });
     // After a reload, a question that still waits is only in the runtime snapshot. Main drops
     // events while the page loads, so read the snapshot once here.
     void agentsPort()
       .agent.getRuntimeSnapshot()
       .then((snapshot) => {
-        if (snapshot) flush(() => handleAgentEvent({ type: "runtime-snapshot", snapshot }));
+        if (snapshot && !disposed) enqueueEvent({ type: "runtime-snapshot", snapshot });
       })
       .catch(() => undefined);
     return () => {
+      disposed = true;
+      queuedEvents.length = 0;
       readRefresh += 1;
       unsubscribe();
       completedTurnByAgent.clear();
@@ -670,4 +710,23 @@ export function AgentEventBridge() {
   });
 
   return null;
+}
+
+/** Captures the provider readiness fields that affect the list of selectable models. */
+function providerReadinessKey(status: AgentStatus): string {
+  const providers = (status.providers ?? [])
+    .map((provider) => {
+      const accounts = (provider.accounts ?? [])
+        .map((account) => `${account.id}:${account.state}`)
+        .sort()
+        .join(";");
+      const source =
+        provider.modelSource?.kind === "provider"
+          ? `provider:${provider.modelSource.name}`
+          : (provider.modelSource?.kind ?? "");
+      return `${provider.id}:${provider.state}:${provider.off ? "off" : "on"}:${provider.version ?? ""}:${provider.endpointsPending ? "1" : "0"}:${provider.apiKeyInUse ? "1" : "0"}:${source}:${accounts}`;
+    })
+    .sort()
+    .join("|");
+  return `${status.phase}|${status.auth.kind}|${providers}`;
 }

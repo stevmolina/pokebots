@@ -284,6 +284,7 @@ function server(summary: DynamicRecord): ServerSummary {
     hostedSleep,
     hostedIssue,
     hostedStart,
+    iceCandidate,
     memberLimit,
     hosted,
     restartAvailable,
@@ -314,6 +315,15 @@ function server(summary: DynamicRecord): ServerSummary {
   if (capabilitiesPending !== undefined && capabilitiesPending !== true) {
     throw new Error("Invalid capabilitiesPending.");
   }
+  if (
+    iceCandidate !== undefined &&
+    iceCandidate !== "host" &&
+    iceCandidate !== "srflx" &&
+    iceCandidate !== "relay" &&
+    iceCandidate !== "unknown"
+  ) {
+    throw new Error("Invalid iceCandidate.");
+  }
   return {
     notificationsMuted: requiredBoolean(summary, "notificationsMuted"),
     notificationsMutedUntil: nullableNumber(summary, "notificationsMutedUntil"),
@@ -341,6 +351,7 @@ function server(summary: DynamicRecord): ServerSummary {
       : { hostedSleep: hostedSleep === "sleeping" || hostedSleep === "waking" ? hostedSleep : null }),
     ...(hostedIssue === undefined ? {} : { hostedIssue: decodeHostedIssue(hostedIssue) }),
     ...(hostedStart === undefined ? {} : { hostedStart: decodeHostedStart(hostedStart) }),
+    ...(iceCandidate === undefined ? {} : { iceCandidate }),
     ...(memberLimit === undefined ? {} : { memberLimit }),
     ...(hosted === undefined ? {} : { hosted }),
     ...(restartAvailable === undefined ? {} : { restartAvailable }),

@@ -362,6 +362,11 @@ const analyticsCaptureUrl = !app.isPackaged ? readAnalyticsCaptureUrl(process.en
 // Electron exposes FedCM without an account chooser, so every request fails with a NetworkError.
 // Sites such as Google Sign-In use FedCM when it exists and fall back to their popup when it does not.
 app.commandLine.appendSwitch("disable-features", "FedCm");
+// Prevent macOS App Nap and Chromium occlusion throttling from coalescing timers or suspending
+// the hidden WebRTC bridge renderer when the desktop window is occluded or in the background.
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+app.commandLine.appendSwitch("disable-background-timer-throttling");
+app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 if (developmentRemoteDebuggingPort) {
   app.commandLine.appendSwitch("remote-debugging-port", developmentRemoteDebuggingPort);
   app.commandLine.appendSwitch("remote-debugging-address", "127.0.0.1");

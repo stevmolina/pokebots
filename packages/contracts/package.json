@@ -385,6 +385,8 @@
     "./team-protocol/pokebots-integrations-v1": "./src/team-protocol/pokebots-integrations-v1.ts",
     "./team-protocol/rooms-v1": "./src/team-protocol/rooms-v1.ts",
     "./team-protocol/channel-bridge-v1": "./src/team-protocol/channel-bridge-v1.ts",
+    "./team-protocol/agent-tasks-summary-v1": "./src/team-protocol/agent-tasks-summary-v1.ts",
+    "./team-protocol/workspace-bootstrap-v1": "./src/team-protocol/workspace-bootstrap-v1.ts",
     "./brain": "./src/brain.ts"
   },
   "scripts": {

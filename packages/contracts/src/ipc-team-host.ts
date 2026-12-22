@@ -144,6 +144,8 @@ export interface ServerSummary {
   hostedIssue?: HostedServerIssue | null;
   /** The step of a hosted start in progress, while `hostedSleep` is `waking`. Local IPC metadata. */
   hostedStart?: HostedServerStart | null;
+  /** The selected ICE candidate kind of the active WebRTC connection (`host`, `srflx`, `relay`). Local IPC metadata. */
+  iceCandidate?: "host" | "srflx" | "relay" | "unknown";
 }
 
 export type HostedServerIssue = "plan_ended" | "wake_failed" | "start_timeout";

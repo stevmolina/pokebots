@@ -29,6 +29,7 @@ import { AGENT_QUEUE_TASK_CODECS } from "./agent-queue-task-v1";
 import { AGENT_SESSION_SETTINGS_CODECS } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CODECS } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
+import { AGENT_TASKS_SUMMARY_CODECS } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CODECS } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CODECS } from "./agent-thread-files-v1";
@@ -200,6 +201,7 @@ import { WORKFLOWS_MEDIA_CATALOG_CODECS } from "./workflows-media-catalog-v1";
 import { WORKFLOWS_MEDIA_CODECS } from "./workflows-media-v1";
 import { WORKFLOWS_SUNRA_CODECS } from "./workflows-sunra-v1";
 import { WORKFLOWS_CODECS } from "./workflows-v1";
+import { WORKSPACE_BOOTSTRAP_CODECS } from "./workspace-bootstrap-v1";
 import { WORKSPACE_DIRECTORY_CODECS } from "./workspace-directory-v1";
 
 export type { OptionalRouteCodec } from "./admin-wire";
@@ -404,6 +406,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...INSTANCE_TRANSFER_FULL_COPY_CODECS,
   ...VOICE_DICTIONARY_CODECS,
   ...THREAD_SETTLEMENT_CODECS,
+  ...AGENT_TASKS_SUMMARY_CODECS,
+  ...WORKSPACE_BOOTSTRAP_CODECS,
 ]);
 
 export function optionalRouteCodec(path: string): OptionalRouteCodec | undefined {

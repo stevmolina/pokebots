@@ -474,6 +474,7 @@ interface PeerState {
   connectionId: string | null;
   connection: RTCPeerConnection | null;
   channels: Partial<Record<ChannelKind, RTCDataChannel>>;
+  sendChains: Partial<Record<ChannelKind | RpcChannel, Promise<void>>>;
   decoders: Partial<Record<ChannelKind, TeamWebRtcPayloadDecoder>>;
   bulkChannel: RTCDataChannel | null;
   bulkDecoder: TeamWebRtcPayloadDecoder | null;
@@ -1304,6 +1305,7 @@ export function createRemoteTeamPeer(
         connectionId: null,
         connection: null,
         channels: {},
+        sendChains: {},
         decoders: {},
         bulkChannel: null,
         bulkDecoder: null,
@@ -1420,6 +1422,7 @@ export function createRemoteTeamPeer(
     state.offerPending = false;
     state.connection = null;
     state.channels = {};
+    state.sendChains = {};
     state.decoders = {};
     state.bulkChannel = null;
     state.bulkDecoder = null;
@@ -1893,10 +1896,23 @@ export function createRemoteTeamPeer(
     return connection;
   }
 
+  function channelBackpressureLimits(kind: ChannelKind | RpcChannel): {
+    highWater: number;
+    lowWater: number;
+  } {
+    // Bulk and file transfers share one SCTP association with interactive `rpc` and `events`.
+    // Keeping their queued bytes low matches desktop and prevents multi-second bufferbloat on interactive calls.
+    if (kind === "files" || kind === "rpc-bulk") {
+      return { highWater: 256 * 1024, lowWater: 64 * 1024 };
+    }
+    return { highWater: 1024 * 1024, lowWater: 256 * 1024 };
+  }
+
   function bindChannel(state: PeerState, kind: ChannelKind, channel: RTCDataChannel, actions: ActionsRef): void {
     channel.binaryType = "arraybuffer";
-    channel.bufferedAmountLowThreshold = 1024 * 1024;
+    channel.bufferedAmountLowThreshold = channelBackpressureLimits(kind).lowWater;
     state.channels[kind] = channel;
+    delete state.sendChains[kind];
     state.decoders[kind] = new TeamWebRtcPayloadDecoder();
     // Frames run one at a time, in the order they arrive. A semaphore does not keep that order: a
     // frame that arrives while the permit is free between two holders runs first, and the event
@@ -1950,9 +1966,10 @@ export function createRemoteTeamPeer(
    */
   function bindBulkChannel(state: PeerState, channel: RTCDataChannel, actions: ActionsRef): void {
     channel.binaryType = "arraybuffer";
-    channel.bufferedAmountLowThreshold = 1024 * 1024;
+    channel.bufferedAmountLowThreshold = channelBackpressureLimits("rpc-bulk").lowWater;
     if (state.bulkChannel && state.bulkChannel !== channel) state.bulkChannel.close();
     state.bulkChannel = channel;
+    delete state.sendChains["rpc-bulk"];
     state.bulkDecoder = new TeamWebRtcPayloadDecoder();
     let handled = Promise.resolve();
     channel.onmessage = (event) => {
@@ -1981,6 +1998,7 @@ export function createRemoteTeamPeer(
       state.bulkChannel = null;
       state.bulkDecoder?.reset();
       state.bulkDecoder = null;
+      state.sendChains = {};
       rejectBulkRequests(new RpcBulkClosedError());
     };
     channel.onerror = dropBulk;
@@ -2696,29 +2714,78 @@ export function createRemoteTeamPeer(
         if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
         return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
       }
+      const { highWater } = channelBackpressureLimits(kind);
       const maximumMessageSize = state.connection?.sctp?.maxMessageSize ?? Number.POSITIVE_INFINITY;
-      for (const frame of yield* peerDecode(() => encodeTeamWebRtcPayload(data, maximumMessageSize))) {
-        yield* waitForWritable(state, channel);
-        yield* Effect.try({
-          try: () => {
-            if (frame instanceof ArrayBuffer) channel.send(frame);
-            else channel.send(frame);
-          },
-          catch: (error): RemotePeerError | RpcBulkClosedError =>
-            kind === "rpc-bulk" && channel.readyState !== "open"
-              ? new RpcBulkClosedError()
-              : new RemotePeerError({
-                  message: error instanceof Error ? error.message : sourceText("error.remote.requestNotSent"),
-                }),
-        });
+      const frames = yield* peerDecode(() => encodeTeamWebRtcPayload(data, maximumMessageSize));
+      const previous = state.sendChains[kind];
+      // Fast path: when nothing is queued on this channel and buffer is below highWater, send
+      // single-frame payloads directly without Promise-chain overhead.
+      if (!previous && frames.length === 1 && channel.bufferedAmount <= highWater) {
+        const frame = frames[0];
+        if (frame !== undefined) {
+          yield* Effect.try({
+            try: () => {
+              if (frame instanceof ArrayBuffer) channel.send(frame);
+              else channel.send(frame);
+            },
+            catch: (error): RemotePeerError | RpcBulkClosedError =>
+              kind === "rpc-bulk" && channel.readyState !== "open"
+                ? new RpcBulkClosedError()
+                : new RemotePeerError({
+                    message: error instanceof Error ? error.message : sourceText("error.remote.requestNotSent"),
+                  }),
+          });
+        }
+        return;
       }
+      // Serialize multi-chunk / queued sends per channel so concurrent sends never interleave fragments.
+      let release!: () => void;
+      const turn = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const prev = previous ?? Promise.resolve();
+      state.sendChains[kind] = turn;
+      return yield* Effect.acquireUseRelease(
+        Effect.promise(() => prev),
+        () =>
+          Effect.gen(function* () {
+            for (const frame of frames) {
+              if (channel.readyState !== "open") {
+                if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
+                return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
+              }
+              if (channel.bufferedAmount > highWater) yield* waitForWritable(state, channel, highWater);
+              if (channel.readyState !== "open") {
+                if (kind === "rpc-bulk") return yield* Effect.fail(new RpcBulkClosedError());
+                return yield* Effect.fail(new RemotePeerError({ message: sourceText("error.remote.channelNotOpen") }));
+              }
+              yield* Effect.try({
+                try: () => {
+                  if (frame instanceof ArrayBuffer) channel.send(frame);
+                  else channel.send(frame);
+                },
+                catch: (error): RemotePeerError | RpcBulkClosedError =>
+                  kind === "rpc-bulk" && channel.readyState !== "open"
+                    ? new RpcBulkClosedError()
+                    : new RemotePeerError({
+                        message: error instanceof Error ? error.message : sourceText("error.remote.requestNotSent"),
+                      }),
+              });
+            }
+          }),
+        () =>
+          Effect.sync(() => {
+            if (state.sendChains[kind] === turn) delete state.sendChains[kind];
+            release();
+          }),
+      );
     })();
   }
 
-  function waitForWritable(state: PeerState, channel: RTCDataChannel) {
+  function waitForWritable(state: PeerState, channel: RTCDataChannel, highWater: number) {
     return Effect.fn("RemotePeer.waitForWritable")(function* () {
       if (state.closed) return yield* new RemotePeerError({ message: sourceText("error.remote.serverDisconnected") });
-      if (channel.bufferedAmount <= 4 * 1024 * 1024) return;
+      if (channel.bufferedAmount <= highWater) return;
       return yield* Effect.callback<void, RemotePeerError>((resume) => {
         const onLow = () => resume(Effect.void);
         const onAbort = () =>
@@ -2991,6 +3058,7 @@ export function createRemoteTeamPeer(
       state.bulkChannel = null;
       state.bulkDecoder?.reset();
       state.bulkDecoder = null;
+      state.sendChains = {};
       for (const decoder of Object.values(state.decoders)) decoder?.reset();
       // Match the desktop disconnect reference. A host rejection keeps its own code.
       rejectRequests(referenced(sourceText("error.remote.serverDisconnected"), "http/503/remote_disconnected"));

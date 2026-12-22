@@ -1,6 +1,15 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  IncomingMessage,
+  type OutgoingHttpHeader,
+  type OutgoingHttpHeaders,
+  type Server,
+  ServerResponse,
+} from "node:http";
 import { createRequire } from "node:module";
+import { Socket } from "node:net";
 import { dirname, join } from "node:path";
+import { PassThrough, Readable } from "node:stream";
 import { BRAIN_CAPABILITY } from "@pokebots/contracts/brain";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
@@ -356,9 +365,12 @@ import {
 } from "./team-api/provider-visibility";
 import type { RouteOutcome, TeamApiRequestContext } from "./team-api/request-context";
 import {
+  attachInternalJsonBody,
+  attachInternalProtocol,
   bearerToken,
   conversationSnapshotForCapabilities,
   firstHeaderValue,
+  hasValidatedInternalProtocol,
   JSON_LIMIT,
   markerSupported,
   pathIdentifier,
@@ -602,6 +614,218 @@ interface TeamProtocolIssue {
     host: TeamProtocolSupportV1;
     client?: { appVersion: string; protocol: number };
   };
+}
+
+export interface InternalTeamApiRequest {
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  body?: Uint8Array | string | Readable | undefined;
+  parsedJsonBody?: { value: unknown; byteLength: number } | undefined;
+  /** Optional pre-validated protocol & filtered capability set (avoids header encode/split/expand). */
+  protocol?: number | undefined;
+  capabilities?: Set<string> | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface InternalTeamApiResponse {
+  status: number;
+  ok: boolean;
+  headers: Map<string, string>;
+  jsonText?: string | undefined;
+  body: AsyncIterable<Uint8Array> | null;
+  cancel: () => void;
+}
+
+export type TeamApiInternalDispatch = (request: InternalTeamApiRequest) => Promise<InternalTeamApiResponse>;
+
+const INTERNAL_LOOPBACK_SOCKET = new Socket();
+Object.defineProperty(INTERNAL_LOOPBACK_SOCKET, "remoteAddress", { value: "127.0.0.1", configurable: true });
+
+class InternalIncomingMessage extends IncomingMessage {
+  #bodySource: Uint8Array | string | Readable | undefined;
+  #readingStarted = false;
+
+  constructor(input: InternalTeamApiRequest, port: number | null) {
+    super(INTERNAL_LOOPBACK_SOCKET);
+    this.method = input.method;
+    this.url = input.path;
+    const headers: Record<string, string> = {};
+    for (const [name, value] of Object.entries(input.headers)) {
+      headers[name.toLowerCase()] = value;
+    }
+    if (!headers.host) headers.host = port ? `127.0.0.1:${port}` : "127.0.0.1";
+    this.headers = headers;
+    this.#bodySource = input.body;
+    if (input.parsedJsonBody !== undefined) {
+      attachInternalJsonBody(this, input.parsedJsonBody.value, input.parsedJsonBody.byteLength);
+    }
+    if (input.protocol !== undefined && input.capabilities !== undefined) {
+      attachInternalProtocol(this, input.protocol, input.capabilities);
+    }
+  }
+
+  override _read(): void {
+    if (this.#readingStarted) return;
+    this.#readingStarted = true;
+    const raw = this.#bodySource;
+    this.#bodySource = undefined;
+    if (raw === undefined) {
+      this.push(null);
+      return;
+    }
+    if (raw instanceof Readable) {
+      raw.on("data", (chunk: Buffer | Uint8Array | string) => {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        if (!this.push(buf)) raw.pause();
+      });
+      raw.on("end", () => this.push(null));
+      raw.on("error", (error: Error) => this.destroy(error));
+      this.on("resume", () => raw.resume());
+      return;
+    }
+    if (raw instanceof Uint8Array) {
+      this.push(Buffer.isBuffer(raw) ? raw : Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength));
+      this.push(null);
+      return;
+    }
+    this.push(Buffer.from(raw, "utf8"));
+    this.push(null);
+  }
+}
+
+class InternalServerResponse extends ServerResponse {
+  jsonText: string | undefined;
+  readonly internalHeaders = new Map<string, string>();
+  readonly #headersReady: Promise<void>;
+  #resolveHeadersReady!: () => void;
+  #headersResolved = false;
+  #headersSent = false;
+  #ended = false;
+  #internalDestroyed = false;
+  #bodyStream: PassThrough | null = null;
+
+  constructor(request: IncomingMessage) {
+    super(request);
+    this.#headersReady = new Promise<void>((resolve) => {
+      this.#resolveHeadersReady = resolve;
+    });
+    Object.defineProperty(this, "headersSent", { get: () => this.#headersSent, configurable: true });
+    Object.defineProperty(this, "writableEnded", { get: () => this.#ended, configurable: true });
+    Object.defineProperty(this, "destroyed", { get: () => this.#internalDestroyed, configurable: true });
+  }
+
+  get headersReady(): Promise<void> {
+    return this.#headersReady;
+  }
+
+  bodyStream(): PassThrough {
+    if (!this.#bodyStream) {
+      const stream = new PassThrough();
+      stream.on("drain", () => this.emit("drain"));
+      stream.on("close", () => this.emit("close"));
+      this.#bodyStream = stream;
+    }
+    return this.#bodyStream;
+  }
+
+  #markHeadersReady(): void {
+    if (this.#headersResolved) return;
+    this.#headersResolved = true;
+    this.#resolveHeadersReady();
+  }
+
+  override setHeader(name: string, value: number | string | readonly string[]): this {
+    this.internalHeaders.set(name.toLowerCase(), Array.isArray(value) ? value.join(", ") : String(value));
+    return this;
+  }
+
+  override getHeader(name: string): string | undefined {
+    return this.internalHeaders.get(name.toLowerCase());
+  }
+
+  override hasHeader(name: string): boolean {
+    return this.internalHeaders.has(name.toLowerCase());
+  }
+
+  override removeHeader(name: string): void {
+    this.internalHeaders.delete(name.toLowerCase());
+  }
+
+  override writeHead(
+    statusCode: number,
+    statusMessageOrHeaders?: string | OutgoingHttpHeaders | OutgoingHttpHeader[],
+    maybeHeaders?: OutgoingHttpHeaders | OutgoingHttpHeader[],
+  ): this {
+    this.statusCode = statusCode;
+    const head = typeof statusMessageOrHeaders === "string" ? maybeHeaders : statusMessageOrHeaders;
+    if (head && !Array.isArray(head)) {
+      for (const [name, value] of Object.entries(head)) {
+        if (value !== undefined) this.setHeader(name, value);
+      }
+    }
+    this.#headersSent = true;
+    this.#markHeadersReady();
+    return this;
+  }
+
+  finishJson(statusCode: number, body: string, byteLength: number): void {
+    this.statusCode = statusCode;
+    this.setHeader("content-type", "application/json; charset=utf-8");
+    this.setHeader("content-length", byteLength);
+    this.jsonText = body;
+    this.#headersSent = true;
+    this.#ended = true;
+    this.#markHeadersReady();
+  }
+
+  override write(
+    chunk: unknown,
+    encodingOrCallback?: BufferEncoding | ((error: Error | null | undefined) => void),
+    callback?: (error: Error | null | undefined) => void,
+  ): boolean {
+    if (!this.#headersSent) {
+      this.#headersSent = true;
+      this.#markHeadersReady();
+    }
+    const stream = this.bodyStream();
+    if (typeof encodingOrCallback === "function") return stream.write(chunk, encodingOrCallback);
+    if (encodingOrCallback !== undefined) return stream.write(chunk, encodingOrCallback, callback);
+    return stream.write(chunk, callback);
+  }
+
+  override end(
+    chunkOrCallback?: unknown,
+    encodingOrCallback?: BufferEncoding | (() => void),
+    callback?: () => void,
+  ): this {
+    if (!this.#headersSent) {
+      this.#headersSent = true;
+      this.#markHeadersReady();
+    }
+    this.#ended = true;
+    if (typeof chunkOrCallback === "function") {
+      this.#bodyStream?.end(chunkOrCallback);
+      return this;
+    }
+    if (chunkOrCallback !== undefined) {
+      const stream = this.bodyStream();
+      if (typeof encodingOrCallback === "function") stream.end(chunkOrCallback, encodingOrCallback);
+      else if (encodingOrCallback !== undefined) stream.end(chunkOrCallback, encodingOrCallback, callback);
+      else stream.end(chunkOrCallback, callback);
+      return this;
+    }
+    this.#bodyStream?.end();
+    return this;
+  }
+
+  override destroy(error?: Error): this {
+    this.#internalDestroyed = true;
+    this.#markHeadersReady();
+    this.#bodyStream?.destroy(error);
+    this.emit("close");
+    return this;
+  }
 }
 
 export class TeamApiServer {
@@ -1232,6 +1456,40 @@ export class TeamApiServer {
   setLocalDirectTyping(senderMemberId: string, recipientMemberId: string, typing: boolean): void {
     this.#requireDirectRecipient(senderMemberId, recipientMemberId);
     this.#publishDirectTyping(senderMemberId, recipientMemberId, typing);
+  }
+
+  /**
+   * Dispatches a Team API request in-process without opening a `127.0.0.1` TCP socket or running
+   * HTTP framing. Executes the exact same gates, auth, capability, timing, and route pipeline as
+   * the loopback HTTP server.
+   */
+  async dispatchInternalRequest(input: InternalTeamApiRequest): Promise<InternalTeamApiResponse> {
+    const request = new InternalIncomingMessage(input, this.#port);
+    const response = new InternalServerResponse(request);
+    const onAbort = () => {
+      if (!response.destroyed) response.destroy();
+    };
+    if (input.signal) {
+      if (input.signal.aborted) onAbort();
+      else input.signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const done = this.#handle(request, response)
+      .catch(() => undefined)
+      .finally(() => {
+        input.signal?.removeEventListener("abort", onAbort);
+      });
+    await Promise.race([response.headersReady, done]);
+    const status = response.statusCode;
+    return {
+      status,
+      ok: status >= 200 && status < 300,
+      headers: response.internalHeaders,
+      jsonText: response.jsonText,
+      body: response.jsonText !== undefined || status === 204 ? null : response.bodyStream(),
+      cancel: () => {
+        if (!response.destroyed) response.destroy();
+      },
+    };
   }
 
   async #handle(request: IncomingMessage, response: ServerResponse) {
@@ -2873,9 +3131,19 @@ export class TeamApiServer {
     const body = route.capabilities.has(SKILL_LEARNING_CAPABILITY)
       ? withSkillSuggestionNames(withVault, effortValue)
       : withVault;
+    if (response instanceof InternalServerResponse) {
+      const payloadBytes = Buffer.byteLength(body, "utf8");
+      stampHttpResponseTiming(response, payloadBytes);
+      response.finishJson(status, body, payloadBytes);
+      return "handled";
+    }
     const payload = `${body}\n`;
-    stampHttpResponseTiming(response, Buffer.byteLength(payload, "utf8"));
-    response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+    const payloadBytes = Buffer.byteLength(payload, "utf8");
+    stampHttpResponseTiming(response, payloadBytes);
+    response.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": payloadBytes,
+    });
     response.end(payload);
     return "handled";
   }
@@ -3416,7 +3684,11 @@ export class TeamApiServer {
       };
     }
     // A malformed protocol 10 list fails closed, as a malformed protocol header does.
-    if (protocol === TEAM_PROTOCOL_V10 && !requestCapabilityListsV10(request)) {
+    if (
+      protocol === TEAM_PROTOCOL_V10 &&
+      !hasValidatedInternalProtocol(request) &&
+      !requestCapabilityListsV10(request)
+    ) {
       return {
         status: 400,
         body: { error: "Invalid Team API protocol headers.", code: "protocol_error", host },

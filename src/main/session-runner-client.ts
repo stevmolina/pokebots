@@ -62,6 +62,15 @@ const GOODBYE_TIMEOUT_MS = 2_000;
 const TOO_LARGE = "The answer is too large.";
 /** The most sessions of one server that run here at the same time. */
 const MAX_SESSIONS_PER_SERVER = 16;
+/**
+ * Periodic state refresh interval. Older hosts expire runners after 3 * SESSION_RUNNER_STATE_INTERVAL_MS
+ * (90 s), so 45 s gives a 2x safety margin while cutting periodic keepalives by a third.
+ */
+const HEARTBEAT_INTERVAL_MS = Math.floor(SESSION_RUNNER_STATE_INTERVAL_MS * 1.5);
+/** Skip a periodic keepalive if this server was announced within this window with the same payload. */
+const HEARTBEAT_MIN_GAP_MS = HEARTBEAT_INTERVAL_MS - 5_000;
+/** Stagger periodic keepalives across multiple servers so they do not burst on one tick. */
+const HEARTBEAT_STAGGER_MS = 250;
 
 /** The id of this computer as a runner: a random UUID kept in `path`, the same for every server. */
 export function readOrCreateRunnerId(path: string): string {
@@ -154,12 +163,16 @@ export class SessionRunnerClient {
   readonly #options: SessionRunnerClientOptions;
   readonly #now: () => number;
   readonly #announced = new Set<string>();
+  readonly #lastAnnouncedAt = new Map<string, number>();
+  readonly #lastAnnouncedPayload = new Map<string, string>();
+  readonly #staggerTimers = new Set<ReturnType<typeof setTimeout>>();
   /** serverId, then sessionKey. */
   readonly #sessions = new Map<string, Map<string, Session>>();
   readonly #stopped = new Set<string>();
   readonly #queues = new Map<string, OutQueue>();
   readonly #listeners = new Set<(sessions: SessionRunnerSession[]) => void>();
   #heartbeat: ReturnType<typeof setInterval> | null = null;
+  #started = false;
   #disposed = false;
   #metrics: SessionRunnerMetrics | null = null;
   #activeTurns = 0;
@@ -171,9 +184,8 @@ export class SessionRunnerClient {
   }
 
   start(): void {
-    if (this.#heartbeat || this.#disposed) return;
-    this.#heartbeat = setInterval(() => this.#announce(true), SESSION_RUNNER_STATE_INTERVAL_MS);
-    this.#heartbeat.unref?.();
+    if (this.#started || this.#disposed) return;
+    this.#started = true;
     this.reconcile();
   }
 
@@ -258,8 +270,11 @@ export class SessionRunnerClient {
 
   async dispose(): Promise<void> {
     this.#disposed = true;
+    this.#started = false;
     if (this.#heartbeat) clearInterval(this.#heartbeat);
     this.#heartbeat = null;
+    for (const timer of this.#staggerTimers) clearTimeout(timer);
+    this.#staggerTimers.clear();
     this.#metrics?.stop();
     this.#metrics = null;
     for (const serverId of [...this.#sessions.keys()])
@@ -274,6 +289,8 @@ export class SessionRunnerClient {
       ),
     );
     this.#announced.clear();
+    this.#lastAnnouncedAt.clear();
+    this.#lastAnnouncedPayload.clear();
     await Promise.race([
       Promise.all([...flushes, ...goodbyes]),
       new Promise<void>((resolve) => setTimeout(resolve, GOODBYE_TIMEOUT_MS).unref?.()),
@@ -294,7 +311,7 @@ export class SessionRunnerClient {
         ...this.#options.metricsDeps,
         onFirstSample: () => {
           this.#options.metricsDeps?.onFirstSample?.();
-          this.#announce(true);
+          this.#announce(false);
         },
       });
       metrics.start();
@@ -330,48 +347,102 @@ export class SessionRunnerClient {
     if (session.turns <= 0) return;
     this.#activeTurns = Math.max(0, this.#activeTurns - session.turns);
     session.turns = 0;
-    this.#announce(true);
+    this.#announce(false);
   }
 
   #completeTurn(session: Session): void {
     if (session.turns <= 0) return;
     session.turns -= 1;
     this.#activeTurns = Math.max(0, this.#activeTurns - 1);
-    this.#announce(true);
+    this.#announce(false);
   }
 
   #startTurn(session: Session): void {
     session.turns += 1;
     this.#activeTurns += 1;
-    this.#announce(true);
+    this.#announce(false);
+  }
+
+  #syncHeartbeat(hasActiveTarget: boolean): void {
+    const needed = this.#started && !this.#disposed && (this.#announced.size > 0 || hasActiveTarget);
+    if (needed && !this.#heartbeat) {
+      this.#heartbeat = setInterval(() => this.#announce(true), HEARTBEAT_INTERVAL_MS);
+      this.#heartbeat.unref?.();
+    } else if (!needed && this.#heartbeat) {
+      clearInterval(this.#heartbeat);
+      this.#heartbeat = null;
+    }
+  }
+
+  #sendState(serverId: string, path: string, wanted: boolean, body: SendBody): void {
+    if (this.#disposed) return;
+    void Effect.runPromise(
+      this.#options.send(serverId, path, body).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            // Sent again at the next change or heartbeat.
+            if (wanted) {
+              this.#announced.delete(serverId);
+              this.#lastAnnouncedAt.delete(serverId);
+              this.#lastAnnouncedPayload.delete(serverId);
+            }
+            logger.warn("A server was not told whether this computer runs sessions.", toLogValue(failure.cause));
+          }),
+        ),
+      ),
+    ).catch(() => undefined);
   }
 
   #announce(repeat: boolean): void {
     if (this.#disposed) return;
+    const now = this.#now();
+    let hasActiveTarget = false;
+    let staggerIndex = 0;
     for (const server of this.#options.servers()) {
       if (!server.supported || !server.connected) {
-        if (!server.connected) this.#announced.delete(server.serverId);
+        if (!server.connected) {
+          this.#announced.delete(server.serverId);
+          this.#lastAnnouncedAt.delete(server.serverId);
+          this.#lastAnnouncedPayload.delete(server.serverId);
+        }
         continue;
       }
       const wanted = server.enabled && !this.#stopped.has(server.serverId);
+      if (wanted) hasActiveTarget = true;
       const announced = this.#announced.has(server.serverId);
       if (!wanted && !announced) continue;
-      if (wanted && announced && !repeat) continue;
-      if (wanted) this.#announced.add(server.serverId);
-      else this.#announced.delete(server.serverId);
+      const body = this.#stateBody(server.serverId, wanted);
+      const serialized = JSON.stringify(body);
+      const payloadUnchanged = this.#lastAnnouncedPayload.get(server.serverId) === serialized;
+      if (wanted && announced && payloadUnchanged) {
+        if (!repeat) continue;
+        const lastSentAt = this.#lastAnnouncedAt.get(server.serverId) ?? 0;
+        if (now - lastSentAt < HEARTBEAT_MIN_GAP_MS) continue;
+      }
+      if (wanted) {
+        this.#announced.add(server.serverId);
+        this.#lastAnnouncedAt.set(server.serverId, now);
+        this.#lastAnnouncedPayload.set(server.serverId, serialized);
+      } else {
+        this.#announced.delete(server.serverId);
+        this.#lastAnnouncedAt.delete(server.serverId);
+        this.#lastAnnouncedPayload.delete(server.serverId);
+      }
       const path = isV2Server(server) ? SESSION_RUNNER_V2_ROUTES.desktopState : SESSION_RUNNER_ROUTES.state;
-      void Effect.runPromise(
-        this.#options.send(server.serverId, path, this.#stateBody(server.serverId, wanted)).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() => {
-              // Sent again at the next change or heartbeat.
-              if (wanted) this.#announced.delete(server.serverId);
-              logger.warn("A server was not told whether this computer runs sessions.", toLogValue(failure.cause));
-            }),
-          ),
-        ),
-      ).catch(() => undefined);
+      const delayMs = repeat ? staggerIndex * HEARTBEAT_STAGGER_MS : 0;
+      if (repeat) staggerIndex += 1;
+      if (delayMs > 0) {
+        const timer = setTimeout(() => {
+          this.#staggerTimers.delete(timer);
+          this.#sendState(server.serverId, path, wanted, body);
+        }, delayMs);
+        timer.unref?.();
+        this.#staggerTimers.add(timer);
+      } else {
+        this.#sendState(server.serverId, path, wanted, body);
+      }
     }
+    this.#syncHeartbeat(hasActiveTarget);
   }
 
   #emitSessions(): void {

@@ -35,6 +35,7 @@ import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "./agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
+import { AGENT_TASKS_SUMMARY_CAPABILITY } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "./agent-thread-files-v1";
@@ -351,6 +352,12 @@ export const TEAM_MEMBER_LEAVE_CAPABILITY = "member-leave-v1";
  * capability string.
  */
 export const TEAM_QUEUE_WINDOW_CAPABILITY = "queue-window-v1";
+/**
+ * Frozen optional workspace-bootstrap-v1 contract: `POST /v1/workspace/bootstrap` returns agent
+ * status, provider model sources, visible agents, agent avatar colors, agent chat colors, member
+ * conversation reads, and sidebar layout with folders in one response.
+ */
+export const WORKSPACE_BOOTSTRAP_CAPABILITY = "workspace-bootstrap-v1";
 export {
   ACP_REGISTRY_CAPABILITY,
   AGENT_ACCESS_CAPABILITY,
@@ -384,6 +391,7 @@ export {
   AGENT_TASK_SUBAGENTS_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
   AGENT_TASKS_CAPABILITY,
+  AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_THREAD_BRANCHES_CAPABILITY,
   AGENT_THREAD_FILES_CAPABILITY,
   AGENT_THREAD_PAGES_CAPABILITY,
@@ -913,6 +921,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_LINEAGE_CAPABILITY, POKEBOTS],
   [AGENT_TASK_ACTIVITY_CAPABILITY, V10],
   [HOST_UPDATE_TIMED_CAPABILITY, POKEBOTS],
+  [AGENT_TASKS_SUMMARY_CAPABILITY, V10],
+  [WORKSPACE_BOOTSTRAP_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

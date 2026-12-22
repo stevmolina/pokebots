@@ -1,6 +1,7 @@
 import {
   createEffect,
   createMemo,
+  createRoot,
   createSignal,
   createStore,
   onCleanup,
@@ -93,17 +94,21 @@ const AllMachines = createSimpleContext({
       servers: orderedServers,
       enabled: active,
       accountId,
+      activeServerId,
       savedFrame: (serverId) => {
         const account = untrack(accountId);
         return account ? readRemoteWorkspaceFrame(account, serverId) : null;
       },
     });
     const taskLists = new Map<string, StoreReturn<AgentTaskLists>>();
+    /** Agents whose task lists were already loaded on each server's current connection sequence. */
+    const loadedTaskAgents = new Map<string, { sequence: number | undefined; agentIds: Set<string> }>();
     let cacheAccount = untrack(accountId);
     function listsFor(serverId: string): StoreReturn<AgentTaskLists> {
       const account = untrack(accountId);
       if (cacheAccount !== account) {
         taskLists.clear();
+        loadedTaskAgents.clear();
         cacheAccount = account;
       }
       let lists = taskLists.get(serverId);
@@ -113,12 +118,27 @@ const AllMachines = createSimpleContext({
       }
       return lists;
     }
+    const serverSourceMemos = new Map<string, { read: () => AllMachinesSource | null; dispose: () => void }>();
+    onCleanup(() => {
+      for (const entry of serverSourceMemos.values()) entry.dispose();
+      serverSourceMemos.clear();
+    });
     createEffect(
       () => ({ account: accountId(), ids: new Set(servers().map((server) => server.id)) }),
       ({ account, ids }) => {
-        if (account !== cacheAccount) taskLists.clear();
+        if (account !== cacheAccount) {
+          taskLists.clear();
+          loadedTaskAgents.clear();
+        }
         cacheAccount = account;
         for (const id of taskLists.keys()) if (id !== "local" && !ids.has(id)) taskLists.delete(id);
+        for (const id of loadedTaskAgents.keys()) if (id !== "local" && !ids.has(id)) loadedTaskAgents.delete(id);
+        for (const [id, cached] of serverSourceMemos) {
+          if (id !== "local" && !ids.has(id)) {
+            cached.dispose();
+            serverSourceMemos.delete(id);
+          }
+        }
       },
     );
     // Keep a known thread list current after the user leaves that server.
@@ -164,11 +184,12 @@ const AllMachines = createSimpleContext({
     });
 
     /**
-     * A chat marked read sends no event, so the store does not see the reads made on the open server.
-     * The server the user leaves is read again, so its rows and its count show those reads.
+     * When leaving a server, preserve the agents and read counts that `ServerScope` and
+     * `ConversationContext` already pushed via `rememberWorkspace` / `rememberReads` / `rememberRead`,
+     * and only read any missing fields (such as layout or hidden ids) if not yet populated.
      */
     createEffect(activeServerId, (serverId, previousId) => {
-      if (previousId && previousId !== serverId && active()) store.reload(previousId);
+      if (previousId && previousId !== serverId && active()) store.reloadMissing(previousId);
     });
 
     // The view asks each server for what its agents do now when it opens and when a server comes
@@ -207,17 +228,24 @@ const AllMachines = createSimpleContext({
               return [{ server, agentIds }];
             })
           : [],
-      (sources, previous) => {
-        const before = new Map(previous?.map((source) => [source.server.id, source]));
+      (sources) => {
         for (const { server, agentIds } of sources) {
-          const earlier = before.get(server.id);
-          const loaded = new Set(
-            earlier?.server.connectionSequence === server.connectionSequence ? earlier?.agentIds : [],
-          );
+          let record = loadedTaskAgents.get(server.id);
+          if (!record || record.sequence !== server.connectionSequence) {
+            record = { sequence: server.connectionSequence, agentIds: new Set() };
+            loadedTaskAgents.set(server.id, record);
+          }
           const cache = listsFor(server.id);
           const [lists, setLists] = cache;
           for (const agentId of agentIds) {
-            if (loaded.has(agentId)) continue;
+            // Preserve task lists already populated (either previously in background or while this server was active).
+            if (record.agentIds.has(agentId)) continue;
+            if (untrack(() => lists.snapshots[agentId] !== undefined)) {
+              record.agentIds.add(agentId);
+              continue;
+            }
+            record.agentIds.add(agentId);
+            const trackedRecord = record;
             const current = () =>
               taskLists.get(server.id) === cache &&
               activeServerId() !== server.id &&
@@ -225,10 +253,16 @@ const AllMachines = createSimpleContext({
                 (entry) => entry.id === server.id && entry.connectionSequence === server.connectionSequence,
               );
             threadReads.queue(JSON.stringify([server.id, agentId]), async () => {
-              if (!current()) return;
+              if (!current()) {
+                trackedRecord.agentIds.delete(agentId);
+                return;
+              }
               const port = agentTasksPort(server.id);
               const previousList = lists.snapshots[agentId];
-              const snapshot = await port.listTasks(agentId);
+              const snapshot = await port.listTasks(agentId).catch((error) => {
+                trackedRecord.agentIds.delete(agentId);
+                throw error;
+              });
               if (!current()) return;
               if (lists.snapshots[agentId] === previousList) {
                 setLists((draft) => {
@@ -248,37 +282,57 @@ const AllMachines = createSimpleContext({
       },
     );
 
+    /** One memo per server so an activity event on Server A does not rebuild sources for B, C, or D. */
+    function sourceForServer(serverId: string): AllMachinesSource | null {
+      let cached = serverSourceMemos.get(serverId);
+      if (!cached) {
+        cached = createRoot((dispose) => {
+          const serverEntry = createMemo(() => orderedServers().find((candidate) => candidate.id === serverId));
+          const read = createMemo((): AllMachinesSource | null => {
+            if (!active()) return null;
+            const server = serverEntry();
+            if (!server) return null;
+            const entry = store.sidebarEntry(serverId);
+            if (!entry) return null;
+            const agents = entry.agents.map(toAgentProfile);
+            const lists = taskLists.get(serverId)?.[0];
+            const unreadReplies = Object.fromEntries(
+              Object.entries(entry.reads).map(([agentId, readState]) => [agentId, readState.unreadCount]),
+            );
+            const threadActivity = machineAgentActivity({
+              agents,
+              activity: activity.activity(serverId),
+              unreadReplies,
+              lists,
+            });
+            const state = machineState(server);
+            const reconnecting =
+              state === "connecting" ||
+              state === "reconnecting" ||
+              entry.stale ||
+              server.hostRestart?.state === "restarting";
+            return {
+              serverId,
+              agents,
+              ...threadActivity,
+              layout: entry.layout,
+              reconnecting,
+            };
+          });
+          return { read, dispose };
+        });
+        serverSourceMemos.set(serverId, cached);
+      }
+      return cached.read();
+    }
+
     /** The chats and folders of each server but the open one, by server. */
     const otherSources = createMemo(() => {
       const sources = new Map<string, AllMachinesSource>();
       if (!active()) return sources;
       for (const server of orderedServers()) {
-        const entry = store.sidebarEntry(server.id);
-        if (!entry) continue;
-        const agents = entry.agents.map(toAgentProfile);
-        const lists = taskLists.get(server.id)?.[0];
-        const unreadReplies = Object.fromEntries(
-          Object.entries(entry.reads).map(([agentId, read]) => [agentId, read.unreadCount]),
-        );
-        const threadActivity = machineAgentActivity({
-          agents,
-          activity: activity.activity(server.id),
-          unreadReplies,
-          lists,
-        });
-        const state = machineState(server);
-        const reconnecting =
-          state === "connecting" ||
-          state === "reconnecting" ||
-          entry.stale ||
-          server.hostRestart?.state === "restarting";
-        sources.set(server.id, {
-          serverId: server.id,
-          agents,
-          ...threadActivity,
-          layout: entry.layout,
-          reconnecting,
-        });
+        const source = sourceForServer(server.id);
+        if (source) sources.set(server.id, source);
       }
       return sources;
     });

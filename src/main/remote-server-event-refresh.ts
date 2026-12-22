@@ -70,6 +70,12 @@ export interface RemoteEventRefreshOptions {
   hasUsageLimits?: (serverId: string) => boolean;
   /** Whether the server says where its providers' models come from (`provider-model-source-v1`). */
   hasModelSources?: (serverId: string) => boolean;
+  /**
+   * Whether an incoming `conversation-invalidated` event should eagerly fetch the latest 50-message
+   * conversation page. When false (unopened agent or background server), the invalidation event is
+   * forwarded directly so unread badges update without fetching full chat transcripts.
+   */
+  shouldRefreshConversation?: (serverId: string, agentId: string) => boolean;
 }
 
 export class RemoteEventRefresh {
@@ -79,6 +85,7 @@ export class RemoteEventRefresh {
   readonly #onMemberChatColors: (serverId: string) => void;
   readonly #hasUsageLimits: (serverId: string) => boolean;
   readonly #hasModelSources: (serverId: string) => boolean;
+  readonly #shouldRefreshConversation: (serverId: string, agentId: string) => boolean;
   readonly #conversations = new Map<string, ConversationRefresh>();
   readonly #queues = new Map<string, QueueRefresh>();
   readonly #generations = new Map<string, number>();
@@ -118,6 +125,7 @@ export class RemoteEventRefresh {
     this.#onMemberChatColors = options.onMemberChatColors ?? (() => undefined);
     this.#hasUsageLimits = options.hasUsageLimits ?? (() => false);
     this.#hasModelSources = options.hasModelSources ?? (() => false);
+    this.#shouldRefreshConversation = options.shouldRefreshConversation ?? (() => true);
   }
 
   /**
@@ -134,7 +142,13 @@ export class RemoteEventRefresh {
     this.#advance(serverId);
     if (event.type === "agents-changed") this.#rosterLoads.delete(serverId);
     if (event.type === "conversation-invalidated") {
-      yield* this.#refreshConversationPage(serverId, event.agentId, event.revision);
+      if (this.#shouldRefreshConversation(serverId, event.agentId)) {
+        yield* this.#refreshConversationPage(serverId, event.agentId, event.revision);
+      } else if (bufferedLive) {
+        this.#emit(serverId, event, true);
+      } else {
+        this.#emit(serverId, event);
+      }
     } else if (event.type === "queue-invalidated") {
       yield* this.#refreshQueue(serverId, event.agentId);
     } else if (event.type === "agent-colors-changed") {
@@ -289,6 +303,16 @@ export class RemoteEventRefresh {
     if (agentsChanged && roster)
       this.#emit(serverId, { type: "agents-changed", agents: this.withAgentColors(serverId, roster) });
     if (membersChanged) this.#onMemberChatColors(serverId);
+  }
+
+  /** Keeps only the agent chat colours (e.g. from workspace bootstrap) without touching member chat colours. */
+  rememberAgentChatColors(serverId: string, entries: readonly { agentId: string; color: AvatarColor }[]): void {
+    const agents = new Map(entries.map((entry) => [entry.agentId, entry.color]));
+    const agentsChanged = !sameColors(this.#agentChatColors.get(serverId), agents);
+    this.#agentChatColors.set(serverId, agents);
+    const roster = this.#agentRosters.get(serverId);
+    if (agentsChanged && roster)
+      this.#emit(serverId, { type: "agents-changed", agents: this.withAgentColors(serverId, roster) });
   }
 
   /**

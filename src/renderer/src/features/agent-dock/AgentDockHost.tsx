@@ -857,17 +857,20 @@ function ScreenAgentDock(props: { serverId: string }) {
   const preference = useAgentDockPreference();
   const dock = createServerDock(props.serverId, { readWhenHidden: true });
 
-  /* Only the open chat goes to the window: a streamed answer then sends one chat, not every seat's. */
-  const presentation = createMemo(
-    (): AgentDockPresentation => ({
+  /* Only the open chat goes to the window: a streamed answer then sends one chat, not every seat's.
+     Building and serializing the full presentation runs only when the throttled publish timer fires,
+     not on every reactive tick during a streaming burst. */
+  const buildPresentation = (): AgentDockPresentation => {
+    const currentPreference = preference();
+    return {
       serverId: props.serverId,
-      display: { ...preference().display },
-      edge: preference().edge,
-      autoHide: preference().autoHide,
-      edgeStrip: preference().edgeStrip,
-      peekOnAttention: preference().peekOnAttention,
-      sizePercent: preference().sizePercent,
-      offsets: preference().offsets.map((item) => ({ ...item })),
+      display: { ...currentPreference.display },
+      edge: currentPreference.edge,
+      autoHide: currentPreference.autoHide,
+      edgeStrip: currentPreference.edgeStrip,
+      peekOnAttention: currentPreference.peekOnAttention,
+      sizePercent: currentPreference.sizePercent,
+      offsets: currentPreference.offsets.map((item) => ({ ...item })),
       seats: dock
         .seats()
         .slice(0, AGENT_DOCK_LIMITS.seats)
@@ -895,24 +898,24 @@ function ScreenAgentDock(props: { serverId: string }) {
         seat.kind === "channel" ? dock.channelMessages() : dock.agentMessages(seat.id),
       ),
       results: dock.results(),
-    }),
-  );
+    };
+  };
 
-  /* Coalesce & deduplicate dock presentations so streaming deltas do not flood IPC every chunk. */
+  /* Coalesce & deduplicate dock presentations so streaming deltas do not rebuild or serialize every chunk. */
   const DOCK_PUBLISH_INTERVAL_MS = 150;
   let disposed = false;
   let publishing = false;
-  let pending: AgentDockPresentation | null = null;
+  let dirty = false;
   let publishTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastPublishedAt = 0;
+  let lastPublishedAt = Number.NEGATIVE_INFINITY;
   let lastPublishedJson = "";
   const drain = (): Promise<void> => {
-    const value = pending;
-    pending = null;
-    if (!value || disposed) {
+    if (!dirty || disposed) {
       publishing = false;
       return Promise.resolve();
     }
+    dirty = false;
+    const value = untrack(buildPresentation);
     const serialized = JSON.stringify(value);
     if (serialized === lastPublishedJson) {
       publishing = false;
@@ -927,7 +930,7 @@ function ScreenAgentDock(props: { serverId: string }) {
         lastPublishedJson = "";
       })
       .then(() => {
-        if (!pending || disposed) {
+        if (!dirty || disposed) {
           publishing = false;
           return;
         }
@@ -942,8 +945,8 @@ function ScreenAgentDock(props: { serverId: string }) {
         return drain();
       });
   };
-  const publish = (next: AgentDockPresentation) => {
-    pending = next;
+  const schedulePublish = () => {
+    dirty = true;
     if (publishing) return;
     publishing = true;
     const wait = lastPublishedAt + DOCK_PUBLISH_INTERVAL_MS - performance.now();
@@ -954,10 +957,30 @@ function ScreenAgentDock(props: { serverId: string }) {
       }, wait);
       return;
     }
-    void drain();
+    queueMicrotask(() => {
+      void drain();
+    });
   };
-  createEffect(presentation, (next) => publish(next));
+  createEffect(
+    () => {
+      const seat = dock.openSeat();
+      return [
+        props.serverId,
+        preference(),
+        dock.seats(),
+        dock.available(),
+        dock.availableChannels(),
+        dock.agents(),
+        seat,
+        seat ? dock.chat(seat) : null,
+        seat?.kind === "channel" ? dock.channelMessages() : null,
+        dock.results(),
+      ] as const;
+    },
+    () => schedulePublish(),
+  );
   onCleanup(() => {
+    disposed = true;
     if (publishTimer !== undefined) clearTimeout(publishTimer);
   });
 

@@ -143,7 +143,7 @@ function channelAction(input: ChannelCommand, creating: boolean, page: ChannelPa
 /** How many left channels keep their page for the next visit. */
 const KEPT_PAGES = 6;
 /** The shortest time from the start of one read to the next one that only host events asked for. */
-const CHANGE_READ_GAP_MS = 1_000;
+const CHANGE_READ_GAP_MS = 2_000;
 
 export function createChannelsController(env: ChannelsEnvironment) {
   const [state, setState] = createStore<ChannelsState>({
@@ -733,7 +733,16 @@ export function createChannelsController(env: ChannelsEnvironment) {
     changed: (channelId: string) => {
       if (channelId !== state.selectedId) keptPages.delete(channelId);
       announce(channelId);
-      return refresh(undefined, channelId === state.selectedId);
+      const withPage = channelId === state.selectedId;
+      // Enforce the minimum gap across separate host events even when the previous read finished quickly.
+      if (!reading && readStartedAt > 0 && supported() && !disposed) {
+        const remaining = CHANGE_READ_GAP_MS - (Date.now() - readStartedAt);
+        if (remaining > 0) {
+          readAfterGap(remaining, withPage);
+          return reading ?? Promise.resolve();
+        }
+      }
+      return refresh(undefined, withPage);
     },
     /**
      * A runtime snapshot follows a start or a reconnect, when host events can be missed. The kept

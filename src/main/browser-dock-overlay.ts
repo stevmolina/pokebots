@@ -26,6 +26,8 @@ const logger = createOpenBotLogger("browser-dock-overlay");
 const INITIAL_HEIGHT = 160;
 /** A smaller frame waits for this time, so a dock that shrinks while it moves is not cut. */
 const SHRINK_DELAY_MS = 500;
+/** Hidden overlay views stay alive for this grace period so brief switches do not reload. */
+const IDLE_DESTROY_MS = 25_000;
 /** The height changes in steps of this size, so a small change does not move the overlay. */
 const HEIGHT_STEP = 8;
 /**
@@ -112,6 +114,7 @@ export class BrowserDockOverlay {
   #anchor: BrowserDockAnchor | null = null;
   #seq = -1;
   #shrinkTimer: ReturnType<typeof setTimeout> | null = null;
+  #idleDestroyTimer: ReturnType<typeof setTimeout> | null = null;
   #shown = false;
   #destroyed = false;
 
@@ -142,7 +145,10 @@ export class BrowserDockOverlay {
     // The same presentation again still brings back a view that failed or was dropped.
     if (isDeepStrictEqual(this.#presentation, presentation) && (presentation === null || this.#view)) return;
     this.#presentation = presentation;
-    if (presentation) yield* this.#ensureView();
+    if (presentation) {
+      this.#cancelIdleDestroy();
+      yield* this.#ensureView();
+    }
     const view = this.#view;
     if (view && this.#loaded) sendToRenderer(rendererOf(view), IPC_ENDPOINTS.browserDock.presentation, presentation);
     this.#sync();
@@ -152,6 +158,28 @@ export class BrowserDockOverlay {
   setPage(page: BrowserMainPage | null): void {
     if (this.#destroyed) return;
     this.#page = page;
+    if (page && this.#presentation && !this.#view) {
+      this.#cancelIdleDestroy();
+      void Effect.runPromise(
+        this.#ensureView().pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              const view = this.#view;
+              if (view && this.#loaded && this.#presentation) {
+                sendToRenderer(rendererOf(view), IPC_ENDPOINTS.browserDock.presentation, this.#presentation);
+              }
+              this.#sync();
+            }),
+          ),
+          Effect.catch((error) =>
+            Effect.sync(() =>
+              logger.warn("Unable to recreate the browser dock overlay.", { error: String(error.cause) }),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     this.#sync();
   }
 
@@ -184,6 +212,7 @@ export class BrowserDockOverlay {
     if (this.#destroyed) return;
     this.#destroyed = true;
     this.#cancelShrink();
+    this.#cancelIdleDestroy();
     this.#presentation = null;
     this.#page = null;
     const window = this.#options.mainWindow;
@@ -241,6 +270,8 @@ export class BrowserDockOverlay {
   #dropView(view: WebContentsView): void {
     const window = this.#options.mainWindow;
     if (this.#view === view) {
+      this.#cancelShrink();
+      this.#cancelIdleDestroy();
       this.#view = null;
       this.#loaded = false;
       this.#seq = -1;
@@ -258,6 +289,35 @@ export class BrowserDockOverlay {
     this.#shrinkTimer = null;
   }
 
+  #cancelIdleDestroy(): void {
+    if (this.#idleDestroyTimer === null) return;
+    clearTimeout(this.#idleDestroyTimer);
+    this.#idleDestroyTimer = null;
+  }
+
+  #scheduleIdleDestroy(): void {
+    if (this.#destroyed || this.#idleDestroyTimer !== null || !this.#view) return;
+    this.#idleDestroyTimer = setTimeout(() => {
+      this.#idleDestroyTimer = null;
+      if (this.#destroyed || !this.#view || (this.#presentation && this.#page)) return;
+      void Effect.runPromise(
+        this.#creation.withPermit(
+          Effect.sync(() => {
+            const view = this.#view;
+            if (
+              this.#destroyed ||
+              !view ||
+              (this.#presentation && this.#page && !this.#options.mainWindow.isDestroyed())
+            ) {
+              return;
+            }
+            this.#dropView(view);
+          }),
+        ),
+      );
+    }, IDLE_DESTROY_MS);
+  }
+
   #sync(): void {
     const window = this.#options.mainWindow;
     const view = this.#view;
@@ -273,8 +333,10 @@ export class BrowserDockOverlay {
         view.setVisible(false);
       }
       this.#setShown(false);
+      if (!this.#destroyed && view && (!this.#presentation || !page)) this.#scheduleIdleDestroy();
       return;
     }
+    this.#cancelIdleDestroy();
     const layout = browserDockLayout(page, this.#height, this.#glass, this.#anchor);
     // The page view was raised, so the glass and then the overlay go above it again, in this order.
     layout.glass.forEach((shape, index) => {

@@ -85,6 +85,29 @@ export function createRemoteAgentAdmin(
     fastModeKey: null,
     fastMode: null,
   });
+  const hostCache = new Map<string, AgentHostSettings>();
+  const backupCache = new Map<string, AgentBackupModelSettings>();
+  const newChatCache = new Map<string, AgentNewChatSettings>();
+  const planCardCache = new Map<string, AgentPlanCardSettings>();
+  const fastModeCache = new Map<string, AgentFastModeSettings>();
+  const adminCache = new Map<string, AgentAdminSettings>();
+  let cacheServerKey: string | null = null;
+  const serverCacheKey = createMemo(() => {
+    const current = target();
+    if (current?.server.kind !== "remote") return null;
+    return `${current.server.id}\0${current.server.connectionSequence ?? ""}`;
+  });
+  createEffect(serverCacheKey, (next) => {
+    if (next !== cacheServerKey) {
+      cacheServerKey = next;
+      hostCache.clear();
+      backupCache.clear();
+      newChatCache.clear();
+      planCardCache.clear();
+      fastModeCache.clear();
+      adminCache.clear();
+    }
+  });
   const hostKey = createMemo(() => {
     const current = target();
     if (current?.server.kind !== "remote" || !serverCanAdminister(current.server, AGENT_HOST_SETTINGS_CAPABILITY))
@@ -94,6 +117,7 @@ export function createRemoteAgentAdmin(
   /** Null until the host answers for the current agent. */
   const currentHostSettings = () => (state.hostKey !== null && state.hostKey === hostKey() ? state.hostSettings : null);
   function acceptHost(requestKey: string, settings: AgentHostSettings): void {
+    hostCache.set(requestKey, settings);
     if (hostKey() !== requestKey) return;
     setState((draft) => {
       draft.hostKey = requestKey;
@@ -101,29 +125,31 @@ export function createRemoteAgentAdmin(
     });
   }
   let hostReadGeneration = 0;
-  // A settings change on another client updates the agent's timestamp in the released summary. An effect
-  // runs again each time its key is computed, and the server summary changes while a workspace loads, so
-  // each key is a memo: only a changed key reads again.
-  createEffect(
-    createMemo(() => JSON.stringify([hostKey(), target()?.updatedAt])),
-    () => {
-      const requestKey = untrack(hostKey);
-      const generation = ++hostReadGeneration;
-      if (untrack(() => state.hostKey) !== requestKey)
-        setState((draft) => {
-          draft.hostKey = null;
-          draft.hostSettings = null;
-        });
-      const current = untrack(target);
-      if (!requestKey || !current) return;
-      calls()
-        .getAgentHostSettings(current.agentId, current.server.id)
-        .then((settings) => {
-          if (generation === hostReadGeneration) acceptHost(requestKey, settings);
-        })
-        .catch(() => undefined);
-    },
-  );
+  // Keyed on (serverId, agentId) only, never `agent.updatedAt`, so message ticks do not refetch settings.
+  createEffect(hostKey, (requestKey) => {
+    const generation = ++hostReadGeneration;
+    const cached = requestKey ? hostCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.hostKey = requestKey;
+        draft.hostSettings = cached;
+      });
+      return;
+    }
+    if (untrack(() => state.hostKey) !== requestKey)
+      setState((draft) => {
+        draft.hostKey = null;
+        draft.hostSettings = null;
+      });
+    const current = untrack(target);
+    if (!requestKey || !current) return;
+    calls()
+      .getAgentHostSettings(current.agentId, current.server.id)
+      .then((settings) => {
+        if (generation === hostReadGeneration) acceptHost(requestKey, settings);
+      })
+      .catch(() => undefined);
+  });
   const backupKey = createMemo(() => {
     const current = target();
     if (current?.server.kind !== "remote" || !serverCanAdminister(current.server, AGENT_BACKUP_MODELS_CAPABILITY))
@@ -131,6 +157,7 @@ export function createRemoteAgentAdmin(
     return JSON.stringify([current.server.id, current.agentId]);
   });
   function acceptBackup(requestKey: string, settings: AgentBackupModelSettings): void {
+    backupCache.set(requestKey, settings);
     if (backupKey() !== requestKey) return;
     setState((draft) => {
       draft.backupKey = requestKey;
@@ -138,27 +165,31 @@ export function createRemoteAgentAdmin(
     });
   }
   let backupReadGeneration = 0;
-  createEffect(
-    createMemo(() => JSON.stringify([backupKey(), target()?.updatedAt])),
-    () => {
-      const requestKey = untrack(backupKey);
-      const generation = ++backupReadGeneration;
-      if (untrack(() => state.backupKey) !== requestKey)
-        setState((draft) => {
-          draft.backupKey = null;
-          draft.backupModels = null;
-        });
-      const current = untrack(target);
-      if (!requestKey || !current) return;
-      calls()
-        .getAgentBackupModels(current.agentId, current.server.id)
-        .then((settings) => {
-          if (generation === backupReadGeneration) acceptBackup(requestKey, settings);
-        })
-        // A failed read keeps the setting hidden. A host can save a provider that this version does not know.
-        .catch(() => undefined);
-    },
-  );
+  createEffect(backupKey, (requestKey) => {
+    const generation = ++backupReadGeneration;
+    const cached = requestKey ? backupCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.backupKey = requestKey;
+        draft.backupModels = cached;
+      });
+      return;
+    }
+    if (untrack(() => state.backupKey) !== requestKey)
+      setState((draft) => {
+        draft.backupKey = null;
+        draft.backupModels = null;
+      });
+    const current = untrack(target);
+    if (!requestKey || !current) return;
+    calls()
+      .getAgentBackupModels(current.agentId, current.server.id)
+      .then((settings) => {
+        if (generation === backupReadGeneration) acceptBackup(requestKey, settings);
+      })
+      // A failed read keeps the setting hidden. A host can save a provider that this version does not know.
+      .catch(() => undefined);
+  });
   const newChatKey = createMemo(() => {
     const current = target();
     if (current?.server.kind !== "remote" || !serverCanAdminister(current.server, AGENT_NEW_CHAT_CAPABILITY))
@@ -166,6 +197,7 @@ export function createRemoteAgentAdmin(
     return JSON.stringify([current.server.id, current.agentId]);
   });
   function acceptNewChat(requestKey: string, settings: AgentNewChatSettings): void {
+    newChatCache.set(requestKey, settings);
     if (newChatKey() !== requestKey) return;
     setState((draft) => {
       draft.newChatKey = requestKey;
@@ -173,27 +205,31 @@ export function createRemoteAgentAdmin(
     });
   }
   let newChatReadGeneration = 0;
-  createEffect(
-    createMemo(() => JSON.stringify([newChatKey(), target()?.updatedAt])),
-    () => {
-      const requestKey = untrack(newChatKey);
-      const generation = ++newChatReadGeneration;
-      if (untrack(() => state.newChatKey) !== requestKey)
-        setState((draft) => {
-          draft.newChatKey = null;
-          draft.newChat = null;
-        });
-      const current = untrack(target);
-      if (!requestKey || !current) return;
-      calls()
-        .getAgentNewChat(current.agentId, current.server.id)
-        .then((settings) => {
-          if (generation === newChatReadGeneration) acceptNewChat(requestKey, settings);
-        })
-        // A failed read keeps the setting hidden. The host checks the role on every write anyway.
-        .catch(() => undefined);
-    },
-  );
+  createEffect(newChatKey, (requestKey) => {
+    const generation = ++newChatReadGeneration;
+    const cached = requestKey ? newChatCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.newChatKey = requestKey;
+        draft.newChat = cached;
+      });
+      return;
+    }
+    if (untrack(() => state.newChatKey) !== requestKey)
+      setState((draft) => {
+        draft.newChatKey = null;
+        draft.newChat = null;
+      });
+    const current = untrack(target);
+    if (!requestKey || !current) return;
+    calls()
+      .getAgentNewChat(current.agentId, current.server.id)
+      .then((settings) => {
+        if (generation === newChatReadGeneration) acceptNewChat(requestKey, settings);
+      })
+      // A failed read keeps the setting hidden. The host checks the role on every write anyway.
+      .catch(() => undefined);
+  });
   const planCardKey = createMemo(() => {
     const current = target();
     if (current?.server.kind !== "remote" || !serverCanAdminister(current.server, AGENT_PLAN_CARD_CAPABILITY))
@@ -201,6 +237,7 @@ export function createRemoteAgentAdmin(
     return JSON.stringify([current.server.id, current.agentId]);
   });
   function acceptPlanCard(requestKey: string, settings: AgentPlanCardSettings): void {
+    planCardCache.set(requestKey, settings);
     if (planCardKey() !== requestKey) return;
     setState((draft) => {
       draft.planCardKey = requestKey;
@@ -208,27 +245,31 @@ export function createRemoteAgentAdmin(
     });
   }
   let planCardReadGeneration = 0;
-  createEffect(
-    createMemo(() => JSON.stringify([planCardKey(), target()?.updatedAt])),
-    () => {
-      const requestKey = untrack(planCardKey);
-      const generation = ++planCardReadGeneration;
-      if (untrack(() => state.planCardKey) !== requestKey)
-        setState((draft) => {
-          draft.planCardKey = null;
-          draft.planCard = null;
-        });
-      const current = untrack(target);
-      if (!requestKey || !current) return;
-      calls()
-        .getAgentPlanCard(current.agentId, current.server.id)
-        .then((settings) => {
-          if (generation === planCardReadGeneration) acceptPlanCard(requestKey, settings);
-        })
-        // A failed read keeps the setting hidden. The host checks the role on every write anyway.
-        .catch(() => undefined);
-    },
-  );
+  createEffect(planCardKey, (requestKey) => {
+    const generation = ++planCardReadGeneration;
+    const cached = requestKey ? planCardCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.planCardKey = requestKey;
+        draft.planCard = cached;
+      });
+      return;
+    }
+    if (untrack(() => state.planCardKey) !== requestKey)
+      setState((draft) => {
+        draft.planCardKey = null;
+        draft.planCard = null;
+      });
+    const current = untrack(target);
+    if (!requestKey || !current) return;
+    calls()
+      .getAgentPlanCard(current.agentId, current.server.id)
+      .then((settings) => {
+        if (generation === planCardReadGeneration) acceptPlanCard(requestKey, settings);
+      })
+      // A failed read keeps the setting hidden. The host checks the role on every write anyway.
+      .catch(() => undefined);
+  });
   // Any member can change fast mode, as the model and effort, so this key needs no admin role.
   const fastModeKey = createMemo(() => {
     const current = target();
@@ -236,6 +277,7 @@ export function createRemoteAgentAdmin(
     return JSON.stringify([current.server.id, current.agentId]);
   });
   function acceptFastMode(requestKey: string, settings: AgentFastModeSettings): void {
+    fastModeCache.set(requestKey, settings);
     if (fastModeKey() !== requestKey) return;
     setState((draft) => {
       draft.fastModeKey = requestKey;
@@ -243,27 +285,31 @@ export function createRemoteAgentAdmin(
     });
   }
   let fastModeReadGeneration = 0;
-  createEffect(
-    createMemo(() => JSON.stringify([fastModeKey(), target()?.updatedAt])),
-    () => {
-      const requestKey = untrack(fastModeKey);
-      const generation = ++fastModeReadGeneration;
-      if (untrack(() => state.fastModeKey) !== requestKey)
-        setState((draft) => {
-          draft.fastModeKey = null;
-          draft.fastMode = null;
-        });
-      const current = untrack(target);
-      if (!requestKey || !current) return;
-      calls()
-        .getAgentFastMode(current.agentId, current.server.id)
-        .then((settings) => {
-          if (generation === fastModeReadGeneration) acceptFastMode(requestKey, settings);
-        })
-        // A failed read keeps the switch hidden.
-        .catch(() => undefined);
-    },
-  );
+  createEffect(fastModeKey, (requestKey) => {
+    const generation = ++fastModeReadGeneration;
+    const cached = requestKey ? fastModeCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.fastModeKey = requestKey;
+        draft.fastMode = cached;
+      });
+      return;
+    }
+    if (untrack(() => state.fastModeKey) !== requestKey)
+      setState((draft) => {
+        draft.fastModeKey = null;
+        draft.fastMode = null;
+      });
+    const current = untrack(target);
+    if (!requestKey || !current) return;
+    calls()
+      .getAgentFastMode(current.agentId, current.server.id)
+      .then((settings) => {
+        if (generation === fastModeReadGeneration) acceptFastMode(requestKey, settings);
+      })
+      // A failed read keeps the switch hidden.
+      .catch(() => undefined);
+  });
   const key = createMemo(() => {
     const current = target();
     if (current?.server.kind !== "remote" || !serverCanAdministerAgents(current.server)) return null;
@@ -271,6 +317,7 @@ export function createRemoteAgentAdmin(
   });
 
   function accept(requestKey: string, settings: AgentAdminSettings): void {
+    adminCache.set(requestKey, settings);
     if (key() !== requestKey) return;
     setState((draft) => {
       draft.key = requestKey;
@@ -280,6 +327,14 @@ export function createRemoteAgentAdmin(
 
   // A new agent never shows the values of the previous one while its own are read.
   createEffect(key, (requestKey) => {
+    const cached = requestKey ? adminCache.get(requestKey) : undefined;
+    if (cached && requestKey) {
+      setState((draft) => {
+        draft.key = requestKey;
+        draft.settings = cached;
+      });
+      return;
+    }
     setState((draft) => {
       draft.key = null;
       draft.settings = null;

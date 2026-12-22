@@ -124,8 +124,10 @@ export interface RendererForwarderDependencies {
 const ANSWER_LOOKUP_LIMIT = 20;
 /** The longest workflow text a notification shows. */
 const WORKFLOW_NOTICE_LENGTH = 200;
-/** The shortest time from the start of one channel list read to the next, while changes keep coming. */
-const CHANNEL_READ_GAP_MS = 250;
+/** The shortest time from the start of one channel list read to the next while unfocused. */
+const CHANNEL_READ_GAP_MS = 2_000;
+/** While the app window has focus, notifications cannot fire; refresh the baseline at most this often. */
+const CHANNEL_READ_FOCUSED_GAP_MS = 5_000;
 
 /**
  * Returns the forwarders as an object so the entry point can destructure it and keep every
@@ -182,6 +184,10 @@ export function createRendererForwarders({
   const channelLists = new Map<string, ChannelSummary[]>();
   /** The servers whose channel list is being read. True when a change came in during the read. */
   const channelReads = new Map<string, boolean>();
+  /** When the last channel list read started for each server, enforcing the gap across separate events. */
+  const lastChannelReadAt = new Map<string, number>();
+  /** Deferred channel reads waiting out the remaining minimum gap. */
+  const channelReadTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** The shown reply notification of each channel. A newer reply replaces it. */
   const channelNotifications = new Map<string, Notification>();
   /**
@@ -241,13 +247,34 @@ export function createRendererForwarders({
    * not read: its baseline is dropped, and the next list sets a new one. A prompt reads its channel
    * on its own when the list has none.
    */
+  function channelReadGapMs() {
+    return appFocused() ? CHANNEL_READ_FOCUSED_GAP_MS : CHANNEL_READ_GAP_MS;
+  }
+
   function refreshChannels(serverId: string): void {
     if (replyLevel(serverId) !== "all") {
       channelLists.delete(serverId);
+      const pending = channelReadTimers.get(serverId);
+      if (pending) {
+        clearTimeout(pending);
+        channelReadTimers.delete(serverId);
+      }
       return;
     }
     if (channelReads.has(serverId)) {
       channelReads.set(serverId, true);
+      return;
+    }
+    const elapsed = Date.now() - (lastChannelReadAt.get(serverId) ?? 0);
+    const remaining = channelReadGapMs() - elapsed;
+    if (remaining > 0) {
+      if (channelReadTimers.has(serverId)) return;
+      const timer = setTimeout(() => {
+        channelReadTimers.delete(serverId);
+        refreshChannels(serverId);
+      }, remaining);
+      timer.unref?.();
+      channelReadTimers.set(serverId, timer);
       return;
     }
     channelReads.set(serverId, false);
@@ -255,11 +282,12 @@ export function createRendererForwarders({
       do {
         channelReads.set(serverId, false);
         const startedAt = Date.now();
+        lastChannelReadAt.set(serverId, startedAt);
         const next = await readChannels(serverId);
         if (next) await notifyChannelReplies(serverId, next);
         // The changes that came during the read are read together, at most once per gap: each
         // streamed chunk of each member is a change, and a read lists every channel.
-        const gap = CHANNEL_READ_GAP_MS - (Date.now() - startedAt);
+        const gap = channelReadGapMs() - (Date.now() - startedAt);
         if (channelReads.get(serverId) && gap > 0) await delay(gap, undefined, { ref: false });
       } while (channelReads.get(serverId));
     })()

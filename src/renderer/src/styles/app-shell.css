@@ -3539,3 +3539,12 @@ textarea {
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
 }
+
+/* An unfocused or hidden window pauses infinite animations so Chromium does not composite over vibrancy or blur. */
+:root[data-openbot-window-unfocused] .sidebar-server-name > .sidebar-server-name-sleep[data-state="waking"],
+:root[data-openbot-window-unfocused] .server-menu-sleep[data-state="waking"],
+:root[data-openbot-window-unfocused] .agent-row-thinking-dots i,
+:root[data-openbot-window-unfocused] .agent-avatar[data-breathe],
+:root[data-openbot-window-unfocused] .icon-spinning {
+  animation-play-state: paused;
+}

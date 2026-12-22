@@ -1579,7 +1579,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => {
       const current = server();
       const agent = workspace.selected();
-      return current && agent ? { server: current, agentId: agent.id, updatedAt: agent.updatedAt ?? null } : null;
+      return current && agent ? { server: current, agentId: agent.id } : null;
     },
     () => ({
       getAgentHostSettings: (agentId, serverId) =>

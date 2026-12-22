@@ -77,6 +77,7 @@ export function remoteServerSummaries(
         hostedSleep: status.hostedSleep ?? null,
         hostedIssue: status.hostedIssue ?? null,
         hostedStart: status.hostedStart ?? null,
+        ...(status.iceCandidate ? { iceCandidate: status.iceCandidate } : {}),
       };
     }),
   ];

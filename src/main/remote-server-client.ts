@@ -741,16 +741,19 @@ export class RemoteServerClient {
 }
 
 const DEDUP_READ_POST_PATHS: ReadonlySet<string> = new Set([
+  "/v1/workspace/bootstrap",
   "/v1/storage/usage",
   "/v1/storage/channel-files",
   "/v1/storage/disk",
   "/v1/storage/user-files",
   "/v1/agent-tasks/list",
+  "/v1/agent-tasks/summary",
   "/v1/agent-threads/branches",
   "/v1/agent-thread-requests/list",
   "/v1/agent-thread-runtime/list",
   "/v1/agent-thread-queue/list",
   "/v1/agent-workers/list",
+  "/v1/agent-thread-lineage/list",
   "/v1/agent-thread-placement/machines",
   "/v1/agent-thread-placement/machines-v2",
   "/v1/agent-thread-placement/list",

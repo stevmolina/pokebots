@@ -38,6 +38,10 @@ import { SKILL_PROBLEMS_CAPABILITY } from "@pokebots/contracts/team-protocol/ski
 import { V5_AGENT_MODEL } from "@pokebots/contracts/team-protocol/v5-adapter";
 import { V6_AGENT_MODEL } from "@pokebots/contracts/team-protocol/v6-adapter";
 import { WORKFLOWS_CAPABILITY } from "@pokebots/contracts/team-protocol/workflows-v1";
+import {
+  WORKSPACE_BOOTSTRAP_CAPABILITY,
+  WORKSPACE_BOOTSTRAP_ROUTES,
+} from "@pokebots/contracts/team-protocol/workspace-bootstrap-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import type { Effect } from "effect";
 import type { AgentDuplicationFailed } from "../../backend/agent/duplication-gate";
@@ -66,6 +70,7 @@ import {
   requireAgentLevel,
   stringField,
 } from "./request-helpers";
+import { agentColorsOf, visibleAgentColors } from "./route-agent-colors";
 import { routeAgentConversation } from "./route-agent-conversation";
 import { routeAgentMemories } from "./route-agent-memories";
 import { routeAgentQueue } from "./route-agent-queue";
@@ -190,6 +195,37 @@ export async function routeAgents(
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.status) {
     return json(200, agents.getStatus());
+  }
+  if (method === "POST" && url.pathname === WORKSPACE_BOOTSTRAP_ROUTES.read) {
+    if (!capabilities.has(WORKSPACE_BOOTSTRAP_CAPABILITY)) return "unmatched";
+    await readJson(request);
+    const status = agents.getStatus();
+    const modelSources = (status.providers ?? []).flatMap((row) =>
+      row.modelSource ? [{ provider: row.id, source: row.modelSource }] : [],
+    );
+    const listedAgents = agents.listAgents();
+    const invisible = new Set<string>(hidden);
+    for (const agent of listedAgents) {
+      if (context.agentLevel(agent.id) === "none") invisible.add(agent.id);
+    }
+    const visibleAgents = listedAgents.filter((agent) => !invisible.has(agent.id));
+    const agentColors = visibleAgentColors(agentColorsOf(visibleAgents), invisible);
+    const agentChatColors = visibleAgents.flatMap((agent) =>
+      agent.chatColor ? [{ agentId: agent.id, color: agent.chatColor }] : [],
+    );
+    const allReads = agents.listConversationReads(member.id, markerExclusionsForCapabilities(capabilities));
+    const conversationReads = Object.fromEntries(
+      Object.entries(allReads).filter(([agentId]) => !invisible.has(agentId)),
+    );
+    return json(200, {
+      status,
+      modelSources,
+      agents: visibleAgents,
+      agentColors,
+      agentChatColors,
+      conversationReads,
+      sidebarLayout: sidebarLayout.getSnapshot(),
+    });
   }
   // Where each provider's models come from, when its own settings give them from elsewhere (#9956).
   // Every member reads it: it says no more than the model list. Frozen by `provider-model-source-v1`.

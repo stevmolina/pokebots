@@ -10,9 +10,12 @@ let focused: (() => boolean) | undefined;
 export function documentFocused(): boolean {
   if (typeof window === "undefined") return false;
   if (!focused) {
-    const [current, setCurrent] = createSignal(document.hasFocus());
-    window.addEventListener("focus", () => flush(() => setCurrent(true)));
-    window.addEventListener("blur", () => flush(() => setCurrent(false)));
+    const read = () => document.hasFocus() && !document.hidden;
+    const [current, setCurrent] = createSignal(read());
+    const sync = () => flush(() => setCurrent(read()));
+    window.addEventListener("focus", sync);
+    window.addEventListener("blur", sync);
+    document.addEventListener("visibilitychange", sync);
     focused = current;
   }
   return focused();

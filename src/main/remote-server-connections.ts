@@ -41,6 +41,7 @@ interface MutableStatus {
   hostedSleep: HostedSleep;
   hostedIssue: ServerSummary["hostedIssue"];
   hostedStart: ServerSummary["hostedStart"];
+  iceCandidate?: ServerSummary["iceCandidate"];
 }
 
 type HostedSleep = NonNullable<ServerSummary["hostedSleep"]> | null;
@@ -71,7 +72,20 @@ export class RemoteServerConnections {
       hostedSleep: status?.hostedSleep ?? null,
       hostedIssue: status?.hostedIssue ?? null,
       hostedStart: status?.hostedStart ?? null,
+      ...(status?.iceCandidate ? { iceCandidate: status.iceCandidate } : {}),
     };
+  }
+
+  setIceCandidate(serverId: string, iceCandidate: NonNullable<ServerSummary["iceCandidate"]>): boolean {
+    const status = this.#mutable(serverId);
+    if (status.iceCandidate === iceCandidate) return false;
+    status.iceCandidate = iceCandidate;
+    return true;
+  }
+
+  clearIceCandidate(serverId: string): void {
+    const status = this.#statuses.get(serverId);
+    if (status) delete status.iceCandidate;
   }
 
   setHostedIssue(serverId: string, issue: ServerSummary["hostedIssue"]): void {

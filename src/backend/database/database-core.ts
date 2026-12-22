@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, statSync } from "node:fs";
 import { chmod, copyFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
@@ -23,6 +23,12 @@ export interface OrchestrationEventInput {
 }
 
 const SELECT_RECEIPT_SQL = "SELECT last_sequence, result_json FROM orchestration_command_receipts WHERE command_id = ?";
+/** Periodic idle checkpoint cadence so the WAL file does not stay large after bursts of writes. */
+const WAL_CHECKPOINT_INTERVAL_MS = 10 * 60_000;
+/** Skip periodic checkpoints while writes recently ran. */
+const WAL_CHECKPOINT_QUIET_MS = 5_000;
+/** Only checkpoint periodically when the WAL exceeds 1 MiB. */
+const WAL_CHECKPOINT_MIN_BYTES = 1024 * 1024;
 
 interface ReceiptRow {
   last_sequence: number;
@@ -68,6 +74,8 @@ export class DatabaseCore {
   readonly #legacyBackupRoot: string;
   readonly #checkIntegrity: DatabaseCoreOptions["checkIntegrity"];
   #db: DatabaseSync | null = null;
+  #walCheckpointTimer: ReturnType<typeof setInterval> | null = null;
+  #lastWriteAt = 0;
 
   constructor(options: DatabaseCoreOptions) {
     this.path = join(options.userDataPath, "openbot.db");
@@ -111,10 +119,12 @@ export class DatabaseCore {
           this.#migrate(closedCleanly || problems !== null);
         });
         yield* storedIO(() => chmod(this.path, 0o600));
+        yield* storedSync(() => this.#startWalCheckpoints());
       }),
     );
     if (Result.isFailure(configured)) {
       yield* storedSync(() => {
+        this.#stopWalCheckpoints();
         db.close();
         this.#db = null;
       });
@@ -126,7 +136,11 @@ export class DatabaseCore {
   }, Effect.uninterruptible);
 
   close(): void {
-    if (this.#db) forgetStatements(this.#db);
+    this.#stopWalCheckpoints();
+    if (this.#db) {
+      this.#checkpointWal(true);
+      forgetStatements(this.#db);
+    }
     this.#db?.close();
     this.#db = null;
   }
@@ -150,6 +164,7 @@ export class DatabaseCore {
     const receipt = decodeReceiptRow(this.statement(SELECT_RECEIPT_SQL).get(commandId));
     if (receipt) return JSON.parse(receipt.result_json);
 
+    this.#lastWriteAt = Date.now();
     return withTransaction(db, () => {
       const sequences: number[] = [];
       const append = this.statement(`
@@ -200,6 +215,7 @@ export class DatabaseCore {
 
   deleteEventsAndReceipt(commandId: string): void {
     const db = this.connection;
+    this.#lastWriteAt = Date.now();
     withTransaction(db, () => {
       db.prepare("DELETE FROM orchestration_events WHERE command_id = ?").run(commandId);
       db.prepare("DELETE FROM orchestration_command_receipts WHERE command_id = ?").run(commandId);
@@ -230,6 +246,49 @@ export class DatabaseCore {
 
   #migrate(closedCleanly: boolean): void {
     migrateOpenBotDatabase(this.connection, { closedCleanly });
+  }
+
+  #startWalCheckpoints(): void {
+    if (this.#walCheckpointTimer !== null) return;
+    this.#walCheckpointTimer = setInterval(() => this.#checkpointWal(false), WAL_CHECKPOINT_INTERVAL_MS);
+    this.#walCheckpointTimer.unref();
+  }
+
+  #stopWalCheckpoints(): void {
+    if (this.#walCheckpointTimer === null) return;
+    clearInterval(this.#walCheckpointTimer);
+    this.#walCheckpointTimer = null;
+  }
+
+  /**
+   * Truncates the WAL when the connection is idle (or on clean close). Periodic runs set
+   * `busy_timeout = 0` so an external reader never blocks the main thread, and skip small WAL files.
+   */
+  #checkpointWal(force: boolean): void {
+    const db = this.#db;
+    if (!db || db.isTransaction) return;
+    if (!force) {
+      if (Date.now() - this.#lastWriteAt < WAL_CHECKPOINT_QUIET_MS) return;
+      try {
+        if (statSync(`${this.path}-wal`).size < WAL_CHECKPOINT_MIN_BYTES) return;
+      } catch {
+        return;
+      }
+    }
+    try {
+      if (!force) db.exec("PRAGMA busy_timeout = 0");
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } catch {
+      // A busy or read-only database keeps its WAL until the next idle window or clean close.
+    } finally {
+      if (!force) {
+        try {
+          db.exec("PRAGMA busy_timeout = 5000");
+        } catch {
+          // Ignore if the connection closed mid-checkpoint.
+        }
+      }
+    }
   }
 }
 

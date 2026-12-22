@@ -1,4 +1,4 @@
-import { isDynamicIslandServerVisible } from "@pokebots/contracts/ipc";
+import { isDynamicIslandServerVisible, type ScopedAgentEvent } from "@pokebots/contracts/ipc";
 import { DynamicIslandCoordinator } from "@pokebots/team-client/dynamic-island-coordinator";
 import type { DynamicIslandText } from "@pokebots/team-client/dynamic-island-presentation";
 import { currentText } from "@pokebots/ui/text";
@@ -131,17 +131,43 @@ const DynamicIsland = createSimpleContext({
       { defer: true },
     );
 
-    onSettled(() =>
-      dynamicIslandPort().agent.onScopedEvent((event) => {
+    onSettled(() => {
+      let disposed = false;
+      const queuedEvents: ScopedAgentEvent[] = [];
+      let flushScheduled = false;
+      const drainEvents = () => {
+        flushScheduled = false;
+        if (disposed || queuedEvents.length === 0) {
+          queuedEvents.length = 0;
+          return;
+        }
+        const batchEvents = queuedEvents.splice(0, queuedEvents.length);
         flush(() => {
-          const server = servers().find((candidate) => candidate.id === event.serverId);
-          if (server?.kind === "remote" && server.state !== "online") return;
-          connectedServers.add(event.serverId);
-          coordinator.applyEvent(event, activeServerId());
-          publishPresentation();
+          const currentServers = servers();
+          const currentActiveId = activeServerId();
+          let changed = false;
+          for (const event of batchEvents) {
+            const server = currentServers.find((candidate) => candidate.id === event.serverId);
+            if (server?.kind === "remote" && server.state !== "online") continue;
+            connectedServers.add(event.serverId);
+            coordinator.applyEvent(event, currentActiveId);
+            changed = true;
+          }
+          if (changed) publishPresentation();
         });
-      }),
-    );
+      };
+      const unsubscribe = dynamicIslandPort().agent.onScopedEvent((event) => {
+        queuedEvents.push(event);
+        if (flushScheduled) return;
+        flushScheduled = true;
+        queueMicrotask(drainEvents);
+      });
+      return () => {
+        disposed = true;
+        queuedEvents.length = 0;
+        unsubscribe();
+      };
+    });
 
     return {
       dynamicIslandCoordinator: coordinator,
