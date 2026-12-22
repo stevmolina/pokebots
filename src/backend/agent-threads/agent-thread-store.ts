@@ -24,6 +24,7 @@ import {
 import { cachedStatement } from "../database/statement-cache";
 import { refreshThreadOrder } from "../database/thread-message-order";
 import type { OpenBotDatabase } from "../openbot-database";
+import { newThreadId, OWNER_THREAD_PREFIX } from "./owner-thread";
 
 // `projection_agent_threads` has one row for each side thread; the agent's own chat
 // (`projection_agents.thread_id`) has no row. Migrations 47, 48 and 54 make the table. Deleting the thread deletes
@@ -122,6 +123,8 @@ export interface AgentThreadInput {
   titleSource: Exclude<AgentThreadTitleSource, "user">;
   /** Set only for the one thread of a routine. */
   routineId?: string;
+  /** Only the owner of the server reads the thread (`isOwnerThread`). */
+  ownerOnly?: boolean;
 }
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
@@ -191,7 +194,8 @@ export class AgentThreadStore {
     return databaseRows(
       this.#database.connection
         .prepare(
-          `${SELECT_THREAD} WHERE agent_id = ? AND (? IS NULL OR updated_at >= ?)
+          `${SELECT_THREAD} WHERE agent_id = ? AND thread_id NOT LIKE '${OWNER_THREAD_PREFIX}%'
+           AND (? IS NULL OR updated_at >= ?)
            AND (? IS NULL OR updated_at < ? OR (updated_at = ? AND thread_id > ?))
            ORDER BY updated_at DESC, thread_id LIMIT ?`,
         )
@@ -573,7 +577,7 @@ export class AgentThreadStore {
 
   /** Creates the side thread and its conversation in one transaction. */
   create(input: AgentThreadInput): AgentThreadRecord {
-    const threadId = `openbot-thread-${randomUUID()}`;
+    const threadId = newThreadId(input.ownerOnly === true);
     this.#database.dispatch(
       `agent-thread:${threadId}`,
       [

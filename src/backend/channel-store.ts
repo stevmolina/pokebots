@@ -27,6 +27,7 @@ import {
   storedSharedRoom,
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
+import { isOwnerThread } from "./agent-threads/owner-thread";
 import { changesModelContent } from "./channel-history";
 import { deleteAggregateHistory, deleteReceiptsOf, deleteThreadAttachments } from "./database/database-core";
 import {
@@ -167,12 +168,9 @@ export class ChannelStore {
     return channelId !== null && this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
   }
 
-  /** Set by the agent service: whether a thread runs an action that the owner approved for a shared room. */
-  ownerTask: (threadId: string) => boolean = () => false;
-
   /** Whether only the owner of the server reads a thread: work in a shared room, or an approved action for one. */
   ownerThread(threadId: string): boolean {
-    return this.sharedThread(threadId) || this.ownerTask(threadId);
+    return isOwnerThread(threadId) || this.sharedThread(threadId);
   }
 
   ids(): string[] {
@@ -1035,7 +1033,6 @@ export class ChannelStore {
   sharedAttachmentIds(): Set<string> {
     const channels = this.#sharedChannels();
     const files = new Set<string>();
-    if (channels.length === 0) return files;
     for (const channel of channels)
       for (const entry of this.messages(channel.id))
         for (const attachment of entry.message.attachments ?? []) files.add(attachment.id);
@@ -1055,10 +1052,9 @@ export class ChannelStore {
     return files;
   }
 
-  /** Whether a file belongs to a shared room. It stops at the first message that has it. */
+  /** Whether a file belongs to a shared room, or to an action approved for one, also when that room is gone. It stops at the first message that has it. */
   sharedAttachment(attachmentId: string): boolean {
     const channels = this.#sharedChannels();
-    if (channels.length === 0) return false;
     const onMessage = this.database.connection.prepare(
       "SELECT 1 FROM projection_channel_messages WHERE channel_id = ? AND instr(message_json, ?) > 0 LIMIT 1",
     );

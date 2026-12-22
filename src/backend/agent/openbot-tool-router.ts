@@ -98,6 +98,7 @@ import {
   stopAgentTaskToolSchema,
 } from "../agent-tasks/agent-tasks";
 import { codingComputer } from "../agent-tasks/coding-computer";
+import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
@@ -931,6 +932,8 @@ export class OpenBotToolRouter {
             // messaging chat is neither: other people can write there, and must not read the owner's chats.
             const mainThreadId = this.#store.list().find((agent) => agent.id === scope.agentId)?.threadId ?? null;
             const ownsThread = (threadId: string) => {
+              // A person who asks in another chat must not read an action that the owner approved for a shared room.
+              if (isOwnerThread(threadId) && !isOwnerThread(scope.threadId)) return false;
               const task = this.#tasks.taskForThread(threadId);
               return threadId === mainThreadId || (task !== null && this.#tasks.has(scope.agentId, task));
             };
@@ -954,7 +957,9 @@ export class OpenBotToolRouter {
                   ? null
                   : taskId === MAIN_CHAT_TASK_ID
                     ? mainThreadId
-                    : typeof taskId === "string" && this.#tasks.has(scope.agentId, taskId)
+                    : typeof taskId === "string" &&
+                        this.#tasks.has(scope.agentId, taskId) &&
+                        ownsThread(this.#tasks.require(scope.agentId, taskId).threadId)
                       ? this.#tasks.require(scope.agentId, taskId).threadId
                       : null;
             const browse = isHistoryBrowse(params.tool, params.arguments);
@@ -2795,15 +2800,17 @@ export class OpenBotToolRouter {
     const callerTaskId = this.#tasks.taskForThread(callerThreadId);
     const caller = {
       agentId: senderAgentId,
+      threadId: callerThreadId,
       inExecutionThread:
         this.#conversation.isExecutionThread(callerThreadId) &&
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
     };
     // A side thread waits as the agent's own chat does: the run that wakes the wait runs in it. A channel or
-    // messaging task has no thread of the agent, so it cannot wait.
+    // messaging task has no thread of the agent, so it cannot wait. An approved action of a shared room runs one
+    // time, and all members of the server see the waits.
     const waitResult = this.#waits.handleTool(params, {
       ...caller,
-      inExecutionThread: caller.inExecutionThread && callerTaskId === null,
+      inExecutionThread: caller.inExecutionThread && (callerTaskId === null || isOwnerThread(callerThreadId)),
     });
     if (waitResult) return waitResult;
 

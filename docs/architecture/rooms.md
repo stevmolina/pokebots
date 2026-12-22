@@ -193,8 +193,10 @@ does this again for each of at most 3 redirects.
 the room, so only the owner reads and answers it. Full access and "always allow" do not answer it. After
 Approve, the host starts one agent task with the text of the card and nothing else: no message of the room is
 in it. The approvals of the provider still apply in that task. Only the owner of the server sees the task: for
-other members it is not in a list, an event or a notification, and a request that names it finds nothing
-(`owner-tasks.ts`). The result does not go in the channel, because
+other members it is not in a list, a search, an event or a notification, and a request that names it finds nothing
+(`owner-tasks.ts`). The id of its thread starts with `openbot-thread-owner-` (`owner-thread.ts`), and so do the ids
+of the tasks that it starts and of its branches. The history tools of the agent do not read these threads from
+another chat, because any member can ask the agent there. Such a task cannot wait for a later event. The result does not go in the channel, because
 a channel row reaches the room and later prompts. The owner reads it in a second card and presses **Share in
 the room** or **Keep private**.
 

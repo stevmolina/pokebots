@@ -68,10 +68,11 @@ export function readSharedRoomLaunchMark(mark: string | undefined): { id: string
 
 /** The words of an action. Null when a chat tag is left, because the task would read it as more than its words. */
 function actionText(text: string): string | null {
-  let words = text;
+  // Hidden characters go first: they can split a tag, which then becomes a live tag without them.
+  let words = visibleText(text);
   for (let pass = 0; pass < 5; pass += 1) {
     const next = expandChatTagReferences(words);
-    if (next === words) return visibleText(words);
+    if (next === words) return words;
     words = next;
   }
   return null;

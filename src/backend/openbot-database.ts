@@ -305,8 +305,16 @@ export class OpenBotDatabase {
     cursor?: string,
     requestedLimit = 100,
     includeSideThreads = false,
+    ownerThreads = true,
   ): ConversationSearchPage {
-    return this.#conversations.searchConversationMessages(query, agentId, cursor, requestedLimit, includeSideThreads);
+    return this.#conversations.searchConversationMessages(
+      query,
+      agentId,
+      cursor,
+      requestedLimit,
+      includeSideThreads,
+      ownerThreads,
+    );
   }
 
   searchConversationFiles(query: string, cursor?: string, requestedLimit = 50): ConversationFileSearchPage {

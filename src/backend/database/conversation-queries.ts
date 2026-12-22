@@ -23,6 +23,7 @@ import {
   SKILL_EVENT_ITEM_TYPE_PREFIX,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { OWNER_THREAD_PREFIX } from "../agent-threads/owner-thread";
 import { COLLAPSE_WHITESPACE_FUNCTION, type DatabaseCore, LOWERCASE_FUNCTION } from "./database-core";
 import {
   databaseRow,
@@ -60,6 +61,9 @@ const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
 /** An archived side thread does not show, so its messages stay out of the search. */
 const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
              AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
+
+/** A thread for the owner of the server only. The query leaves it out, so that the total does not count it. */
+const OWNER_THREAD_EXCLUSION = `AND message.thread_id NOT LIKE '${OWNER_THREAD_PREFIX}%'`;
 
 /**
  * Every read of a thread's messages: the whole snapshot, one anchored page, a page's supported
@@ -473,6 +477,7 @@ export class ConversationQueries {
     cursor?: string,
     requestedLimit = 100,
     includeSideThreads = false,
+    ownerThreads = true,
   ): ConversationSearchPage {
     const normalized = query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
     if (!normalized) return { results: [], total: 0, nextCursor: null };
@@ -512,6 +517,7 @@ export class ConversationQueries {
                AND COALESCE(message.item_type, '') NOT LIKE '${SETTING_LINK_ITEM_TYPE_PREFIX}%'
                AND json_extract(message.message_json, '$.routine') IS NULL
                ${includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
+               ${ownerThreads ? "" : OWNER_THREAD_EXCLUSION}
                ${filter}
            )
            SELECT counted.count, page.agent_id, message.message_json,

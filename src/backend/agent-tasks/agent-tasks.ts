@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { agentProviderDescriptor } from "@pokebots/contracts/agent-providers";
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -42,6 +42,7 @@ import {
   copyBranchMessages,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
+import { isOwnerThread, newThreadId } from "../agent-threads/owner-thread";
 import {
   AGENT_TASK_START_KEY_PREFIX,
   type AgentTaskRequest,
@@ -49,6 +50,7 @@ import {
   type MailboxStore,
 } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
+import { readSharedRoomLaunchMark } from "../shared-room-proposals";
 import { storedSync } from "../stored-state-effects";
 
 import type { CodingJobs, ScopedCodingComputer } from "./coding-jobs";
@@ -157,6 +159,8 @@ export interface AgentThreadSettlement {
 /** Where `start_task` was called, as the tool router knows it. */
 export interface AgentTaskCaller {
   agentId: string;
+  /** The conversation that starts the task. */
+  threadId?: string;
   computer?: () => ScopedCodingComputer | undefined;
   requesterIds?: () => string[];
   fromExternalChat?: () => boolean;
@@ -487,7 +491,8 @@ export class AgentTasks implements TaskLanes {
 
   /**
    * The side threads of this agent, open and archived, with activity at or after `after`. The latest
-   * first. With `last`, the next page of a list that ended with `last`.
+   * first, without the threads for the owner only: any person can ask the agent about its chats.
+   * With `last`, the next page of a list that ended with `last`.
    */
   recent(agentId: string, after: string | null, limit: number, last?: ThreadListPosition | null): AgentThreadRecord[] {
     return this.#store.recent(agentId, after, limit, last);
@@ -520,8 +525,9 @@ export class AgentTasks implements TaskLanes {
     );
   }
 
-  #create(agentId: string, title: string, origin: AgentThreadOrigin): AgentThreadRecord {
-    const task = this.#store.create({ agentId, origin, title, titleSource: origin === "agent" ? "agent" : "auto" });
+  #create(agentId: string, title: string, origin: AgentThreadOrigin, ownerOnly = false): AgentThreadRecord {
+    const titleSource = origin === "agent" ? "agent" : "auto";
+    const task = this.#store.create({ agentId, origin, title, titleSource, ownerOnly });
     this.#conversation.registerTaskThread(agentId, task.threadId);
     this.#hooks.agentActivityChanged?.(agentId);
     return task;
@@ -624,7 +630,7 @@ export class AgentTasks implements TaskLanes {
         ? taskTitle(messages.findLast((message) => message.author === "user")?.text ?? "") ||
           sourceText("status.agent.branchTitle")
         : branchTitle(source.title, this.#store.titles(input.agentId));
-    const threadId = `openbot-thread-${randomUUID()}`;
+    const threadId = newThreadId(isOwnerThread(source.threadId));
     const staged: string[] = [];
     const record = yield* Effect.gen({ self: this }, function* () {
       const files = new Map<string, AttachmentSummary>();
@@ -1235,7 +1241,7 @@ export class AgentTasks implements TaskLanes {
   readonly #start = Effect.fn("AgentTasks.start")(function* (
     this: AgentTasks,
     params: DynamicToolCallParams,
-    caller: Pick<AgentTaskCaller, "agentId" | "computer" | "requesterIds" | "fromExternalChat">,
+    caller: Pick<AgentTaskCaller, "agentId" | "threadId" | "computer" | "requesterIds" | "fromExternalChat">,
     input: z.infer<typeof startTaskToolSchema>,
     coding: z.infer<typeof runCodingTaskToolSchema> | null,
     launch?: { targetId: string; request: AgentTaskRequest },
@@ -1289,7 +1295,11 @@ export class AgentTasks implements TaskLanes {
       if (Result.isFailure(resolved)) return openBotToolFailure(resolved.failure);
       runtime = resolved.success;
     }
-    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title);
+    // Work that an approved action of a shared room starts is for the owner only, as the action is.
+    const ownerOnly =
+      isOwnerThread(launch?.request.threadId ?? caller.threadId ?? "") ||
+      readSharedRoomLaunchMark(launch?.request.messageId) !== null;
+    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly);
     if (!admitted.ok) return openBotToolFailure(admitted.error);
     const thread = admitted.threads[0];
     if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
@@ -1457,7 +1467,11 @@ export class AgentTasks implements TaskLanes {
     }
   }
 
-  #admitAgentThreads(recipients: readonly { agentId: string; idempotencyKey: string }[], title: string) {
+  #admitAgentThreads(
+    recipients: readonly { agentId: string; idempotencyKey: string }[],
+    title: string,
+    ownerOnly = false,
+  ) {
     return this.#admissions.withPermit(
       Effect.gen({ self: this }, function* () {
         const plans = [];
@@ -1497,11 +1511,11 @@ export class AgentTasks implements TaskLanes {
             // A host that settles does not archive: the older finished threads settle, and stay open.
             if (plan.archived.length > 0)
               yield* settlement.settle(plan.archived.map((task) => ({ task, reason: "idle" as const })));
-            threads.push({ ...plan, archived: [], task: this.#create(plan.agentId, title, "agent") });
+            threads.push({ ...plan, archived: [], task: this.#create(plan.agentId, title, "agent", ownerOnly) });
             continue;
           }
           for (const task of plan.archived) this.#closeQuietly(task);
-          threads.push({ ...plan, task: this.#create(plan.agentId, title, "agent") });
+          threads.push({ ...plan, task: this.#create(plan.agentId, title, "agent", ownerOnly) });
         }
         return { ok: true as const, threads };
       }),

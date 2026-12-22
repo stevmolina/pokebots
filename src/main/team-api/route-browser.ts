@@ -1,4 +1,4 @@
-import { type BrowserControlState, canAdministerServer, type TeamRole } from "@pokebots/contracts/ipc";
+import { type BrowserControlState, type BrowserTab, canAdministerServer, type TeamRole } from "@pokebots/contracts/ipc";
 // The embedded browser, driven from a remote client: its tabs, and who is holding the wheel.
 //
 // Every handler forwards straight to `BrowserHost`. The validation here is only about the wire -
@@ -47,19 +47,25 @@ export interface BrowserRouteDependencies {
   browserView?: TeamApiBrowserView | undefined;
   /** The agents at `none` for this member. Their tabs are not this member's to see or use. Read only on a browser route. */
   blockedAgentIds: () => ReadonlySet<string>;
+  /** Whether only the owner of the server reads a thread. A tab of such a thread is not this member's. */
+  hiddenThread?: ((threadId: string) => boolean) | undefined;
 }
+
+/** The agent and the thread that a tab belongs to. */
+export type TabOwner = Pick<BrowserTab, "ownerAgentId" | "ownerThreadId">;
 
 /**
  * The test of a tab that this member must not see or use. A private tab holds an administrator's MCP
  * sign-in (`mcp-sign-in-v1`): a member could watch the password, or finish the sign-in with their own
  * account. A tab of an agent at `none` for the member holds that agent's sign-ins. The routes and the
- * events use this one test. The tab owners are read only when an agent is closed to the member.
+ * events use this one test. A tab of a thread for the owner only is hidden too.
  */
 export function hiddenTabTest(
   browser: Pick<TeamApiBrowser, "isPrivate" | "listTabs">,
   role: TeamRole | null | undefined,
   blockedAgentIds: () => ReadonlySet<string>,
-  owners?: ReadonlyMap<string, string | null>,
+  owners?: ReadonlyMap<string, TabOwner>,
+  hiddenThread: (threadId: string) => boolean = () => false,
 ): (tabId: string) => boolean {
   if (canAdministerServer(role)) return () => false;
   let blocked: ReadonlySet<string> | undefined;
@@ -67,10 +73,11 @@ export function hiddenTabTest(
   return (tabId) => {
     if (browser.isPrivate(tabId)) return true;
     blocked ??= blockedAgentIds();
-    if (blocked.size === 0) return false;
-    tabOwners ??= new Map(browser.listTabs().map((tab) => [tab.id, tab.ownerAgentId]));
+    tabOwners ??= new Map(browser.listTabs().map((tab) => [tab.id, tab]));
     const owner = tabOwners.get(tabId);
-    return typeof owner === "string" && blocked.has(owner);
+    if (!owner) return false;
+    if (owner.ownerThreadId !== null && hiddenThread(owner.ownerThreadId)) return true;
+    return owner.ownerAgentId !== null && blocked.has(owner.ownerAgentId);
   };
 }
 
@@ -86,7 +93,7 @@ export function visibleControlState(
 
 export async function routeBrowser(
   context: TeamApiRequestContext,
-  { browser, browserView, blockedAgentIds: readBlockedAgentIds }: BrowserRouteDependencies,
+  { browser, browserView, blockedAgentIds: readBlockedAgentIds, hiddenThread }: BrowserRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, member, sessionId, capabilities, json, empty } = context;
   let blocked: ReadonlySet<string> | undefined;
@@ -95,7 +102,7 @@ export async function routeBrowser(
     return blocked;
   };
   // To a member, a hidden tab does not exist.
-  const hidden = hiddenTabTest(browser, member.role, blockedAgentIds);
+  const hidden = hiddenTabTest(browser, member.role, blockedAgentIds, undefined, hiddenThread);
   const tabId = (body: DynamicRecord) => {
     const id = stringField(body, "tabId");
     if (hidden(id)) throw new HttpError(404, sourceText("error.backend.browserTabNotFound"));

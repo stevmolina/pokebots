@@ -103,8 +103,16 @@ export class ConversationReader {
     cursor?: string,
     limit = 100,
     includeSideThreads = false,
+    ownerThreads = true,
   ): ConversationSearchPage {
-    return this.#store.database.searchConversationMessages(query, agentId, cursor, limit, includeSideThreads);
+    return this.#store.database.searchConversationMessages(
+      query,
+      agentId,
+      cursor,
+      limit,
+      includeSideThreads,
+      ownerThreads,
+    );
   }
 
   searchFiles(query: string, cursor?: string, limit = 50): ConversationFileSearchPage {

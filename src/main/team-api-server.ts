@@ -358,7 +358,7 @@ import { listenLoopback } from "./listen-loopback";
 import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
-import { agentEventThread, withoutThreads } from "./shared-room-events";
+import { agentEventThread, withoutSettledThreads, withoutThreads } from "./shared-room-events";
 import { isClientUse } from "./team-api/client-use";
 import type {
   TeamApiAgentTasks,
@@ -444,7 +444,7 @@ import { routeBackgroundProcesses } from "./team-api/route-background-processes"
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
 import { routeBrain } from "./team-api/route-brain";
 import { routeBrainContext } from "./team-api/route-brain-context";
-import { hiddenTabTest, routeBrowser, visibleControlState } from "./team-api/route-browser";
+import { hiddenTabTest, routeBrowser, type TabOwner, visibleControlState } from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
@@ -1313,7 +1313,8 @@ export class TeamApiServer {
         continue;
       const member = this.#connectionMember(connection);
       const hidden = this.hiddenAgentIds(eventProtocol(connection.capabilities), connection.capabilities, member);
-      client.send(JSON.stringify({ type: "thread-settlement-changed", ...settlement.snapshot(memberId, hidden) }));
+      const shown = withoutSettledThreads(settlement.snapshot(memberId, hidden), this.#hiddenThread(member));
+      client.send(JSON.stringify({ type: "thread-settlement-changed", ...shown }));
     }
   }
 
@@ -1682,6 +1683,7 @@ export class TeamApiServer {
       if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
       const agentTasks = this.#agentTasksFor(context);
+      const hiddenThread = this.#hiddenThread(context.member);
       // Before `hidden`: the response projection must see the agents that the roster sends.
       if (method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all && this.#options.agentsReady) {
         await runCauseEffect(this.#options.agentsReady());
@@ -1866,7 +1868,8 @@ export class TeamApiServer {
       )
         return;
       if ((await routeSidebarPins(context, this.#options.sidebarPins, hidden)) === "handled") return;
-      if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden)) === "handled") return;
+      if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden, hiddenThread)) === "handled")
+        return;
       if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
@@ -1941,7 +1944,8 @@ export class TeamApiServer {
       if ((await routePendingApproval(context, this.#options.agents, hidden, this.#options.channels)) === "handled")
         return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
-      if ((await routeMessagePins(context, this.#options.agents, agentTasks, hidden)) === "handled") return;
+      if ((await routeMessagePins(context, this.#options.agents, agentTasks, hidden, hiddenThread)) === "handled")
+        return;
       if ((await routeMessageDelete(context, this.#options.agents, this.#options.channels, hidden)) === "handled")
         return;
       if ((await routeChatHistory(context, this.#options.agents, this.#options.channels, hidden)) === "handled") return;
@@ -2112,6 +2116,7 @@ export class TeamApiServer {
       browser: this.#options.browser,
       ...(browserView === undefined ? {} : { browserView }),
       blockedAgentIds: () => this.#blockedAgentIds(context.member),
+      hiddenThread: this.#hiddenThread(context.member),
     });
   }
 
@@ -2690,6 +2695,12 @@ export class TeamApiServer {
    * provider's own sign-in only, as `GET /v1/agents/usage` does: a released client reads one limit per
    * provider. A broadcast gives `access`, which it reads once for each member.
    */
+  /** The threads that a person must not see: for a member who is not the owner, those for the owner only. */
+  #hiddenThread(member: Pick<AccessMember, "role">): (threadId: string) => boolean {
+    const store = this.#options.channels?.store;
+    return (threadId) => member.role !== "owner" && store !== undefined && store.ownerThread(threadId);
+  }
+
   /** Whether an event tells about a shared room: its channel, or an execution thread of it. */
   #isSharedRoomEvent(event: AgentEvent): boolean {
     const store = this.#options.channels?.store;
@@ -2751,7 +2762,7 @@ export class TeamApiServer {
       connection,
       event.tabs.map((tab) => tab.id),
       access,
-      new Map(event.tabs.map((tab) => [tab.id, tab.ownerAgentId])),
+      new Map(event.tabs.map((tab) => [tab.id, tab])),
     );
     if (!hidden) return event;
     const tabs = event.tabs.filter((tab) => !hidden(tab.id));
@@ -2766,7 +2777,7 @@ export class TeamApiServer {
     connection: EventClientState,
     tabIds: readonly string[],
     access?: () => EventAccess,
-    owners?: ReadonlyMap<string, string | null>,
+    owners?: ReadonlyMap<string, TabOwner>,
   ): ((tabId: string) => boolean) | undefined {
     if (tabIds.length === 0) return undefined;
     const resolved =
@@ -2775,7 +2786,13 @@ export class TeamApiServer {
         const member = this.#connectionMember(connection);
         return { member, blocked: this.#blockedAgentIds(member) };
       })();
-    const hidden = hiddenTabTest(this.#options.browser, resolved.member.role, () => resolved.blocked, owners);
+    const hidden = hiddenTabTest(
+      this.#options.browser,
+      resolved.member.role,
+      () => resolved.blocked,
+      owners,
+      this.#hiddenThread(resolved.member),
+    );
     return tabIds.some(hidden) ? hidden : undefined;
   }
 

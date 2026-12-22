@@ -407,7 +407,8 @@ const refusedThreads = new WeakMap<IncomingMessage, (threadId: string) => boolea
 /** Refuses a request whose address or body names a thread that is not for its sender, in any route. */
 export function refuseThreads(request: IncomingMessage, url: URL, hidden: (threadId: string) => boolean): void {
   refusedThreads.set(request, hidden);
-  requireThreads(Object.fromEntries(url.searchParams), hidden);
+  // Each value of a repeated key: a route can read the first one.
+  for (const [key, value] of url.searchParams) requireThreads({ [key]: value }, hidden);
 }
 
 function requireThreads(value: unknown, hidden: (threadId: string) => boolean, named = false): void {

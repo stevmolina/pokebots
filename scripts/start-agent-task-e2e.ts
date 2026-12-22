@@ -1,5 +1,6 @@
 // Runs the real host and Team API on a temporary profile. A Codex app-server fixture calls tools
 // and holds turns until the test releases or stops them. Run: bun scripts/start-agent-task-e2e.ts.
+
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,6 +44,8 @@ import {
   HOME_AGENT_RULES_V2_ROUTES,
 } from "@pokebots/contracts/team-protocol/home-agent-rules-v2";
 import { teamHttpCodec } from "@pokebots/contracts/team-protocol/http-codecs";
+import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { THREAD_MESSAGE_SEARCH_ROUTES } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { sourceText } from "@pokebots/i18n/source";
@@ -656,7 +659,7 @@ async function fixtureLog(tag: string) {
 type TaskToolArguments = z.input<
   typeof startAgentTaskToolSchema | typeof startTaskToolSchema | typeof stopAgentTaskToolSchema
 >;
-const command = (tag: string, tool: string, args: TaskToolArguments | Record<string, never>) =>
+const command = (tag: string, tool: string, args: TaskToolArguments | Record<string, string>) =>
   `<<CALL${JSON.stringify({ tag, tool, args })}CALL>>`;
 const launchInfo = z.object({ threadId: z.string(), agentId: z.string() });
 
@@ -1705,8 +1708,61 @@ try {
     await call(route, 404, token, named);
   await call(AGENT_TASKS_ROUTES.send, 404, token, { ...named, text: "What was the result?" });
   assert.ok(agents.channels.store.ownerThread(ownerTask.threadId));
+  // The answers that name no thread in the request do not have it either.
+  const secret = "RESULT ROOM-ACTION";
+  const find = (reader: string) =>
+    call(THREAD_MESSAGE_SEARCH_ROUTES.search, 200, reader, { query: secret, agentId: null, cursor: null });
+  const total = z.object({ total: z.number(), results: z.array(z.unknown()) });
+  assert.equal(total.parse(await find(ownerToken)).total, 1);
+  assert.deepEqual(total.parse(await find(token)), { total: 0, results: [] });
+  const conversation = await call(AGENT_TASKS_ROUTES.read, 200, ownerToken, named);
+  assert.ok(isConversationSnapshot(conversation));
+  const result = conversation.messages.find(({ text }) => text === secret);
+  assert.ok(result);
+  await call(MESSAGE_PINS_ROUTES.set, 200, ownerToken, { ...named, messageId: result.id, pinned: true });
+  const pins = async (reader: string) =>
+    JSON.stringify(await call(MESSAGE_PINS_ROUTES.list, 200, reader, { agentId: roomBot.id }));
+  assert.ok((await pins(ownerToken)).includes(secret));
+  assert.ok(!(await pins(token)).includes(secret));
+  // The agent does not read it for a member who asks in the main chat, by words or by id.
+  const asks: [string, Record<string, string>][] = [
+    ["HISTORY-WORDS", { query: secret }],
+    ["HISTORY-LIST", {}],
+    ["HISTORY-ID", { taskId: ownerTask.id }],
+  ];
+  for (const [tag, args] of asks) {
+    await send(roomBot.id, command(tag, "history_search", args));
+    const answer = (await fixtureLog(tag)).result;
+    assert.equal(answer?.success, tag !== "HISTORY-ID", tag);
+    // The search finds the question itself in this chat, and no other text of the session.
+    assert.ok(!JSON.stringify(answer).includes(ownerTask.id) || tag === "HISTORY-WORDS", tag);
+    assert.ok(!JSON.stringify(answer).includes("RUN ROOM-ACTION"), tag);
+  }
+  // A branch of it, and a task that an approved action starts, are for the owner only too.
+  const branch = await runCauseEffect(
+    agents.branchTask(
+      { agentId: roomBot.id, taskId: ownerTask.id, messageId: result.id, requestId: "room-branch" },
+      roomOwner.id,
+    ),
+  );
+  assert.ok(branch);
+  const nested = proposals.propose(
+    roomId,
+    roomBot,
+    { kind: "person", person: "Guest" },
+    command("ROOM-PARENT", "start_task", { title: "Child", brief: "RUN ROOM-CHILD" }),
+  );
+  assert.ok(nested);
+  const nestedCount = cards.length;
+  const nestedDone = Effect.runPromise(nested);
+  const nestedCard = await waitFor("the nested action card", async () => cards[nestedCount]);
+  await runCauseEffect(agents.respondToApproval({ requestId: nestedCard.requestId, decision: "accept" }));
+  await nestedDone;
+  await fixtureLog("ROOM-CHILD");
+  assert.equal((await listed(ownerToken)).length, 4);
+  assert.deepEqual(await listed(token), []);
   report.checks.approvedRoomActionIsHiddenFromOtherMembers = true;
-  assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text.includes("RESULT ROOM-ACTION")));
+  assert.ok(!(await chat(roomBot.id)).messages.some(({ text }) => text === "RESULT ROOM-ACTION"));
   await runCauseEffect(agents.respondToApproval({ requestId: resultCard.requestId, decision: "accept" }));
   await waitFor("the shared result", async () => (roomTexts().includes("RESULT ROOM-ACTION") ? true : undefined));
   assert.equal((await fixtureEntries()).filter(({ tag }) => tag === "ROOM-ACTION").length, 1);
