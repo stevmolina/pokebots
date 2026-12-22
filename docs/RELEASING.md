@@ -93,6 +93,23 @@ to the `xcode-27` runner before then.
 
 A job that GitHub cannot give a Mac to within 15 minutes is cancelled. Run it again.
 
+## Pokebots Android APK
+
+**Actions → Pokebots Android APK → Run workflow**, on `main`. It builds the app, signs it, and puts
+`Pokebots.apk` on the `android-latest` prerelease. pokebots.xyz links to that file, and the link stays
+the same for each build.
+
+- The app ID is `xyz.pokebots.mobile`. The build number is the run number times 100 plus the attempt.
+  Android refuses a lower number, so do not rename the workflow file.
+- The app offers an update when the account service names a newer Android version
+  (`MOBILE_LATEST_VERSIONS`) than `apps/mobile/app.json` had at the build. The button opens pokebots.xyz.
+- The secrets `ANDROID_KEYSTORE_P12` and `ANDROID_KEYSTORE_PASSWORD` are in the `android-release`
+  environment, which only `main` can use. The backup is in Doppler (`pokebots`, `prd`). Do not replace the
+  key: an APK with another key does not install over the app that people have. The job checks the
+  certificate against the variable `ANDROID_CERT_SHA256`.
+- This build has no push notifications: they need a Firebase project for this app ID. It has no
+  over-the-air updates.
+
 ## Pokebots versions and tags
 
 Pokebots has its own version sequence. Nothing in this section creates a tag, a release or a

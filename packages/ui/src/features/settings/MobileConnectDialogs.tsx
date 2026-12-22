@@ -44,7 +44,7 @@ interface PhoneApp {
   tag: AppTextKey;
 }
 
-/** The store page of each phone app. Its QR code opens the store on the phone. */
+/** The install steps of each phone app on pokebots.xyz. Its QR code opens them on the phone. */
 const PHONE_APPS: readonly PhoneApp[] = [
   {
     platform: "ios",

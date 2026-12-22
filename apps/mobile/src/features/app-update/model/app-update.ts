@@ -12,7 +12,7 @@ import { AppState, Linking } from "react-native";
 import { create } from "zustand";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
 import { supportLog } from "@/features/support/model/support-log";
-import { IS_TESTFLIGHT } from "@/shared/lib/app-brand";
+import { IS_POKEBOTS_RELEASE } from "@/shared/lib/app-brand";
 import { devLatestAppVersion } from "@/shared/lib/dev-feature-overrides";
 import { currentAppVersion, refreshMobileFeatures, useLatestAppVersion } from "@/shared/lib/mobile-features";
 import { isIOS } from "@/shared/lib/platform";
@@ -34,7 +34,7 @@ const ANDROID_STORE_URL = "market://details?id=run.openbot.mobile";
 const ANDROID_STORE_WEB_URL = "https://openbot.run/download/android";
 
 /** The public changelog, for when the notes cannot load. */
-export const MOBILE_CHANGELOG_URL = IS_TESTFLIGHT
+export const MOBILE_CHANGELOG_URL = IS_POKEBOTS_RELEASE
   ? "https://pokebots.xyz"
   : "https://openbot.run/changelog?platform=mobile";
 const NOTES_TIMEOUT_MS = 10_000;
@@ -194,7 +194,7 @@ export async function installAppUpdate(update: AppUpdate, reloadColor: string): 
  * does not open.
  */
 export async function openStorePage({ review = false }: { review?: boolean } = {}): Promise<void> {
-  if (IS_TESTFLIGHT) return Linking.openURL("https://pokebots.xyz");
+  if (IS_POKEBOTS_RELEASE) return Linking.openURL("https://pokebots.xyz");
   const query = review && isIOS ? "?action=write-review" : "";
   const [url, webUrl] = isIOS ? [IOS_STORE_URL, IOS_STORE_WEB_URL] : [ANDROID_STORE_URL, ANDROID_STORE_WEB_URL];
   await Linking.openURL(`${url}${query}`).catch(() => Linking.openURL(`${webUrl}${query}`));

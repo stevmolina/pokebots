@@ -69,19 +69,23 @@ function pokebotsConfig(config) {
   };
 }
 
+/** The share target without its iOS extension, which needs an App Group. @param {any[] | undefined} plugins */
+function withoutIosShareTarget(plugins) {
+  return plugins?.map((plugin) =>
+    Array.isArray(plugin) && plugin[0] === "./plugins/with-share-target"
+      ? [plugin[0], { ...plugin[1], ios: { ...plugin[1].ios, enabled: false } }]
+      : plugin,
+  );
+}
+
 /** @param {import('expo/config').ExpoConfig} config */
 function personalIosConfig(config) {
   const pokebots = (process.env[BRAND_NAME_ENV] ?? "Pokebots") === "Pokebots";
   const branded = pokebots ? pokebotsConfig(config) : config;
-  const plugins = (branded.plugins ?? [])
+  const plugins = (withoutIosShareTarget(branded.plugins) ?? [])
     .filter((plugin) => !PERSONAL_DROPPED_PLUGINS.has(Array.isArray(plugin) ? plugin[0] : plugin))
     // The other app icons are the OpenBot logo colors, so the Pokebots build has its one icon.
-    .filter((plugin) => !(pokebots && plugin === "./plugins/with-app-icons"))
-    .map((plugin) => {
-      if (Array.isArray(plugin) && plugin[0] === "./plugins/with-share-target")
-        return [plugin[0], { ...plugin[1], ios: { ...plugin[1].ios, enabled: false } }];
-      return plugin;
-    });
+    .filter((plugin) => !(pokebots && plugin === "./plugins/with-app-icons"));
   const { appleTeamId: _team, associatedDomains: _domains, ...ios } = branded.ios ?? {};
   return withoutPushEntitlement({
     ...branded,
@@ -104,6 +108,32 @@ const UNSIGNED_DEV_ENV = "OPENBOT_MOBILE_UNSIGNED_DEV";
 function unsignedDevConfig(config) {
   const { codeSigningCertificate: _certificate, codeSigningMetadata: _metadata, ...updates } = config.updates ?? {};
   return { ...config, updates: { ...updates, enabled: false } };
+}
+
+// The APK that pokebots.xyz offers (`.github/workflows/pokebots-android-apk.yml`). It has its own ID, so
+// it installs next to the OpenBot app. The Firebase file belongs to the OpenBot ID, so this build gets no
+// push notifications. The update server sends the OpenBot app's code, so over-the-air updates are off.
+/** @param {import('expo/config').ExpoConfig} config */
+function androidApkConfig(config) {
+  const versionCode = Number(process.env.POKEBOTS_BUILD_NUMBER);
+  if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2_100_000_000)
+    throw new Error("Set POKEBOTS_BUILD_NUMBER to the Android build number");
+  if (process.env[PERSONAL_ENV] || process.env[BRAND_NAME_ENV]) throw new Error("Unexpected build overrides");
+  const { owner: _owner, ios: _ios, ...base } = pokebotsConfig(config);
+  return {
+    ...base,
+    slug: "pokebots",
+    // The account service returns the company sign-in to `openbot://`, so the app needs both.
+    scheme: ["pokebots", "openbot"],
+    platforms: ["android"],
+    android: { ...base.android, package: "xyz.pokebots.mobile", versionCode },
+    extra: { router: {}, brand: "pokebots", personalBuild: false, androidApk: true },
+    updates: { enabled: false },
+    // The other app icons are the OpenBot logo colors, so this build has its one icon.
+    plugins: withoutIosShareTarget(base.plugins)?.filter(
+      (plugin) => plugin !== "./plugins/with-app-icons" && plugin !== "./plugins/with-update-channel",
+    ),
+  };
 }
 
 /** @param {{ config: import('expo/config').ExpoConfig }} context */
@@ -135,6 +165,7 @@ module.exports = ({ config }) => {
       }),
     };
   }
+  if (process.env.POKEBOTS_ANDROID_APK === "1") return androidApkConfig(config);
   if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
   const runtimeVersion = process.env.POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION;
   // Match the installed iOS dev client without calculating a fingerprint for each manifest request.
