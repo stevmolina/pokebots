@@ -12,11 +12,17 @@ const option = (provider: AgentModelOption["provider"], id: string): AgentModelO
   supportedReasoningEfforts: ["medium"],
 });
 const models = [option("grok", "grok-4"), option("codex", "gpt-5"), option("claude", "sonnet")];
-const agent = (provider: AgentSummary["provider"], model: string, providerAccountId?: string) =>
-  ({ provider, model, providerAccountId }) as AgentSummary;
+const agent = (
+  provider: AgentSummary["provider"],
+  model: string,
+  providerAccountId?: string,
+): Parameters<typeof answerForGuest>[0] => ({ provider, model, providerAccountId });
 
 /** What each provider does: text, null for "cannot run without tools here", or a failure. */
-async function run(from: AgentSummary, results: Partial<Record<AgentModelChoice["provider"], string | null | Error>>) {
+async function run(
+  from: Parameters<typeof answerForGuest>[0],
+  results: Partial<Record<AgentModelChoice["provider"], string | null | Error>>,
+) {
   const tried: AgentModelChoice[] = [];
   const exit = await Effect.runPromiseExit(
     answerForGuest(from, {

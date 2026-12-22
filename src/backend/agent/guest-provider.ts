@@ -28,9 +28,11 @@ const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
 /** The model of the agent and at most two others: an outage does not make a guest wait for each provider. */
 const GUEST_MODEL_TRIES = 3;
 
+type GuestAgent = Pick<AgentSummary, "provider" | "model" | "providerAccountId">;
+
 /** The models that can answer for `agent` without tools, its own first. */
 function guestModels(
-  agent: AgentSummary,
+  agent: GuestAgent,
   models: readonly AgentModelOption[],
   ready: (choice: AgentModelChoice) => boolean,
 ): AgentModelChoice[] {
@@ -51,7 +53,7 @@ function guestModels(
  * the last failure when one can, and none answered.
  */
 export const answerForGuest = Effect.fn("Agent.answerForGuest")(function* <E>(
-  agent: AgentSummary,
+  agent: GuestAgent,
   port: {
     models: readonly AgentModelOption[];
     /** Whether the provider is signed in and no spent plan holds the model. */
