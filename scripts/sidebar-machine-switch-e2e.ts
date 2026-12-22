@@ -29,7 +29,9 @@ const entry = outputs.find((o) => o.type === "chunk" && o.isEntry);
 const css = outputs.find((o) => o.fileName.endsWith(".css"));
 assert(entry?.type === "chunk" && css?.type === "asset" && typeof css.source === "string");
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  executablePath:
+    process.env.CHROME_PATH ??
+    (process.env.CI ? chromium.executablePath() : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
 });
 const report: { width: number; active: string; failed: string[]; working: string[] }[] = [];
 try {
@@ -70,6 +72,20 @@ try {
       });
       report.push({ width, active: id, ...(await names()) });
     }
+    const done = page.getByRole("region", { name: "Done" });
+    const finished = done.getByRole("button", { name: /^Finished\. Builder/ });
+    await finished.hover();
+    await page.screenshot({ path: resolve(out, `${width}-done.png`) });
+    await done.getByRole("button", { name: "Settle Finished" }).click();
+    await page
+      .getByRole("region", { name: "Settled" })
+      .getByRole("button", { name: /^Finished\. Builder/ })
+      .hover();
+    await page.getByRole("button", { name: "Unsettle Finished" }).click();
+    await finished.waitFor();
+    await page
+      .getByText("Builder/agent/Finished/settle,Builder/agent/Finished/restore", { exact: true })
+      .waitFor({ state: "attached" });
     await page.getByRole("button", { name: "Reopen on Builder" }).click();
     await page.getByRole("button", { name: /Reviewer\. Builder\. Failed/ }).waitFor();
     assert.equal(await failed.count(), 4);

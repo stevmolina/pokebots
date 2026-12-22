@@ -361,6 +361,7 @@ export interface SidebarThreadPreferenceUpdate {
 }
 
 export interface SidebarActiveThreads {
+  canUpdateBackground?: ((serverId: string) => boolean) | undefined;
   main: (agentId: string) => SidebarThreadActivity | undefined;
   preference: (serverId: string | undefined, agentId: string, threadId: string) => SidebarThreadPreference;
   update: (serverId: string | undefined, agentId: string, threadId: string, patch: SidebarThreadPreference) => void;

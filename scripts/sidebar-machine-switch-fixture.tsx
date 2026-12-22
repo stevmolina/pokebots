@@ -1,6 +1,7 @@
 // Two machines with the same agent id. Only one has settled chats.
 import {
   type AgentTask,
+  applyThreadSettlementPatch,
   type ScopedAgentEvent,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
@@ -99,6 +100,7 @@ function Fixture() {
   // Desktop keys snapshots by machine. Web keys them by account and machine.
   const web = location.search === "?web";
   const scope = (id?: string) => (web ? `account:${id ?? active()}` : (id ?? active()));
+  const [writes, setWrites] = createSignal<string[]>([]);
   const server = createServerThreadSettlement({
     supported: (id) => scope(id) === scope(),
     server: scope,
@@ -109,7 +111,21 @@ function Fixture() {
     background: () =>
       hosts
         .filter((id) => id !== active())
-        .map((id) => ({ id, connection: 1, read: async () => (id === "Builder" ? saved : empty) })),
+        .map((id) => ({
+          id,
+          connection: 1,
+          read: async () => (id === "Builder" ? saved : empty),
+          update: async ({ patches }) => {
+            const patch = patches[0];
+            if (!patch) throw new Error("Missing patch");
+            const state = applyThreadSettlementPatch(undefined, patch, Date.now(), null);
+            setWrites((held) => [
+              ...held,
+              [id, patch.agentId, patch.threadId, state?.settledAt ? "settle" : "restore"].join("/"),
+            ]);
+            return { threads: state ? [...saved.threads, state] : saved.threads, updatedAt: new Date().toISOString() };
+          },
+        })),
     update: async () => {
       throw new Error("Unexpected update");
     },
@@ -194,14 +210,15 @@ function Fixture() {
     onOpen: (id) => select(host(id) ?? active()),
     activity: (id) => {
       const builder = host(id) === "Builder";
-      const titles = builder ? ["Updates", "Reviewer", "Unresolved", "Build"] : ["Updates"];
+      const titles = builder ? ["Updates", "Reviewer", "Unresolved", "Build", "Finished"] : ["Updates"];
       return [
         ...titles.map((title, index) => ({
           id: title,
           title,
           closed: false,
           activity: {
-            phase: title === "Build" ? ("working" as const) : ("failed" as const),
+            phase:
+              title === "Finished" ? ("done" as const) : title === "Build" ? ("working" as const) : ("failed" as const),
             eventAt: now - (index + 1) * 10000,
             unread: false,
           },
@@ -216,6 +233,7 @@ function Fixture() {
   };
   return (
     <>
+      <output hidden>{writes().join(",")}</output>
       <div class="app-frame" style={{ width: "375px", height: "100vh" }}>
         <Sidebar
           serverName="All machines"
@@ -227,7 +245,7 @@ function Fixture() {
           agentStates={{}}
           agentMoods={{}}
           layout={merged().layout}
-          collapsedSectionIds={[]}
+          collapsedSectionIds={["chat-section:settled:open"]}
           pinnedItems={[]}
           peopleOrder={[]}
           onToggleSection={noop}
@@ -297,7 +315,7 @@ function Fixture() {
       <button
         type="button"
         onClick={() =>
-          receiveThreadSettlement(scope("Builder"), { threads: [], updatedAt: new Date(now + 1).toISOString() })
+          receiveThreadSettlement(scope("Builder"), { threads: [], updatedAt: new Date(Date.now() + 1).toISOString() })
         }
       >
         Reopen on Builder

@@ -53,12 +53,13 @@ export interface ServerThreadSettlementOptions {
   supported: (serverId: string | undefined) => boolean;
   /** The server that a row names, as `receiveThreadSettlement` keys it. Rows of the open server may name none. */
   server?: ((serverId: string | undefined) => string | undefined) | undefined;
-  /** All machines also shows these hosts. Only the open host can seed or change preferences. */
+  /** All machines also shows these hosts. Only the open host can seed preferences. */
   background?: () => readonly {
     id: string;
     connection: number | undefined;
     /** Keep the last snapshot while this host reconnects. */
     read: (() => Promise<ThreadSettlementSnapshot>) | undefined;
+    update?: ((input: UpdateThreadSettlementInput) => Promise<ThreadSettlementSnapshot>) | undefined;
   }[];
   /** The servers whose states the sidebar shows now. */
   servers: () => readonly (string | undefined)[];
@@ -125,6 +126,7 @@ export function createServerThreadSettlement(options: ServerThreadSettlementOpti
     },
   );
   return {
+    canUpdateBackground: (id) => Boolean(background().get(id)?.update),
     supported: (id) => {
       if (options.supported(id)) return true;
       const host = id === undefined ? undefined : background().get(id);
@@ -132,6 +134,19 @@ export function createServerThreadSettlement(options: ServerThreadSettlementOpti
     },
     snapshot: (serverId) => snapshots().get(serverKey(resolve(serverId))),
     update: (rowServerId, patches) => {
+      const host = rowServerId === undefined ? undefined : background().get(rowServerId);
+      if (host?.update && host.read) {
+        const key = resolve(rowServerId);
+        applyOptimistic(key, patches);
+        void host
+          .update({ patches })
+          .catch(() => host.read?.())
+          .then((snapshot) => {
+            if (snapshot) receiveThreadSettlement(key, snapshot);
+          })
+          .catch(() => undefined);
+        return;
+      }
       if (!options.supported(rowServerId)) return;
       const serverId = resolve(rowServerId);
       applyOptimistic(serverId, patches);

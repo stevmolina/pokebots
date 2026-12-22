@@ -3299,6 +3299,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     servers: () => [undefined],
     background: () => {
       const read = backgroundHosts?.readThreadSettlement;
+      const update = backgroundHosts?.updateThreadSettlement;
       if (!allMachinesOn() || !read) return [];
       return servers()
         .filter(
@@ -3310,6 +3311,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         .map(({ id }) => ({
           id,
           connection: undefined,
+          update: hostMachineState(id) === "online" && update ? (input) => update(id, input) : undefined,
           read: hostMachineState(id) === "online" ? () => read(id) : undefined,
         }));
     },
