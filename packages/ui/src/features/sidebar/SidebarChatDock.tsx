@@ -2,7 +2,7 @@
  * The folders of the open chat list.
  *
  * Under the Working section, the list shows each folder at the top of the layout in the layout order,
- * then "No folder", Recent and Settled, which the user can drag among the folders. Every bot stays in its folder whatever the state of its chats, so this part does
+ * with Settled over them and "No folder" after them. The user can drag both among the folders. Every bot stays in its folder whatever the state of its chats, so this part does
  * not reorder when an agent starts or finishes work. People, the hidden agents and the deleted channels
  * follow the chats of "No folder".
  *
@@ -19,14 +19,14 @@ import { useText } from "../../text";
 import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
 import { SidebarChannelRow } from "./SidebarChannelRow";
 import { SidebarChatRow } from "./SidebarChatRow";
-import { type SidebarChatSectionsModel, SidebarRecentSection, SidebarSettledSection } from "./SidebarChatSections";
+import { type SidebarChatSectionsModel, SidebarSettledSection } from "./SidebarChatSections";
 import { SidebarHiddenGroup } from "./SidebarHiddenGroup";
 import { SidebarPeopleSection } from "./SidebarPeopleSection";
 import { SidebarSectionDraft } from "./SidebarSectionEditor";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { sidebarSectionResolver } from "./sidebar-agent-order";
 import { useSidebarScope } from "./sidebar-scope";
-import { isSidebarBuiltInSection, SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
+import { isSidebarBuiltInSection, SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
 import type { SidebarChatItem } from "./sidebar-types";
 
 /** Rows of the open list, in the order given. */
@@ -295,7 +295,7 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
 const DRAFT_ENTRY = "draft";
 
 /**
- * The list under the Working section: the folders, "No folder", Recent and Settled, in the order of this
+ * The list under the Working section: the folders, "No folder" and Settled, in the order of this
  * device. They scroll with the rows. It hides while it has no group.
  */
 export function SidebarChatDock(dockProps: {
@@ -310,13 +310,10 @@ export function SidebarChatDock(dockProps: {
     const target = pending.sectionEditor?.target;
     return target?.kind === "create" && (target.parentId ?? null) === null;
   };
-  const chatsShown = () => {
-    const { recent, snoozed, settled } = dockProps.sections.groups();
-    return recent.length + snoozed.length + settled.length > 0;
-  };
+  const settledShown = () => dockProps.sections.groups().settled.length > 0;
   setBuiltInSectionIsShown((sectionId) => {
     if (sectionId === SIDEBAR_UNASSIGNED_SECTION_ID) return open().unassignedShown();
-    return dockProps.sections.groups()[sectionId === SIDEBAR_RECENT_SECTION_ID ? "recent" : "settled"].length > 0;
+    return settledShown();
   });
   const entries = createMemo(() => {
     const order = topOrder();
@@ -353,7 +350,7 @@ export function SidebarChatDock(dockProps: {
     </Show>
   );
   return (
-    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown() || chatsShown()}>
+    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown() || settledShown()}>
       <div class="sidebar-dock">
         <For each={entries()}>
           {(entry) => (
@@ -362,9 +359,6 @@ export function SidebarChatDock(dockProps: {
                 <SidebarSectionDraft parentId={null} />
               </Match>
               <Match when={entry === SIDEBAR_UNASSIGNED_SECTION_ID}>{unassigned()}</Match>
-              <Match when={entry === SIDEBAR_RECENT_SECTION_ID}>
-                <SidebarRecentSection sections={dockProps.sections} />
-              </Match>
               <Match when={entry === SIDEBAR_SETTLED_SECTION_ID}>
                 <SidebarSettledSection sections={dockProps.sections} />
               </Match>

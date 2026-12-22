@@ -69,8 +69,8 @@ interface MergedFolder {
 }
 
 /**
- * The list of All machines: activity groups over all servers, one divider, then the folders with every agent,
- * then "Settled". Folders with the same path merge across machines, with no machine headers; a folder
+ * The list of All machines: Working, Done and Settled over all servers, one divider, then the folders with
+ * every agent. Folders with the same path merge across machines, with no machine headers; a folder
  * with nothing in it stays hidden. A closed folder hides the folders in it too.
  */
 export function allMachinesItems(
@@ -113,8 +113,10 @@ export function allMachinesItems(
       }
     }
   }
-  const activity = chatItems(mobileActivityItems(chats, collapsed));
-  const settled = chatItems(mobileSettledItems(chats, !collapsed.has(SETTLED_OPEN), settledPages));
+  const activity = chatItems([
+    ...mobileActivityItems(chats, collapsed),
+    ...mobileSettledItems(chats, !collapsed.has(SETTLED_OPEN), settledPages),
+  ]);
 
   // A folder shows when it holds a chat, or a folder in it does.
   const held = new Set<string>();
@@ -159,7 +161,7 @@ export function allMachinesItems(
 
   const divider: AllMachinesItem[] =
     activity.length > 0 && below.length > 0 ? [{ kind: "divider", key: "divider:activity-folders" }] : [];
-  return [...activity, ...divider, ...below, ...settled];
+  return [...activity, ...divider, ...below];
 }
 
 function chatItems(items: readonly MobileSidebarItem[]): AllMachinesItem[] {

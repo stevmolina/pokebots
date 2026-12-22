@@ -8,43 +8,23 @@ function timeOf(value: string | null | undefined): number {
   return Number.isNaN(at) ? 0 : at;
 }
 
-/** The last change of each agent's side threads, by agent id. */
-function threadTimesOf(threads: readonly SidebarThreadEntry[]): Map<string, number> {
-  const times = new Map<string, number>();
-  for (const entry of threads) {
-    times.set(entry.agentId, Math.max(times.get(entry.agentId) ?? 0, timeOf(entry.updatedAt)));
-  }
-  return times;
-}
-
-/** The last activity of a chat: an agent's last message or thread change, a channel's last message. */
-function chatTime(
-  item: SidebarChatItem,
-  threadTimes: ReadonlyMap<string, number>,
-  latestThreadUpdatedAt: Readonly<Record<string, string>>,
-): number {
-  return item.kind === "agent"
-    ? Math.max(timeOf(item.agent.updatedAt), threadTimes.get(item.id) ?? 0, timeOf(latestThreadUpdatedAt[item.id]))
-    : timeOf(item.channel.lastMessage?.at ?? item.channel.createdAt);
+/** The last activity of a chat: an agent's last message or work, a channel's last message. */
+function chatTime(item: SidebarChatItem): number {
+  return timeOf(
+    item.kind === "agent" ? item.agent.updatedAt : (item.channel.lastMessage?.at ?? item.channel.createdAt),
+  );
 }
 
 /**
- * The chats of the chat list, newest first: an agent by its last message or the last change of one
- * of its threads, a channel by its last message. Chats with the same time keep the order of the
- * layout, so the list does not jump while nothing changes.
+ * The chats of the chat list, newest first. The host moves the time of an agent for its own chat and for its
+ * side threads, so the order is the same before and after the client loads the threads of an agent. A click,
+ * a read or a load does not move a chat. Chats with the same time keep the order of the layout.
  */
-export function sidebarRecentChats(
-  chats: readonly SidebarChatItem[],
-  threads: readonly SidebarThreadEntry[] = [],
-  latestThreadUpdatedAt: Readonly<Record<string, string>> = {},
-): SidebarChatItem[] {
-  const threadTimes = threadTimesOf(threads);
-  const timed = chats.map((item, index) => ({
-    item,
-    index,
-    at: chatTime(item, threadTimes, latestThreadUpdatedAt),
-  }));
-  return timed.sort((left, right) => right.at - left.at || left.index - right.index).map((entry) => entry.item);
+export function sidebarRecentChats(chats: readonly SidebarChatItem[]): SidebarChatItem[] {
+  return chats
+    .map((item, index) => ({ item, index, at: chatTime(item) }))
+    .sort((left, right) => right.at - left.at || left.index - right.index)
+    .map((entry) => entry.item);
 }
 
 /** What an agent waits for, and the thread that the user answers it in. */

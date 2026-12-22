@@ -16,6 +16,7 @@ import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/Cha
 import { chatAttentionLabel } from "../conversation/threads/chat-groups";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
+import { SidebarDockLabel } from "./SidebarDockHead";
 import { groupSidebarChats, type SidebarChatGroup, sidebarChatItem } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
 import {
@@ -30,7 +31,7 @@ import {
   sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
 } from "./sidebar-thread-shelves";
-import { SIDEBAR_RECENT_SECTION_ID, SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
+import { SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
 import type { SidebarActiveThreads, SidebarChatItem, SidebarThreadPreferenceUpdate } from "./sidebar-types";
 
 type AgentChat = Extract<SidebarChatItem, { kind: "agent" }>;
@@ -53,23 +54,22 @@ interface ChatRow extends SidebarThreadDisplay {
 
 type SectionRow = ChatRow & ChatSectionItem;
 
+/** The sections that the member can close. Working always shows its chats, so work never goes out of sight. */
+type ClosableGroup = Exclude<SidebarChatGroup, "working">;
+
 /**
- * The saved open state of each section, with the other collapse choices of the sidebar. Needs you, Working
- * and Done are open by default: their id is saved while the section is closed. Recent, Snoozed and Settled
- * list the chats of all bots and are closed by default: their id is saved while the section is open. The
- * Settled id is the one that the "More chats" group used, so a member who had it open finds Settled open.
+ * The saved open state of each section, with the other collapse choices of the sidebar. Done is open by
+ * default: its id is saved while the section is closed. Snoozed and Settled are closed by default: their id
+ * is saved while the section is open.
  */
 const SECTION_IDS = {
-  needsYou: "chat-section:needsYou:closed",
-  working: "chat-section:working:closed",
-  doneUnread: "chat-section:done:closed",
-  recent: "chat-section:recent:open",
+  done: "chat-section:done:closed",
   snoozed: "chat-section:snoozed:open",
   settled: "chat-section:settled:open",
-} as const satisfies Record<SidebarChatGroup, string>;
+} as const satisfies Record<ClosableGroup, string>;
 
 /** The sections that are closed until the member opens them. */
-const CLOSED_BY_DEFAULT: ReadonlySet<SidebarChatGroup> = new Set(["recent", "snoozed", "settled"]);
+const CLOSED_BY_DEFAULT: ReadonlySet<SidebarChatGroup> = new Set(["snoozed", "settled"]);
 /** How long ⌘Z can undo the last settle: about as long as its toast shows. */
 const UNDO_MS = 8_000;
 
@@ -246,15 +246,18 @@ function SidebarChatSectionRow(cardProps: {
   const text = useText();
   const { t } = text;
   const row = () => cardProps.row;
-  const working = () => cardProps.group === "working";
+  const state = () => chatState(row());
+  const working = () => cardProps.group === "working" && state() === "working";
   const restoreLabel = () =>
     cardProps.group === "snoozed" ? t("conversation.chats.bringBack") : t("sidebar.thread.unsettle");
   const step = () => row().activity.step ?? "working";
   const attention = () =>
-    cardProps.group === "needsYou" ? chatAttentionLabel(row().phase, row().activity.waitReason, t) : undefined;
+    cardProps.group === "working" && state() === "needsYou"
+      ? chatAttentionLabel(row().phase, row().activity.waitReason, t)
+      : undefined;
   const stop = () => (working() && !row().activity.reconnecting ? cardProps.onStop : undefined);
-  // A Done chat that the member has open stays in Done without the unread mark.
-  const unread = () => cardProps.group === "doneUnread" && chatState(row()) === "doneUnread";
+  // A chat that the member read stays in Done without the unread mark.
+  const unread = () => cardProps.group === "done" && state() === "doneUnread";
   const hasAction = () => Boolean(stop() || cardProps.onSettle || cardProps.onRestore);
   const label = () =>
     [
@@ -272,7 +275,7 @@ function SidebarChatSectionRow(cardProps: {
     <ContextMenu.Root modal={false}>
       <div
         class="sidebar-work-card"
-        data-state={cardProps.group}
+        data-state={attention() ? "needsYou" : cardProps.group}
         data-current={row().current && cardProps.group !== "settled" ? "" : undefined}
         data-action={hasAction() ? "" : undefined}
       >
@@ -443,7 +446,7 @@ export function useSidebarChatSections(input: {
   // Settled shows a page of rows, and adds one when the member scrolls to its end. The other sections show whole.
   const [settledPages, setSettledPages] = createSignal(1);
   // The visits of this device, by the row key (server, agent and thread). The open chat keeps its group
-  // while it is open, and is the first chat of its group after the member leaves it.
+  // while it is open. A visit does not change the order of the rows.
   const visits = createMemo<ChatVisits>((previous = new Map()) => {
     const now = Date.now();
     const open = rows().find((row) => row.current);
@@ -488,25 +491,23 @@ export function useSidebarChatSections(input: {
     stop: (row: SectionRow) =>
       row.own && props.onStopChat ? () => props.onStopChat?.(row.agentId, row.id) : undefined,
     isOpen: (group: SidebarChatGroup) =>
-      props.collapsedSectionIds.includes(SECTION_IDS[group]) === CLOSED_BY_DEFAULT.has(group),
-    toggle: (group: SidebarChatGroup) => props.onToggleSection(SECTION_IDS[group]),
+      group === "working" || props.collapsedSectionIds.includes(SECTION_IDS[group]) === CLOSED_BY_DEFAULT.has(group),
+    toggle: (group: ClosableGroup) => props.onToggleSection(SECTION_IDS[group]),
   };
 }
 
 export type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
 
 const groupLabels = {
-  needsYou: chatListText.needsYou,
   working: chatListText.working,
-  doneUnread: chatListText.done,
-  recent: chatListText.recent,
+  done: chatListText.done,
   snoozed: chatListText.snoozed,
   settled: chatListText.settled,
 } as const satisfies Record<SidebarChatGroup, string>;
 
 /**
  * One section of the chat list. Its label is the toggle: the shared small uppercase label with the count,
- * as a folder label. The rows stay in the DOM while the section is closed, so it opens and closes with the
+ * as a folder label. The label of Working is only a label. The rows stay in the DOM while the section is closed, so it opens and closes with the
  * motion of the folders. Settled adds a page when the member scrolls to its end; it has no "more" row.
  */
 function SidebarChatGroupSection(props: {
@@ -524,7 +525,7 @@ function SidebarChatGroupSection(props: {
   const open = () => props.sections.isOpen(props.group);
   // A closed Done section with an unread chat shows its label in the stronger text, as a closed folder does.
   const unread = () =>
-    props.group === "doneUnread" && props.sections.groups().doneUnread.some((row) => chatState(row) === "doneUnread");
+    props.group === "done" && props.sections.groups().done.some((row) => chatState(row) === "doneUnread");
   return (
     <Show when={count() > 0}>
       <section
@@ -535,15 +536,26 @@ function SidebarChatGroupSection(props: {
         data-section-id={movableId()}
       >
         <h2 class="sidebar-work-head">
-          <SidebarBuiltInHead
-            sectionId={props.sectionId}
-            bodyId={bodyId}
-            name={t(groupLabels[props.group])}
-            count={count()}
-            open={open()}
-            unread={unread()}
-            onToggle={() => props.sections.toggle(props.group)}
-          />
+          <Show
+            when={props.group !== "working" && props.group}
+            fallback={
+              <span class="sidebar-dock-head">
+                <SidebarDockLabel name={t(groupLabels[props.group])} count={count()} />
+              </span>
+            }
+          >
+            {(group) => (
+              <SidebarBuiltInHead
+                sectionId={props.sectionId}
+                bodyId={bodyId}
+                name={t(groupLabels[group()])}
+                count={count()}
+                open={open()}
+                unread={unread()}
+                onToggle={() => props.sections.toggle(group())}
+              />
+            )}
+          </Show>
         </h2>
         <div
           class="sidebar-section-collapse"
@@ -582,27 +594,18 @@ function SidebarChatGroupSection(props: {
   );
 }
 
-/** Needs you, Working and Done: above the folders. */
+/** Working and Done: always first. Snoozed shows only when old data has a snoozed chat. */
 export function SidebarWorkingSection(props: { sections: SidebarChatSectionsModel }) {
   return (
     <>
-      <SidebarChatGroupSection sections={props.sections} group="needsYou" />
       <SidebarChatGroupSection sections={props.sections} group="working" />
-      <SidebarChatGroupSection sections={props.sections} group="doneUnread" />
-    </>
-  );
-}
-
-export function SidebarRecentSection(props: { sections: SidebarChatSectionsModel }) {
-  return <SidebarChatGroupSection sections={props.sections} group="recent" sectionId={SIDEBAR_RECENT_SECTION_ID} />;
-}
-
-/** Settled. Snoozed goes over it, and shows only when old data has a snoozed chat. */
-export function SidebarSettledSection(props: { sections: SidebarChatSectionsModel }) {
-  return (
-    <>
+      <SidebarChatGroupSection sections={props.sections} group="done" />
       <SidebarChatGroupSection sections={props.sections} group="snoozed" />
-      <SidebarChatGroupSection sections={props.sections} group="settled" sectionId={SIDEBAR_SETTLED_SECTION_ID} />
     </>
   );
+}
+
+/** Settled: over the folders, until the user moves it among them. */
+export function SidebarSettledSection(props: { sections: SidebarChatSectionsModel }) {
+  return <SidebarChatGroupSection sections={props.sections} group="settled" sectionId={SIDEBAR_SETTLED_SECTION_ID} />;
 }

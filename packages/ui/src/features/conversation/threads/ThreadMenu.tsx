@@ -95,7 +95,7 @@ function HeaderMenu(props: { sheet?: boolean | undefined; trigger: JSX.Element; 
 
 /**
  * The chat switcher of the header: the title of the open chat, which opens the chats of the bot. The rows
- * have the order of the Chats tab (Working, Done, Recent, Settled), up to `SWITCHER_ROWS`. New chat and All
+ * have the order of the Chats tab (Working, Done, Settled), up to `SWITCHER_ROWS`. New chat and All
  * chats follow.
  */
 export function ThreadSwitcher(props: ThreadSwitcherProps) {
@@ -105,8 +105,8 @@ export function ThreadSwitcher(props: ThreadSwitcherProps) {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
   const chats = createMemo(() => {
-    const { working, done, recent, settled } = sessionChats(props, now());
-    return [...working, ...done, ...recent, ...settled];
+    const { working, done, settled } = sessionChats(props, now());
+    return [...working, ...done, ...settled];
   });
   const current = () => props.sessions.find((session) => session.id === props.activeId)?.title ?? "";
   const listed = createMemo(() => {

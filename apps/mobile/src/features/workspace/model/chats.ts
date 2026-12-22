@@ -2,6 +2,7 @@ import { type AgentTask, THREAD_SETTLEMENT_MAIN_THREAD_ID } from "@pokebots/cont
 import {
   type ChatActivity,
   type ChatPhase,
+  type ChatPlace,
   type ChatSectionItem,
   type ChatSettledBy,
   type ChatState,
@@ -25,10 +26,10 @@ export interface AgentChat extends ChatSectionItem {
   /** The state for the marks of the row, with the visit of this phone. */
   state: ChatState;
   /**
-   * The state that gives the group of the chat, with the visit of this phone: a Done chat that the member
-   * has open stays in Done after the read.
+   * The state that gives the group of the chat, with the visit of this phone (`chatPlaceState`): a chat
+   * that the member read stays in Done, and a read chat of an earlier day is in Settled.
    */
-  place: ChatState;
+  place: ChatPlace;
   activity?: ChatActivity | undefined;
   /** What the chat waits on from the user. */
   wait: MobileAgentWaitReason | undefined;
@@ -59,8 +60,13 @@ export interface ChatFacts {
   unread: (agent: MobileAgent, chatId: string) => boolean;
   /** `changedAt` is the last change of the chat: a settle of this phone that is older than it no longer counts. */
   settledBy: (serverId: string, agentId: string, chatId: string, changedAt: number) => ChatSettledBy | undefined;
+  /** When the user brought the chat back from Settled, in milliseconds. */
+  reopenedAt: (serverId: string, agentId: string, chatId: string) => number | undefined;
   snoozedUntil: (agent: MobileAgent) => number | undefined;
 }
+
+/** A chat before the visits and the time give its group. */
+type PlainChat = Omit<AgentChat, "place">;
 
 const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
 
@@ -76,8 +82,8 @@ function restingTask(task: AgentTask): AgentTask {
  * that another chat started and that still runs, is part of that chat and has no row while it does not
  * wait for the user.
  */
-export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): AgentChat[] {
-  const chats: AgentChat[] = [];
+export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): PlainChat[] {
+  const chats: PlainChat[] = [];
   const add = (
     agent: MobileAgent,
     task: AgentTask | null,
@@ -100,9 +106,8 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
       agent,
       task,
       wait,
-      changedAt,
+      changedAt: Math.max(changedAt, facts.reopenedAt(agent.serverId, agent.id, id) ?? 0),
       state: chatState(input),
-      place: chatState(input),
       activity: phase === "working" ? chatActivity(activity) : undefined,
       snoozedUntil: task ? undefined : facts.snoozedUntil(agent),
       live: facts.live(agent.serverId),
@@ -138,37 +143,42 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Ag
 }
 
 /**
- * The chats with the visits of this phone (`chatVisitsAfter`). An open chat keeps its place, and a chat that
- * the member left sorts by the leave time. The function returns the same chat when it has no visit.
+ * The chats with their group, from the visits of this phone (`chatVisitsAfter`) and the time. A visit does
+ * not change the order of the chats.
+ *
+ * The time of the agent's own chat also moves for its side threads and its settings. So, when the member
+ * read it, it stays in Done only after a visit on this phone. Else the agent shows in its folder.
  */
-export function visitedChats(chats: readonly AgentChat[], visits: ChatVisits, now: number): AgentChat[] {
-  if (visits.size === 0) return chats.slice();
+export function visitedChats(chats: readonly PlainChat[], visits: ChatVisits, now: number): AgentChat[] {
   return chats.map((chat) => {
     const visit = visits.get(chat.key);
-    if (!visit) return chat;
     const visited = visitedChat(chat, visit, now);
-    return { ...visited, state: chatState(visited), place: chatPlaceState(chat, visit, now) };
+    const state = chatState(visited);
+    const unknownTime = chat.task === null && state === "quiet" && !visit;
+    return { ...visited, state, place: unknownTime ? "settled" : chatPlaceState(chat, visit, now) };
   });
 }
 
-const ACTIVE_PLACES: ReadonlySet<ChatState> = new Set(["needsYou", "working", "doneUnread"]);
+/** The order of the chats in a group: the newest change first. */
+export function newestChatFirst(left: AgentChat, right: AgentChat): number {
+  return right.changedAt - left.changedAt || left.key.localeCompare(right.key);
+}
 
 /**
- * The chats that need the user, work, or are done and not read, the newest change first. A Done chat that
- * the member has open stays. A snoozed chat stays out until it works or waits, or until its snooze ends.
+ * The chats that need the user, work or finished, the newest change first. A snoozed chat stays out until it works or waits, or until its snooze ends.
  */
 export function workingChats(chats: readonly AgentChat[]): AgentChat[] {
   return chats
     .filter(
       (chat) =>
-        ACTIVE_PLACES.has(chat.place) && (!chat.snoozedUntil || chat.phase === "waiting" || chat.phase === "working"),
+        chat.place !== "settled" && (!chat.snoozedUntil || chat.phase === "waiting" || chat.phase === "working"),
     )
-    .sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
+    .sort(newestChatFirst);
 }
 
 /** What the user can do with the chat now. A wait or work comes before a settle, so the chat has none then. */
-export function settleAction(chat: Pick<AgentChat, "phase" | "state" | "live">): "settle" | "restore" | null {
+export function settleAction(chat: Pick<AgentChat, "phase" | "place" | "live">): "settle" | "restore" | null {
   if (!chat.live) return null;
-  if (chat.state === "settled") return "restore";
+  if (chat.place === "settled") return "restore";
   return chat.phase === "waiting" || chat.phase === "working" ? null : "settle";
 }

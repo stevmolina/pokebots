@@ -217,11 +217,11 @@ export interface SidebarProps {
   /** Saves the user's choice of order. Without it, the list menu has no "Sort chats" item. */
   onChatOrderChange?: ((order: SidebarChatOrder) => void) | undefined;
   /**
-   * The saved order of the top folders, "No folder", Recent and Settled on this device, from
+   * The saved order of the top folders, "No folder" and Settled on this device, from
    * `onTopOrderChange`. Empty, or with ids that are gone, it is completed by `sidebarTopOrder`.
    */
   topOrder?: readonly string[] | undefined;
-  /** Saves that order. Without it, "No folder", Recent and Settled stay after the folders. */
+  /** Saves that order. Without it, "No folder" and Settled keep their first places. */
   onTopOrderChange?: ((order: string[]) => void) | undefined;
   collapsedSectionIds: string[];
   onMutateLayout: (action: SidebarLayoutAction) => Promise<void>;
@@ -441,8 +441,6 @@ export interface SidebarThreadEntry {
 
 export interface SidebarThreadLanes {
   threads: readonly SidebarThreadEntry[];
-  /** Latest non-closed side-thread activity time per agent id, including finished threads. */
-  latestThreadUpdatedAt?: Readonly<Record<string, string>> | undefined;
   /** The thread on screen, from `threadTabKey`. Null while no agent chat is on screen. */
   activeKey: string | null;
   /** The agents whose own chat has a reply that the user did not read. */

@@ -45,7 +45,6 @@ export const messages = {
   "common.chatActivity.running": "Yürütüyor",
   "common.chatActivity.needsYou": "Sizi bekliyor",
   "common.chatActivity.done": "Tamamlandı",
-  "common.chatActivity.recent": "Son sohbetler",
   "common.chatActivity.snoozed": "Ertelenenler",
   "common.chatActivity.settled": "Sonuçlananlar",
   "common.chatActivity.approve": "Onayla",

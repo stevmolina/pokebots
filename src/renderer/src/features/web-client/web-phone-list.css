@@ -39,7 +39,7 @@
   /* ---------------------------------------------------------------- group labels */
 
   /* Working, the folders and Settled use the same label, at the same left edge and height. */
-  .web-app-frame > .sidebar-chat .sidebar-dock-head.ui-button {
+  .web-app-frame > .sidebar-chat .sidebar-dock-head {
     min-height: 0;
     padding-top: var(--openbot-space-4);
   }

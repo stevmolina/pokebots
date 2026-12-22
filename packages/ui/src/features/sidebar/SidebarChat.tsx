@@ -6,10 +6,9 @@
  * pill. Collapsed, it is a dock: the same buttons, the faces of the chats, the usage rings and the
  * pill in a column.
  *
- * The open chat list is one scroll: the main agent and the pinned chats, the Needs you, Working and
- * Done sections (`SidebarChatSections`), then each folder with its bots, "No folder" and the Recent and
- * Settled sections, closed by default, in the order of this device (`SidebarChatDock`). Each section label
- * opens and closes its own section. The "All machines" view keeps the same list for the chats of every server, with machine chips
+ * The open chat list is one scroll: the main agent and the pinned chats, the Working and Done sections
+ * (`SidebarChatSections`), then Settled, each folder with its bots and "No folder", in the order of this
+ * device (`SidebarChatDock`). Working is always open, and Settled is closed by default. The "All machines" view keeps the same list for the chats of every server, with machine chips
  * on top.
  */
 
@@ -42,6 +41,7 @@ import { SidebarFeaturedAgent } from "./SidebarFeaturedAgent";
 import { SidebarFooter, SidebarProfileMenu } from "./SidebarFooter";
 import { SidebarMachineChips, SidebarMachineNotices } from "./SidebarMachineFilter";
 import { SidebarPinnedGroup } from "./SidebarPinnedGroup";
+import { sortByLayoutOrder } from "./sidebar-agent-order";
 import type { SidebarPages } from "./sidebar-pages";
 import { sidebarRecentChats } from "./sidebar-recent-chats";
 import { useSidebarScope } from "./sidebar-scope";
@@ -428,19 +428,16 @@ function FreeAreaMenu() {
 }
 
 /**
- * The chats of the list, newest first. The pinned and the hidden chats show in their own groups. The
+ * The chats of the list, newest first, or in the saved order of the layout for the "manual" order. The pinned and the hidden chats show in their own groups. The
  * list has no "Unread" group, so the chats that the "unread-group" order takes out of the sections
  * come back here.
  */
 function useRecentChats() {
   const { filteredChats, waitingChats, unreadChats, props } = useSidebarScope();
-  return createMemo(() =>
-    sidebarRecentChats(
-      [...waitingChats(), ...unreadChats(), ...filteredChats()],
-      props.threadLanes?.threads,
-      props.threadLanes?.latestThreadUpdatedAt,
-    ),
-  );
+  return createMemo(() => {
+    const chats = [...waitingChats(), ...unreadChats(), ...filteredChats()];
+    return props.chatOrder === "manual" ? sortByLayoutOrder(chats, props.layout.agentOrder) : sidebarRecentChats(chats);
+  });
 }
 
 /**

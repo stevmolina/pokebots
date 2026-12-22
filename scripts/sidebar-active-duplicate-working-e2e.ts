@@ -81,7 +81,7 @@ const report: { passed: boolean; placement?: Record<string, string[]>; mainElaps
   passed: false,
 };
 
-/** The sidebar sections of the two chats, from the shared chat rule. A quiet chat goes to Recent. */
+/** The sidebar sections of the two chats, from the shared chat rule. A quiet chat of an earlier day goes to Settled. */
 function placementOf(main: SidebarThreadActivity, side: SidebarThreadActivity, now: number) {
   const rows = [
     { key: "november-main", activity: main, preference: {} },
@@ -152,7 +152,7 @@ try {
   report.placement = placement;
   report.mainElapsedMinutes = main.startedAt === undefined ? null : Math.floor((shownAt - main.startedAt) / 60_000);
   process.stdout.write(`${JSON.stringify({ placement, mainElapsedMinutes: report.mainElapsedMinutes })}\n`);
-  assert.deepEqual(placement, { working: ["december-side"], recent: ["november-main"] });
+  assert.deepEqual(placement, { working: ["december-side"], settled: ["november-main"] });
   assert.equal(main.eventAt, Date.parse(lastMainReply));
   assert.equal(main.startedAt, undefined);
   assert.deepEqual(reconcile(starting), []);

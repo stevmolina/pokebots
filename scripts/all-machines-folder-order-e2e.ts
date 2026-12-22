@@ -178,7 +178,7 @@ async function drag(source: string, target: string, at: { heading: number } | { 
   await page.mouse.up();
 }
 
-/** Checks the top of the list with "No folder", Recent and Settled, and the edits that the servers got. */
+/** Checks the top of the list with "No folder" and Settled, and the edits that the servers got. */
 async function topStep(name: string, run: () => Promise<void>, expected: string[], expectedEdits: string[]) {
   edits.length = 0;
   await run();
@@ -381,37 +381,37 @@ try {
     ["mac:delete", "vps:delete", "old:delete"],
   );
   await topStep(
-    "No folder, Recent and Settled start after the folders",
+    "Settled starts over the folders, and No folder after them",
     () => page.evaluate(() => window.showHelper()),
-    ["Writing", "Ops", "Research", "Clients", "Travel", "Archive", "No folder", "Recent", "Settled"],
+    ["Settled", "Writing", "Ops", "Research", "Clients", "Travel", "Archive", "No folder"],
     [],
   );
   await topStep(
-    "Recent goes to the top, and no server gets an edit",
-    async () => {
-      await header("Recent").evaluate((element) => element.scrollIntoView({ block: "center" }));
-      await drag("Recent", "Writing", { heading: 0.2 }, "recent-during");
-    },
-    ["Recent", "Writing", "Ops", "Research", "Clients", "Travel", "Archive", "No folder", "Settled"],
-    [],
-  );
-  await page.screenshot({ path: resolve(out, "recent-top.png") });
-  await topStep(
-    "No folder goes between two folders",
+    "No folder goes to the top, and no server gets an edit",
     async () => {
       await header("No folder").evaluate((element) => element.scrollIntoView({ block: "center" }));
-      await drag("No folder", "Ops", { heading: 0.8 });
+      await drag("No folder", "Settled", { heading: 0.2 }, "no-folder-during");
     },
-    ["Recent", "Writing", "Ops", "No folder", "Research", "Clients", "Travel", "Archive", "Settled"],
+    ["No folder", "Settled", "Writing", "Ops", "Research", "Clients", "Travel", "Archive"],
+    [],
+  );
+  await page.screenshot({ path: resolve(out, "no-folder-top.png") });
+  await topStep(
+    "Settled goes between two folders",
+    async () => {
+      await header("Settled").evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await drag("Settled", "Ops", { heading: 0.8 });
+    },
+    ["No folder", "Writing", "Ops", "Settled", "Research", "Clients", "Travel", "Archive"],
     [],
   );
   await topStep(
-    "a folder dropped on Recent goes over it, and its server gets the new order",
+    "a folder dropped on No folder goes over it, and its server gets the new order",
     async () => {
       await header("Clients").evaluate((element) => element.scrollIntoView({ block: "center" }));
-      await drag("Clients", "Recent", { heading: 0.2 });
+      await drag("Clients", "No folder", { heading: 0.2 });
     },
-    ["Clients", "Recent", "Writing", "Ops", "No folder", "Research", "Travel", "Archive", "Settled"],
+    ["Clients", "No folder", "Writing", "Ops", "Settled", "Research", "Travel", "Archive"],
     ["vps:nest"],
   );
   await topStep(
@@ -420,7 +420,7 @@ try {
       await openMenu(header("Ops"));
       await page.getByRole("menuitem", { name: "Move down" }).click();
     },
-    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Archive", "Settled"],
+    ["Clients", "No folder", "Writing", "Settled", "Ops", "Research", "Travel", "Archive"],
     [],
   );
   await topStep(
@@ -429,7 +429,7 @@ try {
       await openMenu(header("Settled"));
       await page.getByRole("menuitem", { name: "Move up" }).click();
     },
-    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    ["Clients", "No folder", "Settled", "Writing", "Ops", "Research", "Travel", "Archive"],
     [],
   );
   await topStep(
@@ -438,13 +438,13 @@ try {
       await dragBot("clients", "No folder");
       await botIn("No folder", "clients").waitFor();
     },
-    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    ["Clients", "No folder", "Settled", "Writing", "Ops", "Research", "Travel", "Archive"],
     ["vps:move-agent"],
   );
   await topStep(
     "the whole order stays after a reload",
-    () => open("Recent"),
-    ["Clients", "Recent", "Writing", "No folder", "Ops", "Research", "Travel", "Settled", "Archive"],
+    () => open("Settled"),
+    ["Clients", "No folder", "Settled", "Writing", "Ops", "Research", "Travel", "Archive"],
     [],
   );
   await page.screenshot({ path: resolve(out, "sections-after.png") });

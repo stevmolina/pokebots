@@ -133,9 +133,9 @@
 }
 
 /* A group heading is the shared small uppercase label (`.ui-group-label`) with the count beside the
- * name. No icon shows by default: the chevron shows only on hover and keyboard focus. A closed group with
+ * name. The chevron of a folder shows only on hover and keyboard focus. A closed group with
  * an unread chat has a stronger label. The chat sections and the folders use the same heading. */
-.sidebar-chat .sidebar-dock-head.ui-button {
+.sidebar-chat .sidebar-dock-head {
   display: flex;
   width: 100%;
   height: auto;
@@ -177,6 +177,8 @@
   transform: rotate(90deg);
 }
 
+/* The chevron of Done and Settled always shows, so a closed section does not look empty. */
+.sidebar-work-head .sidebar-dock-chevron,
 .sidebar-chat .sidebar-dock-head.ui-button:is(:hover, :focus-visible) .sidebar-dock-chevron {
   opacity: 1;
 }
@@ -1688,7 +1690,7 @@
   padding-bottom: var(--openbot-space-2);
 }
 
-/* The heading holds the toggle; the toggle has the look of a folder label. */
+/* The heading holds the toggle, or only the label for Working. Both have the look of a folder label. */
 .sidebar-work-head {
   margin: 0;
   font: inherit;
@@ -1797,7 +1799,7 @@
   gap: var(--openbot-space-2);
 }
 
-/* The status word of a Needs you chat: muted text in the time column, as wide as a long time. */
+/* The status word of a chat that waits for the member: muted text in the time column, as wide as a long time. */
 .sidebar-work-attention {
   min-width: 0;
   max-width: 7em;

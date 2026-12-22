@@ -559,8 +559,15 @@ function sessionSettlement(
       return by ? [[session.id, by] as const] : [];
     }),
   );
+  const reopenedAt = new Map(
+    sessions.flatMap((session) => {
+      const at = settlement.state(session.id)?.reopenedAt;
+      return at === undefined ? [] : [[session.id, at] as const];
+    }),
+  );
   return {
     settledBy,
+    reopenedAt,
     archivedSettled: settlement.archivedSettled,
     onSettle: (id) => {
       const session = sessions.find((entry) => entry.id === id);

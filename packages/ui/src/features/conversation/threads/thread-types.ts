@@ -123,6 +123,8 @@ export interface ThreadHeaderProps {
 export interface ThreadSettlementActions {
   /** Who settled each session, open or archived, by session id. A session that nobody settled is not in it. */
   settledBy: ReadonlyMap<string, ChatSettledBy>;
+  /** When the user brought a session back from Settled, in milliseconds, by session id. */
+  reopenedAt?: ReadonlyMap<string, number> | undefined;
   /**
    * The host reads each archived session as settled (`thread-settlement-archived-v1`), so Unsettle
    * restores one and leaves the open session as it is. On another host, an archived session opens.

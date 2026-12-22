@@ -6,9 +6,9 @@ import {
   sidebarFolderPath,
 } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
-import { SETTLED_PAGE_SIZE, settledSection } from "@pokebots/team-client/chat-state";
+import { SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
 import { currentText } from "@/shared/lib/text";
-import { type AgentChat, workingChats } from "./chats";
+import { type AgentChat, newestChatFirst, workingChats } from "./chats";
 import type { MobileAgent } from "./workspace-types";
 
 /** One agent of one server, for state that holds every server, such as the snoozes. */
@@ -23,7 +23,6 @@ export function snoozeKey(serverId: string, agentId: string): string {
 export const SETTLED_OPEN = "settled:open";
 
 export const MOBILE_ACTIVITY_LABELS = {
-  needsYou: "common.chatActivity.needsYou",
   working: "common.chatActivity.working",
   doneUnread: "common.chatActivity.done",
 } as const;
@@ -31,7 +30,7 @@ export const MOBILE_ACTIVITY_LABELS = {
 type ActivityGroup = keyof typeof MOBILE_ACTIVITY_LABELS;
 
 export type MobileSidebarItem =
-  /** The heading of the Needs you, Working or Done section. */
+  /** The heading of the Working or Done section. The user cannot close Working. */
   | { kind: "activity"; id: ActivityGroup; count: number; collapsed: boolean }
   /** The heading of the Settled section, closed until the user opens it. */
   | { kind: "settled"; id: string; count: number; collapsed: boolean }
@@ -70,8 +69,8 @@ type MobileChatItem = Extract<MobileSidebarItem, { kind: "agent" | "channel" }>;
  * each order, and none of them changes the saved `agentOrder`. The phone keeps the choice; it is not
  * synced.
  * - `manual`: the saved order of the layout.
- * - `recent`: each section shows its unread chats first, then the others, both by last activity
- *   (most recent first). Chats do not move in the list by drag in this order, because the order is not manual.
+ * - `recent`: each section shows its chats by last activity (most recent first), so a read does not move a
+ *   chat. Chats do not move in the list by drag in this order, because the order is not manual.
  * - `unread-group`: unread channels leave their section for an "Unread" group under the activity groups,
  *   and go back to their place when they are read. An unread agent keeps its row in its folder too.
  * - `unread-first`: each section shows its unread chats first, then the others, both by last
@@ -187,24 +186,28 @@ export function mobileSidebarItems(
 }
 
 /**
- * The active chats above the folders, with each nonempty group in state order. The group comes from the
- * place of the chat, so a Done chat that the member has open stays in Done.
+ * Working and Done, above the folders. The chats that wait for the member come first in Working. The group
+ * comes from the place of the chat, so a chat that the member read stays in Done.
  */
 export function mobileActivityItems(
   chats: readonly AgentChat[],
   collapsedGroups: ReadonlySet<string>,
 ): MobileSidebarItem[] {
   const active = workingChats(chats);
-  return (["needsYou", "working", "doneUnread"] as const).flatMap((id): MobileSidebarItem[] => {
-    const group = active.filter((chat) => chat.place === id);
+  const inPlace = (place: AgentChat["place"]) => active.filter((chat) => chat.place === place);
+  const groups: [ActivityGroup, AgentChat[]][] = [
+    ["working", [...inPlace("needsYou"), ...inPlace("working")]],
+    ["doneUnread", inPlace("doneUnread")],
+  ];
+  return groups.flatMap(([id, group]): MobileSidebarItem[] => {
     if (group.length === 0) return [];
-    const collapsed = collapsedGroups.has(id);
+    const collapsed = id !== "working" && collapsedGroups.has(id);
     return [{ kind: "activity", id, count: group.length, collapsed }, ...(collapsed ? [] : group.map(chatItem))];
   });
 }
 
 /**
- * The Settled section, under the folders: `pages` pages of side chats, the newest change first. The own
+ * The Settled section, under Done: `pages` pages of side chats, the newest change first. The own
  * chat of an agent is the row of the agent, so it is not here again.
  */
 export function mobileSettledItems(
@@ -212,10 +215,9 @@ export function mobileSettledItems(
   collapsed: boolean,
   pages: number,
 ): MobileSidebarItem[] {
-  const side = chats.filter((chat) => chat.task !== null);
-  const all = settledSection(side, Number.POSITIVE_INFINITY);
+  const all = chats.filter((chat) => chat.task !== null && chat.place === "settled").sort(newestChatFirst);
   if (all.length === 0) return [];
-  const shown = collapsed ? [] : settledSection(side, pages);
+  const shown = collapsed ? [] : all.slice(0, pages * SETTLED_PAGE_SIZE);
   const rest = all.length - shown.length;
   return [
     { kind: "settled", id: "section", count: all.length, collapsed },

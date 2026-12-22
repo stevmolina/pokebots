@@ -40,16 +40,17 @@ export function sidebarChatSettledBy(
   return activeThreadSettle(activity, preference.settledAt) ? "user" : undefined;
 }
 
-/** The last change of a chat: its activity, a start, a message of the member, a settle or a reopen. */
+/**
+ * The time that sorts a chat. While it works, it is the start of the work or the last message of the member,
+ * so the steps of two chats at work do not swap their rows. Else it is the last change of the chat, or a
+ * settle or a reopen of the member. A settle of the host does not count: it can come while the chat is open.
+ */
 function changedAt(source: SidebarChatSource): number {
   const { activity, preference } = source;
-  return Math.max(
-    activity.eventAt,
-    activity.userAt ?? 0,
-    activity.startedAt ?? 0,
-    preference.settledAt ?? 0,
-    preference.reopenedAt ?? 0,
-  );
+  const started = Math.max(activity.userAt ?? 0, activity.startedAt ?? 0);
+  if (activity.phase === "working" && started > 0) return started;
+  const settledAt = sidebarChatSettledBy(activity, preference) === "user" ? preference.settledAt : undefined;
+  return Math.max(activity.eventAt, started, settledAt ?? 0, preference.reopenedAt ?? 0);
 }
 
 /** The input of the rule for one chat, with the caller's own fields. */
@@ -70,39 +71,39 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
   return chatState(sidebarChatItem(source));
 }
 
-export type SidebarChatGroup = Exclude<ChatState, "quiet"> | "recent" | "snoozed";
+/** The sections of the sidebar. `working` also has the chats that wait for the member. */
+export type SidebarChatGroup = "working" | "done" | "snoozed" | "settled";
 
 /**
- * Project the shared chat state into the sidebar groups and sort each by latest change. The visits of
- * this device keep an open chat in its group: `chatPlaceState` gives the group. Each item is the visited
- * chat, so `chatState(item)` gives the marks of its row: a Done chat that the member has open shows no
- * unread mark.
+ * Project the shared chat state into the sidebar groups and sort each by latest change. The chats that wait
+ * for the member come first in Working. The visits of this device keep an open chat in its group:
+ * `chatPlaceState` gives the group. Each item is the visited chat, so `chatState(item)` gives the marks of
+ * its row: a Done chat that the member read shows no unread mark.
+ *
+ * A bot that has no conversation yet has no row here. Its chat has only the time of the bot profile, which
+ * also moves for a change of its settings. The bot shows in its folder.
  */
 export function groupSidebarChats<T extends SidebarChatSource>(
   sources: readonly T[],
   now: number,
   visits?: ChatVisits,
 ): Record<SidebarChatGroup, (T & ChatSectionItem)[]> {
-  const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = {
-    needsYou: [],
-    working: [],
-    doneUnread: [],
-    recent: [],
-    snoozed: [],
-    settled: [],
-  };
+  const needsYou: (T & ChatSectionItem)[] = [];
+  const groups: Record<SidebarChatGroup, (T & ChatSectionItem)[]> = { working: [], done: [], snoozed: [], settled: [] };
   for (const source of sources) {
     const item = sidebarChatItem(source);
     const visit = visits?.get(item.key);
-    const place = chatPlaceState(item, visit, now);
     const { activity, preference } = source;
-    const snoozed =
-      place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides);
-    const group = snoozed ? "snoozed" : place === "quiet" ? "recent" : place;
-    groups[group].push(visitedChat(item, visit, now));
+    if (chatState(item) === "quiet" && (activity.eventAtIsFallback || item.changedAt === 0)) continue;
+    const place = chatPlaceState(item, visit, now);
+    const row = visitedChat(item, visit, now);
+    if (place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides))
+      groups.snoozed.push(row);
+    else if (place === "needsYou") needsYou.push(row);
+    else groups[place === "doneUnread" ? "done" : place].push(row);
   }
-  for (const items of Object.values(groups)) {
+  for (const items of [needsYou, ...Object.values(groups)]) {
     items.sort((left, right) => right.changedAt - left.changedAt || left.key.localeCompare(right.key));
   }
-  return groups;
+  return { ...groups, working: [...needsYou, ...groups.working] };
 }

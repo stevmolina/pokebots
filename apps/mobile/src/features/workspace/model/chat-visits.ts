@@ -1,5 +1,5 @@
 import { THREAD_VISIT_HOLD_MS } from "@pokebots/contracts/ipc";
-import { type ChatState, type ChatVisits, chatVisitsAfter } from "@pokebots/team-client/chat-state";
+import { CHAT_DONE_MS, type ChatState, type ChatVisits, chatVisitsAfter } from "@pokebots/team-client/chat-state";
 import { create } from "zustand";
 
 /**
@@ -23,13 +23,17 @@ export function leaveChatVisit(key: string): void {
   useChatVisits.setState({ visits: chatVisitsAfter(visits, undefined, Date.now()) });
 }
 
+/** The step of the clock for the chats that go from Done to Settled by their age. */
+const AGE_STEP_MS = CHAT_DONE_MS / 96;
+
 /**
- * `now` while a visit still holds a settle of the host, else 0. A list gives it to its memo, so the list
- * changes each minute only while a hold runs. A hold ends at the latest at the leave time plus the hold time.
+ * `now` while a visit still holds a settle of the host, else the start of the current 15 minutes. A list
+ * gives it to its memo, so the list changes each minute only while a hold runs. A hold ends at the latest at
+ * the leave time plus the hold time.
  */
 export function visitClock(visits: ChatVisits, now: number): number {
   for (const visit of visits.values()) {
     if (visit.leftAt !== undefined && now < visit.leftAt + THREAD_VISIT_HOLD_MS) return now;
   }
-  return 0;
+  return Math.floor(now / AGE_STEP_MS) * AGE_STEP_MS;
 }

@@ -49,7 +49,6 @@ export const messages = defineMessages("common", {
   "common.chatActivity.running": "Running",
   "common.chatActivity.needsYou": "Needs you",
   "common.chatActivity.done": "Done",
-  "common.chatActivity.recent": "Recent",
   "common.chatActivity.snoozed": "Snoozed",
   "common.chatActivity.settled": "Settled",
   "common.chatActivity.approve": "Approve",
