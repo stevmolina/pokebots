@@ -8,11 +8,13 @@ import {
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
+import { isHostDisconnect } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, type StoreSetter, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
+import { isConnectionLoss } from "../../connection-loss";
 import { measureUiClickToPaint } from "../../renderer-timing";
 import { isRoutineSteerRefusal } from "../../routine-steer-refusal";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -26,6 +28,51 @@ import { createSessionPlacements } from "./session-placement-state";
  * the other, so this is also the number of background requests in flight.
  */
 const BACKGROUND_LIST_READS = 3;
+
+/** A model choice whose answer did not come, with no reconnect to wait for, goes out again after this time. */
+const RUNTIME_RETRY_MS = 20_000;
+/** How often it goes out again by itself before the thread shows its old model. */
+const RUNTIME_RETRY_LIMIT = 3;
+
+/** A read of the thread list of one agent. */
+interface ListRequest {
+  progressChanged: boolean;
+  /** The tasks that an action made during the read. The answer can be older than they are. */
+  remembered: AgentTask[];
+}
+
+/** The model choice of one side thread on its way to the host. Only the newest choice waits behind it. */
+interface RuntimeSave {
+  sent: UpdateAgentTaskRuntimeInput;
+  next: UpdateAgentTaskRuntimeInput | null;
+  /** The answer got lost. The choice goes out again, after the reconnect when the link dropped. */
+  lost: boolean;
+  retries: number;
+  timer: ReturnType<typeof setTimeout> | undefined;
+  done: Promise<boolean>;
+  settle: (saved: boolean) => void;
+}
+
+/** One change after another: a later part takes the place of the same part before it. */
+function mergeRuntimeInput(
+  before: UpdateAgentTaskRuntimeInput,
+  after: UpdateAgentTaskRuntimeInput,
+): UpdateAgentTaskRuntimeInput {
+  if (after.inherit || before.inherit) return after;
+  return { ...before, ...after };
+}
+
+/** The runtime that a change gives: null returns the thread to its agent. Undefined when a part is not known. */
+function chosenRuntime(
+  input: UpdateAgentTaskRuntimeInput,
+  current: AgentTaskRuntime | null | undefined,
+): AgentTaskRuntime | null | undefined {
+  if (input.inherit) return null;
+  const provider = input.provider ?? current?.provider;
+  const model = input.model ?? current?.model;
+  const reasoningEffort = input.reasoningEffort ?? current?.reasoningEffort;
+  return provider && model && reasoningEffort ? { provider, model, reasoningEffort } : undefined;
+}
 
 export type AgentTaskEvent = Extract<
   AgentEvent,
@@ -237,7 +284,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       return next;
     });
   }
-  const listRequests = new Map<string, { progressChanged: boolean }>();
+  const listRequests = new Map<string, ListRequest>();
   const readRequests = new Map<string, number>();
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
@@ -614,7 +661,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Reads an agent's thread list only. Resolves true when this read is the newest list. */
   function readList(agentId: string): Promise<boolean> {
-    const request = { progressChanged: false };
+    const request: ListRequest = { progressChanged: false, remembered: [] };
     listRequests.set(agentId, request);
     return port()
       .listTasks(agentId)
@@ -638,7 +685,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
           });
           return false;
         }
-        setSnapshot(snapshot);
+        const listed = new Set(snapshot.tasks.map((task) => task.id));
+        const missing = request.remembered.filter((task) => !listed.has(task.id));
+        setSnapshot(missing.length ? { ...snapshot, tasks: [...missing, ...snapshot.tasks] } : snapshot);
         return true;
       })
       .catch((error) => {
@@ -785,6 +834,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   /** Adds a task that an action returned, so its tab shows before the list event arrives. */
   function rememberTask(task: AgentTask): void {
+    const remembered = listRequests.get(task.agentId)?.remembered;
+    if (remembered?.every((entry) => entry.id !== task.id)) remembered.push(task);
     setLists((current) => {
       const snapshot = current.snapshots[task.agentId];
       if (!snapshot) return;
@@ -1064,19 +1115,119 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  const runtimeSaves = new Map<string, RuntimeSave>();
+  /** The model choices that the host has not confirmed. The picker shows them before the list does. */
+  const [runtimeChoices, setRuntimeChoices] = createSignal<ReadonlyMap<string, AgentTaskRuntime | null>>(new Map());
+  onCleanup(() => {
+    for (const save of runtimeSaves.values()) clearTimeout(save.timer);
+  });
+
+  function showRuntimeChoice(taskId: string, runtime: AgentTaskRuntime | null | undefined): void {
+    setRuntimeChoices((current) => {
+      const next = new Map(current);
+      if (runtime === undefined) next.delete(taskId);
+      else next.set(taskId, runtime);
+      return next;
+    });
+  }
+
+  /** The own runtime of a side thread, with the choice that is still on its way. Null: it follows its agent. */
+  function taskRuntime(task: AgentTask): AgentTaskRuntime | null {
+    const choice = runtimeChoices().get(task.id);
+    return choice === undefined ? (task.runtime ?? null) : choice;
+  }
+
   /**
    * Sets the provider, model and effort of one side thread, or returns it to its agent with `inherit`.
-   * The agent and its other threads keep their runtime. Gives `false` when the server refused (for
-   * example while the thread runs); the toast says why.
+   * The agent and its other threads keep their runtime. The thread shows the choice at once. One change
+   * of a thread is in flight at a time, and only the newest choice goes out after it. Gives `false` when
+   * the server refused (for example while the thread runs): the toast says why, and the thread shows its
+   * old runtime again. A choice whose answer the link lost goes out again.
    */
-  async function updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean> {
-    if (!untrack(runtimeSettable)) return false;
-    const done = await runAction(() => port().updateTaskRuntime(input), "conversation.threads.error.runtime");
-    if (done === null) return false;
-    // The list carries the thread's runtime; read it again so the picker shows the new choice.
-    if (scopeIsCurrent()) void loadTasks(input.agentId);
-    return true;
+  function updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean> {
+    if (!untrack(runtimeSettable)) return Promise.resolve(false);
+    const { agentId, taskId } = input;
+    const task = untrack(() => lists.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId));
+    const held = runtimeSaves.get(taskId);
+    const base = held ? chosenRuntime(held.next ?? held.sent, task?.runtime) : task?.runtime;
+    showRuntimeChoice(taskId, chosenRuntime(input, base));
+    if (held) {
+      held.next = mergeRuntimeInput(held.next ?? held.sent, input);
+      if (held.lost) void sendRuntime(held);
+      return held.done;
+    }
+    let settle: RuntimeSave["settle"] = () => {};
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    const save: RuntimeSave = { sent: input, next: null, lost: false, retries: 0, timer: undefined, done, settle };
+    runtimeSaves.set(taskId, save);
+    void sendRuntime(save);
+    return done;
   }
+
+  async function sendRuntime(save: RuntimeSave): Promise<void> {
+    clearTimeout(save.timer);
+    save.lost = false;
+    const { agentId, taskId } = save.sent;
+    let failure: { error: unknown } | undefined;
+    do {
+      save.sent = save.next ?? save.sent;
+      save.next = null;
+      const { sent } = save;
+      failure = await port()
+        .updateTaskRuntime(sent)
+        .then(
+          () => undefined,
+          (error: unknown) => ({ error }),
+        );
+      if (!failure && scopeIsCurrent()) storeRuntime(sent);
+    } while (save.next);
+    if (failure && scopeIsCurrent()) {
+      const { t, errorDetails, errorMessage } = currentText();
+      const fallback = t("conversation.threads.error.runtime");
+      const { reference } = errorDetails(failure.error, fallback);
+      if (isHostDisconnect(reference)) {
+        // The reconnect sends it again. The host sets the same runtime twice without harm.
+        save.lost = true;
+        return;
+      }
+      if (isConnectionLoss(reference) && save.retries < RUNTIME_RETRY_LIMIT) {
+        save.retries += 1;
+        save.lost = true;
+        save.timer = setTimeout(() => void sendRuntime(save), RUNTIME_RETRY_MS);
+        return;
+      }
+      actionToast.error(errorMessage(failure.error, fallback));
+    }
+    runtimeSaves.delete(taskId);
+    if (scopeIsCurrent()) {
+      showRuntimeChoice(taskId, undefined);
+      // The list carries the thread's runtime; read it again so the picker shows what the host has.
+      void loadTasks(agentId);
+    }
+    save.settle(!failure);
+  }
+
+  /** Puts a runtime that the host took in the stored list, before the next read of the list has it. */
+  function storeRuntime(input: UpdateAgentTaskRuntimeInput): void {
+    setLists((current) => {
+      const task = current.snapshots[input.agentId]?.tasks.find((entry) => entry.id === input.taskId);
+      if (!task) return;
+      const runtime = chosenRuntime(input, task.runtime);
+      if (runtime !== undefined) task.runtime = runtime;
+    });
+  }
+
+  /** Sends the model choices again that a dropped link took with it. */
+  function resumeRuntimeSaves(): void {
+    for (const save of runtimeSaves.values()) {
+      if (!save.lost) continue;
+      save.retries = 0;
+      void sendRuntime(save);
+    }
+  }
+  createEffect(options.reloadKey, resumeRuntimeSaves);
 
   async function deleteTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
     const done = await runAction(
@@ -1237,6 +1388,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   function reload(): void {
     if (!available()) return;
+    resumeRuntimeSaves();
     const agentIds = new Set(Object.values(state.conversations).map((conversation) => conversation.agentId));
     const active = activeAgentId();
     if (active) agentIds.add(active);
@@ -1300,7 +1452,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     renameTask,
     runtimeSettable,
     placements,
+    taskRuntime,
     updateTaskRuntime,
+    rememberTask,
     deleteTask,
     canDeleteMessage,
     deleteTaskMessage,
