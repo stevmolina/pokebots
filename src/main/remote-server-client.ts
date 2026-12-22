@@ -47,6 +47,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect, Option, Result } from "effect";
 import { decodeRemoteDesktopCapabilities } from "./remote-device-decoding";
 import type { ResponseDecoder } from "./remote-host-decoding";
+import { RemoteReadGate, remoteReadPriority } from "./remote-read-gate";
 import {
   assumedCompatibility,
   LOCAL_TEAM_PROTOCOL,
@@ -124,6 +125,8 @@ export interface RemoteServerClientOptions {
   servers: RemoteServerLookup;
   connections: RemoteConnectionSink;
   transport: RemoteHostRequestTransport | null;
+  /** The order of the reads of each server. Absent: the limits of the app. */
+  readGate?: RemoteReadGate;
 }
 
 export interface RemoteRequestInit {
@@ -152,11 +155,15 @@ export class RemoteServerClient {
   // In-flight deduplication for concurrent identical idempotent reads to the same server.
   readonly #inFlightReads = new Map<string, Deferred.Deferred<unknown, RemoteWorkflowError>>();
 
+  /** Holds the background reads of a server while a chat read is out. See `remote-read-gate.ts`. */
+  readonly #readGate: RemoteReadGate;
+
   constructor(options: RemoteServerClientOptions) {
     this.#appVersion = options.appVersion;
     this.#servers = options.servers;
     this.#connections = options.connections;
     this.#transport = options.transport;
+    this.#readGate = options.readGate ?? new RemoteReadGate();
   }
 
   /** One decoded Team API call. Every failure is reported to the registry before it is rethrown. */
@@ -169,7 +176,8 @@ export class RemoteServerClient {
     init: RemoteRequestInit = {},
   ): Effect.fn.Return<T, RemoteWorkflowError> {
     const server = yield* remoteDecode(() => this.#servers.require(serverId));
-    return yield* Effect.gen({ self: this }, function* () {
+    const priority = remoteReadPriority(path, init.method, init.body);
+    const call = Effect.gen({ self: this }, function* () {
       if (server.transport === "webrtc-v2") {
         const compatibility = yield* this.ensureCompatibility(server);
         const value = yield* this.#hostRequestEffect(server.id, path, {
@@ -185,7 +193,7 @@ export class RemoteServerClient {
         return yield* remoteDecode(() => addRemotePreviewUrls(decodeOrProtocolError(decoder, value), server.id));
       }
       const compatibility = yield* this.ensureCompatibility(server);
-      const value = yield* requestJson(server.apiUrl, path, decoder, {
+      const http = requestJson(server.apiUrl, path, decoder, {
         ...init,
         token: this.#servers.token(server),
         // A host without the capability drops the fields in its frozen projection and starts the
@@ -203,8 +211,12 @@ export class RemoteServerClient {
             }),
         ),
       );
+      const value = yield* priority === "background" ? this.#readGate.run(server.id, priority, http) : http;
       return addRemotePreviewUrls(value, server.id);
     }).pipe(Effect.tapError(({ cause }) => Effect.sync(() => this.#connections.reportError(server.id, cause))));
+    // A chat read counts from here, so it also goes first when it still waits for the negotiation. A
+    // background read waits at the wire: identical reads that wait there are one request.
+    return yield* priority === "chat" ? this.#readGate.run(server.id, priority, call) : call;
   });
 
   /**
@@ -652,6 +664,7 @@ export class RemoteServerClient {
   /** Forgets an in-flight negotiation. Called when a server is removed or the app stops. */
   forget(serverId: string): void {
     this.#compatibilityRequests.delete(serverId);
+    this.#readGate.forget(serverId);
     const prefix = `${serverId}\0`;
     for (const key of this.#inFlightReads.keys()) {
       if (key.startsWith(prefix)) this.#inFlightReads.delete(key);
@@ -661,6 +674,7 @@ export class RemoteServerClient {
   clear(): void {
     this.#compatibilityRequests.clear();
     this.#inFlightReads.clear();
+    this.#readGate.clear();
   }
 
   readonly #negotiateWebRtcCompatibilityEffect = Effect.fn("RemoteClient.negotiateWebRtcCompatibility")(function* (
@@ -711,9 +725,12 @@ export class RemoteServerClient {
     if (existing) return yield* Deferred.await(existing);
     const pending = Deferred.makeUnsafe<unknown, RemoteWorkflowError>();
     this.#inFlightReads.set(dedupKey, pending);
-    return yield* Effect.gen({ self: this }, function* () {
+    const read = Effect.gen({ self: this }, function* () {
       return yield* this.#requireTransport().request(serverId, path, init);
-    }).pipe(
+    });
+    // The transport starts the deadline of a request when it gets it, so the time in the gate is not in it.
+    const priority = remoteReadPriority(path, init.method, init.body);
+    return yield* (priority === "background" ? this.#readGate.run(serverId, priority, read) : read).pipe(
       Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))),
       Effect.onExit((exit) =>
         Effect.sync(() => {
@@ -740,6 +757,7 @@ export class RemoteServerClient {
   }
 }
 
+// Each background POST of `remote-read-gate.ts` must be here too.
 const DEDUP_READ_POST_PATHS: ReadonlySet<string> = new Set([
   "/v1/workspace/bootstrap",
   "/v1/storage/usage",
