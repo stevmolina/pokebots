@@ -2723,6 +2723,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#attention.agentIdForRequest(requestId);
   }
 
+  threadIdForRequest(requestId: string | number): string | undefined {
+    return this.#attention.threadIdForRequest(requestId);
+  }
+
   pendingApproval(requestId: string | number): AgentApproval | undefined {
     return this.#attention.pendingApproval(requestId);
   }

@@ -251,6 +251,9 @@ export class ChannelBridgeService {
       }
       case "unlink": {
         const bridge = yield* this.#linked(request.channelId);
+        // Unlinked, a shared room would be a channel that admins and members read. Its owner leaves it.
+        const stored = this.#read(request.channelId);
+        if (stored && storedSharedRoom(stored)) return yield* bridgeError("error.team.bridgeRoomsRefused");
         yield* this.#stopChannel(request.channelId);
         // Best effort: the other servers drop this server from their list.
         yield* this.#post(

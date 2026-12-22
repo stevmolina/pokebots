@@ -2922,6 +2922,7 @@ export async function createApplicationServices({
       if (nativeIntegrations.available("rooms")) nativeIntegrations.report("rooms", outcome);
     },
     listeningAgents: () => roomsListening.listeningAgents(),
+    ignoredRooms: () => service.channels.store.sharedRoomIds(),
     deliver: (agentId, text, key) =>
       service.sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" }).pipe(Effect.asVoid),
     stopListening: (agentId) => roomsListening.set({ agentId, listening: false }),

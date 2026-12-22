@@ -46,6 +46,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import type { Effect } from "effect";
 import type { AgentDuplicationFailed } from "../../backend/agent/duplication-gate";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../../backend/agent/inactive-attention-request";
+import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseSidebarLayoutAction } from "../ipc/agent-inputs";
 import type { ModelVisibility } from "../model-visibility";
@@ -88,11 +89,13 @@ export interface AgentRouteDependencies {
   duplicateAgent: (agentId: string, operationId: string) => Effect.Effect<DuplicateAgentResult, AgentDuplicationFailed>;
   /** `model-visibility-v1`: the models that the model picker of this server shows. */
   visibleModels?: Pick<ModelVisibility, "picker">;
+  /** For the requests that only the server owner can answer: work in a shared room. */
+  channels?: Pick<ChannelService, "store"> | undefined;
 }
 
 export async function routeAgents(
   context: TeamApiRequestContext,
-  { agents, skills, sidebarLayout, libraryFolders, duplicateAgent, visibleModels }: AgentRouteDependencies,
+  { agents, skills, sidebarLayout, libraryFolders, duplicateAgent, visibleModels, channels }: AgentRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, response, member, capabilities, json, empty } = context;
   const hidden = hiddenProviderAgentIds(agents.listAgents(), context.protocol);
@@ -125,6 +128,13 @@ export async function routeAgents(
     if (agentId === undefined) return;
     if (context.agentLevel(agentId) === "none") throw new HttpError(404, sourceText("error.team.agentNotFound"));
     requireAgentLevel(context, agentId, "chat");
+  }
+  // A request of work in a shared room is the server owner's only, as its cards are.
+  function requireOwnerForSharedRequest(requestId: string | number): void {
+    if (member.role === "owner") return;
+    const threadId = agents.threadIdForRequest(requestId);
+    if (threadId !== undefined && channels?.store.sharedThread(threadId))
+      throw new HttpError(409, sourceText("error.backend.approvalInactive"));
   }
 
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.analytics) {
@@ -385,6 +395,7 @@ export async function routeAgents(
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
     requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireOwnerForSharedRequest(requestId);
     const sender = memberSender(member);
     await runCauseEffect(
       agents.respondToPrompt(
@@ -399,6 +410,7 @@ export async function routeAgents(
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
     requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireOwnerForSharedRequest(requestId);
     await runCauseEffect(
       agents.respondToApproval(
         { requestId, decision: approvalDecision(body.decision) },
@@ -414,6 +426,7 @@ export async function routeAgents(
     const input = parseBrowserSecretResponse(await readJson(request));
     // The agent service refuses an agent ID that is not the request's own.
     requireRequestAgent(input.agentId);
+    requireOwnerForSharedRequest(input.requestId);
     await runCauseEffect(agents.respondToBrowserSecret(input));
     return empty(204);
   }
@@ -427,6 +440,7 @@ export async function routeAgents(
     requireAdmin(member);
     const input = parseBrowserSecretResponse({ ...(await readJson(request)), decision: "submit" });
     requireRequestAgent(input.agentId);
+    requireOwnerForSharedRequest(input.requestId);
     await runCauseEffect(agents.respondToBrowserSecret({ ...input, saveToVault: true }));
     return json(200, {});
   }
@@ -434,6 +448,7 @@ export async function routeAgents(
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
     requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireOwnerForSharedRequest(requestId);
     await runCauseEffect(
       agents.respondToBrowserTakeover(
         {

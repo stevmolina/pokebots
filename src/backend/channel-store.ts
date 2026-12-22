@@ -1002,17 +1002,46 @@ export class ChannelStore {
     );
   }
 
-  /** Whether a file is on a message of a shared room. */
-  sharedAttachment(attachmentId: string): boolean {
+  /** The Rooms ids of the shared rooms on this server, archived channels included. */
+  sharedRoomIds(): Set<string> {
+    const rooms = new Set<string>();
+    for (const channelId of this.ids()) {
+      const channel = this.get(channelId);
+      if (channel.bridge && storedSharedRoom(channel)) rooms.add(channel.bridge.roomId);
+    }
+    return rooms;
+  }
+
+  /**
+   * The files of the shared rooms: on the messages of a room, and the copies on the messages of the
+   * execution threads, which have their own ids.
+   */
+  sharedAttachmentIds(): Set<string> {
+    const files = new Set<string>();
+    for (const channelId of this.ids()) {
+      if (!storedSharedRoom(this.get(channelId))) continue;
+      for (const entry of this.messages(channelId))
+        for (const attachment of entry.message.attachments ?? []) files.add(attachment.id);
+    }
     const rows = databaseRows(
       this.database.connection
-        .prepare("SELECT DISTINCT channel_id FROM projection_channel_messages WHERE instr(message_json, ?) > 0")
-        .all(JSON.stringify(attachmentId)),
+        .prepare("SELECT attachment_id, owner_id FROM projection_attachments WHERE owner_kind = 'thread-message'")
+        .all(),
     );
-    return rows.some((row) => {
-      const channelId = requiredStringColumn(row, "channel_id");
-      return this.exists(channelId) && storedSharedRoom(this.get(channelId)) !== null;
-    });
+    const shared = new Map<string, boolean>();
+    for (const row of rows) {
+      const owner = requiredStringColumn(row, "owner_id");
+      const threadId = owner.slice(0, owner.indexOf(":"));
+      const known = shared.get(threadId) ?? this.sharedThread(threadId);
+      shared.set(threadId, known);
+      if (known) files.add(requiredStringColumn(row, "attachment_id").slice(owner.length + 1));
+    }
+    return files;
+  }
+
+  /** Whether a file belongs to a shared room. */
+  sharedAttachment(attachmentId: string): boolean {
+    return this.sharedAttachmentIds().has(attachmentId);
   }
 
   channelForThread(threadId: string): string | null {

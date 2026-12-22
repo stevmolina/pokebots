@@ -65,6 +65,8 @@ export interface RoomsListenerOptions {
   deliver: (agentId: string, text: string, key: string) => Effect.Effect<void, unknown>;
   /** The person pressed Stop on a room page: listening goes off for this agent. */
   stopListening: (agentId: string) => Effect.Effect<void, unknown>;
+  /** Room ids that start no turn here: the shared rooms of this server. */
+  ignoredRooms?: () => ReadonlySet<string>;
   url?: string;
   fetch?: FetchLike;
   turnsPerHour?: number;
@@ -314,7 +316,11 @@ export class RoomsListener {
           return;
         }
         // A paused room gets no turn: the agent must not post there.
-        const messages = result.messages.filter((message) => !result.rooms[message.room]?.paused);
+        // A shared room starts turns only through its channel, which applies the room's guest setting.
+        const ignored = options.ignoredRooms?.() ?? new Set<string>();
+        const messages = result.messages.filter(
+          (message) => !result.rooms[message.room]?.paused && !ignored.has(message.room),
+        );
         if (messages.length === 0) {
           // An empty wait that came back at once (a shared slot, or a server that does not hold) waits a little.
           if (timeout === SHARED_WAIT_SECONDS || result.messages.length > 0 || Date.now() - waitStartedAt < 2_000)

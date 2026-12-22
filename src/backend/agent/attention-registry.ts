@@ -688,6 +688,14 @@ export class AttentionRegistry {
     );
   }
 
+  threadIdForRequest(requestId: RequestId): string | undefined {
+    return (
+      this.#prompts.get(requestId)?.publicThreadId ??
+      this.#approvals.get(requestId)?.approval.threadId ??
+      this.#takeovers.get(requestId)?.request.threadId
+    );
+  }
+
   /** The whole copy of one pending approval, as its `approval` event carried it. The snapshot has a cut copy. */
   pendingApproval(requestId: RequestId): AgentApproval | undefined {
     const pending = this.#approvals.get(requestId);

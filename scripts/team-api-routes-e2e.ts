@@ -1788,6 +1788,7 @@ const fakeAgents: TeamApiAgents = {
   },
   // Request 7 is the report of `agent-ada` that `pendingApproval` returns.
   agentIdForRequest: (requestId) => (requestId === 7 ? "agent-ada" : undefined),
+  threadIdForRequest: () => undefined,
   pendingApproval: (requestId) => {
     record("pendingApproval", requestId);
     // Longer than a runtime snapshot carries (240 characters), so only this read gives all of it.
@@ -10146,11 +10147,64 @@ async function runRouteChecks() {
       serverName: () => "Team API E2E",
       agentName: () => null,
     });
+    // The execution thread of the shared room, set when the room exists.
+    let roomThread: string | undefined;
+    const fileRow = (id: string): StorageUsage["files"][number] => ({
+      id,
+      name: `${id}.txt`,
+      size: 1,
+      kind: "file",
+      mimeType: "text/plain",
+      previewKind: "none",
+      previewUrl: null,
+      source: "attachment",
+      agentId: "agent-ada",
+      conversation: null,
+      messageId: null,
+      createdAt: new Date(0).toISOString(),
+      status: "available",
+      deletable: true,
+    });
+    const deletedFiles: string[] = [];
     channelHost = new TeamApiServer({
       appVersion: APP_VERSION,
       store,
-      agents: fakeAgents,
+      agents: {
+        ...fakeAgents,
+        threadIdForRequest: (requestId) => (requestId === 7 ? roomThread : undefined),
+      },
       agentAccess,
+      rooms: new RoomsService(
+        { accessToken: () => Effect.succeed("fixture-rooms-token"), refreshAccessToken: () => Effect.succeed(null) },
+        "https://rooms.example",
+        async () =>
+          Response.json({
+            rooms: ["r_1", "r_2"].map((id) => ({ id, name: id, notice: "", paused: false, role: "owner" })),
+          }),
+      ),
+      storage: {
+        usage: () =>
+          Effect.succeed<StorageUsage>({
+            scope: "host",
+            agentId: null,
+            conversationId: null,
+            scannedAt: new Date(0).toISOString(),
+            freeBytes: null,
+            breakdown: [],
+            agents: [],
+            conversations: [],
+            files: ["shared-room-file", "shared-copy", "other-file"].map(fileRow),
+            truncated: false,
+          }),
+        deleteFile: (fileId) =>
+          Effect.sync(() => {
+            deletedFiles.push(fileId);
+            return undefined;
+          }),
+        clear: () => Effect.void,
+        disk: () => Effect.die(new Error("Not in this test.")),
+        diskUse: () => Effect.die(new Error("Not in this test.")),
+      },
       mailbox: {
         resolveAttachment: (id) =>
           id === "shared-room-file"
@@ -10400,6 +10454,76 @@ async function runRouteChecks() {
       );
       ownerEvents.socket.close();
       adminEvents.socket.close();
+
+      // The other routes that reach the server's Rooms account, its files or its requests.
+      roomThread = pictures.store.context(sharedId, "agent-ada").threadId;
+      database.connection
+        .prepare(
+          `INSERT INTO projection_attachments
+             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
+           VALUES (?, 'thread-message', ?, 'plan.txt', '', '{}', ?, 0)`,
+        )
+        .run(`${roomThread}:m1:shared-copy`, `${roomThread}:m1`, createdAt);
+      const roomsRoute = (token: string, json: object) =>
+        call("POST", ROOMS_ROUTE, { ...as(token), capabilities: [ROOMS_CAPABILITY], json });
+      const roomIds = (reply: Reply) => list(field(reply.body, "rooms")).map((row) => field(row, "id"));
+      const ownerRooms = await roomsRoute(owner.sessionToken, { kind: "list" });
+      const adminRooms = await roomsRoute(adaToken, { kind: "list" });
+      const adminRead = await roomsRoute(adaToken, { kind: "read", roomId: "r_1", since: 0 });
+      const adminSend = await roomsRoute(adaToken, { kind: "send", roomId: "r_1", body: "hello" });
+      check(
+        "shared-rooms-v1: the rooms-v1 route does not list, read or post to a shared room for an admin",
+        isDeepStrictEqual(roomIds(ownerRooms), ["r_1", "r_2"]) &&
+          isDeepStrictEqual(roomIds(adminRooms), ["r_2"]) &&
+          adminRead.status === 404 &&
+          adminSend.status === 404,
+        [summary(ownerRooms), summary(adminRooms), summary(adminRead), summary(adminSend)],
+      );
+
+      const files = (reply: Reply) => list(field(reply.body, "files")).map((row) => field(row, "id"));
+      const usage = (token: string) =>
+        call("POST", STORAGE_ROUTES.usage, {
+          ...as(token),
+          capabilities: [STORAGE_CAPABILITY],
+          json: { scope: "host" },
+        });
+      const remove = (token: string, fileId: string) =>
+        call("POST", STORAGE_ROUTES.deleteFile, {
+          ...as(token),
+          capabilities: [STORAGE_CAPABILITY],
+          json: { fileId },
+        });
+      const ownerUsage = await usage(owner.sessionToken);
+      const adminUsage = await usage(adaToken);
+      const removed = [await remove(adaToken, "shared-room-file"), await remove(adaToken, "shared-copy")];
+      const copy = await call("GET", "/v1/attachments/shared-copy", as(adaToken));
+      check(
+        "shared-rooms-v1: storage does not show, download or delete a file of a shared room for an admin",
+        isDeepStrictEqual(files(ownerUsage), ["shared-room-file", "shared-copy", "other-file"]) &&
+          isDeepStrictEqual(files(adminUsage), ["other-file"]) &&
+          removed.every((reply) => reply.status === 404) &&
+          copy.status === 404 &&
+          deletedFiles.length === 0,
+        [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
+      );
+
+      const answers = callsOf("respondToApproval").length;
+      const answer = (token: string) =>
+        call("POST", TEAM_API_ROUTES.respond.approval, {
+          ...as(token),
+          json: { requestId: 7, decision: "decline" },
+        });
+      const adminAnswer = await answer(adaToken);
+      const memberAnswer = await answer(bobToken);
+      const reached = callsOf("respondToApproval").length - answers;
+      const ownerAnswer = await answer(owner.sessionToken);
+      check(
+        "shared-rooms-v1: an admin and a member cannot answer a request of work in a shared room",
+        [adminAnswer, memberAnswer].every((reply) => reply.status === 409 || reply.status === 404) &&
+          reached === 0 &&
+          ownerAnswer.status === 204,
+        [summary(adminAnswer), summary(memberAnswer), summary(ownerAnswer), reached],
+      );
     }
 
     const set = await put(png);
