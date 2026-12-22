@@ -234,6 +234,10 @@ export class AgentTasks implements TaskLanes {
     return this.#store.openTaskIds(agentId);
   }
 
+  pendingRuntimeTaskIds(agentId: string): readonly string[] {
+    return this.#store.openTaskIds(agentId, true);
+  }
+
   /** The archived side threads of this agent, with the time of each archive. It builds no task view. */
   archivedTasks(agentId: string): Array<{ taskId: string; archivedAt: string }> {
     return this.#store.archivedTasks(agentId);
@@ -853,12 +857,15 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * Stores the runtime of one thread, or null to follow the agent again, and sends the thread list.
-   * The caller has checked that the thread runs nothing and that the model is served.
+   * Stores the runtime of one thread, or null to follow the agent again.
+   * The caller checks the model and sends the thread list after the encompassing write commits.
    */
   setRuntime(task: AgentThreadRecord, runtime: AgentTaskRuntime | null): void {
     this.#store.setRuntime(task.threadId, runtime);
-    this.changed(task.agentId);
+  }
+
+  setPendingRuntime(task: AgentThreadRecord, runtime: AgentTaskRuntime | null | undefined): void {
+    this.#store.setPendingRuntime(task.threadId, runtime);
   }
 
   /**
@@ -1565,6 +1572,7 @@ export class AgentTasks implements TaskLanes {
       branch: this.#publicBranch(task),
       routineId: task.routineId,
       runtime: task.runtime,
+      ...(task.pendingRuntime !== undefined ? { pendingRuntime: task.pendingRuntime } : {}),
       runOn: task.runOn,
     };
   }

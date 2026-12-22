@@ -1,4 +1,5 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@pokebots/contracts/agent-memory-context";
+import { isKnownAgentProvider } from "@pokebots/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@pokebots/contracts/feedback";
 import type {
   AcpRegistryEntry,
@@ -3693,11 +3694,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       updateTaskRuntime: async (input) => {
         const task = findTask(input.agentId, input.taskId);
-        if (task.activeTurnId) throw new Error(sourceText("error.backend.threadStillRunning"));
+        if (input.cancelPending) {
+          delete task.pendingRuntime;
+          emitTasks(input.agentId);
+          return;
+        }
         const agent = agents.find((candidate) => candidate.id === input.agentId);
         const base =
           task.runtime ??
-          (agent
+          (agent && isKnownAgentProvider(agent.provider)
             ? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort }
             : undefined);
         const runtime =
@@ -3709,7 +3714,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
                 ...(input.model ? { model: input.model } : {}),
                 ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
               };
-        Object.assign(task, { runtime, updatedAt: new Date().toISOString() });
+        if (task.activeTurnId) task.pendingRuntime = runtime;
+        else {
+          task.runtime = runtime;
+          delete task.pendingRuntime;
+        }
         emitTasks(input.agentId);
       },
       deleteTask: async (input) => {

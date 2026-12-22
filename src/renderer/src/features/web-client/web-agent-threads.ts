@@ -1,4 +1,4 @@
-import type { ConversationSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentTasksSnapshot, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import {
@@ -18,6 +18,7 @@ import {
   withAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
+import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
@@ -66,6 +67,7 @@ import {
   readAgentTask,
   readAgentThreadAround,
   readAgentThreadPage,
+  readPendingThreadRuntimes,
   renameAgentThread,
   runQueuedMessageAsAgentTask,
   sendAgentTaskMessage,
@@ -126,6 +128,7 @@ function webAgentTasksPort(
   requested: () => boolean,
   queueOnlySupported: () => boolean,
   runtimeSettable: () => boolean,
+  runtimeQueueable: () => boolean,
   placeable: () => boolean,
   runnerV2: () => boolean,
 ): AgentTasksPort {
@@ -152,10 +155,12 @@ function webAgentTasksPort(
   };
   return {
     listTasks: async (agentId) => {
+      const withPending = (snapshot: AgentTasksSnapshot) =>
+        untrack(runtimeQueueable) ? run((host) => readPendingThreadRuntimes(host, snapshot)) : snapshot;
       // An effect callback can ask for the list: the capabilities are input here, not dependencies.
       if (untrack(summarySupported)) {
         const summary = await request()("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId });
-        return mergeAgentTasksSummary(summary).snapshot;
+        return withPending(mergeAgentTasksSummary(summary).snapshot);
       }
       let snapshot = await run((host) =>
         untrack(branchable)
@@ -188,7 +193,9 @@ function webAgentTasksPort(
             await request()("POST", AGENT_THREAD_RUNTIME_ROUTES.list, decodeThreadRuntimes, { agentId }),
           )
         : withRequests;
-      return untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes;
+      return withPending(
+        untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes,
+      );
     },
     // The Run on menu shows only while the host serves `agent-thread-placement-v1`.
     get placement() {
@@ -220,7 +227,7 @@ function webAgentTasksPort(
     closeTask: (input) => run((host) => agentTaskControl(host, "close", input)),
     reopenTask: (input) => run((host) => agentTaskControl(host, "reopen", input)),
     renameTask: (input) => run((host) => renameAgentThread(host, input)),
-    updateTaskRuntime: (input) => run((host) => updateAgentThreadRuntime(host, input)),
+    updateTaskRuntime: (input) => run((host) => updateAgentThreadRuntime(host, input, untrack(runtimeQueueable))),
     deleteTask: (input) => run((host) => deleteAgentThread(host, input)),
     markTaskRead: (input) => run((host) => markAgentThreadRead(host, input)),
     branchTask: (input) => run((host) => branchAgentThread(host, input)),
@@ -249,6 +256,7 @@ export function createWebAgentThreads(options: {
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
   const queueOnlySupported = () => workspace.state.capabilities.includes(MESSAGE_QUEUE_ONLY_CAPABILITY);
+  const runtimeQueueable = () => workspace.state.capabilities.includes(AGENT_THREAD_PENDING_RUNTIME_CAPABILITY);
   const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
   const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
   const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
@@ -262,6 +270,7 @@ export function createWebAgentThreads(options: {
     requested,
     queueOnlySupported,
     runtimeSettable,
+    runtimeQueueable,
     placeable,
     runnerV2,
   );
@@ -279,6 +288,7 @@ export function createWebAgentThreads(options: {
     pageable: () => workspace.state.capabilities.includes(AGENT_THREAD_PAGES_CAPABILITY),
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
     runtimeSettable,
+    refreshPendingRuntime: runtimeQueueable,
     placeable,
     // A reconnect sends a runtime snapshot, which reads the threads again.
     reloadKey: () => null,

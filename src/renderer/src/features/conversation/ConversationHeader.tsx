@@ -92,7 +92,19 @@ export function ConversationHeader() {
   /** A change chosen during a turn, in any thread. It applies from the next turn. */
   const pendingModel = () => {
     const agent = props.agent;
-    if (!agent || !(working() || runningThreads() > 0)) return undefined;
+    if (!agent) return undefined;
+    if (sideThreadOpen()) {
+      const control = props.threads?.runtime;
+      if (control?.pending === undefined) return undefined;
+      const running = control.current ?? agent;
+      const next = control.pending ?? agent;
+      return {
+        running: runtimeLabel(running, next),
+        next: runtimeLabel(next, running),
+        onUndo: control.onUndo,
+      };
+    }
+    if (!(working() || runningThreads() > 0)) return undefined;
     const running: BadgeRuntime = (working() ? runningTurnRuntime() : null) ?? agent;
     const next: BadgeRuntime = agent.pendingRuntime ?? {
       provider: settingsProvider(),

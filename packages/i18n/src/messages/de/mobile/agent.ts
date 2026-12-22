@@ -339,6 +339,9 @@ export const messages = {
   "mobile.agent.runtime.retryModels": "Modelle erneut laden",
   "mobile.agent.calmModel.new": "Neu",
   "mobile.agent.calmModel.olderModels": "Ältere Modelle",
+  "mobile.agent.calmModel.modelNextTurnDetail": "{running} beendet diesen Durchlauf. {next} startet mit dem nächsten.",
+  "mobile.agent.calmModel.undoModelChange": "Modellwechsel rückgängig machen",
+  "mobile.agent.calmModel.useAgentModel": "Modell des Agenten verwenden",
   "mobile.agent.calmModel.threadNote":
     "Gilt nur für diesen Chat. Der Agent und seine anderen Chats behalten ihr Modell.",
   "mobile.agent.calmModel.noMatches": "Keine Modelle entsprechen deiner Suche.",

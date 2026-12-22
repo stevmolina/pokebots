@@ -673,6 +673,17 @@ export function parseUpdateAgentTaskRuntime(value: unknown): UpdateAgentTaskRunt
   const task = parseAgentTask(value);
   if (!isObject(value)) throw new Error("Invalid task request.");
   const result: UpdateAgentTaskRuntimeInput = { ...task };
+  if (value.cancelPending !== undefined) {
+    if (
+      value.cancelPending !== true ||
+      value.inherit !== undefined ||
+      value.provider !== undefined ||
+      value.model !== undefined ||
+      value.reasoningEffort !== undefined
+    )
+      throw new Error("Invalid thread runtime request.");
+    return { ...result, cancelPending: true };
+  }
   if (value.provider !== undefined) {
     if (!isAgentProvider(value.provider)) throw new Error("Invalid agent provider.");
     result.provider = value.provider;

@@ -108,6 +108,7 @@ import {
   AGENT_THREAD_LINEAGE_CAPABILITY,
   withAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
+import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
@@ -435,6 +436,7 @@ import {
   readAgentMemories,
   readAgentMemorySelection,
   readAgentTask,
+  readPendingThreadRuntimes,
   renameAgentThread,
   runQueuedMessageAsAgentTask,
   sendAgentTaskMessage,
@@ -1582,10 +1584,13 @@ export function createHostRequestActions({
         : snapshot;
       // A thread that picked its own model shows it; one that follows its agent shows none.
       if (!has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) return branched;
-      return withAgentThreadRuntimes(
+      const withRuntime = withAgentThreadRuntimes(
         branched,
         await runTeamRequest(listAgentThreadRuntimes(threadRuntimeApi(serverId), agentId)),
       );
+      return has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+        ? runTeamRequest(readPendingThreadRuntimes(threadRuntimeApi(serverId), withRuntime))
+        : withRuntime;
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
     startAgentTask: async (input, serverId) =>
@@ -1597,7 +1602,13 @@ export function createHostRequestActions({
             : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
       ),
     updateAgentTaskRuntime: async (input, serverId) =>
-      runTeamRequest(updateAgentThreadRuntime(threadRuntimeApi(serverId), input)),
+      runTeamRequest(
+        updateAgentThreadRuntime(
+          threadRuntimeApi(serverId),
+          input,
+          has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY),
+        ),
+      ),
     // A host with `session-runner-v2` answers `machines-v2` with metadata; without it the v1
     // shape answers, unchanged.
     loadSessionMachines: async (agentId, serverId) =>

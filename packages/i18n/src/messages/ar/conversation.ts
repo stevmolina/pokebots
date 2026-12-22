@@ -60,6 +60,8 @@ export const messages = {
   "conversation.header.remoteOffline": "الخادم غير متصل",
   "conversation.header.publish": "نشر الوكيل",
   "conversation.header.modelsUnavailable": "تتوفر النماذج بعد اتصال واجهة CLI لوكيل.",
+  "conversation.header.undoModelChange": "التراجع عن تغيير النموذج",
+  "conversation.header.useAgentModel": "استخدام نموذج الوكيل",
   "conversation.header.modelNextTurn": "بعد هذا الدور",
   "conversation.header.modelNextTurnDetail": "يُنهي {running} هذا الدور. يبدأ {next} مع الدور التالي.",
   "conversation.sidePanel.label": "اللوحة الجانبية",

@@ -14,6 +14,15 @@ import {
   AGENT_THREAD_LINEAGE_ROUTES,
   isAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
+import {
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES,
+  withPendingThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import {
+  AGENT_THREAD_RUNTIME_ROUTES,
+  isAgentThreadRuntimes,
+  withAgentThreadRuntimes,
+} from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
 import {
   decodeHomeAgentRulesResponse,
@@ -1505,6 +1514,92 @@ try {
   assert.equal(finished.activity, undefined);
   assert.equal(finished.progress, null);
   report.checks.sideTaskActivityFollowsProviderWork = true;
+
+  const startHeld = async (tag: string) => {
+    const started = await call(AGENT_TASKS_ROUTES.start, 200, token, { agentId: target.id, text: `HOLD ${tag}` });
+    assert.ok(isAgentTask(started));
+    await fixtureLog(tag);
+    return started.id;
+  };
+  const siblingId = await startHeld("MODEL-SIBLING");
+  const switchingId = await startHeld("MODEL-CURRENT");
+  const update = { agentId: target.id, taskId: switchingId };
+  const pick = { provider: "codex", model: "gpt-6.3-astra", reasoningEffort: "xhigh" };
+  const setRuntime = (choice: TeamProtocolV2Json, status = 200) =>
+    call(AGENT_THREAD_PENDING_RUNTIME_ROUTES.update, status, token, choice);
+  const runtimes = async (taskId: string) => {
+    const body = { agentId: target.id };
+    const [active, pending, list] = await Promise.all([
+      call(AGENT_THREAD_RUNTIME_ROUTES.list, 200, token, body),
+      call(AGENT_THREAD_PENDING_RUNTIME_ROUTES.list, 200, token, body),
+      call(AGENT_TASKS_ROUTES.list, 200, token, body),
+    ]);
+    assert.ok(isAgentTasksSnapshot(list) && isAgentThreadRuntimes(active));
+    return withPendingThreadRuntimes(withAgentThreadRuntimes(list, active), pending).tasks.find(
+      (task) => task.id === taskId,
+    );
+  };
+  const originalTurn = (await runtimes(switchingId))?.activeTurnId;
+  assert.ok(originalTurn);
+  await call(AGENT_THREAD_RUNTIME_ROUTES.update, 409, token, { ...update, ...pick });
+  await access("view");
+  await setRuntime({ ...update, ...pick }, 403);
+  await access("chat");
+  await setRuntime({ ...update, ...pick, model: "fixture-unavailable-model" }, 409);
+  await setRuntime({ ...update, ...pick, reasoningEffort: "low" });
+  await setRuntime({ ...update, reasoningEffort: "xhigh" });
+  assert.deepEqual((await runtimes(switchingId))?.pendingRuntime, pick);
+  assert.equal((await runtimes(switchingId))?.activeTurnId, originalTurn);
+  assert.equal((await runtimes(siblingId))?.pendingRuntime, undefined);
+  const persistedChoice = database.connection
+    .prepare("SELECT pending_runtime FROM projection_agent_threads WHERE thread_id = ?")
+    .get(switchingId);
+  assert.deepEqual(JSON.parse(String(persistedChoice?.pending_runtime)), pick);
+
+  await setRuntime({ ...update, cancelPending: true });
+  assert.equal((await runtimes(switchingId))?.pendingRuntime, undefined);
+  await setRuntime({ ...update, ...pick });
+  await send(target.id, "HOLD MODEL-NEXT", switchingId);
+  assert.ok(!(await fixtureEntries()).some((entry) => entry.tag === "MODEL-NEXT"));
+  await writeFile(join(root, "release-MODEL-CURRENT"), "");
+  const next = await fixtureLog("MODEL-NEXT");
+  assert.equal(next.model, pick.model);
+  assert.equal(next.effort, pick.reasoningEffort);
+  assert.deepEqual((await runtimes(switchingId))?.runtime, pick);
+  assert.ok((await runtimes(siblingId))?.activeTurnId);
+  assert.equal(store.get(target.id)?.model, target.model);
+
+  await setRuntime({ ...update, inherit: true });
+  assert.equal((await runtimes(switchingId))?.pendingRuntime, null);
+  await setRuntime({ ...update, cancelPending: true });
+  assert.deepEqual((await runtimes(switchingId))?.runtime, pick);
+  await setRuntime({ ...update, inherit: true });
+  await send(target.id, "RUN MODEL-INHERITED", switchingId);
+  await writeFile(join(root, "release-MODEL-NEXT"), "");
+  assert.equal((await fixtureLog("MODEL-INHERITED")).model, target.model);
+  assert.equal((await runtimes(switchingId))?.runtime, null);
+  assert.equal((await runtimes(switchingId))?.pendingRuntime, undefined);
+  await writeFile(join(root, "release-MODEL-SIBLING"), "");
+  report.checks.queuedThreadRuntimeAppliesBeforeNextMessage = true;
+  report.checks.queuedThreadRuntimeSupportsReplacementCancellationAndInheritance = true;
+  report.checks.queuedThreadRuntimeKeepsSiblingAndMainModelAndOldApiBehavior = true;
+
+  await runCauseEffect(agents.updateAgent({ agentId: target.id, access: "full" }));
+  const handoffId = await startHeld("MODEL-HANDOFF");
+  const thread = (await task(target.id, handoffId))?.threadId;
+  assert.ok(thread);
+  assert.ok(database.activeProviderSession(thread, "codex"));
+  await setRuntime({ agentId: target.id, taskId: handoffId, provider: "opencode", model: "opencode/big-pickle" });
+  await send(target.id, "Continue this thread on the new provider.", handoffId);
+  await writeFile(join(root, "release-MODEL-HANDOFF"), "");
+  await waitFor("the handoff delivery on the new provider", async () =>
+    (await chat(target.id, handoffId)).messages.find(
+      (message) => message.source === "agent" && message.text === "Ready.",
+    ),
+  );
+  assert.equal(database.activeProviderSession(thread, "codex"), null);
+  assert.ok(database.activeProviderSession(thread, "opencode"));
+  report.checks.queuedThreadRuntimeHandsOffToAnotherProvider = true;
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
