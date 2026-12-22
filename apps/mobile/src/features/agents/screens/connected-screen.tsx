@@ -76,6 +76,7 @@ import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
 import { useRatingAskGate } from "@/features/rating-ask/model/use-rating-ask-gate";
 import { RoomInvitationRow } from "@/features/rooms-shared/components/room-invitation-row";
+import { reachableRoomServers } from "@/features/rooms-shared/model/room-machines";
 import { useSharedRoomInvitations, useSharedRoomServers } from "@/features/rooms-shared/model/use-shared-rooms";
 import {
   HOME_SEARCH_HEIGHT,
@@ -471,7 +472,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         !(server.role === "owner" && current.canShareRooms(server.id)),
     ),
   );
-  const roomServer = useSharedRoomServers()[0];
+  const roomServers = useSharedRoomServers();
+  // In All machines, a server that does not answer is left out.
+  const roomServer = (allMachines ? reachableRoomServers(roomServers) : roomServers)[0];
   const roomInvitations = useSharedRoomInvitations();
   const channelAgents = useMemo(
     () => new Map(agents.filter((agent) => agent.serverId === activeServer.id).map((agent) => [agent.id, agent])),

@@ -1,12 +1,20 @@
-import type { SharedRoomInvitation, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import type { ChannelSummary } from "@pokebots/contracts/ipc";
+import type { SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import {
+  type MachineRoom,
+  machineRooms,
+  mergeInvitations,
+  reachableRoomServers,
+  type WaitingInvitation,
+} from "./room-machines";
 
 /** The host caches its Rooms answer for 10 s, so a shorter interval would read the same answer. */
 const STATE_INTERVAL_MS = 20_000;
@@ -45,15 +53,12 @@ export function useRefreshSharedRooms() {
   return useCallback((serverId: string) => queries.invalidateQueries({ queryKey: stateKey(serverId) }), [queries]);
 }
 
-export interface WaitingInvitation extends SharedRoomInvitation {
-  /** The server that gets the room. The open server when more than one has the invitation. */
-  serverId: string;
-  serverIds: string[];
-}
-
 /** The invitations that wait, once each, from every server that can answer them. */
 export function useSharedRoomInvitations(): WaitingInvitation[] {
-  const servers = useSharedRoomServers();
+  return useInvitationsOf(useSharedRoomServers());
+}
+
+function useInvitationsOf(servers: readonly { id: string }[]): WaitingInvitation[] {
   const { channelStore } = useMobileWorkspaceActions();
   const focused = useIsFocused();
   const foreground = useAppForeground();
@@ -65,17 +70,48 @@ export function useSharedRoomInvitations(): WaitingInvitation[] {
     })),
     combine: (results) => results.map((result) => result.data?.invitations ?? []),
   });
-  return useMemo(() => {
-    const byId = new Map<string, WaitingInvitation>();
-    answers.forEach((invitations, index) => {
-      const serverId = servers[index]?.id;
-      if (!serverId) return;
-      for (const invitation of invitations) {
-        const known = byId.get(invitation.id);
-        if (known) known.serverIds.push(serverId);
-        else byId.set(invitation.id, { ...invitation, serverId, serverIds: [serverId] });
-      }
-    });
-    return [...byId.values()];
-  }, [answers, servers]);
+  return useMemo(
+    () => mergeInvitations(servers.map((server, index) => ({ serverId: server.id, invitations: answers[index] ?? [] }))),
+    [answers, servers],
+  );
+}
+
+/**
+ * The invitations and the shared rooms of All machines: from each server that this person owns, has
+ * shared rooms and answers now. A change of one server's channel list reads only that list again.
+ */
+export function useAllMachineRooms(): { invitations: WaitingInvitation[]; rooms: MachineRoom[] } {
+  const owned = useSharedRoomServers();
+  const servers = useMemo(() => reachableRoomServers(owned), [owned]);
+  const invitations = useInvitationsOf(servers);
+  const hidden = useMobileWorkspaceSelector((current) => current.hiddenChannelIdsByServer);
+  const { channelStore } = useMobileWorkspaceActions();
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = servers.map((server) => channelStore.subscribe(server.id, listener));
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [channelStore, servers],
+  );
+  const kept = useRef<ChannelSummary[][]>([]);
+  const lists = useSyncExternalStore(subscribe, () => {
+    const next = servers.map((server) => channelStore.get(server.id).channels);
+    const same = next.length === kept.current.length && next.every((list, index) => list === kept.current[index]);
+    if (!same) kept.current = next;
+    return kept.current;
+  });
+  const rooms = useMemo(
+    () =>
+      machineRooms(
+        servers.map((server, index) => ({
+          serverId: server.id,
+          channels: lists[index] ?? [],
+          hiddenIds: hidden[server.id] ?? [],
+        })),
+      ),
+    [servers, lists, hidden],
+  );
+  return { invitations, rooms };
 }

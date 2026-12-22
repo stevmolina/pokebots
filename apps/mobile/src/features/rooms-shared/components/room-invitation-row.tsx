@@ -8,7 +8,7 @@ import { useCalmColors } from "@/shared/lib/calm-colors";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
-import type { WaitingInvitation } from "../model/use-shared-rooms";
+import type { WaitingInvitation } from "../model/room-machines";
 
 /** An invitation that waits, at the top of the chat list, in the size and type of a chat row. */
 export function RoomInvitationRow({ invitation }: { invitation: WaitingInvitation }) {

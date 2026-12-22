@@ -15,6 +15,7 @@ import { RoomBotsChoice, toggled } from "../components/room-bots-choice";
 import { invitees, RoomPeopleField } from "../components/room-people-field";
 import { RoomServerSection } from "../components/room-server-section";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
+import { reachableRoomServers } from "../model/room-machines";
 import { INVITE_FAILURE_LABEL, type PeopleChip } from "../model/shared-room";
 import { useRoomAction } from "../model/use-room-action";
 import { useRefreshSharedRooms, useSharedRoomServers } from "../model/use-shared-rooms";
@@ -25,7 +26,10 @@ export function NewRoomScreen() {
   const params = useLocalSearchParams<{ serverId?: string; agentId?: string }>();
   const { channelStore } = useMobileWorkspaceActions();
   const refresh = useRefreshSharedRooms();
-  const servers = useSharedRoomServers();
+  const owned = useSharedRoomServers();
+  // A server that does not answer is no choice, apart from the one that the person opened this for.
+  const reachable = reachableRoomServers(owned);
+  const servers = owned.filter((server) => server.id === params.serverId || reachable.includes(server));
   const [pickedServer, setPickedServer] = useState(params.serverId ?? "");
   const serverId = servers.some((server) => server.id === pickedServer) ? pickedServer : (servers[0]?.id ?? "");
   const [name, setName] = useState("");

@@ -281,10 +281,13 @@ export const ChannelListRow = memo(function ChannelListRow({
   rightInset = 20,
   scrolling = false,
   index = 0,
+  onOpen,
 }: {
   channel: ChannelSummary;
   serverId: string;
   agents: ReadonlyMap<string, MobileAgent>;
+  /** For a row of All machines: runs before the chat opens. The row has no swipe, drag or menu. */
+  onOpen?: (serverId: string) => void;
   pinned?: boolean;
   leftInset?: number;
   rightInset?: number;
@@ -333,7 +336,7 @@ export const ChannelListRow = memo(function ChannelListRow({
   // A pinned chat sits in the header, so it keeps its swipe and its menu. A list row draws the
   // picture first. The swipe and the menu mount when the list stops.
   const rowChrome = useListRowChrome(!pinned, scrolling, index);
-  const chrome = pinned || rowChrome;
+  const chrome = !onOpen && (pinned || rowChrome);
   const openName = title
     ? t("mobile.channel.list.openWithTitle", { name: channel.name, title })
     : t("mobile.channel.list.open", { name: channel.name });
@@ -359,16 +362,30 @@ export const ChannelListRow = memo(function ChannelListRow({
   const trigger = (
     <ChatLinkPressable
       chatId={channel.id}
+      {...(onOpen
+        ? {
+            onPress: () => {
+              onOpen(serverId);
+              router.push({ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } });
+            },
+          }
+        : null)}
       accessibilityRole="button"
       accessibilityLabel={
         unread ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}` : openLabel
       }
-      accessibilityActions={[
-        {
-          name: "pin",
-          label: t(isPinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", { name: channel.name }),
-        },
-      ]}
+      accessibilityActions={
+        onOpen
+          ? []
+          : [
+              {
+                name: "pin",
+                label: t(isPinned ? "mobile.agent.pin.unpinNamed" : "mobile.agent.pin.pinNamed", {
+                  name: channel.name,
+                }),
+              },
+            ]
+      }
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "pin") togglePin();
       }}
@@ -486,7 +503,9 @@ export const ChannelListRow = memo(function ChannelListRow({
       )}
     </ChatLinkPressable>
   );
-  const content = !chrome ? (
+  const content = onOpen ? (
+    trigger
+  ) : !chrome ? (
     <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
       <Link.Trigger>{trigger}</Link.Trigger>
     </Link>
