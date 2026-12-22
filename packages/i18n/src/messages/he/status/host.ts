@@ -18,7 +18,8 @@ export const messages = {
   "status.host.bridgeLinkedNote": "{person} קישר/ה את הערוץ לחדר {room}. מעכשיו הודעות כאן נשלחות לכל שרת בחדר.",
   "status.host.bridgeUnlinkedNote": "{person} ביטל/ה את קישור הערוץ לחדר {room}.",
   "status.host.sharedRoomStopped": "הבוטים נעצרו במגבלה. שלחו הודעה כדי שימשיכו.",
-  "status.host.sharedRoomNoToolFree": "אינני יכול לענות בחדר הזה. במחשב הזה אינני יכול לענות בלי כלים.",
+  "status.host.sharedRoomNoToolFree":
+    "אינני יכול לענות כאן עדיין. הבעלים שלי יכול לשנות זאת: בהגדרות, לפתוח את ספקים ולחבר את Claude, ChatGPT, DeepSeek או OpenRouter.",
   "status.host.sharedRoomGuestBusy": "יש כאן יותר מדי בקשות לבוטים. נסו שוב מאוחר יותר.",
   "status.host.sharedRoomFileUnavailable": "הקובץ לא זמין: {name}",
   "status.host.sharedRoomJoined": "{person} הצטרף לחדר.",

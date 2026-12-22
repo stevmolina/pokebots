@@ -18,7 +18,8 @@ export const messages = {
     "ربط {person} هذه القناة بالغرفة {room}. الرسائل هنا تذهب الآن إلى كل خادم في الغرفة.",
   "status.host.bridgeUnlinkedNote": "ألغى {person} ربط هذه القناة بالغرفة {room}.",
   "status.host.sharedRoomStopped": "توقفت البوتات عند الحد. أرسل رسالة لتتابع.",
-  "status.host.sharedRoomNoToolFree": "لا أستطيع الرد في هذه الغرفة. لا يمكنني الرد دون أدوات على هذا الكمبيوتر.",
+  "status.host.sharedRoomNoToolFree":
+    "لا أستطيع الرد هنا بعد. يمكن لمالكي تغيير ذلك: من الإعدادات، افتح المزوّدون واربط Claude أو ChatGPT أو DeepSeek أو OpenRouter.",
   "status.host.sharedRoomGuestBusy": "هناك طلبات كثيرة على البوتات هنا. حاول لاحقًا.",
   "status.host.sharedRoomFileUnavailable": "الملف غير متاح: {name}",
   "status.host.sharedRoomJoined": "انضم {person} إلى الغرفة.",
