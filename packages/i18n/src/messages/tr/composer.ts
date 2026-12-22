@@ -92,6 +92,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "Sunucu uyandırılıyor…",
   "composer.placeholder.cliSetup": "Başlamak için ajan CLI kurulumunu tamamlayın",
   "composer.placeholder.reply": "Yanıtla…",
+  "composer.reconnect.body": "Şimdi gönderebilirsiniz. Sunucu geri geldiğinde mesaj iletilir.",
   "composer.placeholder.message": "{name} adlı ajana mesaj gönder",
   "composer.placeholder.messageAgent": "Ajana mesaj gönder",
   "composer.placeholder.answer": "Yanıtınızı yazın",

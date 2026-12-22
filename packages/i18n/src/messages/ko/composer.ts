@@ -88,6 +88,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "서버를 깨우는 중…",
   "composer.placeholder.cliSetup": "시작하려면 에이전트 CLI 설정을 완료하세요",
   "composer.placeholder.reply": "답장…",
+  "composer.reconnect.body": "지금 보낼 수 있습니다. 서버가 돌아오면 메시지가 전송됩니다.",
   "composer.placeholder.message": "{name}에게 메시지 보내기",
   "composer.placeholder.messageAgent": "에이전트에게 메시지 보내기",
   "composer.add.label": "프롬프트에 추가",

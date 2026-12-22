@@ -91,6 +91,7 @@ export const messages = {
   "composer.placeholder.hostWaking": "サーバーを起動しています…",
   "composer.placeholder.cliSetup": "開始するには、エージェント CLI の設定を完了してください",
   "composer.placeholder.reply": "返信…",
+  "composer.reconnect.body": "今すぐ送信できます。サーバーが復帰するとメッセージが送られます。",
   "composer.placeholder.message": "{name} にメッセージを送る",
   "composer.placeholder.messageAgent": "エージェントにメッセージを送る",
   "composer.placeholder.answer": "回答を入力",

@@ -86,6 +86,7 @@ export const messages = defineMessages("composer", {
   "composer.placeholder.hostWaking": "Waking the server…",
   "composer.placeholder.cliSetup": "Complete agent CLI setup to start",
   "composer.placeholder.reply": "Reply…",
+  "composer.reconnect.body": "You can send now. The message goes out when the server is back.",
   "composer.placeholder.message": "Message {name}",
   "composer.placeholder.messageAgent": "Message agent",
   "composer.placeholder.answer": "Type your answer",

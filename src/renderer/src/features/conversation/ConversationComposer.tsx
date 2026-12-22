@@ -67,6 +67,9 @@ const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<stri
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
 
 /** @internal Stable HMR boundary for conversation composer. */
+/** How long a joined server is away before the notice above the message box says so. */
+const RECONNECT_NOTICE_DELAY_MS = 2000;
+
 export function ConversationComposer() {
   const {
     agentReady,
@@ -208,6 +211,40 @@ export function ConversationComposer() {
   // A provider start, restart or server reconnect is short. Keys typed in it must not drop, so only a
   // lasting stop locks the text. Sending still waits for the agent. Without an agent, no draft keeps the text.
   const editorLocked = () => !agentReady() && !((props.agent || channel) && agentStarting());
+  /** The server that this message will wait for: it does not answer now, and the outbox can hold the message. */
+  const waitedServer = () => {
+    const server = props.server;
+    return props.sendsWaitForHost && canSend() && server && server.state !== "online" ? server : undefined;
+  };
+  /** Why the agent is not ready. The empty message box shows it, and Send while it is off. */
+  const notReadyText = () => {
+    const waited = waitedServer();
+    if (waited) return t("server.connection.reconnecting", { name: waited.name });
+    if (props.agentsConnecting) return t("common.connecting");
+    // The host answers and only its status is late, so a message goes out at once.
+    if (canSend()) return messageLabel();
+    if (!props.runtime && props.server?.kind !== "remote") return t("composer.placeholder.cliSetup");
+    // A host reports "starting" until its own status arrives. That is not news about the provider, so the
+    // composer keeps saying it connects.
+    if (props.server?.state === "online")
+      return agentStarting() ? t("common.connecting") : t("composer.placeholder.hostSetup");
+    if (props.server?.hostedSleep === "sleeping") return t("composer.placeholder.hostSleeping");
+    if (props.server?.hostedSleep === "waking") return t("composer.placeholder.hostWaking");
+    return t("composer.placeholder.connectHost");
+  };
+  /** A short drop mends itself, so the reconnect notice waits this long. */
+  const [longWait, setLongWait] = createSignal(false);
+  createEffect(
+    () => waitedServer()?.id,
+    (serverId) => {
+      setLongWait(false);
+      if (!serverId) return;
+      const timer = setTimeout(() => setLongWait(true), RECONNECT_NOTICE_DELAY_MS);
+      return () => clearTimeout(timer);
+    },
+  );
+  /** Shown while the user writes. The empty box says the same in its placeholder. */
+  const reconnectNotice = () => (longWait() && composerHasContent() ? waitedServer() : undefined);
   // Each chat gets its own queue panel. One shared panel animated the rows and the height of the
   // previous chat's queue into this one, and the chat jumped while it resized (#3770). The keyed
   // <Show> builds its child again only when the child function takes the key as a parameter.
@@ -461,6 +498,8 @@ export function ConversationComposer() {
     voicePhase() === "recording" ? undefined : sendShortcutAriaKey(deviceSendShortcut(props.platform));
   const sendTitle = () => {
     if (voicePhase() === "recording") return undefined;
+    // Send is off: the reason is more use than the shortcut.
+    if (!canSend()) return notReadyText();
     const shortcut = deviceSendShortcut(props.platform);
     // While the agent works, Enter and Cmd+Enter (Ctrl+Enter) do opposite things: say which is which.
     if (shortcut === "enter" && submitOnModEnter()) {
@@ -623,6 +662,19 @@ export function ConversationComposer() {
                     {t("composer.queueEdit.cancel")}
                   </Button>
                 }
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={reconnectNotice()}>
+            {(server) => (
+              <ComposerNotice
+                title={t("server.connection.reconnecting", { name: server().name })}
+                body={[
+                  server().issue ? localizeSourceText(server().issue?.message ?? "") : "",
+                  t("composer.reconnect.body"),
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               />
             )}
           </ComposerStackCard>
@@ -796,21 +848,7 @@ export function ConversationComposer() {
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
               placeholder={
                 !agentReady()
-                  ? props.agentsConnecting
-                    ? t("common.connecting")
-                    : props.runtime
-                      ? props.server?.state === "online"
-                        ? // The web client reports "starting" until the host's own status arrives. That is not
-                          // news about the provider, so the composer keeps saying it connects.
-                          agentStarting()
-                          ? t("common.connecting")
-                          : t("composer.placeholder.hostSetup")
-                        : props.server?.hostedSleep === "sleeping"
-                          ? t("composer.placeholder.hostSleeping")
-                          : props.server?.hostedSleep === "waking"
-                            ? t("composer.placeholder.hostWaking")
-                            : t("composer.placeholder.connectHost")
-                      : t("composer.placeholder.cliSetup")
+                  ? notReadyText()
                   : replyTarget()
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
