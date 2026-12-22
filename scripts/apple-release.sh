@@ -1,8 +1,7 @@
 #!/bin/bash
 # Run in a clean, dedicated worktree. Never installs over a local app.
 # GitHub runs it from pokebots-apple-release.yml, which sets APPLE_API_KEY_PATH, APPLE_API_KEY_ID and
-# APPLE_API_ISSUER (App Store Connect key) and POKEBOTS_IOS_PROFILE (App Store profile name).
-# Without them, the script uses the Keychain profile and the Xcode account of this Mac.
+# APPLE_API_ISSUER (App Store Connect key). Without them, notarize uses the Keychain profile of this Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 team=XH364AH8HH
@@ -77,26 +76,12 @@ case "${1:-}" in
     : "${POKEBOTS_BUILD_NUMBER:?Set the same build number as for ios-project}"
     cd apps/mobile/ios
     signing=(-allowProvisioningUpdates DEVELOPMENT_TEAM="$team")
-    if [[ -n "${POKEBOTS_IOS_PROFILE:-}" ]]; then
-      # Only the app target gets the profile. As xcodebuild arguments these settings would also
-      # reach the pods, which reject a profile.
-      ruby -rxcodeproj -e '
-        project = Xcodeproj::Project.open("Pokebots.xcodeproj")
-        target = project.targets.find { |item| item.name == "Pokebots" } or abort "No Pokebots target"
-        target.build_configurations.each do |config|
-          config.build_settings.delete_if { |key, _| key.start_with?("CODE_SIGN_IDENTITY", "PROVISIONING_PROFILE") }
-          config.build_settings.merge!(
-            "CODE_SIGN_STYLE" => "Manual", "CODE_SIGN_IDENTITY" => "Apple Distribution",
-            "DEVELOPMENT_TEAM" => ARGV[0], "PROVISIONING_PROFILE_SPECIFIER" => ARGV[1])
-        end
-        project.save
-      ' "$team" "$POKEBOTS_IOS_PROFILE"
-      signing=()
-    fi
+    # GitHub has no Xcode account. It signs in the next step, away from the build scripts.
+    if [[ -n "${POKEBOTS_IOS_UNSIGNED:-}" ]]; then signing=(CODE_SIGNING_ALLOWED=NO); fi
     workspace=( *.xcworkspace )
     [[ ${#workspace[@]} == 1 && -d "$workspace" ]]
     xcodebuild -workspace "$workspace" -scheme Pokebots -configuration Release -destination 'generic/platform=iOS' \
-      -derivedDataPath "$PWD/DerivedData" -jobs 3 -archivePath "$PWD/Pokebots.xcarchive" ${signing[@]+"${signing[@]}"} archive
+      -derivedDataPath "$PWD/DerivedData" -jobs 3 -archivePath "$PWD/Pokebots.xcarchive" "${signing[@]}" archive
     ;;
   testflight)
     cd apps/mobile/ios
@@ -105,24 +90,48 @@ case "${1:-}" in
     codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
     plutil -create xml1 ExportOptions.plist
     plutil -insert method -string app-store-connect ExportOptions.plist
-    plutil -insert teamID -string "$team" ExportOptions.plist
-    if [[ -n "${POKEBOTS_IOS_PROFILE:-}" ]]; then
-      plutil -insert destination -string export ExportOptions.plist
-      plutil -insert signingStyle -string manual ExportOptions.plist
-      plutil -insert signingCertificate -string 'Apple Distribution' ExportOptions.plist
-      plutil -insert manageAppVersionAndBuildNumber -bool false ExportOptions.plist
-      plutil -insert provisioningProfiles -json '{}' ExportOptions.plist
-      plutil -insert 'provisioningProfiles.xyz\.pokebots\.mobile' -string "$POKEBOTS_IOS_PROFILE" ExportOptions.plist
-      xcodebuild -exportArchive -archivePath Pokebots.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath export
-      ipa=( export/*.ipa )
-      [[ ${#ipa[@]} == 1 && -f "$ipa" ]]
-      API_PRIVATE_KEYS_DIR="$(dirname "$APPLE_API_KEY_PATH")" xcrun altool --upload-app --type ios --file "$ipa" \
-        --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
-      exit
-    fi
     plutil -insert destination -string upload ExportOptions.plist
+    plutil -insert teamID -string "$team" ExportOptions.plist
     xcodebuild -exportArchive -archivePath Pokebots.xcarchive -exportOptionsPlist ExportOptions.plist \
       -exportPath export -allowProvisioningUpdates
     ;;
-  *) echo "Use mac, notarize, ios or testflight (GitHub: mac-build, mac-package, ios-project, ios-archive)" >&2; exit 2 ;;
+  ios-sign)
+    # Signs a copy of the archived app with the App Store profile and packs the IPA. `codesign` does
+    # it because `xcodebuild -exportArchive` without an Xcode account refuses a profile that Xcode made.
+    : "${POKEBOTS_IOS_PROFILE:?Set the path of the App Store profile}"
+    : "${POKEBOTS_KEYCHAIN:?Set the keychain that holds the Apple Distribution certificate}"
+    cd apps/mobile/ios
+    rm -rf export
+    mkdir -p export/Payload
+    ditto Pokebots.xcarchive/Products/Applications/Pokebots.app export/Payload/Pokebots.app
+    app=export/Payload/Pokebots.app
+    [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == xyz.pokebots.mobile ]]
+    [[ ! -e "$app/PlugIns" && ! -e "$app/Extensions" ]] || { echo "An app extension needs its own profile"; exit 1; }
+    security cms -D -i "$POKEBOTS_IOS_PROFILE" -o export/profile.plist
+    [[ $(plutil -extract Entitlements.application-identifier raw export/profile.plist) == "$team.xyz.pokebots.mobile" ]]
+    # The profile grants only the basic rights. A new right (push, app groups) needs a new profile.
+    own=$(plutil -convert json -o - Pokebots/Pokebots.entitlements)
+    [[ $own == '{}' ]] || { echo "The profile does not cover these entitlements: $own"; exit 1; }
+    plutil -create xml1 export/app.entitlements
+    plutil -insert application-identifier -string "$team.xyz.pokebots.mobile" export/app.entitlements
+    plutil -insert 'com\.apple\.developer\.team-identifier' -string "$team" export/app.entitlements
+    plutil -insert get-task-allow -bool false export/app.entitlements
+    plutil -insert beta-reports-active -bool true export/app.entitlements
+    cp "$POKEBOTS_IOS_PROFILE" "$app/embedded.mobileprovision"
+    sign=(codesign --force --timestamp --generate-entitlement-der --keychain "$POKEBOTS_KEYCHAIN" --sign "Apple Distribution: Steven Molina ($team)")
+    for item in "$app"/Frameworks/*; do "${sign[@]}" "$item"; done
+    "${sign[@]}" --entitlements export/app.entitlements "$app"
+    codesign --verify --deep --strict "$app"
+    codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
+    codesign -dv --verbose=4 "$app" 2>&1 | grep -F 'Authority=Apple Distribution'
+    (cd export && ditto -c -k --norsrc --keepParent Payload Pokebots.ipa)
+    ;;
+  ios-upload)
+    ipa=apps/mobile/ios/export/Pokebots.ipa
+    for action in --validate-app --upload-app; do
+      API_PRIVATE_KEYS_DIR="$(dirname "$APPLE_API_KEY_PATH")" xcrun altool "$action" --type ios --file "$ipa" \
+        --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
+    done
+    ;;
+  *) echo "Use mac, notarize, ios or testflight (GitHub: mac-build, mac-package, ios-project, ios-archive, ios-sign, ios-upload)" >&2; exit 2 ;;
 esac
