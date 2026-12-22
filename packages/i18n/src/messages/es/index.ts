@@ -39,6 +39,7 @@ import { messages as routine } from "./routine";
 import { messages as server } from "./server";
 import { messages as settings } from "./settings";
 import { shared } from "./shared";
+import { messages as sharedRooms } from "./sharedRooms";
 import { messages as sharedTable } from "./sharedTable";
 import { messages as sidebar } from "./sidebar";
 import { messages as sitePage } from "./sitePage";
@@ -108,4 +109,5 @@ export const es = {
   ...sitePage,
   ...brain,
   ...crm,
+  ...sharedRooms,
 } as const satisfies PartialTranslation<AppMessages>;

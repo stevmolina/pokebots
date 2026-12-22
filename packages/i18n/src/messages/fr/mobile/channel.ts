@@ -194,10 +194,10 @@ export const messages = {
   "mobile.channel.room.yourBots": "Vos bots",
   "mobile.channel.room.guests": "Les autres peuvent",
   "mobile.channel.room.guestsAnswer": "Poser des questions",
-  "mobile.channel.room.guestsWork": "Utiliser leurs outils",
-  "mobile.channel.room.guestsOff": "Ne rien demander",
+  "mobile.channel.room.guestsWork": "Leur confier des tâches",
+  "mobile.channel.room.guestsOff": "Rien",
   "mobile.channel.room.guestsWorkWarning":
-    "Les autres peuvent lancer des tâches avec les outils de vos bots sur votre serveur.",
+    "Vos bots utilisent alors leurs outils pour les demandes d’autres personnes.",
   "mobile.channel.room.privacy": "Les personnes ici voient uniquement ce qui est écrit dans ce salon.",
   "mobile.channel.room.invites": "{name} vous invite",
   "mobile.channel.room.invitesYou": "{name} vous invite dans ce salon.",
