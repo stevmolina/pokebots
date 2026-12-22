@@ -104,6 +104,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "أدخل هذا الرمز",
   "provider.codeLogin.codeLabel": "رمز تسجيل الدخول {code}",
   "provider.codeLogin.copyCode": "نسخ الرمز",
+  "provider.codeLogin.copyLink": "نسخ الرابط",
   "provider.codeLogin.expired": "انتهت صلاحية هذا الرمز.",
   "provider.codeLogin.expiresIn": "في انتظارك. تنتهي صلاحية الرمز خلال {time}.",
   "provider.codeLogin.verifying": "تم قبول الرمز. جارٍ إكمال تسجيل الدخول إلى {name}…",

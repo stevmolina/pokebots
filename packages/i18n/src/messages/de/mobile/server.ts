@@ -1101,6 +1101,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Anmeldeseite öffnen",
   "mobile.server.providers.copy": "Kopieren",
   "mobile.server.providers.copyCode": "Code kopieren",
+  "mobile.server.providers.copyLink": "Link kopieren",
   "mobile.server.providers.paste": "Einfügen",
   "mobile.server.providers.codeStepChatgpt":
     "Öffne ChatGPT auf einem Computer, gehe zu den Sicherheitseinstellungen und aktiviere die Anmeldung per Gerätecode für Codex. Bei einem Arbeitskonto aktiviert sie der Admin deines Workspace.",

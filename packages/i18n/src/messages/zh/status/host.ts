@@ -18,7 +18,8 @@ export const messages = {
   "status.host.bridgeLinkedNote": "{person} 把这个频道链接到了房间 {room}。现在这里的消息会发到房间里的每台服务器。",
   "status.host.bridgeUnlinkedNote": "{person} 取消了此频道与房间 {room} 的链接。",
   "status.host.sharedRoomStopped": "机器人已达到上限而停止。发送一条消息让它们继续。",
-  "status.host.sharedRoomNoToolFree": "我无法在此房间回答。在这台电脑上,我无法在没有工具的情况下回答。",
+  "status.host.sharedRoomNoToolFree":
+    "我暂时无法在这里回答。我的所有者可以更改:在“设置”中打开“服务商”,连接 Claude、ChatGPT、DeepSeek 或 OpenRouter。",
   "status.host.sharedRoomGuestBusy": "这里向机器人发出的请求过多。请稍后再试。",
   "status.host.sharedRoomFileUnavailable": "文件不可用:{name}",
   "status.host.sharedRoomJoined": "{person} 加入了房间。",

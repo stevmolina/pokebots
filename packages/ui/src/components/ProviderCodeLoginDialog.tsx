@@ -317,6 +317,14 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
                       </li>
                     </ol>
 
+                    <CopyButton
+                      class="provider-code-login-copy"
+                      value={paste().verificationUrl}
+                      label={t("provider.codeLogin.copyLink")}
+                      copiedLabel={t("common.copied")}
+                      variant="outline"
+                    />
+
                     <form
                       class="provider-code-login-paste"
                       onSubmit={(event) => {
@@ -375,6 +383,16 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
                         <Text as="span">{t("provider.codeLogin.linkStep", { name: props.providerName })}</Text>
                       </li>
                     </ol>
+
+                    {/* The full link, because Open needs a browser that may not open: the user
+                      can paste it into any browser instead. */}
+                    <CopyButton
+                      class="provider-code-login-copy"
+                      value={link().verificationUrl}
+                      label={t("provider.codeLogin.copyLink")}
+                      copiedLabel={t("common.copied")}
+                      variant="outline"
+                    />
 
                     <Text class="provider-code-login-expiry" as="p" variant="caption" tone="muted" aria-live="off">
                       <Show when={remaining() > 0} fallback={t("provider.codeLogin.pasteExpired")}>

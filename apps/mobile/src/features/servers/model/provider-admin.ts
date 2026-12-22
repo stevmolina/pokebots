@@ -176,7 +176,8 @@ function codeSignInProviders(capabilities: readonly string[]): readonly AgentPro
     return AGENT_PROVIDERS.filter(
       (provider) =>
         isOneOf(v4, provider) ||
-        (agentProviderDescriptor(provider).localCodeSignIn === "device" &&
+        ((agentProviderDescriptor(provider).localCodeSignIn === "device" ||
+          agentProviderDescriptor(provider).localCodeSignIn === "link") &&
           !isOneOf(PROVIDERS_V4_SIGN_IN_PROVIDERS, provider) &&
           !isOneOf(SIGN_IN_RELAY_PROVIDERS, provider)) ||
         (provider === "mistral" && capabilities.includes(MISTRAL_CODE_SIGN_IN_CAPABILITY)),

@@ -1012,6 +1012,7 @@ export const messages = {
   "mobile.server.providers.openPage": "로그인 페이지 열기",
   "mobile.server.providers.copy": "복사",
   "mobile.server.providers.copyCode": "코드 복사",
+  "mobile.server.providers.copyLink": "링크 복사",
   "mobile.server.providers.paste": "붙여넣기",
   "mobile.server.providers.codeStepChatgpt":
     "컴퓨터의 ChatGPT에서 보안 설정을 열고 Codex용 기기 코드 로그인을 켜세요. 회사 계정은 워크스페이스 관리자가 켜요.",

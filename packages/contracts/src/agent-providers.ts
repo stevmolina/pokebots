@@ -110,16 +110,18 @@ export interface AgentProviderDescriptor {
   readonly pickerOrder: number;
   /**
    * The sign-in that this computer's driver runs when the browser callback cannot reach OpenBot.
-   * `device`: a device code or a link that the user finishes on any device. `paste`: a code that
-   * the user pastes back, which only a computer where `pasteCodeSignInSupported` can run. `null`:
-   * none. It mirrors the driver's `codeSignIn` in `src/backend/provider-drivers.ts`; keep the
-   * two in step.
+   * `device`: a device code that the user finishes on any device. `link`: a page that signs the
+   * CLI in by itself, with no code (Cursor). Its browser sign-in gives Pokebots no link when the
+   * browser does not open, so Connect runs this sign-in instead. `paste`: a code that the user
+   * pastes back, which only a computer where `pasteCodeSignInSupported` can run. `null`: none.
+   * It mirrors the driver's `codeSignIn` in `src/backend/provider-drivers.ts`; keep the two in
+   * step.
    *
    * Declared here rather than beside the backend's sign-in driver because the picker decides
    * whether to offer the second sign-in before it has asked main anything, and a capability the
    * renderer guesses at is a button that fails when it is pressed.
    */
-  readonly localCodeSignIn: "device" | "paste" | null;
+  readonly localCodeSignIn: "device" | "link" | "paste" | null;
   /**
    * How an account after the first signs in. `"key"`: each one is an API key of the provider, so a
    * client asks for the key and shows no browser sign-in for it. Absent: the browser sign-in. It
@@ -347,8 +349,9 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     approvalsInFullAccess: true,
     foldersInFullAccess: true,
   },
-  // The Cursor CLI (`cursor-agent acp`) with the user's Cursor plan. Sign-in is the ACP
-  // `cursor_login` method, which opens a browser. `CURSOR_API_KEY` in the environment also signs in.
+  // The Cursor CLI (`cursor-agent acp`) with the user's Cursor plan. Connect shows the link that
+  // `cursor-agent login` prints, because the ACP `cursor_login` method opens a browser and gives
+  // Pokebots no link when that open fails. `CURSOR_API_KEY` in the environment also signs in.
   cursor: {
     id: "cursor",
     displayName: "Cursor",
@@ -361,7 +364,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     authKind: "cursor",
     accountSignIn: "key",
     pickerOrder: 5,
-    localCodeSignIn: "device",
+    localCodeSignIn: "link",
     signInPageEnd: "callback",
     skillFolders: [".cursor/skills", ".claude/skills", ".agents/skills"],
     homeSkills: "native",

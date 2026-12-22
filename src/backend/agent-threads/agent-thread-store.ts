@@ -312,6 +312,7 @@ export class AgentThreadStore {
    * counts as unread. Null for a thread with no message.
    */
   settlementTimes(threadId: string): {
+    /** The latest message of a person. A routine run also has the author `user`, and it is not a person. */
     userAt: string | null;
     lastAt: string;
     replyStatus: string | null;
@@ -327,7 +328,8 @@ export class AgentThreadStore {
       cachedStatement(
         this.#database.connection,
         `SELECT
-           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND author = 'user') AS user_at,
+           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND author = 'user'
+            AND COALESCE(json_extract(message_json, '$.source'), '') != 'routine') AS user_at,
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1) AS last_at,
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND ${UNREAD_FILTER}) AS output_at,
            reply.status AS reply_status,

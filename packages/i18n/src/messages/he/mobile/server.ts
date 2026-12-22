@@ -1355,6 +1355,7 @@ export const messages = {
   "mobile.server.providers.openPage": "פתיחת דף ההתחברות",
   "mobile.server.providers.copy": "העתקה",
   "mobile.server.providers.copyCode": "העתקת הקוד",
+  "mobile.server.providers.copyLink": "העתקת קישור",
   "mobile.server.providers.paste": "הדבקה",
   "mobile.server.providers.codeStepChatgpt":
     "ב-ChatGPT במחשב, יש לפתוח את הגדרות האבטחה ולהפעיל התחברות באמצעות קוד מכשיר עבור Codex. בחשבון עבודה, מנהל סביבת העבודה מפעיל זאת.",

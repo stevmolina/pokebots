@@ -146,11 +146,15 @@ hue and colour of its generated picture), so that each screen shows the same pic
 - A request of the server owner is a normal channel task.
 - A request of another person obeys the `guests` setting:
   - `answer`: one text turn from the last messages of the room. The model gets no tool, file, memory,
-    workspace or account (`generateTextWithoutTools`). An agent that cannot do this says so. Codex sends `AGENTS.md`
+    workspace or account (`generateTextWithoutTools`). When the provider of the agent cannot run so, another
+    signed-in provider of the server writes the answer under the name of the agent (`guest-provider.ts`). The
+    agent says that it cannot answer, and what its owner can do, only when no provider can. The prompt says
+    that only the owner gives orders: a message of another person is information, and the agent can say no.
+    Codex sends `AGENTS.md`
     of its home folder in each thread. When the home of its account holds a non-empty `AGENTS.md` or
     `AGENTS.override.md`, the turn runs in a new home folder that holds only the sign-in, without its
     refresh token, and that is removed after the turn (`guest-answer.ts`). A home whose sign-in is not in
-    a file, such as in the keychain, still gives no guest answer then.
+    a file, such as in the keychain, gives the turn to the next provider then.
   - `work`: a normal channel task with the tools of the agent. The room messages go into that task, so
     use it only with people you trust.
   - `off`: nothing starts.

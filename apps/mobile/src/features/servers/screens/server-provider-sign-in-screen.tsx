@@ -528,6 +528,18 @@ function SignInSection({
             <Typography.Paragraph className="text-accent">{t("mobile.server.providers.openPage")}</Typography.Paragraph>
           </SettingsRow>
         ) : null}
+        {url && (signIn.kind === "link" || signIn.kind === "paste") ? (
+          <SettingsRow
+            disclosure={false}
+            accessibilityLabel={t("mobile.server.providers.copyLink")}
+            trailing={
+              <Typography.Paragraph className="text-accent">{t("mobile.server.providers.copy")}</Typography.Paragraph>
+            }
+            onPress={() => onCopy(url)}
+          >
+            <Typography.Paragraph>{t("mobile.server.providers.copyLink")}</Typography.Paragraph>
+          </SettingsRow>
+        ) : null}
       </SettingsSection>
       {signIn.kind === "paste" ? (
         <PastedValue

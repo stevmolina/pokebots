@@ -304,7 +304,9 @@ export function serverCodeRouteProviders(server: ServerSummary | undefined): rea
     return AGENT_PROVIDERS.filter(
       (provider) =>
         v4.includes(provider) ||
-        (agentProviderDescriptor(provider).localCodeSignIn === "device" && !earlier.includes(provider)) ||
+        ((agentProviderDescriptor(provider).localCodeSignIn === "device" ||
+          agentProviderDescriptor(provider).localCodeSignIn === "link") &&
+          !earlier.includes(provider)) ||
         (provider === "mistral" && serverSupportsCapability(server, MISTRAL_CODE_SIGN_IN_CAPABILITY)),
     );
   }
@@ -321,7 +323,7 @@ export function localCodeSignInProviders(platform: string | undefined): readonly
   const paste = platform !== undefined && pasteCodeSignInSupported(platform);
   return AGENT_PROVIDERS.filter((provider) => {
     const codeSignIn = agentProviderDescriptor(provider).localCodeSignIn;
-    return codeSignIn === "device" || (codeSignIn === "paste" && paste);
+    return codeSignIn === "device" || codeSignIn === "link" || (codeSignIn === "paste" && paste);
   });
 }
 

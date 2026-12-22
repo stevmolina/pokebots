@@ -92,6 +92,7 @@ export const messages = {
   "provider.codeLogin.enterCode": "输入该验证码",
   "provider.codeLogin.codeLabel": "登录验证码 {code}",
   "provider.codeLogin.copyCode": "复制验证码",
+  "provider.codeLogin.copyLink": "复制链接",
   "provider.codeLogin.expired": "该验证码已过期。",
   "provider.codeLogin.expiresIn": "等待你的操作，验证码将在 {time} 后过期。",
   "provider.codeLogin.verifying": "验证码已接受，正在完成 {name} 登录…",

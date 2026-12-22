@@ -79,6 +79,31 @@ export class AgentWaits {
     return { agentId, waits: this.#store.list(agentId) };
   }
 
+  /** The chats that wait, with the time of their first open wait. `taskId` is null for the agent's own chat. */
+  waitingChats(): Array<{ agentId: string; taskId: string | null; since: number }> {
+    return this.#store.listAll().flatMap((wait) => {
+      if (!this.#mailbox.getDelivery(wait.requestMessageId)) return [];
+      const taskId = this.#mailbox.taskIdForDelivery(wait.requestMessageId);
+      return [{ agentId: wait.agentId, taskId, since: Date.parse(wait.createdAt) || 0 }];
+    });
+  }
+
+  /**
+   * The side thread that a run continues, so its answer comes in the chat that waits for it. Null when
+   * the run wakes no wait of its own routine, or waits of more than one chat.
+   */
+  taskForRun(run: { agentId: string; routineId: string }, waitId: string | null): string | null {
+    const named = waitId ? this.#store.get(run.agentId, waitId) : null;
+    const waits = waitId
+      ? named
+        ? [named]
+        : []
+      : this.#store.forRoutineRun(run.agentId, run.routineId).filter((wait) => wait.routineId === run.routineId);
+    const tasks = new Set(waits.map((wait) => this.#mailbox.taskIdForDelivery(wait.requestMessageId)));
+    const [taskId] = tasks;
+    return tasks.size === 1 ? (taskId ?? null) : null;
+  }
+
   /** The user cancels a wait. A run that it woke and that has not started no longer names it. */
   cancel(agentId: string, waitId: string): void {
     if (!this.#store.delete(agentId, waitId)) throw new AgentWaitError(sourceText("error.backend.agentWaitGone"));

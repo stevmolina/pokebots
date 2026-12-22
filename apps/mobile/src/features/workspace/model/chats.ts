@@ -57,6 +57,8 @@ export interface ChatFacts {
     agent: MobileAgent,
   ) => { working: boolean; activity?: string | undefined; wait: MobileAgentWaitReason | undefined } | undefined;
   taskWait: (agent: MobileAgent, task: AgentTask) => MobileAgentWaitReason | undefined;
+  /** The chat (`main` or a task id) waits for work after its turn ended: a command, a routine run or an open plan. */
+  background: (agent: MobileAgent, chatId: string) => boolean;
   unread: (agent: MobileAgent, chatId: string) => boolean;
   /** `changedAt` is the last change of the chat: a settle of this phone that is older than it no longer counts. */
   settledBy: (serverId: string, agentId: string, chatId: string, changedAt: number) => ChatSettledBy | undefined;
@@ -119,7 +121,11 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
     add(
       agent,
       null,
-      own?.wait ? "waiting" : own?.working ? "working" : "idle",
+      own?.wait
+        ? "waiting"
+        : own?.working || (live && facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID))
+          ? "working"
+          : "idle",
       own?.wait,
       time(agent.updatedAt),
       own?.activity,
@@ -128,7 +134,10 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       const wait = live ? facts.taskWait(agent, task) : undefined;
       // A worker that waits for the user shows, so that the wait does not go unseen.
       if (task.worker && wait === undefined) continue;
-      const phase = taskChatPhase(live ? task : restingTask(task), { waiting: wait !== undefined });
+      const phase = taskChatPhase(live ? task : restingTask(task), {
+        waiting: wait !== undefined,
+        busy: live && facts.background(agent, task.id),
+      });
       add(
         agent,
         task,

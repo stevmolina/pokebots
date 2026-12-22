@@ -1036,6 +1036,7 @@ export const messages = {
   "mobile.server.providers.openPage": "Open inlogpagina",
   "mobile.server.providers.copy": "Kopiëren",
   "mobile.server.providers.copyCode": "Kopieer code",
+  "mobile.server.providers.copyLink": "Link kopiëren",
   "mobile.server.providers.paste": "Plakken",
   "mobile.server.providers.codeStepChatgpt":
     "Open in ChatGPT op een computer de beveiligingsinstellingen en zet inloggen met apparaatcode voor Codex aan. Bij een werkaccount zet de beheerder van je workspace dit aan.",
