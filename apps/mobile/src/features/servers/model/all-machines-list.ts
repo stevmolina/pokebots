@@ -1,13 +1,11 @@
 import { SIDEBAR_UNASSIGNED_SECTION_ID, type SidebarLayoutSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
+import { mobileActivityItems, mobileSettledItems, SETTLED_OPEN } from "../../workspace/model/chat-sections";
 import type { AgentChat } from "../../workspace/model/chats";
 import {
   type MobileSidebarItem,
-  mobileActivityItems,
-  mobileSettledItems,
   mobileSidebarItemKey,
   mobileSidebarItems,
-  SETTLED_OPEN,
   snoozeKey,
 } from "../../workspace/model/sidebar-layout";
 import type { MobileAgent } from "../../workspace/model/workspace-types";
@@ -47,7 +45,7 @@ export interface AllMachinesState {
   /** The chats of every server. */
   chats: readonly AgentChat[];
   settledPages: number;
-  /** The sections and merged folders that the user closed, and `SETTLED_OPEN` while "Settled" is open. */
+  /** The sections and merged folders that the user closed, with `SETTLED_OPEN` and `SNOOZED_OPEN` while open. */
   collapsed: ReadonlySet<string>;
 }
 
@@ -69,7 +67,7 @@ interface MergedFolder {
 }
 
 /**
- * The list of All machines: Working, Done and Settled over all servers, one divider, then the folders with
+ * The list of All machines: the sections of chats over all servers, one divider, then the folders with
  * every agent. Folders with the same path merge across machines, with no machine headers; a folder
  * with nothing in it stays hidden. A closed folder hides the folders in it too.
  */

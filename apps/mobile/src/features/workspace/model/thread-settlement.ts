@@ -184,6 +184,27 @@ export function useEffectiveSnoozes(local: Readonly<Record<string, number>>): Re
   return useMemo(() => effectiveSnoozes(local, byServer), [local, byServer]);
 }
 
+/**
+ * The hosts' snoozes of the side threads, as `<server id>:<agent id>:<thread id>` to the end, and whether
+ * the host of a server keeps the snoozes. The own chats are in `useEffectiveSnoozes`.
+ */
+export function useThreadSnoozes(): {
+  until: Readonly<Record<string, number>>;
+  hostKeeps: (serverId: string) => boolean;
+} {
+  const byServer = useThreadSettlement((state) => state.byServer);
+  return useMemo(() => {
+    const until: Record<string, number> = {};
+    for (const [serverId, snapshot] of Object.entries(byServer)) {
+      for (const { agentId, threadId, snoozed } of snapshot.threads) {
+        if (snoozed && threadId !== THREAD_SETTLEMENT_MAIN_THREAD_ID)
+          until[`${serverId}:${agentId}:${threadId}`] = snoozed.until;
+      }
+    }
+    return { until, hostKeeps: (serverId: string) => byServer[serverId] !== undefined };
+  }, [byServer]);
+}
+
 // Every visible row uses this index. Build it once per immutable store snapshot.
 const indexes = new WeakMap<ThreadSettlementStoreState["byServer"], ReturnType<typeof threadSettledIndex>>();
 

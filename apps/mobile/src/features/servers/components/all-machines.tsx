@@ -30,9 +30,13 @@ import {
   useMobileWorkspaceActions,
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  MOBILE_ACTIVITY_LABELS,
+  mobileActivityToggleKey,
+  SETTLED_OPEN,
+} from "@/features/workspace/model/chat-sections";
 import type { AgentChat } from "@/features/workspace/model/chats";
 import { showsHeaderConnectionStatus, showsOffline, showsOnline } from "@/features/workspace/model/server-status";
-import { MOBILE_ACTIVITY_LABELS, SETTLED_OPEN } from "@/features/workspace/model/sidebar-layout";
 import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import type { MobileServer } from "@/features/workspace/model/workspace-types";
 import type { LargeTitleScroll } from "@/shared/components/large-title";
@@ -253,14 +257,10 @@ export function AllMachinesList({
               title={t(row.kind === "activity" ? MOBILE_ACTIVITY_LABELS[row.id] : "mobile.agent.list.settled.title")}
               count={row.count}
               collapsed={row.collapsed}
-              onToggle={
-                row.kind === "activity" && row.id === "working"
-                  ? undefined
-                  : () => {
-                      if (row.kind === "settled") setSettledPages(1);
-                      toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : row.id);
-                    }
-              }
+              onToggle={() => {
+                if (row.kind === "settled") setSettledPages(1);
+                toggleChatGroup(row.kind === "settled" ? SETTLED_OPEN : mobileActivityToggleKey(row.id));
+              }}
             />
           );
         }

@@ -249,6 +249,7 @@ import {
   withHostSidebarPins,
   withPhoneSidebarPins,
 } from "@/features/workspace/model/agent-pins";
+import { mainMessageTimes } from "@/features/workspace/model/chats";
 import { ConnectionWaits } from "@/features/workspace/model/connection-waits";
 import { NO_CONTEXT_STATES, reduceContextStates } from "@/features/workspace/model/context-states";
 import { conversationMessageId, decodeConversationPage } from "@/features/workspace/model/conversation";
@@ -743,6 +744,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("mainMessageAtByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("approvalRequests", (current) => withoutKeys(current, serverIds));
@@ -1966,6 +1968,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         liveState.update("backgroundWorkByServer", (current) =>
           (current[serverId] ?? []).join("\0") === work.join("\0") ? current : { ...current, [serverId]: work },
         );
+        const times = mainMessageTimes(event.snapshot.latestMessages);
+        liveState.update("mainMessageAtByServer", (current) => {
+          const next = replaceEqualDeep(current[serverId], times);
+          return next === current[serverId] ? current : { ...current, [serverId]: next };
+        });
       }
       liveState.update("contextByServer", (current) => {
         const previous = current[serverId] ?? NO_CONTEXT_STATES;

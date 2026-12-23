@@ -105,21 +105,24 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { canAddChatPin } from "@/features/workspace/model/agent-pins";
 import type { DropChange } from "@/features/workspace/model/chat-drag";
+import {
+  MOBILE_ACTIVITY_LABELS,
+  mobileActivityItems,
+  mobileActivityToggleKey,
+  mobileSettledItems,
+  SETTLED_OPEN,
+} from "@/features/workspace/model/chat-sections";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import {
   isMobileChatRow,
   isMobileGroupHeading,
-  MOBILE_ACTIVITY_LABELS,
   MOBILE_CHAT_ORDERS,
   type MobileChatOrder,
   type MobileSidebarItem,
-  mobileActivityItems,
   mobileChatOrderSortsSections,
-  mobileSettledItems,
   mobileSidebarItemKey,
   mobileSidebarItems,
   mobileUnreadItems,
-  SETTLED_OPEN,
 } from "@/features/workspace/model/sidebar-layout";
 import { useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
 import { SplitPaneLayers, useSplitLayout } from "@/shared/components/adaptive-split";
@@ -613,7 +616,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const items = useMemo(() => {
     if (dragging && chatOrder !== "manual" && heldItems.current) return heldItems.current;
     const layout = sidebar?.layout ?? null;
-    // Working, Done and Settled show chats. The folders under them hold each agent once, so they do
+    // The sections show chats. The folders under them hold each agent once, so they do
     // not move when a chat starts, waits or finishes.
     const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
     // Only channels go to "Unread": an unread chat of an agent is in an activity group already.
@@ -859,7 +862,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
             title={t(MOBILE_ACTIVITY_LABELS[item.id])}
             count={item.count}
             collapsed={item.collapsed}
-            onToggle={item.id === "working" ? undefined : () => toggleChatGroup(item.id)}
+            onToggle={() => toggleChatGroup(mobileActivityToggleKey(item.id))}
           />
         </AgentListRowReveal>
       ) : item.kind === "settled" ? (

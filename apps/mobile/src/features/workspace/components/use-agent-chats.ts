@@ -13,7 +13,12 @@ import { useChatVisits, visitClock } from "@/features/workspace/model/chat-visit
 import { type AgentChat, agentChats, visitedChats } from "@/features/workspace/model/chats";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { useChatReopenedAt, useChatSettledBy, useEffectiveSnoozes } from "@/features/workspace/model/thread-settlement";
+import {
+  useChatReopenedAt,
+  useChatSettledBy,
+  useEffectiveSnoozes,
+  useThreadSnoozes,
+} from "@/features/workspace/model/thread-settlement";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 import { selectLiveState, useUnreadAgentIds } from "./use-live-workspace";
@@ -78,6 +83,13 @@ function useLiveChats(): LiveChats {
   return useMemo((): LiveChats => JSON.parse(key), [key]);
 }
 
+/** The last reply time of each own chat, by server and agent. It stays while a server is away. */
+function useMainMessageTimes() {
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const select = useCallback(() => liveState.get().mainMessageAtByServer, [liveState]);
+  return useSyncExternalStore(liveState.subscribe, select);
+}
+
 /**
  * The chats of these agents: each agent's own chat and its side threads, with the state of the shared
  * rule. The task lists and the read marks come from the host and stay in the query cache, so every screen
@@ -135,11 +147,15 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
   const settledBy = useChatSettledBy();
   const reopenedAt = useChatReopenedAt();
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
+  const threadSnoozes = useThreadSnoozes();
+  const mainMessageAt = useMainMessageTimes();
   const now = useMinuteClock();
   const live = useLiveChats();
   const visits = useChatVisits((state) => (withVisits ? state.visits : NO_VISITS));
   // The clock changes a snooze that ended, a held settle after a visit, and the age of the chats in Done.
-  const snoozeNow = Object.values(snoozes).some((until) => until > 0) ? now : 0;
+  const snoozeNow = [snoozes, threadSnoozes.until].some((map) => Object.values(map).some((until) => until > 0))
+    ? now
+    : 0;
   const visitNow = visitClock(visits, now);
   const chats = useMemo(() => {
     const byAgent = new Map(lists.map((list) => [snoozeKey(list.serverId, list.agentId), list.tasks]));
@@ -158,12 +174,28 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
         chatId === "main" ? unreadOwn.has(agent.id) : unreadTasks.has(`${agent.serverId}:${agent.id}:${chatId}`),
       settledBy,
       reopenedAt,
-      snoozedUntil: (agent) => {
-        const until = snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0;
+      snoozedUntil: (agent, chatId, phase) => {
+        // No host wakes a snooze of this phone alone, so such a snooze does not hide a wait.
+        if (phase === "waiting" && !threadSnoozes.hostKeeps(agent.serverId)) return undefined;
+        const own = snoozeKey(agent.serverId, agent.id);
+        const until = (chatId === "main" ? snoozes[own] : threadSnoozes.until[`${own}:${chatId}`]) ?? 0;
         return until > Math.max(snoozeNow, Date.now()) ? until : undefined;
       },
+      mainMessageAt: (agent) => mainMessageAt[agent.serverId]?.[agent.id],
     });
-  }, [agents, lists, unreadThreads, unreadAgents, settledBy, reopenedAt, snoozes, snoozeNow, live]);
+  }, [
+    agents,
+    lists,
+    unreadThreads,
+    unreadAgents,
+    settledBy,
+    reopenedAt,
+    snoozes,
+    threadSnoozes,
+    snoozeNow,
+    mainMessageAt,
+    live,
+  ]);
   return useMemo(() => visitedChats(chats, visits, Math.max(visitNow, Date.now())), [chats, visits, visitNow]);
 }
 
