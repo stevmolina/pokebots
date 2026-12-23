@@ -2,6 +2,7 @@ import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
 import RotateCcw from "lucide-react-native/icons/rotate-ccw";
+import Sun from "lucide-react-native/icons/sun";
 import { type ComponentProps, memo } from "react";
 import { Pressable, View } from "react-native";
 import { SwipeActionRow } from "@/features/agents/components/agent-pin-swipe-row";
@@ -11,6 +12,7 @@ import { useListRowChrome } from "@/features/agents/components/use-list-row-chro
 import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark";
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { chatStatus } from "@/features/servers/model/agent-task-text";
+import { unsnoozeChat } from "@/features/settings/model/chat-list-view";
 import { useSettleChat } from "@/features/workspace/components/use-settle-chat";
 import { type AgentChat, settleAction } from "@/features/workspace/model/chats";
 import { useCalmColors } from "@/shared/lib/calm-colors";
@@ -39,7 +41,7 @@ const href = ({ agent, task }: AgentChat) =>
       } as const);
 
 /**
- * One chat in an activity group or the Settled section of home. A swipe settles the chat or brings it back.
+ * One chat in a section of home. A swipe settles the chat, brings it back, or ends its snooze.
  */
 export const ChatRow = memo(
   ChatRowContent,
@@ -73,11 +75,18 @@ function ChatRowContent({ chat, scrolling = false, index = 0, onOpen }: ChatRowP
   const { settle, restore } = useSettleChat();
   const { task } = chat;
   const title = task ? task.title.trim() || t("mobile.chat.threads.new") : t("mobile.chat.threads.main");
-  const action = settleAction(chat);
+  const snoozed = chat.live && chat.place !== "settled" && chat.snoozedUntil !== undefined;
+  const action = snoozed ? "wake" : settleAction(chat);
   const actionLabel =
     action &&
-    t(action === "settle" ? "mobile.agent.list.settleNamed" : "mobile.agent.list.restoreNamed", { name: title });
-  const run = () => (action === "settle" ? settle(chat) : restore(chat));
+    (action === "wake"
+      ? t("mobile.agent.snooze.wake")
+      : t(action === "settle" ? "mobile.agent.list.settleNamed" : "mobile.agent.list.restoreNamed", { name: title }));
+  const run = () => {
+    if (action === "wake") unsnoozeChat(chat.agent.serverId, chat.agent.id, chat.id);
+    else if (action === "settle") settle(chat);
+    else restore(chat);
+  };
   const row = (
     <Link href={href(chat)} asChild>
       <Link.Trigger>
@@ -99,8 +108,11 @@ function ChatRowContent({ chat, scrolling = false, index = 0, onOpen }: ChatRowP
       key={action}
       name={title}
       action={{
-        icon: action === "settle" ? Check : RotateCcw,
-        text: t(action === "settle" ? "mobile.server.threads.close" : "mobile.server.threads.reopen"),
+        icon: action === "wake" ? Sun : action === "settle" ? Check : RotateCcw,
+        text:
+          action === "wake"
+            ? actionLabel
+            : t(action === "settle" ? "mobile.server.threads.close" : "mobile.server.threads.reopen"),
         label: actionLabel,
       }}
       onAction={run}

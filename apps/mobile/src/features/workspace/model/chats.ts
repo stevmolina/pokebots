@@ -33,8 +33,12 @@ export interface AgentChat extends ChatSectionItem {
   activity?: ChatActivity | undefined;
   /** What the chat waits on from the user. */
   wait: MobileAgentWaitReason | undefined;
-  /** The end of the snooze of the agent's own chat, while it lasts. */
+  /** The end of the snooze of the chat, while it lasts. */
   snoozedUntil: number | undefined;
+  /** The host gave no message time for this own chat yet, so `changedAt` is the time of the bot profile. */
+  undated: boolean;
+  /** The chat has a row in the sections of home. A bot with no conversation has none. */
+  listed: boolean;
   /** The server is online, so the user can settle the chat or bring it back. */
   live: boolean;
 }
@@ -64,13 +68,25 @@ export interface ChatFacts {
   settledBy: (serverId: string, agentId: string, chatId: string, changedAt: number) => ChatSettledBy | undefined;
   /** When the user brought the chat back from Settled, in milliseconds. */
   reopenedAt: (serverId: string, agentId: string, chatId: string) => number | undefined;
-  snoozedUntil: (agent: MobileAgent) => number | undefined;
+  snoozedUntil: (agent: MobileAgent, chatId: string, phase: ChatPhase) => number | undefined;
+  /** When the agent last answered in its own chat (`mainMessageTimes`). Undefined while the phone does not know. */
+  mainMessageAt: (agent: MobileAgent) => number | undefined;
 }
 
 /** A chat before the visits and the time give its group. */
-type PlainChat = Omit<AgentChat, "place">;
+type PlainChat = Omit<AgentChat, "place" | "listed">;
 
 const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
+
+/**
+ * The time of the last reply in each agent's own chat, by agent id, from a runtime snapshot of the host.
+ * The host sends one at connect and after a turn, so the phone knows the time without a read of the chat.
+ */
+export function mainMessageTimes(
+  latestMessages: readonly { agentId: string; createdAt: string }[],
+): Record<string, number> {
+  return Object.fromEntries(latestMessages.map((message) => [message.agentId, time(message.createdAt)]));
+}
 
 /** A turn of a server that is away can have ended, so the phone does not show it as work. */
 function restingTask(task: AgentTask): AgentTask {
@@ -93,6 +109,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
     wait: MobileAgentWaitReason | undefined,
     changedAt: number,
     activity?: string,
+    undated = false,
   ) => {
     const id = task?.id ?? THREAD_SETTLEMENT_MAIN_THREAD_ID;
     const input = {
@@ -111,13 +128,16 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       changedAt: Math.max(changedAt, facts.reopenedAt(agent.serverId, agent.id, id) ?? 0),
       state: chatState(input),
       activity: phase === "working" ? chatActivity(activity) : undefined,
-      snoozedUntil: task ? undefined : facts.snoozedUntil(agent),
+      snoozedUntil: facts.snoozedUntil(agent, id, phase),
+      undated,
       live: facts.live(agent.serverId),
     });
   };
   for (const agent of agents) {
     const live = facts.live(agent.serverId);
     const own = live ? facts.activity(agent) : undefined;
+    // `agent.updatedAt` also moves for side threads and settings, so it is not the time of this chat.
+    const messageAt = facts.mainMessageAt(agent);
     add(
       agent,
       null,
@@ -127,8 +147,9 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
           ? "working"
           : "idle",
       own?.wait,
-      time(agent.updatedAt),
+      messageAt ?? time(agent.updatedAt),
       own?.activity,
+      messageAt === undefined,
     );
     for (const task of facts.tasks(agent)) {
       const wait = live ? facts.taskWait(agent, task) : undefined;
@@ -155,17 +176,18 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
  * The chats with their group, from the visits of this phone (`chatVisitsAfter`) and the time. A visit does
  * not change the order of the chats.
  *
- * The time of the agent's own chat also moves for its side threads and its settings. So, when the member
- * read it, it stays in Done only after a visit on this phone. Else the agent shows in its folder. An agent
- * that the member opens from its folder stays there until it works.
+ * An own chat with no message time has no row while it is quiet: the bot has no conversation, or the host
+ * did not send the time. A visit of a quiet chat does not give it a row. A chat that the member opened
+ * while it was unread or at work keeps its row, so a read does not take it out of Done.
  */
 export function visitedChats(chats: readonly PlainChat[], visits: ChatVisits, now: number): AgentChat[] {
   return chats.map((chat) => {
     const visit = visits.get(chat.key);
     const visited = visitedChat(chat, visit, now);
     const state = chatState(visited);
-    const unknownTime = chat.task === null && state === "quiet" && (!visit || visit.openedState === "settled");
-    return { ...visited, state, place: unknownTime ? "settled" : chatPlaceState(chat, visit, now) };
+    const opened = visit?.openedState;
+    const listed = !chat.undated || state !== "quiet" || (!!opened && opened !== "quiet" && opened !== "settled");
+    return { ...visited, state, listed, place: listed ? chatPlaceState(chat, visit, now) : "settled" };
   });
 }
 
@@ -174,15 +196,10 @@ export function newestChatFirst(left: AgentChat, right: AgentChat): number {
   return right.changedAt - left.changedAt || left.key.localeCompare(right.key);
 }
 
-/**
- * The chats that need the user, work or finished, the newest change first. A snoozed chat stays out until it works or waits, or until its snooze ends.
- */
+/** The chats that need the user, work or finished, without the snoozed ones, the newest change first. */
 export function workingChats(chats: readonly AgentChat[]): AgentChat[] {
   return chats
-    .filter(
-      (chat) =>
-        chat.place !== "settled" && (!chat.snoozedUntil || chat.phase === "waiting" || chat.phase === "working"),
-    )
+    .filter((chat) => chat.listed && chat.place !== "settled" && chat.snoozedUntil === undefined)
     .sort(newestChatFirst);
 }
 

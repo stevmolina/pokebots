@@ -9,8 +9,8 @@ interface ChatListViewState {
   /** Snoozed agents, as `<server id>:<agent id>` to the end of the snooze (ms since epoch). */
   snoozes: Readonly<Record<string, number>>;
   /**
-   * The groups of the chat list that the user closed, such as "working". The Settled section is closed
-   * until the user opens it, so it is here as `SETTLED_OPEN` while it is open.
+   * The groups of the chat list that the user closed, such as "working". The Settled and Snoozed sections
+   * are closed until the user opens them, so they are here as `SETTLED_OPEN` and `SNOOZED_OPEN` while open.
    */
   collapsedGroups: readonly string[];
   ready: boolean;
@@ -87,6 +87,12 @@ export function snoozeAgent(serverId: string, agentId: string, until: number): v
   sendThreadSettlement(serverId, [{ agentId, threadId: "main", settledAt: null, snoozed: { at: Date.now(), until } }]);
   const snoozes = liveSnoozes(useChatListView.getState().snoozes, Date.now());
   save({ snoozes: { ...snoozes, [snoozeKey(serverId, agentId)]: until } });
+}
+
+/** Ends the snooze of one chat. Only a host keeps the snooze of a side thread. */
+export function unsnoozeChat(serverId: string, agentId: string, threadId: string): void {
+  if (threadId === "main") unsnoozeAgent(serverId, agentId);
+  else sendThreadSettlement(serverId, [{ agentId, threadId, snoozed: null }]);
 }
 
 export function unsnoozeAgent(serverId: string, agentId: string): void {

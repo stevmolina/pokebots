@@ -6,9 +6,8 @@ import {
   sidebarFolderPath,
 } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
-import { SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
 import { currentText } from "@/shared/lib/text";
-import { type AgentChat, newestChatFirst, workingChats } from "./chats";
+import type { MobileChatSectionItem } from "./chat-sections";
 import type { MobileAgent } from "./workspace-types";
 
 /** One agent of one server, for state that holds every server, such as the snoozes. */
@@ -16,28 +15,9 @@ export function snoozeKey(serverId: string, agentId: string): string {
   return `${serverId}:${agentId}`;
 }
 
-/**
- * In the saved closed groups while the user has the Settled section of home open: the section is closed
- * until then.
- */
-export const SETTLED_OPEN = "settled:open";
-
-export const MOBILE_ACTIVITY_LABELS = {
-  working: "common.chatActivity.working",
-  doneUnread: "common.chatActivity.done",
-} as const;
-
-type ActivityGroup = keyof typeof MOBILE_ACTIVITY_LABELS;
-
 export type MobileSidebarItem =
-  /** The heading of the Working or Done section. The user cannot close Working. */
-  | { kind: "activity"; id: ActivityGroup; count: number; collapsed: boolean }
-  /** The heading of the Settled section, closed until the user opens it. */
-  | { kind: "settled"; id: string; count: number; collapsed: boolean }
-  /** Adds the next page of the Settled section. */
-  | { kind: "settledMore"; id: string; count: number }
-  /** A chat in an activity group or the Settled section: an agent's own chat, or a side thread. */
-  | { kind: "chat"; id: string; chat: AgentChat }
+  /** The headings and the rows of the sections of chats. */
+  | MobileChatSectionItem
   /** The heading of the "Unread" group of the `unread-group` order. */
   | { kind: "unread"; id: string; count: number }
   /** The heading over the chats of a host with no layout, when the activity groups are above them. */
@@ -183,53 +163,6 @@ export function mobileSidebarItems(
       ...(collapsedSectionIds.has(id) ? [] : group),
     ];
   });
-}
-
-/**
- * Working and Done, above the folders. The chats that wait for the member come first in Working. The group
- * comes from the place of the chat, so a chat that the member read stays in Done.
- */
-export function mobileActivityItems(
-  chats: readonly AgentChat[],
-  collapsedGroups: ReadonlySet<string>,
-): MobileSidebarItem[] {
-  const active = workingChats(chats);
-  const inPlace = (place: AgentChat["place"]) => active.filter((chat) => chat.place === place);
-  const groups: [ActivityGroup, AgentChat[]][] = [
-    ["working", [...inPlace("needsYou"), ...inPlace("working")]],
-    ["doneUnread", inPlace("doneUnread")],
-  ];
-  return groups.flatMap(([id, group]): MobileSidebarItem[] => {
-    if (group.length === 0) return [];
-    const collapsed = id !== "working" && collapsedGroups.has(id);
-    return [{ kind: "activity", id, count: group.length, collapsed }, ...(collapsed ? [] : group.map(chatItem))];
-  });
-}
-
-/**
- * The Settled section, under Done: `pages` pages of side chats, the newest change first. The own
- * chat of an agent is the row of the agent, so it is not here again.
- */
-export function mobileSettledItems(
-  chats: readonly AgentChat[],
-  collapsed: boolean,
-  pages: number,
-): MobileSidebarItem[] {
-  const all = chats.filter((chat) => chat.task !== null && chat.place === "settled").sort(newestChatFirst);
-  if (all.length === 0) return [];
-  const shown = collapsed ? [] : all.slice(0, pages * SETTLED_PAGE_SIZE);
-  const rest = all.length - shown.length;
-  return [
-    { kind: "settled", id: "section", count: all.length, collapsed },
-    ...shown.map(chatItem),
-    ...(!collapsed && rest > 0
-      ? [{ kind: "settledMore" as const, id: "section", count: Math.min(rest, SETTLED_PAGE_SIZE) }]
-      : []),
-  ];
-}
-
-function chatItem(chat: AgentChat): MobileSidebarItem {
-  return { kind: "chat", id: chat.key, chat };
 }
 
 /** True for the heading of a group outside the folders, such as Working or Settled. */
