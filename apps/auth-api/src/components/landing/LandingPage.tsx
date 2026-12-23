@@ -14,6 +14,7 @@ import { LandingBeam } from "./LandingBeam";
 import { LandingFooter } from "./LandingFooter";
 import { LandingGlow } from "./LandingGlow";
 import { LandingTextProvider, useLandingText } from "./LandingText";
+import { PhoneDownloadStrip } from "./PhoneDownloadStrip";
 import { PricingSection } from "./PricingSection";
 import { SiteHeader } from "./SiteHeader";
 import { useSitePath } from "./SiteText";
@@ -172,6 +173,7 @@ function LandingPageContent() {
                 {hero().contact}
               </ButtonLink>
             </div>
+            <PhoneDownloadStrip />
           </div>
 
           <LandingAppPreview

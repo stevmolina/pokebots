@@ -389,6 +389,10 @@ export const messages = {
   "sitePage.landing.download.googlePlay": "Disponível no Google Play",
   "sitePage.landing.download.pages": "Requisitos do sistema e passos de instalação:",
   "sitePage.landing.download.apk": "Baixar o APK",
+  "sitePage.landing.download.phoneTitle": "Leve o Pokebots com você",
+  "sitePage.landing.download.phoneHint":
+    "No computador? Aponte a câmera do celular para o código QR. No celular? Toque no botão — ele abre a loja direto.",
+  "sitePage.landing.download.phoneQr": "Código QR para {platform}",
   "sitePage.site.download": "Baixar",
   "sitePage.site.app": "App",
   "sitePage.site.primaryNavigation": "Navegação principal",

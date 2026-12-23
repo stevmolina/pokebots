@@ -24,7 +24,7 @@ export const MOBILE_FEATURE_CONFIG: MobileFeatureConfig = {
  */
 export const MOBILE_LATEST_VERSIONS: MobileLatestVersions = {
   ios: "1.4.11",
-  android: "1.4.11",
+  android: "1.4.18",
 };
 
 /**
