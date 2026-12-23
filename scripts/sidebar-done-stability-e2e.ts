@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chatPlaceState, chatVisitsAfter } from "@pokebots/team-client/chat-state";
 import { createSidebarRowMemory, holdSidebarChatVisits } from "@pokebots/ui/features/sidebar/sidebar-chat-memory";
 import {
@@ -16,9 +17,28 @@ import {
   type SidebarChatSource,
   sidebarChatItem,
 } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
-import { sidebarThreadActivity } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
+import {
+  type SidebarThreadActivity,
+  sidebarThreadActivity,
+} from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { mainMessageTime, rememberMainMessageTimes } from "../src/renderer/src/features/sidebar/main-message-times";
-import { sidebarMainThreadActivity } from "../src/renderer/src/features/sidebar/sidebar-active-threads";
+
+interface MainThreadInput {
+  state: { kind: "unread"; count: number } | undefined;
+  updatedAt: string;
+  failed?: boolean;
+  lastMessageAt?: string | undefined;
+  messages: readonly { author: string; createdAt: string; body: string }[];
+  userAuthor: "you";
+  queue: readonly [];
+  unread: boolean;
+}
+
+// Load the module at runtime to keep the JSX of its type imports out of the Node type checker.
+const { sidebarMainThreadActivity }: { sidebarMainThreadActivity: (input: MainThreadInput) => SidebarThreadActivity } =
+  await import(
+    pathToFileURL(resolve(import.meta.dirname, "../src/renderer/src/features/sidebar/sidebar-active-threads.ts")).href
+  );
 
 const HOUR = 3_600_000;
 const now = Date.now();
