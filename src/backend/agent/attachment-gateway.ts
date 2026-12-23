@@ -1,6 +1,13 @@
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, isAbsolute } from "node:path";
+import {
+  attachmentFileExtension,
+  IMAGE_ATTACHMENT_EXTENSIONS,
+  MEDIA_ATTACHMENT_EXTENSIONS,
+  MP4_ATTACHMENT_EXTENSIONS,
+} from "@pokebots/contracts/attachment-files";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentEvent, AttachmentSummary, ConversationSnapshot } from "@pokebots/contracts/ipc";
@@ -41,9 +48,32 @@ export interface AttachmentGatewayHooks {
  */
 export interface AttachmentSourceScope {
   allowAnyReadablePath: boolean;
+  /**
+   * Also allow media files inside the host temp directory (`os.tmpdir()` and `/tmp`), so an agent
+   * that writes a screenshot or recording to `/tmp` can show it in chat without moving it first.
+   * Still enforces symlink rejection, regular-file check, `O_NOFOLLOW`, and dev/ino verification.
+   */
+  allowTempMedia?: boolean;
 }
 
 const WORKSPACE_OR_SHARED: AttachmentSourceScope = { allowAnyReadablePath: false };
+const WORKSPACE_SHARED_OR_TEMP_MEDIA: AttachmentSourceScope = {
+  allowAnyReadablePath: false,
+  allowTempMedia: true,
+};
+
+/** Extensions that agents commonly save in `/tmp` as visual proof (screenshots, clips, PDFs). */
+const TEMP_MEDIA_EXTENSIONS: ReadonlySet<string> = new Set([
+  ...IMAGE_ATTACHMENT_EXTENSIONS,
+  ...MEDIA_ATTACHMENT_EXTENSIONS,
+  ...MP4_ATTACHMENT_EXTENSIONS,
+  "pdf",
+]);
+
+function scopeForPath(path: string, base: AttachmentSourceScope): AttachmentSourceScope {
+  if (base.allowAnyReadablePath) return base;
+  return TEMP_MEDIA_EXTENSIONS.has(attachmentFileExtension(path) ?? "") ? WORKSPACE_SHARED_OR_TEMP_MEDIA : base;
+}
 
 /** A file that an answer only names is attached up to this size; a larger one stays a path. */
 const ANSWER_FILE_BYTES = 25 * 1024 * 1024;
@@ -141,7 +171,9 @@ export class AttachmentGateway {
     for (const path of paths) {
       if (sources.length === MAX_ANSWER_FILES) break;
       if (attachedNames.has(basename(path))) continue;
-      const opened = yield* Effect.result(this.#openSourceEffect(agentId, path, WORKSPACE_OR_SHARED));
+      const opened = yield* Effect.result(
+        this.#openSourceEffect(agentId, path, scopeForPath(path, WORKSPACE_OR_SHARED)),
+      );
       if (Result.isFailure(opened)) continue;
       const source = opened.success;
       const metadata = yield* Effect.result(attachmentCall(() => source.handle.stat()));
@@ -356,7 +388,7 @@ export class AttachmentGateway {
   ): Effect.fn.Return<GeneratedAttachmentSource[], AttachmentOperationError> {
     const results = yield* Effect.forEach(
       paths,
-      (path) => Effect.result(this.#openSourceEffect(agentId, path, scope)),
+      (path) => Effect.result(this.#openSourceEffect(agentId, path, scopeForPath(path, scope))),
       { concurrency: "unbounded" },
     );
     const sources = results.flatMap((result) => (Result.isSuccess(result) ? [result.success] : []));
@@ -389,6 +421,13 @@ export class AttachmentGateway {
         result.status === "fulfilled" ? [result.value] : [],
       ),
     );
+    const tempRoots = scope.allowTempMedia
+      ? yield* attachmentCall(async () => {
+          const candidates = process.platform === "win32" ? [tmpdir()] : [tmpdir(), "/tmp"];
+          const resolved = await Promise.allSettled(candidates.map((dir) => realpath(dir)));
+          return [...new Set(resolved.flatMap((result) => (result.status === "fulfilled" ? [result.value] : [])))];
+        })
+      : [];
     const normalized = value.replaceAll("\\", "/");
     const sharedReference = ["~/OpenBot/Shared/", "OpenBot/Shared/", "Shared/"].some((prefix) =>
       normalized.startsWith(prefix),
@@ -416,7 +455,7 @@ export class AttachmentGateway {
         const resolved = attachmentResult(yield* Effect.result(attachmentCall(() => realpath(candidate))));
         if (
           !scope.allowAnyReadablePath &&
-          ![workspaceRoot, sharedRoot, ...folderRoots].some((root) => isWithin(root, resolved))
+          ![workspaceRoot, sharedRoot, ...folderRoots, ...tempRoots].some((root) => isWithin(root, resolved))
         ) {
           reasons.push("the file is outside these folders");
           continue;

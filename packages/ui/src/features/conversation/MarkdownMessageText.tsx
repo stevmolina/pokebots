@@ -46,13 +46,19 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
    * a file names its paths from the workspace, so its folder paths change no other path (#8536).
    */
   document?: boolean | undefined;
+  /**
+   * File names of workspace or shared images currently loading or shown under this message, so a
+   * matching local Markdown image hides its redundant alt text.
+   */
+  loadedImageNames?: ReadonlySet<string> | undefined;
 };
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "document"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter"
 > & {
   fileDirectory: FileDirectoryContext | null;
+  streamingMessage?: boolean | undefined;
   /** The text of a link label. A folder path there stays code, so no button sits inside the link. */
   linkLabel?: boolean | undefined;
 };
@@ -310,6 +316,9 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       onOpenQuote: props.onOpenQuote,
       onOpenTag: props.onOpenTag,
       linkFavicons: props.linkFavicons,
+      document: props.document,
+      loadedImageNames: props.loadedImageNames,
+      streamingMessage: props.streaming,
       fileDirectory: fileDirectory(),
     }),
   );
@@ -350,6 +359,8 @@ export function MarkdownInlineText(
     onOpenQuote: props.onOpenQuote,
     onOpenTag: props.onOpenTag,
     linkFavicons: props.linkFavicons,
+    document: props.document,
+    loadedImageNames: props.loadedImageNames,
     fileDirectory: messageFileDirectory(props.body),
   });
   return <MarkdownInline tokens={tokens()} content={contentProps()} />;
@@ -454,14 +465,16 @@ function MarkdownBlock(props: {
     case "paragraph": {
       if (!tokenIs(token, "paragraph")) return token.raw;
       return (
-        <p dir="auto">
-          <MarkdownInline
-            tokens={token.tokens}
-            content={props.content}
-            streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-          />
-        </p>
+        <Show when={!paragraphOnlyShownLocalImages(token.tokens, props.content)}>
+          <p dir="auto">
+            <MarkdownInline
+              tokens={token.tokens}
+              content={props.content}
+              streaming={props.streaming}
+              streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
+            />
+          </p>
+        </Show>
       );
     }
     case "blockquote": {
@@ -822,7 +835,48 @@ function MarkdownInline(props: {
               );
             }
             if (!url) {
-              return <RichText body={token.text || token.raw} content={props.content} streamingTailAfter={after()} />;
+              const written = writtenLinkTarget(token);
+              const { shared: sharedPath, workspace: workspacePath } = linkFileTargets(written);
+              const fallbackName = localMarkdownImageName(token) ?? token.href;
+              return (
+                <Show when={!localImageShownAsAttachment(token, props.content)}>
+                  <Show
+                    when={!props.content.excerpt && !props.content.streamingMessage}
+                    fallback={
+                      <RichText body={token.text || token.raw} content={props.content} streamingTailAfter={after()} />
+                    }
+                  >
+                    <Show
+                      when={props.content.document}
+                      fallback={
+                        <span class="message-markdown-image-unavailable">
+                          {t("chat.image.unavailableNamed", { name: markdownImageName(token.text, fallbackName) })}
+                        </span>
+                      }
+                    >
+                      {sharedPath && props.content.onOpenSharedFile ? (
+                        <LocalFileLink
+                          path={sharedPath}
+                          label={token.text || fallbackName}
+                          kind="shared"
+                          onOpen={props.content.onOpenSharedFile}
+                        />
+                      ) : workspacePath && props.content.onOpenWorkspaceFile ? (
+                        <LocalFileLink
+                          path={workspacePath}
+                          label={token.text || fallbackName}
+                          kind="workspace"
+                          onOpen={props.content.onOpenWorkspaceFile}
+                        />
+                      ) : (
+                        <span class="message-markdown-image-unavailable">
+                          {t("chat.image.unavailableNamed", { name: markdownImageName(token.text, fallbackName) })}
+                        </span>
+                      )}
+                    </Show>
+                  </Show>
+                </Show>
+              );
             }
             return (
               <MarkdownImage
@@ -1541,7 +1595,7 @@ export function messageImageFiles(blocks: readonly string[]): MessageImageFile[]
     void markdown.walkTokens(lexBlockTokens(body, true), (token) => {
       const file = tokenIs(token, "codespan")
         ? mentionedFileTarget(token.text, directory)
-        : tokenIs(token, "link")
+        : tokenIs(token, "link") || tokenIs(token, "image")
           ? linkFileTarget(writtenLinkTarget(token))
           : null;
       if (file && IMAGE_FILE_PATTERN.test(fileReferenceName(file.path)))
@@ -1598,6 +1652,38 @@ function linkFileTarget(href: string): FileDirectoryContext | null {
   const { shared, workspace } = linkFileTargets(href);
   if (shared) return { path: shared, kind: "shared" };
   return workspace ? { path: workspace, kind: "workspace" } : null;
+}
+
+/** The file name of a local Markdown image token, or null for web or non-path targets. */
+function localMarkdownImageName(token: Tokens.Image): string | null {
+  if (safeBrowserUrl(token.href)) return null;
+  const target = linkFileTarget(writtenLinkTarget(token));
+  if (!target) return null;
+  return fileReferenceName(decodedFileUrlPath(target.path)) || null;
+}
+
+/** True when a local Markdown image is already shown in the message's attachment or image gallery. */
+function localImageShownAsAttachment(token: Tokens.Image, content: MarkdownContentProps): boolean {
+  if (content.excerpt || content.document) return false;
+  const name = localMarkdownImageName(token);
+  if (!name) return false;
+  if (content.attachments?.some((attachment) => attachment.name === name)) return true;
+  return content.loadedImageNames?.has(name) === true;
+}
+
+/** True when a paragraph holds only local Markdown images already shown in the gallery. */
+function paragraphOnlyShownLocalImages(tokens: readonly Token[], content: MarkdownContentProps): boolean {
+  let hasShownImage = false;
+  for (const token of tokens) {
+    if (tokenIs(token, "image") && localImageShownAsAttachment(token, content)) {
+      hasShownImage = true;
+      continue;
+    }
+    if (token.type === "br") continue;
+    if (tokenIs(token, "text") && !token.tokens && !token.text.trim()) continue;
+    return false;
+  }
+  return hasShownImage;
 }
 
 /** What the image viewer calls a markdown image: its alt text, else the file name in its URL. */
