@@ -306,6 +306,12 @@ export function landingPageText(t: AppTranslate) {
         linux: downloadFor("linux"),
       } satisfies Record<DownloadPlatform, string>,
       phone,
+      phoneTitle: t("sitePage.landing.download.phoneTitle"),
+      phoneHint: t("sitePage.landing.download.phoneHint"),
+      phoneQr: {
+        ios: t("sitePage.landing.download.phoneQr", { platform: "iPhone" }),
+        android: t("sitePage.landing.download.phoneQr", { platform: "Android" }),
+      } satisfies Record<MobilePlatform, string>,
       pages: t("sitePage.landing.download.pages"),
       apk: t("sitePage.landing.download.apk"),
       // "Intel Mac" is a name, so it has no translation.

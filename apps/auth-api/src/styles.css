@@ -1733,6 +1733,107 @@ a {
   background: var(--openbot-bg-canvas);
 }
 
+/* The phone strip in the hero. It reuses the phone card colours of `.landing-download-card`. */
+.landing-phone-strip {
+  width: min(100%, 980px);
+  margin: 48px auto 0;
+  padding: 26px;
+  border: 1px solid var(--openbot-glass-border);
+  border-radius: 24px;
+  background: var(--openbot-glass-surface);
+  box-shadow: inset 0 1px 0 var(--openbot-glass-highlight);
+  text-align: left;
+}
+.landing-phone-strip-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.landing-phone-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.landing-phone-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border-radius: 20px;
+  color: var(--openbot-text-on-light);
+}
+.landing-phone-card[data-download-platform="ios"] {
+  background: var(--download-ios-color);
+}
+.landing-phone-card[data-download-platform="android"] {
+  background: var(--download-android-color);
+}
+.landing-phone-qr {
+  width: 104px;
+  height: 104px;
+  flex: 0 0 auto;
+  border-radius: 14px;
+  background: var(--openbot-surface-light);
+}
+.landing-phone-card-copy h3 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.landing-phone-card-copy p {
+  margin: 6px 0 0;
+  color: var(--openbot-download-card-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.landing-phone-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.landing-phone-store {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-on-light);
+  color: var(--openbot-surface-light);
+  font-size: 13px;
+  font-weight: 600;
+}
+.landing-phone-apk {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.landing-phone-strip-hint {
+  margin: 16px 0 0;
+  color: var(--openbot-text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .landing-phone-strip-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .landing-phone-qr {
+    width: 84px;
+    height: 84px;
+  }
+}
+
 .landing-download {
   scroll-margin-top: 24px;
   color: var(--openbot-text-primary);

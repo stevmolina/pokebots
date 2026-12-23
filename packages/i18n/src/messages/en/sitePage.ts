@@ -453,6 +453,12 @@ export const messages = defineMessages("sitePage", {
   "sitePage.landing.download.pages": "System requirements and install steps:",
   // Starts the download of the Android app as an APK file. It is next to "Get it on Google Play".
   "sitePage.landing.download.apk": "Get the APK",
+  // The phone strip in the hero, under the desktop download buttons.
+  "sitePage.landing.download.phoneTitle": "Take Pokebots with you",
+  "sitePage.landing.download.phoneHint":
+    "On a computer? Point your phone camera at the QR code. On your phone? Tap the button — it opens the store directly.",
+  // The QR code of a phone card: a camera opens the store page of that phone.
+  "sitePage.landing.download.phoneQr": "QR code for {platform}",
   // The header, the menu, the footer and the last call to action of the public site.
   "sitePage.site.download": "Download",
   "sitePage.site.app": "App",
