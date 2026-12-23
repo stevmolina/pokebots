@@ -305,6 +305,7 @@ const AllMachines = createSimpleContext({
           activity: activity.activity(serverId),
           unreadReplies,
           lists,
+          serverId,
         });
         const state = machineState(server);
         const reconnecting =

@@ -16,6 +16,7 @@ import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/Cha
 import { chatAttentionLabel } from "../conversation/threads/chat-groups";
 import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
+import { createSidebarRowMemory, holdSidebarChatVisits, type ShownSidebarRow } from "./sidebar-chat-memory";
 import { groupSidebarChats, type SidebarChatGroup, sidebarChatItem } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
 import {
@@ -85,9 +86,9 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
   const { props, resolvedPinnedItems, clock } = useSidebarScope();
   const { t } = useText();
   // Hosts with no start or wait time use the moment this client first saw the change.
-  let previous = new Map<string, SidebarThreadDisplay>();
+  const memory = createSidebarRowMemory();
   return createMemo(() => {
-    const shown = new Map<string, SidebarThreadDisplay>();
+    const shown = new Map<string, ShownSidebarRow>();
     const machines = props.serverMenu?.servers ?? [];
     const rows: ChatRow[] = [];
     const chats = new Map(
@@ -128,10 +129,10 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
       ]) {
         const key = JSON.stringify([serverId, agentId, thread.id]);
         const mainChat = thread.id === MAIN_THREAD_ID;
-        const previousRow = previous.get(key);
         const reconnecting = Boolean(
           thread.activity.reconnecting || ref?.reconnecting || input.model().reconnecting(serverId),
         );
+        const previousRow = memory.previous(serverId, key, { ...thread.activity, reconnecting });
         const current = props.activeAgentId === chat.id && (activeSide ?? MAIN_THREAD_ID) === thread.id;
         const activity = sidebarThreadActivity(
           { ...thread.activity, reconnecting },
@@ -144,7 +145,7 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
           previousRow,
           untrack(clock),
         );
-        shown.set(key, display);
+        shown.set(key, { serverId, display });
         rows.push({
           key,
           chat,
@@ -167,7 +168,7 @@ function useChatRows(input: { chats: () => readonly SidebarChatItem[]; model: ()
         });
       }
     }
-    previous = shown;
+    memory.keep(shown);
     return rows;
   });
 }
@@ -452,13 +453,15 @@ export function useSidebarChatSections(input: {
   const [settledPages, setSettledPages] = createSignal(1);
   // The visits of this device, by the row key (server, agent and thread). The open chat keeps its group
   // while it is open. A visit does not change the order of the rows.
-  const visits = createMemo<ChatVisits>((previous = new Map()) => {
+  const visits = createMemo<ChatVisits>(() => {
     const now = Date.now();
     const open = rows().find((row) => row.current);
-    return chatVisitsAfter(
-      previous,
-      open && { key: open.key, state: chatPlaceState(sidebarChatItem(open), previous.get(open.key), now) },
-      now,
+    return holdSidebarChatVisits((previous) =>
+      chatVisitsAfter(
+        previous,
+        open && { key: open.key, state: chatPlaceState(sidebarChatItem(open), previous.get(open.key), now) },
+        now,
+      ),
     );
   });
   const groups = createMemo(() => groupSidebarChats(rows(), clock(), visits()));
