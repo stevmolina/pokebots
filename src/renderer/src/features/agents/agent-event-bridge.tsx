@@ -38,6 +38,7 @@ import { appendTurnStepLine } from "../conversation/turn-step-lines";
 import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { rememberMainMessageTimes } from "../sidebar/main-message-times";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { readDictatedReplies } from "../speech/speech-replies";
@@ -650,6 +651,7 @@ export function AgentEventBridge() {
       const next = reconcileAttentionApprovals(current, snapshot);
       return next.some(approvalIsCut) ? next : keepEqualList(current, next);
     });
+    rememberMainMessageTimes(activeServerId(), snapshot.latestMessages);
     applyRuntimeMessages(snapshot.latestMessages);
   }
 

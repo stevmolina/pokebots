@@ -7,6 +7,7 @@ import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { rememberMainMessageTimes } from "../sidebar/main-message-times";
 import { isAdditionalWindow } from "../window/chat-window";
 import { dynamicIslandPort } from "./dynamic-island-port";
 
@@ -151,6 +152,8 @@ const DynamicIsland = createSimpleContext({
             if (server?.kind === "remote" && server.state !== "online") continue;
             connectedServers.add(event.serverId);
             coordinator.applyEvent(event, currentActiveId);
+            if (event.event.type === "runtime-snapshot")
+              rememberMainMessageTimes(event.serverId, event.event.snapshot.latestMessages);
             changed = true;
           }
           if (changed) publishPresentation();

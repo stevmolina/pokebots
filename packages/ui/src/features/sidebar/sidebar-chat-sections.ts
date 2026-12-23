@@ -59,7 +59,6 @@ export function sidebarChatItem<T extends SidebarChatSource>(source: T): T & Cha
     ...source,
     phase: source.activity.phase,
     unread: source.activity.unread,
-    endedSeen: false,
     settled: sidebarChatSettledBy(source.activity, source.preference),
     closed: source.closed,
     changedAt: changedAt(source),
@@ -75,8 +74,8 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
 export type SidebarChatGroup = "needsYou" | "working" | "done" | "snoozed" | "settled";
 
 /**
- * Project the shared chat state into the sidebar groups and sort each by latest change. Failures and limits
- * keep their place at the top of Working. The visits of this device keep an open chat in its group:
+ * Project the shared chat state into the sidebar groups and sort each by latest change. Unread failures and
+ * limits keep their place at the top of Working; after the member reads one, it goes to Done. The visits of this device keep an open chat in its group:
  * `chatPlaceState` gives the group. Each item is the visited chat, so `chatState(item)` gives the marks of
  * its row: a Done chat that the member read shows no unread mark.
  *
@@ -100,7 +99,9 @@ export function groupSidebarChats<T extends SidebarChatSource>(
     const item = sidebarChatItem(source);
     const visit = visits?.get(item.key);
     const { activity, preference } = source;
-    if (chatState(item) === "quiet" && (activity.eventAtIsFallback || item.changedAt === 0)) continue;
+    // A failed turn with no output counts as read. It had a conversation, so its row stays.
+    const ended = activity.phase === "failed" || activity.phase === "limited";
+    if (!ended && chatState(item) === "quiet" && (activity.eventAtIsFallback || item.changedAt === 0)) continue;
     const place = chatPlaceState(item, visit, now);
     const row = visitedChat(item, visit, now);
     if (place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides))

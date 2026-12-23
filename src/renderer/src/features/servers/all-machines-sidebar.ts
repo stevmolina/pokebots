@@ -25,6 +25,7 @@ import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
 import { taskWaitsFor } from "../agent-threads/conversation-threads";
 import { sidebarTaskActivity } from "../agent-threads/sidebar-agent-threads";
 import { backgroundWorkKey } from "../conversation/background-work-key";
+import { mainMessageTime } from "../sidebar/main-message-times";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { orderAllMachinesFolders, savedAllMachinesFolders } from "./all-machines-section-order";
 import type { MachineActivity } from "./machine-activity";
@@ -93,6 +94,8 @@ export function machineAgentActivity(input: {
   unreadReplies: Readonly<Record<string, number>>;
   backgroundWork?: AgentRuntimeSnapshot["backgroundWork"];
   lists: AgentTaskLists | undefined;
+  /** The server, so that the message times that the window remembers count too. */
+  serverId?: string | undefined;
 }) {
   const activity = input.activity;
   const backgroundWork = new Map(
@@ -165,7 +168,9 @@ export function machineAgentActivity(input: {
         workId: activity?.activeTurns[agent.id] ?? undefined,
         backgroundWorkSince: backgroundWork.get(backgroundWorkKey(agent.id, null)),
         failed: Boolean(activity?.failedTurns[agent.id]),
-        lastMessageAt: activity?.lastMainMessageAt[agent.id],
+        lastMessageAt: input.serverId
+          ? mainMessageTime(input.serverId, agent.id, activity?.lastMainMessageAt[agent.id])
+          : activity?.lastMainMessageAt[agent.id],
         messages: [],
         userAuthor: "user",
         queue: mainQueues[agent.id]?.deliveries ?? [],

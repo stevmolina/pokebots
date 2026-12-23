@@ -34,8 +34,6 @@ function sessionChat(session: ThreadItem, closed: boolean, settlement: ThreadHea
     draft: session.kind === "draft",
     phase: session.phase ?? "idle",
     unread: (session.unread ?? 0) > 0,
-    // As on a sidebar row: a turn that failed with no output still needs the user until a settle.
-    endedSeen: false,
     settled: session.kind === "draft" ? undefined : settlement?.settledBy.get(session.id),
     closed,
   };

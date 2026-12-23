@@ -50,6 +50,7 @@ import { useWindowPage } from "../window/window-page-context";
 import { useWorkspaceSidebarPages } from "../window/workspace-sidebar-pages";
 import { useCustomSidebarThreadLanes } from "./custom-sidebar-thread-lanes";
 import { DevWorktreeLabel } from "./DevWorktreeLabel";
+import { mainMessageTime } from "./main-message-times";
 import { createSidebarAlertCards, SidebarAlertCards } from "./SidebarAlertCards";
 import { ServerUpgradeOffer } from "./server-upgrade-offer";
 import { createActiveThreadPreferences, sidebarMainThreadActivity } from "./sidebar-active-threads";
@@ -226,6 +227,7 @@ export function WorkspaceSidebar(props: {
             backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
+            lastMessageAt: mainMessageTime(activeServerId(), agent.id),
             messages: conversations[agent.id]?.messages ?? [],
             queue: queues()[agent.id]?.deliveries ?? [],
             userAuthor: "you",
