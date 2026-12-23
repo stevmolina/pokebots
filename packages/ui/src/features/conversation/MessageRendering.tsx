@@ -532,17 +532,29 @@ export function MessageBody(props: {
     { equals: (previous, next) => imageFileKeys(previous) === imageFileKeys(next) },
   );
   const [fileImages, setFileImages] = createSignal<AttachmentSummary[]>([]);
+  const [shownNamedImages, setShownNamedImages] = createSignal<ReadonlySet<string>>(new Set());
   createEffect(
     () => ({ files: namedImageFiles(), load: untrack(() => props.loadImageFile) }),
     ({ files, load }) => {
       let current = true;
       if (!load || files.length === 0) {
         setFileImages([]);
+        setShownNamedImages(new Set<string>());
         return;
       }
       // Show each image as soon as it arrives instead of waiting for the slowest file in the message.
       const slots: (AttachmentSummary | null)[] = new Array(files.length).fill(null);
+      const pending: (string | null)[] = files.map((file) => {
+        const name = fileReferenceName(file.path);
+        try {
+          return decodeURIComponent(name);
+        } catch {
+          return name;
+        }
+      });
+      const publishNames = () => setShownNamedImages(new Set(pending.filter((name): name is string => name !== null)));
       setFileImages([]);
+      publishNames();
       for (const [index, file] of files.entries()) {
         void load(file)
           .then(
@@ -550,7 +562,12 @@ export function MessageBody(props: {
             () => null,
           )
           .then((image) => {
-            if (!current || !image) return;
+            if (!current) return;
+            if (!image) {
+              pending[index] = null;
+              publishNames();
+              return;
+            }
             slots[index] = image;
             setFileImages(slots.filter((item): item is AttachmentSummary => item !== null));
           });
@@ -881,6 +898,7 @@ export function MessageBody(props: {
                             agents={props.agents}
                             skills={props.skills}
                             attachments={props.message.attachments}
+                            loadedImageNames={shownNamedImages()}
                             citations={props.message.citations}
                             onSelectAgent={props.onSelectAgent}
                             onOpenLink={props.onOpenLink}
