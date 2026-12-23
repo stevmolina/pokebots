@@ -387,6 +387,10 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun run test:team-api-routes
 
+      - name: Check that desktop and phone use the same chat sections
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bun scripts/chat-sections-parity-e2e.ts
+
       - name: Run the automatic thread archive E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/thread-auto-archive-e2e.ts
