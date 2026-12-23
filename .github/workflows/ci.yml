@@ -399,6 +399,10 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/thread-settlement-e2e.ts
 
+      - name: Check that a click keeps the Done list
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bun scripts/sidebar-done-stability-e2e.ts
+
       - name: Run the Keeper password manager E2E test
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun run test:keeper-driver
