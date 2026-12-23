@@ -377,6 +377,10 @@ export const messages = {
   "sitePage.landing.download.googlePlay": "זמין ב-Google Play",
   "sitePage.landing.download.pages": "דרישות מערכת ושלבי התקנה:",
   "sitePage.landing.download.apk": "הורדת APK",
+  "sitePage.landing.download.phoneTitle": "קח את Pokebots איתך",
+  "sitePage.landing.download.phoneHint":
+    "במחשב? כוון את מצלמת הטלפון אל קוד ה-QR. בטלפון? הקש על הכפתור — הוא פותח את החנות ישירות.",
+  "sitePage.landing.download.phoneQr": "קוד QR עבור {platform}",
   "sitePage.site.download": "הורדה",
   "sitePage.site.app": "אפליקציה",
   "sitePage.site.primaryNavigation": "ניווט ראשי",
