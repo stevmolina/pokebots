@@ -117,7 +117,7 @@ export function sidebarTaskActivity(
   const phase = (() => {
     const now = taskChatPhase(task, {
       waiting: options.waiting !== undefined,
-      busy: options.sending || activity.background || options.backgroundWorkSince !== undefined,
+      busy: options.sending || options.backgroundWorkSince !== undefined,
     });
     return now === "idle" && activity.completed ? "done" : now;
   })();

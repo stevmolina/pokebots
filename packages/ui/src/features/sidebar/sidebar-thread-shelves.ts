@@ -15,6 +15,8 @@ export interface SidebarThreadActivity {
   eventAt: number;
   /** The thread has not reported its own activity time yet. */
   eventAtIsFallback?: boolean | undefined;
+  /** An unread reply proved this chat exists before the host sent its message time. */
+  awaitingMessageTime?: boolean | undefined;
   /** The latest time of the thread that the client learned when the member opened it. It did not move the row. */
   loadedAt?: number | undefined;
   unread: boolean;
@@ -133,6 +135,7 @@ export function sidebarThreadActivity(
     eventAt: receivedThreadTime
       ? next.eventAt
       : Math.max(holdingThreadTime ? 0 : next.eventAt, previous.eventAt, happened ? now : 0),
+    awaitingMessageTime: next.eventAtIsFallback && (previous.unread || previous.awaitingMessageTime),
     eventAtIsFallback: holdingThreadTime || happened ? false : next.eventAtIsFallback,
     startedAt: next.startedAt ?? (next.phase !== "working" ? undefined : sameWork ? (previous.startedAt ?? now) : now),
   };

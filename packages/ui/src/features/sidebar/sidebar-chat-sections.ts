@@ -101,7 +101,8 @@ export function groupSidebarChats<T extends SidebarChatSource>(
     const { activity, preference } = source;
     // A failed turn with no output counts as read. It had a conversation, so its row stays.
     const ended = activity.phase === "failed" || activity.phase === "limited";
-    if (!ended && chatState(item) === "quiet" && (activity.eventAtIsFallback || item.changedAt === 0)) continue;
+    const missingHistory = (activity.eventAtIsFallback || item.changedAt === 0) && !activity.awaitingMessageTime;
+    if (!ended && chatState(item) === "quiet" && missingHistory) continue;
     const place = chatPlaceState(item, visit, now);
     const row = visitedChat(item, visit, now);
     if (place !== "settled" && activeThreadSnooze(activity, preference.snoozed, now, preference.serverDecides))
