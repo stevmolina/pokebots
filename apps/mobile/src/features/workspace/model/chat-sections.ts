@@ -8,7 +8,7 @@ import { type AgentChat, newestChatFirst, workingChats } from "./chats";
 export const SETTLED_OPEN = "settled:open";
 
 /** As `SETTLED_OPEN`, for the Snoozed section. */
-export const SNOOZED_OPEN = "snoozed:open";
+const SNOOZED_OPEN = "snoozed:open";
 
 export const MOBILE_ACTIVITY_LABELS = {
   needsYou: "common.chatActivity.needsYou",
