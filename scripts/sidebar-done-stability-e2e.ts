@@ -28,7 +28,15 @@ interface MainThreadInput {
   updatedAt: string;
   failed?: boolean;
   lastMessageAt?: string | undefined;
-  messages: readonly { author: string; createdAt: string; body: string }[];
+  backgroundWorkSince?: number | undefined;
+  messages: readonly {
+    author: string;
+    createdAt: string;
+    body: string;
+    turnId?: string;
+    status?: string;
+    subagents?: { status: string }[];
+  }[];
   userAuthor: "you";
   queue: readonly [];
   unread: boolean;
@@ -53,6 +61,7 @@ const BOTS = [
   { id: "B1", server: "B" },
   { id: "B2", server: "B" },
   { id: "C1", server: "C" },
+  { id: "D1", server: "D" },
 ] as const;
 const unread = new Set<string>(["A1", "B1"]);
 const failed = new Set<string>();
@@ -179,6 +188,45 @@ assert.ok(
   "a read failure is in Done",
 );
 assert.deepEqual(a.groups().working, [], "a read failure leaves Working");
+
+// Opening history must not make a past run live again. The host reports current work separately.
+function replay(history: MainThreadInput["messages"], backgroundWorkSince?: number, hasUnread = false) {
+  const activity = sidebarMainThreadActivity({
+    state: undefined,
+    updatedAt: ago(1),
+    lastMessageAt: ago(2),
+    messages: history,
+    failed: false,
+    backgroundWorkSince,
+    userAuthor: "you",
+    queue: [],
+    unread: hasUnread,
+  });
+  return groupSidebarChats([{ key: "history", activity, preference: { serverDecides: true } }], now);
+}
+const history = [
+  { author: "agent", body: "", turnId: "old", createdAt: ago(3), subagents: [{ status: "running" }] },
+  { author: "agent", body: "Done.", turnId: "new", createdAt: ago(2), status: "completed" },
+];
+assert.equal(replay([]).done.length, 1);
+assert.equal(replay(history).done.length, 1, "opening an old subagent message must keep the chat in Done");
+assert.equal(replay(history, now).working.length, 1, "live background work moves the chat to Working");
+assert.equal(replay(history).done.length, 1, "finished background work returns to Done");
+
+const oldFailure = [{ author: "agent", body: "", createdAt: ago(3), status: "failed" }];
+assert.equal(replay(oldFailure, undefined, true).done.length, 1, "an old failure cannot override the host");
+
+// Read acknowledgement can arrive before the first snapshot or history page.
+unread.add("D1");
+const cold = openServer("D");
+check("D", cold, "unread before snapshot");
+assert.deepEqual(seen.get("D"), ["D1"]);
+cold.open("D1");
+unread.delete("D1");
+check("D", cold, "read before snapshot");
+check("D", openServer("D"), "reopen before snapshot");
+cold.snapshot();
+check("D", cold, "first snapshot after read");
 
 const output = resolve(import.meta.dirname, "../.openbot-build/sidebar-done-stability-e2e");
 await mkdir(output, { recursive: true });

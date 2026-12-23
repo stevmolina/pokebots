@@ -216,10 +216,10 @@ export function sidebarThreadMessageActivity(
   const lastTrace = messages.findLast((message) => message.trace?.endedAt)?.trace;
   const userBody = latestUser?.body ?? latestUser?.text;
   const userDelivery = queue.findLast((item) => item.sender.kind === "user");
-  const activeSubagents = messages.findLast(
-    (message) =>
-      message.subagents && (message.turnId === workId || message.subagents.some((agent) => agent.status === "running")),
-  )?.subagents;
+  // History can contain a running marker from an older turn. Only live work identifies active helpers.
+  const activeSubagents = workId
+    ? messages.findLast((message) => message.turnId === workId && message.subagents)?.subagents
+    : undefined;
   const latestReply = messages.findLast((message) => message.author === "assistant" || message.author === "agent");
   return {
     completed: latestReply?.status === "completed",
@@ -233,7 +233,6 @@ export function sidebarThreadMessageActivity(
       ? sidebarEventTime(messages.find((message) => message.turnId === workId)?.createdAt) || undefined
       : undefined,
     subagents: activeSubagents?.length,
-    background: activeSubagents?.some((agent) => agent.status === "running") ?? false,
   };
 }
 
@@ -273,14 +272,9 @@ export function sidebarMainThreadActivity(input: {
   const phase = (() => {
     if (state?.kind === "waiting") return "waiting";
     if (input.limited || state?.kind === "limited") return "limited";
-    if (
-      workId ||
-      input.backgroundWorkSince !== undefined ||
-      messageActivity.background ||
-      (state?.kind === "routine" && state.phase !== "failed")
-    )
+    if (workId || input.backgroundWorkSince !== undefined || (state?.kind === "routine" && state.phase !== "failed"))
       return "working";
-    if (input.failed || messageActivity.failed || (state?.kind === "routine" && state.phase === "failed"))
+    if ((input.failed ?? messageActivity.failed) || (state?.kind === "routine" && state.phase === "failed"))
       return "failed";
     if (messageActivity.completed || hasHistory || input.unread || state?.kind === "responded") return "done";
     return "idle";
