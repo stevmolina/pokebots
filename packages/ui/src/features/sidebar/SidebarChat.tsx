@@ -8,7 +8,7 @@
  *
  * The open chat list is one scroll: the main agent and the pinned chats, the Working and Done sections
  * (`SidebarChatSections`), then Settled, each folder with its bots and "No folder", in the order of this
- * device (`SidebarChatDock`). Working is always open, and Settled is closed by default. The "All machines" view keeps the same list for the chats of every server, with machine chips
+ * device (`SidebarChatDock`). Done and Working open by default, and Settled is closed by default. The "All machines" view keeps the same list for the chats of every server, with machine chips
  * on top.
  */
 
