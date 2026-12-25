@@ -1,0 +1,14 @@
+HTTP/2 200 
+alt-svc: h3=":443"; ma=2592000
+cache-control: no-store
+content-security-policy: frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+date: Mon, 21 Dec 2026 14:53:03 GMT
+permissions-policy: camera=(), geolocation=(), microphone=(self), payment=(), usb=()
+referrer-policy: no-referrer
+strict-transport-security: max-age=31536000; includeSubDomains
+vary: Accept-Language, Cookie
+x-content-type-options: nosniff
+x-frame-options: DENY
+x-robots-tag: noindex, nofollow
+
