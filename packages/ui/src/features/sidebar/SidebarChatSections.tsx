@@ -55,10 +55,11 @@ interface ChatRow extends SidebarThreadDisplay {
 type SectionRow = ChatRow & ChatSectionItem;
 
 /**
- * Done and Working start open. Save each ID when closed.
+ * Needs you, Done and Working start open. Save each ID when closed.
  * Snoozed and Settled start closed. Save each ID when open.
  */
 const SECTION_IDS = {
+  needsYou: "chat-section:needsYou:closed",
   working: "chat-section:working:closed",
   done: "chat-section:done:closed",
   snoozed: "chat-section:snoozed:open",
@@ -256,7 +257,7 @@ function SidebarChatSectionRow(cardProps: {
     cardProps.group === "snoozed" ? t("conversation.chats.bringBack") : t("sidebar.thread.unsettle");
   const step = () => row().activity.step ?? "working";
   const attention = () =>
-    cardProps.group === "working" && state() === "needsYou"
+    (cardProps.group === "needsYou" || cardProps.group === "working") && state() === "needsYou"
       ? chatAttentionLabel(row().phase, row().activity.waitReason, t)
       : undefined;
   const stop = () => (working() && !row().activity.reconnecting ? cardProps.onStop : undefined);
@@ -503,6 +504,7 @@ export function useSidebarChatSections(input: {
 export type SidebarChatSectionsModel = ReturnType<typeof useSidebarChatSections>;
 
 const groupLabels = {
+  needsYou: chatListText.needsYou,
   working: chatListText.working,
   done: chatListText.done,
   snoozed: chatListText.snoozed,
@@ -587,10 +589,11 @@ function SidebarChatGroupSection(props: {
   );
 }
 
-/** Done comes before Working. Snoozed shows only when old data has a snoozed chat. */
+/** Requests come before Done and Working. Snoozed shows only when old data has a snoozed chat. */
 export function SidebarWorkingSection(props: { sections: SidebarChatSectionsModel }) {
   return (
     <>
+      <SidebarChatGroupSection sections={props.sections} group="needsYou" />
       <SidebarChatGroupSection sections={props.sections} group="done" />
       <SidebarChatGroupSection sections={props.sections} group="working" />
       <SidebarChatGroupSection sections={props.sections} group="snoozed" />

@@ -18,7 +18,7 @@ export interface SidebarDockHeadProps {
 }
 
 /** The label of a group: its name with the count beside it. */
-export function SidebarDockLabel(labelProps: { name: string; count: number; unread?: boolean | undefined }) {
+function SidebarDockLabel(labelProps: { name: string; count: number; unread?: boolean | undefined }) {
   const { format } = useText();
   return (
     <span class="sidebar-dock-label ui-group-label" data-unread={labelProps.unread ? "" : undefined}>
