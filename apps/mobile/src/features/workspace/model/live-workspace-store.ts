@@ -9,6 +9,8 @@ import type { TurnStepLines } from "./turn-step-lines";
 /** Workspace state that host events change many times in one turn. */
 export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
+  /** The chats that wait for work after their turn ended, by server: the agent id and the task id, or `main`. */
+  backgroundWorkByServer: Record<string, readonly string[]>;
   /** How full each chat's context is, by server, from the host's last runtime snapshot. */
   contextByServer: Record<string, MobileContextStates>;
   /** The pending requests of the agents, by server. Those with `task` are side-thread waits that the chat does not show. */
@@ -33,6 +35,7 @@ export interface LiveWorkspaceState {
 export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
+    backgroundWorkByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},
     turnLinesByServer: {},

@@ -19,7 +19,8 @@ export const messages = {
     "{person}님이 이 채널을 {room} 방에 연결했습니다. 이제 여기의 메시지는 방의 모든 서버로 갑니다.",
   "status.host.bridgeUnlinkedNote": "{person}님이 이 채널과 {room} 방의 연결을 해제했습니다.",
   "status.host.sharedRoomStopped": "봇이 한도에서 멈췄습니다. 계속하려면 메시지를 보내세요.",
-  "status.host.sharedRoomNoToolFree": "이 방에서는 답할 수 없습니다. 이 컴퓨터에서는 도구 없이 답할 수 없습니다.",
+  "status.host.sharedRoomNoToolFree":
+    "아직 여기서 답할 수 없습니다. 제 소유자가 바꿀 수 있습니다. 설정에서 제공자를 열고 Claude, ChatGPT, DeepSeek 또는 OpenRouter를 연결하세요.",
   "status.host.sharedRoomGuestBusy": "여기 봇에 대한 요청이 너무 많습니다. 나중에 다시 시도하세요.",
   "status.host.sharedRoomFileUnavailable": "파일을 사용할 수 없음: {name}",
   "status.host.sharedRoomJoined": "{person}님이 방에 참여했습니다.",

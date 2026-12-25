@@ -1218,9 +1218,10 @@ export class ProviderRuntime implements ProviderPort {
   /**
    * A client for one generation without tools. With `accountId`, it signs in as that provider account,
    * as the agent's own process does, so the generation does not spend the limit of the provider's own sign-in.
+   * `codexHome` replaces the home folder that Codex reads.
    */
-  createProfileClient(provider: AgentProvider, accountId?: string): AgentClient {
-    return this.#sideClient(provider, accountId, "profile");
+  createProfileClient(provider: AgentProvider, accountId?: string, codexHome?: string): AgentClient {
+    return this.#sideClient(provider, accountId, "profile", codexHome);
   }
 
   /**
@@ -1267,7 +1268,12 @@ export class ProviderRuntime implements ProviderPort {
     return this.#sideClient(provider, accountId, "media");
   }
 
-  #sideClient(provider: AgentProvider, accountId: string | undefined, purpose: "profile" | "media"): AgentClient {
+  #sideClient(
+    provider: AgentProvider,
+    accountId: string | undefined,
+    purpose: "profile" | "media",
+    codexHome?: string,
+  ): AgentClient {
     this.requireProviderOn(provider);
     if (provider === "acp" && this.#removingCustomRuntime)
       throw new Error(sourceText("error.provider.registryRemoveBusy"));
@@ -1277,7 +1283,8 @@ export class ProviderRuntime implements ProviderPort {
     // A CLI that ignores the account's folder would run the generation on the provider's own sign-in.
     if (account && !this.#providerAccounts?.supported(provider))
       throw new Error(sourceText("error.provider.accountsUnsupported", { provider: providerLabel(provider) }));
-    const accountEnvironment = account ? this.#providerAccounts?.environment(account) : undefined;
+    const ownEnvironment = account ? this.#providerAccounts?.environment(account) : undefined;
+    const accountEnvironment = codexHome ? { ...ownEnvironment, CODEX_HOME: codexHome } : ownEnvironment;
     if (this.#clientFactory) return this.#clientFactory(provider, cli, undefined, accountEnvironment);
     const context = accountEnvironment ? { ...this.#credentials, accountEnvironment } : this.#credentials;
     const driver = requireProviderDriver(provider);

@@ -19,7 +19,7 @@ export const messages = {
   "status.host.bridgeUnlinkedNote": "{person} heeft dit kanaal losgekoppeld van de ruimte {room}.",
   "status.host.sharedRoomStopped": "De bots zijn bij de limiet gestopt. Stuur een bericht om ze te laten doorgaan.",
   "status.host.sharedRoomNoToolFree":
-    "Ik kan niet antwoorden in deze ruimte. Op deze computer kan ik niet antwoorden zonder tools.",
+    "Ik kan hier nog niet antwoorden. Mijn eigenaar kan dit veranderen: open in Instellingen Aanbieders en verbind Claude, ChatGPT, DeepSeek of OpenRouter.",
   "status.host.sharedRoomGuestBusy": "Er zijn hier te veel verzoeken voor de bots. Probeer het later opnieuw.",
   "status.host.sharedRoomFileUnavailable": "Bestand niet beschikbaar: {name}",
   "status.host.sharedRoomJoined": "{person} is bij de ruimte gekomen.",

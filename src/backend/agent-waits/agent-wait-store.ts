@@ -56,6 +56,13 @@ export class AgentWaitStore {
     ).map(toWait);
   }
 
+  /** The open waits of every agent. */
+  listAll(): AgentWait[] {
+    return databaseRows(
+      this.#database.connection.prepare("SELECT * FROM agent_waits ORDER BY created_at, wait_id").all(),
+    ).map(toWait);
+  }
+
   get(agentId: string, waitId: string): AgentWait | null {
     const row = databaseRow(
       this.#database.connection

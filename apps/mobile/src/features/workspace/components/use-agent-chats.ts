@@ -27,6 +27,7 @@ type LiveChats = Record<
   {
     own: Record<string, [working: boolean, wait: MobileAgentWaitReason | null, activity: string | null]>;
     threads: Record<string, MobileAgentWaitReason>;
+    background: readonly string[];
   }
 >;
 
@@ -43,7 +44,7 @@ function useLiveChats(): LiveChats {
       .join("\n"),
   );
   const select = useCallback(() => {
-    const { activityByServer, threadWaitsByServer } = liveState.get();
+    const { activityByServer, backgroundWorkByServer, threadWaitsByServer } = liveState.get();
     const live: LiveChats = {};
     for (const serverId of onlineKey ? onlineKey.split("\n") : []) {
       const own: LiveChats[string]["own"] = {};
@@ -65,7 +66,11 @@ function useLiveChats(): LiveChats {
         const held = ranked.get(key);
         if (!held || WAIT_RANK[wait.reason] > WAIT_RANK[held]) ranked.set(key, wait.reason);
       }
-      live[serverId] = { own, threads: Object.fromEntries([...ranked].sort(([a], [b]) => a.localeCompare(b))) };
+      live[serverId] = {
+        own,
+        threads: Object.fromEntries([...ranked].sort(([a], [b]) => a.localeCompare(b))),
+        background: backgroundWorkByServer[serverId] ?? [],
+      };
     }
     return JSON.stringify(live);
   }, [liveState, onlineKey]);
@@ -148,6 +153,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
         return own && { working: own[0], wait: own[1] ?? undefined, activity: own[2] ?? undefined };
       },
       taskWait: (agent, task) => live[agent.serverId]?.threads[`${agent.id}\n${task.threadId}`],
+      background: (agent, chatId) => live[agent.serverId]?.background.includes(`${agent.id}\n${chatId}`) ?? false,
       unread: (agent, chatId) =>
         chatId === "main" ? unreadOwn.has(agent.id) : unreadTasks.has(`${agent.serverId}:${agent.id}:${chatId}`),
       settledBy,

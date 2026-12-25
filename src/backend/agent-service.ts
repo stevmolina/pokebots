@@ -167,6 +167,7 @@ import {
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
+  threadSettlementKey,
   WORKFLOWS_USAGE_ID,
   type WorkflowCatalogProvider,
   type WorkflowMediaCatalog,
@@ -220,6 +221,7 @@ import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-g
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
 import { FeedbackWithdrawal } from "./agent/feedback-withdrawal";
 import { generateGuestAnswer } from "./agent/guest-answer";
+import { answerForGuest } from "./agent/guest-provider";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -710,6 +712,8 @@ function agentCreateKey(sender: ConversationMessageSender | undefined, operation
 const MAX_SECTION_TEAMMATES = 32;
 /** How long an archive waits for the provider to end the turn that it stopped. After it, the archive is refused. */
 const TASK_STOP_WAIT_MS = 15_000;
+/** How long a chat whose last turn left open steps in its plan shows as work. After it, the plan counts as left behind. */
+const UNFINISHED_PLAN_WAIT_MS = 24 * 60 * 60_000;
 /** The side threads whose linked pull requests the automatic archive keeps in memory. */
 const PULL_REQUEST_SCAN_CACHE_LIMIT = 2_000;
 /**
@@ -737,19 +741,6 @@ export type AgentUpdate = UpdateAgentInput & {
   excludedFolders?: string[];
 };
 
-/**
- * The providers whose side turn starts with no tools at all. A guest answer also gets no instruction
- * file of this computer: see `generateGuestAnswer`.
- */
-const TOOL_FREE_PROVIDERS: ReadonlySet<AgentProvider> = new Set([
-  "codex",
-  "claude",
-  "pi",
-  "inception",
-  "deepseek",
-  "openrouter",
-]);
-
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -773,6 +764,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #instructionChanges = new InstructionsChanges();
   readonly #memoryReview: MemoryReview;
   readonly #waits: AgentWaits;
+  /** The side threads with an unfinished plan that the last snapshot named, by agent. */
+  readonly #planWaits = new Map<string, string>();
   readonly #tasks: AgentTasks;
   readonly #history: AgentHistoryTransfer;
   readonly #messageDeletion: MessageDeletion;
@@ -972,7 +965,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mailbox,
       conversation: this.#conversation,
       hooks: {
-        emit: (event) => this.#emit(event),
+        emit: (event) => {
+          this.#emit(event);
+          if (event.type === "agent-tasks-changed") this.#planWaitsChanged(event.snapshot.agentId);
+        },
         agent: (agentId) => store.get(agentId),
         resolveRuntime: (agent, input) =>
           this.#resolveTaskRuntime(agent, input, true).pipe(
@@ -1045,7 +1041,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const routine = this.#routines.getRecord(agentId, routineId);
           return routine?.active === true && routine.runIn === "thread" && routine.trigger.kind === "schedule";
         },
-        backgroundWorkTracked: ({ agentId, threadId }) => this.#turn.threadHasTrackedBackgroundWork(agentId, threadId),
+        backgroundWorkTracked: ({ agentId, taskId, threadId }) =>
+          this.#turn.threadHasTrackedBackgroundWork(agentId, threadId) ||
+          this.#waits.waitingChats().some((chat) => chat.agentId === agentId && chat.taskId === taskId),
         backgroundWorkRunning: (threadId) => this.#threads.threadRunsBackgroundWork(threadId),
         agentActivityChanged: () => this.#emit({ type: "agents-changed", agents: this.listAgents() }),
         threadSettlement: () => this.#threadSettlement,
@@ -1141,7 +1139,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       store: new AgentWaitStore({ database: store.database }),
       mailbox,
       hooks: {
-        emit: (event) => this.#emit(event),
+        emit: (event) => {
+          this.#emit(event);
+          // The snapshot names the chats that wait, so the lists of the clients move with the wait.
+          this.#emitRuntimeSnapshot();
+        },
         ownsRoutine: (agentId, routineId) => this.#routines.getRecord(agentId, routineId) !== null,
         hasRoutine: (agentId) => this.#routines.listRecordsFor(agentId).length > 0,
         requireKnownAgent: (agentId) => {
@@ -1178,6 +1180,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         usageLimited: (agentId) => !this.#usageLimits.mayDrain(agentId) && this.#waitsForLimit(agentId),
         routineThread: (agentId, routineId, routineName) =>
           this.#tasks.routineThread(agentId, routineId, routineName).pipe(toRoutineOperationFailed),
+        openThread: (taskId) => {
+          const threadId = this.#tasks.threadId(taskId);
+          return threadId === null ? null : { taskId, threadId };
+        },
         routineDeleted: (agentId, routineId) => {
           const keys = options.agentApiKeys;
           const removeKey = keys ? removeWebhookSecretKey(keys, agentId, routineId) : Effect.void;
@@ -2720,11 +2726,37 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return ids;
   }
 
+  /**
+   * The chats that are not done and that nothing runs for now: an open wait (`await_event`), or a last turn
+   * that ended with open steps in its plan. Clients show them in Working with `backgroundWork`.
+   */
+  #waitingChats(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
+    const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
+    return [
+      ...this.#waits.waitingChats().filter(({ agentId }) => agentIds.has(agentId)),
+      ...this.#tasks.unfinishedPlans(agentIds, plansSince),
+    ];
+  }
+
+  /** Sends the snapshot when a turn left or closed the open plan of a side thread. */
+  #planWaitsChanged(agentId: string): void {
+    if (!this.#initialized || this.#stopping) return;
+    const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
+    const plans = this.#tasks.unfinishedPlans(new Set([agentId]), plansSince);
+    const key = plans.map(({ taskId, since }) => `${taskId}@${since}`).join(",");
+    if ((this.#planWaits.get(agentId) ?? "") === key) return;
+    if (key) this.#planWaits.set(agentId, key);
+    else this.#planWaits.delete(agentId);
+    this.#emitRuntimeSnapshot();
+  }
+
   getRuntimeSnapshot(): AgentRuntimeSnapshot {
+    const agents = this.listAgents();
     return buildRuntimeSnapshot({
       contextStates: this.#compaction.snapshot(),
       threadContextStates: this.#compaction.threadSnapshot(this.#tasks.openExecutionThreads()),
-      agents: this.listAgents(),
+      agents,
+      waitingChats: this.#waitingChats(new Set(agents.map(({ id }) => id))),
       conversation: this.#conversation,
       database: this.#store.database,
       mailbox: this.#mailbox,
@@ -3351,31 +3383,45 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * the first serves (#5217).
    */
   /**
-   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Null for a
-   * provider that cannot run so: the others have tools of their own that need no permission.
+   * A guest answer of a shared room: one turn with no tools, files, memory or accounts. Another
+   * signed-in provider writes it when the agent's own cannot run so (`guest-provider.ts`).
    */
   readonly #answerWithoutTools = Effect.fn("AgentService.answerWithoutTools")(function* (
     this: AgentService,
     agent: AgentSummary,
     prompt: string,
   ) {
-    if (!TOOL_FREE_PROVIDERS.has(agent.provider)) return null;
-    yield* this.#providers.ensureProvider(agent.provider);
-    const model = this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model);
+    return yield* answerForGuest(agent, {
+      models: this.#endpoints.available(),
+      ready: (choice) => this.#usageLimitReady(choice),
+      answer: (choice) => this.#guestTurn(agent, choice, prompt),
+    });
+  });
+
+  readonly #guestTurn = Effect.fn("AgentService.guestTurn")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    choice: AgentModelChoice,
+    prompt: string,
+  ) {
+    yield* this.#providers.ensureProvider(choice.provider);
+    const model = this.#agentModels(choice).find(
+      (item) => item.provider === choice.provider && item.id === choice.model,
+    );
     if (!model)
       return yield* new ProfileGenerationFailed({
         cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
       });
-    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
-    return yield* this.#profileClients.run(client, (cancelled) =>
-      generateGuestAnswer(
-        client,
-        { ...model, defaultReasoningEffort: agent.reasoningEffort },
-        prompt,
-        cancelled,
-        this.#providers.codexHome(agent.providerAccountId),
-      ),
-    );
+    return yield* generateGuestAnswer({
+      codex: choice.provider === "codex",
+      codexHome: this.#providers.codexHome(choice.providerAccountId),
+      model: choice.provider === agent.provider ? { ...model, defaultReasoningEffort: agent.reasoningEffort } : model,
+      prompt,
+      run: (codexHome, generate) => {
+        const client = this.#providers.createProfileClient(choice.provider, choice.providerAccountId, codexHome);
+        return this.#profileClients.run(client, (cancelled) => generate(client, cancelled));
+      },
+    });
   });
 
   /** The invitations or the shared rooms of this server changed. Only the owner hears it. */
@@ -7738,6 +7784,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const workingParents = new Set(
       snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),
     );
+    const waiting = new Set(
+      this.#waits.waitingChats().map(({ agentId, taskId }) => threadSettlementKey(agentId, taskId ?? "main")),
+    );
     const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
     const facts: Array<ThreadSettlementFacts & { storageThreadId: string }> = [];
     for (const { agent, tasks } of snapshots) {
@@ -7751,6 +7800,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#mailbox.laneQueuedIds(agent.id, null).length > 0 ||
           this.#turn.threadHasTrackedBackgroundWork(agent.id, threadId) ||
           workingParents.has(threadId) ||
+          waiting.has(threadSettlementKey(agent.id, "main")) ||
           unfinishedPlan;
         // Only output that the person reads counts: a quiet routine answer or an exchange between agents
         // after the read neither keeps the chat unread nor wakes it.
@@ -7778,6 +7828,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             activityAt: Math.max(time(times.userAt), time(times.outputAt), completedAt),
             completedAt: status === "completed" ? completedAt : null,
             userAt: time(times.userAt),
+            askedAt: this.#attention.latestAttentionAt(agent.id, threadId),
           });
       }
       for (const task of tasks) {
@@ -7789,6 +7840,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (task.awaitedReplies?.length ?? 0) > 0 ||
           this.#turn.threadHasTrackedBackgroundWork(agent.id, task.threadId) ||
           workingParents.has(task.threadId) ||
+          waiting.has(threadSettlementKey(agent.id, task.id)) ||
           unfinishedPlan;
         const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, task.threadId)
           ? "needs-user"
@@ -7814,7 +7866,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           status,
           activityAt: updatedAt,
           completedAt: status === "completed" ? updatedAt : null,
-          userAt: Math.max(time(times?.userAt), ...task.queuedMessages.map((message) => time(message.createdAt))),
+          // A queued report of another agent or a queued routine run is not a message of a person.
+          userAt: Math.max(
+            time(times?.userAt),
+            ...(task.queue ?? []).flatMap(({ sender, createdAt }) => (sender.kind === "user" ? [time(createdAt)] : [])),
+          ),
+          askedAt: this.#attention.latestAttentionAt(agent.id, task.threadId),
           replacedAt: replacedAt === null ? null : time(replacedAt),
         });
       }

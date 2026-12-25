@@ -2799,7 +2799,12 @@ export class OpenBotToolRouter {
         this.#conversation.isExecutionThread(callerThreadId) &&
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
     };
-    const waitResult = this.#waits.handleTool(params, caller);
+    // A side thread waits as the agent's own chat does: the run that wakes the wait runs in it. A channel or
+    // messaging task has no thread of the agent, so it cannot wait.
+    const waitResult = this.#waits.handleTool(params, {
+      ...caller,
+      inExecutionThread: caller.inExecutionThread && callerTaskId === null,
+    });
     if (waitResult) return waitResult;
 
     const taskResult = yield* this.#tasks.handleTool(params, {
