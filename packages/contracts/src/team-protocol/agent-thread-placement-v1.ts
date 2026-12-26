@@ -130,3 +130,39 @@ export const AGENT_THREAD_PLACEMENT_CODECS: ReadonlyMap<string, OptionalRouteCod
     },
   ],
 ]);
+
+// Additive routes. A client cannot request Auto on an older server. The first message
+// has the same bounds as a placed start and must carry the draft marker, never a runner.
+export const AGENT_THREAD_AUTO_CAPABILITY = "agent-thread-auto-v1";
+export const AGENT_THREAD_AUTO_ROUTES = {
+  start: "/v1/agent-thread-placement/auto-start",
+  list: "/v1/agent-thread-placement/auto-list",
+} as const;
+
+const placedStart = AGENT_THREAD_PLACEMENT_CODECS.get(AGENT_THREAD_PLACEMENT_ROUTES.start);
+if (!placedStart) throw new Error("Missing placement codec.");
+const placedRequest = placedStart.request;
+export const AGENT_THREAD_AUTO_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
+  [
+    AGENT_THREAD_AUTO_ROUTES.start,
+    {
+      request(input) {
+        if (!isDynamicRecord(input) || input.runOn !== ":auto:") throw new Error("Invalid Auto placement.");
+        return placedRequest(input);
+      },
+      response: placedStart.response,
+    },
+  ],
+  [
+    AGENT_THREAD_AUTO_ROUTES.list,
+    adminRoute(
+      exact(["agentId"], fields({ agentId: identifier })),
+      fields({
+        agentId: identifier,
+        chat: runOn,
+        threads: list(fields({ taskId: identifier, runOn: identifier }), AGENT_THREAD_PLACEMENT_LIMIT),
+        autoTaskIds: list(identifier, AGENT_THREAD_PLACEMENT_LIMIT),
+      }),
+    ),
+  ],
+]);

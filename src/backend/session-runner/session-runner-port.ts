@@ -8,6 +8,14 @@ import type { RemoteSessionClient } from "./remote-session-client";
  * and the access rules; the service asks before each turn and keeps nothing of its own.
  */
 export interface SessionRunnerPort {
+  /** First sends only. Null selects home. Undefined means there is no safe choice. */
+  autoRunOn?(
+    memberId: string | null,
+    agentId: string,
+    provider: AgentProvider,
+    homeOnly?: boolean,
+    needsGitHub?: boolean,
+  ): string | null | undefined;
   /**
    * Null when `runOn` may run a session of `agentId` now. Otherwise the sentence for the person: the
    * runner is unknown, offline, or its member may not run this agent (not the only enabled member, or
@@ -56,5 +64,5 @@ export interface SessionRunnerPort {
     input: { agentId: string; threadId: string; folder: string; remoteUrl: string; branch: string },
   ): Effect.Effect<SessionWorkFetched, Error>;
   /** Local turn count of this server, so a runner knows whether this server is busy. */
-  setLocalActiveTurnCounter?(count: () => number): void;
+  setLocalActiveTurnCounter?(count: (runOn?: string | null) => number): void;
 }

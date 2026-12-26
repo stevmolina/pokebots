@@ -30,7 +30,13 @@ import { providerLabel } from "../backend/agent/thread-items";
 import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
 import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
-import { runnerMaxThreads, SessionRunnerMetrics } from "./session-runner-metrics";
+import {
+  hasRunnerLoad,
+  runnerMaxThreads,
+  runnerPressure,
+  SessionRunnerMetrics,
+  type SessionRunnerMetricsDeps,
+} from "./session-runner-metrics";
 import {
   openRunnerPairingStore,
   RUNNER_PAIRING_DIR_NAME,
@@ -221,8 +227,28 @@ function decodeFetched(value: unknown): SessionWorkFetched {
   return { state: value.state, message: isString(value.message) ? value.message : null };
 }
 
+interface SessionRunnerHostOptions {
+  now?: () => number;
+  storePath?: string | null;
+  pairingDir?: string | null;
+  awayMs?: number;
+  autoHomeServer?: boolean;
+  autoHomeExcluded?: boolean;
+  autoHomeName?: () => string;
+  autoHomeProviders?: () => readonly AgentProvider[];
+  metricsDeps?: Pick<SessionRunnerMetricsDeps, "readMachine" | "checkReadiness">;
+}
+
+function quieterMachine(a: SessionMachine, b: SessionMachine): number {
+  return (
+    (a.load?.runningThreads ?? 0) - (b.load?.runningThreads ?? 0) ||
+    (a.load?.cpuPercent ?? 0) - (b.load?.cpuPercent ?? 0)
+  );
+}
+
 export class SessionRunnerHost implements SessionRunnerPort {
   independentServers?: (memberId: string, agentId: string) => { id: string; url: string }[];
+  readonly #options: SessionRunnerHostOptions;
   readonly #now: () => number;
   readonly #storePath: string | null;
   readonly #pairing: { store: RunnerPairingStore; dialOut: RunnerDialOut } | null;
@@ -238,14 +264,13 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #awaitedListeners = new Set<() => void>();
   readonly #awayMs: number;
   #metrics: SessionRunnerMetrics | null = null;
-  #countLocalActiveTurns: () => number = () => 0;
+  #countLocalActiveTurns: (runOn?: string | null) => number = () => 0;
   #link: SessionRunnerHostLink | null = null;
   #sweep: ReturnType<typeof setInterval> | null = null;
   #saving: Promise<void> = Promise.resolve();
 
-  constructor(
-    options: { now?: () => number; storePath?: string | null; pairingDir?: string | null; awayMs?: number } = {},
-  ) {
+  constructor(options: SessionRunnerHostOptions = {}) {
+    this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#awayMs = options.awayMs ?? RUNNER_AWAY_MS;
     this.#storePath = options.storePath ?? null;
@@ -266,7 +291,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return this.#pairing;
   }
 
-  setLocalActiveTurnCounter(count: () => number): void {
+  setLocalActiveTurnCounter(count: (runOn?: string | null) => number): void {
     this.#countLocalActiveTurns = count;
   }
 
@@ -275,6 +300,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
     this.#link = link;
     if (this.#storePath && !this.#metrics) {
       this.#metrics = new SessionRunnerMetrics(dirname(this.#storePath), {
+        ...this.#options.metricsDeps,
         now: this.#now,
         onFirstSample: () => this.#changed(),
       });
@@ -462,11 +488,12 @@ export class SessionRunnerHost implements SessionRunnerPort {
 
   /** The machines that `memberId` may choose for `agentId`: this server, and that member's runners. */
   machines(memberId: string | null, agentId: string): SessionMachine[] {
-    const home: SessionMachine = { id: HOME_MACHINE_ID, name: "", kind: "home", online: true };
+    const name = this.#options.autoHomeServer ? (this.#options.autoHomeName?.().slice(0, 64) ?? "") : "";
+    const home: SessionMachine = { id: HOME_MACHINE_ID, name, kind: "home", online: true };
     const link = this.#link;
     if (!link || memberId === null || !link.agentsOnlyFor(memberId).includes(agentId)) return [home];
     if (this.#metrics) {
-      home.machineKind = "server";
+      home.machineKind = this.#options.autoHomeServer === false ? "desktop" : "server";
       Object.assign(home, this.#metrics.snapshot(this.#countLocalActiveTurns(), runnerMaxThreads()));
     }
     const paired = this.#pairing?.store.listPairedRunners() ?? [];
@@ -501,6 +528,79 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return all;
   }
 
+  /** First send only. Null keeps the home, undefined means no safe automatic choice. */
+  autoRunOn(
+    memberId: string | null,
+    agentId: string,
+    provider: AgentProvider,
+    homeOnly = false,
+    needsGitHub = false,
+  ): string | null | undefined {
+    // Only these providers can use the agent's private tools through a trusted server.
+    const machines = this.machines(memberId, agentId);
+    const home = machines.find((machine) => machine.kind === "home");
+    const excluded = this.#options.autoHomeExcluded || /ovh/i.test(home?.name ?? "");
+    const localOnly = () => {
+      if (excluded || home?.busy || (needsGitHub && home?.readiness?.github === false)) return undefined;
+      if (
+        this.#options.autoHomeServer &&
+        this.#options.autoHomeProviders &&
+        !this.#options.autoHomeProviders().includes(provider)
+      )
+        return undefined;
+      // Standalone hosts without a sampler keep their normal local start. Never offload on a guess.
+      if (home?.load && (!hasRunnerLoad(home.load) || runnerPressure(home.load) === undefined)) return undefined;
+      return null;
+    };
+    if (homeOnly || (provider !== "codex" && provider !== "claude")) return localOnly();
+    const servers = machines.filter(
+      (machine) =>
+        machine.kind === "computer" &&
+        machine.machineKind === "server" &&
+        machine.trust === "owner-server" &&
+        !/ovh/i.test(machine.name),
+    );
+    // The local provider owns standalone sessions and sessions without a trusted alternative.
+    if (servers.length === 0) return localOnly();
+    if (home && this.#options.autoHomeServer && !excluded) {
+      if (!hasRunnerLoad(home.load)) return undefined;
+      // The managed provider uses its own profile. A probe on PATH can see a different account.
+      if (this.#options.autoHomeProviders?.().includes(provider)) servers.unshift(home);
+    }
+
+    const now = this.#now();
+    const candidates: { machine: SessionMachine; pressure: number }[] = [];
+    for (const machine of servers) {
+      if (!machine.online || machine.busy !== false || !hasRunnerLoad(machine.load)) continue;
+      if (needsGitHub && !machine.readiness?.github) continue;
+      let load = machine.load;
+      if (machine.kind === "computer") {
+        // Polls and replies update live.seenAt. Only a state heartbeat updates lastSeenAt.
+        const heartbeat = this.#known.get(machine.id)?.lastSeenAt;
+        const live = this.#live.get(machine.id);
+        if (
+          heartbeat === undefined ||
+          heartbeat > now ||
+          now - heartbeat > RUNNER_EXPIRY_MS ||
+          live?.sessionId !== runnerSessionId(machine.id) ||
+          live.state.kind !== "server" ||
+          !machine.readiness?.[provider] ||
+          this.providerRefusal(machine.id, provider)
+        )
+          continue;
+        // The home can already see a new turn that the runner has not reported yet.
+        const runningThreads = Math.max(load.runningThreads, this.#countLocalActiveTurns(machine.id));
+        load = { ...load, runningThreads };
+      }
+      const pressure = runnerPressure(load);
+      if (pressure !== undefined) candidates.push({ machine: { ...machine, load }, pressure });
+    }
+    // Stable sort keeps the home first on equal readings.
+    candidates.sort((a, b) => a.pressure - b.pressure || quieterMachine(a.machine, b.machine));
+    const selected = candidates[0]?.machine;
+    return selected?.kind === "home" ? null : selected?.id;
+  }
+
   /** A busy machine names the quietest other online machine with known load. Advice only. */
   #suggest(all: SessionMachine[]): void {
     const candidates = all
@@ -508,11 +608,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
         (machine) =>
           machine.online && machine.busy !== true && machine.load !== undefined && machine.load.cpuPercent !== null,
       )
-      .sort(
-        (a, b) =>
-          (a.load?.runningThreads ?? 0) - (b.load?.runningThreads ?? 0) ||
-          (a.load?.cpuPercent ?? 0) - (b.load?.cpuPercent ?? 0),
-      );
+      .sort(quieterMachine);
     for (const machine of all) {
       if (!machine.online || machine.busy !== true) continue;
       const quieter = candidates.find((candidate) => candidate.id !== machine.id);

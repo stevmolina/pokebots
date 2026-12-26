@@ -26,6 +26,7 @@ import {
   type ApplyAgentImportInput,
   type ApplyInstanceTransferInput,
   type AttachmentSummary,
+  AUTO_MACHINE_ID,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
   type CancelQueuedMessageInput,
@@ -127,7 +128,10 @@ import {
   AGENT_THREAD_PENDING_RUNTIME_ROUTES,
   withPendingThreadRuntimes,
 } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_ROUTES,
+  AGENT_THREAD_PLACEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import {
@@ -401,16 +405,21 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
   return yield* teamCall(() =>
     runOn
-      ? request("POST", AGENT_THREAD_PLACEMENT_ROUTES.start, decodeAgentTask, {
-          agentId,
-          text,
-          attachmentDraftIds: attachmentDraftIds ?? [],
-          ...(clientMessageId === undefined ? {} : { clientMessageId }),
-          runOn,
-          ...(runtime
-            ? { provider: runtime.provider, model: runtime.model, reasoningEffort: runtime.reasoningEffort }
-            : {}),
-        })
+      ? request(
+          "POST",
+          runOn === AUTO_MACHINE_ID ? AGENT_THREAD_AUTO_ROUTES.start : AGENT_THREAD_PLACEMENT_ROUTES.start,
+          decodeAgentTask,
+          {
+            agentId,
+            text,
+            attachmentDraftIds: attachmentDraftIds ?? [],
+            ...(clientMessageId === undefined ? {} : { clientMessageId }),
+            runOn,
+            ...(runtime
+              ? { provider: runtime.provider, model: runtime.model, reasoningEffort: runtime.reasoningEffort }
+              : {}),
+          },
+        )
       : runtime
         ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
             agentId,
@@ -675,9 +684,15 @@ export const listSessionMachinesV2 = Effect.fn("TeamClient.listSessionMachinesV2
 export const listSessionPlacements = Effect.fn("TeamClient.listSessionPlacements")(function* (
   request: TeamApiRequest,
   agentId: string,
+  supportsAuto = false,
 ): Effect.fn.Return<AgentSessionPlacements, TeamRequestError> {
   return yield* teamCall(() =>
-    request("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, decodeSessionPlacements, { agentId }),
+    request(
+      "POST",
+      supportsAuto ? AGENT_THREAD_AUTO_ROUTES.list : AGENT_THREAD_PLACEMENT_ROUTES.list,
+      decodeSessionPlacements,
+      { agentId },
+    ),
   );
 });
 

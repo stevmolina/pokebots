@@ -191,6 +191,12 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
       : (placements.threads.find((entry) => entry.taskId === taskId)?.runOn ?? null);
   }
 
+  /** A read that started before the host saved a placement cannot show its new machine. */
+  async function refreshAfterChange(agentId: string): Promise<void> {
+    await reads.get(agentId)?.inFlight;
+    if (scopeIsCurrent()) await refresh(agentId, true);
+  }
+
   /** The name of a machine, as the menu shows it. */
   function machineName(agentId: string, machineId: string | null): string {
     const { t } = currentText();
@@ -209,8 +215,8 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
     try {
       const result = await placement.updateSessionPlacement({ agentId, taskId, runOn: target });
       if (!scopeIsCurrent()) return true;
-      await reads.get(agentId)?.inFlight;
-      await refresh(agentId, true);
+      await refreshAfterChange(agentId);
+      if (!scopeIsCurrent()) return true;
       const title = t("composer.runOn.moved", { machine: machineName(agentId, target) });
       const description = workNote(result);
       const show = result.work === "moved" || result.work === "none" ? actionToast.success : actionToast.warning;
@@ -233,9 +239,11 @@ export function createSessionPlacements({ port, scopeIsCurrent }: SessionPlaceme
     /** Paired independent servers of the agent. Empty until the first read. */
     independentServers: (agentId: string): readonly IndependentServer[] => state.independentServers[agentId] ?? [],
     refresh,
+    refreshAfterChange,
     watch,
     invalidate,
     runOn,
+    autoPicked: (agentId: string, taskId: string) => state.placements[agentId]?.autoTaskIds?.includes(taskId) ?? false,
     machineName,
     move,
   };

@@ -405,7 +405,13 @@ export const browser: AgentBrowserHost = {
  * `agentIds`; any other member gets none. Runners are added with `addRunner`.
  */
 export async function createHome(
-  options: { awayMs?: number; storePath?: string; continueTurns?: boolean; agentIds?: Set<string> } = {},
+  options: {
+    awayMs?: number;
+    pairingDir?: string;
+    storePath?: string;
+    continueTurns?: boolean;
+    agentIds?: Set<string>;
+  } = {},
 ): Promise<Home> {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -419,7 +425,7 @@ export async function createHome(
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
   });
   const host = new HostClass({
-    pairingDir: null,
+    pairingDir: options.pairingDir ?? null,
     ...(options.storePath ? { storePath: options.storePath } : {}),
     ...(options.awayMs ? { awayMs: options.awayMs } : {}),
   });

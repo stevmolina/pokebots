@@ -1,6 +1,6 @@
-import { HOME_MACHINE_ID, isSafeIndependentServerUrl, type SessionMachine } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID, isSafeIndependentServerUrl, type SessionMachine } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
@@ -8,10 +8,17 @@ import Laptop from "lucide-react-native/icons/laptop";
 import Server from "lucide-react-native/icons/server";
 import { Fragment, useRef, useState } from "react";
 import { useCSSVariable } from "uniwind";
-import { currentMachineId, offeredMachines, runOnOf, workMoveText } from "@/features/agents/model/run-on";
+import {
+  currentMachineId,
+  isAutoPlacement,
+  offeredMachines,
+  runOnOf,
+  workMoveText,
+} from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
-import { setDraftRunOn, useDraftRunOn } from "@/features/chat/model/draft-run-on";
+import { useQueuedTaskRunOn } from "@/features/chat/context/outbox-context";
+import { draftMachineId, setDraftRunOn, useDraftRunOn } from "@/features/chat/model/draft-run-on";
 import {
   SettingsContent,
   SettingsNote,
@@ -83,13 +90,15 @@ export function AgentRunOnScreen() {
   }>();
   const workspace = useMobileWorkspace();
   const queryScope = useQueryScope();
-  const queryClient = useQueryClient();
   const serverId = serverParam ?? workspace.activeServer.id;
   const host = workspace.servers.find((candidate) => candidate.id === serverId);
   const available = showsOnline(host) && workspace.canChooseSessionMachine(serverId);
   const isDraft = taskId === DRAFT_THREAD_ID;
+  const supportsAuto = workspace.canAutoPlaceSession(serverId);
+  const showAutoChoice = isDraft && supportsAuto;
   const session = taskId === undefined || taskId === "" ? null : taskId;
   const draftPick = useDraftRunOn(serverId, agentId);
+  const queuedPick = useQueuedTaskRunOn(serverId, agentId, isDraft);
 
   // Read again each time the sheet opens: a computer can come online or go offline at any time.
   const machines = useQuery({
@@ -121,13 +130,15 @@ export function AgentRunOnScreen() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
 
-  const offered = offeredMachines(machines.data?.machines);
+  const autoPicked = !isDraft && supportsAuto && isAutoPlacement(placements.data, session);
+  const offered = offeredMachines(machines.data?.machines, showAutoChoice || autoPicked);
   const independent = (machines.data?.independentServers ?? []).filter(
     (server) => server.id !== "" && isSafeIndependentServerUrl(server.url),
   );
-  const currentId = isDraft ? (draftPick ?? HOME_MACHINE_ID) : currentMachineId(placements.data, session);
-  const nameOf = (machine: SessionMachine) =>
-    machine.id === HOME_MACHINE_ID ? t("mobile.agent.runOn.home") : machine.name;
+  const currentId = isDraft
+    ? draftMachineId(draftPick ?? queuedPick, supportsAuto)
+    : currentMachineId(placements.data, session);
+  const nameOf = (machine: SessionMachine) => machine.name || t("mobile.agent.runOn.home");
   const byId = new Map(offered.map((machine) => [machine.id, machine] as const));
 
   async function choose(machine: SessionMachine): Promise<void> {
@@ -139,7 +150,7 @@ export function AgentRunOnScreen() {
     }
     if (isDraft) {
       void haptics.selection();
-      setDraftRunOn(serverId, agentId, runOnOf(machine.id));
+      setDraftRunOn(serverId, agentId, machine.id);
       return;
     }
     pending.current = true;
@@ -154,7 +165,6 @@ export function AgentRunOnScreen() {
       );
       const note = workMoveText(outcome, t);
       setResult([t("mobile.agent.runOn.moved", { machine: nameOf(machine) }), note].filter(Boolean).join(" "));
-      await queryClient.invalidateQueries({ queryKey: queryKeys.sessionPlacements(queryScope, serverId, agentId) });
     } catch (cause) {
       // The host answers with its own reason, for example that a turn started in the meantime.
       const fallback = t("mobile.agent.runOn.error");
@@ -171,25 +181,65 @@ export function AgentRunOnScreen() {
     <SettingsContent>
       {!available ? (
         <SettingsNote>{t("mobile.agent.runtime.unavailable")}</SettingsNote>
-      ) : machines.isError ? (
+      ) : machines.isError || (!isDraft && placements.isError) ? (
         <SettingsSection>
-          <SettingsRow disclosure={false} onPress={() => void machines.refetch()}>
-            <Typography.Paragraph>{t("mobile.agent.runtime.retryModels")}</Typography.Paragraph>
+          <SettingsRow
+            disclosure={false}
+            onPress={() => {
+              if (machines.isError) void machines.refetch();
+              if (!isDraft && placements.isError) void placements.refetch();
+            }}
+          >
+            <Typography.Paragraph>{t("common.retry")}</Typography.Paragraph>
           </SettingsRow>
         </SettingsSection>
-      ) : machines.isPending ? (
-        <SettingsNote>{t("mobile.agent.runtime.loadingModels")}</SettingsNote>
+      ) : machines.isPending || (!isDraft && placements.isPending) ? (
+        <SettingsNote>{t("common.loading")}</SettingsNote>
       ) : (
         <>
           {busy ? <SettingsNote>{t("mobile.agent.runOn.busy")}</SettingsNote> : null}
           {error ? <SettingsNote>{error}</SettingsNote> : null}
           {result ? <SettingsNote>{result}</SettingsNote> : null}
-          {offered.length > 0 ? (
+          {showAutoChoice || autoPicked || offered.length > 0 ? (
             <>
+              {!isDraft ? <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote> : null}
               <SettingsSection>
+                {autoPicked && !byId.has(currentId) ? (
+                  <SettingsRow
+                    disclosure={false}
+                    description={t("mobile.agent.runOn.removedSendTitle")}
+                    trailing={<Check size={18} color={accent} strokeWidth={2} />}
+                  >
+                    <Typography.Paragraph>{t("mobile.agent.runOn.auto")}</Typography.Paragraph>
+                  </SettingsRow>
+                ) : null}
+                {showAutoChoice ? (
+                  <SettingsRow
+                    checked={currentId === AUTO_MACHINE_ID}
+                    disclosure={false}
+                    description={t("mobile.agent.runOn.autoDescription")}
+                    trailing={currentId === AUTO_MACHINE_ID ? <Check size={18} color={accent} strokeWidth={2} /> : null}
+                    onPress={() => {
+                      if (currentId === AUTO_MACHINE_ID) return;
+                      void haptics.selection();
+                      setDraftRunOn(serverId, agentId, AUTO_MACHINE_ID);
+                    }}
+                  >
+                    <Typography.Paragraph>{t("mobile.agent.runOn.auto")}</Typography.Paragraph>
+                  </SettingsRow>
+                ) : null}
                 {offered.map((machine) => {
+                  const selected = machine.id === currentId;
+                  const pinned = selected && autoPicked;
+                  const description = [
+                    pinned ? t("mobile.agent.runOn.autoPinned") : null,
+                    selected && !machine.online ? t("mobile.agent.runOn.offline") : null,
+                    machineDescription(machine, t),
+                  ]
+                    .filter(Boolean)
+                    .join("\n");
                   const suggested =
-                    machine.id === currentId && machine.busy === true && machine.suggestedMachineId
+                    selected && machine.busy === true && machine.suggestedMachineId
                       ? byId.get(machine.suggestedMachineId)
                       : undefined;
                   const target = suggested?.online && suggested.id !== machine.id ? suggested : undefined;
@@ -199,13 +249,13 @@ export function AgentRunOnScreen() {
                   return (
                     <Fragment key={machine.id}>
                       <SettingsRow
-                        checked={machine.id === currentId}
+                        checked={selected}
                         disclosure={false}
                         disabled={saving || !machine.online}
                         leading={<MachineKindIcon machine={machine} muted={muted} />}
-                        description={machineDescription(machine, t)}
+                        description={description || undefined}
                         trailing={
-                          machine.id === currentId ? (
+                          selected ? (
                             <Check size={18} color={accent} strokeWidth={2} />
                           ) : !machine.online ? (
                             <Typography type="body-xs" className="text-grouped-secondary">
@@ -215,7 +265,9 @@ export function AgentRunOnScreen() {
                         }
                         onPress={() => void choose(machine)}
                       >
-                        <Typography.Paragraph numberOfLines={1}>{nameOf(machine)}</Typography.Paragraph>
+                        <Typography.Paragraph numberOfLines={1}>
+                          {pinned ? t("mobile.agent.runOn.autoMachine", { machine: nameOf(machine) }) : nameOf(machine)}
+                        </Typography.Paragraph>
                       </SettingsRow>
                       {suggestion && target ? (
                         <SettingsRow
@@ -233,7 +285,6 @@ export function AgentRunOnScreen() {
                   );
                 })}
               </SettingsSection>
-              <SettingsNote>{t("mobile.agent.runOn.note")}</SettingsNote>
             </>
           ) : null}
           {independent.length > 0 ? (

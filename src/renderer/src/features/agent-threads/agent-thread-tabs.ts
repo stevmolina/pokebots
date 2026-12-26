@@ -1,4 +1,4 @@
-import type { AgentTask, AgentTaskRuntime } from "@pokebots/contracts/ipc";
+import { type AgentTask, type AgentTaskRuntime, AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { TOAST_DURATION, toast } from "@pokebots/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
@@ -62,14 +62,18 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
       return next;
     });
   }
-  /** The runner that the new session of an agent starts on, when the person picked one before the first message. */
-  const [draftRunOns, setDraftRunOns] = createSignal<ReadonlyMap<string, string>>(new Map());
-  const draftRunOn = (agentId: string): string | null => draftRunOns().get(agentId) ?? null;
-  function setDraftRunOn(agentId: string, runOn: string | null): void {
+  /** A draft can follow the server default, choose Auto or a runner, or explicitly stay on this server. */
+  const [draftRunOns, setDraftRunOns] = createSignal<ReadonlyMap<string, string | null>>(new Map());
+  function draftRunOn(agentId: string): string | null {
+    const choice = draftRunOns().get(agentId);
+    if (choice === undefined || choice === AUTO_MACHINE_ID) return tasks.autoPlaceable() ? AUTO_MACHINE_ID : null;
+    return choice;
+  }
+  function setDraftRunOn(agentId: string, runOn: string | null | undefined): void {
     setDraftRunOns((current) => {
       const next = new Map(current);
-      if (runOn) next.set(agentId, runOn);
-      else next.delete(agentId);
+      if (runOn === undefined) next.delete(agentId);
+      else next.set(agentId, runOn);
       return next;
     });
   }
@@ -181,6 +185,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   /** Closes the new session of an agent. The agent's own chat becomes the main session. */
   function closeDraft(agentId: string): void {
     if (!hasDraft(agentId)) return;
+    setDraftRunOn(agentId, undefined);
     setDraft(agentId, false);
     if (activeId(agentId) === DRAFT_THREAD_ID) writeTabs(agentId, { active: null });
   }
@@ -415,7 +420,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   /** Ends the new session of an agent: a thread took its place. */
   function endDraft(agentId: string): void {
     setDraftRuntime(agentId, null);
-    setDraftRunOn(agentId, null);
+    setDraftRunOn(agentId, undefined);
     setDraft(agentId, false);
   }
 

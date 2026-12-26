@@ -6,9 +6,16 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
 
-/** The machines to offer. Empty when the home is the only one: then the picker stays hidden. */
-export function offeredMachines(machines: readonly SessionMachine[] | undefined): readonly SessionMachine[] {
-  return machines?.some((machine) => machine.kind === "computer") ? machines : [];
+/** Older hosts only offer placement when a runner can be chosen. Auto also keeps home visible. */
+export function offeredMachines(
+  machines: readonly SessionMachine[] | undefined,
+  showHomeOnly = false,
+): readonly SessionMachine[] {
+  return showHomeOnly || machines?.some((machine) => machine.kind === "computer") ? (machines ?? []) : [];
+}
+
+export function isAutoPlacement(placements: AgentSessionPlacements | undefined, taskId: string | null): boolean {
+  return taskId !== null && placements?.autoTaskIds?.includes(taskId) === true;
 }
 
 /** The machine id that a session runs on now. A session that the host does not name runs on the home. */
@@ -34,7 +41,7 @@ export function workMoveText(result: SessionPlacementResult, t: MobileTranslate)
     case "no-remote":
       return t("mobile.agent.runOn.workNoRemote");
     case "failed":
-      return t("mobile.agent.runOn.workFailed", { branch });
+      return branch ? t("mobile.agent.runOn.workFailed", { branch }) : t("mobile.agent.runOn.workStayed");
     case "none":
       return null;
   }

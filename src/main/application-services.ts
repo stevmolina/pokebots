@@ -508,6 +508,7 @@ import {
 } from "./session-configuration";
 import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
 import { SessionRunnerHost } from "./session-runner-host";
+import { machineExcludedFromAuto } from "./session-runner-metrics";
 import { readSetupState, writeSetupState } from "./setup-store";
 import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
@@ -2433,7 +2434,14 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
-  const sessionRunners = new SessionRunnerHost({ storePath: join(app.getPath("userData"), "session-runners-v1.json") });
+  const isPersonalVps = await machineExcludedFromAuto();
+  const sessionRunners = new SessionRunnerHost({
+    autoHomeExcluded: isPersonalVps,
+    storePath: join(app.getPath("userData"), "session-runners-v1.json"),
+    autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
+    autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",
+    autoHomeProviders: () => service.sessionRunnerProviders(),
+  });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
   /*
    * The rim OpenBot draws over the window an agent works in.
@@ -5088,9 +5096,6 @@ export async function createApplicationServices({
   }
   // Sessions of the bots of the joined servers that the user turned it on for, run on this computer with
   // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
-  const isPersonalVps =
-    process.env.AGENTS_MACHINE === "ovh" ||
-    (await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "")).trim() === "ovh";
   let localServersForRestart: LocalServers | null = null;
   let returnsAfterUpdate = false;
   /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */

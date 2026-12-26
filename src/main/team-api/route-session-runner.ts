@@ -1,5 +1,8 @@
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
-import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { INDEPENDENT_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/independent-threads-v1";
 import {
   SESSION_RUNNER_PAUSE_CAPABILITY,
@@ -34,7 +37,11 @@ export function sessionPlacementServed(
   if (capability === SESSION_RUNNER_CAPABILITY) return options.sessionRunners !== undefined;
   if (capability === SESSION_RUNNER_V2_CAPABILITY) return options.sessionRunners !== undefined;
   if (capability === SESSION_RUNNER_PAUSE_CAPABILITY) return options.sessionRunners !== undefined;
-  if (capability === AGENT_THREAD_PLACEMENT_CAPABILITY || capability === INDEPENDENT_THREADS_CAPABILITY)
+  if (
+    capability === AGENT_THREAD_AUTO_CAPABILITY ||
+    capability === AGENT_THREAD_PLACEMENT_CAPABILITY ||
+    capability === INDEPENDENT_THREADS_CAPABILITY
+  )
     return options.sessionRunners !== undefined && options.agentTasks !== undefined;
   return null;
 }

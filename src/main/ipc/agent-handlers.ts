@@ -55,6 +55,7 @@ import {
   type AgentSessionPlacements,
   type AgentTaskInput,
   type AgentTaskReadState,
+  AUTO_MACHINE_ID,
   analyticsQuery,
   artifactRequestText,
   assertAnalyticsScope,
@@ -147,6 +148,8 @@ import {
   withPendingThreadRuntimes,
 } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
@@ -1719,15 +1722,19 @@ export function agentIpcHandlers({
       }),
       startTask: scopedHandler(parseStartAgentTask, {
         local: (input) => {
-          if (input.runOn) requireLocalRunner(input.agentId, input.runOn);
+          if (input.runOn && input.runOn !== AUTO_MACHINE_ID) requireLocalRunner(input.agentId, input.runOn);
           return runCauseEffect(service.startTask(input, host.conversationSender()));
         },
         remote: (input, serverId) => {
           // A thread that starts on a runner needs `agent-thread-placement-v1`; the menu is hidden without it.
           if (input.runOn) {
             if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY)) taskRemoteUnsupported();
+            const auto = input.runOn === AUTO_MACHINE_ID;
+            if (auto && !remoteServers.supportsCapability(serverId, AGENT_THREAD_AUTO_CAPABILITY))
+              taskRemoteUnsupported();
+            const routes = auto ? AGENT_THREAD_AUTO_ROUTES : AGENT_THREAD_PLACEMENT_ROUTES;
             return runCauseEffect(
-              remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.start, decodeRemoteAgentTask, {
+              remoteServers.request(serverId, routes.start, decodeRemoteAgentTask, {
                 method: "POST",
                 body: {
                   agentId: input.agentId,
@@ -1875,8 +1882,11 @@ export function agentIpcHandlers({
         remote: (agentId, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY))
             return { agentId, chat: null, threads: [] };
+          const routes = remoteServers.supportsCapability(serverId, AGENT_THREAD_AUTO_CAPABILITY)
+            ? AGENT_THREAD_AUTO_ROUTES
+            : AGENT_THREAD_PLACEMENT_ROUTES;
           return runCauseEffect(
-            remoteServers.request(serverId, AGENT_THREAD_PLACEMENT_ROUTES.list, decodeSessionPlacements, {
+            remoteServers.request(serverId, routes.list, decodeSessionPlacements, {
               method: "POST",
               body: { agentId },
             }),

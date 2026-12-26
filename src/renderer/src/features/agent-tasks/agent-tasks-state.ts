@@ -3,6 +3,7 @@ import {
   type AgentTask,
   type AgentTaskRuntime,
   type AgentTasksSnapshot,
+  AUTO_MACHINE_ID,
   type ConversationSnapshot,
   isQueuedMessageReceipt,
   type UpdateAgentTaskRuntimeInput,
@@ -249,6 +250,8 @@ export interface AgentTasksOptions {
    * routes. A server without it has no Run on menu.
    */
   placeable: () => boolean;
+  /** The server chooses a machine on the first send of a new chat. */
+  autoPlaceable: () => boolean;
   /**
    * A change of this value reads the lists of the active agent and of each agent with a running thread
    * again, for example when the agent starts again.
@@ -289,6 +292,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     port: () => (placeable() ? port().placement : undefined),
     scopeIsCurrent,
   });
+  const autoPlaceable = () => placeable() && options.autoPlaceable();
   // A reconnect or a start of the agent can change the machines (a runner that came online), and a read
   // that failed while the server was away should not wait for its retry.
   createEffect(options.reloadKey, () => placements.invalidate());
@@ -960,6 +964,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   const startIds = retryOperationIds(() => crypto.randomUUID());
 
+  function startPlacement(runOn: string | null | undefined): string | undefined {
+    if (!runOn || !untrack(placeable)) return undefined;
+    return runOn !== AUTO_MACHINE_ID || untrack(autoPlaceable) ? runOn : undefined;
+  }
+
+  function rememberStartedTask(task: AgentTask, runOn: string | undefined): void {
+    if (!scopeIsCurrent()) return;
+    rememberTask(task);
+    if (runOn) void placements.refreshAfterChange(task.agentId);
+  }
+
   /** Sends `attachmentDraftIds` only when there are files, so a server with text-only threads gets no new key. */
   async function startTask(
     agentId: string,
@@ -969,6 +984,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<AgentTask | null> {
     const start = startIds([agentId, text, attachmentDraftIds]);
+    const target = startPlacement(runOn);
     const task = await runAction(
       () =>
         port().startTask({
@@ -977,13 +993,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
           // Only a server that can keep it gets it: the picker is hidden on any other.
           ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-          ...(runOn && untrack(placeable) ? { runOn } : {}),
+          ...(target ? { runOn: target } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
     );
     if (!task) start.failed();
-    if (task && scopeIsCurrent()) rememberTask(task);
+    if (task) rememberStartedTask(task, target);
     return task;
   }
 
@@ -997,16 +1013,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
     const id = clientMessageId ?? crypto.randomUUID();
+    const target = startPlacement(runOn);
     try {
       const task = await port().startTask({
         agentId,
         text,
         ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
         ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-        ...(runOn && untrack(placeable) ? { runOn } : {}),
+        ...(target ? { runOn: target } : {}),
         clientMessageId: id,
       });
-      if (scopeIsCurrent()) rememberTask(task);
+      rememberStartedTask(task, target);
       return { task };
     } catch (error) {
       const { t, errorDetails } = currentText();
@@ -1516,6 +1533,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   function reload(): void {
     if (!available()) return;
+    placements.invalidate();
     resumeRuntimeSaves();
     const agentIds = new Set(
       [...Object.values(state.conversations), ...Object.values(state.saved)].map(({ agentId }) => agentId),
@@ -1586,6 +1604,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     reopenTask,
     renameTask,
     runtimeSettable,
+    autoPlaceable,
     placements,
     taskRuntime,
     pendingTaskRuntime,

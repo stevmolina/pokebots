@@ -727,6 +727,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "正在加载指令文件…",
   "mobile.agent.instructionsFile.unsupported": "此主机无法从远程设备编辑指令文件。",
   "mobile.agent.runOn.title": "运行位置",
+  "mobile.agent.runOn.auto": "自动",
+  "mobile.agent.runOn.autoDescription": "发送第一条消息时选择运行的计算机。",
+  "mobile.agent.runOn.autoMachine": "自动 · {machine}",
+  "mobile.agent.runOn.autoPinned": "此对话会一直在该计算机上运行，直到你移动它。",
   "mobile.agent.runOn.home": "此服务器（主）",
   "mobile.agent.runOn.offline": "离线",
   "mobile.agent.runOn.note":
@@ -737,5 +741,6 @@ export const messages = {
   "mobile.agent.runOn.workMoved": "工作已迁移到分支 {branch}。",
   "mobile.agent.runOn.workNotGit": "工作文件夹不是 git 仓库，因此其文件留在原计算机上。",
   "mobile.agent.runOn.workNoRemote": "git 仓库没有远程仓库，因此其工作留在原计算机上。",
+  "mobile.agent.runOn.workStayed": "工作文件仍在原计算机上。",
   "mobile.agent.runOn.workFailed": "新计算机无法拉取分支 {branch}。请手动拉取。",
 } as const satisfies PartialTranslation<typeof source>;

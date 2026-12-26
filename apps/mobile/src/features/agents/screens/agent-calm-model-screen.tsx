@@ -3,6 +3,8 @@ import {
   type AgentProviderId,
   type AgentReasoningEffort,
   type AgentTaskRuntime,
+  AUTO_MACHINE_ID,
+  HOME_MACHINE_ID,
   providerDisplayName,
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
@@ -21,9 +23,11 @@ import { AgentSpeedField } from "@/features/agents/components/agent-host-fields"
 import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { localModelName, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
-import { offeredMachines } from "@/features/agents/model/run-on";
+import { currentMachineId, isAutoPlacement, offeredMachines } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { useQueuedTaskRunOn } from "@/features/chat/context/outbox-context";
+import { draftMachineId, useDraftRunOn } from "@/features/chat/model/draft-run-on";
 import { setDraftThreadRuntime, useDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
 import { PreviewChips } from "@/features/design-preview/components/preview-page";
 import { PreviewGlass } from "@/features/design-preview/components/preview-parts";
@@ -96,17 +100,46 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const agentRuntime = { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort };
   const currentRuntime = (threadScope && isDraft ? draftPick : task?.runtime) ?? agentRuntime;
   const run = task?.pendingRuntime === undefined ? currentRuntime : (task.pendingRuntime ?? agentRuntime);
-  // The Run on row shows only when the server grants it and a computer besides the home can run a session.
   const placementScope = available && workspace.canChooseSessionMachine(serverId);
+  const supportsAuto = workspace.canAutoPlaceSession(serverId);
+  const session = taskId || null;
+  const runOnPick = useDraftRunOn(serverId, agent.id);
+  const queuedPick = useQueuedTaskRunOn(serverId, agent.id, isDraft);
+  const placements = useQuery({
+    queryKey: queryKeys.sessionPlacements(queryScope, serverId, agent.id),
+    queryFn: () => workspace.loadSessionPlacements(agent.id, serverId),
+    enabled: placementScope && supportsAuto && session !== null && !isDraft,
+    refetchOnMount: "always",
+    retry: false,
+  });
   const machines = useQuery({
     queryKey: queryKeys.sessionMachines(queryScope, serverId, agent.id),
     queryFn: () => workspace.loadSessionMachines(agent.id, serverId),
     enabled: placementScope,
     retry: false,
   });
+  const autoPicked = !isDraft && supportsAuto && isAutoPlacement(placements.data, session);
+  const showAutoChoice = isDraft && supportsAuto;
   const showRunOn =
     placementScope &&
-    (offeredMachines(machines.data?.machines).length > 0 || Boolean(machines.data?.independentServers?.length));
+    (showAutoChoice ||
+      autoPicked ||
+      offeredMachines(machines.data?.machines).length > 0 ||
+      Boolean(machines.data?.independentServers?.length));
+  const machineId = isDraft
+    ? draftMachineId(runOnPick ?? queuedPick, supportsAuto)
+    : currentMachineId(placements.data, session);
+  const machineName =
+    machines.data?.machines.find((machine) => machine.id === machineId)?.name ||
+    (machineId === HOME_MACHINE_ID ? t("mobile.agent.runOn.home") : undefined);
+  const runOnValue =
+    autoPicked && machineName
+      ? t("mobile.agent.runOn.autoMachine", { machine: machineName })
+      : autoPicked || machineId === AUTO_MACHINE_ID
+        ? t("mobile.agent.runOn.auto")
+        : showAutoChoice
+          ? machineName
+          : undefined;
   const [saving, setSaving] = useState(false);
   // One save at a time: a second tap before the first answer does nothing.
   const pending = useRef(false);
@@ -381,6 +414,7 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
         {showRunOn ? (
           <SettingsSection>
             <SettingsRow
+              value={runOnValue ?? ""}
               onPress={() => {
                 void haptics.impact("soft");
                 router.push({

@@ -580,7 +580,6 @@
     "zh"
   ],
   "composer.runOn.sendOnHome": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "composer.runOn.sendOnHomeBody": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "composer.send.answer": ["ko", "nl", "zh"],
   "computerUse.remote.description": ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "computerUse.remote.error": ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],

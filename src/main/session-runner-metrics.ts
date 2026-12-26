@@ -1,5 +1,9 @@
 import { execFile } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_MACHINE_ALERT_SETTINGS } from "@pokebots/contracts/ipc";
 import type { SessionRunnerLoad, SessionRunnerReadiness } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { Effect } from "effect";
 import { MachineMetricsSampler } from "./machine-metrics";
@@ -8,11 +12,19 @@ const SAMPLE_INTERVAL_MS = 30_000;
 const READINESS_INTERVAL_MS = 180_000;
 const CPU_WINDOW_MS = 180_000;
 const LOW_MEMORY_BYTES = 1_073_741_824;
+const MIN_DISK_BYTES = 1_073_741_824;
 const LOW_MEMORY_BUSY_MS = 300_000;
 const SAMPLE_GAP_MAX_MS = 60_000;
 const DEFAULT_MAX_THREADS = 4;
 const COMMAND_TIMEOUT_MS = 15_000;
 const GITHUB_PROBE_URL = "https://github.com/stevmolina/pokebots.git";
+
+/** Honor the same machine restriction in the app and the standalone runner, even after a rename. */
+export async function machineExcludedFromAuto(): Promise<boolean> {
+  if (process.env.AGENTS_MACHINE?.trim().toLowerCase() === "ovh") return true;
+  const marker = await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "");
+  return marker.trim().toLowerCase() === "ovh";
+}
 
 interface MachineReading {
   cpuPercent: number | null;
@@ -42,6 +54,42 @@ export interface SessionRunnerMetricsDeps {
 export function runnerMaxThreads(): number {
   const raw = Number(process.env.POKEBOTS_RUNNER_MAX_THREADS);
   return Number.isInteger(raw) && Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_MAX_THREADS;
+}
+
+/** Auto cannot send a chat elsewhere based on an incomplete reading, even from the home. */
+export function hasRunnerLoad(load: SessionRunnerLoad | undefined): load is RequiredRunnerLoad {
+  return (
+    load !== undefined &&
+    load.cpuPercent !== null &&
+    load.cpuPercent >= 0 &&
+    load.cpuPercent <= 100 &&
+    Number.isSafeInteger(load.runningThreads) &&
+    load.runningThreads >= 0 &&
+    Number.isSafeInteger(load.maxThreads) &&
+    load.maxThreads > 0 &&
+    Number.isFinite(load.memoryAvailableBytes) &&
+    Number.isFinite(load.diskFreeBytes)
+  );
+}
+
+type RequiredRunnerLoad = { [K in keyof SessionRunnerLoad]: NonNullable<SessionRunnerLoad[K]> };
+
+/** Prefer the machine with the most room on its tightest resource. One GiB is the reserve for RAM and disk. */
+export function runnerPressure(load: RequiredRunnerLoad): number | undefined {
+  const { runningThreads, maxThreads, cpuPercent, memoryAvailableBytes, diskFreeBytes } = load;
+  if (
+    runningThreads >= maxThreads ||
+    cpuPercent >= DEFAULT_MACHINE_ALERT_SETTINGS.cpuPercent ||
+    memoryAvailableBytes < LOW_MEMORY_BYTES ||
+    diskFreeBytes < MIN_DISK_BYTES
+  )
+    return undefined;
+  return Math.max(
+    cpuPercent / 100,
+    runningThreads / maxThreads,
+    LOW_MEMORY_BYTES / memoryAvailableBytes,
+    MIN_DISK_BYTES / diskFreeBytes,
+  );
 }
 
 /** Mean CPU over the trailing 3 minutes. Samples without a reading do not count. */
@@ -153,10 +201,12 @@ export class SessionRunnerMetrics {
   snapshot(runningThreads: number, maxThreads: number): SessionRunnerSnapshot {
     const at = this.#now();
     const latest = this.#samples[this.#samples.length - 1];
+    // A heartbeat can still fire while sampling has stalled. Do not refresh old readings.
+    const fresh = latest && at >= latest.at && at - latest.at <= SAMPLE_GAP_MAX_MS ? latest : null;
     const load: SessionRunnerLoad = {
-      cpuPercent: averageCpuPercent(this.#samples, at),
-      memoryAvailableBytes: latest?.memoryAvailableBytes ?? null,
-      diskFreeBytes: latest?.diskFreeBytes ?? null,
+      cpuPercent: fresh?.cpuPercent == null ? null : averageCpuPercent(this.#samples, at),
+      memoryAvailableBytes: fresh?.memoryAvailableBytes ?? null,
+      diskFreeBytes: fresh?.diskFreeBytes ?? null,
       runningThreads,
       maxThreads,
     };
@@ -184,7 +234,7 @@ export class SessionRunnerMetrics {
         try {
           this.#readiness = await this.#checkReadiness();
         } catch {
-          // Keep the previous readiness.
+          this.#readiness = { claude: false, codex: false, github: false };
         }
       }
       if (!this.#firstSampleSent && this.#timer !== null) {

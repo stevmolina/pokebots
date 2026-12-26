@@ -23,6 +23,11 @@ import type {
   DraftAttachment,
   UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -121,6 +126,7 @@ interface Tasks {
   conversation(taskId: string): ConversationSnapshot | undefined;
 }
 interface Tabs {
+  setDraftRunOn(agentId: string, value: string | null): void;
   activeId(agentId: string): string;
   startNew(agentId: string): void;
   open(agentId: string, id: string): void;
@@ -212,6 +218,7 @@ const refused = () => new HostError("This thread cannot start now.", "http/409/t
 const RUNTIME = (model: string): AgentTaskRuntime => ({ provider: "claude", model, reasoningEffort: "high" });
 
 interface StartInput {
+  runOn?: string;
   agentId: string;
   text: string;
   clientMessageId: string;
@@ -384,7 +391,8 @@ function createWindow(options: { capabilities?: string[] } = {}) {
         aroundReadable: never,
         runtimeSettable: always,
         refreshPendingRuntime: always,
-        placeable: never,
+        placeable: () => capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY),
+        autoPlaceable: () => capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY),
         reloadKey: connection,
       });
       const tabs = createAgentThreadTabs({ serverId: () => SERVER, activeAgentId: agentId, tasks });
@@ -570,11 +578,34 @@ await scenario("chat switches read only the selected list and a reconnect checks
   assert.equal(switched - before, 12, "every switch needs only the selected agent");
 });
 
+for (const choice of [undefined, null, "east"]) {
+  await scenario(
+    `first send with ${choice === undefined ? "Auto" : (choice ?? "explicit home")}`,
+    async (app) => {
+      await app.newThread("Write a list");
+      if (choice !== undefined) {
+        app.server().tabs.setDraftRunOn(AGENT, choice);
+        flush();
+      }
+      await app.send();
+      assert.equal(last(app.host.starts).input.runOn, choice === undefined ? AUTO_MACHINE_ID : (choice ?? undefined));
+    },
+    {
+      capabilities: [
+        TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
+        AGENT_THREAD_PLACEMENT_CAPABILITY,
+        AGENT_THREAD_AUTO_CAPABILITY,
+      ],
+    },
+  );
+}
+
 await scenario("the thread shows in the first frame, before the host answers", async (app) => {
   await app.newThread("Fix the login page");
   await app.send();
   assert.equal(app.host.starts.length, 1);
   assert.deepEqual(app.rows(), ["Fix the login page"]);
+  assert.equal(last(app.host.starts).input.runOn, undefined, "older hosts get an ordinary start");
   assert.equal(app.composer.draft(app.key()).text, "", "the message box is empty");
   assert.equal(app.session()?.title, "Fix the login page", "the thread has its title");
   assert.equal(app.session()?.status.kind, "working", "the thread shows that it works");

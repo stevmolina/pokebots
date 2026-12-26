@@ -778,6 +778,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Talimat dosyası yükleniyor…",
   "mobile.agent.instructionsFile.unsupported": "Bu ana bilgisayar, talimat dosyasını uzak bir cihazdan düzenleyemez.",
   "mobile.agent.runOn.title": "Şurada çalıştır",
+  "mobile.agent.runOn.auto": "Oto",
+  "mobile.agent.runOn.autoDescription": "İlk mesajı gönderdiğinizde bir makine seçer.",
+  "mobile.agent.runOn.autoMachine": "Oto · {machine}",
+  "mobile.agent.runOn.autoPinned": "Bu sohbet, siz taşıyana kadar bu makinede kalır.",
   "mobile.agent.runOn.home": "Bu sunucu (ana)",
   "mobile.agent.runOn.offline": "Çevrimdışı",
   "mobile.agent.runOn.note":
@@ -788,5 +792,6 @@ export const messages = {
   "mobile.agent.runOn.workMoved": "İş {branch} dalına taşındı.",
   "mobile.agent.runOn.workNotGit": "Çalışma klasörü bir git deposu olmadığı için dosyaları eski makinede kalır.",
   "mobile.agent.runOn.workNoRemote": "Git deposunun uzak sunucusu yok, bu yüzden işi eski makinede kalır.",
+  "mobile.agent.runOn.workStayed": "Çalışma dosyaları eski makinede kaldı.",
   "mobile.agent.runOn.workFailed": "Yeni makine {branch} dalını çekemedi. Elle çekin.",
 } as const satisfies PartialTranslation<typeof source>;
