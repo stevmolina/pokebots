@@ -70,14 +70,14 @@ function event(senderId: number, url = "openbot-app://app/helper.html?surface=qu
 }
 
 function register() {
-  const calls = {
-    published: [] as (QuickChatPresentation | null)[],
-    actions: [] as QuickChatAction[],
-    interactive: [] as SetAgentDockInteractiveInput[],
-    regions: [] as AgentDockInputRect[][],
-    preferences: [] as QuickChatPreference[],
-    opened: 0,
-  };
+  const calls: {
+    published: (QuickChatPresentation | null)[];
+    actions: QuickChatAction[];
+    interactive: SetAgentDockInteractiveInput[];
+    regions: AgentDockInputRect[][];
+    preferences: QuickChatPreference[];
+    opened: number;
+  } = { published: [], actions: [], interactive: [], regions: [], preferences: [], opened: 0 };
   const { quickChat } = quickChatIpcHandlers({
     quickChat: {
       mainRendererIds: new Set([MAIN_ID]),

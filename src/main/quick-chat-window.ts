@@ -38,6 +38,8 @@ const HIDE_DELAY_MS = 140;
 /** A window whose page stopped opens again, as many times as this in `REOPEN_WINDOW_MS`. */
 const REOPEN_MAX = 3;
 const REOPEN_WINDOW_MS = 60_000;
+/** X11: a shape outside the window, so nothing shows. An empty list would show all of it. */
+const NO_SHAPE: AgentDockInputRect[] = [{ x: -2, y: -2, width: 1, height: 1 }];
 
 export type QuickChatSendAction = Extract<QuickChatAction, { type: "send" }>;
 /** An action that the main renderer does. Main does the others itself. */
@@ -247,8 +249,11 @@ export class QuickChatWindowController {
   setInputRegion(rects: AgentDockInputRect[]): void {
     const window = this.#liveWindow();
     if (!window) return;
-    if (this.#options.windowKind === "x11") window.setShape(rects);
-    else this.#options.pointerForwarding?.setZone(window, rects);
+    if (this.#options.windowKind === "x11") {
+      window.setShape(rects.length > 0 ? rects : NO_SHAPE);
+      // The part that a larger shape adds is black until the page draws it again.
+      window.webContents.invalidate();
+    } else this.#options.pointerForwarding?.setZone(window, rects);
   }
 
   performAction(action: QuickChatAction): Effect.Effect<void, QuickChatFailed> {
@@ -343,6 +348,8 @@ export class QuickChatWindowController {
   #show(window: BrowserWindow): void {
     const { screen, windowKind } = this.#options;
     window.setBounds(quickChatWindowBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())), false);
+    // X11 shows a new window black until its first frame. The page sends its shape again after that frame.
+    if (windowKind === "x11") window.setShape(NO_SHAPE);
     window.setFocusable(true);
     // Not `show()`: on macOS that activates the app and brings the main window up.
     window.showInactive();
@@ -382,7 +389,7 @@ export class QuickChatWindowController {
         window.setHiddenInMissionControl(true);
       }
       // Until the page reports its shape, no part of the window takes the pointer or shows.
-      if (windowKind === "x11") window.setShape([]);
+      if (windowKind === "x11") window.setShape(NO_SHAPE);
       else letPointerThrough(pointerForwarding, window, true);
       window.webContents.on("did-finish-load", () => {
         if (!owned()) return;
