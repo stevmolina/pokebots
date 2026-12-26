@@ -1577,6 +1577,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       drag: async () => undefined,
       onMoved: () => () => undefined,
     },
+    screenPicker: {
+      input: async () => undefined,
+      getView: async () => null,
+      onView: () => () => undefined,
+    },
     dynamicIsland: {
       getPreference: async () => clone(dynamicIslandPreference),
       setPreference: async (preference) => {

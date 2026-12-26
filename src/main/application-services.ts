@@ -494,6 +494,8 @@ import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
 import { ScreenCapturer } from "./screen-capture";
+import { createScreenPicker } from "./screen-picker/create-screen-picker";
+import type { ScreenPickerController } from "./screen-picker/screen-picker-controller";
 import { keyringOnlyCipher, type SecretStorageCipher } from "./secret-storage-cipher";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
 import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, ServerMemory } from "./server-memory";
@@ -705,6 +707,7 @@ const TEARDOWN_ORDER = {
   computerUsePermissionHelp: 19,
   dynamicIsland: 20,
   agentDock: 20.5,
+  screenPicker: 20.7,
   machineAlerts: 21,
   themePalettes: 22,
   // Before the browser, so no sign-in opens a tab while it stops.
@@ -997,6 +1000,7 @@ export interface ApplicationServices {
   voiceServer: VoiceServerService;
   dynamicIsland: DynamicIslandWindowController;
   agentDock: AgentDockWindowController;
+  screenPicker: ScreenPickerController;
   cuaDriver: CuaDriverRuntime;
   computerUseHighlight: ComputerUseHighlightController;
   computerUsePermissionHelp: ComputerUsePermissionHelpWindowController;
@@ -1442,6 +1446,12 @@ export async function createApplicationServices({
       }),
   });
   teardown.push(TEARDOWN_ORDER.agentDock, "the agent dock", () => agentDock.destroy());
+  const screenPicker = createScreenPicker({
+    windowKind,
+    ownTargetWindows: () => [...windows.getFullWindows(), ...windows.getChatWindows()],
+    screenName: () => language.translate("screenPicker.screen"),
+  });
+  teardown.push(TEARDOWN_ORDER.screenPicker, "the screen picker", () => screenPicker.destroy());
   const centralAuth = createCentralAuthManager({
     // The system browser, where the user is signed in to the company. The language loads below.
     companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
@@ -5940,6 +5950,7 @@ export async function createApplicationServices({
     voiceServer,
     dynamicIsland,
     agentDock,
+    screenPicker,
     cuaDriver,
     computerUseHighlight,
     computerUsePermissionHelp,

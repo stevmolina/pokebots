@@ -1,0 +1,110 @@
+/* An overlay of the screen picker. It covers one display above the other apps, so it paints only the
+   outlines. */
+:root[data-surface="screen-picker"],
+:root[data-surface="screen-picker"] body,
+:root[data-surface="screen-picker"] #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: crosshair;
+  background: transparent;
+}
+
+.screen-picker {
+  --screen-picker-color: var(--openbot-accent);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* The line is inside the item, so the outline of a full-screen window is not cut off. The thin line of
+   the frame color next to it keeps the outline visible on an app of the same color. */
+.screen-picker-outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--screen-picker-color);
+  border-radius: var(--openbot-radius-sm);
+  background: color-mix(in srgb, var(--screen-picker-color) 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--openbot-bg-frame) 35%, transparent);
+  pointer-events: none;
+}
+
+/* A new outline shows at once. Only a move to another item has motion. */
+.screen-picker-hover {
+  transition:
+    left 90ms var(--openbot-ease-out),
+    top 90ms var(--openbot-ease-out),
+    width 90ms var(--openbot-ease-out),
+    height 90ms var(--openbot-ease-out);
+}
+
+.screen-picker-picked {
+  border-width: 3px;
+}
+
+.screen-picker-label {
+  position: absolute;
+  bottom: calc(100% + var(--openbot-space-1));
+  left: -2px;
+  max-width: 320px;
+  padding: 2px var(--openbot-space-2);
+  overflow: hidden;
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-bg-frame);
+  box-shadow: 0 0 0 1px var(--screen-picker-color);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--openbot-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An item at the top of the display has no room above it. */
+.screen-picker-label[data-inside] {
+  top: var(--openbot-space-2);
+  bottom: auto;
+  left: var(--openbot-space-2);
+}
+
+/* Says that the click made a pick, then goes away. The outline stays. */
+.screen-picker-check {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-frame);
+  box-shadow: 0 0 0 2px var(--screen-picker-color);
+  color: var(--openbot-text-primary);
+  opacity: 0;
+  place-items: center;
+  animation: screen-picker-check 700ms var(--openbot-ease-out);
+}
+
+.screen-picker-check svg {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes screen-picker-check {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.8);
+  }
+
+  20%,
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%);
+  }
+}

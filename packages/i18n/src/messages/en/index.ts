@@ -35,6 +35,7 @@ import { messages as provider } from "./provider";
 import { messages as queue } from "./queue";
 import { messages as remoteDesktop } from "./remoteDesktop";
 import { messages as routine } from "./routine";
+import { messages as screenPicker } from "./screenPicker";
 import { messages as server } from "./server";
 import { messages as settings } from "./settings";
 import { shared } from "./shared";
@@ -97,6 +98,7 @@ export const en = {
   ...plugin,
   ...customProvider,
   ...update,
+  ...screenPicker,
   ...server,
   ...team,
   ...remoteDesktop,

@@ -123,6 +123,7 @@ import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
+import { screenPickerIpcHandlers } from "./ipc/screen-picker-handlers";
 import { sharedRoomsIpcHandlers } from "./ipc/shared-rooms-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
 import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
@@ -1030,6 +1031,7 @@ function registerIpcHandlers({
   voiceServer,
   dynamicIsland,
   agentDock,
+  screenPicker,
   cuaDriver,
   computerUsePermissionHelp,
   storageUsage,
@@ -1109,6 +1111,7 @@ function registerIpcHandlers({
       agentDock,
       setXWayland: (enabled) => setAboveAppsXWayland(app.getPath("userData"), "agent-dock", enabled),
     }),
+    ...screenPickerIpcHandlers({ screenPicker }),
     ...browserDockIpcHandlers({ browserDock }),
     ...computerUseIpcHandlers({
       cuaDriver,
@@ -2577,6 +2580,7 @@ async function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<vo
     hideWindowsForQuit();
     services?.dynamicIsland.destroy();
     services?.agentDock.destroy();
+    services?.screenPicker.destroy();
     macHapticFeedback.destroy();
     await teardown.runAll();
     if (serverSafeMode) await Effect.runPromise(serverSafeMode.stop);

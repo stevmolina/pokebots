@@ -361,6 +361,7 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import { decodeOptionalScreenPickerView, decodeScreenPickerView } from "./screen-picker-decoding";
 import { decodeSharedRoomsResultFromMain } from "./shared-rooms-decoding";
 import {
   decodeShiplyControlFromMain,
@@ -954,6 +955,11 @@ const openbotApi: OpenBotDesktopApi = {
     listDisplays: decodeAgentDockDisplays,
     drag: decodeVoid,
     moved: decodeAgentDockOffset,
+  }),
+  screenPicker: bridgeGroup(IPC_ENDPOINTS.screenPicker, {
+    input: decodeVoid,
+    getView: decodeOptionalScreenPickerView,
+    view: decodeScreenPickerView,
   }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,
