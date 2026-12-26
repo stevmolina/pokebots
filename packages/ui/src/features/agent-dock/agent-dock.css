@@ -518,7 +518,7 @@
 }
 
 /* An edge with more messages behind it fades out. The selectors outrank the global .scroll-fade-* masks. */
-.agent-dock-chat .agent-dock-messages:is(.scroll-fade-top, .scroll-fade-bottom) {
+.agent-dock-log .agent-dock-messages:is(.scroll-fade-top, .scroll-fade-bottom) {
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent,

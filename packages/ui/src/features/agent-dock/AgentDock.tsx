@@ -59,14 +59,13 @@ import { ChannelAvatar, channelFaces } from "../channels/ChannelAvatar";
 import type { VoicePhase } from "../conversation/VoiceRecordingMorph";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "../sidebar/SidebarAgentIndicator";
 import type { SidebarAgentState } from "../sidebar/sidebar-types";
+import { AgentDockChat, type AgentDockChatVoice } from "./AgentDockChat";
 import {
-  AgentDockChat,
   type AgentDockChatAnswers,
   type AgentDockChatModel,
-  type AgentDockChatVoice,
   type AgentDockPendingMessage,
   pendingMessageDelivered,
-} from "./AgentDockChat";
+} from "./AgentDockChatLog";
 import { AgentDockShelf, type AgentDockShelfResult } from "./AgentDockShelf";
 import {
   addCenterY,
@@ -103,7 +102,7 @@ import {
   TUCK_DISTANCE,
 } from "./agent-dock-motion";
 
-export type { AgentDockChatAnswers, AgentDockChatModel } from "./AgentDockChat";
+export type { AgentDockChatAnswers, AgentDockChatModel } from "./AgentDockChatLog";
 export type { AgentDockShelfResult } from "./AgentDockShelf";
 
 /** A seat of the dock: an agent or a channel. The ids of the two kinds can be equal. */
