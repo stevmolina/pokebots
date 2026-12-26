@@ -8,7 +8,8 @@ const storybook = option("storybook");
 assert.ok(storybook, "Pass --storybook=<url> from bun run storybook");
 const output = ".openbot-build/web-create-agent-e2e";
 mkdirSync(output, { recursive: true });
-const browser = await chromium.launch({ executablePath: option("browser-executable") });
+const executablePath = option("browser-executable");
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
 try {
   for (const width of [375, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 700 }, locale: "en-US" });
