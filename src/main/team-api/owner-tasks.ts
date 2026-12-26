@@ -18,7 +18,11 @@ export function memberAgentTasks(tasks: TeamApiAgentTasks, hidden: Hidden): Team
     listTaskReads: (...input) => tasks.listTaskReads(...input).filter((read) => !hidden(read.taskId)),
     listSessionPlacements: (agentId) => {
       const placements = tasks.listSessionPlacements(agentId);
-      return { ...placements, threads: placements.threads.filter((placement) => !hidden(placement.taskId)) };
+      return {
+        ...placements,
+        threads: placements.threads.filter((placement) => !hidden(placement.taskId)),
+        ...(placements.autoTaskIds ? { autoTaskIds: placements.autoTaskIds.filter((id) => !hidden(id)) } : {}),
+      };
     },
     listAgents: (...input) => tasks.listAgents(...input),
     readTask: (...input) => tasks.readTask(...input),

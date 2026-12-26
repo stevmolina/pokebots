@@ -2032,7 +2032,7 @@ export class TeamApiServer {
         expected || (error instanceof Error && isFixedSourceText(error.message))
           ? error.message
           : sourceText("error.team.requestFailed");
-      const code = error instanceof RemoteScreenError ? error.code : undefined;
+      const code = error instanceof RemoteScreenError || error instanceof HttpError ? error.code : undefined;
       if (!expected) (this.#options.logger ?? logger).error("Team API request failed:", toLogValue(error));
       // A streamed file can fail after its head is on the wire. A second head is not possible, so
       // the socket closes and the client sees an incomplete download.

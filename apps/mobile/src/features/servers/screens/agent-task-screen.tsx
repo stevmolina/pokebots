@@ -57,8 +57,15 @@ import {
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
+import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
 import { setMainSession } from "@/features/chat/model/main-session";
-import { type OutboxTarget, outboxChatMessage, outboxRowId, outboxTargetKey } from "@/features/chat/model/outbox";
+import {
+  type OutboxTarget,
+  outboxChatMessage,
+  outboxRowId,
+  outboxTargetKey,
+  queuedTaskRunOn,
+} from "@/features/chat/model/outbox";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -208,6 +215,7 @@ function AgentTaskChat({
     servers,
     agents,
     canUseTasks,
+    canAutoPlaceSession,
     knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
@@ -550,13 +558,13 @@ function AgentTaskChat({
         message,
         online: online,
         showStatus: message === lastWaiting || message.state === "failed",
-        retry: () => outbox.retry(id),
+        retry: () => outbox.retry(id, isDraft ? draftRunOn(serverId, agentId) : undefined),
         edit: () => void editMessage(id),
         cancel: () => void outbox.cancel(id),
       });
     }
     return statuses;
-  }, [pending, online, outbox, editMessage]);
+  }, [pending, online, outbox, editMessage, isDraft, serverId, agentId]);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
@@ -625,7 +633,17 @@ function AgentTaskChat({
       }
       return;
     }
-    outbox.add(destination, { text, files, busy, replyToMessageId: null }, [...edits]);
+    const runOn = isDraft
+      ? draftMachineId(
+          draftRunOn(serverId, agentId) ?? queuedTaskRunOn(outboxSnapshot.messages, serverId, agentId),
+          canAutoPlaceSession(serverId) || knownChecks?.canAutoPlaceSession(serverId) === true,
+        )
+      : undefined;
+    outbox.add(
+      runOn === undefined ? destination : { ...destination, runOn },
+      { text, files, busy, replyToMessageId: null },
+      [...edits],
+    );
     edits.clear();
     setDraft("");
     setSendError(null);

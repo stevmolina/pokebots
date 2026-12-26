@@ -766,6 +766,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "טוען את קובץ ההוראות…",
   "mobile.agent.instructionsFile.unsupported": "המארח הזה לא יכול לערוך את קובץ ההוראות מהתקן מרוחק.",
   "mobile.agent.runOn.title": "הרצה על",
+  "mobile.agent.runOn.auto": "אוטומטי",
+  "mobile.agent.runOn.autoDescription": "מחשב נבחר בעת שליחת ההודעה הראשונה.",
+  "mobile.agent.runOn.autoMachine": "אוטומטי · {machine}",
+  "mobile.agent.runOn.autoPinned": "הצ'אט יישאר במחשב הזה עד להעברתו.",
   "mobile.agent.runOn.home": "השרת הזה (ראשי)",
   "mobile.agent.runOn.offline": "לא מחובר",
   "mobile.agent.runOn.note":
@@ -776,5 +780,6 @@ export const messages = {
   "mobile.agent.runOn.workMoved": "העבודה עברה לענף {branch}.",
   "mobile.agent.runOn.workNotGit": "תיקיית העבודה אינה מאגר git, לכן הקבצים שלה נשארים במחשב הישן.",
   "mobile.agent.runOn.workNoRemote": "למאגר ה-git אין remote, לכן העבודה שלו נשארת במחשב הישן.",
+  "mobile.agent.runOn.workStayed": "קובצי העבודה נשארו במחשב הקודם.",
   "mobile.agent.runOn.workFailed": "המחשב החדש לא הצליח למשוך את הענף {branch}. משכו אותו ידנית.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,9 +1,10 @@
+import { AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { useSyncExternalStore } from "react";
 
 /**
  * The machine that a new thread of an agent starts on, when the person picked one in the Run on sheet
- * before the first message. It lives in memory only: the first message of the new thread sends it with
- * the start, then it clears. A new thread without a pick runs on the home server.
+ * before the first message. It lives in memory only and clears after the start succeeds. An explicit
+ * home pick is different from no pick, because a new host defaults to Auto.
  */
 const picks = new Map<string, string>();
 const listeners = new Set<() => void>();
@@ -13,7 +14,13 @@ export function draftRunOn(serverId: string, agentId: string): string | undefine
   return picks.get(keyOf(serverId, agentId));
 }
 
-/** A runner id, or null to clear the pick (the home server). */
+/** The draft's effective choice. A saved Auto pick needs the host capability after reconnect too. */
+export function draftMachineId(pick: string | undefined, supportsAuto: boolean): string {
+  if (pick && pick !== AUTO_MACHINE_ID) return pick;
+  return supportsAuto ? AUTO_MACHINE_ID : HOME_MACHINE_ID;
+}
+
+/** A machine id, Auto, or null to clear the choice. */
 export function setDraftRunOn(serverId: string, agentId: string, runOn: string | null): void {
   if (runOn) picks.set(keyOf(serverId, agentId), runOn);
   else picks.delete(keyOf(serverId, agentId));

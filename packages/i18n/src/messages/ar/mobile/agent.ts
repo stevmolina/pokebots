@@ -856,6 +856,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "جارٍ تحميل ملف التعليمات…",
   "mobile.agent.instructionsFile.unsupported": "لا يستطيع هذا المضيف تعديل ملف التعليمات من جهاز بعيد.",
   "mobile.agent.runOn.title": "التشغيل على",
+  "mobile.agent.runOn.auto": "تلقائي",
+  "mobile.agent.runOn.autoDescription": "يختار الجهاز عند إرسال الرسالة الأولى.",
+  "mobile.agent.runOn.autoMachine": "تلقائي · {machine}",
+  "mobile.agent.runOn.autoPinned": "تبقى هذه الدردشة على هذا الجهاز حتى تنقلها.",
   "mobile.agent.runOn.home": "هذا الخادم (الرئيسي)",
   "mobile.agent.runOn.offline": "غير متصل",
   "mobile.agent.runOn.note":
@@ -866,5 +870,6 @@ export const messages = {
   "mobile.agent.runOn.workMoved": "انتقل العمل إلى الفرع {branch}.",
   "mobile.agent.runOn.workNotGit": "مجلد العمل ليس مستودع git، لذلك تبقى ملفاته على الجهاز القديم.",
   "mobile.agent.runOn.workNoRemote": "مستودع git لا يملك remote، لذلك يبقى عمله على الجهاز القديم.",
+  "mobile.agent.runOn.workStayed": "بقيت ملفات العمل على الجهاز السابق.",
   "mobile.agent.runOn.workFailed": "تعذر على الجهاز الجديد جلب الفرع {branch}. اجلبه يدويًا.",
 } as const satisfies PartialTranslation<typeof source>;

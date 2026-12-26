@@ -1,4 +1,5 @@
-import { buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server } from "@pokebots/ui";
+import { HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
+import { buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server, Sparkles } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
@@ -50,7 +51,7 @@ export interface RunOnIndependentServer {
 }
 
 export interface ComposerRunOnProps {
-  /** The home and each runner that the member may choose. The menu shows only when there is more than the home. */
+  /** The home and each runner that the member may choose. */
   machines: readonly RunOnMachine[];
   /** Paired independent servers: links to their owner browser clients, not runner choices. */
   independentServers?: readonly RunOnIndependentServer[] | undefined;
@@ -58,6 +59,8 @@ export interface ComposerRunOnProps {
   onOpenIndependent?: ((url: string) => void) | undefined;
   /** The id of the machine that the session runs on. Null means the home. */
   current: string | null;
+  /** A draft can choose Auto. A started chat shows the machine Auto chose. */
+  auto?: { mode: "draft"; selected: boolean; onChoose: () => void } | { mode: "pinned" } | undefined;
   /** A turn of the session runs: the session cannot move now. */
   busy: boolean;
   /** The session has no message yet, so a choice only sets where it starts. */
@@ -67,6 +70,8 @@ export interface ComposerRunOnProps {
   /** Chooses a machine. Null returns the session to the home. */
   onChange: (runOn: string | null) => void;
 }
+
+const DEFAULT_HOME: RunOnMachine = { id: HOME_MACHINE_ID, name: "", kind: "home", online: true };
 
 /** A server icon for the home and for server runners, a laptop for computers and desktops. */
 function MachineIcon(props: { machine: RunOnMachine | undefined }) {
@@ -86,11 +91,24 @@ function MachineIcon(props: { machine: RunOnMachine | undefined }) {
 export function ComposerRunOn(props: ComposerRunOnProps) {
   const { t, format } = useText();
   const label = (machine: RunOnMachine) => (machine.kind === "home" ? t("composer.runOn.home") : machine.name);
+  const machines = () =>
+    props.auto && !props.machines.some((machine) => machine.kind === "home")
+      ? [DEFAULT_HOME, ...props.machines]
+      : props.machines;
+  const autoSelected = () => props.auto?.mode === "draft" && props.auto.selected;
+  const autoPinned = () => props.auto?.mode === "pinned";
   const isCurrent = (machine: RunOnMachine) =>
     machine.kind === "home" ? props.current === null || props.current === machine.id : props.current === machine.id;
-  const current = () => props.machines.find(isCurrent);
-  const removed = () => props.current !== null && current() === undefined;
+  const current = () => machines().find(isCurrent);
+  const removed = () => !autoSelected() && props.current !== null && current() === undefined;
+  const machineChecked = (machine: RunOnMachine) => !autoSelected() && !autoPinned() && isCurrent(machine);
+  const autoLabel = () => {
+    if (!autoPinned()) return t("composer.runOn.auto");
+    const machine = current()?.name || props.current || t("composer.runOn.home");
+    return t("composer.runOn.autoMachine", { machine });
+  };
   const currentLabel = () => {
+    if (autoSelected() || autoPinned()) return autoLabel();
     const machine = current();
     return machine ? label(machine) : (props.current ?? t("composer.runOn.home"));
   };
@@ -139,11 +157,17 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
       : undefined;
   };
   const choose = (machine: RunOnMachine) => {
-    if (!isCurrent(machine)) props.onChange(machine.kind === "home" ? null : machine.id);
+    if (autoSelected() || autoPinned() || !isCurrent(machine))
+      props.onChange(machine.kind === "home" ? null : machine.id);
+  };
+  const chooseAuto = () => {
+    const auto = props.auto;
+    if (auto?.mode === "draft" && !auto.selected) auto.onChoose();
   };
   const independent = () => (props.onOpenIndependent ? (props.independentServers ?? []) : []);
+  const canChooseMachine = () => machines().length > 1 || (machines().length > 0 && removed());
   return (
-    <Show when={props.machines.length > 1 || independent().length > 0}>
+    <Show when={props.auto || canChooseMachine() || independent().length > 0}>
       <div class="composer-run-on">
         <DropdownMenu.Root
           placement="top-start"
@@ -164,7 +188,14 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
               .join(". ")}
             title={suggestionText() ?? t("composer.runOn.current", { machine: currentLabel() })}
           >
-            <MachineIcon machine={current()} />
+            <Show when={autoSelected()} fallback={<MachineIcon machine={current()} />}>
+              <Sparkles aria-hidden="true" />
+            </Show>
+            <Show when={autoSelected() || autoPinned()}>
+              <span aria-hidden="true" class="composer-run-on-choice">
+                {autoLabel()}
+              </span>
+            </Show>
             <Show when={suggestion()}>
               <span class="composer-run-on-dot" aria-hidden="true" />
             </Show>
@@ -174,6 +205,30 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
               <p class="ui-menu-label" aria-hidden="true">
                 {t("composer.runOn.menuTitle")}
               </p>
+              <Show when={props.auto}>
+                <DropdownMenu.Item
+                  class="composer-run-on-machine"
+                  aria-current={autoSelected() || autoPinned() ? "true" : undefined}
+                  disabled={props.busy || autoPinned()}
+                  onSelect={chooseAuto}
+                >
+                  <Sparkles aria-hidden="true" />
+                  <span class="composer-run-on-heading">
+                    <span class="composer-run-on-name" title={autoLabel()}>
+                      {autoLabel()}
+                    </span>
+                    <Show when={autoPinned()}>
+                      <span class="composer-run-on-status">{t("composer.runOn.pinned")}</span>
+                    </Show>
+                    <Show when={autoSelected() || autoPinned()}>
+                      <Check aria-hidden="true" />
+                    </Show>
+                  </span>
+                  <Show when={!autoPinned()}>
+                    <span class="composer-run-on-auto-description">{t("composer.runOn.autoDescription")}</span>
+                  </Show>
+                </DropdownMenu.Item>
+              </Show>
               <Show when={props.busy}>
                 <p class="composer-run-on-note" role="status">
                   {t("composer.runOn.busy")}
@@ -199,11 +254,11 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                   </>
                 )}
               </Show>
-              <For each={props.machines} keyed={(machine) => machine.id}>
+              <For each={machines()} keyed={(machine) => machine.id}>
                 {(machine) => (
                   <DropdownMenu.Item
                     class="composer-run-on-machine"
-                    aria-current={isCurrent(machine()) ? "true" : undefined}
+                    aria-current={machineChecked(machine()) ? "true" : undefined}
                     disabled={props.busy || !machine().online}
                     onSelect={() => choose(machine())}
                   >
@@ -219,7 +274,7 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                           </span>
                         )}
                       </Show>
-                      <Show when={isCurrent(machine())}>
+                      <Show when={machineChecked(machine())}>
                         <Check aria-hidden="true" />
                       </Show>
                     </span>
@@ -239,6 +294,9 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                 )}
               </For>
               <DropdownMenu.Separator />
+              <Show when={!props.fresh && canChooseMachine()}>
+                <p class="composer-run-on-note">{t("composer.runOn.moveFiles")}</p>
+              </Show>
               <div class="composer-run-on-footer">
                 <Show when={hasSpace()}>
                   <span>{t("composer.runOn.freeSpace")}</span>

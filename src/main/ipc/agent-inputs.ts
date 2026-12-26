@@ -6,6 +6,7 @@ import {
   type AgentMemorySelectionChange,
   type AgentTaskInput,
   type AgentTaskRuntime,
+  AUTO_MACHINE_ID,
   agentThreadTitle,
   type BranchAgentTaskInput,
   type CancelAgentWaitInput,
@@ -638,7 +639,8 @@ export function parseSendMessage(value: unknown): SendMessageInput {
 export function parseStartAgentTask(value: unknown): StartAgentTaskInput {
   const { agentId, text, attachmentDraftIds, clientMessageId } = parseSendMessage(value);
   const runtime = isObject(value) && value.runtime !== undefined ? parseAgentTaskRuntime(value.runtime) : undefined;
-  const runOn = isObject(value) && value.runOn !== undefined && value.runOn !== null ? parseRunOn(value.runOn) : null;
+  const pick = isObject(value) ? value.runOn : undefined;
+  const runOn = pick === AUTO_MACHINE_ID ? AUTO_MACHINE_ID : pick == null ? null : parseRunOn(pick);
   return {
     agentId,
     text,

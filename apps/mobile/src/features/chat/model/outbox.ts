@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import type { BusySendAction } from "@/features/workspace/model/workspace-types";
 import type { ChatMessage } from "./chat-messages";
@@ -15,6 +16,8 @@ export type OutboxTarget =
       serverId: string;
       agentId: string;
       taskId: string | null;
+      /** The draft machine choice at send time. Older queued starts use the home. */
+      runOn?: string;
       reopen: boolean;
       expectedTurnId: string | null;
     }
@@ -133,6 +136,25 @@ export function outboxTargetKey(target: OutboxTarget): string {
   });
 }
 
+/** The saved choice for a new thread that still waits for a successful send. */
+export function queuedTaskRunOn(
+  messages: readonly OutboxMessage[],
+  serverId: string,
+  agentId: string,
+): string | undefined {
+  for (const { target, state } of messages) {
+    if (
+      state !== "sent" &&
+      target.kind === "task" &&
+      target.taskId === null &&
+      target.serverId === serverId &&
+      target.agentId === agentId
+    )
+      return target.runOn ?? HOME_MACHINE_ID;
+  }
+  return undefined;
+}
+
 /** Whether a send of this message cannot store it twice. */
 export function outboxRetrySafe(message: OutboxMessage, now: number): boolean {
   if (message.firstAttemptAt === null) return true;
@@ -191,6 +213,7 @@ function decodeTarget(value: unknown): OutboxTarget | null {
       serverId: value.serverId,
       agentId: value.agentId,
       taskId: value.taskId,
+      ...(value.taskId === null && isString(value.runOn) && value.runOn ? { runOn: value.runOn } : {}),
       reopen: value.reopen,
       expectedTurnId: value.expectedTurnId,
     };

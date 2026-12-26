@@ -277,7 +277,7 @@ export interface StartAgentTaskInput {
   runtime?: AgentTaskRuntime;
   /**
    * The runner for the new thread, set before its first turn starts. Absent or null means the home
-   * server. The client sends a runner only to a host with `agent-thread-placement-v1`.
+   * server. AUTO_MACHINE_ID asks a host with agent-thread-auto-v1 to choose once.
    */
   runOn?: string | null;
 }

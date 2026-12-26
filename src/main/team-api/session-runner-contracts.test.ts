@@ -27,6 +27,8 @@ describe("session runner IPC guards", () => {
     expect(isAgentSessionPlacements({ agentId: "a", chat: null, threads })).toBe(true);
     expect(isAgentSessionPlacements({ agentId: "a", chat: "r", threads: [] })).toBe(true);
     expect(isAgentSessionPlacements({ agentId: "a", chat: 1, threads })).toBe(false);
+    expect(isAgentSessionPlacements({ agentId: "a", chat: null, threads, autoTaskIds: ["t"] })).toBe(true);
+    expect(isAgentSessionPlacements({ agentId: "a", chat: null, threads, autoTaskIds: [null] })).toBe(false);
     expect(isAgentSessionPlacements({ agentId: "a", threads })).toBe(false);
     expect(isAgentSessionPlacements({ agentId: "a", chat: null, threads: [{ taskId: "t", runOn: null }] })).toBe(false);
     expect(isAgentSessionPlacements({ agentId: "a", chat: null, threads: "x" })).toBe(false);

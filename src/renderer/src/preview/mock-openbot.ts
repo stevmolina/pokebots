@@ -48,6 +48,7 @@ import {
   type ApprovalAutomationPreference,
   type AppSetupState,
   type AttachmentImportEvent,
+  AUTO_MACHINE_ID,
   type AvatarHue,
   agentAccessAuditChanges,
   agentAutoApprovalEnabled,
@@ -491,6 +492,7 @@ function mockWorkspaceDirectory(path: string): WorkspaceDirectory {
 /** Where each preview session runs. */
 const previewChatPlacements = new Map<string, string | null>();
 const previewThreadPlacements = new Map<string, string | null>();
+const previewAutoPlacements = new Set<string>();
 
 const STORY_INSTALLED_FONTS = [
   "Al Bayan",
@@ -3587,7 +3589,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       startTask: async (input) => {
         const task = createTask(input.agentId, input.text);
-        if (input.runOn) previewThreadPlacements.set(`${input.agentId}\n${task.id}`, input.runOn);
+        const key = `${input.agentId}\n${task.id}`;
+        if (input.runOn === AUTO_MACHINE_ID) {
+          previewThreadPlacements.set(key, null);
+          previewAutoPlacements.add(key);
+        } else if (input.runOn) {
+          previewThreadPlacements.set(key, input.runOn);
+        }
         runTaskTurn(task, input.text);
         return clone(task);
       },
@@ -3693,6 +3701,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listSessionPlacements: async (agentId) => ({
         agentId,
         chat: previewChatPlacements.get(agentId) ?? null,
+        autoTaskIds: [...previewAutoPlacements].flatMap((key) =>
+          key.startsWith(`${agentId}\n`) ? [key.slice(agentId.length + 1)] : [],
+        ),
         threads: [...previewThreadPlacements].flatMap(([key, runOn]) =>
           key.startsWith(`${agentId}\n`) && runOn !== null ? [{ taskId: key.slice(agentId.length + 1), runOn }] : [],
         ),
@@ -3701,7 +3712,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         if (input.runOn === "preview-desktop")
           throw new Error(sourceText("error.agent.runnerOffline", { machine: "Studio PC" }));
         if (input.taskId === null) previewChatPlacements.set(input.agentId, input.runOn);
-        else previewThreadPlacements.set(`${input.agentId}\n${input.taskId}`, input.runOn);
+        else {
+          const key = `${input.agentId}\n${input.taskId}`;
+          previewThreadPlacements.set(key, input.runOn);
+          previewAutoPlacements.delete(key);
+        }
         return { work: "moved", branch: "pokebots/session-preview" };
       },
       updateTaskRuntime: async (input) => {

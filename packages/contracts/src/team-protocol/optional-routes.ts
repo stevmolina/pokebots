@@ -36,7 +36,7 @@ import { AGENT_THREAD_FILES_CODECS } from "./agent-thread-files-v1";
 import { AGENT_THREAD_LINEAGE_CODECS } from "./agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CODECS } from "./agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CODECS } from "./agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
+import { AGENT_THREAD_AUTO_CODECS, AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
 import { AGENT_THREAD_QUEUE_CODECS } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
@@ -390,6 +390,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_RUNTIME_CODECS,
   ...AGENT_THREAD_PENDING_RUNTIME_CODECS,
   ...AGENT_THREAD_PLACEMENT_CODECS,
+  ...AGENT_THREAD_AUTO_CODECS,
   ...SESSION_RUNNER_CODECS,
   ...SESSION_RUNNER_V2_CODECS,
   ...SESSION_RUNNER_PAUSE_CODECS,

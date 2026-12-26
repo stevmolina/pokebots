@@ -842,6 +842,10 @@ export const messages = {
   "mobile.agent.instructionsFile.unsupported":
     "Этот хост не может редактировать файл инструкций с удалённого устройства.",
   "mobile.agent.runOn.title": "Запуск на",
+  "mobile.agent.runOn.auto": "Авто",
+  "mobile.agent.runOn.autoDescription": "Выбирает компьютер при отправке первого сообщения.",
+  "mobile.agent.runOn.autoMachine": "Авто · {machine}",
+  "mobile.agent.runOn.autoPinned": "Этот чат останется на этом компьютере, пока вы его не перенесёте.",
   "mobile.agent.runOn.home": "На этом сервере (основном)",
   "mobile.agent.runOn.offline": "Не в сети",
   "mobile.agent.runOn.note":
@@ -854,5 +858,6 @@ export const messages = {
     "Рабочая папка не является репозиторием git, поэтому её файлы остаются на старом компьютере.",
   "mobile.agent.runOn.workNoRemote":
     "У репозитория git нет удалённого адреса, поэтому его работа остаётся на старом компьютере.",
+  "mobile.agent.runOn.workStayed": "Рабочие файлы остались на прежнем компьютере.",
   "mobile.agent.runOn.workFailed": "Новый компьютер не смог загрузить ветку {branch}. Загрузите её вручную.",
 } as const satisfies PartialTranslation<typeof source>;

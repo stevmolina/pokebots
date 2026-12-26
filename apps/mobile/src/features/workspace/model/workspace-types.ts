@@ -1257,6 +1257,8 @@ export interface MobileWorkspaceContextValue {
    * another machine. The phone only chooses; it never runs a session.
    */
   canChooseSessionMachine: (serverId: string) => boolean;
+  /** The host can choose a machine on the first send of a new thread. */
+  canAutoPlaceSession: (serverId: string) => boolean;
   /** True when the host advertises `workflows-v1`. The host shows each member the workflows of their agents. */
   canUseWorkflows: (serverId: string) => boolean;
   listWorkflows: (serverId: string) => Promise<WorkflowSummary[]>;
@@ -1311,7 +1313,7 @@ export interface MobileWorkspaceContextValue {
       clientMessageId: string;
       /** The model of the new thread. Send it only with `canSetThreadRuntime`. */
       runtime?: AgentTaskRuntime;
-      /** The machine of the new thread: a runner id. Send it only with `canChooseSessionMachine`. */
+      /** A runner id with `canChooseSessionMachine`, or Auto with `canAutoPlaceSession`. */
       runOn?: string | null;
     },
     serverId: string,
@@ -1488,6 +1490,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canBranchThreads"
   | "canSetThreadRuntime"
   | "canChooseSessionMachine"
+  | "canAutoPlaceSession"
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"

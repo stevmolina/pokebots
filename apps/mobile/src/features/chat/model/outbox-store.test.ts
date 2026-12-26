@@ -1,5 +1,12 @@
+import { AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { describe, expect, it, vi } from "vitest";
-import { decodePersistedOutbox, type OutboxMessage, type OutboxTarget, outboxTargetKey } from "./outbox";
+import {
+  decodePersistedOutbox,
+  type OutboxMessage,
+  type OutboxTarget,
+  outboxTargetKey,
+  queuedTaskRunOn,
+} from "./outbox";
 import { type OutboxDelivery, OutboxStore } from "./outbox-store";
 
 const task: OutboxTarget = {
@@ -37,6 +44,49 @@ describe("task outbox", () => {
       ]);
     } finally {
       unsubscribe();
+    }
+  });
+
+  it("preserves the machine of a queued first message, including drafts saved before Auto", async () => {
+    const store = new OutboxStore({
+      storage: null,
+      randomId: () => "first",
+      deliver: async () => ({ messageId: null }),
+      describeError: String,
+    });
+    await store.load();
+    const first = store.add({ ...task, taskId: null }, input);
+    for (const runOn of [undefined, HOME_MACHINE_ID, AUTO_MACHINE_ID, "server-two"]) {
+      const target = { ...first.target, ...(runOn ? { runOn } : {}) };
+      const saved = decodePersistedOutbox({ version: 1, messages: [{ ...first, target }] });
+      expect(queuedTaskRunOn(saved.messages, "server", "agent")).toBe(runOn ?? HOME_MACHINE_ID);
+      expect(queuedTaskRunOn(saved.messages, "other", "agent")).toBeUndefined();
+    }
+  });
+
+  it.each(["host", "http"])("permits a same-message Home retry after an explicit %s refusal", async (kind) => {
+    const failed = Promise.withResolvers<void>();
+    const deliver = vi.fn(async (_message: OutboxMessage, delivery: OutboxDelivery) => {
+      await delivery.beforeStore(false);
+      store.setOnline(new Set());
+      throw Object.assign(new Error("No available machine"), { reference: `${kind}/409/auto_unavailable` });
+    });
+    const store = new OutboxStore({ storage: null, randomId: () => "first", deliver, describeError: String });
+    await store.load();
+    const first = store.add({ ...task, taskId: null, runOn: AUTO_MACHINE_ID }, input);
+    const stop = store.subscribe(() => {
+      if (store.snapshot().messages[0]?.state === "failed") failed.resolve();
+    });
+    try {
+      store.setOnline(new Set(["server"]));
+      await failed.promise;
+      store.retry(first.clientMessageId, HOME_MACHINE_ID);
+      expect(store.snapshot().messages).toMatchObject([
+        { clientMessageId: first.clientMessageId, state: "waiting", target: { runOn: HOME_MACHINE_ID } },
+      ]);
+      expect(deliver).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
     }
   });
 
