@@ -5,15 +5,28 @@
   z-index: calc(var(--openbot-layer-dialog) + 1);
 }
 
-/* A dialog body that can hold the people field, the bots and the server, and scrolls when it must. */
+/* The fields and bot list scroll within the space above the actions. */
 .channel-create-form.shared-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.shared-dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--openbot-space-4);
   overflow-y: auto;
 }
-.shared-dialog-form > * {
+.shared-dialog-body > * {
   flex: none;
 }
-.shared-dialog-form > :is(.shared-block, .ui-field) {
+.shared-dialog-body > :is(.shared-block, .ui-field) {
   margin-inline: var(--channel-dialog-inset);
+}
+.shared-dialog-form > .channel-editor-footer {
+  flex: none;
+  flex-wrap: wrap;
 }
 .shared-dialog-form .shared-block {
   margin-block: 0;

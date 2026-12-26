@@ -414,7 +414,7 @@ export function syncSkillTokens(editor: HTMLDivElement, skills: ComposerSkill[])
 
 /** What the editor draws its tags from. */
 export interface EditorTagSources {
-  agents: ComposerAgent[];
+  agents: readonly ComposerAgent[];
   skills: ComposerSkill[];
   mcpServers: ComposerMcpServer[];
   attachments: DraftAttachment[];

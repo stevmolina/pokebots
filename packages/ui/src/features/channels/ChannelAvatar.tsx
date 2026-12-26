@@ -14,8 +14,11 @@
  */
 
 import type { AvatarHue, ChannelIcon, ChannelIconName, ChannelMember } from "@pokebots/contracts/ipc";
+import type { SharedRoomView } from "@pokebots/contracts/shared-rooms";
+import { roomPicture, roomPortraits } from "@pokebots/contracts/shared-rooms";
 import { UsersRound } from "@pokebots/ui";
 import { avatarHueSwatch } from "@pokebots/ui/bloub-avatar";
+import { UserAvatar } from "@pokebots/ui/user-avatar";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { ComposerAgent } from "../../data";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -25,6 +28,7 @@ const ROW_LIMIT = 3;
 const CLUSTER_CELLS = 4;
 
 interface ChannelAvatarProps {
+  room?: SharedRoomView | undefined;
   members: ChannelMember[];
   agents: readonly ComposerAgent[];
   layout?: "row" | "cluster";
@@ -86,6 +90,7 @@ function MemberFaces(props: ChannelAvatarProps) {
   const agentFor = (member: ChannelMember) => props.agents.find((agent) => agent.id === member.agentId);
   // The faces are keyed by agent, and a key must be unique. A member list with an agent twice, such
   // as one from a host, shows that agent once.
+  const portraits = createMemo(() => roomPortraits(props.room?.people ?? []));
   const members = createMemo(() => {
     const seen = new Set<string>();
     return props.members.filter((member) => !seen.has(member.agentId) && Boolean(seen.add(member.agentId)));
@@ -103,18 +108,58 @@ function MemberFaces(props: ChannelAvatarProps) {
   const hidden = () => members().length - shown().length;
   return (
     <span class={["channel-avatar", { "channel-avatar-cluster": cluster() }]} aria-hidden="true">
-      <Show when={members().length} fallback={<UsersRound />}>
-        {/* Keyed by agent: the members come as new objects on each channel update. With 100 working
+      <For each={portraits()} keyed={(item) => item.person.id}>
+        {(item) => {
+          const local = () => {
+            const bot = item().bot;
+            if (!item().person.you || !bot) return undefined;
+            const matches = props.agents.filter((agent) => (bot.id ? agent.id === bot.id : agent.name === bot.name));
+            return matches.length === 1 ? matches[0] : undefined;
+          };
+          return (
+            <Show
+              when={item().face}
+              fallback={
+                <UserAvatar
+                  class="shared-avatar"
+                  user={{ name: item().person.name, email: "", avatarUrl: item().photo }}
+                  decorative
+                />
+              }
+            >
+              {(face) => (
+                <Show
+                  when={local()}
+                  fallback={
+                    <AgentAvatar
+                      seed={face().seed}
+                      hue={face().hue}
+                      color={face().color}
+                      url={roomPicture(item().bot?.avatarUrl)}
+                    />
+                  }
+                >
+                  {(agent) => <AgentAvatar agent={agent()} />}
+                </Show>
+              )}
+            </Show>
+          );
+        }}
+      </For>
+      <Show when={!portraits().length}>
+        <Show when={members().length} fallback={<UsersRound />}>
+          {/* Keyed by agent: the members come as new objects on each channel update. With 100 working
             agents, the header made each face again about 20 times a second, and each new face plays its
             entry. */}
-        <For each={shown()} keyed={(member) => member.agentId}>
-          {(member) => {
-            const agent = createMemo(() => agentFor(member()));
-            return <AgentAvatar agent={agent()} seed={agent()?.avatarSeed ?? member().agentId} />;
-          }}
-        </For>
-        <Show when={cluster() && hidden() > 0}>
-          <span class="channel-avatar-count">+{hidden()}</span>
+          <For each={shown()} keyed={(member) => member.agentId}>
+            {(member) => {
+              const agent = createMemo(() => agentFor(member()));
+              return <AgentAvatar agent={agent()} seed={agent()?.avatarSeed ?? member().agentId} />;
+            }}
+          </For>
+          <Show when={cluster() && hidden() > 0}>
+            <span class="channel-avatar-count">+{hidden()}</span>
+          </Show>
         </Show>
       </Show>
     </span>

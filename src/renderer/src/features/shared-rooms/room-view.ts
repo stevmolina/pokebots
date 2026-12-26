@@ -1,5 +1,10 @@
 import type { ChannelMessage } from "@pokebots/contracts/ipc";
-import { type SharedRoomPerson, type SharedRoomView, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import {
+  type SharedRoomPerson,
+  type SharedRoomView,
+  sharedRoomFace,
+  sharedRoomRecipients,
+} from "@pokebots/contracts/shared-rooms";
 import type { ComposerAgent } from "@pokebots/ui/data";
 import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type { TextValue } from "@pokebots/ui/text";
@@ -26,22 +31,9 @@ export function peopleSummary(room: SharedRoomView, t: TextValue["t"], format: T
   ]);
 }
 
-/**
- * The bots of other people that a mention can name. A name that two bots have, or that one of my bots
- * has too, is written with its owner.
- */
-export function roomGuests(room: SharedRoomView, myBotNames: readonly string[]): ComposerGuest[] {
-  const theirs = room.people
-    .filter((person) => !person.you)
-    .flatMap((person) =>
-      person.agents.filter((agent) => agent.open).map((agent) => ({ name: agent.name, owner: person.name })),
-    );
-  const taken = [...myBotNames, ...theirs.map((bot) => bot.name)].map((name) => name.toLowerCase());
-  return theirs.map((bot) => {
-    const shared = taken.filter((name) => name === bot.name.toLowerCase()).length > 1;
-    const face = sharedRoomFace(room.people, bot.owner, bot.name);
-    return { ...bot, face, mention: shared ? `@${bot.name} (${bot.owner})` : `@${bot.name}` };
-  });
+/** The open bots of other people, with the same identities as the native picker. */
+export function roomGuests(room: SharedRoomView): ComposerGuest[] {
+  return sharedRoomRecipients(room.people);
 }
 
 /**

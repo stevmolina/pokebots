@@ -481,7 +481,7 @@ export function ConversationTimeline() {
       // The sender id of a shared room is of one room only: the name keeps one colour in each room.
       avatarSeed: shared ? sender.name : sender.id,
       chatColor: member?.chatColor,
-      ...(shared ? { side: "start" as const } : {}),
+      ...(shared ? { side: "start" as const, avatarUrl: channel?.roomPhoto?.(sender.name) } : {}),
     };
   };
   /**

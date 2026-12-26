@@ -6,6 +6,8 @@ import { AgentChoiceRow } from "@/features/agents/components/agent-choice-list";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
+import { showsOffline } from "@/features/workspace/model/server-status";
+import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { GUEST_LABEL, GUESTS_ORDER } from "../model/shared-room";
@@ -69,11 +71,32 @@ export function RoomBotsChoice({
 }) {
   const { t } = useText();
   const agents = useMobileWorkspaceSelector((current) => current.agents);
+  const server = useMobileWorkspaceSelector((current) => current.servers.find((item) => item.id === serverId));
+  const [search, setSearch] = useState("");
   const choices = useMemo(() => agents.filter((agent) => agent.serverId === serverId), [agents, serverId]);
+  const query = search.trim().toLowerCase();
+  const matches = choices.filter((agent) => agent.name.toLowerCase().includes(query));
+  const visible = choices.filter((agent) => chosen.includes(agent.id) || matches.includes(agent));
+  const noBots =
+    server && showsOffline(server)
+      ? "mobile.channel.room.botsDisconnected"
+      : server && (server.state === "connecting" || server.state === "unknown")
+        ? "mobile.channel.room.botsLoading"
+        : "mobile.channel.form.noAgents";
   return (
     <SettingsSection title={t("mobile.channel.room.yourBots")}>
-      {choices.length === 0 ? <SettingsNote>{t("mobile.channel.form.noAgents")}</SettingsNote> : null}
-      {choices.map((agent) => (
+      {choices.length === 0 ? <SettingsNote>{t(noBots)}</SettingsNote> : null}
+      {choices.length >= 7 ? (
+        <SheetFormField
+          label={t("mobile.channel.room.searchBots")}
+          appearance="soft"
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+      ) : null}
+      {visible.map((agent) => (
         <AgentChoiceRow
           key={agent.id}
           id={agent.id}
@@ -86,6 +109,7 @@ export function RoomBotsChoice({
           onToggle={onToggle}
         />
       ))}
+      {query && matches.length === 0 ? <SettingsNote>{t("mobile.channel.room.noMatchingBots")}</SettingsNote> : null}
     </SettingsSection>
   );
 }

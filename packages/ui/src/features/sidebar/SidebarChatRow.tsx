@@ -226,7 +226,10 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     get preview() {
       const current = wait();
       if (current) return waitText(current);
-      const text = channel().lastMessage?.text ?? (previewPending() ? "" : t("sidebar.channel.noMessages"));
+      const last = channel().lastMessage;
+      const text =
+        (channel().room && last?.authorName ? `${last.authorName}: ${last.text}` : last?.text) ??
+        (previewPending() ? "" : t("sidebar.channel.noMessages"));
       return channel().activeTasks > 0 ? t("sidebar.channel.workingPreview", { preview: text }) : text;
     },
     get waiting() {
@@ -252,6 +255,7 @@ function useChannelView(channel: () => ChannelSummary, pinned: () => boolean): C
     },
     avatar: () => (
       <ChannelAvatar
+        room={channel().room}
         members={channelFaces(channel())}
         agents={props.agents}
         layout="cluster"

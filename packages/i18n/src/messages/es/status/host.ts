@@ -17,6 +17,8 @@ export const messages = {
   "status.host.bridgeLinkedNote":
     "{person} vinculó este canal a la sala {room}. Ahora los mensajes de aquí van a cada servidor de la sala.",
   "status.host.bridgeUnlinkedNote": "{person} desvinculó este canal de la sala {room}.",
+  "status.host.sharedRoomChooseRecipient":
+    "Hay más de un bot con ese nombre. Elige uno de la lista de @ y vuelve a enviar el mensaje.",
   "status.host.sharedRoomStopped": "Los bots se detuvieron en el límite. Envía un mensaje para que continúen.",
   "status.host.sharedRoomNoToolFree":
     "Todavía no puedo responder aquí. Mi propietario puede cambiarlo: en Ajustes, abre Proveedores y conecta Claude, ChatGPT, DeepSeek u OpenRouter.",

@@ -3,7 +3,6 @@ import { SHARED_ROOM_DEFAULT_SETTINGS } from "@pokebots/contracts/shared-rooms";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "heroui-native";
 import { useState } from "react";
-import { Alert } from "react-native";
 import { SettingsNote } from "@/features/settings/components/settings-content";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
@@ -12,9 +11,10 @@ import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
 import { RoomBotsChoice, useRoomBots } from "../components/room-bots-choice";
-import { invitees, RoomPeopleField } from "../components/room-people-field";
+import { RoomPeopleField } from "../components/room-people-field";
 import { RoomServerSection } from "../components/room-server-section";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
+import { roomInviteDraft, roomInviteFailures } from "../model/room-invite-draft";
 import { reachableRoomServers } from "../model/room-machines";
 import { INVITE_FAILURE_LABEL, type PeopleChip } from "../model/shared-room";
 import { useRoomAction } from "../model/use-room-action";
@@ -37,36 +37,78 @@ export function NewRoomScreen() {
   const [text, setText] = useState("");
   const bots = useRoomBots(serverId, params.agentId ? [params.agentId] : []);
   const [disconnected, setDisconnected] = useState(false);
+  const [created, setCreated] = useState<{ channelId: string; serverId: string } | null>(null);
+  const [failed, setFailed] = useState("");
+  const draft = roomInviteDraft(chips, text);
   const { pending, error, run } = useRoomAction();
   const canCreate = Boolean(name.trim() && serverId) && !pending;
 
-  async function create() {
-    if (!canCreate) return;
-    let channelId: string | undefined;
-    let failed = "";
-    const done = await run(async () => {
-      const people = invitees(chips, text);
-      const result = await channelStore.sharedRooms(serverId, {
-        kind: "create",
-        name: name.trim(),
-        people,
-        agentIds: bots.chosen,
-        guests: SHARED_ROOM_DEFAULT_SETTINGS.guests,
-      });
+  function openRoom(room: { channelId: string; serverId: string }) {
+    router.replace({ pathname: "/channel/[channelId]", params: room });
+  }
+
+  async function createOrRetry() {
+    if (created ? !draft.length : !canCreate) return;
+    await run(async () => {
+      const target = created?.serverId ?? serverId;
+      const people = draft.map((chip) => chip.invitee);
+      const result = await channelStore.sharedRooms(
+        target,
+        created
+          ? { kind: "invite", channelId: created.channelId, people }
+          : {
+              kind: "create",
+              name: name.trim(),
+              people,
+              agentIds: bots.chosen,
+              guests: SHARED_ROOM_DEFAULT_SETTINGS.guests,
+            },
+      );
       setDisconnected(!result.connected);
-      if (!result.connected) return;
-      if (!result.channelId) throw new Error(t("mobile.channel.room.failed"));
-      channelId = result.channelId;
+      if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+      const channelId = created?.channelId ?? result.channelId;
+      if (!channelId) throw new Error(t("mobile.channel.room.failed"));
+      const room = { channelId, serverId: target };
+      const failures = roomInviteFailures(draft, result.failed ?? []);
+      void refresh(target);
+      if (failures.length === 0) {
+        openRoom(room);
+        return;
+      }
       const copy = currentText();
-      failed = (result.failed ?? [])
-        .map((entry) => `${entry.value}: ${copy.t(INVITE_FAILURE_LABEL[entry.reason])}`)
-        .join("\n");
+      setCreated(room);
+      setChips(failures.flatMap((entry) => entry.chip ?? []));
+      setText("");
+      setFailed(failures.map((entry) => `${entry.label}: ${copy.t(INVITE_FAILURE_LABEL[entry.reason])}`).join("\n"));
     });
-    if (!done || !channelId) return;
-    void refresh(serverId);
-    router.replace({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
-    // The room exists. The people who got no invitation can be asked again from its settings.
-    if (failed) Alert.alert(currentText().t("mobile.channel.room.notInvited"), failed);
+  }
+
+  if (created) {
+    return (
+      <SheetScrollView contentContainerClassName="gap-5 px-5 pt-5 pb-safe-offset-5" keyboardShouldPersistTaps="handled">
+        <SheetSaveAction
+          dirty={draft.length > 0}
+          canSave={!pending}
+          pending={pending}
+          label={t("common.retry")}
+          onSave={() => void createOrRetry()}
+        />
+        <SettingsNote>{t("mobile.channel.room.notInvited")}</SettingsNote>
+        <RoomError message={error ?? failed} />
+        {disconnected ? <RoomSignIn serverId={created.serverId} /> : null}
+        <RoomPeopleField
+          serverId={created.serverId}
+          chips={chips}
+          text={text}
+          onChipsChange={setChips}
+          onTextChange={setText}
+          disabled={pending}
+        />
+        <Button isDisabled={pending} onPress={() => openRoom(created)}>
+          <Button.Label>{t("mobile.channel.room.openCreatedRoom")}</Button.Label>
+        </Button>
+      </SheetScrollView>
+    );
   }
 
   if (!serverId)
@@ -87,7 +129,7 @@ export function NewRoomScreen() {
         canSave={canCreate}
         pending={pending}
         label={t("mobile.channel.room.create")}
-        onSave={() => void create()}
+        onSave={() => void createOrRetry()}
       />
       <SheetFormField
         label={t("mobile.channel.form.name")}
@@ -117,12 +159,11 @@ export function NewRoomScreen() {
           setChips((current) => current.filter((chip) => "address" in chip.invitee));
         }}
       />
-      <RoomBotsChoice serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
       {disconnected ? <RoomSignIn serverId={serverId} /> : null}
       <RoomError message={error} />
       <Button
         variant="ghost"
-        className="self-center"
+        className="self-start"
         isDisabled={pending}
         onPress={() => {
           void haptics.impact("soft");
@@ -131,6 +172,7 @@ export function NewRoomScreen() {
       >
         <Button.Label>{t("mobile.channel.room.joinWithLink")}</Button.Label>
       </Button>
+      <RoomBotsChoice key={serverId} serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
     </SheetScrollView>
   );
 }

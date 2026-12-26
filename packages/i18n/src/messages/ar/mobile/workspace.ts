@@ -9,6 +9,7 @@ export const messages = {
   "mobile.workspace.status.reconnecting": "جارٍ إعادة الاتصال",
   "mobile.workspace.status.attempt": "المحاولة {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "إعادة المحاولة خلال {seconds} ثانية",
+  "mobile.workspace.section.rooms": "الغرف",
   "mobile.workspace.section.agents": "الوكلاء",
   "mobile.workspace.error.directoryUnavailable": "دليل الخوادم غير متاح.",
   "mobile.workspace.error.sectionsLoadFailed": "تعذّر تحميل المجلدات. حاول مرة أخرى.",

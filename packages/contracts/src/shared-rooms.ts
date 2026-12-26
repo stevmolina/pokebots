@@ -27,7 +27,48 @@ export const SHARED_ROOM_FILE_BYTES = 20 * 1024 * 1024;
 /** What the Rooms service can do. A client hides an action whose feature is not in the list. */
 export type SharedRoomFeature = "handles" | "members" | "bots" | "files" | "once";
 
+/** Only small, inline thumbnails shared by Rooms. Never request a URL from a peer. */
+export function roomPicture(value: unknown): string | null {
+  return typeof value === "string" &&
+    value.length <= 32768 &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/u.test(value)
+    ? value
+    : null;
+}
+
+export function sharedThumbnail(value: unknown) {
+  const avatarUrl = roomPicture(value);
+  return avatarUrl ? { avatarUrl } : {};
+}
+
+export function roomAuthorPicture(people: readonly SharedRoomPerson[], owner: string, bot?: string) {
+  const matches = people.filter((p) => p.name === owner || (p.tag && owner === `${p.name} #${p.tag}`));
+  const person = matches.length === 1 ? matches[0] : undefined;
+  if (!person) return null;
+  if (!bot) return roomPicture(person.avatarUrl);
+  const agents = person.agents.filter((agent) => agent.name === bot);
+  return agents.length === 1 ? roomPicture(agents[0]?.avatarUrl) : null;
+}
+
+/** Keep the same two accounts regardless of roster order and online state. */
+export function roomPortraits(people: readonly SharedRoomPerson[]) {
+  return [...people]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .slice(0, 2)
+    .map((person) => {
+      const photo = roomPicture(person.avatarUrl);
+      const bot = photo ? undefined : (person.agents.find((agent) => roomPicture(agent.avatarUrl)) ?? person.agents[0]);
+      const face = bot
+        ? (readSharedRoomLook(bot.look) ?? { seed: `${person.id}/${bot.name}`, hue: null, color: null })
+        : null;
+      return { person, photo, bot, face };
+    });
+}
+
 export interface SharedRoomAgent {
+  avatarUrl?: string;
+  /** Stable on its owner’s server. Older room rosters only have a name. */
+  id?: string;
   name: string;
   /** Whether other people can ask this agent. */
   open: boolean;
@@ -84,6 +125,7 @@ export function sharedRoomFace(
 }
 
 export interface SharedRoomPerson {
+  avatarUrl?: string;
   /** The person's Rooms account. Opaque. */
   id: string;
   name: string;
@@ -94,6 +136,64 @@ export interface SharedRoomPerson {
   /** Null when the service does not say. */
   online: boolean | null;
   agents: SharedRoomAgent[];
+}
+
+export interface SharedRoomRecipient {
+  id: string;
+  name: string;
+  owner: string;
+  label: string;
+  face: SharedRoomFace;
+}
+
+const ROOM_RECIPIENT_PREFIX = "room-bot:";
+
+export function roomRecipientAddress(personId: string, agent: SharedRoomAgent): string {
+  const selector = agent.id ? ["id", agent.id] : ["name", agent.name];
+  return (
+    ROOM_RECIPIENT_PREFIX +
+    [personId, ...selector].map((part) => encodeURIComponent(part.replace(/[\uD800-\uDFFF]/gu, "\uFFFD"))).join("/")
+  );
+}
+
+export function readRoomRecipientAddress(id: string): { personId: string; bot: string; byId: boolean } | null {
+  if (!id.startsWith(ROOM_RECIPIENT_PREFIX)) return null;
+  try {
+    const [personId, kind, bot, ...rest] = id.slice(ROOM_RECIPIENT_PREFIX.length).split("/").map(decodeURIComponent);
+    if (!personId || !bot || rest.length > 0 || (kind !== "id" && kind !== "name")) return null;
+    return { personId, bot, byId: kind === "id" };
+  } catch {
+    return null;
+  }
+}
+
+export function roomRecipientOwner(person: SharedRoomPerson, people: readonly SharedRoomPerson[]): string {
+  const duplicate = people.some(
+    (other) =>
+      other.id !== person.id && other.name.localeCompare(person.name, undefined, { sensitivity: "accent" }) === 0,
+  );
+  return duplicate && person.tag ? `${person.name} #${person.tag}` : person.name;
+}
+
+/** One picker entry on every client. Keep its account and bot identity separate from its label. */
+export function sharedRoomRecipients(people: readonly SharedRoomPerson[]): SharedRoomRecipient[] {
+  return people.flatMap((person) => {
+    if (person.you) return [];
+    const owner = roomRecipientOwner(person, people);
+    return person.agents
+      .filter((agent) => agent.open)
+      .map((agent) => ({
+        id: roomRecipientAddress(person.id, agent),
+        name: agent.name,
+        owner,
+        label: `${agent.name} (${owner})`,
+        face: readSharedRoomLook(agent.look) ?? { seed: `${person.name}/${agent.name}`, hue: null, color: null },
+      }));
+  });
+}
+
+export function matchesRoomRecipient(recipient: Pick<SharedRoomRecipient, "name" | "owner">, query: string): boolean {
+  return `${recipient.name} ${recipient.owner}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 }
 
 export interface SharedRoomSettings {

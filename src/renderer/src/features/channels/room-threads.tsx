@@ -23,6 +23,7 @@ import { createChannelRows } from "./channel-rows";
 /** A thread whose first message is not loaded reads this many older pages for it, then shows without it. */
 const ROOT_PAGES = 20;
 
+import { roomAuthorPicture } from "@pokebots/contracts/shared-rooms";
 export interface RoomThreadsEnvironment {
   /** The host keeps threads, and the channel is a shared room that the reader can write in. */
   available: () => boolean;
@@ -48,7 +49,13 @@ export interface RoomThreadsEnvironment {
 }
 
 /** A person of the room, on the left with their initials, as in the main chat. */
-const personAuthor = (name: string): ChatMessageAuthor => ({ kind: "member", name, avatarSeed: name, side: "start" });
+const personAuthor = (name: string, page: ChannelPage | null): ChatMessageAuthor => ({
+  avatarUrl: roomAuthorPicture(page?.channel.room?.people ?? [], name),
+  kind: "member",
+  name,
+  avatarSeed: name,
+  side: "start",
+});
 
 /** The threads of a shared room, for the conversation view of its channel. */
 export function createRoomThreads(env: RoomThreadsEnvironment): ConversationChannelThreads {
@@ -60,7 +67,9 @@ export function createRoomThreads(env: RoomThreadsEnvironment): ConversationChan
     return page ? roomConversation(page, rootId) : null;
   };
   const face = (author: ChannelMessage["author"]): ChatMessageAuthor =>
-    author.kind === "member" ? personAuthor(author.shared?.name ?? author.name) : env.agentAuthor(author.id);
+    author.kind === "member"
+      ? personAuthor(author.shared?.name ?? author.name, env.page())
+      : env.agentAuthor(author.id);
   const label = (line: RoomThreadLine) =>
     t(line.earlier ? "sharedRooms.thread.earlier" : "sharedRooms.thread.replies", { count: line.count });
 
@@ -199,7 +208,8 @@ function RoomThreadPane(props: {
 
   const author = (message: AgentMessage): ChatMessageAuthor => {
     if (message.author === "agent") return props.env.agentAuthor(message.senderAgentId ?? "");
-    if (message.senderMember && !props.env.ownRow(message)) return personAuthor(message.senderMember.name);
+    if (message.senderMember && !props.env.ownRow(message))
+      return personAuthor(message.senderMember.name, props.env.page());
     return ownMessageAuthor({
       name: t("chat.message.you"),
       style: "classic",

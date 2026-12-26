@@ -8,9 +8,10 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { useText } from "@/shared/lib/text";
 import { RoomBotsChoice, useRoomBots } from "../components/room-bots-choice";
+import { RoomServerSection } from "../components/room-server-section";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
 import { useRoomAction } from "../model/use-room-action";
-import { useRefreshSharedRooms } from "../model/use-shared-rooms";
+import { useRefreshSharedRooms, useSharedRoomServers } from "../model/use-shared-rooms";
 
 /** "Join with a link", the second page of the new room sheet. */
 export function JoinRoomLinkScreen() {
@@ -20,6 +21,7 @@ export function JoinRoomLinkScreen() {
   const refresh = useRefreshSharedRooms();
   const [link, setLink] = useState("");
   const bots = useRoomBots(serverId);
+  const servers = useSharedRoomServers().filter((server) => server.id === serverId);
   const [disconnected, setDisconnected] = useState(false);
   const { pending, error, run } = useRoomAction();
   const canJoin = Boolean(link.trim() && serverId) && !pending;
@@ -54,7 +56,7 @@ export function JoinRoomLinkScreen() {
         dirty={link.length > 0}
         canSave={canJoin}
         pending={pending}
-        label={t("mobile.channel.room.join")}
+        label={t(bots.chosen.length ? "mobile.channel.room.join" : "mobile.channel.room.joinWithoutBots")}
         onSave={() => void join()}
       />
       <SheetFormField
@@ -67,12 +69,13 @@ export function JoinRoomLinkScreen() {
         value={link}
         onChangeText={setLink}
       />
-      <RoomBotsChoice serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
+      <RoomServerSection servers={servers} value={serverId} />
       <Typography.Paragraph type="body-xs" align="center" className="px-4 text-grouped-secondary">
-        {t("mobile.channel.room.privacy")}
+        {t("mobile.channel.room.joinHistory")}
       </Typography.Paragraph>
       {disconnected ? <RoomSignIn serverId={serverId} /> : null}
       <RoomError message={error} />
+      <RoomBotsChoice serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
     </SheetScrollView>
   );
 }

@@ -1,6 +1,6 @@
 import type { ChannelMessage } from "@pokebots/contracts/ipc";
 import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
-import { type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { roomAuthorPicture, type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { Typography } from "heroui-native";
 import { Pressable, View } from "react-native";
 import { BloubAvatarThumbnail } from "@/features/agents/components/bloub-avatar";
@@ -70,11 +70,13 @@ function ReplyFace({
   people: readonly SharedRoomPerson[] | undefined;
 }) {
   const name = author.shared?.name ?? author.name;
-  if (author.kind === "member") return <ProfileAvatar neutral name={name} size={FACE_SIZE} />;
+  if (author.kind === "member")
+    return <ProfileAvatar neutral name={name} imageUrl={roomAuthorPicture(people ?? [], name)} size={FACE_SIZE} />;
   // An agent that is not on this server: its owner in the room says how its picture is drawn.
   const face = agent ? null : sharedRoomFace(people ?? [], author.shared?.owner ?? "", name, author.shared?.look);
   return (
     <BloubAvatarThumbnail
+      {...(agent ? {} : { imageUrl: roomAuthorPicture(people ?? [], author.shared?.owner ?? "", name) })}
       agentId={agent?.id}
       serverId={agent?.serverId}
       seed={agent?.avatarSeed ?? face?.seed ?? author.id}

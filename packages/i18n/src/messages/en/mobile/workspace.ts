@@ -11,6 +11,7 @@ export const messages = defineMessages("mobile.workspace", {
   "mobile.workspace.status.reconnecting": "Reconnecting",
   "mobile.workspace.status.attempt": "Attempt {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "Retry in {seconds} seconds",
+  "mobile.workspace.section.rooms": "Rooms",
   "mobile.workspace.section.agents": "Agents",
   "mobile.workspace.error.directoryUnavailable": "The server directory is unavailable.",
   "mobile.workspace.error.sectionsLoadFailed": "Could not load folders. Try again.",

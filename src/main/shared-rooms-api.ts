@@ -31,6 +31,7 @@ const message = Schema.Struct({
   thread: optional(Schema.Number),
   at: optional(text),
   author_id: optional(text),
+  bot_id: optional(text),
   agent: optional(text),
   event: optional(Schema.Struct({ type: text, user: optional(person) })),
   files: optional(Schema.Array(file)),
@@ -56,8 +57,17 @@ export const decodeRoomDetail = decode(
         tag: optional(text),
         label: optional(text),
         online: optional(Schema.Boolean),
+        avatar: optional(Schema.Unknown),
         bots: optional(
-          Schema.Array(Schema.Struct({ name: text, open: optional(Schema.Boolean), look: optional(Schema.String) })),
+          Schema.Array(
+            Schema.Struct({
+              id: optional(text),
+              name: text,
+              open: optional(Schema.Boolean),
+              look: optional(Schema.String),
+              avatarUrl: optional(Schema.Unknown),
+            }),
+          ),
         ),
       }),
     ),

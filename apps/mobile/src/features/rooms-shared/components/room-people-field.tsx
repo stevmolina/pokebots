@@ -11,7 +11,7 @@ import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { addressChip, contactChip, type PeopleChip, submittedPerson, typedPeople } from "../model/shared-room";
+import { contactChip, type PeopleChip, submittedPerson, typedPeople } from "../model/shared-room";
 
 const SUGGESTION_LIMIT = 6;
 
@@ -125,10 +125,4 @@ export function RoomPeopleField({
       ) : null}
     </View>
   );
-}
-
-/** The chips and whatever is still in the field. */
-export function invitees(chips: readonly PeopleChip[], text: string) {
-  const typed = addressChip(text);
-  return [...chips, ...(typed ? [typed] : [])].map((chip) => chip.invitee);
 }

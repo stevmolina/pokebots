@@ -9,7 +9,7 @@ import Link2Off from "lucide-react-native/icons/link-2-off";
 import Pencil from "lucide-react-native/icons/pencil";
 import Share2 from "lucide-react-native/icons/share-2";
 import { useState } from "react";
-import { Share } from "react-native";
+import { Alert, Share } from "react-native";
 import { useChannel } from "@/features/channels/components/use-channels";
 import { SettingsNote, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -19,8 +19,9 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { SheetScrollView } from "@/shared/components/sheet-scroll-view";
 import { currentText, useText } from "@/shared/lib/text";
 import { RoomIdentityRow } from "../components/room-identity-row";
-import { invitees, RoomPeopleField } from "../components/room-people-field";
+import { RoomPeopleField } from "../components/room-people-field";
 import { RoomError, RoomSignIn } from "../components/room-sheet-parts";
+import { roomInviteDraft, roomInviteFailures } from "../model/room-invite-draft";
 import { INVITE_FAILURE_LABEL, type PeopleChip } from "../model/shared-room";
 import { useRoomAction } from "../model/use-room-action";
 import { useRoomPeople } from "../model/use-room-people";
@@ -50,34 +51,51 @@ function RoomInvite({ serverId, channelId, room }: { serverId: string; channelId
   const [copied, setCopied] = useState(false);
   const [alias, setAlias] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [disconnected, setDisconnected] = useState(false);
+  const [inviteLink, setInviteLink] = useState<string | null>(null);
   const { pending, error, run } = useRoomAction();
   const me = state.data?.me;
-  const people = invitees(chips, text);
+  const people = roomInviteDraft(chips, text);
 
   async function send() {
-    let missed = "";
-    const done = await run(async () => {
-      const result = await channelStore.sharedRooms(serverId, { kind: "invite", channelId, people });
+    await run(async () => {
+      const result = await channelStore.sharedRooms(serverId, {
+        kind: "invite",
+        channelId,
+        people: people.map((chip) => chip.invitee),
+      });
+      setDisconnected(!result.connected);
+      if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+
+      const failures = roomInviteFailures(people, result.failed ?? []);
       const copy = currentText();
-      missed = (result.failed ?? [])
-        .map((entry) => `${entry.value}: ${copy.t(INVITE_FAILURE_LABEL[entry.reason])}`)
-        .join("\n");
+      setChips(failures.flatMap((entry) => entry.chip ?? []));
+      setText("");
+      setFailed(
+        failures.map((entry) => `${entry.label}: ${copy.t(INVITE_FAILURE_LABEL[entry.reason])}`).join("\n") || null,
+      );
+      void refresh();
+      if (failures.length === 0) router.back();
     });
-    if (!done) return;
-    void refresh();
-    setChips([]);
-    setText("");
-    setFailed(missed || null);
-    // Everyone got an invitation, so the room settings show them.
-    if (!missed) router.back();
   }
 
   async function withLink(use: (link: string) => Promise<unknown>) {
     await run(async () => {
+      const existing = inviteLink ? await channelStore.sharedRooms(serverId, { kind: "people", channelId }) : undefined;
+      if (existing && !existing.connected) {
+        setDisconnected(true);
+        throw new Error(t("mobile.channel.room.failed"));
+      }
+      if (inviteLink && (existing?.links ?? 0) > 0) {
+        await use(inviteLink);
+        return;
+      }
       const result = await channelStore.sharedRooms(serverId, { kind: "link", channelId });
-      if (!result.link) throw new Error(t("mobile.channel.room.failed"));
-      await use(result.link);
+      setDisconnected(!result.connected);
+      if (!result.connected || !result.link) throw new Error(t("mobile.channel.room.failed"));
+      setInviteLink(result.link);
       void refresh();
+      await use(result.link);
     });
   }
 
@@ -100,14 +118,17 @@ function RoomInvite({ serverId, channelId, room }: { serverId: string; channelId
         dirty={people.length > 0}
         canSave={!pending}
         pending={pending}
-        label={t("mobile.channel.room.sendInvites")}
+        label={t(failed ? "common.retry" : "mobile.channel.room.sendInvites")}
         onSave={() => void send()}
       />
       <RoomPeopleField
         serverId={serverId}
         chips={chips}
         text={text}
-        onChipsChange={setChips}
+        onChipsChange={(next) => {
+          setChips(next);
+          setFailed(null);
+        }}
         onTextChange={(next) => {
           setText(next);
           setFailed(null);
@@ -115,7 +136,8 @@ function RoomInvite({ serverId, channelId, room }: { serverId: string; channelId
         disabled={pending}
       />
       <RoomError message={error ?? failed} />
-      {state.data && !state.data.connected ? <RoomSignIn serverId={serverId} /> : null}
+      {disconnected || (state.data && !state.data.connected) ? <RoomSignIn serverId={serverId} /> : null}
+      <SettingsNote>{t("mobile.channel.room.linkDisclosure", { name: room.name })}</SettingsNote>
       <SettingsSection>
         <SettingsRow
           leading={<RowIcon icon={copied ? Check : Copy} />}
@@ -145,10 +167,22 @@ function RoomInvite({ serverId, channelId, room }: { serverId: string; channelId
             disclosure={false}
             disabled={pending}
             onPress={() =>
-              void run(async () => {
-                await channelStore.sharedRooms(serverId, { kind: "revoke-links", channelId });
-                await refresh();
-              })
+              Alert.alert(t("mobile.channel.room.stopLinks"), t("mobile.channel.room.stopLinksConfirmation"), [
+                { text: t("common.cancel"), style: "cancel" },
+                {
+                  text: t("mobile.channel.room.stopLinks"),
+                  style: "destructive",
+                  onPress: () =>
+                    void run(async () => {
+                      const result = await channelStore.sharedRooms(serverId, { kind: "revoke-links", channelId });
+                      setDisconnected(!result.connected);
+                      if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+                      setInviteLink(null);
+                      setCopied(false);
+                      void refresh();
+                    }),
+                },
+              ])
             }
           >
             <Typography.Paragraph className="text-danger-text">

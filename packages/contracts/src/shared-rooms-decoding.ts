@@ -25,6 +25,7 @@ import {
   type SharedRoomsResult,
   type SharedRoomTogetherLimit,
   type SharedRoomView,
+  sharedThumbnail,
 } from "./shared-rooms";
 
 export const SHARED_ROOM_NAME_LIMIT = 100;
@@ -176,7 +177,9 @@ export function decodeSharedRoomsRequest(value: unknown): SharedRoomsRequest {
 function agent(value: unknown): SharedRoomAgent {
   const entry = record(value);
   return {
+    ...(entry.id === undefined ? {} : { id: id(entry.id) }),
     name: text(entry.name, SHARED_ROOM_PERSON_NAME_LIMIT),
+    ...sharedThumbnail(entry.avatarUrl),
     open: flag(entry.open),
     ...(entry.look === undefined ? {} : { look: text(entry.look, SHARED_ROOM_LOOK_LIMIT) }),
   };
@@ -189,6 +192,7 @@ function person(value: unknown): SharedRoomPerson {
     name: text(entry.name, SHARED_ROOM_PERSON_NAME_LIMIT),
     tag: text(entry.tag, 16),
     role: oneOf(entry.role, ["owner", "member"]),
+    ...sharedThumbnail(entry.avatarUrl),
     you: flag(entry.you),
     online: entry.online === null ? null : flag(entry.online),
     agents: items(entry.agents, SHARED_ROOM_AGENT_LIMIT, agent),

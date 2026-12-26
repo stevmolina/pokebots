@@ -203,6 +203,7 @@ export function SidebarPinnedGroup() {
                               <>
                                 <span class="agent-row-avatar sidebar-pinned-avatar">
                                   <ChannelAvatar
+                                    room={channel().room}
                                     members={channelFaces(channel())}
                                     agents={props.agents}
                                     layout="cluster"

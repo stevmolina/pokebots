@@ -79,7 +79,9 @@ export function RoomBotPicker(props: { bots: RoomBot[]; chosen: string[]; onChan
   onSettled(() => listFades.stop);
   const matching = () => {
     const query = search().trim().toLowerCase();
-    return query ? props.bots.filter((bot) => bot.name.toLowerCase().includes(query)) : props.bots;
+    return query
+      ? props.bots.filter((bot) => props.chosen.includes(bot.id) || bot.name.toLowerCase().includes(query))
+      : props.bots;
   };
   createEffect(
     () => matching(),
