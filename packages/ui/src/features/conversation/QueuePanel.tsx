@@ -1,6 +1,7 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { QueueDelivery, QueueHold, QueueSteerFallback } from "@pokebots/contracts/ipc";
+import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import type { AppTextKey } from "@pokebots/i18n";
 import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@pokebots/ui";
 import { prefersReducedMotion } from "@pokebots/ui/utils";
@@ -371,7 +372,7 @@ export function QueuePanel(props: QueuePanelProps) {
     const skillNames = new Map((props.skills ?? []).map((skill) => [skill.skillId, skill.name]));
     const text = expandAttachmentReferences(
       expandChatTagReferences(delivery.text.trim(), (reference) => {
-        if (reference.kind === "quote") return `“${reference.name}”`;
+        if (reference.kind === "quote") return quotePreviewText(reference);
         return reference.kind === "agent" ? agentNames.get(reference.id) : skillNames.get(reference.id);
       }),
     );

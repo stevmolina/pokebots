@@ -333,6 +333,7 @@ export const messages = {
   "chat.reference.kind.mcp": "MCP 服务器",
   "chat.reference.kind.plugin": "插件",
   "chat.reference.kind.quote": "引用",
+  "chat.reference.kind.screen": "屏幕",
   "chat.reference.kind.skill": "技能",
   "chat.reference.open.agent": "打开助手 {name}",
   "chat.reference.open.mcp": "打开 MCP {name}",

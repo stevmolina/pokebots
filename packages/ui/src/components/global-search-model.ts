@@ -1,6 +1,7 @@
 import { agentSearchRank } from "@pokebots/contracts/agent-mention-rank";
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
+import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import type { Settings } from "@pokebots/ui";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
@@ -85,7 +86,7 @@ export type MessageHit = { agentId: string; message: AgentMessage };
 export function messagePreview(message: AgentMessage): string {
   return expandAttachmentReferences(
     expandChatTagReferences(message.body, (reference) =>
-      reference.kind === "quote" ? `“${reference.name}”` : undefined,
+      reference.kind === "quote" ? quotePreviewText(reference) : undefined,
     ),
   )
     .trim()

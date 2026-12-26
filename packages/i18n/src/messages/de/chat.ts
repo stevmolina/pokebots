@@ -379,6 +379,7 @@ export const messages = {
   "chat.reference.kind.mcp": "MCP-Server",
   "chat.reference.kind.plugin": "Plugin",
   "chat.reference.kind.quote": "Zitat",
+  "chat.reference.kind.screen": "Bildschirm",
   "chat.reference.kind.skill": "Fähigkeit",
   "chat.reference.open.agent": "Agent {name} öffnen",
   "chat.reference.open.mcp": "MCP-Server {name} öffnen",
