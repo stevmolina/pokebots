@@ -8,6 +8,7 @@ import {
   type AgentDockInputRect,
   IPC_ENDPOINTS,
   type QuickChatAction,
+  type QuickChatOpenInput,
   type QuickChatPresentation,
   type QuickChatState,
   type SetAgentDockInteractiveInput,
@@ -74,6 +75,8 @@ export interface QuickChatWindowControllerOptions
   /** The user wants the picker to start when the bar opens. */
   pointOnOpen: () => boolean;
   sendMessage: (action: QuickChatSendAction) => Effect.Effect<void, QuickChatFailed>;
+  /** The bar closed. The text and the picks stay for the next opening. */
+  onClose?: () => void;
   /** 0 makes the window at once, for the end-to-end check. */
   prewarmDelayMs?: number;
   logger?: Logger;
@@ -99,10 +102,34 @@ export class QuickChatWindowController {
   /** Actions for a main window that still loads. They go out at its first publish. */
   #waiting: ForwardedAction[] = [];
   readonly #unsubscribePicker: (() => void) | undefined;
+  #picking = false;
+  /** The page did not show yet. The picker starts after it, because the bar goes above the overlays. */
+  #pointWhenShown: "asked" | "preferred" | null = null;
+  /** The agent that the user chose last, until the main renderer publishes its chat. */
+  #chosenAgentId: string | null = null;
+  /** The parts of the window that the user sees and clicks, as the page reported them. */
+  #region: AgentDockInputRect[] = [];
+  /** X11: the picker reads the screen under the bar, so the window shows nothing. */
+  #concealed = false;
 
   constructor(options: QuickChatWindowControllerOptions) {
     this.#options = options;
-    this.#unsubscribePicker = options.picker?.onChange(() => this.#sendState());
+    this.#unsubscribePicker = options.picker?.onChange(() => this.#onPickerChange());
+    options.picker?.connect({
+      aboveWindows: () => {
+        const window = this.#liveWindow();
+        if (!window || !this.#open) return [];
+        const { x, y } = window.getBounds();
+        return [
+          {
+            window,
+            rects: this.#region.map((rect) => ({ ...rect, x: rect.x + x, y: rect.y + y })),
+            setConcealed: (concealed) => this.#setConcealed(window, concealed),
+          },
+        ];
+      },
+      onDismiss: () => this.close(),
+    });
   }
 
   /** False where no window can show above the other apps: on native Wayland and on a server. */
@@ -168,7 +195,9 @@ export class QuickChatWindowController {
     }
     if (isDeepStrictEqual(this.#presentation, presentation)) return;
     this.#presentation = presentation;
+    if (presentation?.agentId === this.#chosenAgentId) this.#chosenAgentId = null;
     sendToRenderer(this.#liveWindow(), IPC_ENDPOINTS.quickChat.presentation, presentation);
+    this.#updatePickColor();
   }
 
   #followHost(main: BrowserWindow): void {
@@ -179,21 +208,31 @@ export class QuickChatWindowController {
     });
   }
 
-  /** The shortcut: opens the bar, takes the focus back to an open bar, or closes a bar that has it. */
+  /**
+   * The shortcut: opens the bar, takes the focus back to an open bar, or closes a bar that has it. While
+   * the user points at the screen, it always closes the bar.
+   */
   toggle(): void {
     const window = this.#liveWindow();
     if (!this.#open || !window) this.open();
-    else if (window.isFocused()) this.close();
+    else if (window.isFocused() || this.#picking) this.close();
     else this.#focus(window);
   }
 
-  open(): void {
+  /** `agent` is the agent to show, and `point` starts the picker whatever the user's preference is. */
+  open({ agent, point = false }: QuickChatOpenInput = {}): void {
     if (!this.#enabled) return;
     const window = this.#ensureWindow();
     if (!window) return;
     this.#cancelHide();
+    if (agent) this.#select(agent);
+    if (point) this.#pointWhenShown = "asked";
+    else if (!this.#open && this.#options.pointOnOpen()) this.#pointWhenShown = "preferred";
     if (this.#open) {
-      if (this.#ready) this.#focus(window);
+      if (this.#ready) {
+        this.#focus(window);
+        this.#startWaitingPicker();
+      }
       return;
     }
     this.#open = true;
@@ -201,14 +240,27 @@ export class QuickChatWindowController {
     if (this.#ready) this.#show(window);
     this.#announce();
     this.#wakeMainWindow();
-    this.#pointOnOpen();
+    if (this.#ready) this.#startWaitingPicker();
+  }
+
+  #select(agent: { serverId: string; agentId: string }): void {
+    Effect.runFork(
+      this.performAction({ type: "select-agent", ...agent }).pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() => this.#logger.warn("Unable to change the agent of Quick Chat:", toLogValue(cause))),
+        ),
+      ),
+    );
   }
 
   close(): void {
     if (!this.#open) return;
     this.#open = false;
+    this.#pointWhenShown = null;
     this.#options.picker?.stop();
+    this.#options.picker?.clearError();
     this.#announce();
+    this.#options.onClose?.();
     const window = this.#liveWindow();
     if (!window) return;
     if (this.#options.windowKind !== "x11") letPointerThrough(this.#options.pointerForwarding, window, true);
@@ -245,15 +297,29 @@ export class QuickChatWindowController {
     if (input.keyboard === true && !window.isFocused()) this.#focus(window);
   }
 
-  /** X11: only these parts of the window take the pointer, and only they show. Windows: the pointer zone. */
+  /** X11: only these parts of the window take the pointer, and only they show. Windows: the pointer zone.
+   * On each system, the picker takes nothing under them. */
   setInputRegion(rects: AgentDockInputRect[]): void {
     const window = this.#liveWindow();
     if (!window) return;
-    if (this.#options.windowKind === "x11") {
-      window.setShape(rects.length > 0 ? rects : NO_SHAPE);
-      // The part that a larger shape adds is black until the page draws it again.
-      window.webContents.invalidate();
-    } else this.#options.pointerForwarding?.setZone(window, rects);
+    this.#region = rects;
+    if (this.#options.windowKind === "x11") this.#applyShape(window);
+    else this.#options.pointerForwarding?.setZone(window, rects);
+  }
+
+  #applyShape(window: BrowserWindow): void {
+    if (this.#concealed) return;
+    window.setShape(this.#region.length > 0 ? this.#region : NO_SHAPE);
+    // The part that a larger shape adds is black until the page draws it again.
+    window.webContents.invalidate();
+  }
+
+  /** A new pick makes the bar larger while the screen is read, so the page's shape waits until then. */
+  #setConcealed(window: BrowserWindow, concealed: boolean): void {
+    this.#concealed = concealed;
+    if (window.isDestroyed()) return;
+    if (concealed) window.setShape(NO_SHAPE);
+    else this.#applyShape(window);
   }
 
   performAction(action: QuickChatAction): Effect.Effect<void, QuickChatFailed> {
@@ -266,7 +332,7 @@ export class QuickChatWindowController {
           this.close();
           return Effect.void;
         case "start-pick":
-          if (picker?.support === "ready") picker.start(this.#agentColor());
+          this.#point();
           return Effect.void;
         case "stop-pick":
           picker?.stop();
@@ -275,8 +341,14 @@ export class QuickChatWindowController {
           picker?.remove(action.pickId);
           return Effect.void;
         case "open-permission":
+          // The bar must not cover the system pane. The next opening reads the permission again.
+          this.close();
           picker?.openPermission(action.permission);
           return Effect.void;
+        case "select-agent":
+          this.#chosenAgentId = action.agentId;
+          this.#updatePickColor();
+          return this.#forward(action);
         default:
           return this.#forward(action);
       }
@@ -328,16 +400,36 @@ export class QuickChatWindowController {
       .catch((error: unknown) => this.#logger.error("Unable to load the app for Quick Chat:", toLogValue(error)));
   }
 
-  #pointOnOpen(): void {
+  /** The preference starts nothing without the permission for a picture. A click of the user then says why. */
+  #startWaitingPicker(): void {
+    const waiting = this.#pointWhenShown;
+    this.#pointWhenShown = null;
+    if (waiting === "asked" || (waiting === "preferred" && this.#options.picker?.permissions().screen)) this.#point();
+  }
+
+  #point(): void {
     const { picker } = this.#options;
-    if (picker?.support !== "ready" || !this.#options.pointOnOpen()) return;
-    const { screen, accessibility } = picker.permissions();
-    if (screen && accessibility) picker.start(this.#agentColor());
+    if (this.#open && picker?.support === "ready") picker.start(this.#agentColor());
+  }
+
+  #onPickerChange(): void {
+    const picking = this.#options.picker?.picking ?? false;
+    const window = this.#liveWindow();
+    // The picker put the bar above its overlays, which are above the menu bar.
+    if (this.#picking && !picking && window && this.#options.windowKind === "panel") {
+      window.setAlwaysOnTop(true, "floating");
+    }
+    this.#picking = picking;
+    this.#sendState();
+  }
+
+  #updatePickColor(): void {
+    if (this.#picking) this.#options.picker?.start(this.#agentColor());
   }
 
   #agentColor() {
-    const presentation = this.#presentation;
-    const agent = presentation?.agents.find(({ id }) => id === presentation.agentId);
+    const agentId = this.#chosenAgentId ?? this.#presentation?.agentId;
+    const agent = this.#presentation?.agents.find(({ id }) => id === agentId);
     return agent?.chatColor ?? agent?.avatarColor ?? null;
   }
 
@@ -377,6 +469,8 @@ export class QuickChatWindowController {
       );
       this.#window = window;
       this.#ready = false;
+      this.#region = [];
+      this.#concealed = false;
       const owned = () => this.#window === window && !window.isDestroyed();
       window.setHasShadow(false);
       // Only macOS uses the level: see the agent dock window.
@@ -397,6 +491,7 @@ export class QuickChatWindowController {
         sendToRenderer(window, IPC_ENDPOINTS.quickChat.presentation, this.#presentation);
         if (this.#open) this.#show(window);
         this.#sendState();
+        if (this.#open) this.#startWaitingPicker();
       });
       // A stopped page shows nothing, but its window can still take the pointer. A new one lets it through.
       window.webContents.on("render-process-gone", () => {
@@ -455,6 +550,7 @@ export class QuickChatWindowController {
     this.#closeWindow();
     this.#waiting = [];
     this.#presentation = null;
+    this.#chosenAgentId = null;
   }
 
   destroy(): void {

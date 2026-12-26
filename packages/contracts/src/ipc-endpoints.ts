@@ -568,6 +568,7 @@ import type {
 } from "./ipc-queue";
 import type {
   QuickChatAction,
+  QuickChatOpenInput,
   QuickChatPreference,
   QuickChatPresentation,
   QuickChatSettings,
@@ -1252,7 +1253,7 @@ export const IPC_ENDPOINTS = {
     getSettings: request<undefined, QuickChatSettings>()("quick-chat:get-settings"),
     setPreference: request<QuickChatPreference, QuickChatSettings>()("quick-chat:set-preference"),
     settings: event<QuickChatSettings>()("quick-chat:settings"),
-    open: request<undefined, void>()("quick-chat:open"),
+    open: request<QuickChatOpenInput, void>()("quick-chat:open"),
     /** Whether the bar is open. The main renderer then counts its chat as read. It gets no picks. */
     shown: event<boolean>()("quick-chat:shown"),
   },

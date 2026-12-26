@@ -29,6 +29,8 @@ export const messages = {
     other: "Możesz wybrać maksymalnie {count} części ekranu.",
   },
   "quickChat.permission.screen": "Pokebots potrzebuje nagrywania ekranu, aby zrobić obraz wybranego miejsca.",
-  "quickChat.permission.accessibility": "Pokebots potrzebuje dostępności, aby znaleźć element pod wskaźnikiem.",
+  "quickChat.permission.accessibility":
+    "Włącz dostępność, aby wybrać pojedynczy przycisk, obraz lub tekst. Bez niej wybierasz całe okna.",
+  "quickChat.permission.restart": "Jeśli po włączeniu nadal nie działa, uruchom Pokebots ponownie.",
   "quickChat.permission.open": "Otwórz Ustawienia systemowe",
 } as const satisfies PartialTranslation<typeof source>;

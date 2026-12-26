@@ -29,6 +29,8 @@ export const messages = {
     other: "Можно выбрать до {count} части экрана.",
   },
   "quickChat.permission.screen": "Pokebots нужен доступ к записи экрана, чтобы сделать снимок выбранного.",
-  "quickChat.permission.accessibility": "Pokebots нужен универсальный доступ, чтобы найти элемент под указателем.",
+  "quickChat.permission.accessibility":
+    "Включите универсальный доступ, чтобы выбирать отдельные кнопки, картинки или текст. Без него выбираются целые окна.",
+  "quickChat.permission.restart": "Если после включения не заработает, перезапустите Pokebots.",
   "quickChat.permission.open": "Открыть Системные настройки",
 } as const satisfies PartialTranslation<typeof source>;

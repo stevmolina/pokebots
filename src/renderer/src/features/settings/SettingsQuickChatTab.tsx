@@ -96,7 +96,7 @@ export function SettingsQuickChatTab(props: { platform: AppInfo["platform"] | un
                       disabled={off()}
                       onClick={() =>
                         void quickChatPort()
-                          .open()
+                          .open({})
                           .catch(() => undefined)
                       }
                     >

@@ -29,6 +29,8 @@ export const messages = {
   },
   "quickChat.permission.screen":
     "Pokebots a besoin de l’enregistrement de l’écran pour prendre une image de ce que vous choisissez.",
-  "quickChat.permission.accessibility": "Pokebots a besoin de l’accessibilité pour trouver l’élément sous le pointeur.",
+  "quickChat.permission.accessibility":
+    "Activez l’accessibilité pour choisir un bouton, une image ou un texte. Sans elle, vous choisissez des fenêtres entières.",
+  "quickChat.permission.restart": "Si cela ne marche toujours pas après l’activation, redémarrez Pokebots.",
   "quickChat.permission.open": "Ouvrir les Réglages Système",
 } as const satisfies PartialTranslation<typeof source>;

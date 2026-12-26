@@ -8,6 +8,7 @@ import type {
   ScreenPickerPermissions,
   ScreenPickerSupport,
 } from "@pokebots/contracts/ipc";
+import type { ScreenPickerHost } from "./screen-picker-controller";
 
 export interface ScreenPickerPort {
   readonly support: ScreenPickerSupport;
@@ -17,10 +18,17 @@ export interface ScreenPickerPort {
   readonly pickError: QuickChatPickError | null;
   /** Read from the system at each call, and never a prompt. */
   permissions: () => ScreenPickerPermissions;
-  /** Null: the accent of the app marks the item under the pointer. */
+  /** Sets the window that stays above the overlays, and that hears of a dismissal. */
+  connect: (host: ScreenPickerHost) => void;
+  /**
+   * Null: the accent of the app marks the item under the pointer. While the picker runs, it only changes
+   * the color. Without the permission for a picture, it sets `pickError` and does not start.
+   */
   start: (color: AgentDockAgent["avatarColor"]) => void;
   stop: () => void;
   remove: (pickId: string) => void;
+  /** Forgets a `pickError`, such as a missing permission, when the bar closes. */
+  clearError: () => void;
   /** Opens the system pane where the user gives the permission. */
   openPermission: (permission: keyof ScreenPickerPermissions) => void;
   /** Called after each change of the fields above. */

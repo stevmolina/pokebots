@@ -25,6 +25,7 @@ export const messages = {
   "quickChat.pickError.limit": { other: "画面の選択は {count} か所までです。" },
   "quickChat.permission.screen": "選択した部分を撮影するには、Pokebots に画面収録の許可が必要です。",
   "quickChat.permission.accessibility":
-    "ポインタの下の項目を見つけるには、Pokebots にアクセシビリティの許可が必要です。",
+    "アクセシビリティをオンにすると、ボタン、画像、テキストを個別に選択できます。オフの場合はウインドウ全体を選択します。",
+  "quickChat.permission.restart": "オンにしても動作しない場合は、Pokebots を再起動してください。",
   "quickChat.permission.open": "システム設定を開く",
 } as const satisfies PartialTranslation<typeof source>;

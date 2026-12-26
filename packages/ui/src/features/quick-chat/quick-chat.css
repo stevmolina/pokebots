@@ -396,10 +396,18 @@
 }
 
 .quick-chat-error > p,
-.quick-chat-permission > p {
+.quick-chat-permission-text {
   min-width: 0;
   flex: 1;
   margin: 0;
+}
+
+.quick-chat-permission-text > p {
+  margin: 0;
+}
+
+.quick-chat-permission-text > p + p {
+  color: var(--openbot-text-muted);
 }
 
 .quick-chat-permission {

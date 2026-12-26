@@ -13,6 +13,7 @@ import type {
   BrowserTab,
   LocalBrowserSecretResponse,
 } from "@pokebots/contracts/ipc";
+import { withoutScreenQuotes } from "@pokebots/contracts/screen-context";
 import { Bubble, BubbleContent, Button } from "@pokebots/ui";
 import { createMemo, For, onCleanup, Show } from "solid-js";
 import { createScrollFades } from "../../components/createScrollFades";
@@ -77,6 +78,8 @@ export interface AgentDockPendingMessage {
   messageId: string | null;
   /** The last message of the chat when the user sent it: the host's copy comes after it. */
   after: string | null;
+  /** The screen tags of the picked parts, for their chips. The copy of the host has more text in them. */
+  screen?: string | undefined;
 }
 
 /** The messages that the panel shows: the text of the people and of the agents. */
@@ -98,7 +101,8 @@ function isOwn(message: AgentMessage): boolean {
 export function pendingMessageDelivered(pending: AgentDockPendingMessage, messages: readonly AgentMessage[]): boolean {
   if (pending.messageId !== null && messages.some((message) => message.id === pending.messageId)) return true;
   const start = pending.after === null ? 0 : messages.findIndex((message) => message.id === pending.after) + 1;
-  return messages.slice(start).some((message) => isOwn(message) && message.body.trim() === pending.text);
+  const words = (body: string) => (pending.screen ? withoutScreenQuotes(body) : body.trim());
+  return messages.slice(start).some((message) => isOwn(message) && words(message.body) === pending.text);
 }
 
 export function AgentDockChatLog(props: {
@@ -334,7 +338,18 @@ export function AgentDockChatLog(props: {
                 {(message) => (
                   <Bubble align="end" variant="secondary" class="agent-dock-bubble" data-pending="">
                     <BubbleContent>
-                      <p class="agent-dock-text">{message.text}</p>
+                      <Show when={message.screen} fallback={<p class="agent-dock-text">{message.text}</p>}>
+                        {(screen) => (
+                          <div class="agent-dock-markdown message-markdown">
+                            <MarkdownMessageText
+                              body={`${screen()}${message.text}`}
+                              agents={props.agents}
+                              onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                              onOpenLink={(url) => props.onOpenLink?.(url)}
+                            />
+                          </div>
+                        )}
+                      </Show>
                     </BubbleContent>
                   </Bubble>
                 )}

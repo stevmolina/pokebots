@@ -10,6 +10,7 @@ import {
   parseQuickChatAction,
   parseQuickChatInputRegion,
   parseQuickChatInteractive,
+  parseQuickChatOpen,
   parseQuickChatPreference,
   parseQuickChatPresentation,
 } from "./app-inputs";
@@ -77,10 +78,7 @@ export function quickChatIpcHandlers({
       setPreference: authorizedHandler(fromSettings, parseQuickChatPreference, (_event, preference) =>
         runCauseEffect(quickChatSettings.setPreference(preference)),
       ),
-      open: eventHandler((event) => {
-        fromSettings(event);
-        quickChat.open();
-      }),
+      open: authorizedHandler(fromSettings, parseQuickChatOpen, (_event, input) => quickChat.open(input)),
     },
   };
 }

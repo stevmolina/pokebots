@@ -248,6 +248,11 @@ export interface ConversationProps {
    * The web client never sets it: the browser's own file picker already offers the photo library.
    */
   photoPicker?: boolean | undefined;
+  /**
+   * Opens Quick Chat with the screen picker for the agent on screen. Only the main window of the desktop
+   * app has it, while Quick Chat is on and this computer can pick from the screen.
+   */
+  onPointAndChat?: (() => void) | undefined;
 
   agentStatus: AgentStatus;
   /** A joined server's agents are still on their way, so the composer says that it connects. */

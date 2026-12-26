@@ -28,6 +28,7 @@ export const messages = {
   },
   "quickChat.permission.screen": "Pokebots braucht die Bildschirmaufnahme, um ein Bild deiner Auswahl zu machen.",
   "quickChat.permission.accessibility":
-    "Pokebots braucht die Bedienungshilfen, um das Element unter dem Zeiger zu finden.",
+    "Aktiviere die Bedienungshilfen, um einzelne Tasten, Bilder oder Texte zu wählen. Ohne sie wählst du ganze Fenster.",
+  "quickChat.permission.restart": "Wenn es danach noch nicht klappt, starte Pokebots neu.",
   "quickChat.permission.open": "Systemeinstellungen öffnen",
 } as const satisfies PartialTranslation<typeof source>;

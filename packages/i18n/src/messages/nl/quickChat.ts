@@ -28,6 +28,7 @@ export const messages = {
   },
   "quickChat.permission.screen": "Pokebots heeft Schermopname nodig om een afbeelding te maken van wat je kiest.",
   "quickChat.permission.accessibility":
-    "Pokebots heeft Toegankelijkheid nodig om het onderdeel onder de aanwijzer te vinden.",
+    "Zet Toegankelijkheid aan om één knop, afbeelding of tekst te kiezen. Zonder kies je hele vensters.",
+  "quickChat.permission.restart": "Werkt het daarna nog niet? Start Pokebots opnieuw.",
   "quickChat.permission.open": "Systeeminstellingen openen",
 } as const satisfies PartialTranslation<typeof source>;

@@ -4,10 +4,10 @@ import { PreferenceStore } from "./preference-file";
 
 export const QUICK_CHAT_PREFERENCE_FILE = "pokebots-quick-chat-v1.json";
 
-/** Off until the user turns it on: a global shortcut takes a key from every other app. */
+/** On. When another app has the shortcut, it keeps it, and the settings say so. */
 export function defaultQuickChatPreference(platform: NodeJS.Platform): QuickChatPreference {
   return {
-    enabled: false,
+    enabled: true,
     // On Windows and Linux, Alt+Shift changes the keyboard layout.
     shortcut: platform === "darwin" ? "Alt+Shift+Space" : "Control+Alt+Space",
     pointOnOpen: true,
@@ -16,8 +16,8 @@ export function defaultQuickChatPreference(platform: NodeJS.Platform): QuickChat
 
 /** Quick Chat on this computer. Main reads it at the start, before a window can ask for it. */
 export class QuickChatPreferenceStore extends PreferenceStore<QuickChatPreference> {
-  constructor(path: string, platform: NodeJS.Platform) {
-    const defaultValue = defaultQuickChatPreference(platform);
+  constructor(path: string, platform: NodeJS.Platform, defaults: Partial<QuickChatPreference> = {}) {
+    const defaultValue = { ...defaultQuickChatPreference(platform), ...defaults };
     super({
       path,
       defaultValue,

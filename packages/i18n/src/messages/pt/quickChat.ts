@@ -28,6 +28,8 @@ export const messages = {
     other: "Você pode escolher até {count} partes da sua tela.",
   },
   "quickChat.permission.screen": "O Pokebots precisa da Gravação de Tela para capturar o que você escolhe.",
-  "quickChat.permission.accessibility": "O Pokebots precisa da Acessibilidade para encontrar o item sob o ponteiro.",
+  "quickChat.permission.accessibility":
+    "Ative a Acessibilidade para escolher um botão, uma imagem ou um texto. Sem ela, você escolhe janelas inteiras.",
+  "quickChat.permission.restart": "Se ainda não funcionar depois de ativar, reinicie o Pokebots.",
   "quickChat.permission.open": "Abrir Ajustes do Sistema",
 } as const satisfies PartialTranslation<typeof source>;

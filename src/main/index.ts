@@ -2220,6 +2220,7 @@ if (!hasSingleInstanceLock) {
         translate: language.translate,
         open: reopenMainWindow,
         openQuickChat: () => quickChat.open(),
+        openPointAndChat: () => quickChat.open({ point: true }),
         quit: () => quitFor("tray"),
         stopRemoteControl: () => {
           void runCauseEffect(host.stopRemoteControl()).catch((error) =>
@@ -2233,7 +2234,12 @@ if (!hasSingleInstanceLock) {
       quickChatSettings.subscribe((settings) => {
         const { enabled, shortcut } = settings.preference;
         tray.setQuickChat(
-          enabled && settings.supported ? { accelerator: settings.shortcutState === "active" ? shortcut : null } : null,
+          enabled && settings.supported
+            ? {
+                accelerator: settings.shortcutState === "active" ? shortcut : null,
+                canPoint: settings.picker === "ready",
+              }
+            : null,
         );
         for (const window of windows.getFullWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.quickChat.settings, settings);

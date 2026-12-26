@@ -24,6 +24,8 @@ export const messages = {
   "quickChat.pickError.failed": "화면에서 선택하지 못했습니다. 다시 시도하세요.",
   "quickChat.pickError.limit": { other: "화면에서 최대 {count}곳까지 선택할 수 있습니다." },
   "quickChat.permission.screen": "선택한 부분의 사진을 찍으려면 Pokebots에 화면 기록 권한이 필요합니다.",
-  "quickChat.permission.accessibility": "포인터 아래의 항목을 찾으려면 Pokebots에 손쉬운 사용 권한이 필요합니다.",
+  "quickChat.permission.accessibility":
+    "버튼, 이미지, 텍스트를 하나씩 선택하려면 손쉬운 사용을 켜세요. 켜지 않으면 윈도우 전체를 선택합니다.",
+  "quickChat.permission.restart": "켠 후에도 작동하지 않으면 Pokebots를 다시 시작하세요.",
   "quickChat.permission.open": "시스템 설정 열기",
 } as const satisfies PartialTranslation<typeof source>;

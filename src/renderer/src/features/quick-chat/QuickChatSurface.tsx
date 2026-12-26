@@ -17,10 +17,12 @@ import { quickChatPort } from "./quick-chat-port";
 
 /** Linux: the window shape is the bar and its shadow, because nothing outside the shape shows. */
 const SHAPED_WINDOW = currentDevicePlatform() === "linux";
-/** Windows gives the window the pointer moves only in the zone that it reports. */
-const POINTER_ZONE_WINDOW = currentDevicePlatform() === "win32";
 /** The shadow of the bar at its sides, over it and under it. See `quick-chat.css`. */
 const SHADOW = { side: 30, top: 20, bottom: 40 };
+/** macOS needs only the bar itself, so that the user can pick what is under its shadow. */
+const REGION_SPACE = currentDevicePlatform() === "darwin" ? { side: 0, top: 0, bottom: 0 } : SHADOW;
+/** The user closed the hint of the missing Accessibility permission. */
+const WINDOWS_ONLY_DISMISSED_KEY = "pokebots:quick-chat-windows-only-dismissed";
 /** Main hears of a lost focus after this time, when the focus did not come back. */
 const BLUR_DELAY_MS = 120;
 
@@ -97,7 +99,7 @@ export function QuickChatSurface() {
   }
 
   function syncShape(): void {
-    if (shapeHeld || (!SHAPED_WINDOW && !POINTER_ZONE_WINDOW)) return;
+    if (shapeHeld) return;
     const whole = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const shape: AgentDockInputRect[] = windowShape(
       overlayOpen()
@@ -105,10 +107,10 @@ export function QuickChatSurface() {
         : bar
           ? [
               {
-                x: bar.x - SHADOW.side,
-                y: bar.y - SHADOW.top,
-                width: bar.width + SHADOW.side * 2,
-                height: bar.height + SHADOW.top + SHADOW.bottom,
+                x: bar.x - REGION_SPACE.side,
+                y: bar.y - REGION_SPACE.top,
+                width: bar.width + REGION_SPACE.side * 2,
+                height: bar.height + REGION_SPACE.top + REGION_SPACE.bottom,
               },
             ]
           : [],
@@ -201,8 +203,10 @@ export function QuickChatSurface() {
     };
   });
 
+  const [windowsOnlyDismissed, setWindowsOnlyDismissed] = createSignal(readWindowsOnlyDismissed());
+
   /** A retry of a failed message keeps its id, so the agent gets the message once. */
-  let failed: { agentId: string; text: string; clientMessageId: string } | null = null;
+  let failed: { message: string; clientMessageId: string } | null = null;
 
   return (
     <QuickChat
@@ -219,6 +223,15 @@ export function QuickChatSurface() {
       picking={state().picking}
       picks={state().picks}
       pickError={state().pickError}
+      windowsOnly={state().picker === "ready" && !state().permissions.accessibility && !windowsOnlyDismissed()}
+      onDismissWindowsOnly={() => {
+        setWindowsOnlyDismissed(true);
+        try {
+          window.localStorage.setItem(WINDOWS_ONLY_DISMISSED_KEY, "1");
+        } catch {
+          // Blocked or full storage keeps the choice until the app closes.
+        }
+      }}
       sendShortcut={deviceSendShortcut()}
       voice={voice}
       answers={serverId() ? answers() : undefined}
@@ -229,8 +242,8 @@ export function QuickChatSurface() {
       onSend={async ({ agentId, text, pickIds }) => {
         const server = serverId();
         if (!server) return { error: t("chat.errorStatus.send") };
-        const clientMessageId =
-          failed && failed.agentId === agentId && failed.text === text ? failed.clientMessageId : crypto.randomUUID();
+        const message = JSON.stringify([server, agentId, text, pickIds]);
+        const clientMessageId = failed?.message === message ? failed.clientMessageId : crypto.randomUUID();
         // The agent of the last message is the last used agent, also when the user did not choose it here.
         send({ type: "select-agent", serverId: server, agentId });
         try {
@@ -238,7 +251,7 @@ export function QuickChatSurface() {
           failed = null;
           return { messageId: clientMessageId };
         } catch (error) {
-          failed = { agentId, text, clientMessageId };
+          failed = { message, clientMessageId };
           return { error: errorMessage(error, t("chat.errorStatus.send")) };
         }
       }}
@@ -258,4 +271,12 @@ export function QuickChatSurface() {
       }}
     />
   );
+}
+
+function readWindowsOnlyDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(WINDOWS_ONLY_DISMISSED_KEY) !== null;
+  } catch {
+    return false;
+  }
 }

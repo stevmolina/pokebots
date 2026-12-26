@@ -216,6 +216,18 @@ export function labelScreenQuotes(value: string): string {
   return text + value.slice(cursor);
 }
 
+/** The words of the user: the text without the screen tags that Quick Chat put before them. */
+export function withoutScreenQuotes(value: string): string {
+  let text = "";
+  let cursor = 0;
+  for (const reference of chatTagReferences(value)) {
+    if (reference.kind !== "quote" || !isScreenQuoteId(reference.id)) continue;
+    text += value.slice(cursor, reference.start);
+    cursor = reference.end;
+  }
+  return (text + value.slice(cursor)).trim();
+}
+
 const SCREEN_PICK_NAME_LIMIT = 80;
 
 /* Characters that a file system or a file tag cannot hold. Parentheses are for the number below. */

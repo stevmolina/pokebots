@@ -52,6 +52,8 @@ import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
 import { copyEntityLink } from "../links/copy-entity-link";
+import { quickChatPort } from "../quick-chat/quick-chat-port";
+import { createQuickChatSettings } from "../quick-chat/quick-chat-settings";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { serverAcceptsSends, serverHoldsSends } from "../servers/machines-store";
 import { useServerActions } from "../servers/server-actions";
@@ -365,6 +367,16 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
   });
 
   /** The Team API agent summary has no access, so a joined server's agent shows the host's answer. */
+  const quickChatSettings = createQuickChatSettings();
+  /* Quick Chat takes its agents from the main window, so only that window opens it with an agent. */
+  const pointAndChat = createMemo(() => {
+    const settings = quickChatSettings();
+    const agentId = activeAgent()?.id;
+    if (!settings?.supported || !settings.preference.enabled || settings.picker !== "ready") return undefined;
+    if (!agentId || isAdditionalWindow()) return undefined;
+    const serverId = activeServerId();
+    return () => void quickChatPort().open({ agent: { serverId, agentId }, point: true });
+  });
   const conversationAgent = createMemo(() => {
     const agent = activeAgent();
     const settings = remoteAgentSettings();
@@ -679,6 +691,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         contextState={contextStates()[activeAgent()?.id ?? ""]}
         platform={platform.appInfo()?.platform}
         photoPicker={platform.appInfo()?.photoPicker === true}
+        onPointAndChat={pointAndChat()}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         connectors={connectors.active}
         // Connect on a catalog plugin runs over the chat, so the person stays in it. A connector's

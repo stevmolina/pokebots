@@ -11,6 +11,7 @@ import {
   type ScreenPickerPermissions,
   type ScreenPickerSupport,
 } from "@pokebots/contracts/ipc";
+import { serializeScreenContext } from "@pokebots/contracts/screen-context";
 import {
   ArrowUp,
   Button,
@@ -80,6 +81,9 @@ export interface QuickChatProps {
   picking: boolean;
   picks: readonly QuickChatPick[];
   pickError: QuickChatPickError | null;
+  /** The picker finds only whole windows, so the bar offers the permission for the items in them. */
+  windowsOnly?: boolean | undefined;
+  onDismissWindowsOnly?: (() => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   /** The bar shows a microphone only when it is set. */
   voice?: AgentDockVoice | undefined;
@@ -111,6 +115,8 @@ interface QuickChatStore {
   pending: Record<string, AgentDockPendingMessage[]>;
   sending: boolean;
   error: string | null;
+  /** The error is of a message that did not go out, and not of a recording. */
+  sendFailed: boolean;
   focus: number;
 }
 
@@ -125,6 +131,7 @@ export function QuickChat(props: QuickChatProps) {
     pending: {},
     sending: false,
     error: null,
+    sendFailed: false,
     focus: 0,
   });
   /** The user sent a message in this opening, so the chat stays when another app takes the focus. */
@@ -226,6 +233,16 @@ export function QuickChat(props: QuickChatProps) {
     const id = agentId();
     const text = value.trim();
     const pickIds = props.picks.map((pick) => pick.id);
+    // Only what the chips show. Main has the rest, and the copy of the host brings it.
+    const screen = serializeScreenContext(
+      props.picks.map(({ appName, title }) => ({
+        appName,
+        windowTitle: title,
+        pageTitle: null,
+        pageUrl: null,
+        selectedText: null,
+      })),
+    );
     if (!id || state.sending || (!text && pickIds.length === 0)) return;
     const key = ++pendingKey;
     const after = chat().messages.at(-1)?.id ?? null;
@@ -235,7 +252,10 @@ export function QuickChat(props: QuickChatProps) {
       draft.error = null;
       draft.sending = true;
       draft.expanded = true;
-      if (text) draft.pending[id] = [...(draft.pending[id] ?? []), { key, text, messageId: null, after }];
+      draft.pending[id] = [
+        ...(draft.pending[id] ?? []),
+        { key, text, messageId: null, after, screen: screen || undefined },
+      ];
     });
     const result = await props.onSend({ agentId: id, text, pickIds });
     setState((draft) => {
@@ -248,6 +268,7 @@ export function QuickChat(props: QuickChatProps) {
       }
       draft.pending[id] = messages.filter((message) => message.key !== key);
       draft.error = result.error;
+      draft.sendFailed = true;
       // The text goes back to the composer, so the user can send it again.
       if (!draft.draft) draft.draft = value;
     });
@@ -289,6 +310,7 @@ export function QuickChat(props: QuickChatProps) {
       showError: (message) =>
         setState((draft) => {
           draft.error = message;
+          draft.sendFailed = false;
         }),
       focus: focusComposer,
     });
@@ -409,7 +431,7 @@ export function QuickChat(props: QuickChatProps) {
       : t(props.agents.length > 0 ? "quickChat.agent.nonePlaceholder" : "quickChat.agent.none");
   const permission = (): keyof ScreenPickerPermissions | null => {
     if (props.pickError === "permission-screen") return "screen";
-    if (props.pickError === "permission-accessibility") return "accessibility";
+    if (props.pickError === "permission-accessibility" || (props.picking && props.windowsOnly)) return "accessibility";
     return null;
   };
   const switcher = () => (
@@ -491,7 +513,8 @@ export function QuickChat(props: QuickChatProps) {
       </Show>
 
       <div class="quick-chat-foot" ref={(element) => sizes.observe(element)}>
-        <Show when={props.picks.length > 0}>
+        {/* While they go out, the message in the chat shows them. */}
+        <Show when={props.picks.length > 0 && !state.sending}>
           <ul class="quick-chat-picks" aria-label={t("quickChat.picks.label")}>
             <For each={props.picks}>
               {(pick) => <QuickChatPickChip pick={pick} onRemove={() => props.onRemovePick(pick.id)} />}
@@ -504,10 +527,29 @@ export function QuickChat(props: QuickChatProps) {
               <span class="quick-chat-permission-icon" aria-hidden="true">
                 <MousePointerClick />
               </span>
-              <p>{t(missing() === "screen" ? "quickChat.permission.screen" : "quickChat.permission.accessibility")}</p>
+              <div class="quick-chat-permission-text">
+                <p>
+                  {t(missing() === "screen" ? "quickChat.permission.screen" : "quickChat.permission.accessibility")}
+                </p>
+                <Show when={missing() === "screen"}>
+                  <p>{t("quickChat.permission.restart")}</p>
+                </Show>
+              </div>
               <Button variant="secondary" size="sm" onClick={() => props.onOpenPermission(missing())}>
                 {t("quickChat.permission.open")}
               </Button>
+              <Show when={missing() === "accessibility" ? props.onDismissWindowsOnly : undefined}>
+                {(dismiss) => (
+                  <IconButton
+                    label={t("common.close")}
+                    variant="ghost"
+                    class="agent-dock-icon"
+                    onClick={() => dismiss()()}
+                  >
+                    <X aria-hidden="true" />
+                  </IconButton>
+                )}
+              </Show>
             </div>
           )}
         </Show>
@@ -529,6 +571,11 @@ export function QuickChat(props: QuickChatProps) {
           {(error) => (
             <div class="quick-chat-error" role="alert">
               <p>{error()}</p>
+              <Show when={state.sendFailed}>
+                <Button variant="ghost" size="sm" onClick={() => void send()}>
+                  {t("common.retry")}
+                </Button>
+              </Show>
             </div>
           )}
         </Show>

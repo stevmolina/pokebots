@@ -37,6 +37,7 @@ import type {
   NotificationPreference,
   PublishHostedSiteInput,
   QuickChatAction,
+  QuickChatOpenInput,
   QuickChatPreference,
   QuickChatPresentation,
   RemoteNetworkRoutePreference,
@@ -92,6 +93,7 @@ import {
   isDynamicIslandPresentation,
   isMemoryReviewInterval,
   isQuickChatAction,
+  isQuickChatOpenInput,
   isQuickChatPreference,
   isQuickChatPresentation,
   isRemoteNetworkRoute,
@@ -419,6 +421,11 @@ export function parseQuickChatPresentation(input: unknown): QuickChatPresentatio
 export function parseQuickChatAction(input: unknown): QuickChatAction {
   if (isQuickChatAction(input)) return input;
   throw new Error("Quick Chat action is invalid.");
+}
+
+export function parseQuickChatOpen(input: unknown): QuickChatOpenInput {
+  if (isQuickChatOpenInput(input)) return input;
+  throw new Error("Quick Chat open request is invalid.");
 }
 
 export function parseQuickChatPreference(input: unknown): QuickChatPreference {

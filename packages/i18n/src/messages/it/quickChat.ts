@@ -29,6 +29,7 @@ export const messages = {
   },
   "quickChat.permission.screen": "Pokebots ha bisogno di Registrazione schermo per acquisire ciò che scegli.",
   "quickChat.permission.accessibility":
-    "Pokebots ha bisogno di Accessibilità per trovare l’elemento sotto il puntatore.",
+    "Attiva Accessibilità per scegliere un pulsante, un’immagine o un testo. Senza, scegli finestre intere.",
+  "quickChat.permission.restart": "Se non funziona ancora dopo l’attivazione, riavvia Pokebots.",
   "quickChat.permission.open": "Apri Impostazioni di Sistema",
 } as const satisfies PartialTranslation<typeof source>;

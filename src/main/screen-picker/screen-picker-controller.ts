@@ -18,6 +18,7 @@ import {
   type ScreenPickerSupport,
   type ScreenPickerView,
 } from "@pokebots/contracts/ipc";
+import type { ScreenPickContext } from "@pokebots/contracts/screen-context";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Deferred, Effect, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
@@ -51,22 +52,13 @@ const DRAWN_TIMEOUT_MS = 500;
 
 type AgentColor = AgentDockAgent["avatarColor"];
 
-/** The text that goes to the agent with a picture. */
-export interface ScreenPickContext {
-  appName: string;
-  windowTitle: string | null;
-  pageTitle: string | null;
-  /** An http or https address, without a user name or password. */
-  pageUrl: string | null;
-  selectedText: string | null;
-}
-
 /** A finished pick, for a message. */
 export interface ScreenPick {
   id: string;
   png: Uint8Array;
   width: number;
   height: number;
+  /** The text that goes with it. The address is http or https, without a user name or password. */
   context: ScreenPickContext;
 }
 
@@ -75,6 +67,11 @@ export interface ScreenPickerAboveWindow {
   window: BrowserWindow;
   /** The parts that the user sees and clicks, in DIP in the desktop. Missing: the whole window. */
   rects?: Rectangle[];
+  /**
+   * Linux: hides all of the window while the screen is read, and shows it again. For a window that changes
+   * its shape: a new shape in that time would show it. Missing: the picker sets the shape itself.
+   */
+  setConcealed?: (concealed: boolean) => void;
 }
 
 /** What the owner of the picker gives it. The picker can never pick these windows. */
@@ -266,6 +263,12 @@ export class ScreenPickerController {
   remove(id: string): void {
     const pick = this.#picks.find((entry) => entry.id === id);
     if (pick) this.#drop(pick, this.#pickError === "limit" ? null : this.#pickError);
+  }
+
+  clearError(): void {
+    if (this.#pickError === null) return;
+    this.#pickError = null;
+    this.#notify();
   }
 
   /** Forgets all picks, for example after a send. */
@@ -601,17 +604,22 @@ export class ScreenPickerController {
     const x11 = this.#options.platform === "linux";
     return Effect.acquireUseRelease(
       Effect.sync(() => {
-        for (const { window } of covering) {
+        for (const { window, setConcealed } of covering) {
           // Electron has no opacity on Linux. A window with an empty shape shows nothing there.
-          if (x11) window.setShape([]);
-          else window.setOpacity(0);
+          if (!x11) window.setOpacity(0);
+          else if (setConcealed) setConcealed(true);
+          else window.setShape([]);
         }
       }),
       () => drawn.pipe(Effect.andThen(Effect.sleep(CONCEAL_SETTLE_MS)), Effect.andThen(read)),
       () =>
         Effect.sync(() => {
-          for (const { window, rects } of covering) {
+          for (const { window, rects, setConcealed } of covering) {
             if (window.isDestroyed()) continue;
+            if (x11 && setConcealed) {
+              setConcealed(false);
+              continue;
+            }
             if (!x11) {
               window.setOpacity(1);
               continue;

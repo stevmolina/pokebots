@@ -28,6 +28,7 @@ export const messages = {
   },
   "quickChat.permission.screen": "Pokebots’un seçtiğin yerin görüntüsünü alması için Ekran Kaydı izni gerekir.",
   "quickChat.permission.accessibility":
-    "Pokebots’un işaretçinin altındaki öğeyi bulması için Erişilebilirlik izni gerekir.",
+    "Tek bir düğme, resim veya metin seçmek için Erişilebilirlik’i aç. Bu izin olmadan pencerenin tamamını seçersin.",
+  "quickChat.permission.restart": "Açtıktan sonra hâlâ çalışmıyorsa Pokebots’u yeniden başlat.",
   "quickChat.permission.open": "Sistem Ayarları’nı aç",
 } as const satisfies PartialTranslation<typeof source>;

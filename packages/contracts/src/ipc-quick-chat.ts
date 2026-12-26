@@ -58,6 +58,14 @@ export interface QuickChatSettings {
   picker: ScreenPickerSupport;
 }
 
+/** How a window of the app opens the bar. */
+export interface QuickChatOpenInput {
+  /** The agent that the bar shows. Missing: the last used agent. */
+  agent?: { serverId: string; agentId: string } | undefined;
+  /** Also starts the picker, whatever `pointOnOpen` says. */
+  point?: boolean | undefined;
+}
+
 /** What the main renderer publishes: the selectable agents of the active server and the open chat. */
 export interface QuickChatPresentation {
   serverId: string;
@@ -184,6 +192,15 @@ export function isQuickChatSettings(value: unknown): value is QuickChatSettings 
     isOneOf(["active", "taken", "off"] as const, value.shortcutState) &&
     isBoolean(value.supported) &&
     isPickerSupport(value.picker)
+  );
+}
+
+export function isQuickChatOpenInput(value: unknown): value is QuickChatOpenInput {
+  return (
+    isDynamicRecord(value) &&
+    (value.agent === undefined ||
+      (isDynamicRecord(value.agent) && isIdentifier(value.agent.serverId) && isIdentifier(value.agent.agentId))) &&
+    (value.point === undefined || isBoolean(value.point))
   );
 }
 

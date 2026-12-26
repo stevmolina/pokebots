@@ -31,6 +31,8 @@ export const messages = {
     other: "يمكنك تحديد {count} جزء من شاشتك كحد أقصى.",
   },
   "quickChat.permission.screen": "يحتاج Pokebots إلى إذن تسجيل الشاشة لالتقاط صورة لما تحدده.",
-  "quickChat.permission.accessibility": "يحتاج Pokebots إلى إذن تسهيلات الاستخدام للعثور على العنصر تحت المؤشر.",
+  "quickChat.permission.accessibility":
+    "فعّل تسهيلات الاستخدام لتحديد زر أو صورة أو نص بمفرده. بدونها تحدد نوافذ كاملة.",
+  "quickChat.permission.restart": "إذا لم يعمل بعد تفعيله، أعد تشغيل Pokebots.",
   "quickChat.permission.open": "فتح إعدادات النظام",
 } as const satisfies PartialTranslation<typeof source>;

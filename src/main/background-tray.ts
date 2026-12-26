@@ -1,13 +1,21 @@
 import type { AppTranslate } from "@pokebots/i18n";
 import { Menu, type MenuItemConstructorOptions, type NativeImage, Tray } from "electron";
 
+interface TrayQuickChat {
+  accelerator: string | null;
+  canPoint: boolean;
+}
+
 export interface BackgroundTray {
   /** Shows the icon when OpenBot keeps running after its window closes, and removes it otherwise. */
   sync: (keepRunningInBackground: boolean) => void;
   /** Builds the menu again: a native label cannot be changed in place. */
   relabel: () => void;
-  /** The Quick Chat item: null while Quick Chat is off. The accelerator shows beside its name. */
-  setQuickChat: (quickChat: { accelerator: string | null } | null) => void;
+  /**
+   * The Quick Chat items: null while Quick Chat is off. The accelerator shows beside its name. With
+   * `canPoint`, "Point and Chat" is under it.
+   */
+  setQuickChat: (quickChat: TrayQuickChat | null) => void;
   /** Shows the app icon in the logo color that the user chose. */
   setIcon: (icon: NativeImage) => void;
   /**
@@ -40,6 +48,8 @@ export function createBackgroundTray(options: {
   translate: AppTranslate;
   open: () => void;
   openQuickChat: () => void;
+  /** Opens Quick Chat with the screen picker on. */
+  openPointAndChat: () => void;
   quit: () => void;
   /** Ends every remote desktop session on this computer. */
   stopRemoteControl: () => void;
@@ -49,7 +59,7 @@ export function createBackgroundTray(options: {
   let keepRunningInBackground = false;
   let remoteControl: readonly string[] = [];
   let hiddenWhileWorking = false;
-  let quickChat: { accelerator: string | null } | null = null;
+  let quickChat: TrayQuickChat | null = null;
 
   function relabel(): void {
     if (!tray) return;
@@ -75,6 +85,9 @@ export function createBackgroundTray(options: {
             // The global shortcut owns the key. The item only shows it.
             ...(quickChat.accelerator ? { accelerator: quickChat.accelerator, registerAccelerator: false } : {}),
           },
+          ...(quickChat.canPoint
+            ? [{ label: options.translate("quickChat.point.start"), click: options.openPointAndChat }]
+            : []),
         ]
       : [];
     tray.setContextMenu(

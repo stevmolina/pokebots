@@ -27,6 +27,8 @@ export const messages = defineMessages("quickChat", {
     other: "You can pick up to {count} parts of your screen.",
   },
   "quickChat.permission.screen": "Pokebots needs Screen Recording to take a picture of what you pick.",
-  "quickChat.permission.accessibility": "Pokebots needs Accessibility to find the item under the pointer.",
+  "quickChat.permission.accessibility":
+    "Turn on Accessibility to pick a single button, picture or text. Without it, you pick whole windows.",
+  "quickChat.permission.restart": "If it still does not work after you turn it on, restart Pokebots.",
   "quickChat.permission.open": "Open System Settings",
 });

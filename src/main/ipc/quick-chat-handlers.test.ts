@@ -3,6 +3,7 @@
 import type {
   AgentDockInputRect,
   QuickChatAction,
+  QuickChatOpenInput,
   QuickChatPreference,
   QuickChatPresentation,
   QuickChatSettings,
@@ -76,8 +77,8 @@ function register() {
     interactive: SetAgentDockInteractiveInput[];
     regions: AgentDockInputRect[][];
     preferences: QuickChatPreference[];
-    opened: number;
-  } = { published: [], actions: [], interactive: [], regions: [], preferences: [], opened: 0 };
+    opened: QuickChatOpenInput[];
+  } = { published: [], actions: [], interactive: [], regions: [], preferences: [], opened: [] };
   const { quickChat } = quickChatIpcHandlers({
     quickChat: {
       mainRendererIds: new Set([MAIN_ID]),
@@ -97,8 +98,8 @@ function register() {
       setInputRegion: (rects) => {
         calls.regions.push(rects);
       },
-      open: () => {
-        calls.opened += 1;
+      open: (input = {}) => {
+        calls.opened.push(input);
       },
     },
     quickChatSettings: {
@@ -135,10 +136,14 @@ describe("Quick Chat handlers", () => {
     expect(call("getSettings", EXTRA_ID)).toEqual(SETTINGS);
     call("publishPresentation", MAIN_ID, PRESENTATION);
     call("publishPresentation", MAIN_ID, null);
-    call("open", MAIN_ID);
+    call("open", MAIN_ID, { agent: { serverId: "local", agentId: "agent-1" }, point: true });
     expect(call("getSettings", MAIN_ID)).toEqual(SETTINGS);
     expect(await call("setPreference", MAIN_ID, PREFERENCE)).toEqual(SETTINGS);
-    expect(calls).toMatchObject({ published: [PRESENTATION, null], preferences: [PREFERENCE], opened: 1 });
+    expect(calls).toMatchObject({
+      published: [PRESENTATION, null],
+      preferences: [PREFERENCE],
+      opened: [{ agent: { serverId: "local", agentId: "agent-1" }, point: true }],
+    });
   });
 
   it("gives the chat and the state, and takes the actions, only from the Quick Chat window", async () => {
@@ -170,7 +175,10 @@ describe("Quick Chat handlers", () => {
     for (const shortcut of ["Space", "Shift+A", "Control+Alt", 5]) {
       expect(() => call("setPreference", MAIN_ID, { ...PREFERENCE, shortcut })).toThrow("preference is invalid");
     }
-    expect(calls).toEqual({ published: [], actions: [], interactive: [], regions: [], preferences: [], opened: 0 });
+    for (const input of [undefined, { point: "yes" }, { agent: { serverId: "local" } }]) {
+      expect(() => call("open", MAIN_ID, input)).toThrow("open request is invalid");
+    }
+    expect(calls).toEqual({ published: [], actions: [], interactive: [], regions: [], preferences: [], opened: [] });
   });
 
   it("rejects a renderer outside the app", () => {

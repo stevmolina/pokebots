@@ -192,6 +192,8 @@ class ExamplePicker implements ScreenPickerPort {
   readonly stop = () => this.change({ picking: false });
   readonly remove = (id: string) => this.change({ picks: this.picks.filter((pick) => pick.id !== id) });
   readonly openPermission = () => undefined;
+  readonly connect = () => undefined;
+  readonly clearError = () => this.change({ pickError: null });
   readonly onChange = (listener: () => void) => {
     this.#listener = listener;
     return () => undefined;
@@ -398,7 +400,7 @@ async function start(): Promise<void> {
         regions.push({ at: Date.now(), rects });
         controller.setInputRegion(rects);
       },
-      open: () => controller.open(),
+      open: (input) => controller.open(input),
     },
     quickChatSettings: settings,
     settingsRendererIds: () => controller.mainRendererIds,
