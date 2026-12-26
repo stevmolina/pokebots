@@ -566,6 +566,7 @@ import type {
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { ScreenPickerInput, ScreenPickerView } from "./ipc-quick-chat";
 import type {
   RemoteDesktopSetupAction,
   RemoteDesktopSetupStatus,
@@ -1216,6 +1217,13 @@ export const IPC_ENDPOINTS = {
     drag: request<AgentDockDragPhase, void>()("agent-dock:drag"),
     /** The position where a drag left the dock, for the main renderer to save. */
     moved: event<AgentDockOffset>()("agent-dock:moved"),
+  },
+  /** The overlays of the screen picker. Main holds the pictures and the text of the picks. */
+  screenPicker: {
+    /** Resolves for a region after the screen was read, so the overlay can draw again. */
+    input: request<ScreenPickerInput, void>()("screen-picker:input"),
+    getView: request<undefined, ScreenPickerView | null>()("screen-picker:get-view"),
+    view: event<ScreenPickerView>()("screen-picker:view"),
   },
   computerUse: {
     getState: request<undefined, ComputerUseState>()("computer-use:get-state"),
@@ -2772,6 +2780,7 @@ export const IPC_GROUP_PATHS = {
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
   agentDock: "agentDock",
+  screenPicker: "screenPicker",
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   backgroundProcesses: "backgroundProcesses",

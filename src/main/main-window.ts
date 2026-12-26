@@ -927,6 +927,62 @@ export function createAgentDockWindow(bounds: Rectangle): BrowserWindow {
 }
 
 /**
+ * An overlay of the screen picker over one display. It takes the pointer, so a click picks a part of the
+ * screen and does not reach the app under it.
+ */
+export function createScreenPickerOverlayWindow(bounds: Rectangle): BrowserWindow {
+  // X11: as for the agent dock, only a window that is focusable when it is made has a window manager,
+  // which keeps it above the other windows. It is not focusable from then on.
+  const x11 = process.platform === "linux";
+  const window = new BrowserWindow({
+    ...bounds,
+    show: false,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    focusable: x11,
+    // The first click picks. Without this macOS uses it up to bring the window to the front.
+    acceptFirstMouse: true,
+    hiddenInMissionControl: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    // Over the menu bar too.
+    enableLargerThanScreen: true,
+    hasShadow: false,
+    skipTaskbar: true,
+    type: process.platform === "darwin" ? "panel" : x11 ? "dock" : "toolbar",
+    backgroundColor: "#00000000",
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.cjs"),
+      contextIsolation: true,
+      devTools: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  window.setFocusable(false);
+  if (process.platform === "darwin") {
+    preventPanelActivation(window);
+    // Above the Dock and the menu bar: a click there ends the picker.
+    window.setAlwaysOnTop(true, "status");
+    window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  }
+  // macOS lets a click through the clear pixels of a window until this is set once.
+  window.setIgnoreMouseEvents(false);
+  // The overlay uses DIP as CSS pixels, so it must not follow the main window zoom.
+  window.webContents.setZoomMode("isolated");
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+  });
+  return window;
+}
+
+/**
  * The overlay that carries the Computer Use rim over the window an agent works in.
  *
  * It covers the whole desktop and then stays still: the rim moves inside it, so a window the user
@@ -1210,6 +1266,12 @@ export function showMainWindow(window: BrowserWindow): void {
 export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
   url.searchParams.set("surface", "agent-dock");
+  return window.loadURL(url.toString());
+}
+
+export function loadScreenPickerRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
+  url.searchParams.set("surface", "screen-picker");
   return window.loadURL(url.toString());
 }
 
