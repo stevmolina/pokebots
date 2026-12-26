@@ -7,6 +7,7 @@ import {
 } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import { AppWindow, Badge, Blocks, Listbox, Puzzle, Split, UsersRound } from "@pokebots/ui";
 import { usesTouchLayout } from "@pokebots/ui/utils";
 import { Dynamic, type JSX, Portal } from "@solidjs/web";
@@ -1464,7 +1465,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
 /** A thread message as one line of plain text, as the search dialog shows it. */
 function threadMessagePreview(body: string): string {
   return expandAttachmentReferences(
-    expandChatTagReferences(body, (reference) => (reference.kind === "quote" ? `“${reference.name}”` : undefined)),
+    expandChatTagReferences(body, (reference) =>
+      reference.kind === "quote" ? quotePreviewText(reference) : undefined,
+    ),
   )
     .trim()
     .replace(/\s+/g, " ");
