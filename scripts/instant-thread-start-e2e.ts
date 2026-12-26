@@ -553,6 +553,23 @@ const last = <Value>(list: readonly Value[]): Value => {
   return value;
 };
 
+await scenario("chat switches read only the selected list and a reconnect checks running threads too", async (app) => {
+  await app.newThread("running");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  const before = app.host.listReads();
+  for (let i = 0; i < 12; i++) {
+    app.selectAgent(i % 2 === 0 ? OTHER_AGENT : "agent-3");
+    await frame();
+  }
+  const switched = app.host.listReads();
+  app.reconnect();
+  await frame();
+  assert.equal(app.host.listReads() - switched, 2, "the active and running lists need a refresh");
+  assert.equal(switched - before, 12, "every switch needs only the selected agent");
+});
+
 await scenario("the thread shows in the first frame, before the host answers", async (app) => {
   await app.newThread("Fix the login page");
   await app.send();
