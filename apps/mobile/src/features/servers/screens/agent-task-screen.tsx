@@ -488,7 +488,7 @@ function AgentTaskChat({
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
   const canSend = (canUseTasks(serverId) || knownChecks?.canUseTasks(serverId) === true) && (isDraft || Boolean(task));
-  const destination: OutboxTarget = {
+  const destination: Extract<OutboxTarget, { kind: "task" }> = {
     kind: "task",
     serverId,
     agentId,
