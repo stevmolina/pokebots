@@ -264,21 +264,18 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     if (detachedRows.size > 0) measureAttachedRows();
   }
 
-  let openingAtEnd = false;
+  let openingPage = false;
   const refresh = (): void => {
     const measured = virtualizer.getVirtualItems();
     const count = options.count();
-    if (
-      openingAtEnd &&
-      (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || options.stickToLatest?.() === false)
-    ) {
-      openingAtEnd = false;
+    if (openingPage && (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || !options.openAtEnd?.())) {
+      openingPage = false;
     }
     let items = measured;
     if (!untrack(virtualized) || measured.length === 0) {
-      openingAtEnd = false;
+      openingPage = false;
       items = fallbackItems(count, options.estimateSize, options.getItemKey, options.scrollMargin());
-    } else if (openingAtEnd && virtualizer.measurementsCache.length === count) {
+    } else if (openingPage && virtualizer.measurementsCache.length === count) {
       // Until the list has height the scroll offset is zero. Mount the last screen first so
       // following the latest message does not build and discard the first screen of rows.
       items = virtualizer.measurementsCache.slice(-measured.length);
@@ -334,12 +331,9 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         keyVersion: options.keyVersion(),
         scrollMargin: options.scrollMargin(),
         loadingOlder: options.loadingOlder?.() === true,
-        // Reading a conditional prop can create a memo. Sample it here, while Solid has an
-        // owner. A change to the unread count alone must not reposition an open chat.
-        openAtEnd: untrack(() => virtualized() && options.openAtEnd?.() === true),
       };
     },
-    ({ count, scrollMargin, loadingOlder, openAtEnd }) => {
+    ({ count, scrollMargin, loadingOlder }) => {
       // The virtualizer calls `getItemKey` here; `keyVersion` above is what tracks the keys.
       untrack(() => {
         const firstKey = count > 0 ? options.getItemKey(0) : undefined;
@@ -347,8 +341,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           firstRowKey !== undefined &&
           firstKey !== firstRowKey &&
           rowKeyFollows(firstRowKey, count, options.getItemKey);
-        if (loadingOlder || olderPage || !openAtEnd) openingAtEnd = false;
-        else if (firstRowKey !== firstKey) openingAtEnd = true;
+        // The rows can arrive before the chat is ready. Check the opening position
+        // in the queued refresh, after the pending changes for this page have settled.
+        if (loadingOlder || olderPage) openingPage = false;
+        else if (firstRowKey !== firstKey) openingPage = options.openAtEnd !== undefined;
         firstRowKey = firstKey;
         const scrollElement = options.getScrollElement();
         const awayFromLatest =

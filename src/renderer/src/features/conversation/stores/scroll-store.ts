@@ -424,6 +424,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
 
   // A channel row is mostly a short message under an author; an agent row is often a longer answer.
   const rowEstimate = untrack(() => deps.props.channel) ? 84 : 128;
+  // A conditional unread count can create a memo. Read it under a Solid owner even
+  // when the virtualizer checks the opening position outside the reactive update.
+  const openAtEnd = createMemo(() => deps.props.loaded === true && deps.props.unreadCount === 0);
   const messageVirtualizer = createChatVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: () => timelineMessages().length,
     getScrollElement: () => deps.elements.scrollElement() ?? null,
@@ -441,7 +444,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     scrollMargin: virtualScrollMargin,
     loadingOlder: () => deps.props.loadingOlder === true,
     stickToLatest: deps.sticky.getStickToLatest,
-    openAtEnd: () => deps.props.loaded === true && deps.props.unreadCount === 0,
+    openAtEnd: () => openAtEnd() && deps.sticky.getStickToLatest(),
     followLatest: deps.sticky.followLatest,
     onChange: (instance) => {
       const first = instance.getVirtualItems()[0];
