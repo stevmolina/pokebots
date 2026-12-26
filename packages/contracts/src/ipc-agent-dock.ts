@@ -396,10 +396,10 @@ export function isAgentDockPresentation(value: unknown): value is AgentDockPrese
     integerInRange(value.sizePercent, AGENT_DOCK_SIZE_LIMITS.min, AGENT_DOCK_SIZE_LIMITS.max) &&
     isList(value.offsets, AGENT_DOCK_LIMITS.displays, isAgentDockOffset) &&
     isList(value.seats, AGENT_DOCK_LIMITS.seats, isSeat) &&
-    isList(value.available, INPUT_LIMITS.agents, isAgent) &&
+    isList(value.available, INPUT_LIMITS.agents, isAgentDockAgent) &&
     isList(value.availableChannels, AGENT_DOCK_LIMITS.channels, isChannel) &&
-    isList(value.agents, INPUT_LIMITS.agents, isAgent) &&
-    isList(value.chats, AGENT_DOCK_LIMITS.seats, isChat) &&
+    isList(value.agents, INPUT_LIMITS.agents, isAgentDockAgent) &&
+    isList(value.chats, AGENT_DOCK_LIMITS.seats, isAgentDockChat) &&
     isList(value.results, AGENT_DOCK_LIMITS.results, isResult)
   );
 }
@@ -529,7 +529,7 @@ export function isAgentDockDisplayInfoList(value: unknown): value is AgentDockDi
   );
 }
 
-function isAgent(value: unknown): value is AgentDockAgent {
+export function isAgentDockAgent(value: unknown): value is AgentDockAgent {
   return (
     isDynamicRecord(value) &&
     isIdentifier(value.id) &&
@@ -563,7 +563,7 @@ function isSeatRef(value: unknown): value is AgentDockSeatRef {
 function isSeat(value: unknown): value is AgentDockSeat {
   if (!isDynamicRecord(value) || !(value.state === null || isSeatState(value.state)) || !isBoolean(value.temporary))
     return false;
-  if (value.kind === "agent") return isAgent(value.agent) && isOneOf(AGENT_DOCK_MOODS, value.mood);
+  if (value.kind === "agent") return isAgentDockAgent(value.agent) && isOneOf(AGENT_DOCK_MOODS, value.mood);
   return value.kind === "channel" && isChannel(value.channel);
 }
 
@@ -589,7 +589,7 @@ function isSeatState(value: unknown): value is AgentDockSeatState {
   }
 }
 
-function isChat(value: unknown): value is AgentDockChat {
+export function isAgentDockChat(value: unknown): value is AgentDockChat {
   return (
     isDynamicRecord(value) &&
     isSeatRef(value.seat) &&

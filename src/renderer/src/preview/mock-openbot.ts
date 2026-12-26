@@ -172,6 +172,7 @@ import {
   type QueueDelivery,
   type QueuedMessageReceipt,
   type QueueSnapshot,
+  type QuickChatSettings,
   type RemoteComputerServer,
   type RemoteDesktopSession,
   type RemoteNetworkRouteState,
@@ -653,6 +654,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
+  let quickChatSettings: QuickChatSettings = {
+    preference: { enabled: false, shortcut: "Alt+Shift+Space", pointOnOpen: true },
+    shortcutState: "off",
+    supported: true,
+    picker: "unsupported",
+  };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
   const changeProviderAccounts = (
@@ -1576,6 +1583,37 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listDisplays: async () => [{ id: 1, label: "Built-in Retina Display", primary: true, internal: true }],
       drag: async () => undefined,
       onMoved: () => () => undefined,
+    },
+    quickChat: {
+      publishPresentation: async () => undefined,
+      getPresentation: async () => null,
+      onPresentation: () => () => undefined,
+      getState: async () => ({
+        open: false,
+        openCount: 0,
+        picking: false,
+        picker: "unsupported",
+        permissions: { screen: false, accessibility: false },
+        picks: [],
+        pickError: null,
+      }),
+      onState: () => () => undefined,
+      performAction: async () => undefined,
+      onAction: () => () => undefined,
+      setInteractive: async () => undefined,
+      setInputRegion: async () => undefined,
+      getSettings: async () => clone(quickChatSettings),
+      setPreference: async (preference) => {
+        quickChatSettings = {
+          ...quickChatSettings,
+          preference: { ...preference },
+          shortcutState: preference.enabled && preference.shortcut ? "active" : "off",
+        };
+        return clone(quickChatSettings);
+      },
+      onSettings: () => () => undefined,
+      open: async () => undefined,
+      onShown: () => () => undefined,
     },
     dynamicIsland: {
       getPreference: async () => clone(dynamicIslandPreference),

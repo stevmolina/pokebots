@@ -24,6 +24,7 @@ export const messages = defineMessages("menu", {
   "menu.closeWorkingBody":
     "If you quit Pokebots, the agents stop. Keep it running to let them finish. To show the window again, open Pokebots.",
   "menu.closeKeepRunning": "Keep Running",
+  "menu.trayQuickChat": "Quick Chat",
   "menu.trayOpen": "Open Pokebots",
   "menu.trayQuit": "Quit Pokebots",
   "menu.trayTooltip": "Pokebots",

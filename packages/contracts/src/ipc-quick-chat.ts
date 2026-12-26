@@ -3,7 +3,17 @@
 // conversations and publishes the selected agent's chat. Main owns the windows, the shortcut, the
 // pictures and the send. The page never gets the pixels of a screen that the user did not pick.
 
-import type { AgentDockAction, AgentDockAgent, AgentDockChat } from "./ipc-agent-dock";
+import { INPUT_LIMITS } from "./input-limits";
+import {
+  type AgentDockAction,
+  type AgentDockAgent,
+  type AgentDockChat,
+  isAgentDockAction,
+  isAgentDockAgent,
+  isAgentDockChat,
+} from "./ipc-agent-dock";
+import { integerInRange, isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
+import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const QUICK_CHAT_LIMITS = {
   /** The parts of the screen on one message. Below the attachment limit of a message. */
@@ -136,3 +146,133 @@ export type ScreenPickerInput =
   | { type: "pick"; x: number; y: number }
   | { type: "region"; rect: ScreenPickerRect }
   | { type: "cancel" };
+
+const SHORTCUT_MODIFIERS = ["Command", "Control", "Alt", "Shift", "Super"] as const;
+const SHORTCUT_KEY =
+  /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete|[,./;'[\]\\=`-])$/;
+
+/**
+ * An accelerator that the settings can record: modifiers, then one key. Shift alone is not enough,
+ * because the shortcut would then take a letter that the user types in another app.
+ */
+export function isQuickChatShortcut(value: unknown): value is string {
+  if (!isBoundedString(value, QUICK_CHAT_LIMITS.shortcut)) return false;
+  const parts = value.split("+");
+  const key = parts.pop();
+  return (
+    key !== undefined &&
+    SHORTCUT_KEY.test(key) &&
+    new Set(parts).size === parts.length &&
+    parts.every((part) => isOneOf(SHORTCUT_MODIFIERS, part)) &&
+    parts.some((part) => part !== "Shift")
+  );
+}
+
+export function isQuickChatPreference(value: unknown): value is QuickChatPreference {
+  return (
+    isDynamicRecord(value) &&
+    isBoolean(value.enabled) &&
+    (value.shortcut === null || isQuickChatShortcut(value.shortcut)) &&
+    isBoolean(value.pointOnOpen)
+  );
+}
+
+export function isQuickChatSettings(value: unknown): value is QuickChatSettings {
+  return (
+    isDynamicRecord(value) &&
+    isQuickChatPreference(value.preference) &&
+    isOneOf(["active", "taken", "off"] as const, value.shortcutState) &&
+    isBoolean(value.supported) &&
+    isPickerSupport(value.picker)
+  );
+}
+
+export function isQuickChatPresentation(value: unknown): value is QuickChatPresentation {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.serverId) &&
+    Array.isArray(value.agents) &&
+    value.agents.length <= INPUT_LIMITS.agents &&
+    value.agents.every(isAgentDockAgent) &&
+    (value.agentId === null || isIdentifier(value.agentId)) &&
+    (value.chat === null || isAgentDockChat(value.chat))
+  );
+}
+
+export function isQuickChatState(value: unknown): value is QuickChatState {
+  return (
+    isDynamicRecord(value) &&
+    isBoolean(value.open) &&
+    integerInRange(value.openCount, 0, Number.MAX_SAFE_INTEGER) &&
+    isBoolean(value.picking) &&
+    isPickerSupport(value.picker) &&
+    isDynamicRecord(value.permissions) &&
+    isBoolean(value.permissions.screen) &&
+    isBoolean(value.permissions.accessibility) &&
+    Array.isArray(value.picks) &&
+    value.picks.length <= QUICK_CHAT_LIMITS.picks &&
+    value.picks.every(isPick) &&
+    (value.pickError === null ||
+      isOneOf(["failed", "permission-screen", "permission-accessibility", "limit"] as const, value.pickError))
+  );
+}
+
+export function isQuickChatAction(value: unknown): value is QuickChatAction {
+  if (!isDynamicRecord(value) || !isString(value.type)) return false;
+  switch (value.type) {
+    case "start-pick":
+    case "stop-pick":
+    case "close":
+      return true;
+    case "remove-pick":
+      return isIdentifier(value.pickId);
+    case "open-permission":
+      return isOneOf(["screen", "accessibility"] as const, value.permission);
+    case "select-agent":
+      return isIdentifier(value.serverId) && isIdentifier(value.agentId);
+    case "send":
+      return (
+        isIdentifier(value.serverId) &&
+        isIdentifier(value.agentId) &&
+        isBoundedString(value.text, INPUT_LIMITS.messageText) &&
+        isIdentifier(value.clientMessageId) &&
+        Array.isArray(value.pickIds) &&
+        value.pickIds.length <= QUICK_CHAT_LIMITS.picks &&
+        value.pickIds.every(isIdentifier) &&
+        // A pick can go with no text, as an attachment can in the main chat.
+        (value.text.trim().length > 0 || value.pickIds.length > 0)
+      );
+    case "open-agent":
+    case "open-link":
+    case "open-settings":
+    case "respond-approval":
+    case "answer-prompt":
+    case "respond-takeover":
+    case "usage-limit-send":
+    case "usage-limit-wait":
+      return isAgentDockAction(value);
+    default:
+      return false;
+  }
+}
+
+function isPickerSupport(value: unknown): value is ScreenPickerSupport {
+  return isOneOf(["ready", "unsupported"] as const, value);
+}
+
+function isPick(value: unknown): value is QuickChatPick {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.id) &&
+    isOneOf(["item", "region"] as const, value.kind) &&
+    isBoundedString(value.appName, QUICK_CHAT_LIMITS.appName) &&
+    isNullableBoundedString(value.title, QUICK_CHAT_LIMITS.windowTitle) &&
+    isNullableBoundedString(value.iconUrl, QUICK_CHAT_LIMITS.iconUrl) &&
+    isNullableBoundedString(value.previewUrl, QUICK_CHAT_LIMITS.previewUrl) &&
+    isBoolean(value.pending) &&
+    isDynamicRecord(value.includes) &&
+    isBoolean(value.includes.windowTitle) &&
+    isBoolean(value.includes.page) &&
+    isBoolean(value.includes.selectedText)
+  );
+}

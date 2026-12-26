@@ -28,6 +28,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "إذا أنهيت Pokebots، يتوقف الوكلاء. أبقه قيد التشغيل ليُكملوا عملهم. لإظهار النافذة مرة أخرى، افتح Pokebots.",
   "menu.closeKeepRunning": "إبقاء التشغيل",
+  "menu.trayQuickChat": "دردشة سريعة",
   "menu.trayOpen": "فتح Pokebots",
   "menu.trayQuit": "إنهاء Pokebots",
   "menu.trayTooltip": "Pokebots",

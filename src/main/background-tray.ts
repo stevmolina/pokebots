@@ -6,6 +6,8 @@ export interface BackgroundTray {
   sync: (keepRunningInBackground: boolean) => void;
   /** Builds the menu again: a native label cannot be changed in place. */
   relabel: () => void;
+  /** The Quick Chat item: null while Quick Chat is off. The accelerator shows beside its name. */
+  setQuickChat: (quickChat: { accelerator: string | null } | null) => void;
   /** Shows the app icon in the logo color that the user chose. */
   setIcon: (icon: NativeImage) => void;
   /**
@@ -37,6 +39,7 @@ export function createBackgroundTray(options: {
   menuBarIcon: NativeImage | null;
   translate: AppTranslate;
   open: () => void;
+  openQuickChat: () => void;
   quit: () => void;
   /** Ends every remote desktop session on this computer. */
   stopRemoteControl: () => void;
@@ -46,6 +49,7 @@ export function createBackgroundTray(options: {
   let keepRunningInBackground = false;
   let remoteControl: readonly string[] = [];
   let hiddenWhileWorking = false;
+  let quickChat: { accelerator: string | null } | null = null;
 
   function relabel(): void {
     if (!tray) return;
@@ -63,9 +67,20 @@ export function createBackgroundTray(options: {
           { type: "separator" },
         ]
       : [];
+    const quickChatItems: MenuItemConstructorOptions[] = quickChat
+      ? [
+          {
+            label: options.translate("menu.trayQuickChat"),
+            click: options.openQuickChat,
+            // The global shortcut owns the key. The item only shows it.
+            ...(quickChat.accelerator ? { accelerator: quickChat.accelerator, registerAccelerator: false } : {}),
+          },
+        ]
+      : [];
     tray.setContextMenu(
       Menu.buildFromTemplate([
         ...remoteItems,
+        ...quickChatItems,
         { label: options.translate("menu.trayOpen"), click: options.open },
         { type: "separator" },
         { label: options.translate("menu.trayQuit"), click: options.quit },
@@ -100,6 +115,10 @@ export function createBackgroundTray(options: {
       update();
     },
     relabel,
+    setQuickChat: (next) => {
+      quickChat = next;
+      relabel();
+    },
     setIcon: (next) => {
       icon = next;
       if (!options.menuBarIcon) tray?.setImage(trayIcon(icon));

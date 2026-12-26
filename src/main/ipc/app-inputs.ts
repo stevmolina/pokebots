@@ -36,6 +36,9 @@ import type {
   MemoryReviewPreference,
   NotificationPreference,
   PublishHostedSiteInput,
+  QuickChatAction,
+  QuickChatPreference,
+  QuickChatPresentation,
   RemoteNetworkRoutePreference,
   RemoteSessionReusePreference,
   RendererTimingReport,
@@ -88,6 +91,9 @@ import {
   isDynamicIslandPreference,
   isDynamicIslandPresentation,
   isMemoryReviewInterval,
+  isQuickChatAction,
+  isQuickChatPreference,
+  isQuickChatPresentation,
   isRemoteNetworkRoute,
   isSkillCategory,
   MAC_AUTOMATION_TARGETS,
@@ -403,6 +409,31 @@ export function parseDynamicIslandInputRegion(input: unknown): AgentDockInputRec
 export function parseAgentDockDragPhase(input: unknown): AgentDockDragPhase {
   if (isAgentDockDragPhase(input)) return input;
   throw new Error("Agent dock drag phase is invalid.");
+}
+
+export function parseQuickChatPresentation(input: unknown): QuickChatPresentation | null {
+  if (input === null || isQuickChatPresentation(input)) return input;
+  throw new Error("Quick Chat presentation is invalid.");
+}
+
+export function parseQuickChatAction(input: unknown): QuickChatAction {
+  if (isQuickChatAction(input)) return input;
+  throw new Error("Quick Chat action is invalid.");
+}
+
+export function parseQuickChatPreference(input: unknown): QuickChatPreference {
+  if (isQuickChatPreference(input)) return input;
+  throw new Error("Quick Chat preference is invalid.");
+}
+
+export function parseQuickChatInteractive(input: unknown): SetAgentDockInteractiveInput {
+  if (isAgentDockInteractive(input)) return input;
+  throw new Error("Quick Chat interaction state is required.");
+}
+
+export function parseQuickChatInputRegion(input: unknown): AgentDockInputRect[] {
+  if (isAgentDockInputRegion(input)) return input;
+  throw new Error("Quick Chat input region is invalid.");
 }
 
 export function parseMacPermission(input: unknown): MacPermissionId {

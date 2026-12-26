@@ -354,6 +354,13 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
+import {
+  decodeQuickChatAction,
+  decodeQuickChatPresentation,
+  decodeQuickChatSettings,
+  decodeQuickChatShown,
+  decodeQuickChatState,
+} from "./quick-chat-decoding";
 import { decodeRoomsResultFromMain } from "./rooms-decoding";
 import { decodeRoutineFlowCanvas, decodeRoutineFlowLink } from "./routine-flow-decoding";
 import {
@@ -954,6 +961,22 @@ const openbotApi: OpenBotDesktopApi = {
     listDisplays: decodeAgentDockDisplays,
     drag: decodeVoid,
     moved: decodeAgentDockOffset,
+  }),
+  quickChat: bridgeGroup(IPC_ENDPOINTS.quickChat, {
+    publishPresentation: decodeVoid,
+    getPresentation: decodeQuickChatPresentation,
+    presentation: decodeQuickChatPresentation,
+    getState: decodeQuickChatState,
+    state: decodeQuickChatState,
+    performAction: decodeVoid,
+    action: decodeQuickChatAction,
+    setInteractive: decodeVoid,
+    setInputRegion: decodeVoid,
+    getSettings: decodeQuickChatSettings,
+    setPreference: decodeQuickChatSettings,
+    settings: decodeQuickChatSettings,
+    open: decodeVoid,
+    shown: decodeQuickChatShown,
   }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,
