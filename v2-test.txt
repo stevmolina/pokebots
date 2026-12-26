@@ -1,0 +1,17 @@
+PASS sidebar open: two rows, clear
+PASS 960px, long name: clear
+PASS Stop stays inside the sidebar
+PASS nothing at rest
+PASS side panel open: still clear
+PASS German: translated, clear
+PASS 960px closed: clear
+PASS row appears
+PASS sidebar closed: header icon, clear
+PASS row stays between steps, quiet
+PASS no tooltip over the open menu
+PASS menu lists two Stops
+PASS Arabic: translated, clear
+PASS menu stays open when the agent pauses
+PASS failed Stop: message, row stays
+PASS Stop: row leaves, message
+VIDEO /tmp/claude-1000/-data-OpenBot-Agents-agent-a861a8a9-204d-49f5-9223-e2fdbdf11048/18912936-e6dd-448c-9dd9-60a06628f171/scratchpad/vid/page@5b03fe397aec872d3eebc159b17fca91.webm
