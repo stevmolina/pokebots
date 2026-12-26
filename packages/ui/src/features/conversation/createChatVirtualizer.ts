@@ -17,6 +17,8 @@ interface ChatVirtualizerOptions<TScrollElement extends Element, TItemElement ex
   scrollMargin: () => number;
   /** Whether the reader is following new messages instead of reading older ones. */
   stickToLatest?: () => boolean;
+  /** The first nonempty page will jump to the latest row before paint. */
+  openAtEnd?: () => boolean;
   /** True while an older page is in flight. */
   loadingOlder?: () => boolean;
   /**
@@ -129,6 +131,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       release();
       if (reanchorFrame !== undefined) cancelAnimationFrame(reanchorFrame);
       endPointerGesture?.();
+      // While the reader drags through older messages, the first measurements of rows
+      // above the pointer must not change the scroll position set by the reader.
+      const adjust = virtualizer.shouldAdjustScrollPositionOnItemSizeChange;
+      virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
       const finish = (): void => {
         endPointerGesture?.();
         if (options.loadingOlder?.() && !releaseOlderPage && scrollElement.isConnected) {
@@ -141,6 +147,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         }
       };
       endPointerGesture = () => {
+        virtualizer.shouldAdjustScrollPositionOnItemSizeChange = adjust;
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
         endPointerGesture = undefined;
@@ -257,13 +264,22 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     if (detachedRows.size > 0) measureAttachedRows();
   }
 
+  let openingAtEnd = false;
   const refresh = (): void => {
-    const measured = [...virtualizer.getVirtualItems()];
+    const measured = virtualizer.getVirtualItems();
     const count = options.count();
-    const items =
-      !untrack(virtualized) || measured.length === 0
-        ? fallbackItems(count, options.estimateSize, options.getItemKey, options.scrollMargin())
-        : measured;
+    if (openingAtEnd && (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || !options.openAtEnd?.())) {
+      openingAtEnd = false;
+    }
+    let items = measured;
+    if (!untrack(virtualized) || measured.length === 0) {
+      openingAtEnd = false;
+      items = fallbackItems(count, options.estimateSize, options.getItemKey, options.scrollMargin());
+    } else if (openingAtEnd && virtualizer.measurementsCache.length === count) {
+      // Until the list has height the scroll offset is zero. Mount the last screen first so
+      // following the latest message does not build and discard the first screen of rows.
+      items = virtualizer.measurementsCache.slice(-measured.length);
+    }
     const activeKeys = new Set(items.map((item) => item.key));
     const nextItems = items.map((item) => {
       const existing = stableItems.get(item.key);
@@ -325,6 +341,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           firstRowKey !== undefined &&
           firstKey !== firstRowKey &&
           rowKeyFollows(firstRowKey, count, options.getItemKey);
+        if (loadingOlder || olderPage) openingAtEnd = false;
+        else if (firstRowKey !== firstKey) openingAtEnd = options.openAtEnd?.() === true;
         firstRowKey = firstKey;
         const scrollElement = options.getScrollElement();
         const awayFromLatest =
