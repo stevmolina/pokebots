@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import {
   type AgentModelOption,
   type AgentProviderId,
@@ -19,7 +20,7 @@ import { useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { useUniwind } from "uniwind";
 import { type AgentHostFieldsProps, AgentSpeedField } from "@/features/agents/components/agent-host-fields";
-import { useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
+import { localModelName, useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
   PLAN_LIMIT_RESET_FORMAT,
@@ -154,7 +155,10 @@ export function AgentRuntimeFields({
     retry: false,
   });
   const accountModels = accounts.find((account) => account.id === accountId)?.models ?? [];
-  const options = withAccountModels(models.data?.filter((option) => option.provider === provider) ?? [], accountModels);
+  const options = withAccountModels(
+    models.data?.filter((option) => option.provider === provider) ?? [],
+    accountModels,
+  ).map((option) => localModelName(option, t("status.provider.latestOpus")));
   const selected = options.find((option) => option.id === model);
   const enabled = available && !saving && options.length > 0;
   const showsModel = foreignProvider === undefined && (!hostDefault || provider !== undefined);
@@ -213,7 +217,10 @@ export function AgentRuntimeFields({
                   onChange({ provider: undefined, model: undefined, reasoningEffort: undefined });
                   return;
                 }
-                const next = models.data?.find((option) => option.provider === value);
+                const next =
+                  (value === "claude" &&
+                    models.data?.find((option) => option.provider === value && option.id === LATEST_OPUS)) ||
+                  models.data?.find((option) => option.provider === value);
                 if (next)
                   onChange({ provider: next.provider, model: next.id, reasoningEffort: next.defaultReasoningEffort });
               }}

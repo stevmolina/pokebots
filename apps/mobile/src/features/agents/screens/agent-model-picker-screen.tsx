@@ -5,7 +5,7 @@ import Check from "lucide-react-native/icons/check";
 import { useEffect, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import { useCSSVariable } from "uniwind";
-import { useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
+import { localModelName, useAgentModelPicker, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
 import {
@@ -54,7 +54,7 @@ export function AgentModelPickerScreen() {
   const options = withAccountModels(
     models.data?.filter((option) => option.provider === request?.provider) ?? [],
     request?.accountModels ?? [],
-  );
+  ).map((option) => localModelName(option, t("status.provider.latestOpus")));
   // The search also reads the model id, as the backup model search does.
   const matches = options.filter((option) => {
     const text = `${option.name} ${option.id}`.toLocaleLowerCase();

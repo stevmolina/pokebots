@@ -1,4 +1,5 @@
 import { ProviderLogo } from "@pokebots/brand";
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import type {
   AccountUsage,
   AccountUsageWindow,
@@ -649,7 +650,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const foreignModelName = () =>
     props.modelOptions.find((model) => model.provider === props.foreignProvider && model.id === props.value)?.name;
   const triggerModelName = () =>
-    displayModelName(props.foreignProvider === undefined ? selectedModel()?.name : foreignModelName(), props.value);
+    props.provider === "claude" && props.value === LATEST_OPUS
+      ? t("status.provider.latestOpus")
+      : displayModelName(props.foreignProvider === undefined ? selectedModel()?.name : foreignModelName(), props.value);
   const field = () => props.variant === "field";
   const composer = () => props.variant === "composer";
   /**
@@ -906,7 +909,17 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
             };
             const status = () => entryStatus(key);
-            const models = createMemo(() => pickerModels(entryModelOptions(key), props.customProviders));
+            const models = createMemo(() =>
+              pickerModels(entryModelOptions(key), props.customProviders).map((model) =>
+                provider === "claude" && model.id === LATEST_OPUS
+                  ? { ...model, name: t("status.provider.latestOpus") }
+                  : model,
+              ),
+            );
+            const defaultId = () =>
+              provider === "claude" && models().some((model) => model.id === LATEST_OPUS)
+                ? LATEST_OPUS
+                : railDefaultModel(provider);
             // OpenCode or Pi can list only the models of the endpoints it runs, and those are on the
             // Custom tab. Its own tab then points there, not to "no models" (#11231).
             const endpointModelsElsewhere = () =>
@@ -993,7 +1006,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           `${props.shortcutPlatform === "mac" ? "Meta" : "Control"}+${shortcutModels().indexOf(model) + 1}`
                         }
                         aria-label={spentLabel(
-                          model.id === railDefaultModel(provider)
+                          model.id === defaultId()
                             ? t("provider.picker.defaultModelLabel", { name: label() })
                             : label(),
                           spentWindow(provider, accountId(), model.id),
@@ -1017,7 +1030,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                           <Show when={model.listing === "new"}>
                             <small>{t("provider.model.new")}</small>
                           </Show>
-                          <Show when={model.id === railDefaultModel(provider)}>
+                          <Show when={model.id === defaultId()}>
                             <small>{t("provider.model.default")}</small>
                           </Show>
                         </span>
@@ -1052,7 +1065,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
             const effortModel = createMemo(() => {
               if (ownsSelection()) return selected();
               const list = main().filter(modelEnabled);
-              return list.find((model) => model.id === railDefaultModel(provider)) ?? list[0];
+              return list.find((model) => model.id === defaultId()) ?? list[0];
             });
             const effortOption = () => (ownsSelection() ? selectedModel() : pickerModelOption(effortModel()));
             // A model list refresh gives new objects for the same efforts. The list keeps its array

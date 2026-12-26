@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentModelOption } from "@pokebots/contracts/ipc";
 import { isFreeOpencodeModel, OPENCODE_RECOMMENDED_FREE_MODELS } from "@pokebots/contracts/ipc";
@@ -44,6 +45,7 @@ function opencodeModelRank(model: AgentModelOption): number {
 
 export const PREFERRED_MODEL_ORDER: ReadonlyMap<AgentProvider, (model: AgentModelOption) => number> = new Map([
   ["opencode", opencodeModelRank],
+  ["claude", (model) => (model.id === LATEST_OPUS ? -1 : 0)],
 ]);
 
 /**
@@ -110,7 +112,7 @@ export function newestOfFamily(models: readonly AgentModelOption[], modelId: str
   const sameVariant = (model: AgentModelOption) => Number(modelVariant(model.id) !== variant);
   return (
     models
-      .filter((model) => modelFamily(model.id) === family)
+      .filter((model) => model.id !== LATEST_OPUS && modelFamily(model.id) === family)
       .map((model) => ({ model, version: { ...model, name: model.name.slice(model.name.lastIndexOf("/") + 1) } }))
       // Between two models of one version, the one with the same variant wins, so an agent on
       // `claude-opus-4-6-thinking` keeps thinking on `claude-opus-5-5-thinking`. Only the name after

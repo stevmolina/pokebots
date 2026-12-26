@@ -24,6 +24,7 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { type AgentContextCategoryUsage, agentProviderName, defaultProviderModel } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
@@ -920,6 +921,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #takenPrompts = new Map<string, Set<string>>();
   readonly #serverRequests = new PendingServerRequests((request) => this.emit("request", request));
   readonly #modelEffortCapabilities = new Map<string, ClaudeEffortCapability>();
+  #latestOpus: string | undefined;
+  #modelsReadAt = 0;
   readonly #modelSdkValues = new Map<string, string>();
   /**
    * The memories and section-mates of each thread. They go with the turns, not in the system
@@ -1217,6 +1220,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<T, ProviderClientOperationError> {
     if (!this.#running) return yield* providerFailure(new Error("Claude Agent SDK is not running."));
 
+    // Resolve only at the account boundary. A running query keeps its concrete model until the next turn.
+    if (
+      (method === "thread/start" || method === "thread/resume" || method === "turn/start") &&
+      isRecord(params) &&
+      params.model === LATEST_OPUS
+    ) {
+      // Additional accounts can run in a separate process from the one that lists their models.
+      // Refresh those clients too. A failed refresh keeps only this client's last successful choice.
+      if (!this.#latestOpus || Date.now() - this.#modelsReadAt >= 10 * 60_000) {
+        const discovery = this.#listModelsEffect(Math.min(timeoutMs ?? 5000, 5000));
+        yield* this.#latestOpus ? discovery.pipe(Effect.ignore) : discovery;
+      }
+      if (!this.#latestOpus) return yield* providerFailure(new Error(sourceText("error.agent.modelUnavailable")));
+      params = { ...params, model: this.#latestOpus };
+    }
     switch (method) {
       case "initialize":
         return yield* providerSync(() => decoder({}));
@@ -1353,7 +1371,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const models = new Map<string, (typeof discovered)[number]>();
       for (const model of discovered) {
         const id = model.resolvedModel?.trim() || model.value.trim();
-        if (!id || models.has(id)) continue;
+        if (!id || id === LATEST_OPUS || models.has(id)) continue;
         models.set(id, model);
       }
       const effortCapabilities = new Map<string, ClaudeEffortCapability>();
@@ -1375,7 +1393,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         );
         // `default` follows Claude Code's own default, which can change, such as at a usage limit,
         // while the agent keeps its model. Its resolved id names the model that the agent chose (#9071).
-        sdkValues.set(id, model.value.trim() === "default" ? id : model.value.trim() || id);
+        sdkValues.set(
+          id,
+          model.value.trim() === "default" || (model.value.trim() === "opus" && id.startsWith("claude-opus-"))
+            ? id
+            : model.value.trim() || id,
+        );
         return {
           model: id,
           displayName: model.displayName,
@@ -1385,6 +1408,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(model.supportsFastMode ? { serviceTiers: [{ id: CLAUDE_FAST_SERVICE_TIER, name: "Fast" }] } : {}),
         };
       });
+      // Exclude preview, thinking and extended-context variants. Compare numeric versions before build dates.
+      const latest = result
+        .filter(({ model }) => /^claude-opus-\d{1,4}(?:-\d{1,4})*(?:-\d{8})?$/u.test(model))
+        .sort(
+          (a, b) =>
+            b.model.replace(/-\d{8}$/u, "").localeCompare(a.model.replace(/-\d{8}$/u, ""), "en", { numeric: true }) ||
+            b.model.localeCompare(a.model),
+        )[0];
+      if (!result.length) return result;
+      this.#modelsReadAt = Date.now();
+      this.#latestOpus = latest?.model;
+      if (latest) {
+        result.unshift({ ...latest, model: LATEST_OPUS, displayName: sourceText("status.provider.latestOpus") });
+      }
       this.#modelEffortCapabilities.clear();
       this.#modelSdkValues.clear();
       for (const [id, capability] of effortCapabilities) this.#modelEffortCapabilities.set(id, capability);

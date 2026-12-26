@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable } from "uniwind";
 import { AgentSpeedField } from "@/features/agents/components/agent-host-fields";
 import { EFFORT_LABELS, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
-import { withAccountModels } from "@/features/agents/model/agent-model-picker";
+import { localModelName, withAccountModels } from "@/features/agents/model/agent-model-picker";
 import { modelSheetProviders, modelSheetRows, shortModelName } from "@/features/agents/model/model-sheet";
 import { offeredMachines } from "@/features/agents/model/run-on";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -132,7 +132,7 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const allModels = [
     ...(models.data ?? []).filter((option) => option.provider !== agent.provider),
     ...withAccountModels(models.data?.filter((option) => option.provider === agent.provider) ?? [], accountModels),
-  ];
+  ].map((option) => localModelName(option, t("status.provider.latestOpus")));
   // An agent of a provider that the server names itself, such as a custom agent, keeps the Runtime page.
 
   async function choose(option: AgentModelOption): Promise<void> {
