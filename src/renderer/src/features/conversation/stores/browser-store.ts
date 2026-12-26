@@ -12,9 +12,10 @@ import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@pokebots/ui/features/browser/browser-suggestions";
+import type { PendingBrowserTab } from "@pokebots/ui/features/conversation/BrowserPreviewSidebar";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
 import { serverSupportsCapability } from "../../servers/server-capabilities";
@@ -63,6 +64,14 @@ function canonicalBrowserUrl(url: string): string {
   }
 }
 
+function pendingTabTitle(url: string): string {
+  if (url === BROWSER_NEW_TAB_URL || url === "about:blank") return currentText().t("browser.newTab");
+  return webHost(url) ?? url;
+}
+
+/** How long a freshly returned tab stays merged if a host event does not echo it first. */
+const OPTIMISTIC_OPENED_TAB_TTL_MS = 5_000;
+
 interface BrowserPanels {
   activeRightPanel: () => RightPanelMode;
   setActiveRightPanel: (mode: RightPanelMode, agentId?: string) => void;
@@ -70,8 +79,31 @@ interface BrowserPanels {
   closeBrowserPane: () => void;
 }
 
+export type BrowserStoreProps = Pick<
+  ConversationProps,
+  | "agent"
+  | "agents"
+  | "server"
+  | "channel"
+  | "browserTabs"
+  | "activeBrowserTabId"
+  | "browserControlState"
+  | "browserEnabled"
+  | "browserVisibilitySuspended"
+  | "browserTakeover"
+  | "agentWaits"
+  | "agentTakeoverTabIds"
+  | "messages"
+  | "threads"
+  | "runtime"
+  | "onActivateBrowserTab"
+  | "onCloseBrowserTab"
+  | "onRespondToBrowserTakeover"
+  | "onSelectAgent"
+>;
+
 export interface BrowserStoreDeps {
-  props: ConversationProps;
+  props: BrowserStoreProps;
   browserOpenRequests: Map<
     string,
     {
@@ -103,8 +135,64 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     browserInteractionAvailable() && deps.panels.activeRightPanel() === "browser-expanded";
   const browserPipOpen = () => browserInteractionAvailable() && deps.panels.activeRightPanel() === "browser-pip";
   const screenOpen = () => browserSidebarOpen() || browserExpandedOpen() || browserPipOpen();
+  const [pendingOpensVersion, setPendingOpensVersion] = createSignal(0);
+  const bumpPendingOpens = () => setPendingOpensVersion((version) => version + 1);
+  const [recentOpenedTabs, setRecentOpenedTabs] = createSignal<
+    ReadonlyMap<string, { serverId: string; tab: BrowserTab }>
+  >(new Map());
+  const recentOpenedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const forgetRecentOpenedTab = (tabId: string) => {
+    const timer = recentOpenedTimers.get(tabId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      recentOpenedTimers.delete(tabId);
+    }
+    setRecentOpenedTabs((current) => {
+      if (!current.has(tabId)) return current;
+      const next = new Map(current);
+      next.delete(tabId);
+      return next;
+    });
+  };
+  const rememberOpenedTab = (serverId: string, tab: BrowserTab) => {
+    const existingTimer = recentOpenedTimers.get(tab.id);
+    if (existingTimer !== undefined) clearTimeout(existingTimer);
+    setRecentOpenedTabs((current) => new Map(current).set(tab.id, { serverId, tab }));
+    recentOpenedTimers.set(
+      tab.id,
+      setTimeout(() => forgetRecentOpenedTab(tab.id), OPTIMISTIC_OPENED_TAB_TTL_MS),
+    );
+  };
+  onCleanup(() => {
+    for (const timer of recentOpenedTimers.values()) clearTimeout(timer);
+    recentOpenedTimers.clear();
+  });
+
   /** All tabs of the server. The full view lists them; the side panel lists only the agent's. */
-  const allBrowserTabs = createMemo(() => (deps.props.browserEnabled === false ? [] : deps.props.browserTabs));
+  const allBrowserTabs = createMemo(() => {
+    if (deps.props.browserEnabled === false) return [];
+    const serverId = deps.props.server?.id ?? "local";
+    const listed = deps.props.browserTabs;
+    const recent = recentOpenedTabs();
+    if (recent.size === 0) return listed;
+    const listedIds = new Set(listed.map((tab) => tab.id));
+    const extras: BrowserTab[] = [];
+    for (const [tabId, entry] of recent) {
+      if (entry.serverId === serverId && !listedIds.has(tabId)) extras.push(entry.tab);
+    }
+    return extras.length === 0 ? listed : [...listed, ...extras];
+  });
+  createEffect(
+    () => ({
+      serverId: deps.props.server?.id ?? "local",
+      ids: new Set(deps.props.browserTabs.map((tab) => tab.id)),
+    }),
+    ({ serverId, ids }) => {
+      for (const [tabId, entry] of untrack(recentOpenedTabs)) {
+        if (entry.serverId !== serverId || ids.has(tabId)) forgetRecentOpenedTab(tabId);
+      }
+    },
+  );
   const ownsTab = (agent: Pick<AgentProfile, "id" | "threadId">, tab: BrowserTab) =>
     tab.ownerAgentId ? tab.ownerAgentId === agent.id : Boolean(agent.threadId && tab.ownerThreadId === agent.threadId);
   const tabsOwnedBy = (agent: Pick<AgentProfile, "id" | "threadId">) =>
@@ -138,15 +226,36 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     (tabs) => {
       const serverId = untrack(() => deps.props.server?.id ?? "local");
       const agentId = untrack(viewId);
+      let removed = false;
       for (const [requestKey, request] of deps.browserOpenRequests) {
         if (request.serverId !== serverId || request.agentId !== agentId) continue;
         const tabAppeared = tabs.some(
           (tab) => canonicalBrowserUrl(tab.url) === request.url && !request.existingTabIds.has(tab.id),
         );
-        if (tabAppeared) deps.browserOpenRequests.delete(requestKey);
+        if (tabAppeared) {
+          deps.browserOpenRequests.delete(requestKey);
+          removed = true;
+        }
       }
+      if (removed) bumpPendingOpens();
     },
   );
+  const pendingBrowserTabs = createMemo<PendingBrowserTab[]>(() => {
+    pendingOpensVersion();
+    if (deps.props.browserEnabled === false) return [];
+    const serverId = deps.props.server?.id ?? "local";
+    const agentId = viewId();
+    const pending: PendingBrowserTab[] = [];
+    for (const [requestKey, request] of deps.browserOpenRequests) {
+      if (request.serverId !== serverId || request.agentId !== agentId) continue;
+      pending.push({
+        id: requestKey,
+        url: request.url,
+        title: pendingTabTitle(request.url),
+      });
+    }
+    return pending;
+  });
   // Main shows one tab for every agent and client. When another one moves it, this conversation
   // takes back the tab it last showed, not its first tab, so the user's choice is kept. When that
   // tab is closed, the tab that slid into its place in this agent's strip takes over.
@@ -570,6 +679,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
           ownerAgentId: owner.agentId,
           focus: true,
         });
+        rememberOpenedTab(serverId, tab);
         deps.setBrowserAddress(tab.url);
         analytics.track("browser_action", { action: "open", result: "succeeded" });
         return tab;
@@ -593,11 +703,13 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       existingTabIds: new Set(browserTabs().map((tab) => tab.id)),
     };
     deps.browserOpenRequests.set(requestKey, pendingRequestState);
+    bumpPendingOpens();
     try {
       return await request;
     } finally {
       if (deps.browserOpenRequests.get(requestKey) === pendingRequestState) {
         deps.browserOpenRequests.delete(requestKey);
+        bumpPendingOpens();
       }
     }
   }
@@ -613,6 +725,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const agentId = deps.props.agent?.id;
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     closingBrowserTabIds.add(tabId);
+    forgetRecentOpenedTab(tabId);
     try {
       await deps.props.onCloseBrowserTab(tabId);
     } catch (error) {
@@ -931,6 +1044,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     screenOpen,
     allBrowserTabs,
     browserTabs,
+    pendingBrowserTabs,
     activeBrowserTab,
     browserTakeoverTab,
     browserTakeoverPreview,

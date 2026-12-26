@@ -670,7 +670,7 @@ async function main(): Promise<void> {
       } else if (controlPhases.length > 0) controlPhases.push("ended");
     });
 
-    const openingTab = runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", true));
+    const openingTab = runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", true, { waitForLoad: true }));
     window.webContents.focus();
     const tab = await openingTab;
     await waitFor(
@@ -709,7 +709,9 @@ async function main(): Promise<void> {
 
     await runDoubleClickScenario(browser, origin);
     await runRedirectNavigationScenario(browser, origin);
-    const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
+    const v2Tab = await runCauseEffect(
+      browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+    );
     const v2Contents = webContents
       .getAllWebContents()
       .find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(`${origin}/v2`));
@@ -1108,7 +1110,9 @@ async function main(): Promise<void> {
     // whose process is spinning never answers the walk. The timeout must return an error to the caller
     // and cancel the command, or the promise the tab's queue was told to wait on stays pending and
     // nothing on this tab ever runs again -- which is what the close below proves.
-    const blockedTab = await runCauseEffect(browser.open(`${origin}/blocking-frame`, "smoke-thread", "smoke-bot"));
+    const blockedTab = await runCauseEffect(
+      browser.open(`${origin}/blocking-frame`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+    );
     const blockedContents = webContents
       .getAllWebContents()
       .find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(`${origin}/blocking-frame`));
@@ -1166,7 +1170,9 @@ async function main(): Promise<void> {
     // Environment commands reach the main renderer before the snapshot starts. Use a separate site
     // so stopping that renderer does not stop the other fixture tabs.
     const frozenOrigin = `http://environment.localhost:${address.port}`;
-    const frozenTab = await runCauseEffect(browser.open(`${frozenOrigin}/spinning-frame`, "smoke-thread", "smoke-bot"));
+    const frozenTab = await runCauseEffect(
+      browser.open(`${frozenOrigin}/spinning-frame`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+    );
     const frozenContents = webContents
       .getAllWebContents()
       .find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(frozenOrigin));
@@ -1987,19 +1993,25 @@ async function main(): Promise<void> {
     if (!screenshot.startsWith("data:image/png;base64,")) throw new Error("Screenshot failed.");
     process.stdout.write("BrowserHost: screenshot passed.\n");
 
-    await runCauseEffect(browser.open(`${origin}/cookie?set=1`, "smoke-thread"));
-    const cookieTab = await runCauseEffect(browser.open(`${origin}/cookie`, "other-thread"));
+    await runCauseEffect(browser.open(`${origin}/cookie?set=1`, "smoke-thread", null, false, { waitForLoad: true }));
+    const cookieTab = await runCauseEffect(
+      browser.open(`${origin}/cookie`, "other-thread", null, false, { waitForLoad: true }),
+    );
     const cookieSnapshot = await runCauseEffect(browser.snapshot(cookieTab.id));
     if (!cookieSnapshot.text.includes("openbot=shared")) throw new Error("Cookies were not shared.");
     process.stdout.write("BrowserHost: shared cookies passed.\n");
 
-    const firstCachedTab = await runCauseEffect(browser.open(`${origin}/cached`, "smoke-thread"));
+    const firstCachedTab = await runCauseEffect(
+      browser.open(`${origin}/cached`, "smoke-thread", null, false, { waitForLoad: true }),
+    );
     const firstCachedSnapshot = await runCauseEffect(browser.snapshot(firstCachedTab.id));
     if (!firstCachedSnapshot.text.includes("version:1")) {
       throw new Error("Initial cached page did not load.");
     }
     cachedPageVersion = 2;
-    const revalidatedTab = await runCauseEffect(browser.open(`${origin}/cached`, "smoke-thread"));
+    const revalidatedTab = await runCauseEffect(
+      browser.open(`${origin}/cached`, "smoke-thread", null, false, { waitForLoad: true }),
+    );
     const revalidatedSnapshot = await runCauseEffect(browser.snapshot(revalidatedTab.id));
     if (!revalidatedSnapshot.text.includes("version:2")) {
       throw new Error("A new top-level navigation reused stale cached content.");
@@ -2014,7 +2026,9 @@ async function main(): Promise<void> {
       throw new Error("A failed navigation leaked a browser tab.");
     }
     // A person's tab stays on the address that failed, so the person sees where it failed (#5630).
-    await expectFailure(() => runCauseEffect(browser.open(`${origin}/abort`)));
+    await expectFailure(() =>
+      runCauseEffect(browser.open(`${origin}/abort`, null, null, false, { waitForLoad: true })),
+    );
     const keptTabs = browser.listTabs().filter((tab) => !tabIdsBeforeAbort.has(tab.id));
     if (keptTabs.length !== 1 || keptTabs[0]?.url !== `${origin}/abort`) {
       throw new Error("A person's failed navigation did not keep its tab.");
@@ -2083,7 +2097,9 @@ async function main(): Promise<void> {
     }
     process.stdout.write("BrowserHost: agent control lifecycle passed.\n");
 
-    const persistedTab = await runCauseEffect(browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot"));
+    const persistedTab = await runCauseEffect(
+      browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+    );
     const persistedEnvironment = await callBrowserTool(browser, "set_environment", {
       tabId: persistedTab.id,
       preset: "mobile",
@@ -2513,7 +2529,9 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   const createdContents = new Promise<WebContents>((resolve) =>
     app.once("web-contents-created", (_event, created) => resolve(created)),
   );
-  const focusedOpen = runCauseEffect(browser.open(`${origin}/focus-navigation`, "smoke-thread", "smoke-bot", true));
+  const focusedOpen = runCauseEffect(
+    browser.open(`${origin}/focus-navigation`, "smoke-thread", "smoke-bot", true, { waitForLoad: true }),
+  );
   const openedContents = await createdContents;
   openedContents.once("did-navigate", () => {
     openedFocusedTab = webContents.getFocusedWebContents() === openedContents;
@@ -2545,7 +2563,9 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   focusSentinel.webContents.on("blur", () => {
     focusLosses += 1;
   });
-  const backgroundTab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot"));
+  const backgroundTab = await runCauseEffect(
+    browser.open(origin, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+  );
   if (webContents.getFocusedWebContents() !== focusSentinel.webContents) {
     throw new Error("A background browser open stole focus from an unrelated application renderer.");
   }
@@ -2568,7 +2588,9 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   }
   // An agent click opens a popup, and the popup closes itself after sign-in. The visible panel
   // shows both changes; neither may take focus from the person typing.
-  const opener = await runCauseEffect(browser.open(`${origin}/popup-parent`, "smoke-thread", "smoke-bot"));
+  const opener = await runCauseEffect(
+    browser.open(`${origin}/popup-parent`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+  );
   const popupClick = await callBrowserTool(browser, "click", {
     tabId: opener.id,
     target: { kind: "role", role: "button", name: "Blank popup", exact: true },
@@ -2614,7 +2636,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
  * redirected page, and each navigation must succeed.
  */
 async function runRedirectNavigationScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot"));
+  const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", false, { waitForLoad: true }));
   const outcomes: { via: string; url: string; success: boolean; finalUrl?: string; error?: string }[] = [];
   try {
     for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -2633,7 +2655,9 @@ async function runRedirectNavigationScenario(browser: BrowserHost, origin: strin
           success: exit._tag === "Success",
           ...(exit._tag === "Success" ? {} : { error: String(exit.cause) }),
         });
-        const opened = await Effect.runPromiseExit(browser.open(url, "smoke-thread", "smoke-bot"));
+        const opened = await Effect.runPromiseExit(
+          browser.open(url, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+        );
         outcomes.push({
           via: "open",
           url,
@@ -2665,8 +2689,10 @@ async function runRedirectNavigationScenario(browser: BrowserHost, origin: strin
 }
 
 async function runBackgroundScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot"));
-  const other = await runCauseEffect(browser.open(`${origin}/child`, "other-thread", "other-agent"));
+  const tab = await runCauseEffect(browser.open(origin, "smoke-thread", "smoke-bot", false, { waitForLoad: true }));
+  const other = await runCauseEffect(
+    browser.open(`${origin}/child`, "other-thread", "other-agent", false, { waitForLoad: true }),
+  );
   const failures: string[] = [];
   try {
     // Neither page has been displayed. A different agent now owns the active tab.
@@ -2791,7 +2817,7 @@ async function runWaitDeadlines(browser: BrowserHost, tabId: string, v2Contents:
   if (!address || isString(address)) throw new Error("Local server address was not available.");
   const frozenClickOrigin = `http://frozen-click.localhost:${address.port}`;
   const frozenClickTab = await runCauseEffect(
-    browser.open(`${frozenClickOrigin}/spinning-frame`, "smoke-thread", "smoke-bot"),
+    browser.open(`${frozenClickOrigin}/spinning-frame`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
   );
   const frozenClickContents = webContents
     .getAllWebContents()
@@ -3382,7 +3408,9 @@ async function waitForKeyInput(browser: BrowserHost, tabId: string, contents: We
 
 async function runDoubleClickScenario(browser: BrowserHost, origin: string): Promise<void> {
   const doubleUrl = `${origin}/blocking-frame?double-click`;
-  const doubleTab = await runCauseEffect(browser.open(doubleUrl, "smoke-thread", "smoke-bot"));
+  const doubleTab = await runCauseEffect(
+    browser.open(doubleUrl, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+  );
   try {
     const doubleContents = webContents
       .getAllWebContents()
@@ -4017,8 +4045,12 @@ async function runWedgedFrameEvaluation(browser: BrowserHost, origin: string): P
 }
 
 async function runToolBoundaryScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const tab = await runCauseEffect(browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot"));
-  const otherAgentTab = await runCauseEffect(browser.open(`${origin}/cookie`, "smoke-thread", "other-bot"));
+  const tab = await runCauseEffect(
+    browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+  );
+  const otherAgentTab = await runCauseEffect(
+    browser.open(`${origin}/cookie`, "smoke-thread", "other-bot", false, { waitForLoad: true }),
+  );
   try {
     const invalidToolArguments = [
       ["click", { tabId: tab.id, target: { kind: "point", x: 10, y: 10 }, clickCount: 1.5 }],
@@ -4081,7 +4113,9 @@ async function runToolBoundaryScenario(browser: BrowserHost, origin: string): Pr
     if (crossAgentClose.success || !browser.listTabs().some((candidate) => candidate.id === otherAgentTab.id)) {
       throw new Error("Dynamic browser tools closed another agent's tab.");
     }
-    const closableToolTab = await runCauseEffect(browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot"));
+    const closableToolTab = await runCauseEffect(
+      browser.open(`${origin}/cookie`, "smoke-thread", "smoke-bot", false, { waitForLoad: true }),
+    );
     const firstClose = runCauseEffect(
       browser.handleDynamicTool({
         threadId: "smoke-thread",
@@ -4151,7 +4185,9 @@ async function checkOnePersistencePage(
   expectedStored: boolean,
 ): Promise<void> {
   const tab = await runCauseEffect(
-    browser.open(`${origin}/persistence?phase=${encodeURIComponent(phase)}`, "persistence-thread"),
+    browser.open(`${origin}/persistence?phase=${encodeURIComponent(phase)}`, "persistence-thread", null, false, {
+      waitForLoad: true,
+    }),
   );
   try {
     const snapshot = await waitForPersistenceSnapshot(browser, tab.id);
@@ -4315,7 +4351,9 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
   );
   const takeover = await openTabWithContents(browser, `${origin}/cookie-banner?manual`, "smoke-thread", "smoke-bot");
   const existingIds = new Set(webContents.getAllWebContents().map((contents) => contents.id));
-  const personTab = await runCauseEffect(browser.open(`${origin}/cookie-banner`));
+  const personTab = await runCauseEffect(
+    browser.open(`${origin}/cookie-banner`, null, null, false, { waitForLoad: true }),
+  );
   const person = webContents
     .getAllWebContents()
     .find((candidate) => !existingIds.has(candidate.id) && !candidate.isDestroyed());
@@ -4369,7 +4407,7 @@ async function openTabWithContents(
   ownerAgentId?: string,
 ): Promise<{ tab: Effect.Success<ReturnType<BrowserHost["open"]>>; contents: WebContents }> {
   const existingIds = new Set(webContents.getAllWebContents().map((contents) => contents.id));
-  const tab = await runCauseEffect(browser.open(url, ownerThreadId, ownerAgentId));
+  const tab = await runCauseEffect(browser.open(url, ownerThreadId, ownerAgentId, false, { waitForLoad: true }));
   const contents = webContents
     .getAllWebContents()
     .find((candidate) => !existingIds.has(candidate.id) && !candidate.isDestroyed());
@@ -4418,13 +4456,17 @@ function toolError(result: DynamicToolResult): string {
 }
 
 async function runIdentityScenario(browser: BrowserHost, origin: string): Promise<void> {
-  const headerTab = await runCauseEffect(browser.open(`${origin}/headers`, "smoke-thread"));
+  const headerTab = await runCauseEffect(
+    browser.open(`${origin}/headers`, "smoke-thread", null, false, { waitForLoad: true }),
+  );
   const initial = await checkBrowserIdentity(browser, headerTab.id);
   await runCauseEffect(browser.reload(headerTab.id));
   const reloaded = await checkBrowserIdentity(browser, headerTab.id);
   await runCauseEffect(browser.loadUrl(headerTab.id, `${origin}/headers?source=navigation`));
   const navigated = await checkBrowserIdentity(browser, headerTab.id);
-  const secondTab = await runCauseEffect(browser.open(`${origin}/headers?source=second-tab`, "smoke-thread"));
+  const secondTab = await runCauseEffect(
+    browser.open(`${origin}/headers?source=second-tab`, "smoke-thread", null, false, { waitForLoad: true }),
+  );
   const second = await checkBrowserIdentity(browser, secondTab.id);
   await runIdentityFrameProbe(browser, origin);
   const requestedHints = await runRequestedHintsProbe(browser, origin);
@@ -4462,7 +4504,7 @@ function hintHeaderValue(value: unknown): string {
 
 /** A site gets the hints that it asked for, from its next request, with the values that its page reads. */
 async function runRequestedHintsProbe(browser: BrowserHost, origin: string) {
-  const tab = await runCauseEffect(browser.open(`${origin}/hints`, "smoke-thread"));
+  const tab = await runCauseEffect(browser.open(`${origin}/hints`, "smoke-thread", null, false, { waitForLoad: true }));
   const read = async () => {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
@@ -4538,7 +4580,9 @@ async function checkBrowserIdentity(browser: BrowserHost, tabId: string): Promis
 async function runIdentityFrameProbe(browser: BrowserHost, origin: string): Promise<void> {
   // Every source must present the same identity the session carries: a subframe or worker that
   // falls back to a different string reads as a second, unknown client next to the page.
-  const frameTab = await runCauseEffect(browser.open(`${origin}/identity-frame`, "smoke-thread"));
+  const frameTab = await runCauseEffect(
+    browser.open(`${origin}/identity-frame`, "smoke-thread", null, false, { waitForLoad: true }),
+  );
   try {
     const deadline = Date.now() + 15_000;
     let report: Record<string, string> = {};

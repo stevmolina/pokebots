@@ -144,7 +144,9 @@ async function main(): Promise<void> {
     const open = async (mode = "ordinary") => {
       const id = `form-${++sequence}`;
       const tab = await runCauseEffect(
-        host.open(`${origin}/form?id=${id}&mode=${mode}`, "fixture-thread", "fixture-agent"),
+        host.open(`${origin}/form?id=${id}&mode=${mode}`, "fixture-thread", "fixture-agent", false, {
+          waitForLoad: true,
+        }),
       );
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing owned fixture contents.");
@@ -384,7 +386,9 @@ async function main(): Promise<void> {
         ),
     );
     const protectedTab = await runCauseEffect(
-      host.open("https://fill-protection.openbot.test/", "fixture-thread", "fixture-agent"),
+      host.open("https://fill-protection.openbot.test/", "fixture-thread", "fixture-agent", false, {
+        waitForLoad: true,
+      }),
     );
     const protectedSnapshot = snapshotSchema.parse(
       json(await call("snapshot", { tabId: protectedTab.id, image: "never" })),

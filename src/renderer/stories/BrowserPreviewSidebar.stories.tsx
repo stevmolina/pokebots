@@ -64,6 +64,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const MultipleCards: Story = {};
+export const PendingOpen: Story = {
+  args: {
+    tabs: [],
+    pendingTabs: [
+      {
+        id: "pending-docs",
+        url: "https://docs.example.test/getting-started",
+        title: "docs.example.test",
+      },
+    ],
+  },
+};
 export const Loading: Story = { args: { suspended: true } };
 export const FailedCapture: Story = { args: { tabs: [tabs[1]] } };
 export const Empty: Story = { args: { tabs: [] } };

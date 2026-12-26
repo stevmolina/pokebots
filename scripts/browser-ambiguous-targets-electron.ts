@@ -92,7 +92,9 @@ async function main(): Promise<void> {
     const candidateLines = (message: string) => message.split("\n").filter((line) => /^\d+\. /u.test(line));
     const clicks = (contents: WebContents) => contents.executeJavaScript("window.fixtureClicks", true);
 
-    const tab = await runCauseEffect(host.open(`${origin}/calendar`, THREAD_ID, "fixture-agent"));
+    const tab = await runCauseEffect(
+      host.open(`${origin}/calendar`, THREAD_ID, "fixture-agent", false, { waitForLoad: true }),
+    );
     const tabId = tab.id;
     const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
     assert(contents, "Missing fixture contents.");

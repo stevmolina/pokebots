@@ -77,7 +77,7 @@ export default function BrowserFullViewAdapter() {
       ? readTabProfilesWithProxies(calls)
       : calls.tabProfiles;
   });
-  const profileForTab = createBrowserTabProfiles(readTabProfiles, allBrowserTabs);
+  const profileForTab = createBrowserTabProfiles(readTabProfiles, allBrowserTabs, browserExpandedOpen);
 
   createEffect(
     () => ({ id: serverId(), listed: allBrowserTabs() }),

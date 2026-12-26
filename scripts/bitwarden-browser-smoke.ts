@@ -86,7 +86,9 @@ export async function runBitwardenBrowserSmoke(browser: BrowserHost): Promise<vo
       throw new Error("Invalid vault metadata.");
     checks.push("metadata contains no credential values");
     for (const method of ["password", "authenticator"] as const) {
-      const tab = await runCauseEffect(browser.open(`${ORIGIN}/bitwarden-${method}`, "secret-thread", "secret-agent"));
+      const tab = await runCauseEffect(
+        browser.open(`${ORIGIN}/bitwarden-${method}`, "secret-thread", "secret-agent", false, { waitForLoad: true }),
+      );
       try {
         const contents = webContents.getAllWebContents().find((entry) => entry.getURL() === tab.url);
         if (!contents) throw new Error("Missing Bitwarden fixture page.");

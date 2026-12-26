@@ -8,10 +8,19 @@ import { createEffect, createMemo, createSignal, createStore, For, onSettled, Sh
 
 /** The side panel has one width for all its panes, so this pane has the smallest width of the settings pane. */
 const BROWSER_PANEL_MIN = SETTINGS_PANEL_DEFAULT;
+/** How quickly a newly opening tab retries capture while waiting for its first painted preview frame. */
+const INITIAL_LOADING_CAPTURE_INTERVAL = 500;
 /** How often the preview of a tab that loads, or that an agent acts in, shows the page again. */
 const BUSY_CAPTURE_INTERVAL = 3000;
 /** How often the preview of another tab shows the page again. */
 const IDLE_CAPTURE_INTERVAL = 20_000;
+
+/** A newly clicked link whose tab open request is still in flight on the host. */
+export interface PendingBrowserTab {
+  id: string;
+  url: string;
+  title: string;
+}
 
 interface BrowserPreviewSidebarProps {
   capturePreview?: ((tabId: string) => Promise<BrowserPreview>) | undefined;
@@ -20,6 +29,8 @@ interface BrowserPreviewSidebarProps {
   saveWidth: (width: number) => void;
   resetWidth: () => void;
   tabs: BrowserTab[];
+  /** Optimistic loading cards for tab open requests still in flight. */
+  pendingTabs?: readonly PendingBrowserTab[] | undefined;
   /** The tabs that an agent acts in now. */
   busyTabIds?: ReadonlySet<string> | undefined;
   hidden: boolean;
@@ -99,7 +110,10 @@ export default function BrowserPreviewSidebar(props: BrowserPreviewSidebarProps)
             />
           )}
         </For>
-        <Show when={props.tabs.length === 0}>
+        <For each={props.pendingTabs ?? []} keyed={(tab) => tab.id}>
+          {(tab) => <PendingBrowserPreviewCard tab={tab()} />}
+        </For>
+        <Show when={props.tabs.length === 0 && (props.pendingTabs?.length ?? 0) === 0}>
           <div class="browser-empty-state">
             <Monitor aria-hidden="true" />
             <strong>{t("browser.previews.empty")}</strong>
@@ -130,7 +144,7 @@ export function BrowserPreviewCard(props: {
     preview: null,
     failed: false,
   });
-  const [visible, setVisible] = createSignal(false);
+  const [visible, setVisible] = createSignal(true);
   const [documentVisible, setDocumentVisible] = createSignal(!document.hidden);
   let element: HTMLDivElement | undefined;
   let pending: Promise<void> | undefined;
@@ -139,12 +153,15 @@ export function BrowserPreviewCard(props: {
   const title = () => props.tab.title || props.tab.url || t("browser.preview.pageFallback");
 
   onSettled(() => {
-    const observer = new IntersectionObserver((entries) => setVisible(entries.some((entry) => entry.isIntersecting)));
-    if (element) observer.observe(element);
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? undefined
+        : new IntersectionObserver((entries) => setVisible(entries.some((entry) => entry.isIntersecting)));
+    if (element && observer) observer.observe(element);
     const visibilityChanged = () => setDocumentVisible(!document.hidden);
     document.addEventListener("visibilitychange", visibilityChanged);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
       document.removeEventListener("visibilitychange", visibilityChanged);
     };
   });
@@ -166,7 +183,10 @@ export function BrowserPreviewCard(props: {
       let timer: ReturnType<typeof setTimeout> | undefined;
       // Read when the next capture is set: the agent can start or stop in the tab between captures.
       const interval = () =>
-        untrack(() => (props.tab.loading || props.busy ? BUSY_CAPTURE_INTERVAL : IDLE_CAPTURE_INTERVAL));
+        untrack(() => {
+          if (props.tab.loading && !state.preview) return INITIAL_LOADING_CAPTURE_INTERVAL;
+          return props.tab.loading || props.busy ? BUSY_CAPTURE_INTERVAL : IDLE_CAPTURE_INTERVAL;
+        });
       // A page that is still loading often cannot be captured yet. Keep the skeleton until the load
       // ends; the end of the load starts a new capture.
       const failed = () => {
@@ -259,6 +279,23 @@ export function BrowserPreviewCard(props: {
           <X />
         </Button>
       </Show>
+    </div>
+  );
+}
+
+function PendingBrowserPreviewCard(props: { tab: PendingBrowserTab }) {
+  const { t } = useText();
+  const title = () => props.tab.title || props.tab.url || t("browser.preview.pageFallback");
+  return (
+    <div class="browser-preview-card browser-preview-card-pending" aria-busy="true">
+      <div class="browser-preview-open">
+        <span class="browser-preview-image">
+          <Skeleton class="browser-preview-loading" />
+        </span>
+        <span class="browser-preview-title" title={title()}>
+          {title()}
+        </span>
+      </div>
     </div>
   );
 }

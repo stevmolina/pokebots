@@ -779,6 +779,7 @@ const DEDUP_READ_POST_PATHS: ReadonlySet<string> = new Set([
   "/v1/admin/browser-profiles",
   "/v1/admin/agents/browser-profile",
   "/v1/admin/browser-proxies",
+  "/v1/browser/tab-profiles",
   "/v1/admin/skills",
 ]);
 
