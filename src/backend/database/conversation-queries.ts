@@ -62,6 +62,17 @@ const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
 const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
              AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
 
+/**
+ * Work that an agent does inside another chat has no row, so its messages stay out too. When the chat that
+ * asked is gone, the thread is a visible chat again.
+ */
+const INTERNAL_THREAD_EXCLUSION = `AND message.thread_id NOT IN (
+               SELECT work.thread_id FROM projection_agent_threads work
+               WHERE work.purpose = 'internal'
+                 AND work.parent_agent_id IN (SELECT agent_id FROM projection_threads)
+                 AND (work.parent_thread_id IS NULL
+                   OR work.parent_thread_id IN (SELECT thread_id FROM projection_agent_threads)))`;
+
 /** A thread for the owner of the server only. The query leaves it out, so that the total does not count it. */
 const OWNER_THREAD_EXCLUSION = `AND message.thread_id NOT LIKE '${OWNER_THREAD_PREFIX}%'`;
 
@@ -516,7 +527,12 @@ export class ConversationQueries {
                AND COALESCE(message.item_type, '') NOT LIKE '${MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX}%'
                AND COALESCE(message.item_type, '') NOT LIKE '${SETTING_LINK_ITEM_TYPE_PREFIX}%'
                AND json_extract(message.message_json, '$.routine') IS NULL
-               ${includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
+               ${
+                 includeSideThreads
+                   ? `${ARCHIVED_SIDE_THREAD_EXCLUSION}
+               ${INTERNAL_THREAD_EXCLUSION}`
+                   : SIDE_THREAD_EXCLUSION
+}
                ${ownerThreads ? "" : OWNER_THREAD_EXCLUSION}
                ${filter}
            )

@@ -1,4 +1,5 @@
 import { referenceName } from "@pokebots/contracts/chat-tag-references";
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { agentBrowserTabs, browserTabHost, browserTabTitle } from "@/features/browser/model/browser-tabs";
 import { selectLiveState } from "@/features/workspace/components/use-live-workspace";
@@ -49,7 +50,7 @@ export function useAgentMentionReferences(
     const references: MentionReference[] = [
       ...tabs.reverse().map(([id, name, host, url]) => ({ kind: "tab" as const, id, name, detail: host, search: url })),
       ...tasks
-        .filter((task) => task.id !== currentTaskId && referenceName(task.title))
+        .filter((task) => task.id !== currentTaskId && !isInternalTask(task) && referenceName(task.title))
         // Hermes has no `toSorted`. `filter` already made a new array, so `sort` changes no shared list.
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
         .map((task) => {

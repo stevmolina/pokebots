@@ -117,7 +117,12 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     // A message to another session of the sender asks for no answer unless the call says otherwise.
     // An answer that comes back on its own is how two sessions of one agent ping-pong.
     const onlySelf = recipientValues.length > 0 && recipientValues.every((recipient) => recipient === senderAgentId);
-    const resolvedExpectsReply = expectsReply ?? (onlySelf ? false : undefined);
+    const independent = params.arguments.independent;
+    if (independent !== undefined && typeof independent !== "boolean") {
+      throw new Error("independent must be a boolean.");
+    }
+    // The person follows an independent chat there, so this chat does not wait for its result either.
+    const resolvedExpectsReply = expectsReply ?? (onlySelf || independent ? false : undefined);
     const newThread = params.arguments.newThread;
     if (newThread !== undefined && typeof newThread !== "boolean") {
       throw new Error("newThread must be a boolean.");
@@ -146,6 +151,7 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
       return openBotToolFailure("threadTitle requires newThread.");
     }
     const openNewThread = newThread === true || (newThread === undefined && normalizedThreadTitle !== undefined);
+    if (independent && !openNewThread) return openBotToolFailure("independent requires newThread.");
     if (openNewThread && requestedTaskId) {
       return openBotToolFailure("Cannot combine taskId with newThread or threadTitle.");
     }
@@ -248,6 +254,13 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
             })
             .pipe(toToolOperationFailed),
         ownerOnly,
+        // This chat follows the work whose result comes back to it. Nobody would see the end of other work here,
+        // and the host sends no result to another session of the same agent, so that work is a chat of its own.
+        host.tasks.linkFrom(
+          senderAgentId,
+          senderThreadId,
+          independent || onlySelf || resolvedExpectsReply === false ? "independent" : "internal",
+        ),
       );
       if (!opened.ok) return openBotToolFailure(opened.error);
       const deliveries = yield* Effect.forEach(

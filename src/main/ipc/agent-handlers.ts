@@ -154,6 +154,11 @@ import {
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
+  AGENT_THREAD_PURPOSE_CAPABILITY,
+  AGENT_THREAD_PURPOSE_ROUTES,
+  withAgentThreadPurposes,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
+import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
   withAgentThreadQueues,
@@ -1588,6 +1593,22 @@ export function agentIpcHandlers({
                   init,
                 )
               : Effect.succeed(snapshot);
+          // Only a thread that an agent started has a purpose, so another list needs no read.
+          const withPurposes = (snapshot: import("@pokebots/contracts/ipc").AgentTasksSnapshot) =>
+            remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY) &&
+            snapshot.tasks.some((task) => task.origin === "agent")
+              ? remoteServers
+                  .request(
+                    serverId,
+                    AGENT_THREAD_PURPOSE_ROUTES.list,
+                    (value) => withAgentThreadPurposes(snapshot, value),
+                    init,
+                  )
+                  .pipe(
+                    // The threads show as chats until the next read. Without this, the agent had no thread list.
+                    Effect.catch(() => Effect.succeed(snapshot)),
+                  )
+              : Effect.succeed(snapshot);
           if (remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY)) {
             return runCauseEffect(
               remoteServers
@@ -1598,6 +1619,7 @@ export function agentIpcHandlers({
                     summaryTaskReads.set(taskReadsKey(serverId, agentId), { reads, fetchedAt: Date.now() });
                     return snapshot;
                   }),
+                  Effect.flatMap(withPurposes),
                   Effect.flatMap(withPending),
                 ),
             );
@@ -1675,6 +1697,7 @@ export function agentIpcHandlers({
               if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
               // A thread that picked its own model shows it; one that follows its agent shows none.
               if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
+              snapshot = yield* withPurposes(snapshot);
               return yield* withPending(queues ? withAgentThreadQueues(snapshot, queues) : snapshot);
             }),
           );
@@ -1839,6 +1862,19 @@ export function agentIpcHandlers({
             taskId: parsed.taskId,
             title: parsed.title,
           }),
+      }),
+      // The action is hidden on a host without `agent-thread-purpose-v1`, which names no internal thread.
+      promoteTask: scopedHandler(parseAgentTask, {
+        local: (parsed) => service.promoteTask(parsed),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_PURPOSE_ROUTES.promote, acceptEmpty, {
+              method: "POST",
+              body: agentTaskBody(parsed),
+            }),
+          );
+        },
       }),
       // A joined server changes the model of one thread through `agent-thread-runtime-v1`. The picker
       // of a thread is hidden on a host without it, so an older host never gets this call.

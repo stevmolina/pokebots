@@ -138,6 +138,7 @@ export const messages = {
   "conversation.threads.error.archive": "채팅을 정리할 수 없어요.",
   "conversation.threads.error.restore": "채팅을 복원할 수 없어요.",
   "conversation.threads.error.rename": "채팅 이름을 바꿀 수 없어요.",
+  "conversation.threads.error.promote": "이 작업을 채팅으로 표시할 수 없어요.",
   "conversation.threads.error.runtime": "이 채팅의 모델을 바꿀 수 없어요.",
   "conversation.threads.runtimeNote": "이 채팅만 바뀌어요. 에이전트와 다른 채팅은 기존 모델을 유지해요.",
   "conversation.threads.error.delete": "채팅을 삭제할 수 없어요.",

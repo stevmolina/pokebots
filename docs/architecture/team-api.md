@@ -652,6 +652,21 @@ and `chat` on it (else 403). The host leaves out a parent agent that is hidden, 
 `src/main/team-api/route-agent-thread-lineage.ts` owns it. Without the capability a client shows no
 Lineage and no "From" bar; the rows of the running workers stay.
 
+The optional `agent-thread-purpose-v1` capability (protocol 10 only) adds
+`POST /v1/agent-thread-purpose/list` (`agentId`) and `POST /v1/agent-thread-purpose/promote` (`agentId`,
+`taskId`). The list gives what an agent made each side thread for. `internal` is work for the chat that
+asked: `start_agent_task`, or `send_message` with `newThread`. `independent` is a chat of its own:
+`start_task`, or `send_message` with `newThread` and `independent`. The host stores the purpose and the
+parent chat when the thread starts (`projection_agent_threads`, migration 70), and never reads them from
+text. Clients show internal work above the message box of its parent chat, and in no list, count or
+notification of its own. The parent chat is in `backgroundWork` of the runtime snapshot while such work
+runs. `promote` makes internal work a chat of its own, and so does a message from a person in it. A
+member needs a visible agent (else 404) and `chat` on it (else 403). The host leaves out internal work
+whose parent chat is gone, or that the member cannot open, so it stays a visible chat.
+`agent-tasks-changed` has no purpose, so a client reads the list again for a new thread that an agent
+started. `src/main/team-api/route-agent-thread-purpose.ts` owns it. Without the capability each side
+thread stays a visible chat, as before.
+
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,
 `reasoningEffort`, optional `providerAccountId`). The released `runtime-snapshot` event does not carry

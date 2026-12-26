@@ -139,6 +139,7 @@ export const messages = {
   "conversation.threads.error.archive": "Kan de chat niet afronden.",
   "conversation.threads.error.restore": "Kan de chat niet herstellen.",
   "conversation.threads.error.rename": "Kan de chat niet hernoemen.",
+  "conversation.threads.error.promote": "Kan dit werk niet als chat tonen.",
   "conversation.threads.error.runtime": "Kan het model van deze chat niet wijzigen.",
   "conversation.threads.runtimeNote": "Wijzigt alleen deze chat. De agent en zijn andere chats houden hun model.",
   "conversation.threads.error.delete": "Kan de chat niet verwijderen.",

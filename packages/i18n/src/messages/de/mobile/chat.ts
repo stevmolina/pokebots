@@ -690,6 +690,7 @@ export const messages = {
     "Dieser Host kann Chats nicht umbenennen oder löschen. Aktualisiere Pokebots auf dem Host.",
   "mobile.chat.threads.error.rename": "Der Chat konnte nicht umbenannt werden.",
   "mobile.chat.threads.error.delete": "Der Chat konnte nicht gelöscht werden.",
+  "mobile.chat.threads.error.promote": "Diese Arbeit konnte nicht als Chat angezeigt werden.",
   "mobile.chat.channelWork.working": "Arbeitet in {channel}",
   "mobile.chat.channelWork.waiting": "Wartet in {channel} auf dich",
   "mobile.chat.channelWork.open": "{label}. Öffnet den Kanal.",

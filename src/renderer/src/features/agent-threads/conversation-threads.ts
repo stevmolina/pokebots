@@ -8,6 +8,7 @@ import {
   type ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
 import { isAgentTaskActive, taskApproval } from "@pokebots/team-client/agent-tasks";
+import { isInternalTask, raisedWaits, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import {
   type ChatPhase,
   type ChatState,
@@ -33,7 +34,7 @@ import {
   type ThreadStatus,
   threadBusy,
 } from "@pokebots/ui/features/conversation/threads/thread-types";
-import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentState, SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
@@ -69,6 +70,8 @@ export interface ConversationThreadsInput {
   prompts: readonly PromptEvent[];
   /** The browser takeovers that wait on the server. A side thread's turn waits for the one of its own thread. */
   takeovers: readonly BrowserTakeoverRequest[];
+  /** What the internal work of each chat waits for (`raisedTaskWaits`). */
+  raisedWaits?: (() => ReadonlyMap<string, SidebarWaitReason>) | undefined;
   newThreadTitle: string;
   onRespondApproval: (
     approval: AgentApproval,
@@ -248,6 +251,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const snapshot = tasks.snapshot(agentId);
   const list = snapshot?.tasks ?? tabs.startedTasks(agentId);
   const activeId = tabs.activeId(agentId);
+  /** Internal work has no row. The one that the person opened from its parent chat shows while it is open. */
+  const chats = list.filter((task) => !isInternalTask(task) || task.id === activeId);
   const startingThreads = tabs.starting(agentId);
   /** The open thread, while the host does not have it yet. */
   const starting = startingThreads.find((entry) => entry.id === activeId);
@@ -255,7 +260,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     main: { title: input.mainTitle, updatedAt: agent.updatedAt, ...input.mainChat() },
     activeId,
     draft: tabs.hasDraft(agentId),
-    tasks: list,
+    tasks: chats,
     draftTitle: input.newThreadTitle,
     starting: startingThreads.map((entry) => ({
       id: entry.id,
@@ -265,7 +270,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       status: { kind: entry.failed ? "failed" : "working" },
     })),
     hidden: tabs.hidden(),
-    waitsFor: (task) => taskWaitsFor(task, { approvals, prompts, takeovers }),
+    waitsFor: (task) =>
+      taskWaitsFor(task, { approvals, prompts, takeovers }) ??
+      input.raisedWaits?.().get(shownChatKey({ agentId, taskId: task.id })),
     unread: (task) => tasks.unreadCount(task),
     busy: (task) => tasks.sendingToTask(task.id),
   };
@@ -477,10 +484,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       : undefined,
   };
   return {
-    background: list.filter((task) => task.state === "running" || task.state === "queued"),
+    background: chats.filter((task) => task.state === "running" || task.state === "queued"),
     header,
     side: {
-      tabs: sideThreadTabs(listInput, tabs.sideIds(agentId)),
+      tabs: sideThreadTabs({ ...listInput, tasks: list }, tabs.sideIds(agentId)),
       thread: sideThread,
       onToSide: (id) => tabs.toSide(agentId, id),
       onToChat: (id) => tabs.toChat(agentId, id),
@@ -700,6 +707,28 @@ export function taskWaitsFor(task: AgentTask, waits: ThreadWaits): SidebarWaitRe
   if (ofTaskThread(task, waits.prompts) !== undefined) return "question";
   if (ofTaskThread(task, waits.takeovers) !== undefined) return "takeover";
   return undefined;
+}
+
+/** What the internal work of each chat waits for, by `shownChatKey`. The chat that asked for it needs the person. */
+export function raisedTaskWaits(
+  snapshots: readonly ({ tasks: readonly AgentTask[] } | undefined)[],
+  waits: ThreadWaits,
+): ReadonlyMap<string, SidebarWaitReason> {
+  if (waits.approvals.length + waits.prompts.length + waits.takeovers.length === 0) return NO_RAISED_WAITS;
+  return raisedWaits(
+    snapshots.flatMap((snapshot) => snapshot?.tasks ?? []),
+    (task) => taskWaitsFor(task, waits),
+  );
+}
+
+const NO_RAISED_WAITS: ReadonlyMap<string, SidebarWaitReason> = new Map();
+
+/** The state of an agent's own chat when its internal work waits for the person: the chat needs them. */
+export function withRaisedWait(
+  state: SidebarAgentState | undefined,
+  reason: SidebarWaitReason | undefined,
+): SidebarAgentState | undefined {
+  return reason && state?.kind !== "waiting" ? { kind: "waiting", reason, detail: null } : state;
 }
 
 /** The question or takeover that the turn of this task waits for: the one of the task's own thread. */

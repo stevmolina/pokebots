@@ -192,7 +192,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "start_task":
     case "start_agent_task":
     case "stop_agent_task":
-      return "Follow openbot.start_task in the chat header tab. openbot.start_agent_task posts back here. Stop it with openbot.stop_agent_task. Tasks share a workspace and have separate browser tabs. Both inherit agent settings. Override provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
+      return "A new thread that the user asks for is openbot.start_task: a visible chat of its own. A sub-agent, or work that you split up yourself, is openbot.start_agent_task: it stays inside this chat and posts back here. Stop it with openbot.stop_agent_task. Tasks share a workspace and have separate browser tabs. Both inherit agent settings. Override provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":
@@ -204,7 +204,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_message":
       return [
         RECIPIENT_RULE,
-        'Side threads: use newThread true (optional threadTitle) for a new side thread, taskId for an open non-routine thread (openThreads in list_agents/read_agent), or taskId "main" for main chat. You may message another session of yourself, not the current thread; self-session messages default expectsReply to false.',
+        'Side threads: use newThread true (optional threadTitle) for a new side thread, which stays inside this chat while this chat waits for its result (add independent true only when the user asked for a new thread or chat), taskId for an open non-routine thread (openThreads in list_agents/read_agent), or taskId "main" for main chat. You may message another session of yourself, not the current thread; self-session messages default expectsReply to false.',
         "Replies never forward automatically. In channels, use channel_assign, channel_transfer, channel_reply, or channel_result. With expectsReply true, Pokebots sends the result back once later; wait_agent is only for provider subagents. Never message only to thank, confirm receipt, or say done.",
       ].join("\n");
     case "list_channels":

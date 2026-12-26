@@ -1,4 +1,5 @@
 import { isAgentTaskOpen } from "@pokebots/team-client/agent-tasks";
+import { ownChats } from "@pokebots/team-client/chat-lineage";
 import { addCalendarDays, calendarDayOf } from "@pokebots/team-client/routine-calendar-dates";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
@@ -151,10 +152,11 @@ export function useDrawerServerValues(server: MobileServer | undefined, open: bo
   const digits = cost !== null && cost >= 100 ? 0 : 2;
   // The threads with agent messages that the person has not read, else the threads that run. The host
   // keeps the read marks; a host without them shows only the threads that run.
-  const unread = serverTasks.tasks.filter(
+  const chats = ownChats(serverTasks.tasks);
+  const unread = chats.filter(
     (task) => isAgentTaskOpen(task) && (threadReads?.get(task.id)?.unreadCount ?? 0) > 0,
   ).length;
-  const working = serverTasks.tasks.filter((task) => isAgentTaskOpen(task) && task.state === "running").length;
+  const working = chats.filter((task) => isAgentTaskOpen(task) && task.state === "running").length;
   // An online host has sent its capabilities. The counts of a failed list are not complete, so the
   // phone does not keep them.
   const tasksLoaded = online && (!serverTasks.supported || (enabled && serverTasks.ready && threadReadsReady));

@@ -150,6 +150,7 @@ import { WORKFLOWS_CAPABILITY } from "@pokebots/contracts/team-protocol/workflow
 import { runTeamEffect } from "@pokebots/team-client";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { channelForThread } from "@pokebots/team-client/channel-notifications";
+import { shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { markRemoteSync } from "@pokebots/team-client/sync-marks";
 import {
   cancelHostUpdate,
@@ -318,7 +319,9 @@ import {
   conversationThreads,
   createChatVisits,
   type MainChatActivity,
+  raisedTaskWaits,
   taskWaitsFor,
+  withRaisedWait,
 } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { type NewAgentDraft, newAgentInput } from "../agents/agent-create-input";
@@ -1402,7 +1405,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const task = tasks?.snapshot(agentId)?.tasks.find((entry) => entry.id === sessionId);
     if (!tasks || !task) return undefined;
     const { approvals, prompts, takeovers } = workspace.state;
-    if (taskWaitsFor(task, { approvals, prompts, takeovers })) return "waiting";
+    // A thread also waits when the internal work that it asked for waits.
+    if (
+      taskWaitsFor(task, { approvals, prompts, takeovers }) ||
+      raisedByWork().has(shownChatKey({ agentId, taskId: task.id }))
+    )
+      return "waiting";
     if (task.state === "running") return "working";
     return tasks.unreadCount(task) > 0 ? "unread" : undefined;
   }
@@ -3394,13 +3402,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return settlement;
   }
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  const threadWaits = createMemo(() => ({
+    approvals: workspace.state.approvals,
+    prompts: workspace.state.prompts,
+    takeovers: workspace.state.takeovers,
+  }));
+  /** What the internal work of each chat waits for: the chat that asked for it shows the wait. */
+  const raisedByWork = createMemo(() =>
+    raisedTaskWaits(
+      workspace.profiles().map((agent) => agentThreads()?.tasks.snapshot(agent.id)),
+      threadWaits(),
+    ),
+  );
   const mainThreadActivity = createMemo(() => {
     const activity = sidebarActivity();
     return new Map(
       workspace.profiles().map((agent) => [
         agent.id,
         sidebarMainThreadActivity({
-          state: sidebarAgentStates()[agent.id],
+          state: withRaisedWait(
+            sidebarAgentStates()[agent.id],
+            raisedByWork().get(shownChatKey({ agentId: agent.id, taskId: null })),
+          ),
           updatedAt: agent.updatedAt,
           workId: activity.activeTurns[agent.id] ?? undefined,
           backgroundWorkSince: workspace.state.backgroundWork[backgroundWorkKey(agent.id, null)],
@@ -3446,11 +3469,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks: current.tasks,
       tabs: current.tabs,
       activeAgentId: () => (tasksOpen() || channelOpen() ? "" : (workspace.state.selectedId ?? "")),
-      waits: () => ({
-        approvals: workspace.state.approvals,
-        prompts: workspace.state.prompts,
-        takeovers: workspace.state.takeovers,
-      }),
+      waits: threadWaits,
+      raisedWaits: raisedByWork,
       backgroundWorkSince: (agentId, taskId) => workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)],
       // The tab is written first, so the chat opens on it.
       openThread: (agentId, threadId) => {
@@ -3465,7 +3485,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
   const selectedMainChat = (agentId: string): MainChatActivity => {
-    const state = sidebarAgentStates()[agentId];
+    const state = withRaisedWait(
+      sidebarAgentStates()[agentId],
+      raisedByWork().get(shownChatKey({ agentId, taskId: null })),
+    );
     const activity = mainThreadActivity().get(agentId);
     const phase = activity?.phase ?? "idle";
     return {
@@ -3500,6 +3523,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       approvals: workspace.state.approvals,
       prompts: workspace.state.prompts,
       takeovers: workspace.state.takeovers,
+      raisedWaits: raisedByWork,
       newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
       mainChat: () => selectedMainChat(agent.id),
@@ -3538,6 +3562,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       agents: workspace.profiles,
       tasks: current.tasks,
       tabs: current.tabs,
+      waits: threadWaits,
+      offline: () => workspace.state.workspaceLoaded && workspace.state.status !== "online",
       selectAgent: (agentId) => {
         setMobilePane("conversation");
         void select(agentId);

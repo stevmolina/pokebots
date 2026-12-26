@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { chatActivity, taskChatPhase } from "@pokebots/team-client/chat-state";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -35,6 +36,8 @@ export interface SidebarAgentThreadsInput {
   /** The agent whose chat is open, or an empty string. */
   activeAgentId: () => string;
   waits: () => ThreadWaits;
+  /** What the internal work of each chat waits for (`raisedWaits`). */
+  raisedWaits?: (() => ReadonlyMap<string, SidebarWaitReason>) | undefined;
   backgroundWorkSince?: (agentId: string, taskId: string) => number | undefined;
   /** Opens the agent's chat at the thread. */
   openThread: (agentId: string, threadId: string) => void;
@@ -52,20 +55,24 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
   if (!tasks.available() && !input.reconnecting?.()) return undefined;
   // A hover, a focus and an open list can all ask for one agent before its first list comes back.
   const reading = new Set<string>();
+  const waitOf = (task: AgentTask, waits: ThreadWaits) =>
+    taskWaitsFor(task, waits) ?? input.raisedWaits?.().get(shownChatKey({ agentId: task.agentId, taskId: task.id }));
   const openTasks = (agentId: string) => {
     const hidden = tabs.hidden();
-    return (tasks.snapshot(agentId)?.tasks ?? []).filter((task) => task.state !== "closed" && !hidden.has(task.id));
+    return ownChats(tasks.snapshot(agentId)?.tasks ?? []).filter(
+      (task) => task.state !== "closed" && !hidden.has(task.id),
+    );
   };
   return {
     // The closed threads too: the Settled section lists them.
     activity: (agentId) => {
       const waits = input.waits();
       const hidden = tabs.hidden();
-      return (tasks.snapshot(agentId)?.tasks ?? [])
+      return ownChats(tasks.snapshot(agentId)?.tasks ?? [])
         .filter((task) => !hidden.has(task.id))
         .map((task) =>
           sidebarTaskActivity(task, {
-            waiting: taskWaitsFor(task, waits),
+            waiting: waitOf(task, waits),
             messages: tasks.conversation(task.id)?.messages,
             backgroundWorkSince: input.backgroundWorkSince?.(agentId, task.id),
             unread: tasks.unreadCount(task),
@@ -77,7 +84,7 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     threads: (agentId) => {
       const waits = input.waits();
       return sidebarSessionItems(openTasks(agentId), (task) => {
-        const item = sideThreadItem(task, taskWaitsFor(task, waits), tasks.unreadCount(task));
+        const item = sideThreadItem(task, waitOf(task, waits), tasks.unreadCount(task));
         if (item.status.kind === "idle" && tasks.sendingToTask(task.id)) item.status = { kind: "working" };
         if (input.reconnecting?.()) item.reconnecting = true;
         return item;

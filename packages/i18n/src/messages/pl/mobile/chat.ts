@@ -777,6 +777,7 @@ export const messages = {
     "Ten host nie może zmieniać nazw ani usuwać czatów. Zaktualizuj Pokebots na hoście.",
   "mobile.chat.threads.error.rename": "Nie udało się zmienić nazwy czatu.",
   "mobile.chat.threads.error.delete": "Nie udało się usunąć czatu.",
+  "mobile.chat.threads.error.promote": "Nie udało się pokazać tej pracy jako czatu.",
   "mobile.chat.channelWork.working": "Pracuje w kanale {channel}",
   "mobile.chat.channelWork.waiting": "Czeka na Ciebie w kanale {channel}",
   "mobile.chat.channelWork.open": "{label}. Otwiera kanał.",

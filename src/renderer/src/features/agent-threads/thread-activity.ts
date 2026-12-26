@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { isInternalTask, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { MAIN_THREAD_ID, type ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import {
   computeSidebarAgentStates,
@@ -15,7 +16,7 @@ import { useAgents } from "../agents/agents-context";
 import { useConversation } from "../conversation/conversation-context";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { useAgentThreads } from "./agent-threads-context";
-import type { MainChatActivity } from "./conversation-threads";
+import { type MainChatActivity, raisedTaskWaits, type ThreadWaits, withRaisedWait } from "./conversation-threads";
 
 /** What a thread needs now: the user, or nothing while it works. Null for a thread at rest. */
 export type ThreadActivityState = SidebarThreadEntry["state"];
@@ -50,9 +51,27 @@ export function createThreadActivity() {
     }),
   );
 
+  /** What the internal work of each chat waits for, so the chat that asked for it needs the person. */
+  const raised = createMemo(() => {
+    const prompts = Object.values(turns.pendingPrompts());
+    const waits: ThreadWaits = {
+      prompts: prompts.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
+      takeovers: prompts.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
+      approvals: turns.approvals(),
+    };
+    return raisedTaskWaits(
+      agentList().map((agent) => tasks.snapshot(agent.id)),
+      waits,
+    );
+  });
+
+  /** The badge of the agent's own chat, with what its internal work waits for. */
+  const mainBadge = (agentId: string) =>
+    withRaisedWait(mainStates()[agentId], raised().get(shownChatKey({ agentId, taskId: null })));
+
   /** The agent's own chat: a wait for the user first, then a running turn. */
   function mainState(agentId: string): ThreadActivityState | null {
-    const state = mainStates()[agentId];
+    const state = mainBadge(agentId);
     if (state?.kind === "waiting") return state;
     // A background subagent that runs on after its turn keeps the agent's own chat at work.
     if (turns.sendingTurns()[agentId] !== undefined || turns.subagentTurns()[agentId]) return { kind: "working" };
@@ -61,6 +80,8 @@ export function createThreadActivity() {
 
   /** A side thread: a running turn that waits for the user, or works. */
   function sideState(task: AgentTask): ThreadActivityState | null {
+    const reason = raised().get(shownChatKey({ agentId: task.agentId, taskId: task.id }));
+    if (reason) return { kind: "waiting", reason, detail: null };
     if (task.state !== "running" && !tasks.sendingToTask(task.id)) return null;
     const prompt = turns.pendingPrompts()[attentionKey(task.agentId, task.threadId)];
     const approval = turns
@@ -86,7 +107,7 @@ export function createThreadActivity() {
     const unread = unreadReplies()[agentId] ?? 0;
     const { phase, step } = sidebarMainThreadActivity({
       progress: turns.turnProgress()[agentId],
-      state: mainStates()[agentId],
+      state: mainBadge(agentId),
       updatedAt: undefined,
       workId:
         turns.activeTurns()[agentId] ??
@@ -117,7 +138,7 @@ export function createThreadActivity() {
           updatedAt: agent.updatedAt ?? null,
         });
       for (const task of tasks.snapshot(agent.id)?.tasks ?? []) {
-        if (task.state === "closed" || hidden.has(task.id)) continue;
+        if (task.state === "closed" || hidden.has(task.id) || isInternalTask(task)) continue;
         const state = sideState(task);
         if (state)
           result.push({ agentId: agent.id, threadId: task.id, title: task.title, state, updatedAt: task.updatedAt });
@@ -133,5 +154,5 @@ export function createThreadActivity() {
     return new Set(Object.keys(unread).filter((agentId) => (unread[agentId] ?? 0) > 0));
   });
 
-  return { entries, mainChat, threadStatus, unreadAgentIds };
+  return { entries, mainChat, raised, threadStatus, unreadAgentIds };
 }

@@ -771,6 +771,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   closeTask: decodeVoid,
   reopenTask: decodeVoid,
   renameTask: decodeVoid,
+  promoteTask: decodeVoid,
   updateTaskRuntime: decodeVoid,
   listSessionMachines: (value: unknown) => guarded(value, isSessionMachines, "session machines"),
   listSessionPlacements: (value: unknown) => guarded(value, isAgentSessionPlacements, "session placements"),

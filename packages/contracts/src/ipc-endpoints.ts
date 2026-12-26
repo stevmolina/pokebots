@@ -2149,6 +2149,8 @@ export const IPC_ENDPOINTS = {
     reopenTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:reopen"),
     // A joined server takes these through `agent-threads-v1`.
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
+    // Makes internal work a chat of its own. A joined server takes this through `agent-thread-purpose-v1`.
+    promoteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:promote"),
     updateTaskRuntime: scopedRequest<UpdateAgentTaskRuntimeInput, void>()("agent:tasks:update-runtime"),
     // Where each session of an agent runs: the home server or a member's own computer. A joined server
     // takes these through `agent-thread-placement-v1`; the menu is hidden on a server without it.

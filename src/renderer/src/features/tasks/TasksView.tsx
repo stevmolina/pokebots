@@ -16,6 +16,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { plainTaskTitle, taskApproval } from "@pokebots/team-client/agent-tasks";
+import { ownChats } from "@pokebots/team-client/chat-lineage";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import type { AgentMessage, AgentProfile } from "@pokebots/ui/data";
 import type { AgentTaskWait } from "@pokebots/ui/features/conversation/AgentTasks";
@@ -348,7 +349,7 @@ export function TasksView(props: TasksViewProps) {
   const agentOf = (id: string) => props.agents.find((agent) => agent.id === id);
 
   const tasks = createMemo<AgentTask[]>(() => {
-    const listed = props.agents.flatMap((agent) => state.snapshots[agent.id]?.tasks ?? []);
+    const listed = props.agents.flatMap((agent) => ownChats(state.snapshots[agent.id]?.tasks ?? []));
     return state.pending ? [state.pending, ...listed] : listed;
   });
   const taskOf = (taskId: string) => tasks().find((task) => task.id === taskId);

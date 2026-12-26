@@ -147,6 +147,7 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.error.archive": "Could not settle the chat.",
   "conversation.threads.error.restore": "Could not restore the chat.",
   "conversation.threads.error.rename": "Could not rename the chat.",
+  "conversation.threads.error.promote": "Could not show this work as a chat.",
   "conversation.threads.error.runtime": "Could not change the model of this chat.",
   "conversation.threads.runtimeNote": "Changes this chat only. The agent and its other chats keep their model.",
   "conversation.threads.error.delete": "Could not delete the chat.",

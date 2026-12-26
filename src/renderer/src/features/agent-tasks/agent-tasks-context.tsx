@@ -4,6 +4,7 @@ import {
   AGENT_THREAD_AUTO_CAPABILITY,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
@@ -50,6 +51,7 @@ const AgentTasks = createSimpleContext({
       pageable: () => local() || activeServerSupportsCapability(AGENT_THREAD_PAGES_CAPABILITY),
       aroundReadable: () => local() || activeServerSupportsCapability(MESSAGE_PINS_CAPABILITY),
       refreshPendingRuntime: () => !local() && activeServerSupportsCapability(AGENT_THREAD_PENDING_RUNTIME_CAPABILITY),
+      purposed: () => local() || activeServerSupportsCapability(AGENT_THREAD_PURPOSE_CAPABILITY),
       runtimeSettable: () => local() || activeServerSupportsCapability(AGENT_THREAD_RUNTIME_CAPABILITY),
       placeable: () => local() || activeServerSupportsCapability(AGENT_THREAD_PLACEMENT_CAPABILITY),
       autoPlaceable: () => local() || activeServerSupportsCapability(AGENT_THREAD_AUTO_CAPABILITY),

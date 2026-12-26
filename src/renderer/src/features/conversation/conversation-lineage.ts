@@ -1,10 +1,18 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
-import { type ChatLineage, chatLineage } from "@pokebots/team-client/chat-lineage";
+import {
+  type ChatLineage,
+  chatLineage,
+  type DelegatedWork,
+  delegatedWork,
+  isInternalTask,
+} from "@pokebots/team-client/chat-lineage";
 import type { AgentProfile } from "@pokebots/ui/data";
 import type { ParentChat } from "@pokebots/ui/features/conversation/threads/ParentChatBar";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
+import type { SidebarWaitReason } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type { AgentThreadTabsState } from "../agent-threads/agent-thread-tabs";
+import { type ThreadWaits, taskWaitsFor } from "../agent-threads/conversation-threads";
 
 /** The workers of the chat on screen, and the chat that started it. A side thread has its task id, the own chat null. */
 export interface ConversationLineage {
@@ -12,6 +20,17 @@ export interface ConversationLineage {
   workersOf: (taskId: string | null) => AgentTask[];
   /** Every worker of this chat that the host still lists. Empty on a host without `agent-thread-lineage-v1`. */
   of: (taskId: string | null) => ChatLineage;
+  /**
+   * The work that this chat started and the work below it, with what each one does now. Ended work shows
+   * when it changed after `since`, in milliseconds. A worker of a host without the stored parents is not in it.
+   */
+  work: (taskId: string | null, since: number) => DelegatedWork;
+  /** What a thread waits for from the person. */
+  waitOf: (task: AgentTask) => SidebarWaitReason | undefined;
+  /** The name of the agent that does the work. */
+  agentName: (agentId: string) => string | undefined;
+  /** The server is away, so the states are the last known ones. */
+  offline: () => boolean;
   /** The chat that started this thread. Undefined for a thread that no chat started, and for a deleted parent. */
   parentOf: (task: AgentTask) => ParentChat | undefined;
   /** Opens the thread of a worker. An archived one is restored, as in the session list. */
@@ -21,8 +40,10 @@ export interface ConversationLineage {
 export interface ConversationLineageInput {
   agent: () => AgentProfile | undefined;
   agents: () => readonly AgentProfile[];
-  tasks: Pick<AgentTasks, "snapshot" | "conversation" | "loadTasks">;
+  tasks: Pick<AgentTasks, "snapshot" | "conversation" | "loadTasks" | "promoteTask">;
   tabs: Pick<AgentThreadTabsState, "hidden" | "open" | "restore">;
+  waits: () => ThreadWaits;
+  offline: () => boolean;
   /** Shows the chat of an agent, on its open tab. */
   selectAgent: (agentId: string) => void;
 }
@@ -68,6 +89,20 @@ export function conversationLineage(input: ConversationLineageInput): Conversati
       const agent = input.agent();
       return agent ? chatLineage(allTasks(), { agentId: agent.id, taskId }) : { running: [], previous: [] };
     },
+    work: (taskId, since) => {
+      const agent = input.agent();
+      return delegatedWork(
+        agent ? allTasks() : [],
+        { agentId: agent?.id ?? "", taskId },
+        {
+          waiting: (task) => taskWaitsFor(task, input.waits()) !== undefined,
+          since,
+        },
+      );
+    },
+    waitOf: (task) => taskWaitsFor(task, input.waits()),
+    agentName: (agentId) => input.agents().find((agent) => agent.id === agentId)?.name,
+    offline: input.offline,
     parentOf: (task) => {
       const { parent } = task;
       if (!parent) return undefined;
@@ -80,7 +115,11 @@ export function conversationLineage(input: ConversationLineageInput): Conversati
       if (!title) return undefined;
       // The list has only the newest threads. A parent past its end shows its title, with no way to it.
       const unlisted = parentTaskId !== null && tasks.snapshot(parentAgentId) && !find(parentAgentId, parentTaskId);
-      return { title, onOpen: unlisted ? undefined : () => void open(parentAgentId, parentTaskId) };
+      return {
+        title,
+        onOpen: unlisted ? undefined : () => void open(parentAgentId, parentTaskId),
+        onPromote: isInternalTask(task) ? () => void tasks.promoteTask(task.agentId, task.id) : undefined,
+      };
     },
     open: (agentId, taskId) => void open(agentId, taskId),
   };

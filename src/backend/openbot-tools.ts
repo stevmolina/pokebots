@@ -654,13 +654,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Default for a new session. Start long independent work in a side tab with its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a new visible chat, when the user asks for a new thread, chat or session. It has its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start a fresh side thread on this host (omit agentId for yourself). Give a complete brief without relying on chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a sub-agent for this chat (omit agentId for yourself). Its work stays inside this chat, where the user follows it. Give a complete brief without relying on chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
@@ -896,8 +896,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       newThread: z
         .boolean()
         .describe(
-          "Open a new side thread per recipient, not the main chat; returns each taskId. Not with taskId or replyToMessageId.",
+          "Open a new side thread per recipient, not the main chat; returns each taskId. It stays inside this chat while this chat waits for its result. Not with taskId or replyToMessageId.",
         )
+        .optional(),
+      independent: z
+        .boolean()
+        .describe("With newThread, only when the user asked for a new thread or chat: it shows as a chat of its own.")
         .optional(),
       threadTitle: z
         .string()

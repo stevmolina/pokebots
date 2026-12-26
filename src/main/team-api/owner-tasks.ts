@@ -15,6 +15,7 @@ export function withoutOwnerTasks(snapshot: AgentTasksSnapshot, hidden: Hidden):
 export function memberAgentTasks(tasks: TeamApiAgentTasks, hidden: Hidden): TeamApiAgentTasks {
   return {
     listTasks: (agentId) => withoutOwnerTasks(tasks.listTasks(agentId), hidden),
+    launchedTaskIds: () => tasks.launchedTaskIds(),
     listTaskReads: (...input) => tasks.listTaskReads(...input).filter((read) => !hidden(read.taskId)),
     listSessionPlacements: (agentId) => {
       const placements = tasks.listSessionPlacements(agentId);
@@ -34,6 +35,7 @@ export function memberAgentTasks(tasks: TeamApiAgentTasks, hidden: Hidden): Team
     closeTask: (...input) => tasks.closeTask(...input),
     reopenTask: (...input) => tasks.reopenTask(...input),
     renameTask: (...input) => tasks.renameTask(...input),
+    promoteTask: (...input) => tasks.promoteTask(...input),
     updateTaskRuntime: (...input) => tasks.updateTaskRuntime(...input),
     deleteTask: (...input) => tasks.deleteTask(...input),
     markTaskRead: (...input) => tasks.markTaskRead(...input),

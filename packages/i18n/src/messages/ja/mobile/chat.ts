@@ -662,6 +662,7 @@ export const messages = {
     "このホストはチャットの名前変更や削除ができません。ホストの Pokebots を更新してください。",
   "mobile.chat.threads.error.rename": "チャットの名前を変更できませんでした。",
   "mobile.chat.threads.error.delete": "チャットを削除できませんでした。",
+  "mobile.chat.threads.error.promote": "この作業をチャットとして表示できませんでした。",
   "mobile.chat.channelWork.working": "{channel} で作業中",
   "mobile.chat.channelWork.waiting": "{channel} であなたを待っています",
   "mobile.chat.channelWork.open": "{label}。チャンネルを開きます。",
