@@ -660,6 +660,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     supported: true,
     picker: "unsupported",
   };
+  const quickChatListeners = new Set<(settings: QuickChatSettings) => void>();
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
   const changeProviderAccounts = (
@@ -1609,9 +1610,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           preference: { ...preference },
           shortcutState: preference.enabled && preference.shortcut ? "active" : "off",
         };
+        for (const listener of quickChatListeners) listener(clone(quickChatSettings));
         return clone(quickChatSettings);
       },
-      onSettings: () => () => undefined,
+      onSettings: (listener) => {
+        quickChatListeners.add(listener);
+        return () => quickChatListeners.delete(listener);
+      },
       open: async () => undefined,
       onShown: () => () => undefined,
     },

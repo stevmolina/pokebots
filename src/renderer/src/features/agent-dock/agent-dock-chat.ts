@@ -46,7 +46,7 @@ export function dockChatModel(chat: AgentDockChat): AgentDockChatModel {
 }
 
 /** The actions that answer a request of a chat. Both windows send them to the main renderer. */
-type DockAnswerAction = Extract<
+export type DockAnswerAction = Extract<
   AgentDockAction,
   { type: "respond-approval" | "answer-prompt" | "respond-takeover" | "usage-limit-send" | "usage-limit-wait" }
 >;

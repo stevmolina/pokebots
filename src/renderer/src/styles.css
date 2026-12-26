@@ -30,6 +30,7 @@
 @import "@pokebots/ui/features/sidebar/sidebar-tooltips.css";
 @import "@pokebots/ui/features/sidebar/sidebar-threads.css";
 @import "@pokebots/ui/features/agent-dock/agent-dock.css";
+@import "@pokebots/ui/features/quick-chat/quick-chat.css";
 @import "./features/agent-dock/agent-dock.css";
 @import "./features/account/account-update-island.css";
 @import "@pokebots/ui/features/servers/join-server-dialog.css";

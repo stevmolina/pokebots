@@ -28,7 +28,7 @@ import {
   useAgentDockPreference,
 } from "./agent-dock-preference";
 import { createPresentationPublisher, dockAgent, openChats } from "./agent-dock-publish";
-import { createServerDock } from "./agent-dock-server";
+import { createServerDock, performDockAnswer } from "./agent-dock-server";
 import { createAgentDockVoice } from "./agent-dock-voice";
 
 /**
@@ -279,25 +279,10 @@ function ScreenAgentDock(props: { serverId: string }) {
         case "open-window":
           void appPort().openChatWindow({ serverId: action.serverId, agentId: action.agentId });
           return;
-        case "respond-approval":
-          void dock.respondToApproval(action.agentId, action.requestId, action.decision);
-          return;
-        case "answer-prompt":
-          void dock.answerPrompt(action.agentId, action.threadId, action.requestId, action.answers);
-          return;
-        case "respond-takeover":
-          void dock.respondToTakeover(action.agentId, action.threadId, action.requestId, action.decision);
-          return;
-        case "usage-limit-send":
-          void dock
-            .sendOnBackup(action.agentId, action.optionKey, action.remember)
-            .catch((error: unknown) => dock.failBackupSend(action.agentId, error));
-          return;
-        case "usage-limit-wait":
-          dock.waitForReset(action.agentId);
-          return;
         case "send":
           return;
+        default:
+          performDockAnswer(dock, action);
       }
     });
     // A drag of the dock ended. The position stays for the display, also after a restart.

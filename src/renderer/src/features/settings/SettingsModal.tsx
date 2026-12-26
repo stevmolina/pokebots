@@ -59,6 +59,7 @@ import { type AgentDockSettingsModel, SettingsAgentDockTab } from "./SettingsAge
 import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
+import { SettingsQuickChatTab } from "./SettingsQuickChatTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
 import {
   dynamicIslandSettingsShown,
@@ -445,6 +446,12 @@ export function SettingsModal(props: SettingsModalProps) {
               <SettingsAgentDockTab model={model()} selectMount={modalElement} />
             </TabPanel>
           )}
+        </Show>
+
+        <Show when={tabVisible("quick-chat")}>
+          <TabPanel tab="quick-chat">
+            <SettingsQuickChatTab platform={props.appInfo?.platform} />
+          </TabPanel>
         </Show>
 
         <TabPanel tab="computer-use">

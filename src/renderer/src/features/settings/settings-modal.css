@@ -32,6 +32,11 @@
   height: 32px;
 }
 
+/* Another app has the Quick Chat shortcut. */
+.settings-modal .settings-quick-chat-taken {
+  color: var(--openbot-danger-text);
+}
+
 .settings-dynamic-island-preview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

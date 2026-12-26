@@ -59,6 +59,7 @@ import { useServers } from "../servers/servers-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
+import type { DockAnswerAction } from "./agent-dock-chat";
 import { agentDockSeats, sameAgentDockSeats, setAgentDockSeats, useAgentDockPreference } from "./agent-dock-preference";
 
 /** The seats, the agents, the channels and the chats of one server's dock, and what its actions change. */
@@ -698,6 +699,31 @@ export function createServerDock(
       }
     },
   };
+}
+
+export type ServerDock = ReturnType<typeof createServerDock>;
+
+/** Does an answer that the user gave in the dock window or in the Quick Chat window. */
+export function performDockAnswer(dock: ServerDock, action: DockAnswerAction): void {
+  switch (action.type) {
+    case "respond-approval":
+      void dock.respondToApproval(action.agentId, action.requestId, action.decision);
+      return;
+    case "answer-prompt":
+      void dock.answerPrompt(action.agentId, action.threadId, action.requestId, action.answers);
+      return;
+    case "respond-takeover":
+      void dock.respondToTakeover(action.agentId, action.threadId, action.requestId, action.decision);
+      return;
+    case "usage-limit-send":
+      void dock
+        .sendOnBackup(action.agentId, action.optionKey, action.remember)
+        .catch((error: unknown) => dock.failBackupSend(action.agentId, error));
+      return;
+    case "usage-limit-wait":
+      dock.waitForReset(action.agentId);
+      return;
+  }
 }
 
 /** The channel fields of a seat. The members are kept in channel order. */
