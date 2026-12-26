@@ -18,6 +18,7 @@ export interface ConversationHeaderProps {
   modelPicker?: ComponentProps<typeof ProviderModelPicker> | undefined;
   /** A model, effort, provider or account chosen during the running turn. It applies from the next turn. */
   pendingModel?: ConversationHeaderPendingModel | undefined;
+  settingsOpen?: boolean | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   remoteControl?: ConversationHeaderRemoteControl | undefined;
@@ -101,6 +102,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
                 type="button"
                 class="conversation-title no-drag"
                 aria-label={t("conversation.header.settings")}
+                aria-expanded={props.settingsOpen ? "true" : "false"}
                 onPointerEnter={() => props.onSettingsIntent()}
                 onFocus={() => props.onSettingsIntent()}
                 onClick={() => props.onOpenSettings()}
