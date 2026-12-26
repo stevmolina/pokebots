@@ -48,7 +48,10 @@ export function sidebarChatSettledBy(
 function changedAt(source: SidebarChatSource): number {
   const { activity, preference } = source;
   const started = Math.max(activity.userAt ?? 0, activity.startedAt ?? 0);
-  if (activity.phase === "working" && started > 0) return started;
+  if (activity.phase === "working") {
+    const orderAt = activity.workingOrderAt ?? started;
+    if (orderAt > 0) return orderAt;
+  }
   const settledAt = sidebarChatSettledBy(activity, preference) === "user" ? preference.settledAt : undefined;
   return Math.max(activity.eventAt, started, settledAt ?? 0, preference.reopenedAt ?? 0);
 }
