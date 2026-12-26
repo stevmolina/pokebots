@@ -157,6 +157,7 @@ export function ConversationHeader() {
     <SharedConversationHeader
       agent={props.agent}
       title={channel ? <channel.HeaderTitle onOpenSettings={() => setActiveRightPanel("settings")} /> : undefined}
+      settingsOpen={activeRightPanel() === "settings"}
       onSettingsIntent={() => void loadAgentSettingsPanel()}
       onOpenSettings={() => setActiveRightPanel("settings")}
       session={

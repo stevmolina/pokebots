@@ -1,6 +1,6 @@
 /*
- * The phone chat, in the plain look of the computer chat: plain header controls with no edge, no fill
- * and no shadow, agent replies as plain text with no bubble, one neutral bubble for the person, and the
+ * The phone chat, in the plain look of the computer chat: a floating name pill,
+ * agent replies as plain text with no bubble, one neutral bubble for the person, and the
  * composer of the computer chat. It only changes how a pushed chat looks on a phone. The structure,
  * the swipe back and the menus stay as they were.
  */
@@ -89,7 +89,7 @@
     display: none;
   }
 
-  /* The name and its picture, as plain text with no pill. */
+  /* The name and its picture, inside the shared pill. */
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-title.ui-button {
     min-width: 0;
     height: var(--phone-chat-button);
@@ -129,8 +129,8 @@
     line-height: 19px;
   }
 
-  /* With the switcher, one plain control holds the name and the title of the open chat. */
-  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-session-pill[data-switcher] {
+  /* With the switcher, one pill holds the name and the title of the open chat. */
+  .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header .conversation-session-pill {
     height: var(--phone-chat-button);
   }
 
