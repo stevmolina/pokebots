@@ -86,7 +86,7 @@ export const DEVICE_TOOL_DEFINITIONS = [
   {
     name: "device_start",
     description:
-      "Book a Shiply device. Auto prefers free devices. Included sessions can run for up to 5 minutes. On approval_required, tell the user about the approval card and end your turn. After approval, check device_status or retry with the same key. Stop on app defects. Call device_stop even after failure.",
+      "Auto prefers free devices. See device_list for limits. On approval_required, point to the card and end your turn. After approval, check device_status or retry the same key. Stop on app defects. Always call device_stop.",
     shape: startSchema.shape,
   },
   {

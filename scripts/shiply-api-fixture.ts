@@ -228,9 +228,14 @@ export async function startShiplyFixture(
       });
     if (name === "device_start") {
       if (link.included && Number(body.minutes) > 5)
-        return send(response, 400, { error: { code: "INCLUDED_DURATION" } });
+        return send(response, 400, { error: "INCLUDED_DURATION", ...usage });
       if (link.included && body.platform === "ios")
-        return send(response, 503, { error: { code: "INCLUDED_UNAVAILABLE" } });
+        return send(response, 200, {
+          state: "unavailable",
+          code: "INCLUDED_UNAVAILABLE",
+          reason: "No included iOS provider is available.",
+          ...usage,
+        });
       const id = typeof body.device === "string" ? body.device : FIXTURE_FREE_DEVICE;
       const known = sessions.find((entry) => entry.owner === owner && entry.key === body.key);
       if (known) return send(response, 200, { state: "ready", session: known.value, reason: "Same key.", attempts: 1 });

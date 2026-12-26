@@ -208,10 +208,7 @@ export class ShiplyService {
     return this.#effect(async (): Promise<ShiplyRoute> => {
       this.#use(member);
       const included = this.accounts.included(member);
-      const route = shiplyRoute(
-        this.#hostId,
-        await this.#operation(member, "device_route", this.#goal(input, included)),
-      );
+      const route = shiplyRoute(this.#hostId, await this.#operation(member, "device_route", this.#goal(input)));
       if (included && route.approval)
         throw shiplyFailure("INCLUDED_UNAVAILABLE", sourceText("error.shiply.includedUnavailable"), 409);
       return route;
@@ -234,7 +231,7 @@ export class ShiplyService {
       const included = this.accounts.included(member);
       try {
         const answer = await this.#operation(member, "device_start", {
-          ...this.#goal(input, included),
+          ...this.#goal(input),
           key: input.key,
         });
         if (included && answer.state === "approval_required")
@@ -244,7 +241,13 @@ export class ShiplyService {
       } catch (error) {
         const failure = toShiplyFailed(error);
         if (!included || !includedShiplyFailure(failure.code)) throw failure;
-        return { state: "unavailable", reason: failure.message, code: failure.code, action: null };
+        return {
+          state: "unavailable",
+          reason: failure.message,
+          code: failure.code,
+          action: null,
+          ...shiplyIncludedUsage(failure.usage),
+        };
       }
     });
   }
@@ -505,6 +508,9 @@ export class ShiplyService {
       return {
         state: "unavailable",
         reason: words(answer.reason),
+        ...(answer.code === "INCLUDED_UNSUPPORTED" || answer.code === "INCLUDED_UNAVAILABLE"
+          ? { code: answer.code }
+          : {}),
         action:
           typeof answer.action === "string"
             ? words(answer.action)
@@ -516,9 +522,8 @@ export class ShiplyService {
   }
 
   /** The goal fields of a request to Shiply, with the Shiply id of the device. */
-  #goal(input: ShiplyRouteInput, included = false) {
-    const { goal, platform, device } = input;
-    const minutes = input.minutes ?? (included ? 5 : undefined);
+  #goal(input: ShiplyRouteInput) {
+    const { goal, platform, device, minutes } = input;
     return {
       goal,
       ...(platform ? { platform } : {}),

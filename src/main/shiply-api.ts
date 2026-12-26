@@ -2,6 +2,7 @@
 // request or an answer: a link answer holds tokens. The callers decide what each status means.
 
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { decodeShiplyIncludedUsage } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
@@ -16,6 +17,15 @@ export class ShiplyFailed extends Schema.TaggedError<ShiplyFailed>()("ShiplyFail
   code: Schema.String,
   /** The HTTP status of Shiply, 0 when there was no answer. */
   status: Schema.Number,
+  usage: Schema.optionalKey(
+    Schema.Struct({
+      remainingCents: Schema.Number,
+      remainingStarts: Schema.Number,
+      resetAt: Schema.Number,
+      dailyResetAt: Schema.Number,
+      maxMinutes: Schema.Number,
+    }),
+  ),
 }) {}
 
 export function shiplyFailure(code: string, message: string, status = 0): ShiplyFailed {
@@ -150,7 +160,21 @@ export function responseFailure(response: ShiplyResponse): ShiplyFailed {
           ? body.code
           : "HTTP_ERROR";
   const included = includedShiplyFailure(code, response.status);
-  if (included) return included;
+  if (included) {
+    if (body.usage !== undefined) {
+      try {
+        return new ShiplyFailed({
+          message: included.message,
+          code,
+          status: response.status,
+          usage: decodeShiplyIncludedUsage(body.usage),
+        });
+      } catch {
+        // Preserve the original refusal even if an old server sent an invalid balance.
+      }
+    }
+    return included;
+  }
   if (response.status >= 500 || response.status === 429) return offlineFailure(response.status);
   const safe = /^[A-Za-z0-9_]{1,64}$/u.test(code) ? code : "HTTP_ERROR";
   return shiplyFailure(safe, sourceText("error.shiply.refused", { code: safe }), response.status);
