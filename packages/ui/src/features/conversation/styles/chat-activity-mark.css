@@ -22,7 +22,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .chat-activity-mark[data-animated] .chat-activity-working {
+  /* Rotating the path forces layout on each frame. Rotate the whole icon instead. */
+  .chat-activity-mark[data-animated] > svg:has(> .chat-activity-working) {
     transform-origin: center;
     animation: chat-activity-spin 2s linear infinite;
   }
