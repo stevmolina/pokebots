@@ -139,7 +139,6 @@ import {
   canAdministerServer,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
-  type DraftAttachment,
   decodeChannel,
   defaultVoiceSettings,
   IPC_ENDPOINTS,
@@ -153,7 +152,6 @@ import {
 } from "@pokebots/contracts/ipc";
 import { decodeRecord, requiredString } from "@pokebots/contracts/ipc-decoding";
 import { isValidSemver } from "@pokebots/contracts/release-version";
-import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { applyVoiceDictionaryCleanup, extractWorkspaceTerms } from "@pokebots/contracts/voice-dictionary";
 import { localeDirection } from "@pokebots/i18n";
@@ -364,7 +362,6 @@ import { IndependentServer } from "./independent/server";
 import { loadIngressQueueKey } from "./ingress-queue-key";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
-import { uploadRemoteImports } from "./ipc/attachment-handlers";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
 import { LanguageService } from "./language-service";
 import { LibraryFoldersService } from "./library-folders-service";
@@ -468,6 +465,7 @@ import { toProviderRuntimeFailure } from "./provider-runtime-effects";
 import { ProviderRuntimeManager, providerRuntimeRoot, runtimeTarget } from "./provider-runtime-manager";
 import { ProviderUseSettingsStore } from "./provider-use-settings-store";
 import { QUICK_CHAT_PREFERENCE_FILE, QuickChatPreferenceStore } from "./quick-chat-preference";
+import { quickChatDrafts } from "./quick-chat-drafts";
 import { QuickChatSender } from "./quick-chat-sender";
 import { QuickChatSettingsService } from "./quick-chat-settings";
 import { QuickChatShortcut } from "./quick-chat-shortcut";
@@ -1482,27 +1480,7 @@ export async function createApplicationServices({
   );
   const quickChatSender = new QuickChatSender({
     takePicks: (pickIds) => screenPicker.takePicks(pickIds),
-    // The same drafts as the files of a message in the main window.
-    prepareDraft: (serverId, picture) =>
-      Effect.suspend((): Effect.Effect<DraftAttachment[], { readonly cause: unknown }> => {
-        if (!criticalActionTargets) return Effect.fail({ cause: new Error(sourceText("error.app.notReady")) });
-        const { agents, remoteServers } = criticalActionTargets;
-        return serverId === LOCAL_SERVER_ID
-          ? agents.prepareImportedAttachments([], [picture])
-          : uploadRemoteImports(remoteServers, serverId, { paths: [], data: [picture] });
-      }).pipe(
-        Effect.flatMap(([draft]) =>
-          draft ? Effect.succeed(draft) : Effect.fail({ cause: new Error(sourceText("error.attachment.unavailable")) }),
-        ),
-      ),
-    discardDraft: (serverId, draftId) =>
-      Effect.suspend((): Effect.Effect<void, { readonly cause: unknown }> => {
-        if (!criticalActionTargets) return Effect.void;
-        const { agents, remoteServers } = criticalActionTargets;
-        return serverId === LOCAL_SERVER_ID
-          ? agents.discardDraftAttachment(draftId)
-          : remoteServers.request(serverId, TEAM_API_ROUTES.attachment(draftId), decodeVoid, { method: "DELETE" });
-      }),
+    ...quickChatDrafts(() => criticalActionTargets),
     send: ({ agentId, ...message }) => sendSeatMessage({ ...message, seat: { kind: "agent", id: agentId } }),
   });
   const quickChat = new QuickChatWindowController({

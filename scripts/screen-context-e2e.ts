@@ -146,8 +146,9 @@ check("picture names", () => {
   const names = hostile.flatMap((context) => [0, 1, 5].map((index) => screenPickFileName(context, index)));
   for (const name of names) {
     assert.ok(name.length <= 80 && name.endsWith(".png") && !/^[\s.-]/u.test(name), name);
-    assert.ok(!/[<>:"/\\|?*[\]\p{Cc}\p{Cs}]/u.test(name), name);
-    assert.ok(!/^(con|nul)(\.| \(|$)/iu.test(name), name);
+    // What a host keeps in the name of a file, so the text and the file have one name.
+    assert.ok(!/[^\p{L}\p{N}._ -]/u.test(name), name);
+    assert.ok(!/^(con|nul)(\.|_|$)/iu.test(name), name);
   }
   assert.equal(new Set([0, 1, 2, 3, 4, 5].map((index) => screenPickFileName(safari, index))).size, 6);
   return names;

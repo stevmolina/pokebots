@@ -14,7 +14,6 @@
 // `scripts/linux-above-apps-e2e.ts` starts the desktop and records the video (see there).
 // It writes .openbot-build/linux-screen-picker-e2e/<desktop>/report.json, screenshots and video.mp4.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -36,6 +35,7 @@ import {
   TWO_FRAMES,
   until,
 } from "./linux-above-apps-e2e";
+import { DRAWN, decodeDrawn, middle, near, openApp } from "./linux-x11-apps";
 
 const PickSchema = Schema.Struct({
   id: Schema.String,
@@ -73,16 +73,10 @@ const TakenSchema = Schema.Array(
     png: Schema.String,
   }),
 );
-const DrawnSchema = Schema.Struct({
-  hover: Schema.NullOr(RectSchema),
-  label: Schema.NullOr(Schema.String),
-  picks: Schema.Array(RectSchema),
-});
 type Taken = (typeof TakenSchema.Type)[number];
 const decodeState = Schema.decodeUnknownSync(StateSchema);
 const decodeOverlays = Schema.decodeUnknownSync(OverlaysSchema);
 const decodeTaken = Schema.decodeUnknownSync(TakenSchema);
-const decodeDrawn = Schema.decodeUnknownSync(DrawnSchema);
 const decodeBar = Schema.decodeUnknownSync(
   Schema.Struct({ bounds: RectSchema, clicks: Schema.Number, xid: Schema.Number }),
 );
@@ -93,17 +87,6 @@ type Command =
   | { op: "remove"; pickId: string }
   | { op: "take"; pickIds: string[] }
   | { op: "eval"; js: string };
-
-/** What the overlay page draws, in its CSS px. The page covers the display from 0,0. */
-const DRAWN = `(() => {
-  const box = (element) => { const r = element.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
-  const hover = document.querySelector(".screen-picker-hover");
-  return {
-    hover: hover && box(hover),
-    label: hover?.querySelector(".screen-picker-label")?.textContent ?? null,
-    picks: [...document.querySelectorAll(".screen-picker-picked")].map(box),
-  };
-})()`;
 
 const BLUE = "#2266cc";
 const GREEN = "#118844";
@@ -120,8 +103,8 @@ try {
   const bundle = buildHarness("screen-picker-electron.ts", "linux-screen-picker-e2e");
   const desktop = await startDesktopAndRecorder(session);
   // One color for the paper and the hands, so each pixel of the window has it.
-  const blue = await openApp("xclock", "Blue notes", BLUE, { x: 120, y: 260, width: 520, height: 360 });
-  const green = await openApp("xlogo", "Green board", GREEN, { x: 900, y: 300, width: 480, height: 400 });
+  const blue = await openApp(session, "xclock", "Blue notes", BLUE, { x: 120, y: 260, width: 520, height: 360 });
+  const green = await openApp(session, "xlogo", "Green board", GREEN, { x: 900, y: 300, width: 480, height: 400 });
 
   // xlogo writes only the old Latin-1 name. Apps of today write this UTF-8 name.
   run(session, "xprop", ["-id", green.id, "-f", "_NET_WM_NAME", "8u", "-set", "_NET_WM_NAME", GREEN_TITLE]);
@@ -219,7 +202,7 @@ try {
 
   // A window that another one covers. The picture has only the picked one.
   await app.send({ op: "stop" }, ignore);
-  const cover = await openApp("xlogo", "Cover", GREEN, { x: 420, y: 420, width: 420, height: 260 });
+  const cover = await openApp(session, "xlogo", "Cover", GREEN, { x: 420, y: 420, width: 420, height: 260 });
   const uncovered = { x: blue.frame.x + 60, y: blue.frame.y + 60 };
   desktop.move(uncovered.x, uncovered.y);
   await start();
@@ -352,73 +335,6 @@ try {
 }
 process.stdout.write(passed ? `PASS: ${session.out}\n` : `FAIL: ${error}\n`);
 process.exit(passed ? 0 : 1);
-
-interface OtherApp {
-  id: string;
-  /** In DIP: the window without and with the title bar of the window manager. */
-  content: Rect;
-  frame: Rect;
-}
-
-/** Starts an X11 program with one color, and reads its place from the X server and not from the picker. */
-async function openApp(program: "xclock" | "xlogo", title: string, color: string, place: Rect): Promise<OtherApp> {
-  const colors = [
-    "-bg",
-    color,
-    "-fg",
-    color,
-    ...(program === "xclock" ? ["-norender", "-hd", color, "-hl", color] : []),
-  ];
-  const geometry = `${place.width}x${place.height}+${place.x}+${place.y}`;
-  const child = spawn(program, [...colors, "-title", title, "-geometry", geometry], {
-    env: session.environment,
-    stdio: "ignore",
-  });
-  session.children.push(child);
-  const find = () =>
-    // It fails while the desktop has no window yet.
-    spawnSync("wmctrl", ["-lp"], { env: session.environment, encoding: "utf8" })
-      .stdout.split("\n")
-      .find((line) => line.endsWith(title))
-      ?.split(" ")[0];
-  const id = await until(find, `the window "${title}"`);
-  const frameOf = () => /= (\d+), (\d+), (\d+), (\d+)/u.exec(run(session, "xprop", ["-id", id, "_NET_FRAME_EXTENTS"]));
-  const [, left = 0, right = 0, top = 0, bottom = 0] = (await until(() => frameOf() ?? undefined, "the frame")).map(
-    Number,
-  );
-  const info = run(session, "xwininfo", ["-id", id]);
-  const read = (name: string) => Number(new RegExp(`${name}:\\s+(-?\\d+)`, "u").exec(info)?.[1]);
-  const content = {
-    x: read("Absolute upper-left X"),
-    y: read("Absolute upper-left Y"),
-    width: read("Width"),
-    height: read("Height"),
-  };
-  return {
-    id,
-    content: inDip(content),
-    frame: inDip({
-      x: content.x - left,
-      y: content.y - top,
-      width: content.width + left + right,
-      height: content.height + top + bottom,
-    }),
-  };
-}
-
-function inDip(rect: Rect): Rect {
-  return { x: rect.x / SCALE, y: rect.y / SCALE, width: rect.width / SCALE, height: rect.height / SCALE };
-}
-
-/** Electron rounds to whole DIP. */
-function near(actual: Rect | null, expected: Rect): boolean {
-  if (!actual) return false;
-  return (["x", "y", "width", "height"] as const).every((key) => Math.abs(actual[key] - expected[key]) <= 1);
-}
-
-function middle(rect: Rect): { x: number; y: number } {
-  return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
-}
 
 /** Each pixel has the color of the window, so no other window and no outline is in the picture. */
 function assertOnly(pick: Taken, color: string): void {

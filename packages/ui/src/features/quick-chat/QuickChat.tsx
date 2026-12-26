@@ -136,6 +136,11 @@ export function QuickChat(props: QuickChatProps) {
   });
   /** The user sent a message in this opening, so the chat stays when another app takes the focus. */
   let sentHere = false;
+  /**
+   * The last message that failed, and the message that was the newest then. The host can have it, when only
+   * its answer was lost. Its copy is then older than the retry.
+   */
+  let failed: { message: string; after: string | null } | null = null;
 
   const agent = createMemo(() => {
     const byId = (id: string | null) => (id ? props.agents.find((item) => item.id === id) : undefined);
@@ -245,7 +250,8 @@ export function QuickChat(props: QuickChatProps) {
     );
     if (!id || state.sending || (!text && pickIds.length === 0)) return;
     const key = ++pendingKey;
-    const after = chat().messages.at(-1)?.id ?? null;
+    const message = JSON.stringify([id, text, pickIds]);
+    const after = failed?.message === message ? failed.after : (chat().messages.at(-1)?.id ?? null);
     sentHere = true;
     setState((draft) => {
       draft.draft = "";
@@ -258,6 +264,7 @@ export function QuickChat(props: QuickChatProps) {
       ];
     });
     const result = await props.onSend({ agentId: id, text, pickIds });
+    failed = "error" in result ? { message, after } : null;
     setState((draft) => {
       draft.sending = false;
       const messages = draft.pending[id] ?? [];
@@ -271,6 +278,7 @@ export function QuickChat(props: QuickChatProps) {
       draft.sendFailed = true;
       // The text goes back to the composer, so the user can send it again.
       if (!draft.draft) draft.draft = value;
+      draft.focus += 1;
     });
   }
 
@@ -517,7 +525,15 @@ export function QuickChat(props: QuickChatProps) {
         <Show when={props.picks.length > 0 && !state.sending}>
           <ul class="quick-chat-picks" aria-label={t("quickChat.picks.label")}>
             <For each={props.picks}>
-              {(pick) => <QuickChatPickChip pick={pick} onRemove={() => props.onRemovePick(pick.id)} />}
+              {(pick) => (
+                <QuickChatPickChip
+                  pick={pick}
+                  onRemove={() => {
+                    props.onRemovePick(pick.id);
+                    focusComposer();
+                  }}
+                />
+              )}
             </For>
           </ul>
         </Show>
@@ -572,7 +588,14 @@ export function QuickChat(props: QuickChatProps) {
             <div class="quick-chat-error" role="alert">
               <p>{error()}</p>
               <Show when={state.sendFailed}>
-                <Button variant="ghost" size="sm" onClick={() => void send()}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    void send();
+                    focusComposer();
+                  }}
+                >
                   {t("common.retry")}
                 </Button>
               </Show>
@@ -618,7 +641,12 @@ export function QuickChat(props: QuickChatProps) {
                   label={t(props.picking ? "quickChat.point.stop" : "quickChat.point.start")}
                   class="quick-chat-point"
                   aria-pressed={props.picking ? "true" : "false"}
-                  onClick={() => (props.picking ? props.onStopPick() : props.onStartPick())}
+                  onClick={() => {
+                    if (props.picking) props.onStopPick();
+                    else props.onStartPick();
+                    // The user types about the parts while the pointer picks them.
+                    focusComposer();
+                  }}
                 >
                   <MousePointerClick aria-hidden="true" />
                 </IconButton>

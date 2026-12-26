@@ -230,8 +230,11 @@ export function withoutScreenQuotes(value: string): string {
 
 const SCREEN_PICK_NAME_LIMIT = 80;
 
-/* Characters that a file system or a file tag cannot hold. Parentheses are for the number below. */
-const UNSAFE_FILE_CHARACTERS = /[<>:"/\\|?*()[\]\p{Cf}]/gu;
+/*
+ * A host keeps only letters, numbers and `._ -` in the name of a file, so with any other character the
+ * text would name a file that the agent does not find. The underscore is for the number below.
+ */
+const UNSAFE_FILE_CHARACTERS = /[^\p{L}\p{N}. -]+/gu;
 const RESERVED_FILE_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu;
 
 /**
@@ -240,11 +243,11 @@ const RESERVED_FILE_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/iu;
  */
 export function screenPickFileName(context: ScreenPickContext, index: number): string {
   const part = (value: string | null) =>
-    (value ?? "").replace(UNSAFE_CHARACTERS, " ").replace(UNSAFE_FILE_CHARACTERS, " ").replace(/\s+/gu, " ").trim();
+    (value ?? "").normalize("NFC").replace(UNSAFE_FILE_CHARACTERS, " ").replace(/\s+/gu, " ").trim();
   const title = part(context.pageTitle) || part(context.windowTitle);
   const app = part(context.appName);
   const joined = [app, title === app ? "" : title].filter(Boolean).join(" - ");
-  const suffix = `${index > 0 ? ` (${index + 1})` : ""}.png`;
+  const suffix = `${index > 0 ? `_${index + 1}` : ""}.png`;
   let stem = "";
   for (const character of joined.replace(/^[\s.-]+/u, "")) {
     if (stem.length + character.length + suffix.length > SCREEN_PICK_NAME_LIMIT) break;
