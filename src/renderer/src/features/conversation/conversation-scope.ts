@@ -63,7 +63,13 @@ import type {
   SidePanelPane,
 } from "./conversation-types";
 import { lastAgentReply, lastCodeBlock } from "./last-reply";
-import { onOpenLinkInPanel, soleServerOwner } from "./link-panel-handlers";
+import {
+  invalidateSoleServerOwner,
+  onOpenLinkInPanel,
+  openUrlInBrowserPanel,
+  prefetchSoleServerOwner,
+  soleServerOwner,
+} from "./link-panel-handlers";
 import { openSettingsModelPicker } from "./open-model-picker";
 import { isPhoneWeb } from "./phone-web";
 import {
@@ -621,6 +627,7 @@ export function createConversationViewScope(props: ConversationProps) {
     screenOpen,
     allBrowserTabs,
     browserTabs,
+    pendingBrowserTabs,
     activeBrowserTab,
     browserTakeoverTab,
     browserTakeoverPreview,
@@ -2642,15 +2649,49 @@ export function createConversationViewScope(props: ConversationProps) {
   }
 
   /**
-   * Opens the link in a new tab of the built-in browser and shows the browser panel. False when no tab
-   * opened. A joined server runs the tab on the host. Other members with access can see it.
+   * Opens the link in a new tab of the built-in browser and shows the browser panel immediately so
+   * clicks do not wait behind remote roundtrips. False when no tab opened. A joined server runs the
+   * tab on the host. Other members with access can see it.
    */
   async function openInBuiltInBrowser(url: string): Promise<boolean> {
-    if (!canOpenInBuiltInBrowser(url)) return false;
-    if (!(await openBrowserAddress(url, true))) return false;
-    setActiveRightPanel("browser");
-    return true;
+    return openUrlInBrowserPanel(url, {
+      canOpen: canOpenInBuiltInBrowser,
+      activePanel: activeRightPanel,
+      hasBrowserPane: () => sidePanel().panes.includes("browser"),
+      hasBrowserTabs: () => browserTabs().length > 0,
+      hasPendingOpens: () => pendingBrowserTabs().length > 0,
+      openAddress: (targetUrl) => openBrowserAddress(targetUrl, true),
+      openBrowserPanel: () => setActiveRightPanel("browser"),
+      restorePanel: (mode) => setActiveRightPanel(mode),
+      removeBrowserPane: () => {
+        removeSidePanelPane("browser");
+      },
+      hideBrowserPanel,
+    });
   }
+
+  // Warm the sole-owner check while the remote server is online so chat link clicks do not block
+  // on a directory roundtrip, and clear cached status immediately when offline or role changes.
+  createEffect(
+    () => {
+      const server = props.server;
+      if (!props.openLinksInBrowser || server?.kind !== "remote") return undefined;
+      return {
+        id: server.id,
+        role: server.role,
+        state: server.state,
+        connectionSequence: server.connectionSequence,
+      };
+    },
+    (server) => {
+      if (!server) return;
+      if (server.role !== "owner" || server.state !== "online") {
+        invalidateSoleServerOwner(server.id);
+        return;
+      }
+      prefetchSoleServerOwner(server, serverAdminPort({ id: server.id, kind: "remote" }).listMembers);
+    },
+  );
 
   // The native menu of a link can open it in this chat's side panel. The person chose it, so it opens
   // on a joined server too, where the tab runs on the host.
@@ -3037,6 +3078,7 @@ export function createConversationViewScope(props: ConversationProps) {
     actingBrowserControl,
     activeBrowserTab,
     allBrowserTabs,
+    pendingBrowserTabs,
     browserTakeoverPreview,
     browserTakeoverResolution,
     browserTakeoverTab,

@@ -93,10 +93,10 @@ async function main(): Promise<void> {
 
     browser = new BrowserHost(newWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
     const first = browser;
-    const a = await runCauseEffect(first.open(page("a"), "thread-a", "agent-a"));
-    const b = await runCauseEffect(first.open(page("b"), "thread-b", "agent-b"));
-    const c = await runCauseEffect(first.open(page("c"), "thread-c", "agent-c"));
-    const shared = await runCauseEffect(first.open(page("shared")));
+    const a = await runCauseEffect(first.open(page("a"), "thread-a", "agent-a", false, { waitForLoad: true }));
+    const b = await runCauseEffect(first.open(page("b"), "thread-b", "agent-b", false, { waitForLoad: true }));
+    const c = await runCauseEffect(first.open(page("c"), "thread-c", "agent-c", false, { waitForLoad: true }));
+    const shared = await runCauseEffect(first.open(page("shared"), null, null, false, { waitForLoad: true }));
     // The last write wins in a session that two tabs share.
     await writeValues(contentsFor(a.url), "a");
     await writeValues(contentsFor(b.url), "b");
@@ -108,9 +108,9 @@ async function main(): Promise<void> {
     recordCases("agent-without-setting-uses-shared-session");
 
     phase("named-profiles");
-    const d = await runCauseEffect(first.open(page("d"), "thread-d", "agent-d"));
-    const e = await runCauseEffect(first.open(page("e"), "thread-e", "agent-e"));
-    const f = await runCauseEffect(first.open(page("f"), "thread-f", "agent-f"));
+    const d = await runCauseEffect(first.open(page("d"), "thread-d", "agent-d", false, { waitForLoad: true }));
+    const e = await runCauseEffect(first.open(page("e"), "thread-e", "agent-e", false, { waitForLoad: true }));
+    const f = await runCauseEffect(first.open(page("f"), "thread-f", "agent-f", false, { waitForLoad: true }));
     await writeValues(contentsFor(d.url), "d");
     // Agent E did not write: it reads what agent D wrote, because they share a profile.
     assert.deepEqual(await readValues(contentsFor(e.url)), values("d"));

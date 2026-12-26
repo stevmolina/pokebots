@@ -161,7 +161,9 @@ async function main(): Promise<void> {
     const answer = (tabId: string, dialogId: string, accept: boolean, turnId = TURN_ID) =>
       call("handle_dialog", { tabId, dialogId, accept }, turnId);
     const open = async (): Promise<{ tabId: string; contents: WebContents }> => {
-      const tab = await runCauseEffect(host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent"));
+      const tab = await runCauseEffect(
+        host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent", false, { waitForLoad: true }),
+      );
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing fixture contents.");
       return { tabId: tab.id, contents };

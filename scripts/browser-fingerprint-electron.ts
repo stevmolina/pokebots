@@ -142,7 +142,9 @@ async function main(): Promise<void> {
       return result;
     };
     const open = async (): Promise<{ tabId: string; contents: WebContents }> => {
-      const tab = await runCauseEffect(host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent"));
+      const tab = await runCauseEffect(
+        host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent", false, { waitForLoad: true }),
+      );
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing fixture contents.");
       return { tabId: tab.id, contents };

@@ -72,6 +72,10 @@ export const BACKGROUND_READ_POST_PATHS: ReadonlySet<string> = new Set([
   "/v1/storage/channel-files",
   "/v1/storage/disk",
   "/v1/storage/user-files",
+  "/v1/admin/browser-profiles",
+  "/v1/admin/agents/browser-profile",
+  "/v1/admin/browser-proxies",
+  "/v1/browser/tab-profiles",
 ]);
 const CHAT_PAGE_GET = /^\/v1\/agents\/[^/]+\/conversation-page$/u;
 

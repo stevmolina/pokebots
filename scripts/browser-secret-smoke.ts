@@ -26,7 +26,9 @@ async function runFrameScenario(browser: BrowserHost): Promise<void> {
   } = {};
   for (const path of ["framed", "framed-other"] as const) {
     const tab = await runCauseEffect(
-      browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
+      browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent", false, {
+        waitForLoad: true,
+      }),
     );
     try {
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
@@ -103,7 +105,9 @@ async function runFrameScenario(browser: BrowserHost): Promise<void> {
 
 /** HTTPS is served inside this isolated session. No credentials or network service are used. */
 export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin: string): Promise<void> {
-  const seed = await runCauseEffect(browser.open(localOrigin, "secret-thread", "secret-agent"));
+  const seed = await runCauseEffect(
+    browser.open(localOrigin, "secret-thread", "secret-agent", false, { waitForLoad: true }),
+  );
   const seedContents = webContents.getAllWebContents().find((contents) => contents.getURL() === seed.url);
   if (!seedContents) throw new Error("Missing authentication fixture session.");
   const protocol = seedContents.session.protocol;
@@ -234,7 +238,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       ["password", "native-submit"],
     ] as const) {
       const tab = await runCauseEffect(
-        browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent"),
+        browser.open(`https://authentication.openbot.test/${path}`, "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       // The submission clicks Sign in; a tab with no frame yet would drop that click.
       const tabContents = webContents.getAllWebContents().find((contents) => contents.getURL() === tab.url);
@@ -292,7 +298,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     // goes through (#10462). Many mail sign-in pages do this for the password step.
     {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/address-change", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/address-change", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
@@ -335,7 +343,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     const combinedCode = "604213";
     {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/combined", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/combined", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const contents = webContents.getAllWebContents().find((candidate) => candidate.getURL() === tab.url);
@@ -402,7 +412,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       ["#script-password", true, "/complete", "submitted"],
     ] as const) {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const handoff = await runCauseEffect(
@@ -461,7 +473,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       ["#code", false],
     ] as const) {
       const tab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const handoff = await runCauseEffect(
@@ -497,7 +511,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       ],
     ] as const) {
       const staleTab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const handoff = await runCauseEffect(
@@ -543,7 +559,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       [[{ kind: "css", selector: "#password" }], undefined, "submission=click needs submitTarget"],
     ] as const) {
       const wrongTab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/login", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const failure = await runCauseEffect(
@@ -581,7 +599,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
       ["#name", "must both be password fields"],
     ] as const) {
       const signupTab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/signup", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/signup", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const signupContents = webContents.getAllWebContents().find((item) => item.getURL() === signupTab.url);
@@ -631,7 +651,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     // A sign-in that answers in the same document keeps its answer: OpenBot empties the field and its
     // value attribute, and does not load the page again (#7564).
     const mirroredTab = await runCauseEffect(
-      browser.open("https://authentication.openbot.test/mirrored", "secret-thread", "secret-agent"),
+      browser.open("https://authentication.openbot.test/mirrored", "secret-thread", "secret-agent", false, {
+        waitForLoad: true,
+      }),
     );
     try {
       const mirroredContents = webContents.getAllWebContents().find((item) => item.getURL() === mirroredTab.url);
@@ -691,7 +713,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     // A page that keeps a copy of the password stays open with its dialog and its other fields
     // (#9643). Snapshots and the tab list hide the value, and no image of the tab is taken.
     const modalTab = await runCauseEffect(
-      browser.open("https://authentication.openbot.test/modal", "secret-thread", "secret-agent"),
+      browser.open("https://authentication.openbot.test/modal", "secret-thread", "secret-agent", false, {
+        waitForLoad: true,
+      }),
     );
     try {
       const modalContents = webContents.getAllWebContents().find((item) => item.getURL() === modalTab.url);
@@ -805,7 +829,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     // live view of a takeover loads the page again, so a person on another computer can sign in by
     // hand and never sees the value.
     const stuckTab = await runCauseEffect(
-      browser.open("https://authentication.openbot.test/stuck", "secret-thread", "secret-agent"),
+      browser.open("https://authentication.openbot.test/stuck", "secret-thread", "secret-agent", false, {
+        waitForLoad: true,
+      }),
     );
     try {
       const stuckContents = webContents.getAllWebContents().find((item) => item.getURL() === stuckTab.url);
@@ -880,7 +906,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     for (const ending of ["after-fill", "during-fill"] as const) {
       lostPageOffline = false;
       const lostTab = await runCauseEffect(
-        browser.open("https://authentication.openbot.test/lost", "secret-thread", "secret-agent"),
+        browser.open("https://authentication.openbot.test/lost", "secret-thread", "secret-agent", false, {
+          waitForLoad: true,
+        }),
       );
       try {
         const lostContents = webContents.getAllWebContents().find((item) => item.getURL() === lostTab.url);
@@ -956,7 +984,9 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
     // A protected tab that nothing releases: the agent can close it, and no other tool reads it.
     lostPageOffline = false;
     const heldTab = await runCauseEffect(
-      browser.open("https://authentication.openbot.test/lost", "secret-thread", "secret-agent"),
+      browser.open("https://authentication.openbot.test/lost", "secret-thread", "secret-agent", false, {
+        waitForLoad: true,
+      }),
     );
     try {
       const heldContents = webContents.getAllWebContents().find((item) => item.getURL() === heldTab.url);

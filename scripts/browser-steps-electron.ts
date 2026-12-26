@@ -104,7 +104,9 @@ async function main(): Promise<void> {
       return item.text;
     };
     const open = async (path: string) => {
-      const tab = await runCauseEffect(host.open(`${origin}${path}`, "fixture-thread", "fixture-agent"));
+      const tab = await runCauseEffect(
+        host.open(`${origin}${path}`, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+      );
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing owned fixture contents.");
       const first = snapshotSchema.parse(
@@ -246,7 +248,9 @@ async function main(): Promise<void> {
         }),
     );
     const protectedTab = await runCauseEffect(
-      host.open("https://steps-protection.openbot.test/", "fixture-thread", "fixture-agent"),
+      host.open("https://steps-protection.openbot.test/", "fixture-thread", "fixture-agent", false, {
+        waitForLoad: true,
+      }),
     );
     const protectedSnapshot = z
       .object({ revision: z.number(), elements: z.array(z.object({ ref: z.string(), name: z.string() })) })
@@ -537,7 +541,9 @@ async function main(): Promise<void> {
       return { page, ms: Date.now() - started, raw: parsed };
     };
     const names = (page: z.infer<typeof pageSchema>) => page.elements.map((element) => element.name);
-    const settleTab = await runCauseEffect(host.open(`${origin}/form`, "fixture-thread", "fixture-agent"));
+    const settleTab = await runCauseEffect(
+      host.open(`${origin}/form`, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+    );
     const skeleton = await readPage("navigate", { tabId: settleTab.id, url: `${origin}/skeleton` });
     assert(names(skeleton.page).includes("Loaded"), `The snapshot showed the skeleton: ${names(skeleton.page)}`);
     measurements.skeletonNavigateMs = skeleton.ms;
@@ -719,7 +725,9 @@ async function main(): Promise<void> {
     let firstTabId: string | undefined;
     for (const index of [1, 2, 3, 4, 5]) {
       const url = `${origin}/form?tab=${index}`;
-      const tab = await runCauseEffect(sleepy.open(url, "fixture-thread", "fixture-agent"));
+      const tab = await runCauseEffect(
+        sleepy.open(url, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+      );
       firstTabId ??= tab.id;
       const contents = webContents.getAllWebContents().find((item) => !item.isDestroyed() && item.getURL() === url);
       assert(contents, `Missing contents of sleep tab ${index}.`);
@@ -775,7 +783,9 @@ async function main(): Promise<void> {
     });
     browser = idleHost;
     const idleUrl = `${origin}/form?tab=idle`;
-    const idleTab = await runCauseEffect(idleHost.open(idleUrl, "fixture-thread", "fixture-agent"));
+    const idleTab = await runCauseEffect(
+      idleHost.open(idleUrl, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+    );
     assert.equal(idleHost.activeTabId, idleTab.id, "The only tab is not the active tab.");
     const idleContents = webContents
       .getAllWebContents()
