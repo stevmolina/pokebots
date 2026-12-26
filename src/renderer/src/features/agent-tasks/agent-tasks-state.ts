@@ -762,23 +762,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     equals: (before, after) =>
       before.agentId === after.agentId && before.reload === after.reload && before.shown === after.shown,
   });
-  createEffect(
-    () => ({
-      ...listKey(),
-      // A running thread can end while the server is away, and the sidebar shows its agent as working.
-      running: untrack(() =>
-        Object.values(lists.snapshots).flatMap((snapshot) =>
-          snapshot.tasks.some((task) => task.state === "running") ? [snapshot.agentId] : [],
-        ),
-      ),
-    }),
-    ({ agentId, shown, running }) => {
-      if (!shown) return;
-      // The open agent's list goes before the lists that load in the background.
-      if (agentId) void backgroundReads.foreground(loadTasks(agentId));
-      for (const id of running) if (id !== agentId) void loadTasks(id);
-    },
-  );
+  createEffect(listKey, ({ agentId, shown, reload }, previous) => {
+    if (!shown) return;
+    // The open agent's list goes before the lists that load in the background.
+    if (agentId) void backgroundReads.foreground(loadTasks(agentId));
+    // On a healthy connection, events keep the other threads current. A running thread can
+    // end without an event while the server is away, so check those lists on return.
+    if (previous?.shown && previous.reload === reload) return;
+    for (const snapshot of Object.values(lists.snapshots)) {
+      if (snapshot.agentId !== agentId && snapshot.tasks.some((task) => task.state === "running"))
+        void loadTasks(snapshot.agentId);
+    }
+  });
 
   /**
    * Reads the lists of agents that are not open, a few at a time, after the foreground reads. An agent
