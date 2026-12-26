@@ -241,10 +241,12 @@ export function startHarness<Command extends { op: string }>(
 
 async function startDesktop(session: Session): Promise<void> {
   const { environment, children } = session;
-  environment.DISPLAY = ":99";
+  // Another test on this computer can have the first display.
+  const display = process.env.OPENBOT_E2E_DISPLAY ?? ":99";
+  environment.DISPLAY = display;
   environment.XDG_SESSION_TYPE = "x11";
   delete environment.WAYLAND_DISPLAY;
-  const xvfb = spawn("Xvfb", [":99", "-screen", "0", `${SCREEN.width}x${SCREEN.height}x24`, "-nolisten", "tcp"], {
+  const xvfb = spawn("Xvfb", [display, "-screen", "0", `${SCREEN.width}x${SCREEN.height}x24`, "-nolisten", "tcp"], {
     stdio: "ignore",
   });
   children.push(xvfb);
