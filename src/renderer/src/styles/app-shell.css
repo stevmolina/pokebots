@@ -463,7 +463,7 @@
 .global-search-result-status::before {
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--openbot-radius-pill);
   background: currentcolor;
   content: "";
 }
