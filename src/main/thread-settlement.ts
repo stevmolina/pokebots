@@ -144,6 +144,7 @@ function latest(facts: readonly SettlementFacts[]): Map<string, SettlementFacts>
 
 function sameFacts(left: SettlementFacts, right: SettlementFacts): boolean {
   return (
+    left.verification === right.verification &&
     left.status === right.status &&
     left.activityAt === right.activityAt &&
     left.completedAt === right.completedAt &&
@@ -561,16 +562,15 @@ export class ThreadSettlementService {
     const settled = new Set<string>();
     const now = this.#now();
     const options = this.#options;
-    const trees =
-      options.preference().mergedPullRequests && options.pullRequests
-        ? latest(taskTrees(options.facts(new Set(threads.map((thread) => thread.agentId)))))
-        : null;
     yield* this.#options.store.update((read) => {
+      const trees = latest(taskTrees(options.facts(new Set(threads.map((thread) => thread.agentId)))));
       const writes: ThreadSettlementWrite[] = [];
       for (const thread of threads) {
         // The older archive timer has no tree-wide GitHub check. Leave bot PRs to sweepNow.
-        const fact = trees?.get(threadSettlementKey(thread.agentId, thread.threadId));
+        const fact = trees.get(threadSettlementKey(thread.agentId, thread.threadId));
+        if (fact?.verification && fact.verification !== "verified") continue;
         if (
+          options.preference().mergedPullRequests &&
           fact &&
           [fact, ...(fact.descendants ?? [])].some((chat) =>
             options

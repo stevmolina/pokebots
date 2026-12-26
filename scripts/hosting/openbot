@@ -19,6 +19,8 @@ usage() {
 Usage: openbot <command>
 
   status                         Show the account and the server.
+  verified [status|<action> <name>=<value> ...]
+                                 Read or update the opt-in verified-work policy and lifecycle.
   login [<email>] [--name <name>]
                                  Sign in with a code that OpenBot sends to your email.
                                  The server then shows in the server list of that account.
@@ -169,6 +171,18 @@ status_command() {
   control GET /v1/status
   check_answer || exit 1
   show_status
+}
+
+verified_command() {
+  local action=${1:-status}
+  if [ "$action" = status ]; then
+    control GET /v1/verified-work
+  else
+    shift
+    control POST /v1/verified-work "action=$action" "$@"
+  fi
+  check_answer || exit 1
+  sed '/^status=/d' <<<"$response"
 }
 
 login_command() {
@@ -341,6 +355,7 @@ command=${1:-}
 [ "$#" -eq 0 ] || shift
 case $command in
   status) status_command ;;
+  verified) verified_command "$@" ;;
   login) login_command "$@" ;;
   logout)
     control POST /v1/logout

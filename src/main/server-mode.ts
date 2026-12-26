@@ -80,6 +80,7 @@ function parseSetupPagePort(value: string | undefined): number | null {
 }
 
 export interface ServerModeOptions {
+  verifiedWork?: import("./verified-work").VerifiedWork | undefined;
   environment: ServerModeEnvironment;
   version: string;
   centralAuth: Pick<
@@ -324,6 +325,18 @@ export class ServerMode {
     const path = url?.split("?")[0] ?? "";
     const route = `${method ?? ""} ${path}`;
     switch (route) {
+      case "GET /v1/verified-work":
+      case "POST /v1/verified-work": {
+        const work = this.#options.verifiedWork;
+        if (!work) return failure(404, "not_found");
+        try {
+          if (method === "POST" && ["flow-succeeded", "pull-request", "stall"].includes(body.get("action") ?? ""))
+            return failure(400, "trusted_event_required");
+          return { status: 200, lines: method === "GET" ? work.report() : work.apply(body) };
+        } catch {
+          return failure(400, "invalid_work_transition");
+        }
+      }
       case "GET /v1/status":
         return this.#status();
       case "POST /v1/login/start":

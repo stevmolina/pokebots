@@ -185,6 +185,7 @@ export function threadSettlementKey(agentId: string, threadId: string): string {
  *   over its work and named it. Null when no chat did.
  */
 export interface ThreadSettlementFacts {
+  verification?: "pending" | "failed" | "verified" | undefined;
   agentId: string;
   threadId: string;
   status: "busy" | "needs-user" | "failed" | "interrupted" | "limited" | "completed" | "other";
@@ -300,6 +301,7 @@ export function decideThreadSettlement(input: {
   }
   if (state?.pinned || input.legacyPinned) return { kind: "none", dueAt: null, needsMerge: false };
   const wait = { kind: "none", dueAt: null, needsMerge: false } as const;
+  if (facts.verification && facts.verification !== "verified") return wait;
   const ended = facts.status === "failed" || facts.status === "interrupted";
   if (!ended && (facts.status !== "completed" || facts.completedAt === null)) return wait;
   const completedAt = facts.completedAt ?? facts.activityAt;

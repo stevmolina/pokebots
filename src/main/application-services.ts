@@ -555,6 +555,7 @@ import {
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
+import { VerifiedWork } from "./verified-work";
 import { VideoReader } from "./video-reader";
 import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
@@ -3644,9 +3645,62 @@ export async function createApplicationServices({
   const settlementPullRequests = new GitHubPullRequestStates({
     connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
   });
+  const verifiedTarget = process.env.OPENBOT_VERIFIED_TARGET;
+  const verifiedRevision = process.env.OPENBOT_IMAGE_REVISION ?? "";
+  const verifiedWork =
+    serverModeEnvironment && verifiedTarget && /^[a-f0-9]{9}(?:[a-f0-9]{31})?$/u.test(verifiedRevision)
+      ? new VerifiedWork(join(app.getPath("userData"), "verified-work-v1.json"), verifiedTarget, verifiedRevision)
+      : undefined;
+  const releaseRefs = (id: string, at: number) => service.threadSettlementPullRequests(id, at);
+  if (verifiedWork) {
+    service.onHumanApproval = (approval) => {
+      try {
+        verifiedWork.observeApproval(service, approval);
+      } catch {
+        logger.warn("Could not count an approval response.");
+      }
+    };
+    service.on("event", (event) => {
+      if (event.type !== "turn-completed" || event.continues) return;
+      if (event.status !== "completed" && event.status !== "failed" && event.status !== "interrupted") return;
+      const task = service
+        .threadSettlementFacts(new Set([event.agentId]))
+        .find((fact) => fact.storageThreadId === event.threadId || fact.threadId === event.threadId)?.threadId;
+      if (task) verifiedWork.observeTaskOutcome(event.agentId, task, event.status, event.turnId);
+    });
+    const timer = setInterval(() => {
+      const facts = service.threadSettlementFacts();
+      void (async () => {
+        settlementPullRequests.beginSweep();
+        for (const group of verifiedWork.releases(facts, releaseRefs)) {
+          await verifiedWork.syncRelease(group, (ref) => runCauseEffect(settlementPullRequests.details(ref)));
+        }
+        await verifiedWork.tick(
+          (agent, task) => facts.find((f) => f.agentId === agent && f.threadId === task)?.status,
+          (agentId, taskId, clientMessageId, text) =>
+            runCauseEffect(
+              service
+                .sendMessage(
+                  { agentId, ...(taskId === "main" ? {} : { taskId }), text, clientMessageId },
+                  { id: "verified-work", name: "Verification" },
+                )
+                .pipe(Effect.asVoid),
+            ),
+        );
+      })().catch(() => logger.warn("Could not process a verification event."));
+    }, 60000);
+    teardown.push(TEARDOWN_ORDER.serverMode, "verification timer", () => {
+      clearInterval(timer);
+    });
+  }
   const threadSettlement = new ThreadSettlementService({
     store: threadSettlementStore,
-    facts: (agentIds) => service.threadSettlementFacts(agentIds),
+    facts: (agentIds) => {
+      const facts = service.threadSettlementFacts(agentIds);
+      if (!verifiedWork) return facts;
+      verifiedWork.releases(facts, releaseRefs);
+      return facts.map((f) => verifiedWork.settlementFact(f));
+    },
     readMarks: (threadId) => service.threadReadMarks(threadId),
     keyForReader: (readerId) => {
       // The owner reads as their member id, or as the signed-in account before the server has members.
@@ -5710,6 +5764,7 @@ export async function createApplicationServices({
   }
   const serverMode = serverModeEnvironment
     ? new ServerMode({
+        verifiedWork,
         environment: serverModeEnvironment,
         version: app.getVersion(),
         centralAuth,
