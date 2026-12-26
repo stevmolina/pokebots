@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import type { AgentModelOption, AgentProviderId } from "@pokebots/contracts/ipc";
 import { create } from "zustand";
 
@@ -33,4 +34,8 @@ export function withAccountModels(
 ): AgentModelOption[] {
   const listed = new Set(options.map((option) => option.id));
   return [...options, ...accountModels.filter((option) => !listed.has(option.id))];
+}
+
+export function localModelName(option: AgentModelOption, latestOpus: string): AgentModelOption {
+  return option.provider === "claude" && option.id === LATEST_OPUS ? { ...option, name: latestOpus } : option;
 }

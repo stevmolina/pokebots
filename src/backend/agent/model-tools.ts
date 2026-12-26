@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import type {
   AgentBackupModels,
   AgentModelChoice,
@@ -29,7 +30,15 @@ export interface ModelRequest {
   reasoningEffort?: AgentReasoningEffort | undefined;
 }
 
-/** The model a request that names only `provider` starts on: the same pick as `creationModel`. */
+/** Only new agents follow Opus by default. Keep the existing backup model policy. */
+export function creationDefault(provider: AgentProvider, models: AgentModelOption[]): AgentModelOption | null {
+  if (provider === "claude") {
+    const latest = models.find((model) => model.provider === provider && model.id === LATEST_OPUS);
+    if (latest) return latest;
+  }
+  return providerDefault(provider, models);
+}
+
 function providerDefault(provider: AgentProvider, models: AgentModelOption[]): AgentModelOption | null {
   return (
     models.find((model) => model.provider === provider && model.id === defaultProviderModel(provider)) ??
@@ -264,7 +273,7 @@ export function listModelsPayload(
   let resultRoom = QUERY_RESULT_LIMIT;
   const providers = AGENT_PROVIDERS.filter((id) => request.provider === undefined || id === request.provider).flatMap(
     (id) => {
-      const fallback = providerDefault(id, models);
+      const fallback = creationDefault(id, models);
       if (!fallback || !providerCanRun(id, statuses)) return [];
       const own = models.filter((model) => model.provider === id);
       const candidates = words.length > 0 ? own.filter((model) => matchesQuery(model, words)) : own;
@@ -434,7 +443,7 @@ export function defaultBackupModels(
 export function modelList(models: AgentModelOption[], provider?: AgentProvider): string {
   const ids = (id: AgentProvider) => {
     const own = models.filter((model) => model.provider === id);
-    const fallback = providerDefault(id, models);
+    const fallback = creationDefault(id, models);
     const listed = shortList(own, new Set(fallback ? [fallback.id] : [])).map((model) => model.id);
     return [...listed, ...(listed.length < own.length ? ["…"] : [])].join(", ");
   };
@@ -485,7 +494,7 @@ export function requestedToolModel(request: ModelRequest, models: AgentModelOpti
       );
     }
   } else if (provider !== undefined) {
-    chosen = providerDefault(provider, models);
+    chosen = creationDefault(provider, models);
   }
   if (chosen && request.reasoningEffort !== undefined) requireReasoningEffort(chosen, request.reasoningEffort);
   return chosen;
