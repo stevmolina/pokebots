@@ -1125,10 +1125,107 @@ async function openFixture(): Promise<{ browser: Browser; open: (query?: string,
 const line = (page: Page, index: number) => page.getByText(`Line ${index} of the fixture chat.`).first();
 const agentRow = (page: Page) => page.getByRole("button", { name: /Three useful sources/u }).first();
 
-/** The place of a message in the pane. The newest one is in view only when the chat is at its end. */
-async function inView(page: Page, index: number): Promise<boolean> {
-  const box = await line(page, index).boundingBox();
-  return box !== null && box.y > 0 && box.y + box.height < 800;
+interface OpenTiming {
+  firstContentMs: number | null;
+  firstTargetMs: number | null;
+  firstAnchorMs: number | null;
+  liveReleaseMs: number | null;
+  releaseToAnchorMs: number | null;
+  framesAtStart: number;
+  settled: boolean;
+}
+
+/**
+ * Sample after layout, as in server-chat-open-e2e. A virtual row can be mounted outside the pane.
+ * Start at the click in the page, or at release for a live update. Record only times and counts.
+ */
+async function timeOpening(page: Page, phase: "cold" | "saved" | "update"): Promise<OpenTiming> {
+  const timing = await page.evaluateHandle((phase) => {
+    const result: OpenTiming = {
+      firstContentMs: null,
+      firstTargetMs: null,
+      firstAnchorMs: null,
+      liveReleaseMs: null,
+      releaseToAnchorMs: null,
+      framesAtStart: 0,
+      settled: false,
+    };
+    const start = () => {
+      const started = performance.now();
+      const elapsed = () => Math.round((performance.now() - started) * 10) / 10;
+      const release = () => {
+        result.liveReleaseMs = elapsed();
+        window.savedChats.release("live");
+      };
+      if (phase === "update") release();
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;left:-10px;top:-10px;width:1px;height:1px;pointer-events:none";
+      document.body.append(probe);
+      let anchored = false;
+      const observer = new ResizeObserver(() => {
+        const pane = document.querySelector(".conversation-scroll");
+        if (!pane) return;
+        const view = pane.getBoundingClientRect();
+        const visible = (row: Element | null, whole = false) => {
+          if (!row) return false;
+          const box = row.getBoundingClientRect();
+          if (!box.height || !box.width) return false;
+          if (whole) return box.top >= view.top && box.bottom <= view.bottom;
+          return box.bottom > view.top && box.top < view.bottom;
+        };
+        const message = (index: number) => pane.querySelector(`[data-chat-search-message="message-${index}"]`);
+        const target = message(phase === "saved" ? 29 : 31);
+        const now = elapsed();
+        if (result.firstContentMs === null) {
+          const content =
+            phase === "update"
+              ? [message(30), target]
+              : [...pane.querySelectorAll('[data-chat-search-message^="message-"]')];
+          if (content.some((row) => visible(row) && row?.textContent?.includes("of the fixture chat.")))
+            result.firstContentMs = now;
+        }
+        if (visible(message(0))) result.framesAtStart += 1;
+        const targetInView = visible(target, true) && target?.textContent?.includes("of the fixture chat.") === true;
+        if (targetInView) result.firstTargetMs ??= now;
+        const atAnchor = targetInView && (phase === "saved" || visible(pane.querySelector(".unread-messages-divider")));
+        if (atAnchor && result.firstAnchorMs === null) {
+          result.firstAnchorMs = now;
+          if (result.liveReleaseMs !== null)
+            result.releaseToAnchorMs = Math.round((now - result.liveReleaseMs) * 10) / 10;
+        }
+        // Check a second paint so a transient jump cannot pass.
+        result.settled = anchored && atAnchor;
+        anchored = atAnchor;
+        if (result.settled) {
+          observer.disconnect();
+          probe.remove();
+        }
+      });
+      observer.observe(probe);
+      const tick = () => {
+        if (!probe.isConnected) return;
+        if (phase === "cold" && result.liveReleaseMs === null && window.savedChats.liveReads() > 0) release();
+        probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (phase === "update") start();
+    else document.addEventListener("click", start, { capture: true, once: true });
+    return result;
+  }, phase);
+  if (phase !== "update") await agentRow(page).click();
+  await page
+    .waitForFunction((result) => result.settled, timing, { timeout: 3_000 })
+    .catch(async (error) => {
+      throw new Error(`The ${phase} chat did not reach its anchor. ${JSON.stringify(await timing.jsonValue())}`, {
+        cause: error,
+      });
+    });
+  const result = await timing.jsonValue();
+  await timing.dispose();
+  assert.ok(result.firstContentMs !== null, "The selected chat had no visible text.");
+  return result;
 }
 
 async function uiChecks(): Promise<void> {
@@ -1151,21 +1248,20 @@ async function uiChecks(): Promise<void> {
   const shot = (page: Page, name: string) =>
     page.screenshot({ path: join(OUT, `${broken ? `${broken}-` : ""}${name}.png`) });
   try {
+    await check("ui: a chat without a copy opens at its first unread message", () =>
+      onPage("no-copy", "cold", async (page) => {
+        const cold = await timeOpening(page, "cold");
+        await line(page, 31).waitFor();
+        await shot(page, "cold");
+        return cold;
+      }),
+    );
+
     await check("ui: a saved chat shows while the live page loads", () =>
       onPage("", "live", async (page) => {
-        await agentRow(page).waitFor();
-        const shown = await timed(async () => {
-          await agentRow(page).click();
-          await line(page, 29)
-            .waitFor({ timeout: 3_000 })
-            .catch(async (error) => {
-              await shot(page, "loading");
-              throw error;
-            });
-        });
+        const saved = await timeOpening(page, "saved");
         await page.waitForFunction(() => window.savedChats.liveReads() > 0);
         await shot(page, "saved");
-        assert.ok(await inView(page, 29), "The saved chat is not at its end.");
         assert.equal(await line(page, 31).count(), 0);
         assert.deepEqual(
           await page.evaluate(() => window.savedChats.readMarks()),
@@ -1181,15 +1277,41 @@ async function uiChecks(): Promise<void> {
         });
         const row = await line(page, 28).elementHandle();
         assert.ok(row);
-        await page.evaluate(() => window.savedChats.release("live"));
+        const update = await timeOpening(page, "update");
         await line(page, 31).waitFor();
         await page.getByText("First piece, second piece.").waitFor();
         assert.ok(await row.evaluate((node) => node.isConnected), "The live page made new rows.");
-        assert.ok(await inView(page, 31), "The live chat is not at its end.");
         await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
         await shot(page, "live");
         const marks = await page.evaluate(() => window.savedChats.readMarks());
-        return { clickToShownMs: shown.ms, marksAfterLivePage: marks };
+        return { clickToShownMs: saved.firstAnchorMs, saved, update, marksAfterLivePage: marks };
+      }),
+    );
+
+    await check("ui: a reader who scrolls up in a saved chat stays there when the live page arrives", () =>
+      onPage("", "scrolled", async (page) => {
+        await timeOpening(page, "saved");
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await line(page, 29).hover();
+        await page.mouse.wheel(0, -10_000);
+        await page.waitForFunction(() => {
+          const pane = document.querySelector(".conversation-scroll");
+          return pane?.scrollTop === 0 && pane.querySelector('[data-chat-search-message="message-0"]');
+        });
+        await page.evaluate(() => window.savedChats.release("live"));
+        await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        const atStart = await line(page, 0).evaluate((row) => {
+          const pane = row.closest(".conversation-scroll");
+          if (!pane) return false;
+          const box = row.getBoundingClientRect();
+          const view = pane.getBoundingClientRect();
+          return box.bottom > view.top && box.top < view.bottom;
+        });
+        assert.ok(atStart, "The live page moved the reader to the unread message.");
+        return { stayedAtStart: true };
       }),
     );
 
