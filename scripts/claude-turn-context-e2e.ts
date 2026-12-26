@@ -29,6 +29,20 @@ const home = join(root, "home");
 const messageLog = join(root, "claude-messages.jsonl");
 const claudeExecutable = join(root, "claude");
 const CLAUDE_MODEL = defaultProviderModel("claude");
+const catalog = join(root, "models.json");
+const pin = "claude-opus-5-5";
+function listOpus(...versions: string[]) {
+  writeFileSync(
+    catalog,
+    JSON.stringify(
+      [CLAUDE_MODEL, pin, "claude-opus-9[1m]", "claude-opus-8-thinking", ...versions].map((value) => ({
+        value,
+        displayName: value,
+        supportedEffortLevels: ["medium", "high"],
+      })),
+    ),
+  );
+}
 const MEMORIES = 6;
 const memoryText = (index: number) =>
   `Fact ${index}: ${"The user ships each release on Friday after a tested database backup. ".repeat(4)}`;
@@ -59,6 +73,7 @@ const option = (name) => {
   if (index < 0) return null;
   return args[index] === name ? (args[index + 1] ?? null) : args[index].slice(name.length + 1);
 };
+let model = option("--model");
 const resume = option("--resume");
 const sessionId = resume ?? option("--session-id") ?? randomUUID();
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
@@ -66,10 +81,10 @@ const turn = (message) => {
   const content = message.message?.content;
   const blocks = typeof content === "string" ? [content]
     : Array.isArray(content) ? content.filter((block) => block.type === "text").map((block) => block.text) : [];
-  fs.appendFileSync(${JSON.stringify(messageLog)}, JSON.stringify({ pid: process.pid, resume, sessionId, blocks }) + "\\n");
+  fs.appendFileSync(${JSON.stringify(messageLog)}, JSON.stringify({ pid: process.pid, resume, sessionId, model, blocks }) + "\\n");
   const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 20 };
   write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant",
-    model: ${JSON.stringify(CLAUDE_MODEL)}, content: [{ type: "text", text: "Done." }], stop_reason: null, usage },
+    model, content: [{ type: "text", text: "Done." }], stop_reason: null, usage },
     parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0.01, usage, permission_denials: [] });
@@ -85,8 +100,9 @@ process.stdin.on("data", (chunk) => {
     newline = buffer.indexOf("\\n");
     if (!line) continue;
     const message = JSON.parse(line);
+    if (message.request?.subtype === "set_model") model = message.request.model;
     if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {models:JSON.parse(fs.readFileSync(${JSON.stringify(catalog)}, "utf8"))} } });
     else if (message.type === "user") turn(message);
   }
 });
@@ -101,7 +117,7 @@ interface ClientEvents {
 }
 
 /**
- * The real Claude client. Only the account, usage and model reads are answered here. With
+ * The real Claude client. Only the account and usage reads are answered here. With
  * `oldRelease`, a release always forgets the turn context, as the release before this change did.
  */
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
@@ -155,8 +171,6 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
         return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
       case "account/rateLimits/read":
         return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
-      case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -176,6 +190,7 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 }
 
 interface LoggedMessage {
+  model: string;
   pid: number;
   resume: string | null;
   sessionId: string;
@@ -183,6 +198,7 @@ interface LoggedMessage {
 }
 
 interface TurnReport {
+  model: string;
   name: string;
   resumed: boolean;
   sessionId: string;
@@ -198,7 +214,7 @@ interface RunReport {
 }
 
 const report: { model: string; runs: RunReport[]; passed: boolean; error?: string } = {
-  model: CLAUDE_MODEL,
+  model: "claude-opus-latest",
   runs: [],
   passed: false,
 };
@@ -251,6 +267,7 @@ function describe(name: string, message: LoggedMessage): TurnReport {
   const memory = context.find((block) => block.startsWith("<openbot_saved_memories"));
   return {
     name,
+    model: message.model,
     resumed: message.resume !== null,
     sessionId: message.sessionId,
     contextCharacters: context.reduce((total, block) => total + block.length, 0),
@@ -290,13 +307,18 @@ async function run(release: "before" | "after"): Promise<void> {
       });
       assert.equal(status, "completed", `${name}: ${mailbox.getDelivery(deliveryId)?.delivery.error ?? status}`);
     }
-    const message = await waitFor(`${name} to reach Claude`, () => logged()[text === null ? 0 : before]);
+    const message = await waitFor(`${name} to reach Claude`, () =>
+      logged()
+        .slice(text === null ? 0 : before)
+        .find((message) => message.blocks.some((block) => block.includes(text ?? "Hello."))),
+    );
     await waitFor(`${name} to leave the queue`, () => idle(agentId));
     const entry = describe(name, message);
     turns.push(entry);
     return entry;
   };
   try {
+    listOpus();
     await runCauseEffect(agents.initialize());
     const agent = await runCauseEffect(
       agents.createAgent({
@@ -306,10 +328,15 @@ async function run(release: "before" | "after"): Promise<void> {
         avatarHue: null,
         initialMessage: "Hello.",
         provider: "claude",
-        model: CLAUDE_MODEL,
+        reasoningEffort: "medium",
       }),
     );
-    await turn(agent.id, "first chat turn", null);
+    assert.equal(agent.model, "claude-opus-latest");
+    const first = await turn(agent.id, "first chat turn", null);
+    assert.equal(first.model, pin);
+    listOpus("claude-opus-5-10", "claude-opus-5-9");
+    await runCauseEffect(agents.refreshProviders({ automatic: false }));
+    await waitFor("5.10 listed", () => agents.listModels().some((model) => model.id === "claude-opus-5-10"));
     for (let index = 0; index < MEMORIES; index++) agents.createMemory({ agentId: agent.id, text: memoryText(index) });
     // A person makes them essential, so each prompt gets them.
     const selections = agents.getMemorySelection(agent.id).selections;
@@ -322,6 +349,11 @@ async function run(release: "before" | "after"): Promise<void> {
       })),
     });
     const withMemories = await turn(agent.id, "turn after new memories", "Read the memories.");
+    assert.equal(withMemories.model, "claude-opus-5-10");
+    assert.equal(withMemories.sessionId, first.sessionId);
+    const saved = agents.listAgents().find((item) => item.id === agent.id);
+    assert.equal(saved?.model, "claude-opus-latest");
+    assert.equal(saved?.reasoningEffort, "medium");
     assert.ok(
       withMemories.memoryBlock !== null && withMemories.contextCharacters > MEMORIES * memoryText(0).length,
       `${release}: the turn after new memories sends them`,
@@ -334,8 +366,37 @@ async function run(release: "before" | "after"): Promise<void> {
     assert.equal(refreshed.sessionId, same.sessionId, `${release}: the resumed session is the same conversation`);
     if (release === "before") assert.equal(refreshed.memoryBlock, "full", "before: the old release sends all again");
     else assert.equal(refreshed.memoryBlock, null, "after: the resumed session gets no memory block again");
+    if (release === "after") {
+      const before = logged().length;
+      await runCauseEffect(
+        agents.startTask({
+          agentId: agent.id,
+          text: "Override.",
+          runtime: { provider: "claude", model: pin, reasoningEffort: "medium" },
+        }),
+      );
+      const override = await waitFor("chat override", () =>
+        logged()
+          .slice(before)
+          .find((message) => message.blocks.some((block) => block === "Override.")),
+      );
+      assert.equal(override.model, pin);
+      turns.push(describe("chat override", override));
+      await waitFor("override completed", () => idle(agent.id));
+      assert.equal((await turn(agent.id, "inherited", "Continue.")).model, "claude-opus-5-10");
+      await runCauseEffect(agents.updateAgent({ agentId: agent.id, model: pin }));
+      listOpus("claude-opus-6");
+      await runCauseEffect(agents.refreshProviders({ automatic: false }));
+      await waitFor("6 listed", () => agents.listModels().some((model) => model.id === "claude-opus-6"));
+      assert.equal((await turn(agent.id, "pin", "Pinned.")).model, pin);
+    }
   } finally {
-    report.runs.push({ release, turns, afterRefreshContextCharacters: turns.at(-1)?.contextCharacters ?? 0 });
+    report.runs.push({
+      release,
+      turns,
+      afterRefreshContextCharacters:
+        turns.find((turn) => turn.name === "turn after a runtime refresh")?.contextCharacters ?? 0,
+    });
     await runCauseEffect(agents.stop()).catch(() => {});
     database.close();
   }

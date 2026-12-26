@@ -1,11 +1,11 @@
 import { customAgentIdOfModel } from "@pokebots/contracts/agent-providers";
 import { developmentStartingModel } from "@pokebots/contracts/development-defaults";
 import type { AgentModelId, AgentModelOption, AgentProviderStatus, CreateAgentInput } from "@pokebots/contracts/ipc";
-import { defaultProviderModel, PICKER_PROVIDERS } from "@pokebots/contracts/ipc";
+import { PICKER_PROVIDERS } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import type { AgentProvider } from "../agent-client";
 import { DEFAULT_AGENT_PROVIDER } from "../agent-store";
-import { providerCanRun } from "./model-tools";
+import { creationDefault, providerCanRun } from "./model-tools";
 import { providerLabel } from "./thread-items";
 
 /** The provider and model setup or Settings recorded, `model` being `null` for the provider's default. */
@@ -34,9 +34,7 @@ export function startingModel(
 ): AgentModelOption | null {
   const listed = (id: AgentModelId) => models.find((model) => model.provider === provider && model.id === id);
   const chosen = preference.model !== null && provider === preference.provider ? listed(preference.model) : null;
-  return (
-    chosen ?? listed(defaultProviderModel(provider)) ?? models.find((model) => model.provider === provider) ?? null
-  );
+  return chosen ?? creationDefault(provider, models);
 }
 
 /**
@@ -94,10 +92,7 @@ export function creationModel(
     return { provider: model.provider, model };
   }
   if (provider === undefined) return null;
-  const model =
-    models.find((candidate) => candidate.provider === provider && candidate.id === defaultProviderModel(provider)) ??
-    models.find((candidate) => candidate.provider === provider) ??
-    null;
+  const model = creationDefault(provider, models);
   if (!model) throw new Error(sourceText("error.provider.noModelNamed", { provider: providerLabel(provider) }));
   return { provider, model };
 }

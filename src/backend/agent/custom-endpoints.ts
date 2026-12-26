@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import type { AgentModelOption, AgentReasoningEffort, AgentSummary, UpdateAgentInput } from "@pokebots/contracts/ipc";
 import {
   CUSTOM_AGENT_DEFAULT_MODEL,
@@ -695,6 +696,8 @@ export class CustomEndpoints {
   ): AgentSummary[] {
     return this.#store.list().filter((agent) => {
       if (providerForAgent(agent) !== provider || (agentIds !== undefined && !agentIds.has(agent.id))) return false;
+      // A missing Opus must not turn a subscription to future versions into a pin or another family.
+      if (provider === "claude" && agent.model === LATEST_OPUS) return false;
       const listed = this.#agentModels(provider, agent, models);
       return (
         listed !== null &&

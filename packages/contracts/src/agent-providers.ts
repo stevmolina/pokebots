@@ -4,6 +4,9 @@ import type { AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { isOneOf, isString } from "./runtime-values";
 
+/** Offered only by hosts that resolve this choice against the active Claude account. */
+export const LATEST_OPUS = "claude-opus-latest";
+
 /**
  * The coding agents OpenBot can drive, and everything about one that is the same wherever it is
  * named. A provider used to be written out by hand about twenty times - five copies of the same

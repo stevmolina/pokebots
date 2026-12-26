@@ -1,3 +1,4 @@
+import { LATEST_OPUS } from "@pokebots/contracts/agent-providers";
 import { developmentStartingModel } from "@pokebots/contracts/development-defaults";
 import {
   type AgentModelId,
@@ -81,7 +82,10 @@ export function resolveCreationModel(
       const kept = options.find((option) => option.id === setup.preferredModel);
       if (kept) return { provider, model: kept.id };
     }
-    const fallback = options.find((option) => option.id === defaultProviderModel(provider)) ?? options[0];
+    const fallback =
+      (provider === "claude" && options.find((option) => option.id === LATEST_OPUS)) ||
+      options.find((option) => option.id === defaultProviderModel(provider)) ||
+      options[0];
     if (fallback) return { provider, model: fallback.id };
   }
   return null;

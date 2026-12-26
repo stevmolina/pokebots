@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/provider";
 
 export const messages = {
+  "status.provider.latestOpus": "أحدث إصدار من Opus",
   "status.provider.downloadStopped": "توقّف التنزيل. أعد المحاولة.",
   "status.provider.downloadFailed": "فشل التنزيل. أعد المحاولة.",
   "status.provider.updateWaiting": "يبدأ التحديث عند انتهاء الدور الحالي.",
