@@ -98,7 +98,7 @@
   top: 112px;
   left: 50%;
   display: flex;
-  width: min(640px, calc(100vw - 48px));
+  width: min(720px, calc(100vw - 48px));
   max-height: calc(100dvh - 136px);
   flex-direction: column;
   overflow: hidden;
@@ -147,15 +147,15 @@
 }
 
 .global-search-control > svg {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
   flex: 0 0 auto;
   stroke-width: var(--openbot-icon-stroke);
 }
 
 .global-search-control .global-search-input {
   min-width: 0;
-  height: 64px;
+  height: 52px;
   flex: 1;
   border: 0;
   border-radius: 0;
@@ -164,8 +164,8 @@
   padding: 0;
   box-shadow: none;
   color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-search);
-  line-height: 28px;
+  font-size: var(--openbot-text-xl);
+  line-height: var(--openbot-leading-xl);
 }
 
 .global-search-control .global-search-input:focus {
@@ -258,6 +258,12 @@
   transition: none;
 }
 
+.global-search-filter-count {
+  margin-inline-start: var(--openbot-space-1-5);
+  color: var(--openbot-accent-text);
+  font-variant-numeric: tabular-nums;
+}
+
 .global-search-filters [role="tab"]:focus-visible {
   outline: 0;
   box-shadow: var(--openbot-focus-ring);
@@ -267,7 +273,7 @@
   position: relative;
   inset: auto;
   width: 100%;
-  max-height: min(400px, calc(100dvh - 240px));
+  max-height: min(480px, calc(100dvh - 280px));
   overflow-y: auto;
   background: transparent;
   padding: var(--openbot-space-1-5) var(--openbot-space-2) var(--openbot-space-2);
@@ -351,15 +357,12 @@
   transition: none;
 }
 
+/* One line, so the eye moves straight down: the name, the last message, the state and the time. */
 .global-search-result {
-  display: grid;
-  height: 56px;
-  min-height: 56px;
-  grid-template-columns: 32px minmax(0, 1fr) auto auto;
-  grid-template-rows: auto auto;
-  align-content: center;
+  display: flex;
+  height: 44px;
   align-items: center;
-  column-gap: var(--openbot-space-3);
+  gap: var(--openbot-space-3);
   border-radius: var(--openbot-radius-card);
   padding: 0 var(--openbot-space-3);
   color: var(--openbot-text-primary);
@@ -370,23 +373,19 @@
 }
 
 .global-search-avatar.agent-avatar {
-  --agent-avatar-optical-offset: calc(var(--openbot-icon-lg) * -0.14);
+  --agent-avatar-optical-offset: calc(var(--openbot-icon-lg) * -0.12);
 
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
-  grid-column: 1;
-  grid-row: 1 / span 2;
 }
 
 /* Rows with no agent (channels, files, commands) show an icon in the same slot as the avatar. */
 .global-search-icon {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
-  grid-column: 1;
-  grid-row: 1 / span 2;
   place-items: center;
   color: var(--openbot-text-muted);
 }
@@ -406,30 +405,29 @@
 }
 
 .global-search-result-title {
-  grid-column: 2;
-  grid-row: 1;
+  max-width: 55%;
+  flex: 0 0 auto;
   color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--openbot-weight-medium);
 }
 
 .global-search-result-detail {
-  grid-column: 2;
-  grid-row: 2;
+  flex: 1 1 0;
   color: color-mix(in srgb, var(--openbot-text-primary) 56%, transparent);
 }
 
 /* A message row names the agent, then who wrote the message. */
 .global-search-result-head {
   display: flex;
-  min-width: 0;
-  grid-column: 2;
-  grid-row: 1;
+  max-width: 45%;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: var(--openbot-space-2);
 }
 
 .global-search-result-head > .global-search-result-title {
-  min-width: 0;
+  max-width: none;
+  flex: 0 1 auto;
 }
 
 .global-search-result-author {
@@ -438,27 +436,71 @@
   font-size: var(--openbot-text-sm);
 }
 
+/* With no detail, the state and the time still sit at the end of the row. */
+.global-search-result-status,
 .global-search-result-time {
-  grid-column: 3;
-  grid-row: 1 / span 2;
-  color: color-mix(in srgb, var(--openbot-text-primary) 45%, transparent);
+  flex: 0 0 auto;
+  margin-inline-start: auto;
   font-size: var(--openbot-text-sm);
+}
+
+.global-search-result-status + .global-search-result-time {
+  margin-inline-start: 0;
+}
+
+.global-search-result-time {
+  color: color-mix(in srgb, var(--openbot-text-primary) 45%, transparent);
   font-variant-numeric: tabular-nums;
+}
+
+.global-search-result-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: color-mix(in srgb, var(--openbot-text-primary) 56%, transparent);
+}
+
+.global-search-result-status::before {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--openbot-radius-pill);
+  background: currentcolor;
+  content: "";
+}
+
+.global-search-result-status[data-status="waiting"] {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.global-search-result-status[data-status="waiting"]::before {
+  background: var(--openbot-warning);
+}
+
+.global-search-result-status[data-status="unread"]::before {
+  background: var(--openbot-accent);
+}
+
+.global-search-result-status[data-status="working"]::before {
+  background: var(--openbot-success);
 }
 
 .global-search-match {
   background: transparent;
   color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--openbot-weight-semibold);
 }
 
 /* Every row keeps the space of the hint, so the time does not move when the highlight moves. */
-.global-search-result .global-search-result-enter {
+.global-search-result :is(.global-search-result-enter, .global-search-result-number) {
   flex: 0 0 auto;
-  grid-column: 4;
-  grid-row: 1 / span 2;
   border: 0;
   background: color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
+  font-family: var(--openbot-font-sans);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.global-search-result .global-search-result-enter {
   opacity: 0;
   transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
 }
@@ -469,6 +511,19 @@
   .global-search-result[data-first]
   .global-search-result-enter {
   opacity: 1;
+}
+
+/* While ⌘ is down, a number takes the place of the Enter hint on the first nine rows. */
+.global-search-result .global-search-result-number,
+.global-search-dialog[data-numbers]
+  .global-search-result:has(.global-search-result-number)
+  .global-search-result-enter {
+  display: none;
+}
+
+.global-search-dialog[data-numbers] .global-search-result .global-search-result-number {
+  display: inline-flex;
+  justify-content: center;
 }
 
 .global-search-status,
@@ -566,6 +621,11 @@
   height: var(--openbot-icon-xs);
   /* At 12px the usual stroke draws under 1px, which is fainter than the key text beside it. */
   stroke-width: calc(var(--openbot-icon-stroke) * 4 / 3);
+}
+
+/* The arrows and Tab point the other way in a right-to-left language, as their keys do there. */
+:dir(rtl) > .ui-kbd > .global-search-arrow {
+  transform: scaleX(-1);
 }
 
 .global-search-hint .ui-kbd + .ui-kbd {

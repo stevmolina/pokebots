@@ -71,8 +71,8 @@ export function AppShortcuts(props: {
       watchModifierHold(
         window,
         () => props.platform,
-        // The sheet already lists every key.
-        (held) => setPeek(held && !open()),
+        // The sheet already lists every key, and the search palette numbers its rows instead.
+        (held) => setPeek(held && !open() && !document.querySelector(".global-search-dialog:not([data-closing])")),
       ),
       onShortcutCommand("shortcuts", () => {
         setOpen((current) => !current);
