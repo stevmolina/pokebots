@@ -139,10 +139,11 @@ export function pendingSendHeld(queue: readonly PendingSend[], send: PendingSend
 
 /**
  * Messages the user sent that the host has not drawn yet, per chat (`composerDraftKey`). They live
- * in memory only: after a reload the host transcript is the truth.
+ * in memory. A reload restores unconfirmed text as failed, never as waiting.
  */
 export function createPendingSendStore(
   options: {
+    restored?: Record<string, PendingSend[]> | undefined;
     /** The words and the support reference of a failure that a delivery threw. */
     describeError?: (error: unknown) => { message: string | null; reference: string | null };
     /** How long the chat may take to load after a reconnect. A test sets 0. */
@@ -164,8 +165,10 @@ export function createPendingSendStore(
 
   // The sends themselves. A store write shows on the next flush, and the next send must start from
   // the queue as it is now, so the logic reads this map and the store only draws a copy of it.
-  const queues = new Map<string, PendingSend[]>();
-  const [sends, setSends] = createStore<Record<string, PendingSend[]>>({});
+  const queues = new Map<string, PendingSend[]>(Object.entries(options.restored ?? {}));
+  const [sends, setSends] = createStore<Record<string, PendingSend[]>>(
+    Object.fromEntries(Array.from(queues, ([key, rows]) => [key, rows.map((row) => ({ ...row }))])),
+  );
   // The send function of each pending message, kept for Retry.
   const deliverers = new Map<string, DeliverPendingSend>();
   /** How often each send went out again with no reconnect in the server list. */
@@ -430,7 +433,7 @@ export function createPendingSendStore(
    * after the check found no copy in the chat: the click is the user's word that the message did not
    * arrive. The `clientMessageId` stays, so a host that drops repeats stores it once.
    */
-  function retry(target: PendingSendTarget, clientMessageId: string): void {
+  function retry(target: PendingSendTarget, clientMessageId: string, restoredDelivery?: DeliverPendingSend): void {
     const key = pendingSendKey(target);
     const send = find(key, clientMessageId);
     if (send?.state !== "failed") return;
@@ -442,6 +445,11 @@ export function createPendingSendStore(
         return;
       }
       send.deliveryUnconfirmed = false;
+    }
+    // After a restart only the current chat can supply its delivery function.
+    if (!deliverers.has(clientMessageId)) {
+      if (!restoredDelivery) return;
+      deliverers.set(clientMessageId, restoredDelivery);
     }
     send.state = "waiting";
     send.check = null;
@@ -549,6 +557,7 @@ export function createPendingSendStore(
     list: (target: PendingSendTarget | undefined): readonly PendingSend[] =>
       target ? (sends[pendingSendKey(target)] ?? []) : [],
     unsentTexts,
+    pendingRows: () => sends,
     syncServers,
     add,
     retry,

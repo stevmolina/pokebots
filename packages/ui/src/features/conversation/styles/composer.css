@@ -1278,10 +1278,22 @@
 }
 
 .composer-attachment[data-upload="failed"] {
+  width: min(100%, 380px);
+  height: auto;
+  gap: var(--openbot-space-2);
   border-color: var(--openbot-danger);
 }
 
+.composer-attachment[data-upload="failed"] > .ui-image-remove-button {
+  position: static;
+  flex: none;
+  opacity: 1;
+  scale: 1;
+}
+
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--openbot-danger-text);
 }
 
@@ -1297,7 +1309,6 @@
 
 .composer-upload-retry {
   flex: none;
-  margin-inline-end: -4px;
   color: var(--openbot-danger-text);
 }
 

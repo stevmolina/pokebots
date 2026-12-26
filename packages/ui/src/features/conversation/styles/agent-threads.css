@@ -168,6 +168,31 @@
   white-space: nowrap;
 }
 
+/* Let the session use both lines of the pill before cutting its distinguishing last word.
+   Numbered branches already keep their number outside the clipped title. */
+@container (max-width: 480px) {
+  .conversation-header[data-session-pill] .conversation-session-pill[data-switcher] .conversation-title.ui-button {
+    max-width: 44%;
+    gap: var(--openbot-space-1);
+    padding-inline: var(--openbot-space-1-5);
+  }
+
+  .conversation-session-pill[data-switcher] .conversation-chat-switcher.ui-button {
+    flex-shrink: 1;
+    padding-inline: var(--openbot-space-1) var(--openbot-space-2);
+    font-size: var(--openbot-text-sm);
+    line-height: 16px;
+  }
+
+  .conversation-session-title:not(.agent-threads-title-numbered) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .conversation-new-session.ui-button {
   flex: none;
   border-radius: var(--openbot-radius-pill);
