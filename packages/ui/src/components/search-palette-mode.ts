@@ -211,18 +211,18 @@ export function sessionsForScope(
 
 /**
  * The sessions to go back to. `visited` holds the keys of the sessions that this window opened, the
- * open one first. The open session is left out, so the first row is the one before it and Enter goes
- * back. Sessions that were not visited follow, newest first.
+ * newest first. The session on screen, `open`, is left out, so the first row is the one before it and
+ * Enter goes back. With a channel or another page on screen, no session is left out. Sessions that were not visited follow, newest first.
  */
 export function recentSessions(
   sessions: readonly SearchPaletteSession[],
   limit = RECENT_SESSION_LIMIT,
   visited: readonly string[] = [],
+  open?: string,
 ): SearchPaletteSession[] {
   const byKey = new Map(newestFirst(sessions).map((session) => [sessionKey(session), session]));
-  const [open, ...earlier] = visited;
   if (open !== undefined) byKey.delete(open);
-  const back = earlier.flatMap((key) => {
+  const back = visited.flatMap((key) => {
     const session = byKey.get(key);
     byKey.delete(key);
     return session ? [session] : [];

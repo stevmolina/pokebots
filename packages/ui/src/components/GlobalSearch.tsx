@@ -120,8 +120,10 @@ interface GlobalSearchProps {
   agents: AgentProfile[];
   /** The sessions of the bots: side threads, and each bot's own chat. Omit to hide sessions. */
   sessions?: SearchPaletteSession[] | undefined;
-  /** The keys of the sessions that this window opened, the open one first. The empty palette lists them in this order. */
+  /** The keys of the sessions that this window opened, the newest first. The empty palette lists them in this order. */
   visitedSessions?: readonly string[] | undefined;
+  /** The key of the session on screen, which the empty palette leaves out. Undefined with no chat on screen. */
+  openSession?: string | undefined;
   /** Omit to hide the Channels filter, for a client or server without channels. */
   channels?: GlobalSearchChannel[] | undefined;
   /** Omit to hide the Routines filter. */
@@ -406,16 +408,19 @@ function ResultRow(props: {
   const { format } = useText();
   // The row is keyed by its result, so the kind and the parts to show do not change.
   const result = untrack(() => props.result);
+  // The state, the time and the last message of a chat change while the palette is open.
+  const session = (first: SessionResult) => (props.result.kind === "session" ? props.result : first);
+  const agent = (first: AgentResult) => (props.result.kind === "agent" ? props.result : first).agent;
   switch (result.kind) {
     case "session":
       return (
         <>
           <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
           <NamedRow
-            name={result.session.main && !props.scoped ? result.agent.name : result.session.title}
-            detail={sessionDetail(result, props.query, props.scoped)}
-            status={result.session.status}
-            time={sessionTime(result.session.updatedAt, format)}
+            name={session(result).session.main && !props.scoped ? result.agent.name : session(result).session.title}
+            detail={sessionDetail(session(result), props.query, props.scoped)}
+            status={session(result).session.status}
+            time={sessionTime(session(result).session.updatedAt, format)}
             query={props.query}
           />
         </>
@@ -426,7 +431,7 @@ function ResultRow(props: {
           <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
           <NamedRow
             name={result.agent.name}
-            detail={agentDetail(result.agent, props.query)}
+            detail={agentDetail(agent(result), props.query)}
             status={props.ownChat(result.agent.id)?.status}
             time={sessionTime(props.ownChat(result.agent.id)?.updatedAt ?? "", format)}
             query={props.query}
@@ -666,7 +671,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
     else if (category === "files") groups = [section("files", matching(fileItems(), value), remote(fileSearch))];
     else if (category === "routines") groups = list("routines", matching(routineItems(), value));
     else if (!value) {
-      const recent = recentSessions(knownSessions(), RECENT_SESSION_LIMIT, props.visitedSessions);
+      const recent = recentSessions(knownSessions(), RECENT_SESSION_LIMIT, props.visitedSessions, props.openSession);
       // A bot whose own chat is among the recent ones has its row there.
       const shown = new Set(recent.flatMap((session) => (session.main ? [session.agentId] : [])));
       groups = [
@@ -893,6 +898,8 @@ export function GlobalSearch(props: GlobalSearchProps) {
     if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();
       if (mode() !== "global") return;
+      // A typed filter replaces the filters, which are then hidden.
+      if (typedFilter()) return;
       // Tab cycles the filters, so a failed search's Retry is reached here and not in the tab order.
       if (!event.shiftKey && retryButton?.isConnected) {
         retryButton.focus();

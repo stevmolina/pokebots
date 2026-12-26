@@ -1414,12 +1414,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   /** A side thread from the search: the tab is written first, so the chat opens on it. */
   function openSearchSession(agentId: string, sessionId: string): void {
+    // The Routines view covers the chat.
+    layout.setSidebarView("agents");
     agentThreads()?.tabs.open(agentId, sessionId);
     setMobilePane("conversation");
     void select(agentId);
   }
   /** A new session with a bot of the search. A bot of another server starts it after that server connects. */
   function startSearchSession(rowId: string): void {
+    layout.setSidebarView("agents");
     const ref = allMachinesSidebar()?.agentServers.get(rowId);
     if (!ref || ref.serverId === workspace.state.host?.hostId) {
       const agentId = ref?.agentId ?? rowId;
@@ -3279,15 +3282,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       threads.tabs.startNew(pending.agentId);
     },
   );
-  // The chats that this page opened, the open one first, so ⌘K then Enter goes back to the one before.
+  // The chats that this page opened, the newest first, so ⌘K then Enter goes back to the one before.
   const [visitedSessions, setVisitedSessions] = createSignal<string[]>([]);
+  const openSession = createMemo(() => {
+    // A page such as Library covers the chat, so ⌘K then Enter goes back to it.
+    const agentId = page() === "agents" && agentChatOpen() ? workspace.state.selectedId : null;
+    return agentId ? sessionKey({ agentId, id: agentThreads()?.tabs.activeId(agentId) ?? MAIN_THREAD_ID }) : undefined;
+  });
   createEffect(
-    () => {
-      const agentId = tasksOpen() || channelOpen() ? null : workspace.state.selectedId;
-      return agentId
-        ? sessionKey({ agentId, id: agentThreads()?.tabs.activeId(agentId) ?? MAIN_THREAD_ID })
-        : undefined;
-    },
+    () => openSession(),
     (key) => {
       if (key) setVisitedSessions((previous) => [key, ...previous.filter((entry) => entry !== key)].slice(0, 50));
     },
@@ -5148,6 +5151,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     agents={searchAgents()}
                     sessions={searchSessions()}
                     visitedSessions={visitedSessions()}
+                    openSession={openSession()}
                     channels={channels.supported() ? globalSearchChannels(channels.state.channels) : undefined}
                     onSearchMessages={searchAllMessages}
                     onSearchFiles={fileSearch()}
@@ -5156,7 +5160,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     onSelectRoutine={selectSearchRoutine}
                     actions={accountMenuPageActions(sidebarPages(), t, { opener: () => null })}
                     onOpenChange={setSearchOpen}
-                    onSelectAgent={openSidebarAgent}
+                    onSelectAgent={(agentId) => {
+                      layout.setSidebarView("agents");
+                      openSidebarAgent(agentId);
+                    }}
                     onSelectSession={openSearchSession}
                     onNewSession={agentThreads()?.tasks.available() ? startSearchSession : undefined}
                     onNewBot={() => setCreating(true)}

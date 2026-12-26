@@ -164,7 +164,13 @@ describe("sessions", () => {
 
   it("lists the visited sessions first and leaves out the open one", () => {
     const list = ["1", "2", "3", "4"].map((id) => session(id, "a", `2026-01-0${id}T00:00:00Z`));
-    expect(recentSessions(list, 8, ["a:4", "a:1", "a:gone"]).map((entry) => entry.id)).toEqual(["1", "3", "2"]);
+    const visited = ["a:4", "a:1", "a:gone"];
+    expect(recentSessions(list, 8, visited, "a:4").map((entry) => entry.id)).toEqual(["1", "3", "2"]);
+  });
+
+  it("goes back to the last visited session when no session is on screen", () => {
+    const list = ["1", "2", "3"].map((id) => session(id, "a", `2026-01-0${id}T00:00:00Z`));
+    expect(recentSessions(list, 8, ["a:1", "a:2"]).map((entry) => entry.id)).toEqual(["1", "2", "3"]);
   });
 
   it("caps the recent sessions", () => {

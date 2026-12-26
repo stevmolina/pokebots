@@ -1384,13 +1384,15 @@ function WorkspacePickers() {
     }),
   );
   const activity = createThreadActivity();
-  // The chats that this window opened, the open one first, so ⌘K then Enter goes back to the one before.
+  // The chats that this window opened, the newest first, so ⌘K then Enter goes back to the one before.
   const [visitedSessions, setVisitedSessions] = createSignal<string[]>([]);
+  const openSession = createMemo(() => {
+    // A page such as Library covers the chat, so ⌘K then Enter goes back to it.
+    const agentId = pickerWindowPage.page() === "agents" && agentChatOpen() ? activeAgentId() : undefined;
+    return agentId ? sessionKey({ agentId, id: threads.activeId(agentId) ?? MAIN_THREAD_ID }) : undefined;
+  });
   createEffect(
-    () => {
-      const agentId = agentChatOpen() ? activeAgentId() : undefined;
-      return agentId ? sessionKey({ agentId, id: threads.activeId(agentId) ?? MAIN_THREAD_ID }) : undefined;
-    },
+    () => openSession(),
     (key) => {
       if (key) setVisitedSessions((previous) => [key, ...previous.filter((entry) => entry !== key)].slice(0, 50));
     },
@@ -1422,7 +1424,14 @@ function WorkspacePickers() {
     tasks.loadTasksInBackground(agentIds.filter((id) => own.has(id)));
   }
 
+  function openSearchSession(agentId: string, sessionId: string): void {
+    // The Routines view covers the chat.
+    layout.setSidebarView("agents");
+    selectAgent(agentId, sessionId);
+  }
+
   function openSearchAgent(id: string): void {
+    layout.setSidebarView("agents");
     const ref = allMachinesSearch()?.agentServers.get(id);
     if (ref) {
       void machineAgents.openAgent(ref.serverId, ref.agentId);
@@ -1434,6 +1443,7 @@ function WorkspacePickers() {
   const { setPendingAgentDraft } = useServerSwitch();
 
   function openNewSession(rowId: string): void {
+    layout.setSidebarView("agents");
     const target = machineAgentTarget({
       merged: allMachinesSearch(),
       rowId,
@@ -1456,6 +1466,7 @@ function WorkspacePickers() {
       agents={searchAgents()}
       sessions={searchSessions()}
       visitedSessions={visitedSessions()}
+      openSession={openSession()}
       channels={sources.channels()}
       routines={sources.routines()}
       routinesLoading={sources.routinesLoading()}
@@ -1464,7 +1475,7 @@ function WorkspacePickers() {
       onSearchFiles={sources.searchFiles()}
       onOpenChange={setGlobalSearchVisibility}
       onSelectAgent={openSearchAgent}
-      onSelectSession={selectAgent}
+      onSelectSession={openSearchSession}
       onNewSession={tasks.available() && !platform.chatWindow ? openNewSession : undefined}
       onNewBot={() => runShortcutCommand("newChat")}
       onOpenSessions={loadSessions}
