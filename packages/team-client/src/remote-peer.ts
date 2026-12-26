@@ -67,7 +67,7 @@ import {
   shouldAllowIncomingIceCandidate,
   shouldAllowOutgoingIceCandidate,
 } from "./ice-candidates";
-import { IntegrationAuthorization, isIntegrationOperation } from "./integration-authorization";
+import { IntegrationAuthorization, isIntegrationOperation, mayUseShiplyIncluded } from "./integration-authorization";
 import { type RpcChannelLane, selectRpcChannel } from "./rpc-lanes";
 
 /** `reference` is the code a user can copy, such as `signal/host_busy`. It never holds server text. */
@@ -2385,6 +2385,7 @@ export function createRemoteTeamPeer(
           }),
         );
         if (integration) yield* authorize.pipe(Effect.mapError(authFailure));
+        else if (mayUseShiplyIncluded(path)) yield* authorize.pipe(Effect.ignore);
         else yield* Effect.forkIn(authorize.pipe(Effect.ignore), workScope, { startImmediately: true });
       } else if (integration) return yield* authFailure();
 

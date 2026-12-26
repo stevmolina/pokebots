@@ -37,7 +37,7 @@ import { Effect } from "effect";
 import type { AgentDeviceAction, AgentDeviceOrigin } from "../backend/agent-devices/device-host";
 import type { DeviceSource } from "./device-service";
 import { type ShiplyAccounts, toShiplyFailed } from "./shiply-accounts";
-import { parseJson, type ShiplyFailed, shiplyFailure } from "./shiply-api";
+import { includedShiplyFailure, parseJson, type ShiplyFailed, shiplyFailure } from "./shiply-api";
 import {
   badAnswer,
   hostDeviceId,
@@ -48,6 +48,7 @@ import {
   shiplyApproval,
   shiplyConnections,
   shiplyDevices,
+  shiplyIncludedUsage,
   shiplyPolicy,
   shiplyRoute,
   shiplySession,
@@ -131,6 +132,7 @@ export class ShiplyService {
   status(member: string, options: { owner: boolean }): ShiplyStatus {
     return {
       ...this.accounts.status(member),
+      ...(this.accounts.included(member) ? { included: true } : {}),
       hostOffer: options.owner
         ? {
             supported: this.#options.offerSupported,
@@ -178,18 +180,21 @@ export class ShiplyService {
     return this.#effect(async (): Promise<ShiplyDeviceList> => {
       this.#use(member);
       let remote: ShiplyDeviceList = { devices: [], connections: [], policy: null };
-      if (this.accounts.linked(member)) {
+      const included = this.accounts.included(member);
+      if (this.accounts.canUse(member)) {
         try {
           const answer = await this.#operation(member, "device_list", {});
           remote = {
             devices: shiplyDevices(this.#hostId, answer.devices),
             connections: shiplyConnections(answer.connections),
             policy: shiplyPolicy(answer.policy),
+            ...(included ? shiplyIncludedUsage(answer.usage) : {}),
           };
         } catch (error) {
           // The devices of this computer stay. The status says why the others are gone.
           const failure = toShiplyFailed(error);
           if (failure.code === "BAD_ANSWER" || failure.code === "INTERNAL") throw failure;
+          if (included) remote = { ...remote, includedIssue: failure.message };
         }
       }
       return {
@@ -202,7 +207,14 @@ export class ShiplyService {
   route(member: string, input: ShiplyRouteInput) {
     return this.#effect(async (): Promise<ShiplyRoute> => {
       this.#use(member);
-      return shiplyRoute(this.#hostId, await this.#operation(member, "device_route", this.#goal(input)));
+      const included = this.accounts.included(member);
+      const route = shiplyRoute(
+        this.#hostId,
+        await this.#operation(member, "device_route", this.#goal(input, included)),
+      );
+      if (included && route.approval)
+        throw shiplyFailure("INCLUDED_UNAVAILABLE", sourceText("error.shiply.includedUnavailable"), 409);
+      return route;
     });
   }
 
@@ -219,8 +231,21 @@ export class ShiplyService {
         const session = await this.#session(member, known.value.session);
         return { state: "ready", session, reason: session.reason };
       }
-      const answer = await this.#operation(member, "device_start", { ...this.#goal(input), key: input.key });
-      return this.#startResult(member, input, origin, answer);
+      const included = this.accounts.included(member);
+      try {
+        const answer = await this.#operation(member, "device_start", {
+          ...this.#goal(input, included),
+          key: input.key,
+        });
+        if (included && answer.state === "approval_required")
+          throw shiplyFailure("INCLUDED_UNAVAILABLE", sourceText("error.shiply.includedUnavailable"), 409);
+        const result = this.#startResult(member, input, origin, answer);
+        return included ? { ...result, ...shiplyIncludedUsage(answer.usage) } : result;
+      } catch (error) {
+        const failure = toShiplyFailed(error);
+        if (!included || !includedShiplyFailure(failure.code)) throw failure;
+        return { state: "unavailable", reason: failure.message, code: failure.code, action: null };
+      }
     });
   }
 
@@ -282,7 +307,7 @@ export class ShiplyService {
         .filter((pending) => pending.member === member && pending.value.state === "pending")
         .map((pending) => pending.value)
         .slice(0, SHIPLY_MAX_SESSIONS);
-      if (!this.accounts.linked(member)) return { sessions: [], requests };
+      if (!this.accounts.canUse(member)) return { sessions: [], requests };
       const answer = await this.#operation(member, "session_list", { limit: input.limit ?? 30 });
       const sessions = list(answer.sessions)
         .slice(0, SHIPLY_MAX_SESSIONS)
@@ -491,8 +516,9 @@ export class ShiplyService {
   }
 
   /** The goal fields of a request to Shiply, with the Shiply id of the device. */
-  #goal(input: ShiplyRouteInput) {
-    const { goal, platform, device, minutes } = input;
+  #goal(input: ShiplyRouteInput, included = false) {
+    const { goal, platform, device } = input;
+    const minutes = input.minutes ?? (included ? 5 : undefined);
     return {
       goal,
       ...(platform ? { platform } : {}),

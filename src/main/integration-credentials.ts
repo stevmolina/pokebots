@@ -1,3 +1,4 @@
+import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { sourceText } from "@pokebots/i18n/source";
 import { registerSecretValue } from "@pokebots/logging";
 import { Effect, Redacted } from "effect";
@@ -5,15 +6,17 @@ import { z } from "zod";
 import type { IntegrationCredential } from "../backend/integration-credential";
 import { readLimitedBody } from "../backend/limited-body";
 import type { CentralAuthManager } from "./central-auth-manager";
+import { includedShiplyFailure } from "./shiply-api";
 
 export type IntegrationAudience = "brain" | "rooms" | "computer";
+export type CredentialAudience = IntegrationAudience | "shiply:included";
 
-export interface IntegrationTokenRequest<Audience extends IntegrationAudience = IntegrationAudience> {
+export interface IntegrationTokenRequest<Audience extends CredentialAudience = CredentialAudience> {
   audience: Audience;
   profile?: "native";
 }
 
-export interface JoinedIntegrationTokenRequest<Audience extends IntegrationAudience = IntegrationAudience>
+export interface JoinedIntegrationTokenRequest<Audience extends CredentialAudience = CredentialAudience>
   extends IntegrationTokenRequest<Audience> {
   hostId: string;
   machineToken: string;
@@ -44,7 +47,7 @@ export function decodeIntegrationBearer(value: unknown): Redacted.Redacted<strin
   return Redacted.make(reply.data.accessToken);
 }
 
-export function localIntegrationCredential<Audience extends IntegrationAudience>(
+export function localIntegrationCredential<Audience extends CredentialAudience>(
   auth: Pick<CentralAuthManager, "requestIntegrationBearer">,
   userId: string,
   request: IntegrationTokenRequest<Audience>,
@@ -52,7 +55,7 @@ export function localIntegrationCredential<Audience extends IntegrationAudience>
   return { audience: request.audience, bearer: auth.requestIntegrationBearer(userId, request) };
 }
 
-export function joinedIntegrationCredential<Audience extends IntegrationAudience>(
+export function joinedIntegrationCredential<Audience extends CredentialAudience>(
   accountApiUrl: string,
   request: JoinedIntegrationTokenRequest<Audience>,
   fetcher: (input: URL, init: RequestInit) => Promise<Response> = fetch,
@@ -84,6 +87,16 @@ export function exchangeJoinedIntegrationToken(
       catch: unavailable,
     });
     if (!response.ok) {
+      if (audience === "shiply:included") {
+        const bytes = yield* readLimitedBody(response, 16_384, unavailable);
+        const reason = yield* Effect.try({
+          try: () => JSON.parse(bytes.toString("utf8")),
+          catch: unavailable,
+        });
+        if (isDynamicRecord(reason) && isDynamicRecord(reason.error) && typeof reason.error.code === "string")
+          return yield* Effect.fail(includedShiplyFailure(reason.error.code, response.status) ?? unavailable());
+        return yield* Effect.fail(unavailable());
+      }
       yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
       return yield* Effect.fail(unavailable());
     }

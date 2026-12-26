@@ -3,8 +3,8 @@ import { Effect } from "effect";
 import type { IntegrationCredential } from "../backend/integration-credential";
 import type { CentralAuthManager } from "./central-auth-manager";
 import {
+  type CredentialAudience,
   exchangeJoinedIntegrationToken,
-  type IntegrationAudience,
   type IntegrationTokenRequest,
   joinedIntegrationCredential,
 } from "./integration-credentials";
@@ -43,7 +43,7 @@ export class JoinedIntegrationAccess {
     return this.store.integrationGrantForSession(token, sessionId) !== null;
   }
 
-  credentialForSession<Audience extends IntegrationAudience>(
+  credentialForSession<Audience extends CredentialAudience>(
     token: string,
     sessionId: string,
     request: IntegrationTokenRequest<Audience>,
@@ -56,14 +56,24 @@ export class JoinedIntegrationAccess {
     return this.store.integrationGrantForMember(member.memberId, member.accountId) !== null;
   }
 
-  credentialForMember<Audience extends IntegrationAudience>(
+  credentialForMember<Audience extends CredentialAudience>(
     member: { memberId: string; accountId: string },
     request: IntegrationTokenRequest<Audience>,
   ): IntegrationCredential<Audience> {
     return this.#credential(() => this.store.integrationGrantForMember(member.memberId, member.accountId), request);
   }
 
-  #credential<Audience extends IntegrationAudience>(
+  shiplyIncluded(memberId: string) {
+    const lookup = () => this.store.integrationGrantForMember(memberId);
+    const actor = lookup();
+    if (!actor) return null;
+    return {
+      identity: JSON.stringify([actor.hostId, actor.userId, actor.sessionId, actor.expiresAt]),
+      proof: this.#credential(lookup, { audience: "shiply:included" }).bearer,
+    };
+  }
+
+  #credential<Audience extends CredentialAudience>(
     lookup: () => ReturnType<TeamStore["integrationGrantForSession"]>,
     request: IntegrationTokenRequest<Audience>,
   ): IntegrationCredential<Audience> {
@@ -83,7 +93,8 @@ export class JoinedIntegrationAccess {
         if (
           current?.sessionId !== actor.sessionId ||
           current.hostId !== actor.hostId ||
-          current.userId !== actor.userId
+          current.userId !== actor.userId ||
+          (request.audience === "shiply:included" && current.expiresAt !== actor.expiresAt)
         )
           return yield* Effect.fail(unavailable());
         return bearer;

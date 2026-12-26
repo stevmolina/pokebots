@@ -20,6 +20,7 @@ import {
   type ShiplyResponse,
   shiplyFailure,
 } from "./shiply-api";
+import { ShiplyIncludedAccount, type ShiplyIncludedSource } from "./shiply-included-account";
 import type { ShiplyLinkRecord, ShiplyLinkStore } from "./shiply-link-store";
 
 const logger = createOpenBotLogger("shiply-accounts");
@@ -69,10 +70,12 @@ export interface ShiplyAccountsOptions {
   /** The wait between two token polls. A test makes it short. */
   wait?: ShiplyWait | undefined;
   now?: (() => number) | undefined;
+  included?: ((member: string) => ShiplyIncludedSource | null) | undefined;
 }
 
 export class ShiplyAccounts {
   readonly #options: ShiplyAccountsOptions;
+  readonly #included: ShiplyIncludedAccount;
   readonly #pending = new Map<string, Pending>();
   readonly #linkStarting = new Map<string, AbortController>();
   readonly #refreshing = new Map<string, Promise<ShiplyLinkRecord>>();
@@ -86,6 +89,11 @@ export class ShiplyAccounts {
 
   constructor(options: ShiplyAccountsOptions) {
     this.#options = options;
+    this.#included = new ShiplyIncludedAccount(
+      options.api,
+      (member) => this.#includedSource(member),
+      () => this.#now(),
+    );
   }
 
   get api(): ShiplyApi {
@@ -106,6 +114,19 @@ export class ShiplyAccounts {
   linked(member: string): boolean {
     const record = this.store.get(member);
     return !this.#unlinked.has(member) && record !== null && record.reconnectReason === null;
+  }
+
+  #includedSource(member: string): ShiplyIncludedSource | null {
+    if (this.#unlinked.has(member) || this.store.get(member)) return null;
+    return this.#options.included?.(member) ?? null;
+  }
+
+  included(member: string): boolean {
+    return this.#includedSource(member) !== null;
+  }
+
+  canUse(member: string): boolean {
+    return this.linked(member) || this.included(member);
   }
 
   linkedMembers(): string[] {
@@ -262,6 +283,25 @@ export class ShiplyAccounts {
     dispose?: (result: T) => void,
   ): Promise<T> {
     const generation = this.#generationOf(member);
+    const included = this.#includedSource(member);
+    if (included) {
+      const send = async (token: string) => {
+        this.#checkGeneration(member, generation);
+        if (this.#includedSource(member)?.identity !== included.identity) throw this.#notLinked();
+        const result = await run(token);
+        if (this.#generationOf(member) !== generation || this.#includedSource(member)?.identity !== included.identity) {
+          dispose?.(result);
+          throw this.#notLinked();
+        }
+        return result;
+      };
+      const token = await this.#included.token(member, included.identity);
+      let result = await send(token);
+      if (result.failure?.status === 401 && result.failure.code === "TOKEN_EXPIRED")
+        result = await send(await this.#included.token(member, included.identity, token));
+      if (result.failure) throw result.failure;
+      return result;
+    }
     const send = async (record: ShiplyLinkRecord) => {
       this.#checkGeneration(member, generation);
       const result = await run(record.accessToken);
@@ -293,6 +333,7 @@ export class ShiplyAccounts {
 
   /** Stops every poll. The links stay. */
   readonly stop = (): void => {
+    this.#included.stop();
     for (const member of new Set([...this.#pending.keys(), ...this.#linkStarting.keys()])) this.#cancelPending(member);
   };
 

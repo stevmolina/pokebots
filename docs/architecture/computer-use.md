@@ -545,15 +545,27 @@ approval flow.
 
 ## Shiply devices
 
-A member of a host links their own [Shiply](https://devices.mcpbox.dev) account and uses its devices
-(`shiply-v1`). The host holds the tokens and calls Shiply; clients and agents never get one.
+An eligible signed-in Pokebots member can start included [Shiply](https://devices.mcpbox.dev)
+devices from a chat. A member can link their own Shiply account and use its devices instead.
+The host holds the tokens and calls Shiply. Clients and agents never get one.
+
+The account service checks the signed-in session or the joined member’s grant, which is tied to a
+live session and the host’s machine credential. It uses the creation date of the account to wait
+24 hours and applies request limits by account and source IP. It signs a proof valid for up to
+60 seconds. The host exchanges that proof for a five-minute Shiply bearer and keeps it only in
+memory. Shiply checks the account and scope for every operation and keeps the sessions and replays
+separate by workspace. Auto does not start a paid device on included access. Shiply supplies current
+device availability, remaining starts and credit, reset times, and the session length limit.
 
 - `src/main/shiply-link-store.ts`: one encrypted link for each member key, in its own file. The key is
   the member id of the Team session, or `local` on a computer without an account.
 - `src/main/shiply-accounts.ts`: the device authorization flow and refresh. One refresh runs at a time
   for each link, and the new refresh token is saved before use. `invalid_grant` and `LINK_REVOKED`
   give the state `reconnect`. A network or server error gives `offline` and keeps the link.
-- `src/main/shiply-service.ts`: each operation takes a member key and uses only that link. A paid
+- `src/main/shiply-included-account.ts`: one exchange per member and authentication context at a
+  time. It keeps the token in memory and rejects a replaced context. It never uses an overridden
+  Shiply origin.
+- `src/main/shiply-service.ts`: each operation takes a member key and uses only that member’s access. A paid
   device waits as a request in memory for 30 minutes. Only `approve` with the shown highest cost
   books it, and the approval token stays in the process.
 - `src/main/shiply-live.ts`: one event stream for each member who uses devices, with a slow poll while

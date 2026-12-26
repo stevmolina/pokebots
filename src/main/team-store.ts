@@ -1181,12 +1181,14 @@ export class TeamStore {
     return this.#integrationGrant(session);
   }
 
-  integrationGrantForMember(memberId: string, accountId: string) {
+  /** For included devices, the live central session supplies the account ID itself. */
+  integrationGrantForMember(memberId: string, accountId?: string) {
     let selected: ReturnType<TeamStore["integrationGrantForSession"]> = null;
     for (const session of this.#remoteSessions.values()) {
-      if (session.member.id !== memberId || session.userId !== accountId || !this.#activeIntegrationSession(session))
-        continue;
+      if (!this.#activeIntegrationSession(session) || session.member.id !== memberId) continue;
+      if (accountId !== undefined && session.userId !== accountId) continue;
       const candidate = this.#integrationGrant(session);
+      if (candidate && selected && candidate.userId !== selected.userId) return null;
       if (candidate && (!selected || candidate.expiresAt > selected.expiresAt)) selected = candidate;
     }
     return selected;

@@ -10,6 +10,15 @@ export const messages = defineMessages("error.shiply", {
   "error.shiply.codeExpired": "The link code ended. Start the link again.",
   "error.shiply.costChanged": "The cost of the device changed. Read it again before you approve.",
   "error.shiply.failed": "The Shiply operation failed.",
+  "error.shiply.includedAccountAge": "Included devices are available 24 hours after you create your Pokebots account.",
+  "error.shiply.includedBusy": "The included devices are busy. Stop your active device or try again later.",
+  "error.shiply.includedDisabled": "Included devices are off on this server. You can connect your own Shiply account.",
+  "error.shiply.includedDuration": "An included session can run for up to 5 minutes. Request a shorter session.",
+  "error.shiply.includedQuota":
+    "You reached your included device limit. Wait for it to reset or connect your own Shiply account.",
+  "error.shiply.includedRate": "Too many included device requests. Wait a few minutes and try again.",
+  "error.shiply.includedUnavailable":
+    "No included device can do this now. Try a browser task or connect your own Shiply account.",
   "error.shiply.linkDenied": "The link was refused on the Shiply page.",
   "error.shiply.linkExpired": "The Shiply link ended. Link your account again.",
   "error.shiply.linkFailed": "The Shiply link could not be saved on this computer.",

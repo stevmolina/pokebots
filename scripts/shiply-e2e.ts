@@ -39,7 +39,12 @@ import {
 } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
+import { exportJWK, exportPKCS8, generateKeyPair, jwtVerify } from "jose";
+import { openSelfHostedD1 } from "../apps/auth-api/src/self-hosted/d1-sqlite";
+import { randomToken, sha256 } from "../apps/auth-api/src/server/crypto";
+import { exchangeIntegrationGrant, issueIntegrationToken } from "../apps/auth-api/src/server/integration-token";
+import { RemoteControlPlane } from "../apps/auth-api/src/server/remote-control-plane";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import {
   DEVICE_TOOL_DEFINITIONS,
@@ -759,6 +764,225 @@ try {
     assert.equal((await call(SHIPLY_ROUTES.unlink, ownerNext, decodeShiplyStatus)).state, "unlinked");
     assert.equal(fixture.counts.revoke, revoked + 1);
     assert.deepEqual(JSON.parse(await readFile(linkFile, "utf8")).links, {});
+  });
+
+  await step("Verified accounts use included devices, without a link or cross-member reads", async () => {
+    const { privateKey, publicKey } = await generateKeyPair("EdDSA", { extractable: true });
+    const accounts = openSelfHostedD1(
+      join(root, "shiply-accounts.sqlite"),
+      resolve(import.meta.dirname, "../apps/auth-api/migrations"),
+    );
+    const pem = await exportPKCS8(privateKey);
+    const bindings = { DB: accounts.d1, POKEBOTS_SHIPLY_INCLUDED_PRIVATE_KEY: pem };
+    for (const [member, registeredAt] of [
+      ["first", Date.now() - 172_800_000],
+      ["second", Date.now() - 172_800_000],
+      ["new", Date.now()],
+    ] as const) {
+      accounts.database
+        .prepare("INSERT INTO users (id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+        .run(member, member, `${member}@example.com`, registeredAt, registeredAt);
+    }
+    const proofRequest = () =>
+      new Request("https://api.pokebots.xyz/v1/me/integrations/token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ audience: "shiply:included", sub: "wrong", workspace: "wrong" }),
+      });
+    const verifiedAccounts = new Set<string>();
+    const includedFixture = await startShiplyFixture({
+      verificationOrigin: "https://devices.mcpbox.dev",
+      verifyIncludedProof: async (proof) => {
+        const { payload } = await jwtVerify(proof, publicKey, {
+          issuer: "https://api.pokebots.xyz",
+          audience: "shiply:included",
+          algorithms: ["EdDSA"],
+        });
+        assert.ok(payload.sub && payload.sub !== "wrong");
+        assert.ok(payload.jti && payload.iat && payload.exp);
+        assert.equal(payload.exp - payload.iat, 60);
+        assert.equal(payload.scope, "devices control replays");
+        assert.equal(payload.tier, "free");
+        assert.equal(payload.verified, true);
+        assert.equal(payload.workspace, "local");
+        verifiedAccounts.add(payload.sub);
+        return payload.sub;
+      },
+    });
+    let signedIn = true;
+    const includedPath = join(root, "included-links.json");
+    const includedHost = await createShiplyHost({
+      path: includedPath,
+      cipher,
+      devices: null,
+      owner: () => "first",
+      frameSize: () => ({ width: 100, height: 100 }),
+      wait: (ms, signal) => waitFor(Math.min(ms, 20), signal),
+      included: (member) =>
+        signedIn && ["first", "second", "new"].includes(member)
+          ? {
+              identity: member,
+              proof: issueIntegrationToken(proofRequest(), member, bindings).pipe(
+                Effect.map((reply) => Redacted.make("accessToken" in reply ? reply.accessToken : "")),
+                Effect.mapError(() => new Error("Proof was refused.")),
+              ),
+            }
+          : null,
+      fetch: (input, init) => {
+        const url = new URL(input);
+        assert.equal(url.origin, "https://devices.mcpbox.dev");
+        assert.equal(init.redirect, "error");
+        return fetch(includedFixture.url + url.pathname + url.search, init);
+      },
+    });
+    try {
+      assert.equal(includedHost.service.status("first", { owner: true }).included, true);
+      assert.equal(includedHost.service.status("anonymous", { owner: false }).included, undefined);
+      const [listed, alsoListed] = await Promise.all([
+        Effect.runPromise(includedHost.service.devices("first")),
+        Effect.runPromise(includedHost.service.devices("first")),
+      ]);
+      assert.equal(listed.usage?.remainingStarts, 2);
+      assert.equal(alsoListed.usage?.maxMinutes, 5);
+      assert.equal(includedFixture.counts.included, 1);
+      const started = await Effect.runPromise(
+        includedHost.service.start("first", { key: "included", goal: "Check the website" }),
+      );
+      assert.equal(started.state, "ready");
+      assert.equal(started.usage?.remainingStarts, 1);
+      if (started.state !== "ready") throw new Error("Missing included session.");
+      await assert.rejects(Effect.runPromise(includedHost.service.session("second", started.session)), /NOT_FOUND/u);
+      const native = await Effect.runPromise(
+        includedHost.service.start("first", {
+          key: "native",
+          goal: "Check a native app",
+          platform: "ios",
+        }),
+      );
+      assert.equal(native.state, "unavailable");
+      assert.equal(native.state === "unavailable" && native.code, "INCLUDED_UNAVAILABLE");
+      const duration = await Effect.runPromise(
+        includedHost.service.start("first", {
+          key: "duration",
+          goal: "Check the website",
+          minutes: 6,
+        }),
+      );
+      assert.equal(duration.state === "unavailable" && duration.code, "INCLUDED_DURATION");
+      assert.deepEqual([...verifiedAccounts].sort(), ["first", "second"]);
+      await assert.rejects(Effect.runPromise(issueIntegrationToken(proofRequest(), "new", bindings)), /24 hours/u);
+      await assert.rejects(
+        Effect.runPromise(
+          issueIntegrationToken(proofRequest(), "first", {
+            ...bindings,
+            AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+          }),
+        ),
+        /Included devices are off/u,
+      );
+      const now = Date.now();
+      const sessionExpiresAt = now + 30_000;
+      const hostId = randomUUID();
+      const sessionId = randomUUID();
+      const membershipId = randomUUID();
+      const accountToken = randomToken();
+      const machineToken = randomToken();
+      const accountHash = await Effect.runPromise(sha256(accountToken));
+      const machineHash = await Effect.runPromise(sha256(machineToken));
+      accounts.database
+        .prepare(
+          "INSERT INTO auth_sessions (id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(randomUUID(), "second", accountHash, sessionExpiresAt, now, now);
+      accounts.database
+        .prepare(
+          "INSERT INTO remote_hosts (host_id, owner_user_id, name, machine_token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(hostId, "first", "Fixture host", machineHash, now, now);
+      accounts.database
+        .prepare(
+          "INSERT INTO remote_memberships (membership_id, host_id, user_id, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(membershipId, hostId, "second", "member", now, now);
+      accounts.database
+        .prepare(
+          "INSERT INTO remote_sessions (session_id, host_id, user_id, membership_id, started_at, expires_at, auth_session_hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .run(sessionId, hostId, "second", membershipId, now, sessionExpiresAt, accountHash);
+      const grantResult = await Effect.runPromise(
+        issueIntegrationToken(
+          new Request("https://api.pokebots.xyz/v1/me/integrations/token", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "grant", remoteSessionId: sessionId }),
+          }),
+          "second",
+          { ...bindings, POKEBOTS_INTEGRATION_PRIVATE_KEY: "fixture" },
+          undefined,
+          accountToken,
+        ),
+      );
+      assert.ok("grant" in grantResult);
+      const remoteKeys = await generateKeyPair("ES256", { extractable: true });
+      const remote = new RemoteControlPlane({
+        DB: accounts.d1,
+        REMOTE_TICKET_KEY_ID: "fixture",
+        REMOTE_TICKET_PRIVATE_JWK: JSON.stringify(await exportJWK(remoteKeys.privateKey)),
+        REMOTE_TICKET_PUBLIC_JWKS: JSON.stringify({
+          keys: [{ ...(await exportJWK(remoteKeys.publicKey)), kid: "fixture" }],
+        }),
+      });
+      const exchange = (credential: string) =>
+        exchangeIntegrationGrant(
+          new Request("https://api.pokebots.xyz/v2/remote/integrations/token", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              audience: "shiply:included",
+              grant: grantResult.grant,
+              machineToken: credential,
+              workspace: "fake",
+              sub: "first",
+            }),
+          }),
+          hostId,
+          remote,
+          bindings,
+        );
+      await assert.rejects(Effect.runPromise(exchange(randomToken())), /host credential is invalid/u);
+      const joinedProof = await Effect.runPromise(exchange(machineToken));
+      const joined = await jwtVerify(joinedProof.accessToken, publicKey, {
+        issuer: "https://api.pokebots.xyz",
+        audience: "shiply:included",
+        algorithms: ["EdDSA"],
+      });
+      assert.equal(joined.payload.sub, "second");
+      assert.equal(joined.payload.workspace, hostId);
+      assert.ok(joinedProof.expiresAt <= sessionExpiresAt);
+      accounts.database.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ?").run(now, accountHash);
+      await assert.rejects(Effect.runPromise(exchange(machineToken)), /integration token request is invalid/iu);
+
+      signedIn = false;
+      assert.deepEqual((await Effect.runPromise(includedHost.service.devices("first"))).devices, []);
+      signedIn = true;
+      const linkStatus = await Effect.runPromise(includedHost.service.linkStart("first", { owner: true }));
+      assert.ok(linkStatus.userCode);
+      includedFixture.approve(linkStatus.userCode, "personal@example.com");
+      await until(() => includedHost.service.status("first", { owner: true }).state === "linked");
+      const personal = await Effect.runPromise(includedHost.service.devices("first"));
+      assert.equal(personal.usage, undefined);
+      assert.ok(personal.devices.some((device) => device.id === FIXTURE_PAID_DEVICE));
+      assert.equal(includedFixture.counts.included, 2);
+      const file = await readFile(includedPath, "utf8").catch(() => "");
+      for (const secret of includedFixture.secrets) {
+        assert.ok(!file.includes(secret), "An included credential was written to disk.");
+        assert.ok(!logged.join("\n").includes(secret), "An included credential was logged.");
+      }
+    } finally {
+      await Effect.runPromise(includedHost.stop());
+      await includedFixture.close();
+      accounts.database.close();
+    }
   });
 
   await step("No token reaches a response, an event, a tool answer or a log", async () => {

@@ -5,6 +5,11 @@ import { AuthServiceError } from "./auth-service";
 import { randomToken, sha256 } from "./crypto";
 import { readJsonObject } from "./json-body";
 import type { RemoteControlPlane } from "./remote-control-plane";
+import {
+  issueShiplyIncludedProof,
+  SHIPLY_INCLUDED_AUDIENCE,
+  type ShiplyIncludedBindings,
+} from "./shiply-included-proof";
 import type { WorkerBindings } from "./types";
 
 const TOKEN_LIFETIME_SECONDS = 300;
@@ -80,7 +85,10 @@ export const exchangeIntegrationGrant = Effect.fn("IntegrationToken.exchangeGran
     machineToken.length > 256 ||
     typeof grant !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/u.test(grant) ||
-    (audience !== "brain" && audience !== "rooms" && audience !== "computer") ||
+    (audience !== "brain" &&
+      audience !== "rooms" &&
+      audience !== "computer" &&
+      audience !== SHIPLY_INCLUDED_AUDIENCE) ||
     (profile !== undefined && profile !== "native")
   )
     return yield* invalidRequest();
@@ -106,7 +114,10 @@ export const exchangeIntegrationGrant = Effect.fn("IntegrationToken.exchangeGran
     catch: unavailable,
   });
   if (!session) return yield* invalidGrant();
-  const token = yield* signToken(session.userId, audience, profile, bindings, session.expiresAt);
+  const token =
+    audience === SHIPLY_INCLUDED_AUDIENCE
+      ? yield* issueShiplyIncludedProof(request, session.userId, hostId, bindings, session.expiresAt)
+      : yield* signToken(session.userId, audience, profile, bindings, session.expiresAt);
   return { ...token, userId: session.userId, sessionId: session.sessionId, grantExpiresAt: session.expiresAt };
 });
 
@@ -116,10 +127,8 @@ export const integrations = {
 } as const;
 
 export type LinkAudience = keyof typeof integrations;
-type IntegrationBindings = Pick<
-  WorkerBindings,
-  "DB" | "POKEBOTS_INTEGRATION_PRIVATE_KEY" | "POKEBOTS_INTEGRATION_WORKOS_ISSUER"
->;
+type IntegrationBindings = ShiplyIncludedBindings &
+  Pick<WorkerBindings, "DB" | "POKEBOTS_INTEGRATION_PRIVATE_KEY" | "POKEBOTS_INTEGRATION_WORKOS_ISSUER">;
 type LinkedIdentity = { issuer: string; subject: string };
 
 function invalidRequest() {
@@ -217,6 +226,10 @@ export const issueIntegrationToken = Effect.fn("IntegrationToken.issue")(functio
     profile,
     workosAccessToken,
   } = yield* readJsonObject(request);
+  if (audience === SHIPLY_INCLUDED_AUDIENCE) {
+    if (action !== undefined || scope !== "integration:use" || profile !== undefined) return yield* invalidRequest();
+    return yield* issueShiplyIncludedProof(request, userId, "local", bindings);
+  }
   if (!bindings.POKEBOTS_INTEGRATION_PRIVATE_KEY?.trim()) return yield* unavailable();
   if (action === "grant") return yield* createGrant(remoteSessionId, userId, accountToken, bindings);
   if (audience !== "brain" && audience !== "rooms" && audience !== "computer") return yield* invalidRequest();

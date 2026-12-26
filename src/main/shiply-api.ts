@@ -6,7 +6,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 
-const SHIPLY_ORIGIN = "https://devices.mcpbox.dev";
+export const SHIPLY_ORIGIN = "https://devices.mcpbox.dev";
 export const SHIPLY_MAX_JSON_BYTES = 2 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -120,9 +120,25 @@ export function parseJson(response: ShiplyResponse): DynamicRecord {
   return {};
 }
 
+const includedMessages = {
+  INCLUDED_ACCOUNT_AGE: "error.shiply.includedAccountAge",
+  INCLUDED_BUSY: "error.shiply.includedBusy",
+  INCLUDED_DISABLED: "error.shiply.includedDisabled",
+  INCLUDED_DURATION: "error.shiply.includedDuration",
+  INCLUDED_QUOTA: "error.shiply.includedQuota",
+  INCLUDED_RATE: "error.shiply.includedRate",
+  INCLUDED_UNAVAILABLE: "error.shiply.includedUnavailable",
+} as const;
+
+export function includedShiplyFailure(code: string, status = 0): ShiplyFailed | undefined {
+  for (const [known, key] of Object.entries(includedMessages)) {
+    if (known === code) return shiplyFailure(known, sourceText(key), status);
+  }
+  return undefined;
+}
+
 /** The failure that an answer with status 400 or more names. */
 export function responseFailure(response: ShiplyResponse): ShiplyFailed {
-  if (response.status >= 500 || response.status === 429) return offlineFailure(response.status);
   const body = parseJson(response);
   const error = body.error;
   const code =
@@ -133,6 +149,9 @@ export function responseFailure(response: ShiplyResponse): ShiplyFailed {
         : typeof body.code === "string"
           ? body.code
           : "HTTP_ERROR";
+  const included = includedShiplyFailure(code, response.status);
+  if (included) return included;
+  if (response.status >= 500 || response.status === 429) return offlineFailure(response.status);
   const safe = /^[A-Za-z0-9_]{1,64}$/u.test(code) ? code : "HTTP_ERROR";
   return shiplyFailure(safe, sourceText("error.shiply.refused", { code: safe }), response.status);
 }

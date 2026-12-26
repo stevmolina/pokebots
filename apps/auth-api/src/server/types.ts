@@ -156,6 +156,8 @@ export interface WorkerBindings {
   GITHUB_APP_CLIENT_ID?: string;
   /** The private key of the OpenBot GitHub App as a PKCS #8 PEM. Without it, no installation token is issued. */
   POKEBOTS_INTEGRATION_PRIVATE_KEY?: string;
+  /** Ed25519 PKCS #8 PEM for Shiply included proofs. */
+  POKEBOTS_SHIPLY_INCLUDED_PRIVATE_KEY?: string;
   POKEBOTS_INTEGRATION_WORKOS_ISSUER?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   FEEDBACK_GITHUB_APP_CLIENT_ID?: string;
