@@ -23,6 +23,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { storedBridge } from "@pokebots/contracts/channel-bridge";
+import { serializeChatTagReference } from "@pokebots/contracts/chat-tag-references";
 import {
   type AgentApproval,
   type AgentModelOption,
@@ -31,10 +32,12 @@ import {
   type ChannelMessage,
   isChannelChangeMarker,
 } from "@pokebots/contracts/ipc";
-import { type SharedRoomsRequest, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { type SharedRoomsRequest, sharedRoomFace, sharedRoomRecipients } from "@pokebots/contracts/shared-rooms";
 import { isSharedRoomChannel, sharedRoomStopped, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect } from "effect";
+import { insertMention } from "../apps/mobile/src/features/chat/model/chat-mentions";
+import { roomMentions } from "../apps/mobile/src/features/rooms-shared/model/shared-room";
 import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { answerForGuest } from "../src/backend/agent/guest-provider";
@@ -421,7 +424,7 @@ async function threads(room: { ana: Host; a: string; ben: Host; b: string; roomI
 
   // My own agent: its task, its packet and its answer.
   const tasksBefore = ana.tasks(a).length;
-  await ana.send(a, "@Designer make it lighter", [], undefined, rootA.id);
+  await ana.send(a, "@Designer (Ana) make it lighter", [], undefined, rootA.id);
   const task = await until("Ana's Designer gets the task", () => ana.tasks(a)[tasksBefore]);
   const designer = agentSummary(ana.directory, "ana-designer", "Designer");
   const history = new ChannelHistory(ana.channels.store, () => Effect.succeed("Summary."), ana.channels.memories);
@@ -651,6 +654,37 @@ async function fullService(service: RoomsUnderTest) {
       listed,
     );
 
+    const listedAnalyst = (host: Host, channel: string) =>
+      storedSharedRoom(host.channels.store.get(channel))
+        ?.people.find((person) => person.id === service.me.ben.id)
+        ?.agents.find((agent) => agent.name === "Analyst");
+    service.blockedBotWrites.add("token-ben");
+    try {
+      await ben.run({ kind: "settings", channelId: b, settings: { guests: "off" } });
+      check(
+        "An unconfirmed publish keeps the last roster",
+        listedAnalyst(ben, b)?.open === true && listedAnalyst(ana, a)?.open === true,
+      );
+      service.offline.add("token-ben");
+      await until(
+        "Ben detects the outage",
+        () => storedSharedRoom(ben.channels.store.get(b))?.connection === "offline",
+      );
+    } finally {
+      service.blockedBotWrites.delete("token-ben");
+      service.offline.delete("token-ben");
+    }
+    await until(
+      "The roster change reaches both accounts after reconnect",
+      () => listedAnalyst(ben, b)?.open === false && listedAnalyst(ana, a)?.open === false,
+    );
+    check(
+      "A failed roster write retries and preserves the bot artwork",
+      listedAnalyst(ana, a)?.look === listedAnalyst(ben, b)?.look,
+    );
+    await ben.run({ kind: "settings", channelId: b, settings: { guests: "answer" } });
+    await until("Ana can select Ben's Analyst again", () => listedAnalyst(ana, a)?.open === true);
+
     await ana.send(a, "Hello Ben, welcome.");
     const hello = await until("Ben reads Ana", () => ben.find(b, "Hello Ben"));
     check(
@@ -712,13 +746,46 @@ async function fullService(service: RoomsUnderTest) {
       "@Name (Owner) starts the other person's agent, not mine of the same name",
       ben.asked.map((item) => item.agentId).join() === "ben-designer" && ana.tasks(a).length === 0,
     );
+    const roster = (await ana.run({ kind: "people", channelId: a })).room;
+    if (!roster) throw new Error("Missing test room roster.");
+    const mobile = roomMentions(roster).find((bot) => bot.name === "Designer" && bot.owner === "Ben");
+    const desktop = sharedRoomRecipients(roster.people).find((bot) => bot.name === "Designer" && bot.owner === "Ben");
+    if (!mobile || !desktop) throw new Error("Missing test picker recipient.");
+    const selected = [
+      insertMention("@", { start: 0, end: 1 }, { id: mobile.id, name: mobile.label }),
+      serializeChatTagReference("agent", desktop.label, desktop.id) + " ",
+    ];
+    for (const [index, mention] of selected.entries()) {
+      ben.asked.length = 0;
+      const response = `Ben answered selection ${index}.`;
+      ben.replies.set("ben-designer", response);
+      await ana.send(a, mention + "draw it again");
+      await until("Ben answers the selected mention", () => ana.find(a, response));
+      if (!service.real) {
+        const history = await service.messages(roomId);
+        check(
+          "The reply carries Ben's bot ID",
+          history.find((m) => m.body.startsWith(response))?.botId === "ben-designer",
+        );
+        check(
+          "Human messages never assert a bot ID",
+          history.every((m) => m.kind === "agent" || m.botId === undefined),
+        );
+      }
+      check(
+        "The picked recipient starts exactly one bot",
+        ben.asked.map((item) => item.agentId).join() === "ben-designer" && ana.tasks(a).length === 0,
+      );
+    }
     ben.asked.length = 0;
     await ana.send(a, "@Designer draw a banner");
-    await quiet();
-    check(
-      "A plain @Name that I also have starts only my agent",
-      ana.tasks(a).length === 1 && ana.tasks(a)[0]?.ownerAgentId === "ana-designer" && ben.asked.length === 0,
+    await until("Ana is asked to select the intended bot", () =>
+      ana.find(a, sourceText("status.host.sharedRoomChooseRecipient")),
     );
+    await quiet();
+    check("An ambiguous typed address starts no bot", ana.tasks(a).length === 0 && ben.asked.length === 0);
+    await ana.send(a, "@Designer (Ana) draw a banner");
+    await until("Ana's selected Designer starts", () => ana.tasks(a)[0]?.ownerAgentId === "ana-designer");
     await ana.finish(a, "ana-designer", "The banner is done.");
     await until("Ben reads the banner", () => ben.find(b, "The banner is done."));
 

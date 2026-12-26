@@ -252,6 +252,7 @@ export const InvitationDialogLight: Story = { ...invitation, globals: light };
 const invite = (failed: boolean): Story => ({
   render: () => (
     <InvitePeopleDialogView
+      roomName="Design room"
       {...people}
       me={me}
       failed={

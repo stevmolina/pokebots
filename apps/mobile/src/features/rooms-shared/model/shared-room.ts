@@ -1,11 +1,11 @@
 import {
   type SharedRoomContact,
-  type SharedRoomFace,
   type SharedRoomGuests,
   type SharedRoomInvitee,
   type SharedRoomPerson,
+  type SharedRoomRecipient,
   type SharedRoomView,
-  sharedRoomFace,
+  sharedRoomRecipients,
 } from "@pokebots/contracts/shared-rooms";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
 
@@ -78,31 +78,9 @@ export function roomLine(room: SharedRoomView): MobileTextKey | null {
   return null;
 }
 
-export interface RoomMention {
-  key: string;
-  /** The text the composer inserts after `@`. */
-  name: string;
-  /** The owner of another person's agent. Null for `everyone`. */
-  owner: string | null;
-  /** What the picture of that agent is drawn from. Null for `everyone`. */
-  face: SharedRoomFace | null;
-}
+export type RoomMention = SharedRoomRecipient;
 
-/** The mentions after my own agents: the open agents of other people, then everyone. */
-export function roomMentions(room: SharedRoomView, everyone: string): RoomMention[] {
-  return [
-    ...room.people.flatMap((person) =>
-      person.you
-        ? []
-        : person.agents
-            .filter((agent) => agent.open)
-            .map((agent) => ({
-              key: `${person.id}:${agent.name}`,
-              name: agent.name,
-              owner: person.name,
-              face: sharedRoomFace(room.people, person.name, agent.name),
-            })),
-    ),
-    { key: "everyone", name: everyone, owner: null, face: null },
-  ];
+/** The open bots of other people, with the same identities as the desktop picker. */
+export function roomMentions(room: SharedRoomView): RoomMention[] {
+  return sharedRoomRecipients(room.people);
 }

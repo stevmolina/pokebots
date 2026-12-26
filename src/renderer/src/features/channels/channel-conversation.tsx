@@ -1,5 +1,5 @@
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
-import { sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { roomAuthorPicture, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 /*
  * The open channel as the props of the conversation view. The desktop and the browser client build
  * the view from the same channel store; each gives the reader, the waiting requests and the routine
@@ -208,7 +208,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     // A request that opens with a member is addressed to that member, the way a reader writes it. A
     // mention later in the text is a reference that the owner of the work can see. The host reads
     // every opening mention from the text; the field names the first one for a host that reads one.
-    const mention = leadingAddress(body).mentions[0];
+    const mention = leadingAddress(body).mentions.find((tag) => mentionAgents().some((agent) => agent.id === tag.id));
     try {
       const after = await channels.send({
         type: "send",
@@ -276,12 +276,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const guests = () => {
     const current = room();
     if (!current) return undefined;
-    const members = new Set(page()?.channel.members.map((member) => member.agentId));
-    const mine = channels.agents().filter((agent) => members.has(agent.id));
-    return roomGuests(
-      current,
-      mine.map((agent) => agent.name),
-    );
+    return roomGuests(current);
   };
   /** The agents that a mention can name: the members. A hidden agent gets no work here either. */
   const mentionAgents = () => {
@@ -298,6 +293,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         return {
           kind: "agent",
           name: shared.name,
+          avatarUrl: roomAuthorPicture(room()?.people ?? [], shared.owner ?? "", shared.name),
           avatarSeed: face.seed,
           avatarHue: face.hue,
           avatarColor: face.color,
@@ -377,6 +373,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     },
     guests,
     sharedRoom: () => room() !== undefined,
+    roomPhoto: (name) => roomAuthorPicture(room()?.people ?? [], name),
     mentionedGuests: namedBots,
     HeaderActions: () => <ChannelHeaderActions channelId={channelId} />,
     attachmentsHidden: () => room()?.features.includes("files") === false,

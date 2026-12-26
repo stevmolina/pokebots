@@ -122,10 +122,31 @@ export function mobileSidebarItems(
     : recent
       ? byRecent(sorted)
       : sorted;
-  if (!layout) return aside ? chats.filter((chat) => !aside.has(chat.id)) : chats;
-  const names = new Map(layout.sections.map((section) => [section.id, section.name]));
+  const names = new Map(layout?.sections.map((section) => [section.id, section.name]));
+  const isRoom = (chat: MobileChatItem) =>
+    chat.kind === "channel" && Boolean(chat.channel.room) && !names.has(layout?.agentAssignments[chat.id] ?? "");
+  const rooms = chats.filter((chat) => isRoom(chat) && !aside?.has(chat.id));
+  const title = t("mobile.workspace.section.rooms");
+  const roomRows: MobileSidebarItem[] = rooms.length
+    ? [
+        {
+          kind: "section",
+          id: "shared-rooms",
+          title,
+          name: title,
+          parentName: null,
+          ancestorIds: [],
+          custom: false,
+          empty: false,
+        },
+        ...(collapsedSectionIds.has("shared-rooms") ? [] : rooms),
+      ]
+    : [];
+  if (!layout) return [...chats.filter((chat) => !isRoom(chat) && !aside?.has(chat.id)), ...roomRows];
+
   const groups = new Map<string, MobileSidebarItem[]>();
   for (const chat of chats) {
+    if (isRoom(chat)) continue;
     const assigned = layout.agentAssignments[chat.id];
     const sectionId = assigned && names.has(assigned) ? assigned : SIDEBAR_UNASSIGNED_SECTION_ID;
     const group = groups.get(sectionId) ?? [];
@@ -135,34 +156,36 @@ export function mobileSidebarItems(
   // As on the desktop, folders do not indent: a folder in a folder shows "Parent / Name", and a closed
   // folder hides the folders in it too.
   const parents = sidebarFolderParents(layout);
-  return layout.order.flatMap((id) => {
-    const ancestorIds = sidebarFolderAncestors(parents, id);
-    if (ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId))) return [];
-    const all = groups.get(id) ?? [];
-    const group = aside ? all.filter((chat) => !aside.has(chat.id)) : all;
-    const custom = names.has(id);
-    const title = custom
-      ? names.get(id)
-      : id === SIDEBAR_UNASSIGNED_SECTION_ID
-        ? t("mobile.workspace.section.agents")
-        : undefined;
-    if (title === undefined || (id === SIDEBAR_UNASSIGNED_SECTION_ID && group.length === 0)) return [];
-    const parentId = parents.get(id);
-    return [
-      {
-        kind: "section" as const,
-        id,
-        name: custom ? sidebarFolderPath(layout, parents, id).join(" / ") : title,
-        title,
-        parentName: (parentId && names.get(parentId)) ?? null,
-        ancestorIds,
-        custom,
-        // An open folder with only folders in it is not empty.
-        empty: all.length === 0 && ![...parents.values()].includes(id),
-      },
-      ...(collapsedSectionIds.has(id) ? [] : group),
-    ];
-  });
+  return layout.order
+    .flatMap<MobileSidebarItem>((id) => {
+      const ancestorIds = sidebarFolderAncestors(parents, id);
+      if (ancestorIds.some((ancestorId) => collapsedSectionIds.has(ancestorId))) return [];
+      const all = groups.get(id) ?? [];
+      const group = aside ? all.filter((chat) => !aside.has(chat.id)) : all;
+      const custom = names.has(id);
+      const title = custom
+        ? names.get(id)
+        : id === SIDEBAR_UNASSIGNED_SECTION_ID
+          ? t("mobile.workspace.section.agents")
+          : undefined;
+      if (title === undefined || (id === SIDEBAR_UNASSIGNED_SECTION_ID && group.length === 0)) return [];
+      const parentId = parents.get(id);
+      return [
+        {
+          kind: "section" as const,
+          id,
+          name: custom ? sidebarFolderPath(layout, parents, id).join(" / ") : title,
+          title,
+          parentName: (parentId && names.get(parentId)) ?? null,
+          ancestorIds,
+          custom,
+          // An open folder with only folders in it is not empty.
+          empty: all.length === 0 && ![...parents.values()].includes(id),
+        },
+        ...(collapsedSectionIds.has(id) ? [] : group),
+      ];
+    })
+    .concat(roomRows);
 }
 
 /** True for the heading of a group outside the folders, such as Working or Settled. */

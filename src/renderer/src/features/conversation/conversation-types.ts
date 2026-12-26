@@ -125,6 +125,7 @@ export interface ConversationChannelSource {
   mentionedGuests?: (() => readonly ComposerAgent[]) | undefined;
   /** A room that people of other servers are in. Its messages never name a server. */
   sharedRoom?: (() => boolean) | undefined;
+  roomPhoto?: (name: string) => string | null;
   /** Actions of the chat header, after the title. */
   HeaderActions?: (() => JSX.Element) | undefined;
   /** The channel takes no file, so the composer offers none. */

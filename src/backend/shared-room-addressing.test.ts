@@ -1,4 +1,5 @@
-import { SHARED_ROOM_TOGETHER_LIMITS } from "@pokebots/contracts/shared-rooms";
+import { serializeChatTagReference } from "@pokebots/contracts/chat-tag-references";
+import { roomRecipientAddress, SHARED_ROOM_TOGETHER_LIMITS } from "@pokebots/contracts/shared-rooms";
 import { describe, expect, it } from "vitest";
 import { type SharedRoomRequest, sharedRoomStarts } from "./shared-room-addressing";
 
@@ -70,10 +71,44 @@ describe("who starts in a shared room", () => {
   it("keeps agents with the same name of two people apart", () => {
     expect(started(request({ text: "@Designer (Ben) draw it" }))).toEqual([]);
     expect(started(request({ text: "@Designer (Ana) draw it", author: ben }))).toEqual(["ana-designer"]);
-    // A plain name from here is mine. From Ben, who has a Designer too, it is Ben's.
-    expect(started(request({ text: "@Designer draw it" }))).toEqual(["ana-designer"]);
+    expect(sharedRoomStarts(request({ text: "@Designer draw it" }))).toMatchObject({
+      starts: [],
+      open: false,
+      ambiguous: true,
+    });
     expect(started(request({ text: "@Designer draw it", author: ben }))).toEqual([]);
     expect(started(request({ text: "@Writer write it", author: ben }))).toEqual(["ana-writer"]);
+  });
+
+  it("routes a picked bot to its account and ID even after a rename", () => {
+    const id = roomRecipientAddress("ana-id", { id: "ana-designer", name: "Old name", open: true });
+    const text = serializeChatTagReference("agent", "Old name (Ana #aaaa)", id) + " draw it";
+    const input = request({
+      text,
+      myAccountId: "ana-id",
+      mine: [
+        { id: "ana-designer", name: "New name" },
+        { id: "another", name: "Old name" },
+      ],
+    });
+    expect(started(input)).toEqual(["ana-designer"]);
+    expect(sharedRoomStarts({ ...input, myAccountId: "another-id" })).toMatchObject({ starts: [], open: false });
+    expect(sharedRoomStarts({ ...input, mine: [{ id: "another", name: "Old name" }] })).toMatchObject({
+      starts: [],
+      open: false,
+    });
+  });
+
+  it("asks the sender to choose when two people have the same legacy owner label", () => {
+    expect(
+      sharedRoomStarts(
+        request({
+          text: "@Designer (Ana) draw it",
+          myOwnerLabel: "Ana #aaaa",
+          theirs: [{ owner: "Ana", ownerLabel: "Ana #bbbb", name: "Designer" }],
+        }),
+      ),
+    ).toMatchObject({ starts: [], open: false, ambiguous: true });
   });
 
   it("starts an agent from another agent only when the answer opens with the mention", () => {

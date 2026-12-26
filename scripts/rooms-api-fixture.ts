@@ -23,6 +23,7 @@ export interface FixtureMessage {
   mentions: string[];
   at: string;
   agent: string | null;
+  bot_id?: string;
   author_id: string | null;
   event: { type: string; user: { id: string; name: string; tag: string; label: string } } | null;
   files: { id: string; name: string; mime: string; size: number }[];
@@ -37,7 +38,7 @@ export interface FixtureRoom {
   members: Set<string>;
   paused: boolean;
   streak: number;
-  bots: Map<string, { name: string; open: boolean; look?: string }[]>;
+  bots: Map<string, { id?: string; name: string; open: boolean; look?: string }[]>;
 }
 
 export interface FixtureInvite {
@@ -55,6 +56,7 @@ const decodeBody = Schema.decodeUnknownSync(
     notice: Schema.optionalKey(Schema.NullOr(Schema.String)),
     invite: Schema.optionalKey(Schema.String),
     body: Schema.optionalKey(Schema.String),
+    bot_id: Schema.optionalKey(Schema.String),
     uses: Schema.optionalKey(Schema.Number),
     expires_hours: Schema.optionalKey(Schema.Number),
     email: Schema.optionalKey(Schema.String),
@@ -66,7 +68,12 @@ const decodeBody = Schema.decodeUnknownSync(
     thread: Schema.optionalKey(Schema.NullOr(Schema.Number)),
     bots: Schema.optionalKey(
       Schema.Array(
-        Schema.Struct({ name: Schema.String, open: Schema.Boolean, look: Schema.optionalKey(Schema.String) }),
+        Schema.Struct({
+          id: Schema.optionalKey(Schema.String),
+          name: Schema.String,
+          open: Schema.Boolean,
+          look: Schema.optionalKey(Schema.String),
+        }),
       ),
     ),
   }),
@@ -377,6 +384,11 @@ export function startRoomsApiFixture(options: {
         return Response.json({ room: summary(room, person.id), messages: shown(after()) });
       if (rest === "/messages" && request.method === "POST") {
         const agent = url.searchParams.get("agent");
+        if (
+          body.bot_id !== undefined &&
+          !room.bots.get(person.id)?.some((bot) => bot.id === body.bot_id && bot.name === agent)
+        )
+          return fail(400, "invalid_request");
         const parent = body.thread ? messages.find((item) => item.id === body.thread && item.room === room.id) : null;
         if (parent === undefined) return fail(404, "not_found");
         if (agent) {
@@ -400,6 +412,7 @@ export function startRoomsApiFixture(options: {
             body: String(body.body),
             thread: parent ? (parent.thread ?? parent.id) : null,
             agent,
+            ...(full && body.bot_id ? { bot_id: body.bot_id } : {}),
             key,
             files: (body.files ?? []).flatMap((id) => {
               const file = files.get(id);

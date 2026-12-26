@@ -476,7 +476,7 @@ export function ChatView({
   const room = target.kind === "channel" ? target.room : null;
   // Without the `files` feature a room takes no files.
   const takesFiles = !room || room.features.includes("files");
-  const mentions = useMemo(() => (room ? roomMentions(room, "everyone") : undefined), [room]);
+  const mentions = useMemo(() => (room ? roomMentions(room) : undefined), [room]);
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   // A message sent from this phone keeps its local row ID after the host names it. The host knows
   // only its own ID, so a reaction or a reply sends that one.

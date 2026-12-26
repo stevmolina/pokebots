@@ -33,7 +33,7 @@ import {
 } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { Deferred, Effect, Exit, Scope } from "effect";
+import { Deferred, Effect, Exit, Scope, Semaphore } from "effect";
 import type { ChannelBridgeService } from "./channel-bridge-service";
 import type { RoomsCallReply } from "./rooms-service";
 import {
@@ -97,12 +97,13 @@ export class SharedRoomsService {
   #account: { at: number; value: Account | null } | null = null;
   #invitations: { at: number; value: SharedRoomInvitation[] } | null = null;
   readonly #bots = new Map<string, string>();
+  readonly #botWrites = Semaphore.makeUnsafe(1);
   /** The accepts and opens that run now, by invitation or room. */
   readonly #opening = new Map<string, Deferred.Deferred<string, SharedRoomsError>>();
 
   constructor(readonly options: SharedRoomsServiceOptions) {
     this.sync = new SharedRoomsSync(options);
-    this.sync.onChanged = (channelId) => this.#run(this.#publishBots(channelId));
+    this.sync.onChanged = (channelId) => this.#run(this.#botWrites.withPermit(this.#publishBots(channelId)));
     options.bridge.useSharedRooms(this.sync);
   }
 
@@ -117,6 +118,8 @@ export class SharedRoomsService {
             Effect.sync(() => logger.warn("The room invitations could not be read.", { cause: String(cause) })),
           ),
         );
+        for (const channelId of this.#rooms().values())
+          yield* this.#botWrites.withPermit(this.#publishBots(channelId)).pipe(Effect.ignore);
         yield* Effect.sleep(interval);
       }
     });
@@ -306,6 +309,7 @@ export class SharedRoomsService {
     if (channel.archived || room.connection === "removed") return;
     const open = room.settings.guests !== "off" && !room.settings.paused;
     const agents = this.options.agents();
+    const previous = room.people.find((person) => person.you)?.agents ?? [];
     const seen = new Set<string>();
     const bots = channel.members
       .flatMap((member) => agents.find((agent) => agent.id === member.agentId) ?? [])
@@ -313,21 +317,24 @@ export class SharedRoomsService {
       .filter(({ name }) => name && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
       .slice(0, SHARED_ROOM_AGENT_LIMIT)
       .map(({ agent, name }) => {
-        const look = sharedRoomLook(agent);
-        return { name, open, ...(look ? { look } : {}) };
+        const look =
+          sharedRoomLook(agent) ?? previous.find((bot) => (bot.id ? bot.id === agent.id : bot.name === name))?.look;
+        return { id: agent.id, name, open, ...(look ? { look } : {}) };
       });
     const signature = JSON.stringify(bots);
     if (this.#bots.get(channelId) === signature) return;
-    this.#bots.set(channelId, signature);
-    // My own agents show from the channel, with or without the list on the service.
+    if (room.features.includes("bots")) {
+      if (room.connection !== "ok") return;
+      const reply = yield* this.#call(`${root}/bots`, { bots }).pipe(Effect.catch(() => Effect.succeed(null)));
+      if (!reply || reply.status < 200 || reply.status >= 300) return;
+    }
     yield* this.sync.patch(channelId, (current, record) => ({
       ...current,
       room: { ...record, people: record.people.map((person) => (person.you ? { ...person, agents: bots } : person)) },
     }));
-    if (!room.features.includes("bots")) return;
-    const reply = yield* this.#call(`${root}/bots`, { bots }).pipe(Effect.catch(() => Effect.succeed(null)));
-    if (!reply || reply.status >= 400) this.#bots.delete(channelId);
-    else logger.info("The agents of a shared room were listed.", { roomId: bridge.roomId, count: bots.length });
+    this.#bots.set(channelId, signature);
+    if (room.features.includes("bots"))
+      logger.info("The agents of a shared room were listed.", { roomId: bridge.roomId, count: bots.length });
   });
 
   /** Runs one open for each key. A second caller gets the result of the first one. */
@@ -412,7 +419,7 @@ export class SharedRoomsService {
         .pipe(Effect.mapError((failure) => new SharedRoomsError({ cause: failure.cause })));
     this.#bots.delete(channelId);
     this.options.bridge.watch(channelId);
-    yield* this.#publishBots(channelId).pipe(Effect.ignore);
+    yield* this.#botWrites.withPermit(this.#publishBots(channelId)).pipe(Effect.ignore);
     this.options.notify();
   });
 
@@ -485,7 +492,7 @@ export class SharedRoomsService {
       .setBridge(channelId, () => bridge)
       .pipe(Effect.mapError((failure) => new SharedRoomsError({ cause: failure.cause })));
     this.options.bridge.watch(channelId);
-    yield* this.#publishBots(channelId).pipe(Effect.ignore);
+    yield* this.#botWrites.withPermit(this.#publishBots(channelId)).pipe(Effect.ignore);
     this.options.notify();
     return channelId;
   });
@@ -670,8 +677,12 @@ export class SharedRoomsService {
       case "invite": {
         const { bridge } = yield* this.#linked(request.channelId);
         const failed = yield* this.#invite(account, bridge.roomId, request.people);
-        const { pending } = yield* this.#people(request.channelId);
-        return this.#answer(request.channelId, { pending, failed });
+        // A refresh failure must not discard the result of invitations already sent.
+        const people = yield* this.#people(request.channelId).pipe(Effect.option);
+        return this.#answer(request.channelId, {
+          failed,
+          ...(people._tag === "Some" ? { pending: people.value.pending } : {}),
+        });
       }
       case "link": {
         const { root } = yield* this.#linked(request.channelId);
@@ -681,8 +692,11 @@ export class SharedRoomsService {
           { uses: LINK_USES, expires_hours: LINK_HOURS },
           "error.team.bridgeInviteOwnerOnly",
         );
-        const { links } = yield* this.#people(request.channelId);
-        return this.#answer(request.channelId, { link: reply.invite, links: links.length });
+        const people = yield* this.#people(request.channelId).pipe(Effect.option);
+        return this.#answer(request.channelId, {
+          link: reply.invite,
+          ...(people._tag === "Some" ? { links: people.value.links.length } : {}),
+        });
       }
       case "revoke": {
         const { root } = yield* this.#linked(request.channelId);
@@ -711,7 +725,7 @@ export class SharedRoomsService {
           ...bridge,
           room: { ...room, settings: { ...room.settings, ...request.settings } },
         }));
-        yield* this.#publishBots(request.channelId).pipe(Effect.ignore);
+        yield* this.#botWrites.withPermit(this.#publishBots(request.channelId)).pipe(Effect.ignore);
         return this.#answer(request.channelId);
       }
       case "rename": {

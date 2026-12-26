@@ -240,6 +240,7 @@ export interface SidebarDockOpenState {
   folderIds: () => readonly string[];
   /** The chats in no folder. */
   unassigned: () => readonly SidebarChatItem[];
+  rooms: () => readonly SidebarChatItem[];
   /** Whether "No folder" shows: it has chats, People, hidden agents or deleted channels. */
   unassignedShown: () => boolean;
   isOpen: (groupId: string) => boolean;
@@ -266,7 +267,7 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
     props.layout.order.filter((sectionId) => customSectionById().has(sectionId) && sectionParent(sectionId) === null),
   );
   /** A chat whose folder is not in the layout any more counts as in none. */
-  const unassigned = createMemo(() => {
+  const loose = createMemo(() => {
     const map = groups().bySection;
     return [
       ...(map.get(SIDEBAR_UNASSIGNED_SECTION_ID) ?? []),
@@ -275,6 +276,9 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
       ),
     ];
   });
+  const isRoom = (item: SidebarChatItem) => item.kind === "channel" && Boolean(item.channel.room);
+  const rooms = createMemo(() => loose().filter(isRoom));
+  const unassigned = createMemo(() => loose().filter((item) => !isRoom(item)));
   const people = () => props.showPeople !== false && orderedPeople().length > 0;
   const unassignedDropTarget = () => {
     if (!layoutDraggable() || folderIds().length === 0) return false;
@@ -288,7 +292,7 @@ export function useSidebarDockOpenState(groups: () => SidebarChatDockGroups): Si
     userHiddenAgentList().length > 0 ||
     props.showingArchivedChannels === true ||
     unassignedDropTarget();
-  return { folderIds, unassigned, unassignedShown, isOpen: dockGroupIsOpen, toggle: toggleDockGroup };
+  return { folderIds, rooms, unassigned, unassignedShown, isOpen: dockGroupIsOpen, toggle: toggleDockGroup };
 }
 
 /** Where the editor of a new top folder shows in the list: after the last folder. */
@@ -306,6 +310,9 @@ export function SidebarChatDock(dockProps: {
   const { pending, props, setBuiltInSectionIsShown, topOrder } = useSidebarScope();
   const { t } = useText();
   const open = () => dockProps.open;
+  const roomsOpen = () => open().isOpen("shared-rooms");
+  const unread = useChatUnread();
+  const roomsUnread = createMemo(() => open().rooms().filter(unread).length);
   const draftShown = () => {
     const target = pending.sectionEditor?.target;
     return target?.kind === "create" && (target.parentId ?? null) === null;
@@ -350,7 +357,15 @@ export function SidebarChatDock(dockProps: {
     </Show>
   );
   return (
-    <Show when={open().folderIds().length > 0 || open().unassignedShown() || draftShown() || settledShown()}>
+    <Show
+      when={
+        open().rooms().length > 0 ||
+        open().folderIds().length > 0 ||
+        open().unassignedShown() ||
+        draftShown() ||
+        settledShown()
+      }
+    >
       <div class="sidebar-dock">
         <For each={entries()}>
           {(entry) => (
@@ -365,6 +380,27 @@ export function SidebarChatDock(dockProps: {
             </Switch>
           )}
         </For>
+        <Show when={open().rooms().length}>
+          <section
+            class="sidebar-dock-group sidebar-section"
+            aria-label={t("rooms.title")}
+            data-dock-group="shared-rooms"
+          >
+            <header>
+              <SidebarBuiltInHead
+                bodyId="sidebar-section-body-shared-rooms"
+                name={t("rooms.title")}
+                count={roomsOpen() || !roomsUnread() ? open().rooms().length : roomsUnread()}
+                unread={roomsUnread() > 0}
+                open={roomsOpen()}
+                onToggle={() => open().toggle("shared-rooms")}
+              />
+            </header>
+            <SidebarChatBody id="shared-rooms" open={roomsOpen()}>
+              <SidebarChatRows chats={open().rooms()} />
+            </SidebarChatBody>
+          </section>
+        </Show>
       </div>
     </Show>
   );

@@ -56,6 +56,7 @@ export function SidebarDialogs() {
             error={deleteError()}
             media={
               <ChannelAvatar
+                room={channel().room}
                 members={channelFaces(channel())}
                 agents={props.agents}
                 layout="cluster"

@@ -85,6 +85,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
       >
         <span class="agent-row-avatar">
           <ChannelAvatar
+            room={rowProps.channel.room}
             members={channelFaces(rowProps.channel)}
             agents={props.agents}
             layout="cluster"
