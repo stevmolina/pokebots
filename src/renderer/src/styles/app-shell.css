@@ -147,15 +147,15 @@
 }
 
 .global-search-control > svg {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
   flex: 0 0 auto;
   stroke-width: var(--openbot-icon-stroke);
 }
 
 .global-search-control .global-search-input {
   min-width: 0;
-  height: 64px;
+  height: 52px;
   flex: 1;
   border: 0;
   border-radius: 0;
@@ -164,8 +164,8 @@
   padding: 0;
   box-shadow: none;
   color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-search);
-  line-height: 28px;
+  font-size: var(--openbot-text-xl);
+  line-height: var(--openbot-leading-xl);
 }
 
 .global-search-control .global-search-input:focus {
