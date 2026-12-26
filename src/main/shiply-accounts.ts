@@ -91,7 +91,7 @@ export class ShiplyAccounts {
     this.#options = options;
     this.#included = new ShiplyIncludedAccount(
       options.api,
-      (member) => this.#includedSource(member),
+      (member) => this.#includedSource(member, true),
       () => this.#now(),
     );
   }
@@ -116,8 +116,8 @@ export class ShiplyAccounts {
     return !this.#unlinked.has(member) && record !== null && record.reconnectReason === null;
   }
 
-  #includedSource(member: string): ShiplyIncludedSource | null {
-    if (this.#unlinked.has(member) || this.store.get(member)) return null;
+  #includedSource(member: string, existingIncluded = false): ShiplyIncludedSource | null {
+    if (this.#unlinked.has(member) || (!existingIncluded && this.store.get(member))) return null;
     return this.#options.included?.(member) ?? null;
   }
 
@@ -240,11 +240,20 @@ export class ShiplyAccounts {
    * One authorized call with the link of `member`. It refreshes the access token when it ends soon
    * or when Shiply says that it expired. An answer of status 400 or more fails.
    */
-  async call(member: string, options: Omit<ShiplyRequestOptions, "token">): Promise<ShiplyResponse> {
-    const response = await this.#authorized(member, async (token) => {
-      const answer = await this.api.send({ ...options, token });
-      return { status: answer.status, answer, failure: answer.status >= 400 ? responseFailure(answer) : null };
-    });
+  async call(
+    member: string,
+    options: Omit<ShiplyRequestOptions, "token">,
+    existingIncluded = false,
+  ): Promise<ShiplyResponse> {
+    const response = await this.#authorized(
+      member,
+      async (token) => {
+        const answer = await this.api.send({ ...options, token });
+        return { status: answer.status, answer, failure: answer.status >= 400 ? responseFailure(answer) : null };
+      },
+      undefined,
+      existingIncluded,
+    );
     return response.answer;
   }
 
@@ -281,15 +290,20 @@ export class ShiplyAccounts {
     member: string,
     run: (token: string) => Promise<T>,
     dispose?: (result: T) => void,
+    existingIncluded = false,
   ): Promise<T> {
     const generation = this.#generationOf(member);
-    const included = this.#includedSource(member);
+    const included = this.#includedSource(member, existingIncluded);
+    if (existingIncluded && !included) throw this.#notLinked();
     if (included) {
       const send = async (token: string) => {
         this.#checkGeneration(member, generation);
-        if (this.#includedSource(member)?.identity !== included.identity) throw this.#notLinked();
+        if (this.#includedSource(member, existingIncluded)?.identity !== included.identity) throw this.#notLinked();
         const result = await run(token);
-        if (this.#generationOf(member) !== generation || this.#includedSource(member)?.identity !== included.identity) {
+        if (
+          this.#generationOf(member) !== generation ||
+          this.#includedSource(member, existingIncluded)?.identity !== included.identity
+        ) {
           dispose?.(result);
           throw this.#notLinked();
         }

@@ -228,7 +228,10 @@ export const issueIntegrationToken = Effect.fn("IntegrationToken.issue")(functio
   } = yield* readJsonObject(request);
   if (audience === SHIPLY_INCLUDED_AUDIENCE) {
     if (action !== undefined || scope !== "integration:use" || profile !== undefined) return yield* invalidRequest();
-    return yield* issueShiplyIncludedProof(request, userId, "local", bindings);
+    // Scope the local workspace to the authenticated sign-in. A caller cannot choose another installation.
+    if (!accountToken) return yield* invalidGrant();
+    const workspace = yield* sha256(`shiply:desktop:${accountToken}`);
+    return yield* issueShiplyIncludedProof(request, userId, `desktop:${workspace}`, bindings);
   }
   if (!bindings.POKEBOTS_INTEGRATION_PRIVATE_KEY?.trim()) return yield* unavailable();
   if (action === "grant") return yield* createGrant(remoteSessionId, userId, accountToken, bindings);

@@ -2448,6 +2448,14 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     return grant;
   }).bind(this);
 
+  /** Keep an included bearer bound to this sign-in even if the same person signs in again. */
+  shiplySessionIdentity(): string {
+    return createHash("sha256")
+      .update("shiply:cache:")
+      .update(this.#sessionToken ?? "")
+      .digest("base64url");
+  }
+
   readonly requestIntegrationBearer = Effect.fn("CentralAuth.requestIntegrationBearer")(function* (
     this: CentralAuthManager,
     userId: string,

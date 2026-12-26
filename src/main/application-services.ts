@@ -2663,7 +2663,7 @@ export async function createApplicationServices({
         const state = centralAuth.getState();
         if (state.status === "signed_in" && shiplyOwnerHost?.conversationSender()?.id === member) {
           return {
-            identity: `desktop:${state.user.id}`,
+            identity: `desktop:${state.user.id}:${centralAuth.shiplySessionIdentity()}`,
             proof: centralAuth.requestIntegrationBearer(state.user.id, { audience: "shiply:included" }),
           };
         }

@@ -30,7 +30,8 @@ const proofRequest = () =>
   });
 
 try {
-  const local = await Effect.runPromise(issueIntegrationToken(proofRequest(), "first", bindings));
+  const desktop = randomToken();
+  const local = await Effect.runPromise(issueIntegrationToken(proofRequest(), "first", bindings, undefined, desktop));
   assert.ok("accessToken" in local);
   const proof = local.accessToken;
   const { payload } = await jwtVerify(proof, publicKey, {
@@ -44,15 +45,32 @@ try {
   assert.equal(payload.scope, "devices control replays");
   assert.equal(payload.tier, "free");
   assert.equal(payload.verified, true);
-  assert.equal(payload.workspace, "local");
+  assert.equal(payload.workspace, `desktop:${await Effect.runPromise(sha256(`shiply:desktop:${desktop}`))}`);
+  const other = await Effect.runPromise(
+    issueIntegrationToken(proofRequest(), "first", bindings, undefined, randomToken()),
+  );
+  assert.ok("accessToken" in other);
+  const otherClaims = (await jwtVerify(other.accessToken, publicKey)).payload;
+  assert.equal(otherClaims.sub, payload.sub);
+  assert.notEqual(otherClaims.workspace, payload.workspace);
+  await assert.rejects(Effect.runPromise(issueIntegrationToken(proofRequest(), "first", bindings)));
   assert.equal(payload.sub, "first");
-  await assert.rejects(Effect.runPromise(issueIntegrationToken(proofRequest(), "new", bindings)), /24 hours/u);
+  await assert.rejects(
+    Effect.runPromise(issueIntegrationToken(proofRequest(), "new", bindings, undefined, randomToken())),
+    /24 hours/u,
+  );
   await assert.rejects(
     Effect.runPromise(
-      issueIntegrationToken(proofRequest(), "first", {
-        ...bindings,
-        AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
-      }),
+      issueIntegrationToken(
+        proofRequest(),
+        "first",
+        {
+          ...bindings,
+          AUTH_EXPOSE_DEVELOPMENT_CODE: "true",
+        },
+        undefined,
+        desktop,
+      ),
     ),
     /Included devices are off/u,
   );

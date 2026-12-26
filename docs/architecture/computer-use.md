@@ -554,7 +554,11 @@ live session and the host’s machine credential. It uses the creation date of t
 24 hours and applies request limits by account and source IP. It signs a proof valid for up to
 60 seconds. The host exchanges that proof for a five-minute Shiply bearer and keeps it only in
 memory. Shiply checks the account and scope for every operation and keeps the sessions and replays
-separate by workspace. Auto does not start a paid device on included access. Shiply supplies current
+separate by workspace. A local workspace follows the authenticated desktop sign-in. Signing out
+and signing in again starts a separate workspace. A joined member uses the verified host ID.
+The account allowance is shared across both paths. Saved included task references retain their
+credential choice after the member links a personal account. Shiply still verifies task ownership.
+Shared paid devices are off by default. Shiply supplies current
 device availability, remaining starts and credit, reset times, and the session length limit.
 
 - `src/main/shiply-link-store.ts`: one encrypted link for each member key, in its own file. The key is

@@ -57,6 +57,11 @@ import {
 
 const REQUEST_TTL_MS = 30 * 60_000;
 const MAX_REQUESTS = 100;
+// This prefix only selects a credential for a saved chat card. Shiply always checks its owner.
+const INCLUDED_TASK = "included:";
+function upstreamTask(task: string) {
+  return task.startsWith(INCLUDED_TASK) ? task.slice(INCLUDED_TASK.length) : task;
+}
 const FRAME_WIDTHS = [900, 600, 400];
 
 interface PendingRequest {
@@ -409,13 +414,17 @@ export class ShiplyService {
         this.#replays.set(cacheKey, replay);
         if (this.#replays.size > 50) this.#replays.delete(this.#replays.keys().next().value ?? "");
       }
-      const response = await this.accounts.call(member, {
-        method: "GET",
-        path: `/api/v1/replays/${encodeURIComponent(replay.id)}`,
-        headers: { range: `bytes=${input.offset}-${input.offset + SHIPLY_REPLAY_CHUNK_BYTES - 1}` },
-        maxBytes: SHIPLY_MAX_REPLAY_BYTES,
-        timeoutMs: 120_000,
-      });
+      const response = await this.accounts.call(
+        member,
+        {
+          method: "GET",
+          path: `/api/v1/replays/${encodeURIComponent(replay.id)}`,
+          headers: { range: `bytes=${input.offset}-${input.offset + SHIPLY_REPLAY_CHUNK_BYTES - 1}` },
+          maxBytes: SHIPLY_MAX_REPLAY_BYTES,
+          timeoutMs: 120_000,
+        },
+        input.task.startsWith(INCLUDED_TASK),
+      );
       const partial = response.status === 206;
       const data = partial
         ? response.bytes.subarray(0, SHIPLY_REPLAY_CHUNK_BYTES)
@@ -434,12 +443,16 @@ export class ShiplyService {
   }
 
   #upstreamFrame(member: string, ref: ShiplySessionRef, etag?: string) {
-    return this.accounts.call(member, {
-      method: "GET",
-      path: `/api/v1/session/frame?${query(ref)}`,
-      maxBytes: 8 * 1024 * 1024,
-      ...(etag ? { headers: { "if-none-match": etag } } : {}),
-    });
+    return this.accounts.call(
+      member,
+      {
+        method: "GET",
+        path: `/api/v1/session/frame?${query(ref)}`,
+        maxBytes: 8 * 1024 * 1024,
+        ...(etag ? { headers: { "if-none-match": etag } } : {}),
+      },
+      ref.task.startsWith(INCLUDED_TASK),
+    );
   }
 
   #rememberSize(member: string, ref: ShiplySessionRef, bytes: Uint8Array) {
@@ -580,15 +593,32 @@ export class ShiplyService {
   }
 
   async #post(member: string, path: string, body: ShiplyRecord): Promise<ShiplyRecord> {
-    const response = await this.accounts.call(member, {
-      method: "POST",
-      path,
-      json: body,
-      // A start can wait for a provider.
-      timeoutMs: path.endsWith("device_start") || path.endsWith("device_next") ? 240_000 : 90_000,
-      maxBytes: 8 * 1024 * 1024,
-    });
-    return parseJson(response);
+    const task = typeof body.task === "string" ? body.task : null;
+    const existingIncluded = task?.startsWith(INCLUDED_TASK) ?? false;
+    const included = existingIncluded || (!task && this.accounts.included(member));
+    const response = await this.accounts.call(
+      member,
+      {
+        method: "POST",
+        path,
+        json: task ? { ...body, task: upstreamTask(task) } : body,
+        // A start can wait for a provider.
+        timeoutMs: path.endsWith("device_start") || path.endsWith("device_next") ? 240_000 : 90_000,
+        maxBytes: 8 * 1024 * 1024,
+      },
+      existingIncluded,
+    );
+    const answer = parseJson(response);
+    if (included) {
+      const tag = (item: unknown) => {
+        if (typeof item === "object" && item && "task" in item && typeof item.task === "string")
+          item.task = INCLUDED_TASK + item.task;
+      };
+      tag(answer);
+      tag(answer.session);
+      if (Array.isArray(answer.sessions)) for (const session of answer.sessions) tag(session);
+    }
+    return answer;
   }
 
   #ownRequest(member: string, requestId: string): PendingRequest {
@@ -642,7 +672,7 @@ export class ShiplyService {
 }
 
 function query(ref: ShiplySessionRef): string {
-  return new URLSearchParams({ task: ref.task, lease: ref.lease }).toString();
+  return new URLSearchParams({ task: upstreamTask(ref.task), lease: ref.lease }).toString();
 }
 
 function base64Length(bytes: Uint8Array): number {

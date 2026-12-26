@@ -848,6 +848,12 @@ try {
       assert.equal(personal.usage, undefined);
       assert.ok(personal.devices.some((device) => device.id === FIXTURE_PAID_DEVICE));
       assert.equal(includedFixture.counts.included, 2);
+      assert.ok(started.session.task.startsWith("included:"));
+      const ref = { task: started.session.task, lease: started.session.lease };
+      const stopped = await Effect.runPromise(includedHost.service.stopSession("first", ref));
+      assert.equal(stopped.session.state, "ended");
+      const replay = await Effect.runPromise(includedHost.service.replay("first", { ...ref, offset: 0 }));
+      assert.ok(replay.data.length > 0);
       const file = await readFile(includedPath, "utf8").catch(() => "");
       for (const secret of includedFixture.secrets) {
         assert.ok(!file.includes(secret), "An included credential was written to disk.");
