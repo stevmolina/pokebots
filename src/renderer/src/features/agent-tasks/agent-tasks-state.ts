@@ -303,7 +303,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
   }
   const listRequests = new Map<string, ListRequest>();
-  const readRequests = new Map<string, number>();
+  const readRequests = new Map<string, symbol>();
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
   const readMarks = new Map<string, string>();
@@ -336,28 +336,32 @@ export function createAgentTasks(options: AgentTasksOptions) {
    * only for the comparison. A read of the newest messages in progress no longer replaces the part.
    */
   function rememberNewestOf(agentId: string, taskId: string): void {
-    const request = (readRequests.get(taskId) ?? 0) + 1;
+    const request = Symbol();
     readRequests.set(taskId, request);
     const kept = newestMessages.get(taskId);
     void port()
       .readTask({ agentId, taskId })
       .then((snapshot) => {
         // An event that came in meanwhile gave newer ones.
-        if (scopeIsCurrent() && newestMessages.get(taskId) === kept) rememberNewest(taskId, snapshot);
+        if (scopeIsCurrent() && readRequests.get(taskId) === request && newestMessages.get(taskId) === kept)
+          rememberNewest(taskId, snapshot);
       })
       // Without them, the first change only gives the newest messages.
       .catch(() => undefined);
+  }
+
+  /** A late read must not bring back the thread or its list of message signatures. */
+  function forgetConversation(taskId: string): void {
+    hidden.delete(taskId);
+    newestMessages.delete(taskId);
+    readRequests.delete(taskId);
   }
 
   /** Removes the conversations of the hidden threads over the limit, the one shown longest ago first. */
   function dropHiddenConversations(): void {
     const dropped = [...hidden].slice(0, Math.max(0, hidden.size - HIDDEN_CONVERSATION_LIMIT));
     if (dropped.length === 0) return;
-    for (const taskId of dropped) {
-      hidden.delete(taskId);
-      // A read in progress no longer stores the conversation.
-      readRequests.set(taskId, (readRequests.get(taskId) ?? 0) + 1);
-    }
+    for (const taskId of dropped) forgetConversation(taskId);
     setState((current) => {
       for (const taskId of dropped) {
         delete current.conversations[taskId];
@@ -417,7 +421,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) {
           delete current.conversations[taskId];
           delete current.history[taskId];
-          hidden.delete(taskId);
+          forgetConversation(taskId);
         }
       }
       for (const [taskId, conversation] of Object.entries(current.saved))
@@ -513,7 +517,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const read = port().readTaskAround;
     const messages = state.conversations[taskId]?.messages ?? [];
     if (!read || messages.length === 0) return;
-    const request = (readRequests.get(taskId) ?? 0) + 1;
+    const request = Symbol();
     readRequests.set(taskId, request);
     const current = () => scopeIsCurrent() && readRequests.get(taskId) === request && state.history[taskId]?.hasNewer;
     const anchors = new Set([messages[Math.floor(messages.length / 2)], messages[0], messages.at(-1)]);
@@ -600,7 +604,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   async function loadLatest(agentId: string, taskId: string): Promise<void> {
     const history = state.history[taskId];
     if (!history?.hasNewer || history.loadingLatest) return;
-    const request = (readRequests.get(taskId) ?? 0) + 1;
+    const request = Symbol();
     readRequests.set(taskId, request);
     setState((current) => {
       const entry = current.history[taskId];
@@ -633,9 +637,11 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (!stored || event.revision <= stored.revision || state.history[event.taskId]?.hasNewer) return;
     setState((current) => {
       const conversation = current.conversations[event.taskId];
-      if (!conversation) return;
+      // The current draft also includes deltas from this turn that have not flushed yet.
+      if (!conversation || event.revision <= conversation.revision) return;
       conversation.revision = event.revision;
-      const existing = conversation.messages.find((message) => message.id === event.messageId);
+      // Deltas usually extend the last message. A tool or a different reply can follow it.
+      const existing = conversation.messages.findLast((message) => message.id === event.messageId);
       if (existing) {
         existing.text += event.delta;
         existing.status = "streaming";
@@ -762,23 +768,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     equals: (before, after) =>
       before.agentId === after.agentId && before.reload === after.reload && before.shown === after.shown,
   });
-  createEffect(
-    () => ({
-      ...listKey(),
-      // A running thread can end while the server is away, and the sidebar shows its agent as working.
-      running: untrack(() =>
-        Object.values(lists.snapshots).flatMap((snapshot) =>
-          snapshot.tasks.some((task) => task.state === "running") ? [snapshot.agentId] : [],
-        ),
-      ),
-    }),
-    ({ agentId, shown, running }) => {
-      if (!shown) return;
-      // The open agent's list goes before the lists that load in the background.
-      if (agentId) void backgroundReads.foreground(loadTasks(agentId));
-      for (const id of running) if (id !== agentId) void loadTasks(id);
-    },
-  );
+  createEffect(listKey, ({ agentId, shown, reload }, previous) => {
+    if (!shown) return;
+    // The open agent's list goes before the lists that load in the background.
+    if (agentId) void backgroundReads.foreground(loadTasks(agentId));
+    // On a healthy connection, events keep the other threads current. A running thread can
+    // end without an event while the server is away, so check those lists on return.
+    if (previous?.shown && previous.reload === reload) return;
+    for (const snapshot of Object.values(lists.snapshots)) {
+      if (snapshot.agentId !== agentId && snapshot.tasks.some((task) => task.state === "running"))
+        void loadTasks(snapshot.agentId);
+    }
+  });
 
   /**
    * Reads the lists of agents that are not open, a few at a time, after the foreground reads. An agent
@@ -900,7 +901,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   /** Reads the whole conversation of a thread, when its tab opens. */
   function openTask(agentId: string, taskId: string): void {
     const startedAt = performance.now();
-    const request = (readRequests.get(taskId) ?? 0) + 1;
+    const request = Symbol();
     readRequests.set(taskId, request);
     showSavedConversation(agentId, taskId);
     void port()
@@ -909,7 +910,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (!scopeIsCurrent()) return;
         // A part around an old message can take the place of this read. It still compares the next changes with it.
         if (readRequests.get(taskId) !== request) {
-          rememberNewest(taskId, snapshot);
+          if (state.history[taskId]?.hasNewer) rememberNewest(taskId, snapshot);
           return;
         }
         applyConversation(taskId, snapshot);
@@ -1355,7 +1356,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       delete current.saved[taskId];
       delete current.history[taskId];
     });
-    hidden.delete(taskId);
+    forgetConversation(taskId);
     return true;
   }
 

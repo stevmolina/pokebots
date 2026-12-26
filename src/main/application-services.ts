@@ -1566,10 +1566,11 @@ export async function createApplicationServices({
         slug,
       ),
   );
+  const skillAgents = store.list();
   // Together: each skill has its own folder in an agent's workspace, and a failed copy is only reported.
   await Effect.runPromise(
     Effect.all(
-      [managedSkills, skillCreator, dataSkill, ...appSkills].map((skill) => skill.syncAll(store.list())),
+      [managedSkills, skillCreator, dataSkill, ...appSkills].map((skill) => skill.syncAll(skillAgents)),
       {
         concurrency: "unbounded",
         discard: true,

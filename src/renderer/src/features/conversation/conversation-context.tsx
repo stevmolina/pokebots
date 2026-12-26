@@ -127,6 +127,8 @@ const HELD_DELTA_LIMIT = 2_000;
 
 /** The saved copy of a joined server's chat, which the chat shows until its live page comes. */
 interface SavedChat {
+  /** When the saved rows were ready for the view. The live read can finish much later. */
+  readyAt: number;
   messages: AgentMessage[];
   references: Record<string, AgentMessage>;
   missingReferences: Record<string, true>;
@@ -244,6 +246,7 @@ const Conversation = createSimpleContext({
             references: pageReferences(page),
             missingReferences: missingReplyOriginals(page),
             page: page.pageInfo,
+            readyAt: performance.now(),
           });
           setShownSavedChats(new Map(savedChats));
         })
@@ -422,13 +425,14 @@ const Conversation = createSimpleContext({
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
         const server = untrack(activeServer);
+        const started = takeUiActionStart("open-agent");
         if (server?.kind === "remote" && server.state !== "online") return;
         updateConversation(agentId, (conversation) => {
           conversation.loading = true;
           conversation.loadError = null;
         });
         const fetchStartedAt = performance.now();
-        const clickStartedAt = takeUiActionStart("open-agent") ?? fetchStartedAt;
+        const clickStartedAt = started ?? fetchStartedAt;
         // The person waits for this chat: the thread lists of the other agents wait for it.
         void agentTasks
           .foregroundRead(
@@ -436,13 +440,22 @@ const Conversation = createSimpleContext({
           )
           .then((page) => {
             if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
-            const fetchMs = performance.now() - fetchStartedAt;
+            const fetchedAt = performance.now();
+            const savedReady = savedChats.get(agentId)?.readyAt;
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
             const pageApplied = applyConversationPage(page, "replace", "latest");
             if (pageApplied) {
-              measureUiClickToPaint("open-agent", clickStartedAt, performance.now() - clickStartedAt, { fetchMs });
+              const appliedAt = performance.now();
+              // A late answer for another chat did not open the chat that the user sees.
+              if (activeAgentId() === agentId)
+                measureUiClickToPaint("open-agent", clickStartedAt, appliedAt - clickStartedAt, {
+                  beforeFetchMs: fetchStartedAt - clickStartedAt,
+                  fetchMs: fetchedAt - fetchStartedAt,
+                  applyMs: appliedAt - fetchedAt,
+                  ...(savedReady === undefined ? {} : { savedReadyMs: Math.max(0, savedReady - clickStartedAt) }),
+                });
             }
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey) || savedChats.has(agentId)) {
