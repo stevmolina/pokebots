@@ -139,7 +139,7 @@ export const PickerLinked = picker({});
 export const PickerIncluded = picker({
   link: "unlinked",
   includedUsage: {
-    remainingCents: 75,
+    remainingCents: 50,
     remainingStarts: 2,
     resetAt: Date.now() + 7 * 86_400_000,
     dailyResetAt: Date.now() + 86_400_000,

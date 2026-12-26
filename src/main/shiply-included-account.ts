@@ -17,7 +17,7 @@ interface IncludedToken {
 const REFRESH_EARLY_MS = 15_000;
 const CACHE_LIMIT = 128;
 
-export function includedDisabled() {
+function includedDisabled() {
   const failure = includedShiplyFailure("INCLUDED_DISABLED", 503);
   if (!failure) throw new Error("Missing included device error.");
   return failure;
