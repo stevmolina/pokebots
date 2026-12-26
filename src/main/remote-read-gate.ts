@@ -10,9 +10,13 @@
 
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_FAST_MODE_ROUTES } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
+import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { Deferred, Effect } from "effect";
 
 export type RemoteReadPriority = "chat" | "background" | "other";
@@ -39,12 +43,17 @@ export const REMOTE_READ_GATE_LIMITS: RemoteReadGateLimits = {
 const BACKGROUND_AGENT_GETS =
   /^\/v1\/agents\/[^/]+\/(?:memories|routines|routines\/[^/]+\/runs|skills|analytics|usage)$/u;
 /** Fixed GET routes that can wait. */
-const BACKGROUND_GETS: ReadonlySet<string> = new Set([TEAM_API_ROUTES.analytics, TEAM_API_ROUTES.agents.usage]);
-/**
- * POST routes that only read and can wait. Each one is also in `DEDUP_READ_POST_PATHS` of
- * `remote-server-client.ts`, so identical reads that wait are one request.
- */
-const BACKGROUND_POSTS: ReadonlySet<string> = new Set([
+const BACKGROUND_GETS: ReadonlySet<string> = new Set([
+  TEAM_API_ROUTES.analytics,
+  TEAM_API_ROUTES.agents.usage,
+  TEAM_API_ROUTES.agents.models,
+]);
+/** WebRTC also uses this list to share identical POST reads while they wait. */
+export const BACKGROUND_READ_POST_PATHS: ReadonlySet<string> = new Set([
+  AGENT_SPEED_ROUTES.models,
+  AGENT_FAST_MODE_ROUTES.models,
+  MODEL_VISIBILITY_ROUTES.listing,
+  MODEL_STEERING_ROUTES.list,
   AGENT_TASKS_ROUTES.list,
   "/v1/agent-tasks/summary",
   "/v1/agent-threads/branches",
@@ -81,7 +90,7 @@ export function remoteReadPriority(path: string, method: string | undefined, bod
   // A limit of 0 only asks if a thread has older messages.
   if (pathname === AGENT_THREAD_PAGES_ROUTES.readOlder || pathname === MESSAGE_PINS_ROUTES.readThread)
     return isDynamicRecord(body) && isNumber(body.limit) && body.limit > 0 ? "chat" : "other";
-  return BACKGROUND_POSTS.has(pathname) ? "background" : "other";
+  return BACKGROUND_READ_POST_PATHS.has(pathname) ? "background" : "other";
 }
 
 interface Waiter {
@@ -136,7 +145,10 @@ export class RemoteReadGate {
         }, this.#limits.chatHoldMs),
         setTimeout(() => this.#release(gate, waiter, "free"), this.#limits.maxHoldMs),
       );
-      this.#pump(serverId, gate);
+      // Model discovery can arrive just before the chat in the same turn. Let the first waiter
+      // start the batch next turn. An active chat or a full gate already has a wake-up.
+      if (gate.waiting.length === 1 && gate.chats === 0 && gate.active < this.#limits.concurrency)
+        waiter.timers.push(setTimeout(() => this.#pump(serverId, gate), 0));
       return Deferred.await(waiter.go).pipe(
         Effect.andThen(operation),
         Effect.ensuring(Effect.sync(() => this.#finish(serverId, gate, waiter))),

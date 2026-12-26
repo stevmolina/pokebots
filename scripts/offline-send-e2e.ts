@@ -388,7 +388,9 @@ const row = (store: Store, target: StoreTarget, index = 0) => store.list(target)
 await scenario(
   "lost answer, host cannot drop repeats: the chat shows it, so the row clears by itself",
   async (detail) => {
-    const store = createPendingSendStore({ checkGraceMs: 0 });
+    // Disconnect during the normal delivery check. A zero deadline can expire before the
+    // disconnect event and exercises the other branch, covered in the next scenario.
+    const store = createPendingSendStore();
     const a = fakeHost("A");
     const target = { serverId: "A", agentId: "agent" };
     const view = chatView(store, target, a);
@@ -397,6 +399,7 @@ await scenario(
     send(store, "A", "agent", "would this be useful for me?", a, false);
     send(store, "A", "agent", "and?", a, false);
     await tick();
+    assert.equal(row(store, target)?.check, "checking");
     store.syncServers([{ id: "A", ready: false }]);
     await tick();
     detail.whileAway = store.list(target).map((item) => `${item.text}:${item.state}:${item.check}`);
