@@ -29,6 +29,15 @@ export function createSidebarRowMemory() {
       if (own) return own.display;
       const held = serverId === undefined ? undefined : heldRows.get(serverId)?.get(key);
       if (!held) return undefined;
+      // Work that started while away takes its time from the server, not from the old turn or the switch.
+      if (
+        !next.reconnecting &&
+        next.phase === "working" &&
+        (held.activity.phase !== "working" ||
+          (held.activity.workId !== undefined && next.workId !== undefined && held.activity.workId !== next.workId))
+      ) {
+        return undefined;
+      }
       // The row is from an earlier view of this server. Its time stays. Its phase is old, and the data of the
       // server can still load: a difference in the phase is not an event now.
       const activity = next.reconnecting ? held.activity : { ...held.activity, phase: next.phase, workId: next.workId };

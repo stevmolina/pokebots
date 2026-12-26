@@ -10,8 +10,13 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { AgentTask } from "@pokebots/contracts/ipc";
 import { chatPlaceState, chatVisitsAfter } from "@pokebots/team-client/chat-state";
-import { createSidebarRowMemory, holdSidebarChatVisits } from "@pokebots/ui/features/sidebar/sidebar-chat-memory";
+import {
+  createSidebarRowMemory,
+  holdSidebarChatVisits,
+  type ShownSidebarRow,
+} from "@pokebots/ui/features/sidebar/sidebar-chat-memory";
 import {
   groupSidebarChats,
   type SidebarChatSource,
@@ -228,7 +233,92 @@ check("D", openServer("D"), "reopen before snapshot");
 cold.snapshot();
 check("D", cold, "first snapshot after read");
 
+// Side threads report their update before history gives the actual start of the turn.
+const {
+  sidebarTaskActivity,
+}: {
+  sidebarTaskActivity: (
+    task: AgentTask,
+    options: { unread: number; messages: MainThreadInput["messages"] },
+  ) => { activity: SidebarThreadActivity };
+} = await import(
+  pathToFileURL(resolve(import.meta.dirname, "../src/renderer/src/features/agent-threads/sidebar-agent-threads.ts"))
+    .href
+);
+
+function runningTask(id: string, updatedAt: string): AgentTask {
+  return {
+    id,
+    agentId: "agent",
+    threadId: id,
+    origin: "user",
+    title: id,
+    state: "running",
+    outcome: null,
+    hold: null,
+    activeTurnId: id,
+    progress: null,
+    error: null,
+    queuedMessages: [],
+    createdAt: ago(12),
+    updatedAt,
+    closedAt: null,
+  };
+}
+
+const first = runningTask("first", ago(2));
+const second = runningTask("second", ago(5));
+const workingSteps: { step: string; working: string[] }[] = [];
+let memory = createSidebarRowMemory();
+function checkWorking(step: string, expected: string[], open?: string) {
+  const serverId = "side";
+  const shown = new Map<string, ShownSidebarRow>();
+  const rows = [second, first].map((task) => {
+    const key = task.id;
+    const createdAt = task.activeTurnId === task.id ? task.createdAt : task.updatedAt;
+    const messages =
+      open === key && task.activeTurnId ? [{ turnId: task.activeTurnId, author: "user", createdAt, body: "Go" }] : [];
+    const next = sidebarTaskActivity(task, { unread: 0, messages }).activity;
+    const activity = sidebarThreadActivity(next, memory.previous(serverId, key, next)?.activity, now, open === key);
+    shown.set(key, { serverId, display: { activity, title: key, reconnectAt: undefined } });
+    return { key, activity, preference: { serverDecides: true } };
+  });
+  memory.keep(shown);
+  const { working } = groupSidebarChats(rows, now);
+  const ids = working.map((row) => row.key);
+  assert.deepEqual(ids, expected, step);
+  workingSteps.push({ step, working: ids });
+  return working;
+}
+
+const initial = ["first", "second"];
+const reversed = ["second", "first"];
+checkWorking("before history", initial);
+const opened = checkWorking("load the earlier start", initial, first.id);
+assert.equal(opened[0]?.activity.startedAt, Date.parse(first.createdAt));
+checkWorking("open the other thread", initial, second.id);
+memory = createSidebarRowMemory();
+checkWorking("return without history", initial);
+second.updatedAt = ago(1);
+checkWorking("a progress update keeps the order", initial);
+// The history page can include a follow-up that predates the last progress update.
+second.createdAt = ago(1.5);
+checkWorking("a past follow-up does not move the thread", initial, second.id);
+checkWorking("close the history page", initial);
+second.queuedMessages.push({ deliveryId: "follow-up", text: "Continue", createdAt: ago(0.5) });
+checkWorking("a new user message moves the thread up", reversed, second.id);
+second.queuedMessages = [];
+checkWorking("unloading the message keeps the order", reversed);
+first.activeTurnId = "next";
+first.updatedAt = ago(0.25);
+checkWorking("a new turn moves the first thread up", initial, first.id);
+memory = createSidebarRowMemory();
+second.activeTurnId = "away";
+second.updatedAt = ago(0.1);
+const returned = checkWorking("a new turn while away uses its host time", reversed);
+assert.equal(returned[0]?.changedAt, Date.parse(second.updatedAt));
+
 const output = resolve(import.meta.dirname, "../.openbot-build/sidebar-done-stability-e2e");
 await mkdir(output, { recursive: true });
-await writeFile(join(output, "report.json"), `${JSON.stringify({ passed: true, steps }, null, 2)}\n`);
-process.stdout.write(`Passed. ${steps.length} steps.\n`);
+await writeFile(join(output, "report.json"), `${JSON.stringify({ passed: true, steps, workingSteps }, null, 2)}\n`);
+process.stdout.write(`Passed. ${steps.length + workingSteps.length} steps.\n`);

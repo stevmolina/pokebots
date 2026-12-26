@@ -22,6 +22,8 @@ export interface SidebarThreadActivity {
   unread: boolean;
   userAt?: number | undefined;
   startedAt?: number | undefined;
+  /** The time that orders this turn, even when history gives a more accurate start. */
+  workingOrderAt?: number | undefined;
   /** An active turn or queue item ID, if the host provides one. */
   workId?: string | undefined;
   subagents?: number | undefined;
@@ -109,6 +111,13 @@ export function sidebarThreadActivity(
   // A host can name the work after it started. That is the same work.
   const hasNewWork = previous.workId !== undefined && next.workId !== undefined && previous.workId !== next.workId;
   const happened = worked || hasNewWork;
+  const sameWork = previous.phase === "working" && next.phase === "working" && !hasNewWork;
+  // History can supply an older start or a past follow-up. Only a message after the
+  // last known activity can move the same turn ahead of another one.
+  const priorOrder = previous.workingOrderAt ?? Math.max(previous.startedAt ?? 0, previous.userAt ?? 0);
+  const workingOrderAt = sameWork
+    ? Math.max(priorOrder || previous.eventAt || now, (next.userAt ?? 0) > previous.eventAt ? (next.userAt ?? 0) : 0)
+    : undefined;
   const loadedAt = Math.max(next.eventAt, next.userAt ?? 0);
   if (
     !happened &&
@@ -122,11 +131,11 @@ export function sidebarThreadActivity(
       title: next.title ?? previous.title,
       eventAt: previous.eventAt,
       userAt: next.userAt && Math.min(next.userAt, previous.eventAt),
-      startedAt: next.phase === "working" ? previous.startedAt : next.startedAt,
+      startedAt: next.startedAt ?? (sameWork ? previous.startedAt : undefined),
+      workingOrderAt,
       loadedAt: Math.max(loadedAt, previous.loadedAt ?? 0),
     };
   }
-  const sameWork = previous.phase === "working" && next.phase === "working" && !hasNewWork;
   const receivedThreadTime = previous.eventAtIsFallback && !next.eventAtIsFallback;
   const holdingThreadTime = !previous.eventAtIsFallback && next.eventAtIsFallback;
   return {
@@ -135,6 +144,7 @@ export function sidebarThreadActivity(
     eventAt: receivedThreadTime
       ? next.eventAt
       : Math.max(holdingThreadTime ? 0 : next.eventAt, previous.eventAt, happened ? now : 0),
+    workingOrderAt,
     awaitingMessageTime: next.eventAtIsFallback && (previous.unread || previous.awaitingMessageTime),
     eventAtIsFallback: holdingThreadTime || happened ? false : next.eventAtIsFallback,
     startedAt: next.startedAt ?? (next.phase !== "working" ? undefined : sameWork ? (previous.startedAt ?? now) : now),
