@@ -18,8 +18,8 @@ import { useAgents } from "./features/agents/agents-context";
 import { WorkspaceAgentSetup } from "./features/agents/WorkspaceAgentSetup";
 import { useChannels } from "./features/channels/channels-context";
 import { WorkspaceChannelConversation } from "./features/channels/WorkspaceChannelConversation";
-import { RemoteComputerIndicator } from "./features/computer-use/RemoteComputerIndicator";
-import { SessionRunnerIndicator } from "./features/computer-use/SessionRunnerIndicator";
+import { ComputerActivityButton } from "./features/computer-use/ComputerActivity";
+import { createComputerActivity } from "./features/computer-use/computer-activity";
 import { ConnectorsProvider } from "./features/connectors/connectors-context";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
@@ -96,6 +96,7 @@ export function WorkspaceShell(props: {
   const platform = usePlatform();
   /** A window that main opened for one chat shows that chat alone, with no sidebar. */
   const chatWindow = platform.chatWindow !== null;
+  const computerActivity = createComputerActivity();
   const { sourceText, t } = useText();
   const scope = useServerScope();
   const settings = useSettings();
@@ -432,6 +433,7 @@ export function WorkspaceShell(props: {
           class={chatWindow ? "app-frame-chat-window" : windowAgentDock() ? "app-frame-agent-dock" : undefined}
           compact={layout.leftPanelCompact()}
           sidebarToggle={!chatWindow}
+          closedSidebarNotice={() => <ComputerActivityButton activity={computerActivity} />}
           initialLoading={!serversLoaded() || (!scope.connection.synced && !savedChatShown())}
           connection={
             <>
@@ -463,6 +465,7 @@ export function WorkspaceShell(props: {
             <Show when={!chatWindow}>
               <WorkspaceServerRail />
               <WorkspaceSidebar
+                computerActivity={computerActivity}
                 peopleEnabled={activePeopleEnabled()}
                 reconnect={reconnectingServers()}
                 onRetryReconnect={() => {
@@ -479,8 +482,6 @@ export function WorkspaceShell(props: {
           after={
             <>
               <WorkspaceOverlays account={props.account} />
-              <RemoteComputerIndicator />
-              <SessionRunnerIndicator />
               <Show when={!chatWindow}>
                 <ServerUpdateDialogHost
                   hosts={remoteHosts()}

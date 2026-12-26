@@ -50,7 +50,12 @@ export const messages = {
   "computerUse.runner.unsupported": "يحتاج هذا الخادم إلى تحديث أولًا",
   "computerUse.runner.offline": "غير متصل",
   "computerUse.runner.error": "تعذر على Pokebots تغيير هذا الإعداد.",
-  "computerUse.runner.indicatorLabel": "يشغّل بوت على {server} دردشة هنا",
   "computerUse.runner.stopServer": "إيقاف {server}",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "يستخدم جهاز Mac هذا",
+  "computerUse.activity.usingComputer": "يستخدم هذا الكمبيوتر",
+  "computerUse.activity.runningChat": "يشغّل دردشة هنا",
+  "computerUse.activity.stop": "إيقاف",
+  "computerUse.activity.stopped": "لم يعد بإمكان {server} استخدام هذا الكمبيوتر. يمكنك تفعيله مجددًا من الإعدادات.",
+  "computerUse.activity.stopFailed": "تعذر إيقاف {server}.",
 } as const satisfies PartialTranslation<typeof source>;

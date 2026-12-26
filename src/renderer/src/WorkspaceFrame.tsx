@@ -24,6 +24,8 @@ type WorkspaceFrameProps = ParentProps<
     /** A remote server this build cannot talk to. Its screen replaces the middle panes. */
     blockedServer: ServerSummary | null;
     onRetryServer: (serverId: string) => Promise<void>;
+    /** What a header shows after the sidebar toggle while no sidebar is open. */
+    closedSidebarNotice?: (() => JSX.Element) | undefined;
     /** The rails and the sidebar, in paint order. */
     left: JSX.Element;
     /** The page of the rail. A page of another kind than the agents covers the middle panes, and makes them inert. */
@@ -56,6 +58,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
     props,
     "compact",
     "sidebarToggle",
+    "closedSidebarNotice",
     "hidden",
     "blockedServer",
     "onRetryServer",
@@ -103,7 +106,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
       aria-hidden={props.hidden ? "true" : undefined}
       style={`--left-panel-width: ${props.compact ? 0 : layout.leftPanelWidth()}px`}
     >
-      <SidebarToggleProvider value={toggle}>
+      <SidebarToggleProvider value={toggle} closedNotice={props.closedSidebarNotice}>
         {props.left}
         <WorkspaceLeftPanelResizer />
         <div

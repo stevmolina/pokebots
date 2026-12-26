@@ -50,7 +50,12 @@ export const messages = {
   "computerUse.runner.unsupported": "此服务器需要先更新",
   "computerUse.runner.offline": "未连接",
   "computerUse.runner.error": "Pokebots 无法更改此设置。",
-  "computerUse.runner.indicatorLabel": "{server} 上的一个机器人正在此处运行对话",
   "computerUse.runner.stopServer": "停止 {server}",
   "computerUse.runner.sessionLine": "{agent}：{title}",
+  "computerUse.activity.usingMac": "正在使用这台 Mac",
+  "computerUse.activity.usingComputer": "正在使用这台电脑",
+  "computerUse.activity.runningChat": "正在此处运行对话",
+  "computerUse.activity.stop": "停止",
+  "computerUse.activity.stopped": "{server} 无法再使用这台电脑。你可以在设置中重新开启。",
+  "computerUse.activity.stopFailed": "无法停止 {server}。",
 } as const satisfies PartialTranslation<typeof source>;

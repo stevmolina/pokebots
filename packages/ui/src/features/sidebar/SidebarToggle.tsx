@@ -1,4 +1,5 @@
 import { Button, MotionTooltip, PanelLeft } from "@pokebots/ui";
+import type { JSX } from "@solidjs/web";
 import { createContext, type ParentProps, Show, useContext } from "solid-js";
 import { useText } from "../../text";
 import { ShortcutLabel } from "../shortcuts/ShortcutHint";
@@ -20,16 +21,43 @@ const SidebarToggleContext = createContext<() => SidebarToggleValue | undefined>
   name: "SidebarToggle",
 });
 
-export function SidebarToggleProvider(props: ParentProps<{ value: () => SidebarToggleValue | undefined }>) {
-  return <SidebarToggleContext value={props.value}>{props.children}</SidebarToggleContext>;
+/** Draws what the open sidebar shows at its foot, for a header whose sidebar is closed or missing. */
+const SidebarClosedNoticeContext = createContext<(() => JSX.Element) | undefined>(undefined, {
+  name: "SidebarClosedNotice",
+});
+
+export function SidebarToggleProvider(
+  props: ParentProps<{
+    value: () => SidebarToggleValue | undefined;
+    closedNotice?: (() => JSX.Element) | undefined;
+  }>,
+) {
+  return (
+    <SidebarToggleContext value={props.value}>
+      <SidebarClosedNoticeContext value={props.closedNotice}>{props.children}</SidebarClosedNoticeContext>
+    </SidebarToggleContext>
+  );
 }
 
-/** The button for the first place of a header. It draws nothing where there is no sidebar to toggle. */
+/**
+ * The button for the first place of a header. It draws nothing where there is no sidebar to toggle.
+ * The notice comes after it while no sidebar is open, so it has its own place in the header.
+ */
 export function SidebarToggleButton() {
   const toggle = useContext(SidebarToggleContext);
+  const closedNotice = useContext(SidebarClosedNoticeContext);
+  return (
+    <>
+      <ToggleButton toggle={toggle} />
+      <Show when={toggle()?.closed !== false}>{closedNotice?.()}</Show>
+    </>
+  );
+}
+
+function ToggleButton(props: { toggle: () => SidebarToggleValue | undefined }) {
   const { t } = useText();
   return (
-    <Show when={toggle()}>
+    <Show when={props.toggle()}>
       {(value) => {
         const label = () => t(value().closed ? "sidebar.topbar.expand" : "sidebar.topbar.collapse");
         return (

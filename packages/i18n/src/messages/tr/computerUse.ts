@@ -51,7 +51,12 @@ export const messages = {
   "computerUse.runner.unsupported": "Bu sunucunun önce güncellenmesi gerekiyor",
   "computerUse.runner.offline": "Bağlı değil",
   "computerUse.runner.error": "Pokebots bu ayarı değiştiremedi.",
-  "computerUse.runner.indicatorLabel": "{server} üzerindeki bir bot burada bir sohbet çalıştırıyor",
   "computerUse.runner.stopServer": "{server} sunucusunu durdur",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "Bu Mac'i kullanıyor",
+  "computerUse.activity.usingComputer": "Bu bilgisayarı kullanıyor",
+  "computerUse.activity.runningChat": "Burada sohbet çalıştırıyor",
+  "computerUse.activity.stop": "Durdur",
+  "computerUse.activity.stopped": "{server} artık bu bilgisayarı kullanamaz. Ayarlar'dan yeniden açabilirsiniz.",
+  "computerUse.activity.stopFailed": "{server} durdurulamadı.",
 } as const satisfies PartialTranslation<typeof source>;
