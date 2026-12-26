@@ -7,9 +7,10 @@ import type {
   SharedRoomView,
 } from "@pokebots/contracts/shared-rooms";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createStore, onSettled, untrack } from "solid-js";
+import { createEffect, createStore, onCleanup, onSettled, untrack } from "solid-js";
+import { watchRoomRefresh } from "./room-refresh";
 
-/** How often a visible window reads invitations and rooms again. */
+/** Keep the open server current while the user works here. */
 const POLL_MS = 20_000;
 
 export interface SharedRoomsEnvironment {
@@ -76,18 +77,38 @@ export function createSharedRoomsStore(options: {
   });
   /** A new scope makes every older answer stale. */
   let scope = 0;
+  let stateRead: symbol | undefined;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
 
   async function execute(request: SharedRoomsRequest, serverId?: string): Promise<SharedRoomsResult> {
     const env = options.env;
     if (!env) throw new Error(currentText().t("error.team.sharedRoomsUnavailable"));
     const asked = scope;
-    const result = await env.execute(request, serverId);
+    const here = !serverId || serverId === env.activeServerId?.();
+    const read = here && request.kind === "state" ? Symbol() : undefined;
+    if (read) stateRead = read;
+    let result: SharedRoomsResult;
+    try {
+      result = await env.execute(request, serverId);
+      if (disposed || asked !== scope || (read && read !== stateRead)) return result;
+    } finally {
+      if (read && stateRead === read) stateRead = undefined;
+    }
     if (result.connected && request.kind !== "state" && request.kind !== "contacts" && request.kind !== "people")
       env.changed?.(request);
-    const here = !serverId || serverId === env.activeServerId?.();
-    if (asked !== scope || !here) return result;
+    if (!here || !options.supported()) return result;
     setState((current) => {
       current.connected = result.connected;
+      if (!result.connected && request.kind === "state") {
+        current.me = null;
+        current.features = [];
+        current.invitations = [];
+        current.open = [];
+        return;
+      }
       if (result.me) current.me = result.me;
       if (result.features) current.features = result.features;
       if (result.invitations) current.invitations = result.invitations;
@@ -97,7 +118,7 @@ export function createSharedRoomsStore(options: {
   }
 
   async function refresh(): Promise<void> {
-    if (!options.supported()) return;
+    if (disposed || !options.supported()) return;
     try {
       await execute({ kind: "state" });
     } catch {
@@ -115,6 +136,7 @@ export function createSharedRoomsStore(options: {
     () => `${options.supported() ? "1" : "0"}:${options.scopeKey()}`,
     (key) => {
       scope += 1;
+      stateRead = undefined;
       setState((current) => {
         current.me = null;
         current.features = [];
@@ -126,17 +148,11 @@ export function createSharedRoomsStore(options: {
       if (key.startsWith("1")) void untrack(refresh);
     },
   );
-  onSettled(() => {
-    const visible = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    const timer = window.setInterval(visible, POLL_MS);
-    document.addEventListener("visibilitychange", visible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
-    };
-  });
+  onSettled(() =>
+    watchRoomRefresh((periodic) => {
+      if (!periodic || !stateRead) void refresh();
+    }, POLL_MS),
+  );
 
   return {
     state,
