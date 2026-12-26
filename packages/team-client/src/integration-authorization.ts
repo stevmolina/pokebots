@@ -1,5 +1,6 @@
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { POKEBOTS_INTEGRATIONS_ROUTES } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
+import { SHIPLY_ROUTES } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { Effect, Schema, Semaphore } from "effect";
 
 export type IntegrationAudience = "brain" | "rooms" | "computer";
@@ -49,6 +50,17 @@ export function isIntegrationOperation(path: string): boolean {
     path === POKEBOTS_INTEGRATIONS_ROUTES.brain ||
     path === POKEBOTS_INTEGRATIONS_ROUTES.rooms ||
     path === POKEBOTS_INTEGRATIONS_ROUTES.computerAllowance
+  );
+}
+
+/** These calls can use a grant but still work with a personal link if the grant fails. */
+export function mayUseShiplyIncluded(path: string): boolean {
+  return (
+    path === SHIPLY_ROUTES.status ||
+    path === SHIPLY_ROUTES.devices ||
+    path === SHIPLY_ROUTES.route ||
+    path === SHIPLY_ROUTES.start ||
+    path === SHIPLY_ROUTES.sessions
   );
 }
 

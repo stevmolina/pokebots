@@ -2653,11 +2653,24 @@ export async function createApplicationServices({
   let shiplyOwnerHost: HostService | null = null;
   /** The owner of a server without an account, who signs in with a password. */
   let shiplyTeamOwner: () => string | null = () => null;
+  const officialAccountService = new URL(centralAuthApiUrl()).origin === "https://api.pokebots.xyz";
   const shiply = await createShiplyHost({
     path: join(app.getPath("userData"), SHIPLY_LINKS_FILE),
     cipher: secretCipher,
     devices: simulatorDevices,
     owner: () => shiplyOwnerHost?.conversationSender()?.id ?? shiplyTeamOwner() ?? SHIPLY_LOCAL_MEMBER,
+    ...(officialAccountService && {
+      included: (member: string) => {
+        const state = centralAuth.getState();
+        if (state.status === "signed_in" && shiplyOwnerHost?.conversationSender()?.id === member) {
+          return {
+            identity: `desktop:${state.user.id}:${centralAuth.shiplySessionIdentity()}`,
+            proof: centralAuth.requestIntegrationBearer(state.user.id, { audience: "shiply:included" }),
+          };
+        }
+        return joinedIntegrations?.shiplyIncluded(member) ?? null;
+      },
+    }),
     url: process.env.OPENBOT_SHIPLY_URL,
     fetch: accountServiceFetch,
     frameSize: (bytes) => nativeImage.createFromBuffer(Buffer.from(bytes)).getSize(),

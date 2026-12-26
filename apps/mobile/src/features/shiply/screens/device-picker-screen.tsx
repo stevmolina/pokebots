@@ -31,7 +31,7 @@ const ROUTE_DEBOUNCE_MS = 600;
 
 /** The devices of the person who asks: connect Shiply, see what runs, and start one. */
 export function DevicePickerScreen() {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const { serverId, threadId } = useLocalSearchParams<{ serverId: string; threadId?: string }>();
   const { api, scope, enabled, online, reconnecting, supported } = useShiplyServer(serverId);
   const queryClient = useQueryClient();
@@ -61,22 +61,23 @@ export function DevicePickerScreen() {
     enabled,
     refetchInterval: (query) => (live && query.state.data?.state === "linking" ? LINKING_REFRESH_MS : false),
   });
-  const linked = status.data?.state === "linked";
+  const included = status.data?.state === "unlinked" && status.data?.included === true;
+  const usable = status.data?.state === "linked" || included;
   const devices = useQuery({
     queryKey: key("devices"),
     queryFn: () => api.devices(serverId),
-    enabled: enabled && linked,
+    enabled: enabled && usable,
   });
   const sessions = useQuery({
     queryKey: key("sessions"),
     queryFn: () => api.sessions(serverId),
-    enabled: enabled && linked,
+    enabled: enabled && usable,
   });
   // The host needs a goal. An empty field means a general try of the device.
   const route = useQuery({
     queryKey: key("route", asked),
     queryFn: () => api.route({ goal: asked || t("mobile.shiply.defaultGoal") }, serverId),
-    enabled: enabled && linked && selected === null,
+    enabled: enabled && usable && selected === null,
   });
 
   async function act(run: () => Promise<unknown>) {
@@ -119,7 +120,8 @@ export function DevicePickerScreen() {
         queryClient.setQueryData(key("request", result.request.requestId), result.request);
         setRequestId(result.request.requestId);
       } else if (result.state === "unavailable") {
-        setNote([result.reason, result.action].filter(Boolean).join(" "));
+        setNote([sourceText(result.reason), result.action].filter(Boolean).join(" "));
+        if (included) void devices.refetch();
       } else {
         const { task, lease } = result.session;
         queryClient.setQueryData(key("session", task, lease), result.session);
@@ -192,7 +194,7 @@ export function DevicePickerScreen() {
       </SettingsContent>
     );
 
-  if (account.state !== "linked") {
+  if (!usable) {
     const url = account.verificationUrl;
     return (
       <SettingsContent>
@@ -253,6 +255,7 @@ export function DevicePickerScreen() {
   }
 
   const list = devices.data?.devices ?? [];
+  const usage = devices.data?.usage;
   const cloud = list.filter((device) => device.where === "cloud");
   const own = list.filter((device) => device.where !== "cloud");
   const cheapest = cloud.length ? Math.min(...cloud.map((device) => device.estimatedCents)) : null;
@@ -323,6 +326,21 @@ export function DevicePickerScreen() {
         ) : null}
         {cloudOpen ? cloud.map(row) : null}
       </SettingsSection>
+      {usage ? (
+        <SettingsNote>
+          {t("mobile.shiply.includedAllowance", { minutes: usage.maxMinutes, starts: usage.remainingStarts })}{" "}
+          {t("mobile.shiply.includedBalance", {
+            amount: shiplyMoney(usage.remainingCents, t, format),
+            date: format.date(usage.resetAt, { month: "short", day: "numeric" }),
+          })}
+          {usage.remainingStarts === 0
+            ? ` ${t("mobile.shiply.includedDailyReset", {
+                date: format.date(usage.dailyResetAt, { month: "short", day: "numeric", hour: "numeric" }),
+              })}`
+            : ""}
+        </SettingsNote>
+      ) : null}
+      {devices.data?.includedIssue ? <SettingsNote>{sourceText(devices.data.includedIssue)}</SettingsNote> : null}
       {devices.isPending ? <Spinner className="self-center" /> : null}
       {devices.error ? <SettingsNote>{errorMessage(devices.error, t("mobile.shiply.failed"))}</SettingsNote> : null}
       {devices.data && list.length === 0 ? <SettingsNote>{t("mobile.shiply.empty")}</SettingsNote> : null}
@@ -334,22 +352,28 @@ export function DevicePickerScreen() {
           <Button.Label>{t(busy ? "mobile.shiply.starting" : "mobile.shiply.start")}</Button.Label>
         </Button>
       )}
-      <Button
-        variant="ghost"
-        isDisabled={busy}
-        onPress={() =>
-          Alert.alert(t("mobile.shiply.disconnect"), account.email ?? undefined, [
-            { text: t("common.cancel"), style: "cancel" },
-            {
-              text: t("mobile.shiply.disconnect"),
-              style: "destructive",
-              onPress: () => link(() => api.unlink(serverId)),
-            },
-          ])
-        }
-      >
-        <Button.Label>{t("mobile.shiply.disconnect")}</Button.Label>
-      </Button>
+      {included ? (
+        <Button variant="ghost" isDisabled={busy} onPress={() => link(() => api.linkStart(serverId))}>
+          <Button.Label>{t("mobile.shiply.includedConnect")}</Button.Label>
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          isDisabled={busy}
+          onPress={() =>
+            Alert.alert(t("mobile.shiply.disconnect"), account.email ?? undefined, [
+              { text: t("common.cancel"), style: "cancel" },
+              {
+                text: t("mobile.shiply.disconnect"),
+                style: "destructive",
+                onPress: () => link(() => api.unlink(serverId)),
+              },
+            ])
+          }
+        >
+          <Button.Label>{t("mobile.shiply.disconnect")}</Button.Label>
+        </Button>
+      )}
     </SettingsContent>
   );
 }
