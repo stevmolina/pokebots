@@ -135,6 +135,17 @@ function Picker(props: { options: ShiplyMockOptions }) {
 const picker = (options: ShiplyMockOptions): Story => ({ render: () => <Picker options={options} /> });
 
 export const PickerLinked = picker({});
+
+export const PickerIncluded = picker({
+  link: "unlinked",
+  includedUsage: {
+    remainingCents: 75,
+    remainingStarts: 2,
+    resetAt: Date.now() + 7 * 86_400_000,
+    dailyResetAt: Date.now() + 86_400_000,
+    maxMinutes: 5,
+  },
+});
 export const PickerRunning = picker({ sessions: [shiplyMockSession()], requests: [shiplyMockRequest()] });
 export const PickerUnlinked = picker({ link: "unlinked" });
 export const PickerLinking = picker({ link: "linking" });

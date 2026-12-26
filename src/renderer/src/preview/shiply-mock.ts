@@ -1,6 +1,7 @@
 import type { OpenBotDesktopApi } from "@pokebots/contracts/ipc";
 import type {
   ShiplyDevice,
+  ShiplyIncludedUsage,
   ShiplyLinkState,
   ShiplyRequest,
   ShiplySession,
@@ -14,6 +15,7 @@ import type { ShiplyCalls } from "../features/shiply/shiply-port";
  */
 export interface ShiplyMockOptions {
   link?: ShiplyLinkState;
+  includedUsage?: ShiplyIncludedUsage;
   /** The sessions that exist at the start. */
   sessions?: ShiplySession[];
   requests?: ShiplyRequest[];
@@ -176,6 +178,8 @@ async function recording(): Promise<{ mime: string; bytes: Uint8Array }> {
 
 export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
   let link: ShiplyLinkState = options.link ?? "linked";
+  let includedUsage = options.includedUsage;
+  const included = () => (link === "unlinked" ? includedUsage : undefined);
   let hostOffer = false;
   let sessions = [...(options.sessions ?? [])];
   let requests = [...(options.requests ?? [])];
@@ -189,6 +193,7 @@ export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
   };
   const status = (): ShiplyStatus => ({
     state: link,
+    ...(included() ? { included: true } : {}),
     email: link === "linked" ? "member@example.com" : null,
     name: link === "linked" ? "Preview member" : null,
     userCode: link === "linking" ? "HQTR-7KPD" : null,
@@ -220,6 +225,7 @@ export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
       lease: `lease-${sessions.length + 1}`,
       goal,
       startedAt: Date.now(),
+      until: Date.now() + (included()?.maxMinutes ?? 10) * 60_000,
       free: chosen.free,
       maxCents: chosen.maxCents,
       device: {
@@ -253,6 +259,9 @@ export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
     },
     devices: async () => {
       reach();
+      const usage = included();
+      if (usage)
+        return { devices: DEVICES.filter((item) => item.where === "linux"), connections: [], policy: null, usage };
       if (link !== "linked")
         return { devices: DEVICES.filter((item) => item.where === "local"), connections: [], policy: null };
       return {
@@ -294,7 +303,15 @@ export function createShiplyMock(options: ShiplyMockOptions = {}): ShiplyCalls {
         changed();
         return { state: "approval_required", request };
       }
-      return { state: "ready", session: book(input.device, input.goal), reason: "Free device." };
+      const usage = included();
+      if (usage) includedUsage = { ...usage, remainingStarts: Math.max(0, usage.remainingStarts - 1) };
+      const session = book(input.device, input.goal);
+      return {
+        state: "ready",
+        session,
+        reason: "Free device.",
+        ...(usage && includedUsage ? { usage: includedUsage } : {}),
+      };
     },
     approve: async (requestId) => {
       const request = requests.find((item) => item.requestId === requestId);
