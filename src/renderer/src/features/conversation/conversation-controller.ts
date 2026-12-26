@@ -199,6 +199,7 @@ export function createStableConversationState(
   );
   // A send in flight belongs to the server it was sent to, so it outlives a server switch.
   const pendingSends = createPendingSendStore({
+    restored: storedDrafts?.pending,
     describeError: (error) => {
       const { t, errorDetails } = currentText();
       const fallback = t("chat.send.failed");
@@ -310,7 +311,7 @@ export function createStableConversationState(
       editingServerId,
       editingDraftBackup,
       threadQueueEdit,
-      unsentTexts: pendingSends.unsentTexts,
+      pendingRows: pendingSends.pendingRows,
     });
   const [composerErrors, setComposerErrors] = createSignal<Record<string, string>>({});
   /** The code of each composer error that came from a failure, keyed like `composerErrors`. */

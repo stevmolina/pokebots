@@ -136,7 +136,7 @@ export function ConversationThread() {
       const current = threadComposer.draft(key);
       return !current.text.trim() && current.attachments.length === 0;
     },
-    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId),
+    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId, props.threads),
     onEdit: (key, clientMessageId) => threadComposer.editPendingSend(key, clientMessageId),
     onDismiss: (key, clientMessageId) => threadComposer.dismissPendingSend(key, clientMessageId),
   });

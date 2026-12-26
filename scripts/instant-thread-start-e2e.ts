@@ -104,7 +104,12 @@ interface ServerState {
 interface PendingStore {
   list(key: string): readonly { clientMessageId: string; state: string; text: string; error: string | null }[];
   syncServers(servers: readonly ServerState[]): void;
-  unsentTexts(): Record<string, string[]>;
+  pendingRows(): Record<string, unknown[]>;
+  retry(
+    key: string,
+    id: string,
+    delivery: (send: { text: string; clientMessageId: string }) => Promise<{ messageId: string }>,
+  ): void;
 }
 interface Tasks {
   loadTasks(agentId: string): Promise<boolean>;
@@ -170,9 +175,13 @@ const { createThreadComposerActions }: { createThreadComposerActions(deps: objec
 );
 const {
   createPendingSendStore,
-}: { createPendingSendStore(options: { checkGraceMs: number; offlineWatchdogMs: number }): PendingStore } = await load(
-  "conversation/stores/pending-send-store.ts",
-);
+}: {
+  createPendingSendStore(options: {
+    checkGraceMs: number;
+    offlineWatchdogMs: number;
+    restored?: Record<string, unknown[]>;
+  }): PendingStore;
+} = await load("conversation/stores/pending-send-store.ts");
 const { createThreadPendingView }: { createThreadPendingView(options: object): View } = await load(
   "conversation/stores/thread-pending-sends.ts",
 );
@@ -180,7 +189,7 @@ const {
   readStoredComposerDrafts,
   writeComposerDraftsOnChange,
 }: {
-  readStoredComposerDrafts(): { threads: Drafts };
+  readStoredComposerDrafts(): { threads: Drafts; pending: Record<string, { text: string }[]> };
   writeComposerDraftsOnChange(owner: object): void;
 } = await load("conversation/composer-draft-storage.ts");
 
@@ -458,7 +467,7 @@ function createWindow(options: { capabilities?: string[] } = {}) {
       editingServerId: nothing,
       editingDraftBackup: nothing,
       threadQueueEdit: nothing,
-      unsentTexts: pendingSends.unsentTexts,
+      pendingRows: pendingSends.pendingRows,
     });
     return { pendingSends, threads, composer, view, dispose };
   });
@@ -836,8 +845,49 @@ await scenario("after a restart the text of a thread that did not start is in th
   await app.type("two");
   await frame();
   for (const hide of [...pageHide]) hide();
-  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "one\n\ntwo");
+  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "two");
+  assert.equal(readStoredComposerDrafts().pending[draftKey("draft")]?.[0]?.text, "one");
   assert.deepEqual(Object.keys(readStoredComposerDrafts().threads), [draftKey("draft")]);
+});
+
+await scenario("reopening keeps a failed send separate from the next draft until manual retry", async (app) => {
+  await app.newThread("initial");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  last(app.host.reads).answer();
+  await frame();
+  await app.type("Z9");
+  await app.send();
+  const failed = last(app.host.sends);
+  failed.refuse();
+  await frame();
+  await app.type("B2");
+  for (const hide of [...pageHide]) hide();
+  const saved = readStoredComposerDrafts();
+  const key = app.key();
+  assert.equal(saved.threads[key]?.text, "B2");
+  const restored = createPendingSendStore({ checkGraceMs: 0, offlineWatchdogMs: WATCHDOG_MS, restored: saved.pending });
+  restored.syncServers([{ id: SERVER, ready: false }]);
+  restored.syncServers([{ id: SERVER, ready: true }]);
+  await frame();
+  assert.deepEqual(
+    restored.list(key).map((row) => [row.state, row.text]),
+    [["failed", "Z9"]],
+  );
+  const attempts: string[] = [];
+  const retry = () =>
+    restored.retry(key, failed.input.clientMessageId, async (row) => {
+      attempts.push(row.text);
+      assert.equal(row.clientMessageId, failed.input.clientMessageId);
+      return { messageId: "accepted" };
+    });
+  retry();
+  retry();
+  await frame();
+  assert.deepEqual(attempts, ["Z9"]);
+  assert.equal(restored.list(key)[0]?.state, "sent");
+  assert.equal(saved.threads[key]?.text, "B2");
 });
 
 await scenario("many quick model changes send the first and the last", async (app) => {
