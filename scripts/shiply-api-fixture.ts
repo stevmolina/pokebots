@@ -229,6 +229,8 @@ export async function startShiplyFixture(
     if (name === "device_start") {
       if (link.included && Number(body.minutes) > 5)
         return send(response, 400, { error: "INCLUDED_DURATION", ...usage });
+      if (link.included && body.platform === "linux" && body.goal === "Test a native Linux app")
+        return send(response, 400, { error: "INCLUDED_UNSUPPORTED", ...usage });
       if (link.included && body.platform === "ios")
         return send(response, 200, {
           state: "unavailable",

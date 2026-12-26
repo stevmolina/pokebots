@@ -836,6 +836,11 @@ try {
       );
       assert.equal(duration.state === "unavailable" && duration.code, "INCLUDED_DURATION");
       assert.equal(duration.usage?.remainingStarts, 1);
+      const unsupported = await Effect.runPromise(
+        includedHost.service.start("first", { key: "unsupported", goal: "Test a native Linux app", platform: "linux" }),
+      );
+      assert.equal(unsupported.state === "unavailable" && unsupported.code, "INCLUDED_UNSUPPORTED");
+      assert.equal(unsupported.usage?.remainingStarts, 1);
       assert.deepEqual([...verifiedAccounts].sort(), ["first", "second"]);
       signedIn = false;
       assert.deepEqual((await Effect.runPromise(includedHost.service.devices("first"))).devices, []);

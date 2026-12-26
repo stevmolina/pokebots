@@ -19,6 +19,8 @@ export const messages = defineMessages("error.shiply", {
   "error.shiply.includedRate": "Too many included device requests. Wait a few minutes and try again.",
   "error.shiply.includedUnavailable":
     "No included device can do this now. Try a browser task or connect your own Shiply account.",
+  "error.shiply.includedUnsupported":
+    "This task needs a different device. Choose a compatible device or link your own.",
   "error.shiply.linkDenied": "The link was refused on the Shiply page.",
   "error.shiply.linkExpired": "The Shiply link ended. Link your account again.",
   "error.shiply.linkFailed": "The Shiply link could not be saved on this computer.",

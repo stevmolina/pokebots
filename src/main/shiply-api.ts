@@ -138,6 +138,7 @@ const includedMessages = {
   INCLUDED_QUOTA: "error.shiply.includedQuota",
   INCLUDED_RATE: "error.shiply.includedRate",
   INCLUDED_UNAVAILABLE: "error.shiply.includedUnavailable",
+  INCLUDED_UNSUPPORTED: "error.shiply.includedUnsupported",
 } as const;
 
 export function includedShiplyFailure(code: string, status = 0): ShiplyFailed | undefined {
