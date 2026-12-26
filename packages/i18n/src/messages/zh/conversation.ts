@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "搜索此机器人的对话",
   "conversation.globalSearch.placeholder.newSession": "选择机器人以开始新对话",
   "conversation.globalSearch.tab.all": "全部",
+  "conversation.globalSearch.tab.active": "活跃",
   "conversation.globalSearch.tab.messages": "消息",
   "conversation.globalSearch.tab.agents": "助手",
   "conversation.globalSearch.tab.channels": "频道",

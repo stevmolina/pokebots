@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "Buscar chats neste bot",
   "conversation.globalSearch.placeholder.newSession": "Escolha um bot para um novo chat",
   "conversation.globalSearch.tab.all": "Tudo",
+  "conversation.globalSearch.tab.active": "Ativos",
   "conversation.globalSearch.tab.messages": "Mensagens",
   "conversation.globalSearch.tab.agents": "Agentes",
   "conversation.globalSearch.tab.channels": "Canais",

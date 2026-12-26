@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "Bu bottaki sohbetlerde ara",
   "conversation.globalSearch.placeholder.newSession": "Yeni sohbet için bot seçin",
   "conversation.globalSearch.tab.all": "Tümü",
+  "conversation.globalSearch.tab.active": "Etkin",
   "conversation.globalSearch.tab.messages": "Mesajlar",
   "conversation.globalSearch.tab.agents": "Ajanlar",
   "conversation.globalSearch.tab.channels": "Kanallar",

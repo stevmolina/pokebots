@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "חיפוש צ'אטים בבוט הזה",
   "conversation.globalSearch.placeholder.newSession": "בחרו בוט לצ'אט חדש",
   "conversation.globalSearch.tab.all": "הכול",
+  "conversation.globalSearch.tab.active": "פעילים",
   "conversation.globalSearch.tab.messages": "הודעות",
   "conversation.globalSearch.tab.agents": "סוכנים",
   "conversation.globalSearch.tab.channels": "ערוצים",

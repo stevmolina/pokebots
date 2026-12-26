@@ -18,6 +18,8 @@ import { VAULT_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v2"
 import { VAULT_V3_CAPABILITY } from "@pokebots/contracts/team-protocol/vault-v3";
 import { classifyFailure } from "@pokebots/telemetry";
 import { isAgentAccount } from "@pokebots/ui/components/provider-accounts";
+import { type SearchPaletteStatus, sessionKey } from "@pokebots/ui/components/search-palette-mode";
+import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { AcpRegistrySettingsApi } from "@pokebots/ui/features/custom-providers/AcpRegistrySettings";
 import type { CustomAgentSettingsApi } from "@pokebots/ui/features/custom-providers/CustomAgentSettings";
 import { providerDiagnosticsText } from "@pokebots/ui/features/provider-diagnostics/provider-diagnostics";
@@ -26,13 +28,14 @@ import { RestartServerDialog } from "@pokebots/ui/features/servers/RestartServer
 import type { HostedSiteDeleteResult } from "@pokebots/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
 import { currentText, useText } from "@pokebots/ui/text";
-import { createEffect, createMemo, Loading, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Loading, onSettled, Show, untrack } from "solid-js";
 import { actionToast } from "./action-toast";
 import { desktopAnalytics } from "./analytics";
 import { appPort } from "./app-port";
 import { useAuth } from "./features/account/account-context";
 import { useAgentTasks } from "./features/agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
+import { createThreadActivity } from "./features/agent-threads/thread-activity";
 import { useAgents } from "./features/agents/agents-context";
 import { desktopBrowserProfileCalls } from "./features/browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "./features/browser/stores/browser-profiles-store";
@@ -1380,6 +1383,26 @@ function WorkspacePickers() {
       return true;
     }),
   );
+  const activity = createThreadActivity();
+  // The chats that this window opened, the open one first, so ⌘K then Enter goes back to the one before.
+  const [visitedSessions, setVisitedSessions] = createSignal<string[]>([]);
+  createEffect(
+    () => {
+      const agentId = agentChatOpen() ? activeAgentId() : undefined;
+      return agentId ? sessionKey({ agentId, id: threads.activeId(agentId) ?? MAIN_THREAD_ID }) : undefined;
+    },
+    (key) => {
+      if (key) setVisitedSessions((previous) => [key, ...previous.filter((entry) => entry !== key)].slice(0, 50));
+    },
+  );
+  function sessionStatus(agentId: string, sessionId: string): SearchPaletteStatus | undefined {
+    const main = sessionId === MAIN_THREAD_ID;
+    const { kind } = activity.threadStatus(agentId, sessionId);
+    if (kind === "waiting" || kind === "working") return kind;
+    const task = main ? undefined : tasks.snapshot(agentId)?.tasks.find((entry) => entry.id === sessionId);
+    const unread = main ? activity.mainChat(agentId).unread : task ? tasks.unreadCount(task) : 0;
+    return unread > 0 ? "unread" : undefined;
+  }
   // Only the bots of the open server have sessions here, so another server's row has none.
   const searchSessions = createMemo(() => {
     if (!globalSearchOpen()) return undefined;
@@ -1389,6 +1412,7 @@ function WorkspacePickers() {
       tasks,
       hidden: threads.hidden(),
       mainTitle: t("conversation.sessions.main"),
+      status: sessionStatus,
     });
   });
   // The lists of side threads load one agent at a time, so the palette asks for them when it opens.
@@ -1431,6 +1455,7 @@ function WorkspacePickers() {
       scopeAgentId={activeAgentId()}
       agents={searchAgents()}
       sessions={searchSessions()}
+      visitedSessions={visitedSessions()}
       channels={sources.channels()}
       routines={sources.routines()}
       routinesLoading={sources.routinesLoading()}

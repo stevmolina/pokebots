@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "このボットのチャットを検索",
   "conversation.globalSearch.placeholder.newSession": "新しいチャットのボットを選択",
   "conversation.globalSearch.tab.all": "すべて",
+  "conversation.globalSearch.tab.active": "アクティブ",
   "conversation.globalSearch.tab.messages": "メッセージ",
   "conversation.globalSearch.tab.agents": "エージェント",
   "conversation.globalSearch.tab.channels": "チャンネル",

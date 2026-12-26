@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "البحث في دردشات هذا البوت",
   "conversation.globalSearch.placeholder.newSession": "اختر بوتًا لدردشة جديدة",
   "conversation.globalSearch.tab.all": "الكل",
+  "conversation.globalSearch.tab.active": "نشطة",
   "conversation.globalSearch.tab.messages": "الرسائل",
   "conversation.globalSearch.tab.agents": "الوكلاء",
   "conversation.globalSearch.tab.channels": "القنوات",

@@ -276,7 +276,11 @@ import "../../selection-copy";
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
 import { INTEGRATION_STATUS_CAPABILITY } from "@pokebots/contracts/team-protocol/integration-status-v1";
 import { ROOM_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/room-threads-v1";
-import type { SearchPaletteMode } from "@pokebots/ui/components/search-palette-mode";
+import {
+  type SearchPaletteMode,
+  type SearchPaletteStatus,
+  sessionKey,
+} from "@pokebots/ui/components/search-palette-mode";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
 import type { SidebarUpdateItem } from "@pokebots/ui/features/updates/SidebarUpdates";
@@ -314,6 +318,7 @@ import {
   conversationThreads,
   createChatVisits,
   type MainChatActivity,
+  taskWaitsFor,
 } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { type NewAgentDraft, newAgentInput } from "../agents/agent-create-input";
@@ -1383,8 +1388,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks: current.tasks,
       hidden: current.tabs.hidden(),
       mainTitle: t("conversation.sessions.main"),
+      status: searchSessionStatus,
     });
   };
+  /** What a chat does now, for its row in the search. */
+  function searchSessionStatus(agentId: string, sessionId: string): SearchPaletteStatus | undefined {
+    if (sessionId === MAIN_THREAD_ID) {
+      const { status, unread } = selectedMainChat(agentId);
+      if (status.kind === "waiting" || status.kind === "working") return status.kind;
+      return unread > 0 ? "unread" : undefined;
+    }
+    const tasks = agentThreads()?.tasks;
+    const task = tasks?.snapshot(agentId)?.tasks.find((entry) => entry.id === sessionId);
+    if (!tasks || !task) return undefined;
+    const { approvals, prompts, takeovers } = workspace.state;
+    if (taskWaitsFor(task, { approvals, prompts, takeovers })) return "waiting";
+    if (task.state === "running") return "working";
+    return tasks.unreadCount(task) > 0 ? "unread" : undefined;
+  }
   function loadSearchSessions(agentIds: string[]): void {
     const tasks = agentThreads()?.tasks;
     if (!tasks?.available() || workspace.state.status !== "online") return;
@@ -3258,6 +3279,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       threads.tabs.startNew(pending.agentId);
     },
   );
+  // The chats that this page opened, the open one first, so ⌘K then Enter goes back to the one before.
+  const [visitedSessions, setVisitedSessions] = createSignal<string[]>([]);
+  createEffect(
+    () => {
+      const agentId = tasksOpen() || channelOpen() ? null : workspace.state.selectedId;
+      return agentId
+        ? sessionKey({ agentId, id: agentThreads()?.tabs.activeId(agentId) ?? MAIN_THREAD_ID })
+        : undefined;
+    },
+    (key) => {
+      if (key) setVisitedSessions((previous) => [key, ...previous.filter((entry) => entry !== key)].slice(0, 50));
+    },
+  );
   /** The usage limits of the connected host's agents. Each host has its own. */
   const hostUsageLimits = createMemo(() => {
     const hostId = workspace.state.host?.hostId;
@@ -5113,6 +5147,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     scopeAgentId={workspace.state.selectedId ?? undefined}
                     agents={searchAgents()}
                     sessions={searchSessions()}
+                    visitedSessions={visitedSessions()}
                     channels={channels.supported() ? globalSearchChannels(channels.state.channels) : undefined}
                     onSearchMessages={searchAllMessages}
                     onSearchFiles={fileSearch()}

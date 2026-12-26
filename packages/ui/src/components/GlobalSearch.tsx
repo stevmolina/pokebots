@@ -1,8 +1,8 @@
 import type { AppTextKey } from "@pokebots/i18n";
 import {
-  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowRightToLine,
-  ArrowUp,
   Button,
   CalendarClock,
   Combobox,
@@ -28,6 +28,7 @@ import { GlobalSearchPlush } from "./GlobalSearchPlush";
 import {
   type ActionResult,
   type AgentResult,
+  agentsByName,
   type ChannelResult,
   createRemoteSearch,
   type FileResult,
@@ -56,24 +57,27 @@ import {
   backspaceOnEmpty,
   cmdEnterTarget,
   createPointerMoveGuard,
+  enterRow,
   matchingSessions,
   openSearchPalette,
+  parsePaletteQuery,
   RECENT_SESSION_LIMIT,
   recentSessions,
+  SEARCH_PALETTE_STATUSES,
   type SearchPaletteMode,
   type SearchPaletteRow,
   type SearchPaletteSession,
   type SearchPaletteState,
+  type SearchPaletteStatus,
   scopeTarget,
   sessionsForScope,
-  tabOnRow,
 } from "./search-palette-mode";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
 // Shown as the old new-session picker showed it. The key is handled in the input keydown.
 const NEW_BOT_SHORTCUT = "⌥⌘N";
 
-const SEARCH_TABS = ["all", "agents", "sessions", "channels", "messages", "files", "routines"] as const;
+const SEARCH_TABS = ["all", "active", "agents", "sessions", "channels", "messages", "files", "routines"] as const;
 type SearchTab = (typeof SEARCH_TABS)[number];
 
 export type {
@@ -85,6 +89,7 @@ export type {
 } from "./global-search-model";
 
 type SectionKey =
+  | SearchPaletteStatus
   | "recentSessions"
   | "agents"
   | "sessions"
@@ -115,6 +120,8 @@ interface GlobalSearchProps {
   agents: AgentProfile[];
   /** The sessions of the bots: side threads, and each bot's own chat. Omit to hide sessions. */
   sessions?: SearchPaletteSession[] | undefined;
+  /** The keys of the sessions that this window opened, the open one first. The empty palette lists them in this order. */
+  visitedSessions?: readonly string[] | undefined;
   /** Omit to hide the Channels filter, for a client or server without channels. */
   channels?: GlobalSearchChannel[] | undefined;
   /** Omit to hide the Routines filter. */
@@ -144,14 +151,15 @@ interface GlobalSearchProps {
 
 // All shows a preview of each kind; a filter shows the full list.
 const ALL_SECTION_LIMIT = 5;
-// First guesses for the virtual list, from the CSS: a row is control-lg high, and a section header
+// First guesses for the virtual list, from the CSS: a row is 44 px high, and a section header
 // is control-sm high, with space-1-5 above it when a row comes before it.
-const RESULT_HEIGHT = 56;
+const RESULT_HEIGHT = 44;
 const SECTION_HEIGHT = 28;
 const SPACED_SECTION_HEIGHT = 34;
 
 const TAB_LABEL = {
   all: "conversation.globalSearch.tab.all",
+  active: "conversation.globalSearch.tab.active",
   agents: "conversation.globalSearch.tab.agents",
   sessions: "conversation.globalSearch.section.sessions",
   channels: "conversation.globalSearch.tab.channels",
@@ -160,7 +168,14 @@ const TAB_LABEL = {
   routines: "conversation.globalSearch.tab.routines",
 } as const satisfies Record<SearchTab, AppTextKey>;
 
+const STATUS_LABEL = {
+  waiting: "conversation.tasks.section.needsYou",
+  unread: "conversation.tasks.section.unread",
+  working: "conversation.tasks.section.working",
+} as const satisfies Record<SearchPaletteStatus, AppTextKey>;
+
 const SECTION_LABEL = {
+  ...STATUS_LABEL,
   recentSessions: "conversation.globalSearch.section.recentSessions",
   agents: "conversation.globalSearch.tab.agents",
   sessions: "conversation.globalSearch.section.sessions",
@@ -303,7 +318,14 @@ function ResultIcon(props: { icon: typeof Settings }) {
 }
 
 /** A row with a name that matches the query and one line of detail. */
-function NamedRow(props: { name: string; detail?: string | undefined; time?: string | undefined; query: string }) {
+function NamedRow(props: {
+  name: string;
+  detail?: string | undefined;
+  time?: string | undefined;
+  status?: SearchPaletteStatus | undefined;
+  query: string;
+}) {
+  const { t } = useText();
   return (
     <>
       <Combobox.ItemLabel class="global-search-result-title" dir="auto">
@@ -313,6 +335,13 @@ function NamedRow(props: { name: string; detail?: string | undefined; time?: str
         {(detail) => (
           <span class="global-search-result-detail" dir="auto">
             <Highlighted text={detail()} query={props.query} />
+          </span>
+        )}
+      </Show>
+      <Show when={props.status}>
+        {(status) => (
+          <span class="global-search-result-status" data-status={status()}>
+            {t(STATUS_LABEL[status()])}
           </span>
         )}
       </Show>
@@ -351,17 +380,29 @@ function sessionTime(updatedAt: string, format: ReturnType<typeof useText>["form
   return format.date(time, sameDay ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
 }
 
-/** The bot of a session. A match in the last message that the title lacks shows the message too. */
-function sessionDetail(result: SessionResult, query: string): string {
-  const needle = normalizedSearchText(query);
-  const { title, lastMessage } = result.session;
-  if (needle && lastMessage && !normalizedSearchText(title).includes(needle)) {
-    return `${result.agent.name} · ${snippetAround(lastMessage, query)}`;
-  }
-  return result.agent.name;
+/** The bot of a side thread and its last message, moved to the match. Inside a bot, only the message. */
+function sessionDetail(result: SessionResult, query: string, scoped: boolean): string {
+  const { main, lastMessage } = result.session;
+  const message = lastMessage ? snippetAround(lastMessage, query) : "";
+  return [main || scoped ? "" : result.agent.name, message].filter(Boolean).join(" · ");
 }
 
-function ResultRow(props: { result: PaletteResult; query: string }) {
+/** The last message of a bot, or its title when the title is why the bot matches. */
+function agentDetail(agent: AgentProfile, query: string): string {
+  const needle = normalizedSearchText(query);
+  const has = (text: string) => normalizedSearchText(text).includes(needle);
+  if (!agent.preview || (needle && !has(agent.name) && has(agent.title))) return agent.title;
+  return snippetAround(agent.preview, query);
+}
+
+function ResultRow(props: {
+  result: PaletteResult;
+  query: string;
+  /** The list holds the sessions of one bot, so the rows do not name it. */
+  scoped: boolean;
+  /** The bot's own chat, for its state and time on the row of the bot. */
+  ownChat: (agentId: string) => SearchPaletteSession | undefined;
+}) {
   const { format } = useText();
   // The row is keyed by its result, so the kind and the parts to show do not change.
   const result = untrack(() => props.result);
@@ -371,8 +412,9 @@ function ResultRow(props: { result: PaletteResult; query: string }) {
         <>
           <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
           <NamedRow
-            name={result.session.title}
-            detail={sessionDetail(result, props.query)}
+            name={result.session.main && !props.scoped ? result.agent.name : result.session.title}
+            detail={sessionDetail(result, props.query, props.scoped)}
+            status={result.session.status}
             time={sessionTime(result.session.updatedAt, format)}
             query={props.query}
           />
@@ -382,7 +424,13 @@ function ResultRow(props: { result: PaletteResult; query: string }) {
       return (
         <>
           <AgentAvatar agent={result.agent} motion="hover" class="global-search-avatar" />
-          <NamedRow name={result.agent.name} detail={result.agent.preview || result.agent.title} query={props.query} />
+          <NamedRow
+            name={result.agent.name}
+            detail={agentDetail(result.agent, props.query)}
+            status={props.ownChat(result.agent.id)?.status}
+            time={sessionTime(props.ownChat(result.agent.id)?.updatedAt ?? "", format)}
+            query={props.query}
+          />
         </>
       );
     case "channel":
@@ -476,7 +524,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   const visibleTabs = createMemo(() =>
     SEARCH_TABS.filter(
       (candidate) =>
-        (candidate !== "sessions" || props.sessions !== undefined) &&
+        ((candidate !== "sessions" && candidate !== "active") || props.sessions !== undefined) &&
         (candidate !== "channels" || props.channels !== undefined) &&
         (candidate !== "messages" || props.onSearchMessages !== undefined) &&
         (candidate !== "files" || props.onSearchFiles !== undefined) &&
@@ -484,13 +532,18 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
   const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
-  const normalizedQuery = createMemo(() => normalizedSearchText(query()));
+  // The signs and `is:` words are filters of the global palette only.
+  const typed = createMemo(() => (mode() === "global" ? parsePaletteQuery(query()) : { text: query() }));
+  const normalizedQuery = createMemo(() => normalizedSearchText(typed().text));
+  /** A typed filter chooses the list, so the remote searches rest. */
+  const typedFilter = () => typed().only !== undefined || typed().status !== undefined;
 
   const messageSearch = createRemoteSearch(
     () => {
       const search = props.onSearchMessages;
       const value = normalizedQuery();
       const category = tab();
+      if (typedFilter()) return null;
       if (!props.open || mode() !== "global" || !search || !value || (category !== "all" && category !== "messages"))
         return null;
       return { search, query: value };
@@ -502,6 +555,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
       const search = props.onSearchFiles;
       const value = normalizedQuery();
       const category = tab();
+      if (typedFilter()) return null;
       // The Files filter lists the newest files before the user types.
       if (!props.open || mode() !== "global" || !search || (category === "all" ? !value : category !== "files"))
         return null;
@@ -527,6 +581,16 @@ export function GlobalSearch(props: GlobalSearchProps) {
       return row ? [row] : [];
     });
   const knownSessions = createMemo(() => [...sessionItems().keys()]);
+  const ownChats = createMemo(
+    () => new Map(knownSessions().flatMap((session) => (session.main ? [[session.agentId, session] as const] : []))),
+  );
+  const activeCount = createMemo(() => knownSessions().filter((session) => session.status !== undefined).length);
+  const botName = (agentId: string) => agentsById().get(agentId)?.name;
+  /** The sessions in each of the states, each state in its own section. */
+  const activeSections = (statuses: readonly SearchPaletteStatus[], value: string) => {
+    const found = matchingSessions(knownSessions(), value, botName);
+    return statuses.map((status) => section(status, sessionRows(found.filter((session) => session.status === status))));
+  };
   const channelItems = createMemo(() =>
     indexed((props.channels ?? []).map((channel): ChannelResult => ({ kind: "channel", channel }))),
   );
@@ -563,6 +627,16 @@ export function GlobalSearch(props: GlobalSearchProps) {
     ),
   );
 
+  const actionSections = (value: string) => {
+    const actions = matching(actionItems(), value);
+    return (["actions", "settings"] as const).map((group) =>
+      section(
+        group,
+        actions.filter((result) => result.action.group === group),
+      ),
+    );
+  };
+
   const sections = createMemo<GlobalSearchSection[]>(() => {
     const value = normalizedQuery();
     const category = tab();
@@ -578,8 +652,13 @@ export function GlobalSearch(props: GlobalSearchProps) {
     else if (mode() === "scoped") {
       const agentId = scopeAgentId();
       groups = list("sessions", agentId ? sessionRows(sessionsForScope(knownSessions(), agentId, value)) : []);
-    } else if (category === "sessions")
-      groups = list("sessions", sessionRows(matchingSessions(knownSessions(), value)));
+    } else if (typed().status) groups = activeSections([typed().status ?? "waiting"], value);
+    else if (typed().only === "agents") groups = list("agents", matchingAgents(agentItems(), value));
+    else if (typed().only === "channels") groups = list("channels", matching(channelItems(), value));
+    else if (typed().only === "actions") groups = actionSections(value);
+    else if (category === "active") groups = activeSections(SEARCH_PALETTE_STATUSES, value);
+    else if (category === "sessions")
+      groups = list("sessions", sessionRows(matchingSessions(knownSessions(), value, botName)));
     else if (category === "agents") groups = list("agents", matchingAgents(agentItems(), value));
     else if (category === "channels") groups = list("channels", matching(channelItems(), value));
     else if (category === "messages")
@@ -587,30 +666,39 @@ export function GlobalSearch(props: GlobalSearchProps) {
     else if (category === "files") groups = [section("files", matching(fileItems(), value), remote(fileSearch))];
     else if (category === "routines") groups = list("routines", matching(routineItems(), value));
     else if (!value) {
+      const recent = recentSessions(knownSessions(), RECENT_SESSION_LIMIT, props.visitedSessions);
+      // A bot whose own chat is among the recent ones has its row there.
+      const shown = new Set(recent.flatMap((session) => (session.main ? [session.agentId] : [])));
       groups = [
-        ...list("recentSessions", sessionRows(recentSessions(knownSessions(), RECENT_SESSION_LIMIT))),
-        ...list("agents", agentItems()),
+        ...list("recentSessions", sessionRows(recent)),
+        ...list(
+          "agents",
+          agentItems().filter((item) => !shown.has(item.agent.id)),
+        ),
         ...list("channels", channelItems()),
       ];
     } else {
-      const actions = matching(actionItems(), value);
       const preview = { limit: ALL_SECTION_LIMIT };
       groups = [
-        section("agents", matchingAgents(agentItems(), value), preview),
-        section("sessions", sessionRows(matchingSessions(knownSessions(), value)), preview),
+        section("agents", agentsByName(agentItems(), value), preview),
+        // The row of a bot opens its own chat, so that chat does not show twice.
+        section(
+          "sessions",
+          sessionRows(
+            matchingSessions(
+              knownSessions().filter((session) => !session.main),
+              value,
+              botName,
+            ),
+          ),
+          preview,
+        ),
         section("channels", matching(channelItems(), value), preview),
         section("messages", matching(messageItems(), value), remote(messageSearch, ALL_SECTION_LIMIT)),
         section("files", matching(fileItems(), value), remote(fileSearch, ALL_SECTION_LIMIT)),
         section("routines", matching(routineItems(), value), preview),
         // Actions and settings have no filter tab, so they show every match.
-        section(
-          "actions",
-          actions.filter((result) => result.action.group === "actions"),
-        ),
-        section(
-          "settings",
-          actions.filter((result) => result.action.group === "settings"),
-        ),
+        ...actionSections(value),
       ];
     }
     return groups.filter((group) => group.items.length > 0);
@@ -618,6 +706,27 @@ export function GlobalSearch(props: GlobalSearchProps) {
   // Visible order, for Enter on the first result and ⌘1–9.
   const flatResults = createMemo(() => sections().flatMap((group) => group.items));
   const firstKey = createMemo(() => flatResults()[0]?.key);
+  /** The number that ⌘ opens each of the first nine rows with. */
+  const numbers = createMemo(
+    () =>
+      new Map(
+        flatResults()
+          .slice(0, 9)
+          .map((result, index) => [result.key, index + 1]),
+      ),
+  );
+  // Holding ⌘ (Ctrl) shows the numbers on the rows.
+  const [numbersShown, setNumbersShown] = createSignal(false);
+  const onModifier = (event: KeyboardEvent) => setNumbersShown(event.metaKey || event.ctrlKey);
+  const hideNumbers = () => setNumbersShown(false);
+  window.addEventListener("keydown", onModifier, true);
+  window.addEventListener("keyup", onModifier, true);
+  window.addEventListener("blur", hideNumbers);
+  onCleanup(() => {
+    window.removeEventListener("keydown", onModifier, true);
+    window.removeEventListener("keyup", onModifier, true);
+    window.removeEventListener("blur", hideNumbers);
+  });
   const routinesPending = () =>
     props.routinesLoading === true && (tab() === "routines" || (tab() === "all" && normalizedQuery() !== ""));
   const pending = () => messageSearch.pending() || fileSearch.pending() || routinesPending();
@@ -661,13 +770,23 @@ export function GlobalSearch(props: GlobalSearchProps) {
       onOpenSessions?.(agentIds);
     },
   );
+  /** Names the list that shows, so that a new one starts at its top and places the highlight at once. */
+  function listName(): string {
+    return [scopeAgentId() ?? "", tab(), typed().text, typedFilter() ? query() : ""].join(" ");
+  }
+  /** Search, and the signs that filter it. */
+  function searchPlaceholder(): string {
+    return [
+      t("common.search"),
+      `@ ${t(TAB_LABEL.agents)}`,
+      ...(props.channels ? [`# ${t(TAB_LABEL.channels)}`] : []),
+      ...(props.actions?.length ? [`> ${t(SECTION_LABEL.actions)}`] : []),
+    ].join("   ");
+  }
   // A new list starts at its top. The scroll of the old list can hide the new first rows.
-  createEffect(
-    () => `${tab()} ${normalizedQuery()}`,
-    () => {
-      if (results) results.scrollTop = 0;
-    },
-  );
+  createEffect(listName, () => {
+    if (results) results.scrollTop = 0;
+  });
 
   /** Starts a new session with the bot of a row. Rows with no bot do nothing. */
   function startNewSession(result: PaletteResult | undefined): void {
@@ -737,16 +856,19 @@ export function GlobalSearch(props: GlobalSearchProps) {
 
   /** Takes a new mode and scope, and clears the input when the query changes. */
   function movePalette(next: SearchPaletteState): void {
-    setFrame({ mode: next.mode, scopeAgentId: next.scopeAgentId });
-    setTab("all");
+    // A bot opens from any filter, and leaving it goes back to that filter.
+    if (next.mode === "scoped") returnTab = tab();
+    setTab(next.mode === "scoped" ? "all" : returnTab);
+    setFrame({ mode: next.mode, scopeAgentId: next.scopeAgentId, returnQuery: next.returnQuery });
     if (next.query !== query() && input) {
       input.value = next.query;
       input.dispatchEvent(new InputEvent("input", { bubbles: true }));
     }
   }
   const paletteState = (): SearchPaletteState => ({ ...frame(), query: query() });
-  // Tab locks the scope when the row has a bot; on any other row it cycles the filters.
-  const tabLocksScope = () => mode() === "global" && scopeTarget(rowOf(currentResult())) !== undefined;
+  let returnTab: SearchTab = "all";
+  // The forward arrow opens the bot of the row, when the row has one.
+  const rowOpensBot = () => mode() === "global" && scopeTarget(rowOf(currentResult())) !== undefined;
 
   function cycleTab(step: 1 | -1): void {
     const tabs = visibleTabs();
@@ -776,9 +898,22 @@ export function GlobalSearch(props: GlobalSearchProps) {
         retryButton.focus();
         return;
       }
-      const locked = event.shiftKey ? undefined : tabOnRow(paletteState(), rowOf(currentResult()));
-      if (locked) movePalette(locked);
-      else cycleTab(event.shiftKey ? -1 : 1);
+      cycleTab(event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (
+      (event.key === "ArrowRight" || event.key === "ArrowLeft") &&
+      !(event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+    ) {
+      const forward = (event.key === "ArrowRight") !== (document.documentElement.dir === "rtl");
+      const state = paletteState();
+      // With text after the caret, the arrow moves the caret.
+      const atEnd = input?.selectionStart === input?.value.length && input?.selectionEnd === input?.value.length;
+      const next = forward ? (atEnd ? enterRow(state, rowOf(currentResult())) : undefined) : backspaceOnEmpty(state);
+      if (next && next !== state) {
+        event.preventDefault();
+        movePalette(next);
+      }
       return;
     }
     if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
@@ -826,6 +961,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
         <Dialog.Content
           ref={(element) => (dialog = element)}
           class="global-search-dialog"
+          data-numbers={numbersShown() ? "" : undefined}
           aria-describedby={undefined}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.isComposing) props.onOpenChange(false);
@@ -876,15 +1012,15 @@ export function GlobalSearch(props: GlobalSearchProps) {
                     ? t("conversation.globalSearch.placeholder.newSession")
                     : mode() === "scoped"
                       ? t("conversation.globalSearch.placeholder.scoped")
-                      : t("common.search")
+                      : searchPlaceholder()
                 }
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck={false}
                 onKeyDown={onInputKeyDown}
               />
-              {/* Filters show once the user types, or while a filter other than All is chosen. */}
-              <Show when={mode() === "global" && (normalizedQuery() !== "" || tab() !== "all")}>
+              {/* A typed filter chooses the list, so the filters leave. */}
+              <Show when={mode() === "global" && !typedFilter()}>
                 <Tabs.Root
                   value={tab()}
                   onChange={(value) => {
@@ -895,7 +1031,14 @@ export function GlobalSearch(props: GlobalSearchProps) {
                   <Tabs.List aria-label={t("conversation.globalSearch.filter")}>
                     <FilterPill />
                     <For each={visibleTabs()}>
-                      {(value) => <Tabs.Trigger value={value}>{t(TAB_LABEL[value])}</Tabs.Trigger>}
+                      {(value) => (
+                        <Tabs.Trigger value={value}>
+                          {t(TAB_LABEL[value])}
+                          <Show when={value === "active" && activeCount() > 0}>
+                            <span class="global-search-filter-count">{activeCount()}</span>
+                          </Show>
+                        </Tabs.Trigger>
+                      )}
                     </For>
                   </Tabs.List>
                 </Tabs.Root>
@@ -924,7 +1067,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
                 <Combobox.Listbox
                   aria-label={t("conversation.globalSearch.results")}
                   scrollToItem={(key) => scrollToKey?.(key)}
-                  data-list={`${tab()} ${normalizedQuery()}`}
+                  data-list={listName()}
                 >
                   {(collection) => (
                     <VirtualListbox
@@ -956,10 +1099,22 @@ export function GlobalSearch(props: GlobalSearchProps) {
                                 data-result-key={result().key}
                                 {...row}
                               >
-                                <ResultRow result={result()} query={query()} />
+                                <ResultRow
+                                  result={result()}
+                                  query={typed().text}
+                                  scoped={mode() === "scoped"}
+                                  ownChat={(agentId) => ownChats().get(agentId)}
+                                />
                                 <Kbd class="global-search-result-enter" aria-hidden="true">
                                   <CornerDownLeft />
                                 </Kbd>
+                                <Show when={numbers().get(result().key)}>
+                                  {(number) => (
+                                    <Kbd class="global-search-result-number" aria-hidden="true">
+                                      {number()}
+                                    </Kbd>
+                                  )}
+                                </Show>
                               </Combobox.Item>
                             )}
                           </Show>
@@ -1002,27 +1157,24 @@ export function GlobalSearch(props: GlobalSearchProps) {
           <div class="global-search-footer" aria-hidden="true">
             <span class="global-search-hint">
               <Kbd>
-                <ArrowUp />
-              </Kbd>
-              <Kbd>
-                <ArrowDown />
-              </Kbd>
-              {t("conversation.globalSearch.hint.navigate")}
-            </span>
-            <span class="global-search-hint">
-              <Kbd>
                 <CornerDownLeft />
               </Kbd>
               {mode() === "newSession" ? t("conversation.sessions.new") : t("conversation.globalSearch.hint.open")}
             </span>
-            <Show when={mode() === "global"}>
+            <Show when={rowOpensBot()}>
               <span class="global-search-hint">
                 <Kbd>
-                  <ArrowRightToLine />
+                  <ArrowRight class="global-search-arrow" />
                 </Kbd>
-                {tabLocksScope()
-                  ? t("conversation.globalSearch.hint.scope")
-                  : t("conversation.globalSearch.hint.filter")}
+                {t("conversation.globalSearch.section.sessions")}
+              </span>
+            </Show>
+            <Show when={mode() === "scoped"}>
+              <span class="global-search-hint">
+                <Kbd>
+                  <ArrowLeft class="global-search-arrow" />
+                </Kbd>
+                {t("common.back")}
               </span>
             </Show>
             <Show when={mode() !== "newSession" && props.onNewSession}>
@@ -1036,15 +1188,21 @@ export function GlobalSearch(props: GlobalSearchProps) {
                 {t("conversation.sessions.new")}
               </span>
             </Show>
-            <Show when={mode() === "newSession"}>
+            <Show when={mode() === "global" && !typedFilter()}>
               <span class="global-search-hint">
                 <Kbd>
-                  <Command />
+                  <ArrowRightToLine class="global-search-arrow" />
                 </Kbd>
-                <Kbd>1–9</Kbd>
-                {t("conversation.globalSearch.hint.jump")}
+                {t("conversation.globalSearch.hint.filter")}
               </span>
             </Show>
+            <span class="global-search-hint">
+              <Kbd>
+                <Command />
+              </Kbd>
+              <Kbd>1–9</Kbd>
+              {t("conversation.globalSearch.hint.jump")}
+            </span>
             <span class="global-search-hint">
               <Kbd>{t("conversation.globalSearch.hint.escapeKey")}</Kbd>
               {t("conversation.globalSearch.hint.close")}

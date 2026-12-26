@@ -7,6 +7,7 @@ export const messages = defineMessages("conversation", {
   "conversation.globalSearch.placeholder.scoped": "Search chats in this bot",
   "conversation.globalSearch.placeholder.newSession": "Choose a bot for a new chat",
   "conversation.globalSearch.tab.all": "All",
+  "conversation.globalSearch.tab.active": "Active",
   "conversation.globalSearch.tab.messages": "Messages",
   "conversation.globalSearch.tab.agents": "Agents",
   "conversation.globalSearch.tab.channels": "Channels",

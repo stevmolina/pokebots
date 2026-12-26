@@ -8,6 +8,7 @@ export const messages = {
   "conversation.globalSearch.placeholder.scoped": "이 봇의 채팅 검색",
   "conversation.globalSearch.placeholder.newSession": "새 채팅을 시작할 봇 선택",
   "conversation.globalSearch.tab.all": "전체",
+  "conversation.globalSearch.tab.active": "활성",
   "conversation.globalSearch.tab.messages": "메시지",
   "conversation.globalSearch.tab.agents": "에이전트",
   "conversation.globalSearch.tab.channels": "채널",
