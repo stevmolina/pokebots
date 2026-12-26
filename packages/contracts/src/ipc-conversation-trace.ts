@@ -33,6 +33,8 @@ export interface ConversationTraceStep {
 export interface ConversationTurnTrace {
   startedAt: string;
   endedAt: string | null;
+  /** Only the GitHub URLs returned by successful creation tools, including child tools. */
+  openedPullRequests?: string[];
   /** The first `CONVERSATION_TRACE_STEP_LIMIT` steps of the turn, in start order. */
   steps: ConversationTraceStep[];
   /** All the tokens that the provider reported for the turn: input, cached input, cache writes and output. */
@@ -50,6 +52,10 @@ export function isConversationTurnTrace(value: unknown): value is ConversationTu
     isDynamicRecord(value) &&
     isBoundedString(value.startedAt, TIME_LIMIT) &&
     isNullableBoundedString(value.endedAt, TIME_LIMIT) &&
+    (value.openedPullRequests === undefined ||
+      (Array.isArray(value.openedPullRequests) &&
+        value.openedPullRequests.length <= 11 &&
+        value.openedPullRequests.every((url) => isBoundedString(url, CONVERSATION_TRACE_TEXT_LIMIT)))) &&
     Array.isArray(value.steps) &&
     value.steps.length <= CONVERSATION_TRACE_STEP_LIMIT &&
     value.steps.every(isConversationTraceStep) &&

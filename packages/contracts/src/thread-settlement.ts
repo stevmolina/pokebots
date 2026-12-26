@@ -269,6 +269,9 @@ export function decideThreadSettlement(input: {
   legacyPinned?: boolean | undefined;
   /** The checked merge, or undefined when nobody checked it yet. */
   merge?: ThreadSettlementMerge | null | undefined;
+  /** A PR the bot opened in this turn. Only the owner can settle before reading. */
+  ownedClosedAt?: number | null | undefined;
+  checkOwned?: boolean;
   /** Whether a linked pull request is open or not known, or undefined when nobody checked it yet. */
   pullRequestOpen?: boolean | undefined;
 }): ThreadSettlementDecision {
@@ -318,6 +321,17 @@ export function decideThreadSettlement(input: {
   };
   // A newer chat took over the work of a failed or interrupted chat: nothing in it waits for the person.
   if (ended && facts.replacedAt != null && facts.replacedAt <= now) return settle("idle");
+  if (!ended && input.checkOwned && input.ownedClosedAt === undefined)
+    return { kind: "none", dueAt: null, needsMerge: true };
+  if (
+    !ended &&
+    input.ownedClosedAt &&
+    input.ownedClosedAt > facts.userAt &&
+    input.ownedClosedAt <= now &&
+    !input.pullRequestOpen &&
+    !state?.wokeAt
+  )
+    return settle("merged");
   // No read mark, or output after it that counts as unread: the member did not read the result. The
   // mark is compared by message, not by time: output that does not count (a quiet routine answer, an
   // exchange between agents) or the end of a reply that the member saw arrive does not keep it unread.
@@ -332,7 +346,7 @@ export function decideThreadSettlement(input: {
   }
   if (input.merge && input.merge.mergedAt > facts.userAt && input.merge.mergedAt <= now) return settle("merged");
   const dueAt = idleMs === null ? null : idleAnchor(state, completedAt, read) + idleMs;
-  if (dueAt !== null && now >= dueAt) return settle("idle");
+  if (dueAt !== null && now >= dueAt) return input.pullRequestOpen ? wait : settle("idle");
   return { kind: "none", dueAt, needsMerge: input.merge === undefined };
 }
 

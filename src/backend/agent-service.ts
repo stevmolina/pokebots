@@ -7827,7 +7827,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * settle of the sidebar (`thread-settlement-v1`). `agentIds` limits it to some agents.
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
-  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<ThreadSettlementFacts & { storageThreadId: string }> {
+  threadSettlementFacts(
+    agentIds?: ReadonlySet<string>,
+  ): Array<
+    ThreadSettlementFacts & {
+      storageThreadId: string;
+      parentStorageId?: string | undefined;
+      launchedAt?: number | undefined;
+    }
+  > {
     const deleting = this.#removal.deleting();
     const agents = this.#store
       .list()
@@ -7842,7 +7850,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#waits.waitingChats().map(({ agentId, taskId }) => threadSettlementKey(agentId, taskId ?? "main")),
     );
     const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
-    const facts: Array<ThreadSettlementFacts & { storageThreadId: string }> = [];
+    const origins = this.#mailbox.settlementOrigins();
+    const facts: Array<
+      ThreadSettlementFacts & {
+        storageThreadId: string;
+        parentStorageId?: string | undefined;
+        launchedAt?: number | undefined;
+      }
+    > = [];
     for (const { agent, tasks } of snapshots) {
       const limited = !this.#usageLimits.mayDrain(agent.id);
       if (agent.threadId) {
@@ -7913,8 +7928,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A worker that the agent started again, for a chat that failed or was interrupted.
         const replacedAt =
           status === "failed" || status === "interrupted" ? this.#tasks.settlementReplacement(task) : null;
+        const origin = origins.get(task.id);
         facts.push({
           agentId: agent.id,
+          launchedAt: origin?.launchedAt,
+          parentStorageId: origin?.agentId === agent.id ? origin.threadId : undefined,
           threadId: task.id,
           storageThreadId: task.threadId,
           status,
@@ -7944,7 +7962,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const stamp = String(activityAt);
     const cached = this.#pullRequestScans.get(key);
     if (cached?.updatedAt === stamp) return cached.refs;
-    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId));
+    const opened = new Map<string, number>();
+    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened));
+    for (const ref of refs ?? []) {
+      const at = opened.get(
+        `https://github.com/${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}/pull/${ref.number}`,
+      );
+      if (at) ref.openedAt = at;
+    }
     this.#pullRequestScans.set(key, { updatedAt: stamp, refs });
     if (this.#pullRequestScans.size > PULL_REQUEST_SCAN_CACHE_LIMIT) {
       const oldest = this.#pullRequestScans.keys().next().value;

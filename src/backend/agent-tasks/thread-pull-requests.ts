@@ -1,3 +1,4 @@
+import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { Effect } from "effect";
 
 /** One GitHub pull request that a thread names. */
@@ -5,6 +6,8 @@ export interface PullRequestRef {
   owner: string;
   repo: string;
   number: number;
+  /** Host time of the bot's creation evidence. A plain link has no such time. */
+  openedAt?: number;
 }
 
 /** What GitHub says about a pull request. `unknown` when it could not be read now. */
@@ -42,4 +45,43 @@ export function threadPullRequests(texts: readonly string[]): PullRequestRef[] |
     }
   }
   return [...found.values()];
+}
+
+/** Keep only a creation result, never the command arguments, a listing or a failed attempt. */
+export function createdPullRequest(item: DynamicRecord): string | null {
+  let url: unknown;
+  if (
+    item.type === "commandExecution" &&
+    item.exitCode === 0 &&
+    typeof item.command === "string" &&
+    /(?:^|&&|;|^\/(?:usr\/)?bin\/(?:ba|z)?sh\s+-[lc]+\s+['"])\s*gh\s+pr\s+create(?:\s|$)/u.test(item.command)
+  ) {
+    url = typeof item.aggregatedOutput === "string" ? item.aggregatedOutput.trim() : null;
+  } else if (
+    item.type === "mcpToolCall" &&
+    item.status === "completed" &&
+    (item.tool === "create_pull_request" || item.tool === "github_create_pull_request") &&
+    isDynamicRecord(item.result) &&
+    item.result.isError !== true
+  ) {
+    const result = item.result.structuredContent;
+    if (isDynamicRecord(result)) url = result.html_url ?? result.display_url ?? result.url;
+  }
+  if (typeof url !== "string" || url.length > 200) return null;
+  const match = url.match(PULL_REQUEST_URL);
+  return match?.[0] === url ? url : null;
+}
+
+/** A bot can report opening a PR even when its provider omits the tool result. */
+export function reportedPullRequests(text: string): string[] {
+  return text.split("\n").flatMap((line) => {
+    const links = line.match(PULL_REQUEST_URL);
+    if (links?.length !== 1) return [];
+    const prefix = line.slice(0, line.indexOf(links[0] ?? ""));
+    return /^\s*(?:[-*]\s+)?(?:I\s+|We\s+)?(?:opened|created)\s+(?:a |the )?[*[]*(?:PR|pull request)\b[\s:#\d*[\]().-]*$/iu.test(
+      prefix,
+    )
+      ? links
+      : [];
+  });
 }

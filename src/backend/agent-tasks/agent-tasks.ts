@@ -846,8 +846,8 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The texts of a thread's messages that name a GitHub pull request, also for the agent's own chat. */
-  pullRequestTextsOf(threadId: string): string[] {
-    return this.#store.pullRequestTexts(threadId);
+  pullRequestTextsOf(threadId: string, opened: Map<string, number>): string[] {
+    return this.#store.pullRequestTexts(threadId, opened);
   }
 
   #awaitedTaskIds(): Set<string> {
@@ -1333,7 +1333,11 @@ export class AgentTasks implements TaskLanes {
         replyToMessageId: null,
         ...(launch
           ? { agentTaskRequest: launch.request, expectsReply: false }
-          : { ...(taskRequesterIds === undefined ? {} : { taskRequesterIds }), taskFromExternalChat }),
+          : {
+              taskOriginThreadId: caller.threadId ?? undefined,
+              ...(taskRequesterIds === undefined ? {} : { taskRequesterIds }),
+              taskFromExternalChat,
+            }),
         idempotencyKey,
       })
       .pipe(

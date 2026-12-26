@@ -33,6 +33,7 @@ import { userErrorMessage } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { createdPullRequest, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
 import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
 import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { BrowserOperationError } from "../browser-effects";
@@ -1615,7 +1616,7 @@ export class TurnLifecycle {
       case "item/started":
       case "item/completed": {
         if (threadId && !agentId) {
-          this.#applyCodexChildItem(threadId, getRecord(params, "item"));
+          this.#applyCodexChildItem(threadId, getRecord(params, "item"), notification.method === "item/completed");
           return;
         }
         if (!threadId || !agentId) return;
@@ -3861,9 +3862,21 @@ export class TurnLifecycle {
    * An item of a Codex subagent's own thread becomes a step of that subagent. Items that came
    * before `spawnAgent` named the thread are not shown. The subagent's work keeps its agent active.
    */
-  #applyCodexChildItem(childThreadId: string, item: DynamicRecord | null): void {
+  #applyCodexChildItem(childThreadId: string, item: DynamicRecord | null, completed: boolean): void {
     const parent = this.#codexChildren.get(childThreadId);
-    if (!parent || !item) return;
+    if (!item) return;
+    const turnId = parent?.turnId ?? this.#traces.nestedTurn(childThreadId);
+    if (turnId && completed) {
+      if (item.type === "collabAgentToolCall" && item.tool === "spawnAgent" && Array.isArray(item.receiverThreadIds))
+        for (const child of item.receiverThreadIds) if (isString(child)) this.#traces.nestedChild(turnId, child);
+      if (item.type === "subAgentActivity" && item.kind === "started" && isString(item.agentThreadId))
+        this.#traces.nestedChild(turnId, item.agentThreadId);
+      const url = createdPullRequest(item);
+      if (url) this.#traces.opened(turnId, url);
+      if (item.type === "agentMessage" && typeof item.text === "string" && item.phase !== "commentary")
+        for (const link of reportedPullRequests(item.text)) this.#traces.opened(turnId, link);
+    }
+    if (!parent) return;
     this.#lastEventAt.set(parent.agentId, Date.now());
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const current = snapshot.messages.find((candidate) => candidate.id === `${parent.turnId}:subagents`)?.subagents;
@@ -3893,6 +3906,8 @@ export class TurnLifecycle {
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       const failed = completed && toolFailed(item);
+      const url = completed && !failed && createdPullRequest(item);
+      if (url) this.#traces.opened(turnId, url);
       this.#traces.observe(turnId, item.id, "tool", {
         completed,
         failed,
