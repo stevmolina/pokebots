@@ -21,6 +21,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "Pokebots'tan çıkarsanız ajanlar durur. Bitirmeleri için çalışır bırakın. Pencereyi yeniden göstermek için Pokebots'u açın.",
   "menu.closeKeepRunning": "Çalışsın",
+  "menu.trayQuickChat": "Hızlı sohbet",
   "menu.trayOpen": "Pokebots'u aç",
   "menu.trayQuit": "Pokebots'tan çık",
   "menu.trayTooltip": "Pokebots",

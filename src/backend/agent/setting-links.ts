@@ -209,6 +209,12 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
     about: "Choose which agents the dock shows.",
     words: "dock agents list",
   },
+  "quick-chat.show": {
+    title: "Turn on Quick Chat",
+    place: `${APP} > Quick Chat`,
+    about: "Open a small chat bar above the other apps with a keyboard shortcut.",
+    words: "quick chat bar shortcut hotkey launcher overlay point screen",
+  },
   "updates.track": {
     title: "Update track",
     place: `${APP} > Updates`,

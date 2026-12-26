@@ -35,6 +35,8 @@ export const DESKTOP_ONLY_STYLES: readonly string[] = [
   "./features/agent-dock/agent-dock.css",
   // The overlays of the screen picker: desktop windows.
   "./features/screen-picker/screen-picker.css",
+  // The Quick Chat bar: a desktop window.
+  "@pokebots/ui/features/quick-chat/quick-chat.css",
   // The app update island: the desktop app updates itself; the web client has no update.
   "./features/account/account-update-island.css",
   // The transparent macOS window, under `data-openbot-window-glass` that only the desktop sets.

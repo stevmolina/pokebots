@@ -8,6 +8,7 @@ import { BrowserDockSurface } from "./features/browser/BrowserDockSurface";
 import { ComputerUseHighlightSurface } from "./features/computer-use/ComputerUseHighlightSurface";
 import { ComputerUsePermissionHelp, permissionFromQuery } from "./features/computer-use/ComputerUsePermissionHelp";
 import { DynamicIslandSurface } from "./features/dynamic-island/DynamicIslandSurface";
+import { QuickChatSurface } from "./features/quick-chat/QuickChatSurface";
 import { ScreenPickerSurface } from "./features/screen-picker/ScreenPickerSurface";
 import { I18nProvider } from "./i18n-context";
 import { syncLogoColor } from "./logo-color";
@@ -59,6 +60,12 @@ render(() => {
     return (
       <I18nProvider waitForLanguage>
         <ScreenPickerSurface />
+      </I18nProvider>
+    );
+  if (surface === "quick-chat")
+    return (
+      <I18nProvider waitForLanguage>
+        <QuickChatSurface />
       </I18nProvider>
     );
   if (surface === "computer-use-highlight")

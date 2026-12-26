@@ -4,6 +4,7 @@ import {
   Bell,
   CircleArrowDown,
   CreditCard,
+  MessageCircle,
   Mic,
   MousePointer2,
   Palette,
@@ -24,6 +25,7 @@ export type SettingsTab =
   | "voice"
   | "dynamic-island"
   | "agent-dock"
+  | "quick-chat"
   | "computer-use"
   | "profile"
   | "billing"
@@ -234,6 +236,17 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     ],
   },
   {
+    value: "quick-chat",
+    titleKey: "settings.tab.quickChat.title",
+    descriptionKey: "settings.tab.quickChat.description",
+    icon: MessageCircle,
+    group: "settings.sections.group.thisComputer",
+    rows: [
+      { titleKey: "settings.quickChat.show.title", descriptionKey: "settings.quickChat.show.description" },
+      { titleKey: "settings.quickChat.shortcut.title", descriptionKey: "settings.quickChat.shortcut.description" },
+    ],
+  },
+  {
     value: "computer-use",
     titleKey: "settings.tab.computerUse.title",
     descriptionKey: "settings.tab.computerUse.description",
@@ -311,7 +324,7 @@ export const settingsSections: ReadonlyArray<SettingsSectionItem> = [
   {
     value: "computer",
     titleKey: "settings.sections.group.thisComputer",
-    tabs: ["app-behavior", "dynamic-island", "agent-dock", "computer-use"],
+    tabs: ["app-behavior", "dynamic-island", "agent-dock", "quick-chat", "computer-use"],
   },
   { value: "updates", titleKey: "settings.tab.updates.title", tabs: ["updates"] },
   { value: "machines", titleKey: "app.settingsPage.machines", tabs: ["machines"] },
@@ -333,7 +346,8 @@ export function navItem(tab: SettingsTab): SettingsNavItem {
 
 /**
  * Whether the settings panel and its search show the tab. Hosted servers opens from its own entry, not
- * from this panel. The Dynamic Island and the agent dock are macOS, Windows and Linux features of the main window.
+ * from this panel. The Dynamic Island, the agent dock and Quick Chat are features of the main window on
+ * macOS, Windows and Linux.
  */
 export function settingsTabShown(
   tab: SettingsTab,
@@ -341,7 +355,7 @@ export function settingsTabShown(
 ): boolean {
   if (tab === "hosted-servers") return false;
   if (tab === "dynamic-island") return dynamicIslandSettingsShown(window.platform, window.chatWindow);
-  if (tab === "agent-dock") return window.platform !== undefined && !window.chatWindow;
+  if (tab === "agent-dock" || tab === "quick-chat") return window.platform !== undefined && !window.chatWindow;
   return true;
 }
 

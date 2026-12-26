@@ -198,7 +198,8 @@ export interface MainWindowController {
   chatWindowTargets: () => ChatWindowTarget[];
   openChatWindow: (target: ChatWindowTarget) => void;
   openMainWindow: () => BrowserWindow;
-  ensureMainWindow: () => Promise<BrowserWindow>;
+  /** `hidden`: a new window loads the app but does not come on screen, for Quick Chat. */
+  ensureMainWindow: (options?: { hidden?: boolean }) => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
   restoreMainWindowBounds: () => Effect.Effect<void>;
   flushMainWindowBounds: () => Effect.Effect<void, RemoteWorkflowError>;
@@ -306,6 +307,8 @@ export function createMainWindowController({
    * that stops is not replaced with the app page.
    */
   const appPageWindows = new WeakSet<BrowserWindow>();
+  /** New windows that load the app for Quick Chat only, so they do not come on screen by themselves. */
+  const hiddenStarts = new WeakSet<BrowserWindow>();
   let closeConfirmationOpen = false;
   /** The user chose to quit in the question, so the next close goes through. */
   const confirmedCloses = new WeakSet<BrowserWindow>();
@@ -396,6 +399,7 @@ export function createMainWindowController({
       if (!additional) performance.mark("openbot:window-ready");
       if (
         !windowsKeptHidden &&
+        !hiddenStarts.has(window) &&
         shouldShowDevelopmentWindow({
           remoteRole: developmentRemoteRole,
           testClientEnabled: developmentTestClientEnabled,
@@ -623,11 +627,12 @@ export function createMainWindowController({
     });
   }
 
-  async function ensureMainWindow(): Promise<BrowserWindow> {
+  async function ensureMainWindow({ hidden = false }: { hidden?: boolean } = {}): Promise<BrowserWindow> {
     const existing = holder.current;
     if (existing && !existing.isDestroyed()) return existing;
     if (holder.load) return holder.load;
     const window = openMainWindow();
+    if (hidden) hiddenStarts.add(window);
     holder.load = loadRenderer(window)
       .then(() => window)
       .catch((error) => {
@@ -1272,6 +1277,23 @@ export function loadAgentDockRenderer(window: BrowserWindow): Promise<void> {
 export function loadScreenPickerRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
   url.searchParams.set("surface", "screen-picker");
+  return window.loadURL(url.toString());
+}
+
+/**
+ * Quick Chat: a transparent panel (a tool window on Windows) above the other apps, with the same window
+ * as the agent dock. It takes key input at once, because the user opens it to type.
+ */
+export function createQuickChatWindow(bounds: Rectangle): BrowserWindow {
+  const window = createAgentDockWindow(bounds);
+  // The bar must show on the frame that the shortcut opens it, so its hidden page keeps running.
+  window.webContents.setBackgroundThrottling(false);
+  return window;
+}
+
+export function loadQuickChatRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
+  url.searchParams.set("surface", "quick-chat");
   return window.loadURL(url.toString());
 }
 

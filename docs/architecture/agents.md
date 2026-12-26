@@ -559,11 +559,32 @@ capability gets only the hue. A create sends the hue, then sets the colour; a fa
 does not fail the create. The web client (`web-runtime.ts`, `web-client-context.tsx`) does the same
 and keeps the list in its state.
 
+## Quick Chat
+
+Quick Chat is a chat bar in a window of its own above the other apps, on macOS, Windows and Linux X11.
+It uses the window kind, the pointer rules and the chat log of the agent dock.
+
+- The main renderer owns the conversations. `QuickChatHost.tsx` publishes the agents of the active
+  server and the chat of the last used agent, also for a joined server. It saves the last used agent of
+  each server on this computer.
+- `src/main/quick-chat-window.ts` makes the window 4 seconds after the start, hidden, so an opening is
+  immediate. It opens on the display with the pointer. It sends the messages itself, with the same
+  service as the agent dock, and gives the other actions to the main renderer.
+- `src/main/quick-chat-settings.ts` applies the saved choice (`pokebots-quick-chat-v1.json`) to the
+  window, the global shortcut and the menu bar item. Quick Chat is off until the user turns it on. A
+  shortcut that another app holds stays the choice of the user, and Settings shows that it is taken.
+- The screen picker connects through `src/main/screen-picker/screen-picker-port.ts`. The page gets only
+  the chips of the picks. Main adds the pictures and the text to the message.
+- A server and native Wayland have no window above the apps, so Settings says that Quick Chat does not
+  work there. The browser client and the phone have no Quick Chat for the same reason.
+
+`bun scripts/linux-quick-chat-e2e.ts` runs it on an X11 desktop after `bun run build`.
+
 ## Agent chat colours
 
 An agent can have a chat colour, `chatColor` (`#rrggbb`, lower case), for its chat bubbles. On the
-desktop and in the web client, only the agent dock draws it; the chat draws neutral bubbles. It is
-not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
+desktop and in the web client, only the agent dock and Quick Chat draw it; the chat draws neutral
+bubbles. It is not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
 removes it. The colour is in `agent_json`, and an instance transfer carries it. A team member record
 has an optional `chatColor` that comes from the member's account.
 

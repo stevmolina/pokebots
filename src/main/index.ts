@@ -118,6 +118,7 @@ import { pluginIpcHandlers } from "./ipc/plugin-handlers";
 import { providerAdminIpcHandlers } from "./ipc/provider-admin-handlers";
 import { providerDetectionIpcHandlers } from "./ipc/provider-detection-handlers";
 import { providerIpcHandlers } from "./ipc/provider-handlers";
+import { quickChatIpcHandlers } from "./ipc/quick-chat-handlers";
 import { roomsIpcHandlers } from "./ipc/rooms-handlers";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineFlowIpcHandlers } from "./ipc/routine-flow-handlers";
@@ -1032,6 +1033,8 @@ function registerIpcHandlers({
   dynamicIsland,
   agentDock,
   screenPicker,
+  quickChat,
+  quickChatSettings,
   cuaDriver,
   computerUsePermissionHelp,
   storageUsage,
@@ -1112,6 +1115,11 @@ function registerIpcHandlers({
       setXWayland: (enabled) => setAboveAppsXWayland(app.getPath("userData"), "agent-dock", enabled),
     }),
     ...screenPickerIpcHandlers({ screenPicker }),
+    ...quickChatIpcHandlers({
+      quickChat,
+      quickChatSettings,
+      settingsRendererIds: () => new Set(windows.getFullWindows().map((window) => window.webContents.id)),
+    }),
     ...browserDockIpcHandlers({ browserDock }),
     ...computerUseIpcHandlers({
       cuaDriver,
@@ -1879,6 +1887,8 @@ if (!hasSingleInstanceLock) {
         updater,
         dynamicIsland,
         agentDock,
+        quickChat,
+        quickChatSettings,
         teamStore,
         language,
         logoColor,
@@ -2209,6 +2219,7 @@ if (!hasSingleInstanceLock) {
         menuBarIcon: loadMenuBarIcon(),
         translate: language.translate,
         open: reopenMainWindow,
+        openQuickChat: () => quickChat.open(),
         quit: () => quitFor("tray"),
         stopRemoteControl: () => {
           void runCauseEffect(host.stopRemoteControl()).catch((error) =>
@@ -2219,6 +2230,15 @@ if (!hasSingleInstanceLock) {
       const tray = backgroundTray;
       tray.sync(appBehavior.keepRunningInBackground);
       const unsubscribeBackgroundTray = appBehavior.subscribe(() => tray.sync(appBehavior.keepRunningInBackground));
+      quickChatSettings.subscribe((settings) => {
+        const { enabled, shortcut } = settings.preference;
+        tray.setQuickChat(
+          enabled && settings.supported ? { accelerator: settings.shortcutState === "active" ? shortcut : null } : null,
+        );
+        for (const window of windows.getFullWindows()) {
+          sendToRenderer(window, IPC_ENDPOINTS.quickChat.settings, settings);
+        }
+      });
       const showRemoteControl = (memberNames: string[]) => tray.setRemoteControl(memberNames);
       const announceRemoteControl = (memberName: string) => notifyRemoteControlStarted(language.translate, memberName);
       host.on("remoteControlChanged", showRemoteControl);
@@ -2306,6 +2326,7 @@ if (!hasSingleInstanceLock) {
         screen.on("display-removed", reconcileAgentDock);
         screen.on("display-metrics-changed", reconcileAgentDock);
         powerMonitor.on("resume", reconcileAgentDock);
+        quickChatSettings.start();
       }
       // Sleep fails the remote reads in flight and holds reconnects through the dark wakes. "resume" comes
       // only at a wake that the user sees; an unlock or a user that becomes active also ends the hold.
@@ -2580,6 +2601,7 @@ async function prepareForShutdown(deadlineMs = SHUTDOWN_DEADLINE_MS): Promise<vo
     hideWindowsForQuit();
     services?.dynamicIsland.destroy();
     services?.agentDock.destroy();
+    services?.quickChatSettings.destroy();
     services?.screenPicker.destroy();
     macHapticFeedback.destroy();
     await teardown.runAll();

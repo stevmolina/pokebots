@@ -241,7 +241,7 @@ export function startHarness<Command extends { op: string }>(
 
 async function startDesktop(session: Session): Promise<void> {
   const { environment, children } = session;
-  // Another test on this computer can have the first display.
+  // Another desktop on the same computer can have this number (`OPENBOT_E2E_DISPLAY`).
   const display = process.env.OPENBOT_E2E_DISPLAY ?? ":99";
   environment.DISPLAY = display;
   environment.XDG_SESSION_TYPE = "x11";
