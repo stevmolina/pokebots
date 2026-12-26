@@ -10,8 +10,9 @@ import type { AgentDeviceHost, AgentDeviceOrigin } from "../backend/agent-device
 import type { DeviceSource } from "./device-service";
 import type { SecretCipher } from "./provider-credential-store";
 import { ShiplyAccounts, type ShiplyWait } from "./shiply-accounts";
-import { ShiplyApi, type ShiplyFetch } from "./shiply-api";
+import { SHIPLY_ORIGIN, ShiplyApi, type ShiplyFetch } from "./shiply-api";
 import { recordSimulator, ShiplyHostBridge, type ShiplyRecorder } from "./shiply-host-bridge";
+import type { ShiplyIncludedSource } from "./shiply-included-account";
 import { ShiplyLinkStore } from "./shiply-link-store";
 import { ShiplyLive } from "./shiply-live";
 import { ShiplyService } from "./shiply-service";
@@ -35,6 +36,7 @@ export interface ShiplyHostOptions {
   record?: ShiplyRecorder | undefined;
   wait?: ShiplyWait | undefined;
   now?: () => number;
+  included?: (member: string) => ShiplyIncludedSource | null;
 }
 
 export type ShiplyHost = Awaited<ReturnType<typeof createShiplyHost>>;
@@ -52,7 +54,9 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
   }
   const store = new ShiplyLinkStore(options.path, options.cipher);
   await Effect.runPromise(store.load().pipe(Effect.ignore));
-  const accounts = new ShiplyAccounts({ api, store, computerName, wait: options.wait, now: options.now });
+  // A development override cannot receive production proofs or included tokens.
+  const included = api.origin === SHIPLY_ORIGIN ? options.included : undefined;
+  const accounts = new ShiplyAccounts({ api, store, computerName, wait: options.wait, now: options.now, included });
   const bridge = new ShiplyHostBridge({
     accounts,
     devices: options.devices,
@@ -82,6 +86,7 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
     memberKey: (memberId) =>
       memberId === null || memberId === SIGNED_OUT_CHANNEL_MEMBER_ID ? options.owner() : memberId,
     linked: (member) => accounts.linked(member),
+    included: (member) => accounts.included(member),
     devices: (member) => service.devices(member),
     start: (member, input, origin) => service.start(member, input, origin),
     act: (member, ref, action) => service.act(member, ref, action),
@@ -97,8 +102,8 @@ export async function createShiplyHost(options: ShiplyHostOptions) {
     /** The member key of the person at this computer. */
     member: options.owner,
     agentHost,
-    /** The agent tools are listed when a member has a link or this computer has devices. */
-    toolsShown: () => accounts.linkedMembers().length > 0 || (options.devices?.available ?? false),
+    /** Actual device access is checked for the member on every call. */
+    toolsShown: () => Boolean(included) || accounts.linkedMembers().length > 0 || (options.devices?.available ?? false),
     /** A person approved what an agent asked for: its chat gets the session card. */
     onApproved(listener: (member: string, origin: AgentDeviceOrigin, session: ShiplySession) => void) {
       service.onApproved((origin, session, member) => listener(member, origin, session));

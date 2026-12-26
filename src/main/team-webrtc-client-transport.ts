@@ -44,7 +44,11 @@ import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
-import { IntegrationAuthorization, isIntegrationOperation } from "@pokebots/team-client/integration-authorization";
+import {
+  IntegrationAuthorization,
+  isIntegrationOperation,
+  mayUseShiplyIncluded,
+} from "@pokebots/team-client/integration-authorization";
 import { remoteWorkspaceReadTimeout, startRemoteRequestDeadline } from "@pokebots/team-client/remote-recovery";
 import { selectRpcChannel } from "@pokebots/team-client/rpc-lanes";
 import { evaluateSlowRpc, parseServerTimingMs, toSlowRpcLogData } from "@pokebots/team-client/slow-call-timing";
@@ -713,6 +717,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             )
             .pipe(Effect.mapError(authFailure));
           if (integration) yield* authorize;
+          else if (mayUseShiplyIncluded(path)) yield* this.#owned(authorize).pipe(Effect.ignore);
           else yield* Effect.forkDetach(this.#owned(authorize).pipe(Effect.ignore), { startImmediately: true });
         } else if (integration) return yield* authFailure();
         if ((integration || authorizing) && (!active?.connected || this.#active.get(hostId) !== active))

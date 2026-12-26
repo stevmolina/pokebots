@@ -20,6 +20,11 @@ export const messages = defineMessages("mobile.shiply", {
   "mobile.shiply.failed": "Something went wrong. Try again.",
   "mobile.shiply.unlinked": "Connect your Shiply account to use your devices here.",
   "mobile.shiply.connect": "Connect Shiply",
+  "mobile.shiply.includedAllowance":
+    "Included devices: up to {minutes} minutes per session. Starts left today: {starts}.",
+  "mobile.shiply.includedBalance": "{amount} of included credit left. Credit resets {date}.",
+  "mobile.shiply.includedConnect": "Connect your own Shiply account",
+  "mobile.shiply.includedDailyReset": "Starts reset {date}.",
   "mobile.shiply.linkCode": "Check that Shiply shows this code.",
   "mobile.shiply.open": "Open Shiply",
   "mobile.shiply.expires": "The code ends at {time}.",

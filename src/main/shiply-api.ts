@@ -2,11 +2,12 @@
 // request or an answer: a link answer holds tokens. The callers decide what each status means.
 
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
+import { decodeShiplyIncludedUsage } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 
-const SHIPLY_ORIGIN = "https://devices.mcpbox.dev";
+export const SHIPLY_ORIGIN = "https://devices.mcpbox.dev";
 export const SHIPLY_MAX_JSON_BYTES = 2 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -16,6 +17,15 @@ export class ShiplyFailed extends Schema.TaggedError<ShiplyFailed>()("ShiplyFail
   code: Schema.String,
   /** The HTTP status of Shiply, 0 when there was no answer. */
   status: Schema.Number,
+  usage: Schema.optionalKey(
+    Schema.Struct({
+      remainingCents: Schema.Number,
+      remainingStarts: Schema.Number,
+      resetAt: Schema.Number,
+      dailyResetAt: Schema.Number,
+      maxMinutes: Schema.Number,
+    }),
+  ),
 }) {}
 
 export function shiplyFailure(code: string, message: string, status = 0): ShiplyFailed {
@@ -120,9 +130,26 @@ export function parseJson(response: ShiplyResponse): DynamicRecord {
   return {};
 }
 
+const includedMessages = {
+  INCLUDED_ACCOUNT_AGE: "error.shiply.includedAccountAge",
+  INCLUDED_BUSY: "error.shiply.includedBusy",
+  INCLUDED_DISABLED: "error.shiply.includedDisabled",
+  INCLUDED_DURATION: "error.shiply.includedDuration",
+  INCLUDED_QUOTA: "error.shiply.includedQuota",
+  INCLUDED_RATE: "error.shiply.includedRate",
+  INCLUDED_UNAVAILABLE: "error.shiply.includedUnavailable",
+  INCLUDED_UNSUPPORTED: "error.shiply.includedUnsupported",
+} as const;
+
+export function includedShiplyFailure(code: string, status = 0): ShiplyFailed | undefined {
+  for (const [known, key] of Object.entries(includedMessages)) {
+    if (known === code) return shiplyFailure(known, sourceText(key), status);
+  }
+  return undefined;
+}
+
 /** The failure that an answer with status 400 or more names. */
 export function responseFailure(response: ShiplyResponse): ShiplyFailed {
-  if (response.status >= 500 || response.status === 429) return offlineFailure(response.status);
   const body = parseJson(response);
   const error = body.error;
   const code =
@@ -133,6 +160,23 @@ export function responseFailure(response: ShiplyResponse): ShiplyFailed {
         : typeof body.code === "string"
           ? body.code
           : "HTTP_ERROR";
+  const included = includedShiplyFailure(code, response.status);
+  if (included) {
+    if (body.usage !== undefined) {
+      try {
+        return new ShiplyFailed({
+          message: included.message,
+          code,
+          status: response.status,
+          usage: decodeShiplyIncludedUsage(body.usage),
+        });
+      } catch {
+        // Preserve the original refusal even if an old server sent an invalid balance.
+      }
+    }
+    return included;
+  }
+  if (response.status >= 500 || response.status === 429) return offlineFailure(response.status);
   const safe = /^[A-Za-z0-9_]{1,64}$/u.test(code) ? code : "HTTP_ERROR";
   return shiplyFailure(safe, sourceText("error.shiply.refused", { code: safe }), response.status);
 }
