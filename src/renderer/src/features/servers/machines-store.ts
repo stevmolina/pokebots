@@ -232,9 +232,10 @@ export function createMachinesStore(options: {
   }
 
   function ensureEntry(serverId: string): void {
-    if (untrack(() => entries[serverId])) return;
-    const frame = serverId === "local" ? null : untrack(() => options.savedFrame?.(serverId));
     setEntries((draft) => {
+      // Workspace and read counts can arrive in one turn. Only the draft sees the pending roster.
+      if (draft[serverId]) return;
+      const frame = serverId === "local" ? null : untrack(() => options.savedFrame?.(serverId));
       draft[serverId] = {
         ...EMPTY_ENTRY,
         status: "loading",
