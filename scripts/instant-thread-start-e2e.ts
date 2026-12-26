@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
+  AgentEvent,
   AgentTask,
   AgentTaskRuntime,
   AgentTasksSnapshot,
@@ -109,7 +110,14 @@ interface Tasks {
   loadTasks(agentId: string): Promise<boolean>;
   reload(): void;
   updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean>;
-  applyEvent(event: { type: "agent-tasks-changed"; snapshot: AgentTasksSnapshot }): void;
+  applyEvent(
+    event: Extract<
+      AgentEvent,
+      { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
+    >,
+  ): void;
+  openTask(agentId: string, taskId: string): void;
+  showConversations(taskIds: readonly string[]): void;
   conversation(taskId: string): ConversationSnapshot | undefined;
 }
 interface Tabs {
@@ -866,6 +874,57 @@ await scenario("an undo takes the waiting model back, also behind a change on it
   assert.equal(app.threads().runtime?.pending, undefined);
   assert.equal(app.host.tasks()[0]?.pendingRuntime, undefined);
   assert.equal(app.host.runtimes.length, 3);
+});
+
+await scenario("a late read cannot replace a reopened thread or its streamed messages", async (app) => {
+  const { tasks } = app.server();
+  const show = (taskId: string) => {
+    tasks.showConversations([taskId]);
+    tasks.applyEvent({
+      type: "agent-task-conversation",
+      taskId,
+      snapshot: { agentId: AGENT, threadId: taskId, revision: 0, activeTurnId: "turn", messages: [] },
+    });
+  };
+  show("first");
+  tasks.openTask(AGENT, "first");
+  const delayed = last(app.host.reads);
+  for (let i = 0; i < 100; i++) {
+    await frame();
+    show(`next-${i}`);
+  }
+  await frame();
+  assert.equal(tasks.conversation("first"), undefined, "the first chat should be out of memory");
+  tasks.showConversations(["first"]);
+  tasks.openTask(AGENT, "first");
+  const current = last(app.host.reads);
+  delayed.answer();
+  await frame();
+  assert.equal(tasks.conversation("first"), undefined);
+  current.answer();
+  await frame();
+  const append = (messageId: string, delta: string, revision: number) =>
+    tasks.applyEvent({
+      type: "agent-task-conversation-delta",
+      taskId: "first",
+      agentId: AGENT,
+      threadId: "thread-first",
+      turnId: "turn-1",
+      messageId,
+      delta,
+      revision,
+      createdAt: "2026-12-26T00:00:00Z",
+    });
+  append("a", "one", 1);
+  append("b", "two", 2);
+  append("a", " more", 3);
+  append("b", " words", 4);
+  append("b", " words", 4);
+  await frame();
+  assert.deepEqual(
+    tasks.conversation("first")?.messages.map((message) => message.text),
+    ["one more", "two words"],
+  );
 });
 
 await scenario("the progress lines of a running thread do not read its list each time", async (app) => {

@@ -267,7 +267,11 @@ export function toAgentMessages(
     toAgentMessage(message, ownerAgentId),
 ): AgentMessage[] {
   const result: AgentMessage[] = [];
-  const thinkingByTurn = new Map<string, AgentMessage>();
+  // These arrays belong to this projection. Append in place so a long turn does not
+  // copy every earlier step four times for each new piece of commentary.
+  type ThinkingRow = AgentMessage &
+    Required<Pick<AgentMessage, "items" | "itemIds" | "itemCreatedAt" | "itemStreaming">>;
+  const thinkingByTurn = new Map<string, ThinkingRow>();
   for (const [index, message] of messages.entries()) {
     if ((message.delivery?.status === "queued" || message.delivery?.status === "cancelled") && !message.routine) {
       continue;
@@ -284,17 +288,17 @@ export function toAgentMessages(
     const existing = thinkingByTurn.get(key);
     if (existing) {
       const text = cleanAgentMessageText(message.text);
-      existing.items = [...(existing.items ?? []), text];
-      existing.itemIds = [...(existing.itemIds ?? []), message.id];
-      existing.itemCreatedAt = [...(existing.itemCreatedAt ?? []), message.createdAt];
-      existing.itemStreaming = [...(existing.itemStreaming ?? []), message.status === "streaming"];
+      existing.items.push(text);
+      existing.itemIds.push(message.id);
+      existing.itemCreatedAt.push(message.createdAt);
+      existing.itemStreaming.push(message.status === "streaming");
       existing.streaming = existing.streaming || message.status === "streaming";
       if (message.trace) existing.trace = message.trace;
       continue;
     }
 
     const text = cleanAgentMessageText(message.text);
-    const thinking: AgentMessage = {
+    const thinking: ThinkingRow = {
       id: `thinking:${key}`,
       ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
       author: "agent",
