@@ -17,8 +17,12 @@ import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentSummary, AgentTask, ConversationPage } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_FAST_MODE_ROUTES } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
+import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
+import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import solid from "@solidjs/vite-plugin";
@@ -68,7 +72,10 @@ const BREAKS = {
   "join-old-read": ["cache: a read after a delete does not join a read from before it"],
   "clear-once": ["cache: a read that starts while the sessions close saves nothing"],
   "plain-text": ["cache: the files on the disk hold no plain text"],
-  "no-gate": ["gate: a chat read is not delayed by 60 background reads"],
+  "no-gate": [
+    "gate: a chat read is not delayed by 60 background reads",
+    "gate: the chat page arrives before model discovery uses the link",
+  ],
   "hold-writes": ["gate: writes and sends are never held"],
   "no-cap": ["gate: a chat read that never ends does not starve the background reads"],
   "no-saved-ui": ["ui: a saved chat shows while the live page loads"],
@@ -868,7 +875,9 @@ const LINK_MS = 15;
 
 function openClient(gate: InstanceType<typeof RemoteReadGate>) {
   const startedAt = performance.now();
-  const sends: { path: string; at: number }[] = [];
+  const sends: { path: string; at: number; repliesAtSend: number }[] = [];
+  const firstSend = Promise.withResolvers<void>();
+  let replies = 0;
   const now = () => Math.round(performance.now() - startedAt);
   let link: Promise<void> = Promise.resolve();
   const never = new Set<string>();
@@ -899,11 +908,13 @@ function openClient(gate: InstanceType<typeof RemoteReadGate>) {
     transport: {
       request: (_hostId, path) =>
         Effect.promise(async () => {
-          sends.push({ path, at: now() });
+          sends.push({ path, at: now(), repliesAtSend: replies });
+          firstSend.resolve();
           if (never.has(path)) await new Promise(() => undefined);
           const turn = link.then(() => delay(LINK_MS));
           link = turn;
           await turn;
+          replies += 1;
           return {};
         }),
       requestResponse: unused,
@@ -919,7 +930,7 @@ function openClient(gate: InstanceType<typeof RemoteReadGate>) {
     const held = broken === "hold-writes" && remoteReadPriority(path, method, body) === "other";
     return ran(held ? gate.run(SERVER, "background", request) : request);
   };
-  return { call, sends, now, never };
+  return { call, sends, now, never, firstSend: firstSend.promise };
 }
 
 function testGate(): InstanceType<typeof RemoteReadGate> {
@@ -949,12 +960,31 @@ async function gateChecks(): Promise<void> {
     // 60 reads that wait already, then the click: only the reads that are out go before the chat.
     const busy = openClient(testGate());
     const queued = Array.from({ length: 60 }, (_, index) => busy.call(backgroundRead(index)));
-    await delay(1);
+    await busy.firstSend;
     const late = await timed(() => busy.call(chatPath));
     const ahead = busy.sends.findIndex(({ path }) => path === chatPath);
     await Promise.all(queued);
     assert.ok(ahead <= REMOTE_READ_GATE_LIMITS.concurrency, `${ahead} reads went before the chat read.`);
     return { aloneMs: alone.ms, withQueueMs: ms, behindBusyLinkMs: late.ms, readsAhead: ahead };
+  });
+
+  await check("gate: the chat page arrives before model discovery uses the link", async () => {
+    const results = [];
+    for (const speed of [AGENT_SPEED_ROUTES.models, AGENT_FAST_MODE_ROUTES.models]) {
+      const client = openClient(testGate());
+      const models = TEAM_API_ROUTES.agents.models;
+      const posts = [speed, MODEL_VISIBILITY_ROUTES.listing, MODEL_STEERING_ROUTES.list];
+      // Two windows ask for the picker first. The click follows in the same turn.
+      const discover = () => [client.call(models), ...posts.map((path) => client.call(path, {}))];
+      const requests = [...discover(), ...discover(), client.call(chatPath)];
+      await Promise.all(requests);
+      const beforeReply = client.sends.filter((send) => send.repliesAtSend === 0).map((send) => send.path);
+      assert.deepEqual(beforeReply, [chatPath]);
+      const afterPage = client.sends.slice(1).map((send) => send.path);
+      assert.deepEqual(afterPage.toSorted(), [models, ...posts].toSorted());
+      results.push({ beforeReply, afterPage });
+    }
+    return results;
   });
 
   await check("gate: a side-thread read goes first too", async () => {
@@ -976,6 +1006,7 @@ async function gateChecks(): Promise<void> {
     void Array.from({ length: 20 }, (_, index) => client.call(backgroundRead(index)));
     const writes: [string, unknown, string?][] = [
       [TEAM_API_ROUTES.agent.messages("agent-1"), { text: "Hi" }],
+      [MODEL_VISIBILITY_ROUTES.update, { provider: "fixture", shown: [] }],
       [AGENT_TASKS_ROUTES.start, { agentId: "agent-1", text: "Start" }],
       [AGENT_TASKS_ROUTES.stop, { agentId: "agent-1", taskId: "task-1" }],
       [TEAM_API_ROUTES.agent.conversationRead("agent-1"), { throughMessageId: "m1" }],
