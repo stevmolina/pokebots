@@ -208,6 +208,16 @@ export function matchingAgents(items: Array<AgentResult & Option>, query: string
   return ranked.map(({ item }) => item);
 }
 
+/** The last rank of `agentSearchRank` that the row shows a reason for: a hit in the name or the title. */
+const VISIBLE_RANK = 5;
+
+/** As `matchingAgents`, without the bots that only their description or last message answers, unless no other bot matches. */
+export function agentsByName(items: Array<AgentResult & Option>, query: string): Array<AgentResult & Option> {
+  const found = matchingAgents(items, query);
+  const named = found.filter((item) => (agentSearchRank(item.agent, query) ?? VISIBLE_RANK + 1) <= VISIBLE_RANK);
+  return named.length > 0 ? named : found;
+}
+
 export interface RemoteSearch<T> {
   items: Accessor<T[]>;
   total: Accessor<number | undefined>;

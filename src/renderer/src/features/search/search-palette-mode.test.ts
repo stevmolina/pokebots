@@ -4,16 +4,17 @@ import {
   backspaceOnEmpty,
   cmdEnterTarget,
   createPointerMoveGuard,
+  enterRow,
   lockScope,
   matchingSessions,
   matchSession,
   openSearchPalette,
+  parsePaletteQuery,
   RECENT_SESSION_LIMIT,
   recentSessions,
   type SearchPaletteSession,
   sessionsForScope,
   sessionsOfAgent,
-  tabOnRow,
 } from "@pokebots/ui/components/search-palette-mode";
 import { comboMatches, shortcutCombos, shortcutMatches } from "@pokebots/ui/features/shortcuts/shortcut-registry";
 import { describe, expect, it } from "vitest";
@@ -35,31 +36,50 @@ describe("opening the palette", () => {
   });
 });
 
-describe("locking the scope", () => {
+describe("the forward arrow", () => {
   const global = openSearchPalette("global");
 
-  it("locks on Tab over a bot row and clears the query", () => {
-    const next = tabOnRow({ ...global, query: "plan" }, { kind: "agent", agentId: "pokebot" });
-    expect(next).toEqual({ mode: "scoped", scopeAgentId: "pokebot", query: "" });
+  it("opens the bot of a bot row, clears the query and keeps it for the way back", () => {
+    const next = enterRow({ ...global, query: "plan" }, { kind: "agent", agentId: "pokebot" });
+    expect(next).toEqual({ mode: "scoped", scopeAgentId: "pokebot", query: "", returnQuery: "plan" });
+    expect(next && backspaceOnEmpty(next)).toEqual({ mode: "global", query: "plan" });
   });
 
-  it("locks on Tab over a session, message or file row of a bot", () => {
+  it("opens the bot of a session, message or file row of a bot", () => {
     for (const kind of ["session", "message", "file"] as const) {
-      expect(tabOnRow(global, { kind, agentId: "pokebot" })?.scopeAgentId).toBe("pokebot");
+      expect(enterRow(global, { kind, agentId: "pokebot" })?.scopeAgentId).toBe("pokebot");
     }
   });
 
-  it("keeps the old Tab on a channel, action or routine row", () => {
-    expect(tabOnRow(global, { kind: "channel" })).toBeUndefined();
-    expect(tabOnRow(global, { kind: "action" })).toBeUndefined();
-    expect(tabOnRow(global, { kind: "routine", agentId: "pokebot" })).toBeUndefined();
-    expect(tabOnRow(global, undefined)).toBeUndefined();
+  it("moves the caret on a channel, action or routine row", () => {
+    expect(enterRow(global, { kind: "channel" })).toBeUndefined();
+    expect(enterRow(global, { kind: "action" })).toBeUndefined();
+    expect(enterRow(global, { kind: "routine", agentId: "pokebot" })).toBeUndefined();
+    expect(enterRow(global, undefined)).toBeUndefined();
   });
 
   it("does not lock in the scoped and new session modes", () => {
-    expect(tabOnRow(openSearchPalette("scoped", "a"), { kind: "agent", agentId: "b" })).toBeUndefined();
-    expect(tabOnRow(openSearchPalette("newSession"), { kind: "agent", agentId: "b" })).toBeUndefined();
+    expect(enterRow(openSearchPalette("scoped", "a"), { kind: "agent", agentId: "b" })).toBeUndefined();
+    expect(enterRow(openSearchPalette("newSession"), { kind: "agent", agentId: "b" })).toBeUndefined();
     expect(lockScope(openSearchPalette("newSession"), "b").mode).toBe("newSession");
+  });
+});
+
+describe("typed filters", () => {
+  it("reads a sign in front of the query", () => {
+    expect(parsePaletteQuery("@ship")).toMatchObject({ text: "ship", only: "agents" });
+    expect(parsePaletteQuery("# launch")).toMatchObject({ text: "launch", only: "channels" });
+    expect(parsePaletteQuery(">")).toMatchObject({ text: "", only: "actions" });
+  });
+
+  it("reads an is: word anywhere, and leaves an unknown one as text", () => {
+    expect(parsePaletteQuery("is:working ship")).toMatchObject({ text: "ship", status: "working" });
+    expect(parsePaletteQuery("ship is:Waiting")).toMatchObject({ text: "ship ", status: "waiting" });
+    expect(parsePaletteQuery("is:wor")).toMatchObject({ text: "is:wor", status: undefined });
+  });
+
+  it("leaves a sign inside the query alone", () => {
+    expect(parsePaletteQuery("issue #12")).toMatchObject({ text: "issue #12", only: undefined });
   });
 });
 
@@ -102,8 +122,8 @@ describe("sessions", () => {
     session("none", "a", "", { title: "Undated" }),
   ];
 
-  it("matches the title and the last message", () => {
-    expect(matchingSessions(sessions, "pricing").map((item) => item.id)).toEqual(["new", "old"]);
+  it("matches the title, then the last message", () => {
+    expect(matchingSessions(sessions, "pricing").map((item) => item.id)).toEqual(["old", "new"]);
     expect(matchingSessions(sessions, "  LAUNCH ").map((item) => item.id)).toEqual(["new"]);
     expect(matchingSessions(sessions, "missing")).toEqual([]);
   });
@@ -122,8 +142,35 @@ describe("sessions", () => {
 
   it("filters the sessions of one bot", () => {
     expect(sessionsForScope(sessions, "a", "").map((item) => item.id)).toEqual(["new", "old", "none"]);
-    expect(sessionsForScope(sessions, "a", "pricing").map((item) => item.id)).toEqual(["new", "old"]);
+    expect(sessionsForScope(sessions, "a", "pricing").map((item) => item.id)).toEqual(["old", "new"]);
     expect(sessionsForScope(sessions, "b", "pricing")).toEqual([]);
+  });
+
+  it("puts a title match before a newer match in the last message", () => {
+    const old = session("old", "a", "2026-01-01T00:00:00Z", { title: "Launch plan" });
+    const recent = session("new", "a", "2026-02-01T00:00:00Z", { lastMessage: "the launch plan is ready" });
+    expect(matchingSessions([recent, old], "launch").map((entry) => entry.id)).toEqual(["old", "new"]);
+  });
+
+  it("finds a chat by the name of its bot and a word of its title", () => {
+    const list = [
+      session("launch", "s", "2026-01-01T00:00:00Z", { title: "Launch day plan" }),
+      session("other", "p", "2026-01-02T00:00:00Z", { title: "Launch notes" }),
+    ];
+    const name = (id: string) => (id === "s" ? "Shiply" : "Pokedev");
+    expect(matchingSessions(list, "shiply launch", name).map((entry) => entry.id)).toEqual(["launch"]);
+    expect(matchingSessions(list, "ship", name).map((entry) => entry.id)).toEqual(["launch"]);
+  });
+
+  it("lists the visited sessions first and leaves out the open one", () => {
+    const list = ["1", "2", "3", "4"].map((id) => session(id, "a", `2026-01-0${id}T00:00:00Z`));
+    const visited = ["a:4", "a:1", "a:gone"];
+    expect(recentSessions(list, 8, visited, "a:4").map((entry) => entry.id)).toEqual(["1", "3", "2"]);
+  });
+
+  it("goes back to the last visited session when no session is on screen", () => {
+    const list = ["1", "2", "3"].map((id) => session(id, "a", `2026-01-0${id}T00:00:00Z`));
+    expect(recentSessions(list, 8, ["a:1", "a:2"]).map((entry) => entry.id)).toEqual(["1", "2", "3"]);
   });
 
   it("caps the recent sessions", () => {
