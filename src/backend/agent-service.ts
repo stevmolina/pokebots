@@ -7827,9 +7827,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * settle of the sidebar (`thread-settlement-v1`). `agentIds` limits it to some agents.
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
-  threadSettlementFacts(
-    agentIds?: ReadonlySet<string>,
-  ): Array<
+  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<
     ThreadSettlementFacts & {
       storageThreadId: string;
       parentStorageId?: string | undefined;
