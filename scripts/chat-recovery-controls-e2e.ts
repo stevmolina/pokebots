@@ -30,9 +30,16 @@ try {
     const file = "customer-interviews-transcripts-2026-10.zip";
     const retry = button(`Retry ${file}`);
     const remove = button(`Remove ${file}`);
-    const reason = page.getByText("The connection to OpenBot team closed.", { exact: true });
+    const reason = page.locator('.composer-attachment[data-upload="failed"] small');
     await story("conversation-pastedimages--composer-upload-failed");
     await reason.waitFor();
+    assert.ok(
+      await reason.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight),
+    );
+    const a = await retry.boundingBox();
+    const b = await remove.boundingBox();
+    assert.ok(a && b && (a.x + a.width <= b.x || b.x + b.width <= a.x));
+    assert.equal(await remove.evaluate((node) => getComputedStyle(node).opacity), "1");
     await page.screenshot({ path: resolve(out, `upload-${width}.png`) });
     await retry.click();
     await reason.waitFor({ state: "hidden" });
