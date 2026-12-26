@@ -441,7 +441,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     scrollMargin: virtualScrollMargin,
     loadingOlder: () => deps.props.loadingOlder === true,
     stickToLatest: deps.sticky.getStickToLatest,
-    openAtEnd: () => deps.props.loaded === true && deps.props.unreadCount === 0 && deps.sticky.getStickToLatest(),
+    openAtEnd: () => deps.props.loaded === true && deps.props.unreadCount === 0,
     followLatest: deps.sticky.followLatest,
     onChange: (instance) => {
       const first = instance.getVirtualItems()[0];

@@ -268,7 +268,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   const refresh = (): void => {
     const measured = virtualizer.getVirtualItems();
     const count = options.count();
-    if (openingAtEnd && (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || !options.openAtEnd?.())) {
+    if (
+      openingAtEnd &&
+      (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || options.stickToLatest?.() === false)
+    ) {
       openingAtEnd = false;
     }
     let items = measured;
@@ -331,9 +334,12 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
         keyVersion: options.keyVersion(),
         scrollMargin: options.scrollMargin(),
         loadingOlder: options.loadingOlder?.() === true,
+        // Reading a conditional prop can create a memo. Sample it here, while Solid has an
+        // owner. A change to the unread count alone must not reposition an open chat.
+        openAtEnd: untrack(() => virtualized() && options.openAtEnd?.() === true),
       };
     },
-    ({ count, scrollMargin, loadingOlder }) => {
+    ({ count, scrollMargin, loadingOlder, openAtEnd }) => {
       // The virtualizer calls `getItemKey` here; `keyVersion` above is what tracks the keys.
       untrack(() => {
         const firstKey = count > 0 ? options.getItemKey(0) : undefined;
@@ -341,8 +347,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           firstRowKey !== undefined &&
           firstKey !== firstRowKey &&
           rowKeyFollows(firstRowKey, count, options.getItemKey);
-        if (loadingOlder || olderPage) openingAtEnd = false;
-        else if (firstRowKey !== firstKey) openingAtEnd = options.openAtEnd?.() === true;
+        if (loadingOlder || olderPage || !openAtEnd) openingAtEnd = false;
+        else if (firstRowKey !== firstKey) openingAtEnd = true;
         firstRowKey = firstKey;
         const scrollElement = options.getScrollElement();
         const awayFromLatest =
