@@ -9,6 +9,7 @@ import {
   type ThreadSettlementState,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
+import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import { chatActivity } from "@pokebots/team-client/chat-state";
 import {
   type SidebarThreadActivity,
@@ -202,7 +203,7 @@ interface ShelfMessage {
  * as written. The whole body is read before the cut, so the cut never leaves a part of a marker.
  */
 function messageTitle(body: string): string {
-  const tags = expandChatTagReferences(body, (tag) => (tag.kind === "quote" ? `“${tag.name}”` : undefined));
+  const tags = expandChatTagReferences(body, (tag) => (tag.kind === "quote" ? quotePreviewText(tag) : undefined));
   return expandAttachmentReferences(tags).trim().replace(/\s+/gu, " ").slice(0, 100);
 }
 

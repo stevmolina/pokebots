@@ -28,6 +28,7 @@ import {
   type QueuedMessageReceipt,
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
+import { labelScreenQuotes } from "@pokebots/contracts/screen-context";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
@@ -1594,7 +1595,7 @@ export class AgentTasks implements TaskLanes {
       task.closedAt === null
         ? this.#mailbox.queuedTaskMessages(task.agentId, task.taskId).map((message) => ({
             deliveryId: message.deliveryId,
-            text: expandAttachmentReferences(message.text).slice(0, AGENT_TASK_QUEUED_PREVIEW),
+            text: labelScreenQuotes(expandAttachmentReferences(message.text)).slice(0, AGENT_TASK_QUEUED_PREVIEW),
             createdAt: message.createdAt,
           }))
         : [];

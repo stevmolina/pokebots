@@ -1,5 +1,6 @@
 import { chatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { quoteTagName } from "@pokebots/contracts/screen-context";
 import { chatState } from "./chat-state";
 
 /** The closed tasks that a task list shows before "Show all". */
@@ -109,7 +110,7 @@ export function plainTaskTitle(text: string): string {
   let cursor = 0;
   for (const tag of chatTagReferences(text)) {
     title += text.slice(cursor, tag.start);
-    if (tag.kind !== "agent" || title.trim()) title += tag.name;
+    if (tag.kind !== "agent" || title.trim()) title += tag.kind === "quote" ? quoteTagName(tag) : tag.name;
     cursor = tag.end;
   }
   return (title + text.slice(cursor))
