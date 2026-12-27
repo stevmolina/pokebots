@@ -1,8 +1,9 @@
-import { createSignal, Show, untrack } from "solid-js";
+import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { type MediaSize, rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
 import { VideoPlayer } from "./VideoPlayer";
 import { VideoStage, type VideoStageMenu } from "./VideoStage";
+import { createVideoPoster, type VideoPoster } from "./video-poster";
 
 /** The shape of a video until its metadata gives the real one. */
 const DEFAULT_VIDEO_RATIO = "16 / 9";
@@ -28,9 +29,19 @@ export function MediaFilePreview(props: {
   onError?: (() => void) | undefined;
   /** The details of a video, on hover, and its actions, on a right click. */
   menu?: VideoStageMenu | undefined;
+  /** Gets the picture of a video that has no first frame yet. Called when the video is near the screen. */
+  loadPoster?: (() => Promise<VideoPoster | null>) | undefined;
 }) {
   const [size, setSize] = createSignal<MediaSize | null>(untrack(() => rememberedMediaSize(props.attachmentId)));
   const { t } = useText();
+  const [stage, setStage] = createSignal<HTMLElement>();
+  const poster = createVideoPoster(stage, () => props.loadPoster);
+  createEffect(poster, (known) => {
+    if (!known) return;
+    // The shape is there before the file, so the chat does not move when the video loads.
+    setSize({ width: known.width, height: known.height });
+    if (props.attachmentId) rememberMediaSize(props.attachmentId, known);
+  });
   // The dimensions come last, when the video gave them, as on a generated video.
   const menu = (): VideoStageMenu | undefined => {
     const base = props.menu;
@@ -63,10 +74,12 @@ export function MediaFilePreview(props: {
       </Show>
       <Show when={props.kind === "video"}>
         {/* The same player as a generated video, not the controls of the browser. */}
-        <VideoStage class={props.class} ratio={ratio()} menu={menu()}>
+        <VideoStage ref={setStage} class={props.class} ratio={ratio()} menu={menu()}>
           <VideoPlayer
             src={props.src}
             label={props.name}
+            poster={poster()?.url}
+            durationSeconds={poster()?.durationSeconds ?? undefined}
             autoplay={props.autoplay}
             preload={props.preload}
             loading={props.loading}

@@ -1895,6 +1895,17 @@ button.chat-action-target:active,
   background: var(--openbot-bg-control);
 }
 
+/* The poster lies over the video, which can have no frame yet, and below the controls. */
+.media-generation-poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--openbot-bg-control);
+  pointer-events: none;
+}
+
 .ui-button.media-generation-play {
   position: absolute;
   top: 50%;

@@ -84,6 +84,11 @@ function asksForPreview(url: URL): boolean {
   return url.searchParams.get("preview") === "1";
 }
 
+/** True when the address asks for the poster of a video: `?poster=1`. */
+function asksForPoster(url: URL): boolean {
+  return url.searchParams.get("poster") === "1";
+}
+
 export function configureAttachmentProtocol({
   mailbox,
   agents,
@@ -127,6 +132,19 @@ export function configureAttachmentProtocol({
       const serverId = decodeURIComponent(url.hostname);
       const attachmentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
       if (!serverId || !attachmentId) return new Response("Not found", { status: 404 });
+      if (asksForPoster(url)) {
+        // An older host and a video with no poster are usual, so a failure is not a warning.
+        const poster = await runCauseEffect(remoteServers.downloadAttachmentPoster(attachmentId, serverId)).catch(
+          () => null,
+        );
+        if (!poster) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+        return bytesResponse(poster.bytes, {
+          "Content-Type": poster.mimeType,
+          "Cache-Control": "no-store",
+          ...attachmentCorsHeaders(request.headers.get("Origin")),
+          "X-Content-Type-Options": "nosniff",
+        });
+      }
       const attachment = await runCauseEffect(
         asksForPreview(url)
           ? remoteServers.downloadAttachmentPreview(attachmentId, serverId)
