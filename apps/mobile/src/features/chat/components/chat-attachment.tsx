@@ -89,8 +89,21 @@ export function ChatAttachmentView(props: ChatAttachmentProps) {
   const playable =
     props.upload === undefined && download === "download" && !attachment.id.startsWith("mobile-draft-attachment-");
   const media = playable ? kind : null;
-  if (chatVideo && media === "video")
-    return <chatVideo.ChatVideoAttachment {...props} unknownRatio={props.videoRatio} />;
+  // A large video takes the same player card when the host has a poster for it. It stays one element
+  // when the tap on Play lets it download, so the card then plays it.
+  const posterVideo =
+    kind === "video" &&
+    props.upload === undefined &&
+    download !== "desktop" &&
+    !attachment.id.startsWith("mobile-draft-attachment-");
+  if (chatVideo && posterVideo)
+    return (
+      <chatVideo.ChatVideoAttachment
+        {...props}
+        unknownRatio={props.videoRatio}
+        fileCard={<ChatFileAttachment {...props} playsAfterDownload />}
+      />
+    );
   if (chatAudio && media === "audio") return <chatAudio.ChatAudioAttachment {...props} />;
   if (
     props.visual &&

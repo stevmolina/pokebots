@@ -698,6 +698,8 @@ file of a joined server costs a download, so without the poster its player stays
   with the other small copies (`RemoteAttachmentCache`). The web client keeps it in the page. Both ask
   only for a video near the screen (`packages/ui/src/features/conversation/video-poster.ts`), and
   neither reads the whole file when the host has no poster.
+- The mobile app downloads a video above 2 MB with a poster only when the user taps Play. Its posters
+  are in memory only (`apps/mobile/src/features/chat/model/host-video-posters.ts`).
 
 ### Playback of a file that arrives
 
