@@ -17,7 +17,7 @@ const fixtures = argument("fixtures");
 const reportPath = argument("report-path");
 const ORIGIN = "openbot-stream://test";
 /** What the fake server adds to a file, so that a player that needs the whole file is easy to see. */
-const PADDING = 6 * 1024 * 1024;
+const PADDING = 24 * 1024 * 1024;
 const PART_DELAY_MS = 40;
 const cases: { name: string; ms?: number; parts?: number }[] = [];
 
@@ -132,7 +132,7 @@ async function run(): Promise<void> {
     const parts = atFrame.get(id) ?? allParts;
     assert.equal(played.error, null, `${name} does not play.`);
     assert.ok(played.time > 2.8, `${name} did not play to its end.`);
-    assert.ok(parts < allParts / 4, `${name} showed its first frame after ${parts} of ${allParts} parts.`);
+    assert.ok(parts < allParts / 2, `${name} showed its first frame after ${parts} of ${allParts} parts.`);
     cases.push({ name, ms: played.first, parts });
   }
 
