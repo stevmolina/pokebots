@@ -486,7 +486,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     const id = state.account?.id;
     const module = await import("./web-analytics");
     if (!id || id !== state.account?.id) return;
-    if (webAccountPending()) return module.sendWebAnalyticsChoice(createWebAccountCalls(workspaceFetch(id), checkSession));
+    if (webAccountPending())
+      return module.sendWebAnalyticsChoice(createWebAccountCalls(workspaceFetch(id), checkSession));
     if (answer === null || answer === undefined || answer === webReportsEnabled()) return;
     if (answer && webKeepsOff()) return;
     setWebReportsEnabled(answer);
@@ -536,7 +537,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       companySignInReturnError = null;
       workosSignInReturnError = null;
       if (!disposed && returnError && state.account)
-        toast.error(returnError === "browser_account_limit" ? text.t("sidebar.footer.accountLimit") : text.sourceText(companySignInIssue(returnError, returnProvider).message));
+        toast.error(
+          returnError === "browser_account_limit"
+            ? text.t("sidebar.footer.accountLimit")
+            : text.sourceText(companySignInIssue(returnError, returnProvider).message),
+        );
       if (!disposed)
         setState((draft) => {
           draft.loaded = true;
@@ -695,7 +700,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   }
   async function listSavedAccounts() {
     const value = await request("accounts");
-    if (!isDynamicRecord(value) || !Array.isArray(value.accounts)) throw new Error(text.t("webClient.login.accountInvalid"));
+    if (!isDynamicRecord(value) || !Array.isArray(value.accounts))
+      throw new Error(text.t("webClient.login.accountInvalid"));
     return value.accounts.map((user) => {
       const { id, email, name } = accountFrom({ user });
       return { id, email, name };

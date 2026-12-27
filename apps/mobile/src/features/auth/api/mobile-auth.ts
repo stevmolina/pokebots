@@ -438,14 +438,23 @@ export function listMobileAccounts(): Promise<MobileAccount[]> {
   );
 }
 
-export function switchMobileAccount(current: MobileSession, account: MobileAccount): Promise<MobileSession> {
+export async function switchMobileAccount(current: MobileSession, account: MobileAccount): Promise<MobileSession> {
+  const unavailable = () => new Error(currentText().t("mobile.settings.profile.switchFailed"));
+  function candidate(accounts: MobileSession[]) {
+    const target = accounts.find((item) => accountKey(item) === accountKey(account));
+    if (!target || !accounts[0] || !sameCredential(accounts[0], current) || mobileConnectInFlight) throw unavailable();
+    return target;
+  }
+  const target = await serializeMobileSessionStorage(async () => candidate(await storedAccounts()));
+  // Do not open an expired account's saved chats. Validate outside the storage lock,
+  // then reject a screen that went stale while the request was in flight.
+  const verified = await validateMobileSession(target);
+  if (!verified) throw new MobileSessionExpiredError();
   return serializeMobileSessionStorage(async () => {
     const accounts = await storedAccounts();
-    const target = accounts.find((item) => accountKey(item) === accountKey(account));
-    if (!target || !accounts[0] || !sameCredential(accounts[0], current) || mobileConnectInFlight)
-      throw new Error(currentText().t("mobile.settings.profile.switchFailed"));
-    await writeAccounts(activateAccount(accounts, target));
-    return target;
+    if (!sameCredential(candidate(accounts), verified)) throw unavailable();
+    await writeAccounts(activateAccount(accounts, verified));
+    return verified;
   });
 }
 

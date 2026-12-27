@@ -149,8 +149,16 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
   const switchAccount = useCallback(async (account: MobileAccount) => {
     const current = sessionRef.current;
     if (!current) return;
-    const target = await switchMobileAccount(current, account);
-    setTransition(target);
+    try {
+      const target = await switchMobileAccount(current, account);
+      setTransition(target);
+    } catch (error) {
+      if (error instanceof MobileSessionExpiredError) {
+        void deleteWorkspaceCache(`${account.apiUrl}:${account.user.id}`);
+        setAccounts((rows) => rows.filter((row) => accountKey(row) !== accountKey(account)));
+      }
+      throw error;
+    }
   }, []);
 
   const endSession = useCallback(

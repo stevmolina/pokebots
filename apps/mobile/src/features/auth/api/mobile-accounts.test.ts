@@ -56,10 +56,18 @@ describe("phone accounts", () => {
     await addSecond();
     expect(await readMobileSession()).toEqual(b);
     expect((await listMobileAccounts()).map((item) => item.user.id)).toEqual(["b", "a"]);
+    request.mockResolvedValueOnce(Response.json(a.user));
     expect(await switchMobileAccount(b, a)).toEqual(a);
     await expect(switchMobileAccount(b, b)).rejects.toThrow("switchFailed");
     expect(await readMobileSession()).toEqual(a);
     expect(await listMobileAccounts()).not.toContainEqual(expect.objectContaining({ sessionToken: expect.anything() }));
+  });
+  it("refuses a revoked saved login before opening its workspace", async () => {
+    await addSecond();
+    request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(switchMobileAccount(b, a)).rejects.toThrow();
+    expect(await readMobileSession()).toEqual(b);
+    expect(await listMobileAccounts()).toHaveLength(1);
   });
   it("a late unauthorized response cannot remove the new login", async () => {
     await addSecond();
@@ -82,6 +90,7 @@ describe("phone accounts", () => {
     request.mockResolvedValueOnce(Response.json({ ...b.user, name: "new" }));
     await validateMobileSession(b);
     expect((await readMobileSession())?.user.name).toBe("new");
+    request.mockResolvedValueOnce(Response.json(a.user));
     expect(await switchMobileAccount(b, a)).toEqual(a);
   });
   it("replacing one login never duplicates it or drops a different account", async () => {

@@ -1219,7 +1219,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openHostId: () => server()?.id ?? null,
   });
   // Each server notifies this browser through Web Push while no window of the app shows.
-  const webPush = createWebPush({ accountId: props.accountId, servers, runtime: workspace.runtime, locale: () => text.locale() });
+  const webPush = createWebPush({
+    accountId: props.accountId,
+    servers,
+    runtime: workspace.runtime,
+    locale: () => text.locale(),
+  });
   // A click on a Web Push notification opens its agent or channel, in this window or in a new one.
   watchWebPushOpens({
     startLink: takeWebPushOpenLink(),

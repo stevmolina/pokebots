@@ -175,7 +175,13 @@ function sessionCookies(sessions: BrowserSession[]): string[] {
     `${key}=${value}; ${COOKIE_ATTRIBUTES}; Max-Age=${value ? 34560000 : 0}`;
   return [
     cookie(COOKIE, sessions[0]?.sessionToken ?? ""),
-    cookie(SAVED_COOKIE, sessions.slice(1).map((session) => session.sessionToken).join(".")),
+    cookie(
+      SAVED_COOKIE,
+      sessions
+        .slice(1)
+        .map((session) => session.sessionToken)
+        .join("."),
+    ),
   ];
 }
 

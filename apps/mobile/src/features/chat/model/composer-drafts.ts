@@ -51,7 +51,7 @@ export function useComposerDraft(chat: DraftChat): [string, (value: SetStateActi
     (value: SetStateAction<string>) => {
       if (account === owner) writeDraft({ kind, serverId, id }, key, value);
     },
-    [key, kind, serverId, id],
+    [account, key, kind, serverId, id],
   );
   return [draft, setDraft];
 }
