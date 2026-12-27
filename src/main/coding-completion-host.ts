@@ -120,7 +120,7 @@ export class CodingCompletionHost {
 }
 
 /** The engine's messages in the language of this computer. Clients show a question as the host wrote it. */
-export function personText(translate: AppTranslate): CodingPersonText {
+function personText(translate: AppTranslate): CodingPersonText {
   return (key, { pullRequests, base, attempts, hours, minutes }) => {
     switch (key) {
       case "coding.ask.noPullRequest":

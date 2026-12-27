@@ -242,6 +242,11 @@ import {
 } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
 import {
+  ATTACHMENT_RANGE_BYTES,
+  ATTACHMENT_RANGES_CAPABILITY,
+  decodeAttachmentRangeName,
+} from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
+import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
   BACKGROUND_PROCESSES_CAPABILITY,
   BACKGROUND_PROCESSES_ROUTES,
@@ -10703,18 +10708,20 @@ async function runRouteChecks() {
         [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
       );
       // The owner gets to the poster service, which refuses a text file. Each other member does not.
+      const roomPart = TEAM_API_ROUTES.attachmentRange("shared-room-file", 0, 3);
+      const parts = [await call("GET", roomPart, as(owner.sessionToken)), await call("GET", roomPart, as(adaToken))];
       const roomPoster = TEAM_API_ROUTES.attachmentPoster("shared-room-file");
       const posters = [
         await call("GET", roomPoster, as(owner.sessionToken)),
         await call("GET", roomPoster, as(adaToken)),
       ];
       check(
-        "shared-rooms-v1: only the owner reads the poster of a file of a shared room",
+        "shared-rooms-v1: only the owner reads the poster and the parts of a file of a shared room",
         isDeepStrictEqual(
-          posters.map((reply) => reply.status),
-          [415, 404],
+          [...posters, ...parts].map((reply) => reply.status),
+          [415, 404, 200, 404],
         ),
-        posters.map(summary),
+        [...posters, ...parts].map(summary),
       );
 
       const answers = callsOf("respondToApproval").length;
@@ -14626,6 +14633,45 @@ async function runRouteChecks() {
         posterNoToken.status === 401 &&
         callsOf("attachmentPoster").length === 4,
       [posterOfPicture, posterBroken, posterBusy, posterMissing, posterNoToken].map(summary),
+    );
+    // attachment-ranges-v1: a part of a file, with the access of the file itself.
+    const videoText = readFileSync(videoAttachmentPath, "utf8");
+    const part = (id: string, start: number | string, length: number, token: string | null = bobToken) =>
+      call("GET", `/v1/attachments/${id}/bytes?start=${start}&length=${length}`, token === null ? {} : { token });
+    const middle = await part("att-video", 2, 3);
+    const tail = await part("att-video", 2, 1024);
+    check(
+      "a part of a file gives its bytes with the type and the size of the whole file, and fewer bytes at the end",
+      decodeTeamProtocolSupportExpanded(previewV10.body).capabilities.includes(ATTACHMENT_RANGES_CAPABILITY) &&
+        middle.status === 200 &&
+        middle.text === videoText.slice(2, 5) &&
+        middle.headers.get("content-type") === "video/mp4" &&
+        middle.headers.get("content-disposition") === `attachment; filename*=UTF-8''${videoText.length}.part` &&
+        decodeAttachmentRangeName(`${videoText.length}.part`) === videoText.length &&
+        tail.text === videoText.slice(2),
+      { middle: middle.text, tail: tail.text, headers: Object.fromEntries(middle.headers) },
+    );
+    const refusedParts = [
+      await part("att-video", videoText.length, 1),
+      await part("att-video", 0, 0),
+      await part("att-video", 0, ATTACHMENT_RANGE_BYTES + 1),
+      await part("att-video", "-1", 1),
+      await part("att-missing", 0, 1),
+      await part("att-video", 0, 1, null),
+    ];
+    const partCodec = teamSideRouteCodec(TEAM_API_ROUTES.attachmentRange("att-video", 0, 1));
+    check(
+      "a part after the end gets 416, a wrong part 400, a missing file 404, no session 401, and a JSON answer is refused",
+      isDeepStrictEqual(
+        refusedParts.map((reply) => reply.status),
+        [416, 400, 400, 400, 404, 401],
+      ) &&
+        partCodec !== null &&
+        partCodec.request("", undefined) === null &&
+        refuses(() => partCodec.response("", 200, {})) &&
+        refuses(() => decodeAttachmentRangeName("clip.mp4")) &&
+        isBulkRpcPath(TEAM_API_ROUTES.attachmentRange("att-video", 0, 1)),
+      refusedParts.map(summary),
     );
     const posterPath = TEAM_API_ROUTES.attachmentPoster("att-video");
     const posterCodec = teamSideRouteCodec(posterPath);

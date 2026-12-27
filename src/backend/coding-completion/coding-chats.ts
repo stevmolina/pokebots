@@ -104,7 +104,7 @@ export interface CodingTurnBlock {
 }
 
 /** Whether a person wrote this message. The host and agents also write messages with the author `user`. */
-export function isPersonSender(memberId: string | undefined): boolean {
+function isPersonSender(memberId: string | undefined): boolean {
   return memberId === undefined || !isAutomaticSender({ id: memberId });
 }
 

@@ -9,7 +9,10 @@ const CHUNK_BYTES = 64 * 1_024;
  * The bytes that one `bytes=` range asks for, `"unsatisfiable"` when they all lie after the end of the file, or
  * `null` for the whole file. Multiple ranges and malformed values get the whole file.
  */
-function byteRange(header: string | null, size: number): { start: number; end: number } | "unsatisfiable" | null {
+export function byteRange(
+  header: string | null,
+  size: number,
+): { start: number; end: number } | "unsatisfiable" | null {
   const [, first = "", last = ""] = /^bytes=(\d*)-(\d*)$/u.exec(header ?? "") ?? [];
   if (first === "" && last === "") return null;
   if (first !== "" && last !== "" && Number(last) < Number(first)) return null;

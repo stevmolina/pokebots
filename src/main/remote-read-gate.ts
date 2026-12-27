@@ -39,6 +39,9 @@ export const REMOTE_READ_GATE_LIMITS: RemoteReadGateLimits = {
   maxHoldMs: 8_000,
 };
 
+/** The longest time that chat reads hold a part of a video that plays. */
+const PLAYBACK_HOLD_MS = 1_000;
+
 /** GET routes that can wait, under `/v1/agents/:agentId/`. */
 const BACKGROUND_AGENT_GETS =
   /^\/v1\/agents\/[^/]+\/(?:memories|routines|routines\/[^/]+\/runs|skills|analytics|usage)$/u;
@@ -111,6 +114,8 @@ interface ServerGate {
   chats: number;
   active: number;
   waiting: Waiter[];
+  /** The parts of videos that wait for the chat reads. */
+  playback: Set<Deferred.Deferred<void>>;
 }
 
 export class RemoteReadGate {
@@ -136,6 +141,7 @@ export class RemoteReadGate {
           Effect.ensuring(
             Effect.sync(() => {
               gate.chats -= 1;
+              if (gate.chats === 0) this.#releasePlayback(gate);
               this.#pump(serverId, gate);
             }),
           ),
@@ -162,10 +168,30 @@ export class RemoteReadGate {
     });
   }
 
+  /** Waits for the chat reads of a server that are out now, within a limit. It takes no place of a background read. */
+  afterChat(serverId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const gate = this.#servers.get(serverId);
+      if (!gate || gate.chats === 0) return Effect.void;
+      const go = Deferred.makeUnsafe<void>();
+      gate.playback.add(go);
+      return Deferred.await(go).pipe(
+        Effect.timeoutOrElse({ duration: PLAYBACK_HOLD_MS, orElse: () => Effect.void }),
+        Effect.ensuring(Effect.sync(() => gate.playback.delete(go))),
+      );
+    });
+  }
+
+  #releasePlayback(gate: ServerGate): void {
+    for (const go of gate.playback) Deferred.doneUnsafe(go, Effect.void);
+  }
+
   /** Lets each waiting read of a server go, as when the server leaves the list. Its request then fails. */
   forget(serverId: string): void {
     const gate = this.#servers.get(serverId);
-    if (gate) for (const waiter of [...gate.waiting]) this.#release(gate, waiter, "free");
+    if (!gate) return;
+    for (const waiter of [...gate.waiting]) this.#release(gate, waiter, "free");
+    this.#releasePlayback(gate);
   }
 
   clear(): void {
@@ -175,7 +201,7 @@ export class RemoteReadGate {
   #gate(serverId: string): ServerGate {
     const current = this.#servers.get(serverId);
     if (current) return current;
-    const created: ServerGate = { chats: 0, active: 0, waiting: [] };
+    const created: ServerGate = { chats: 0, active: 0, waiting: [], playback: new Set() };
     this.#servers.set(serverId, created);
     return created;
   }

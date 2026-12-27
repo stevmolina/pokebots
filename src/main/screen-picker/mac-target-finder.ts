@@ -70,6 +70,8 @@ const MIN_WINDOW_SIZE = { width: 40, height: 20 };
 const MAX_RAISED_SHARE = 0.9;
 /** Below this the user cannot see the window. */
 const MIN_ALPHA = 0.05;
+/** More than the windows that one point has above the first window of the list. */
+const MAX_HIT_WINDOWS = 64;
 
 const SECURE_FIELD = "AXSecureTextField";
 const WINDOW_ROLES: ReadonlySet<string> = new Set(["AXWindow", "AXApplication"]);
@@ -79,12 +81,12 @@ const AREA_ROLES: ReadonlySet<string> = new Set(["AXScrollArea", "AXGroup"]);
 /** The app did not answer in time. The reader stops there: each more call would wait as long. */
 class AppNotResponding extends Schema.TaggedError<AppNotResponding>()("AppNotResponding", {}) {}
 
-/** A function that a later macOS can remove, or null. */
+/** A function that a later macOS can remove, or null. The picker works without it. */
 function optional<A>(load: () => A): A | null {
   try {
     return load();
   } catch (error) {
-    logger.warn("macOS has no function for a picture of a window:", toLogValue(error));
+    logger.warn("macOS does not have a function of the picker:", toLogValue(error));
     return null;
   }
 }
@@ -143,6 +145,16 @@ function loadNative() {
       "void *CGBitmapContextCreate(void *data, size_t width, size_t height, size_t bits, size_t rowBytes, void *space, uint32_t info)",
     ),
     drawImage: cg.func("CGContextDrawImage", "void", ["void *", rect, "void *"]),
+    // What the system asks itself for a click: it looks through the clear parts of a window.
+    windowNumberAt: optional(() => {
+      const objc = koffi.load("/usr/lib/libobjc.A.dylib");
+      const windowClass: Ref = objc.func("void *objc_getClass(const char *name)")("NSWindow");
+      const selector: Ref = objc.func("void *sel_registerName(const char *name)")(
+        "windowNumberAtPoint:belowWindowWithWindowNumber:",
+      );
+      const send = objc.func("objc_msgSend", "long", ["void *", "void *", point, "long"]);
+      return (at: PickPoint, below: number) => Number(send(windowClass, selector, at, below));
+    }),
     processPath: system.func("int proc_pidpath(int pid, _Out_ uint8_t *buffer, uint32_t size)"),
     booleanTrue,
     booleanFalse,
@@ -475,6 +487,22 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
     });
   }
 
+  function windowAt(at: PickPoint, listed: readonly PickWindow[]): PickWindow | null | undefined {
+    const { windowNumberAt } = native();
+    const primary = displayBounds().find(({ x, y }) => x === 0 && y === 0);
+    if (!windowNumberAt || !primary) return undefined;
+    // AppKit counts from the bottom of the primary display.
+    const point = { x: at.x, y: primary.height - at.y };
+    let below = 0;
+    for (let count = 0; count < MAX_HIT_WINDOWS; count += 1) {
+      below = windowNumberAt(point, below);
+      if (below <= 0) return null;
+      const window = listed.find(({ id }) => id === below);
+      if (window) return window;
+    }
+    return null;
+  }
+
   /** `desktopCapturer` lists only windows on the normal level: no palette, panel or menu. */
   function windowPixels(window: PickWindow): WindowPixels | null {
     const { windowImage, imageWidth, imageHeight, createColorSpace, createBitmap, drawImage, release } = native();
@@ -538,6 +566,7 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
   return {
     canReadItems: () => native().isTrusted() === true,
     windows,
+    windowAt,
     itemAt,
     describe,
     dock,

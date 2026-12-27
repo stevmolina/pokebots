@@ -236,6 +236,11 @@ export class RemoteServerClient {
    * `timeoutMs` applies to both HTTP and WebRTC requests.
    */
 
+  /** Waits for the chat reads of a server that are out now, within a limit. */
+  afterChat(serverId: string): Effect.Effect<void> {
+    return this.#readGate.afterChat(serverId);
+  }
+
   readonly fetch = Effect.fn("RemoteClient.fetch")(function* (
     this: RemoteServerClient,
     server: StoredRemoteServerView,

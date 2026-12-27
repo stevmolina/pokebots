@@ -375,7 +375,7 @@ export class ScreenPickerController {
   #targetAt(point: PickPoint): Target {
     if (this.#aboveRects().some((rect) => rectContains(rect, point))) return { kind: "above" };
     if (this.#dock && rectContains(this.#dock, point)) return { kind: "outside" };
-    const window = this.#windows.find(({ bounds }) => rectContains(bounds, point));
+    const window = this.#windowAt(point);
     const display = this.#options.screen.getAllDisplays().find(({ bounds }) => rectContains(bounds, point));
     if (!window || !display) return { kind: "outside" };
     // The menu bar, the Dock and the taskbar are outside the work area. A window can go under them, and
@@ -383,6 +383,12 @@ export class ScreenPickerController {
     const covers = rectIntersection(window.bounds, display.bounds);
     const fullScreen = covers !== null && isDeepStrictEqual(rounded(covers), display.bounds);
     return fullScreen || rectContains(display.workArea, point) ? { kind: "window", window } : { kind: "outside" };
+  }
+
+  #windowAt(point: PickPoint): PickWindow | null {
+    const hit = this.#options.finder?.windowAt?.(point, this.#windows);
+    if (hit !== undefined) return hit;
+    return this.#windows.find(({ bounds }) => rectContains(bounds, point)) ?? null;
   }
 
   #aboveRects(): Rectangle[] {
@@ -484,7 +490,7 @@ export class ScreenPickerController {
     if (!display || !region || region.width < MIN_REGION_SIZE || region.height < MIN_REGION_SIZE) return Effect.void;
     const rect = rounded(region);
     const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    const front = this.#windows.find(({ bounds }) => rectContains(bounds, centre));
+    const front = this.#windowAt(centre);
     const shared = front && rectIntersection(front.bounds, rect);
     const window = shared && area(shared) >= area(rect) * REGION_WINDOW_SHARE ? front : null;
     const pick = this.#addPick("region", rect, window?.appName ?? this.#options.screenName());
