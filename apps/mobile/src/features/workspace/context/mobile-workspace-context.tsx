@@ -235,6 +235,7 @@ import {
 } from "@/features/workspace/context/server-recovery-countdown";
 import { useConversationReads } from "@/features/workspace/context/use-conversation-reads";
 import { useServerOrder } from "@/features/workspace/context/use-server-order";
+import { useStartupServer } from "@/features/workspace/context/use-startup-server";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
 import { reduceAgentActivity } from "@/features/workspace/model/agent-activity";
@@ -360,8 +361,6 @@ const NO_IDS: string[] = [];
 /** A create whose answer got lost sends its id again and gets the first agent (`agent-create-operation-v1`). */
 const createOperationId = retryOperationIds(() => Crypto.randomUUID());
 const NO_AGENTS: MobileAgent[] = [];
-/** How long the app waits at start for the first server before it opens a server that is online. */
-const STARTUP_SERVER_WAIT_MS = 4_000;
 /**
  * How long the first attempt of a server shows as its first connection. The app loader covers home
  * and stops all touches in that time. A computer that sleeps can keep the attempt for 30 seconds,
@@ -1818,38 +1817,22 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     directoryRefresh.setActive(foreground);
   }, [foreground, directoryRefresh, conversationStore, connectionWaits, persistServer]);
 
-  // The app starts on the first server of the list. When that server does not connect soon, such as
-  // a computer that sleeps, the first server that is online opens instead. The saved order stays.
-  // A selection by the user, or the start server online, ends this. A hosted server stays selected:
-  // it starts only while it is selected, and a start takes longer than this wait. A start server that
-  // the phone shows from its cache looks online in its quiet first attempt. That look does not end
-  // this, and the server keeps that attempt: the app opens another server only after it.
-  const startupFallback = useRef(true);
-  const [startupWaitOver, setStartupWaitOver] = useState(false);
-  // The wait starts when the list of servers arrives, because the connections start then.
-  const startServerListed = servers.some((server) => server.id === activeServerId);
-  useEffect(() => {
-    if (!startServerListed) return;
-    const timer = setTimeout(() => setStartupWaitOver(true), STARTUP_SERVER_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [startServerListed]);
-  useEffect(() => {
-    if (!startupFallback.current) return;
-    const active = servers.find((server) => server.id === activeServerId);
-    if (active?.state === "online" || active?.hosted === true) {
-      startupFallback.current = false;
-      return;
-    }
-    if (active?.resuming === true) return;
-    const activeFailed = active?.state === "offline" || active?.state === "error";
-    if (!startupWaitOver && !activeFailed) return;
-    const online = sortByPreference(servers).find((server) => server.state === "online");
-    if (!online) return;
-    startupFallback.current = false;
-    loadGeneration.current += 1;
-    conversationStore.cancelRequests();
-    setActiveServerId(online.id);
-  }, [servers, activeServerId, startupWaitOver, sortByPreference, conversationStore]);
+  const openStartupServer = useCallback(
+    (serverId: string) => {
+      loadGeneration.current += 1;
+      conversationStore.cancelRequests();
+      setActiveServerId(serverId);
+    },
+    [conversationStore],
+  );
+  const endStartup = useStartupServer({
+    servers,
+    activeServerId,
+    lastServerId,
+    foreground,
+    sortByPreference,
+    open: openStartupServer,
+  });
 
   const handleTeamEvent = useCallback(
     (serverId: string, event: RemoteTeamEvent) => {
@@ -2322,7 +2305,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       respondToBrowserTakeover: (serverId, input) => runTeamRequest(respondToBrowserTakeover(teamApi(serverId), input)),
       respondToBrowserSecret: (serverId, input) => runTeamRequest(respondToBrowserSecret(teamApi(serverId), input)),
       selectServer: (id) => {
-        startupFallback.current = false;
+        endStartup();
         loadGeneration.current += 1;
         conversationStore.cancelRequests();
         setActiveServerId(id);
@@ -2459,7 +2442,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           ...current.filter((server) => server.id !== host.hostId),
           serverFromHost(host, "remote"),
         ]);
-        startupFallback.current = false;
+        endStartup();
         setActiveServerId(host.hostId);
         // Membership is already committed. Directory failure must not reuse the consumed invite.
         void refreshHosts().catch(() => undefined);
@@ -2882,6 +2865,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     applyHostColors,
     pushSidebarPins,
     preferenceStore,
+    endStartup,
   ]);
 
   const activeServer = useMemo(
