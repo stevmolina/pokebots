@@ -22,6 +22,7 @@ import {
   agentComputerUseEnabled,
   agentTaskLimit,
   type BranchAgentTaskInput,
+  CODING_SENDER_ID,
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentTaskActivity,
@@ -268,6 +269,29 @@ export class AgentTasks implements TaskLanes {
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
       .map((task) => this.#publicTask(task, awaited));
+  }
+
+  /** One open side thread of this agent, as `openTasks` gives it. */
+  openTask(agentId: string, taskId: string): AgentTask | null {
+    const task = this.#store.task(taskId);
+    return task?.agentId === agentId && task.closedAt === null ? this.#publicTask(task) : null;
+  }
+
+  /** The threads that a running worker of this agent works for. It reads only the threads with a message that runs. */
+  parentsOfRunningWorkers(agentId: string): Set<string> {
+    const busy = this.#mailbox.busyTaskIds();
+    if (busy.size === 0) return busy;
+    return new Set(
+      this.#store.openTaskIds(agentId).flatMap((taskId) => {
+        const worker = busy.has(taskId) ? this.openTask(agentId, taskId)?.worker : null;
+        return worker ? [worker.parentThreadId] : [];
+      }),
+    );
+  }
+
+  /** The end of a thread, as `settlementThread` reads it, without its times. */
+  lastReply(threadId: string) {
+    return this.#store.lastReply(threadId);
   }
 
   /** Every task thread of this agent, open or closed. */
@@ -861,8 +885,8 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The texts of a thread's messages that name a GitHub pull request, also for the agent's own chat. */
-  pullRequestTextsOf(threadId: string, opened: Map<string, number>): string[] {
-    return this.#store.pullRequestTexts(threadId, opened);
+  pullRequestTextsOf(threadId: string, opened: Map<string, number>, from?: string): string[] {
+    return this.#store.pullRequestTexts(threadId, opened, from);
   }
 
   #awaitedTaskIds(): Set<string> {
@@ -1418,6 +1442,8 @@ export class AgentTasks implements TaskLanes {
   #canChat(agentId: string, requesterIds: readonly string[]): boolean {
     return requesterIds.every(
       (personId) =>
+        // The host woke the chat for a person that it does not know any more.
+        personId !== CODING_SENDER_ID &&
         agentAccessRank(this.#hooks.personAgentLevel?.(personId, agentId) ?? "manage") >= agentAccessRank("chat"),
     );
   }

@@ -331,16 +331,16 @@ export class AgentThreadStore {
    * address, oldest first. Tool output is left out: a listing of many pull requests does not belong to
    * the thread.
    */
-  pullRequestTexts(threadId: string, opened?: Map<string, number>): string[] {
+  pullRequestTexts(threadId: string, opened?: Map<string, number>, from = ""): string[] {
     return databaseRows(
       this.#database.connection
         .prepare(
           `SELECT message_json FROM projection_thread_messages
            WHERE thread_id = ? AND author IN ('user', 'assistant', 'agent')
-             AND message_json LIKE '%github.com/%/pull/%'
+             AND created_at >= ? AND message_json LIKE '%github.com/%/pull/%'
            ORDER BY created_at, ordinal`,
         )
-        .all(threadId),
+        .all(threadId, from),
     ).flatMap((row) => {
       try {
         const message = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
@@ -366,6 +366,25 @@ export class AgentThreadStore {
         return [];
       }
     });
+  }
+
+  /** The end of a thread, for a caller that needs no times. It reads two rows. Null for an empty thread. */
+  lastReply(threadId: string): { replyStatus: string | null; userLast: boolean } | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        `SELECT
+           (SELECT status FROM projection_thread_messages
+            WHERE thread_id = ?1 AND author IN ('assistant', 'agent')
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS reply_status,
+           (SELECT author FROM projection_thread_messages WHERE thread_id = ?1
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS last_author`,
+      ).get(threadId),
+    );
+    const lastAuthor = row && optionalStringColumn(row, "last_author");
+    return row && lastAuthor
+      ? { replyStatus: optionalStringColumn(row, "reply_status"), userLast: lastAuthor === "user" }
+      : null;
   }
 
   /**

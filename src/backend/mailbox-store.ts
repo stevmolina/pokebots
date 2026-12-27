@@ -32,6 +32,7 @@ import {
   isConversationMessageSender,
   isMessageReaction,
   QUEUE_STEER_FALLBACKS,
+  threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-edit-v1";
@@ -116,7 +117,10 @@ interface StoredMessage {
   /** Its chat copy is already stored with the launch. Only the original parent can run it. */
   agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
-  /** Requesters inherited by a task whose result stays in its own chat. */
+  /**
+   * Requesters inherited by a task whose result stays in its own chat, or the people whose coding request
+   * a message of the host (`CODING_SENDER_ID`) continues.
+   */
   taskRequesterIds?: string[];
   /** The task brief came from an external conversation. This does not route the answer there. */
   taskFromExternalChat?: true;
@@ -173,6 +177,11 @@ interface StoredMessage {
    * on every other message.
    */
   agentSetup?: true;
+  /**
+   * A script of this computer sent it with the rights of the person, so it is no request of a person for
+   * coding work. Absent on every other message, and on messages of builds before this field.
+   */
+  scripted?: true;
   createdAt: string;
 }
 
@@ -299,6 +308,8 @@ interface EnqueueInput {
   welcome?: boolean;
   /** The first message that another agent gave a new agent, which can end with no answer. */
   agentSetup?: boolean;
+  /** A script of this computer sent the message, not a person. */
+  scripted?: boolean;
   draftIds?: string[];
   /** An audio draft of what the user said. Kept with the message, not sent to the recipient. */
   voiceRecordingDraftId?: string;
@@ -326,7 +337,20 @@ export interface OpenChatLane {
   deliveries: Array<{ id: string; status: QueueDeliveryStatus; fromPerson: boolean; createdAt: string }>;
 }
 
+/** One message of a chat, as `MailboxStore.chatMessages` gives it. `memberId` names who wrote a `user` message. */
+export interface MailboxChatMessage {
+  deliveryId: string;
+  status: QueueDelivery["status"];
+  sender: "user" | "agent" | "routine";
+  memberId?: string;
+  scripted?: true;
+  text: string;
+  createdAt: number;
+}
+
 export interface DeliveryContext {
+  /** A script of this computer sent it, not a person. */
+  scripted?: true;
   agentTaskResult?: true;
   delivery: QueueDelivery;
   agentTaskRequest?: AgentTaskRequest;
@@ -878,6 +902,7 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
+        ...(input.scripted ? { scripted: true as const } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -2544,6 +2569,57 @@ export class MailboxStore {
     return origins;
   }
 
+  /**
+   * The messages that this chat of an agent got, oldest first: its own chat (`taskId` null) or a side
+   * thread. No channel work, external message or hidden setup message. For host checks of who asked for what.
+   */
+  chatMessages(agentId: string, taskId: string | null): MailboxChatMessage[] {
+    const messages = this.#messagesById();
+    return this.#state.deliveries
+      .flatMap((delivery) => {
+        const message = delivery.recipientAgentId === agentId ? messages.get(delivery.messageId) : undefined;
+        if (!message || message.channelId || message.messaging || message.welcome || message.agentSetup) return [];
+        if (this.#taskIdOf(delivery, messages) !== taskId) return [];
+        return [
+          {
+            deliveryId: delivery.id,
+            status: delivery.status,
+            sender: message.sender.kind,
+            ...(message.senderMember ? { memberId: message.senderMember.id } : {}),
+            ...(message.scripted ? { scripted: message.scripted } : {}),
+            text: message.text,
+            createdAt: Date.parse(message.createdAt) || 0,
+          },
+        ];
+      })
+      .sort((left, right) => left.createdAt - right.createdAt);
+  }
+
+  /**
+   * The chats that the host itself wrote to as `hostSenderId`, by `threadSettlementKey`, each with the time
+   * of the last message of a person there. Such a chat has a host message with the author of a person.
+   */
+  personTimesBeside(hostSenderId: string): Map<string, number> {
+    const times = new Map<string, number>();
+    const messages = this.#messagesById();
+    const written: StoredDelivery[] = [];
+    const chats = new Set<string>();
+    for (const delivery of this.#state.deliveries) {
+      const message = messages.get(delivery.messageId);
+      if (message?.sender.kind !== "user") continue;
+      if (message.senderMember?.id !== hostSenderId) written.push(delivery);
+      else chats.add(threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main"));
+    }
+    if (chats.size === 0) return times;
+    for (const key of chats) times.set(key, 0);
+    for (const delivery of written) {
+      const key = threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main");
+      const known = times.get(key);
+      if (known !== undefined) times.set(key, Math.max(known, Date.parse(delivery.createdAt) || 0));
+    }
+    return times;
+  }
+
   /** Includes detached tasks without giving them a return address or cancellation rights. */
   settlementOrigins(): Map<string, { agentId: string; threadId: string; launchedAt: number }> {
     const origins = new Map<string, { agentId: string; threadId: string; launchedAt: number }>();
@@ -2575,7 +2651,11 @@ export class MailboxStore {
   taskBriefRequesters(taskId: string): readonly string[] {
     const brief = this.#state.messages.find(
       (message) =>
-        message.taskId === taskId && !message.agentTaskResult && (message.agentTaskRequest || message.taskRequesterIds),
+        message.taskId === taskId &&
+        // A wake of the host for coding work carries requesters of its own, and it is no brief.
+        message.sender.kind !== "user" &&
+        !message.agentTaskResult &&
+        (message.agentTaskRequest || message.taskRequesterIds),
     );
     return brief?.agentTaskRequest?.requesterIds ?? brief?.taskRequesterIds ?? [];
   }
@@ -4391,6 +4471,7 @@ export class MailboxStore {
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
       ...(message.senderMember ? { senderMember: message.senderMember } : {}),
+      ...(message.scripted ? { scripted: message.scripted } : {}),
       // A start_task brief is a message from the agent to itself. A later message to another
       // session of the same agent is not, so the prompt must not treat every self-message as a brief.
       ...(message.sender.kind === "agent" &&
@@ -4850,6 +4931,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.expectsReply === undefined || value.expectsReply === false) &&
     (value.welcome === undefined || value.welcome === true) &&
     (value.agentSetup === undefined || value.agentSetup === true) &&
+    (value.scripted === undefined || value.scripted === true) &&
     isString(value.createdAt)
   );
 }

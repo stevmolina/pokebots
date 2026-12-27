@@ -915,6 +915,16 @@ cannot see it. The channel threads of the agent
 turn also carries its own self-contained context packet. The instance transfer file keeps `taskLimit`, and its server
 preferences keep the host turn limits.
 
+### Coding completion
+
+`CodingChats` (`src/backend/coding-completion/coding-chats.ts`) connects the coding completion engine to
+the chats. `#sendUserMessage` gives each message of a person to the engine before anything can start its
+turn. The chat of an open request is in `backgroundWork` of the runtime snapshot, so each client, also a
+released one, shows it in Working. `AttentionRegistry.askHostQuestion` shows the question of the host as a
+detached prompt with no provider client. A wake is a message with the sender `coding-completion`: it does
+not promote internal work, close a question, retry a usage limit or count as a message of the person. See
+[Coding completion](../coding-completion.md).
+
 ### Run on
 
 One agent can run its sessions on more than one machine. The agent lives on one **home** server. That server

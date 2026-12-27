@@ -15,6 +15,7 @@ import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-su
 import { AgentTables } from "../backend/agent-data/agent-tables";
 import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { BrainService, type BrainSkipReason, isBrainConnection } from "../backend/brain-service";
+import { CODING_COMPLETION_ON } from "../backend/coding-completion/coding-completion-tool";
 import { type CrmHandle, createCrm } from "../backend/crm/crm";
 import { CrmError } from "../backend/crm/crm-handle";
 import { stripeSource } from "../backend/crm/crm-stripe";
@@ -276,6 +277,8 @@ import {
   claudeUserSetupControl,
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
+import { CodingCompletionHost } from "./coding-completion-host";
+import { CodingGitHubReader } from "./coding-github";
 import { createComputerIdle } from "./computer-idle";
 import { computerLiveViewUrl } from "./computer-live-view";
 import {
@@ -790,6 +793,8 @@ const TEARDOWN_ORDER = {
   passwordManagers: 106.75,
   // Before the GitHub connection and the agent service: a sweep reads both.
   threadAutoArchive: 106.9,
+  // Before the GitHub connection and the agent service: a sweep reads GitHub and wakes agents.
+  codingCompletion: 106.92,
   // Before the agent service: it refreshes the agents' sessions.
   nativeIntegrationCheck: 106.94,
   // Before the agent service: a listener starts turns in it.
@@ -3793,6 +3798,20 @@ export async function createApplicationServices({
       clearInterval(timer);
     });
   }
+  // Holds a coding request open until its pull requests are merged (`docs/coding-completion.md`).
+  const codingCompletion = new CodingCompletionHost({
+    service,
+    userData: app.getPath("userData"),
+    github: new CodingGitHubReader({
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    }),
+    translate: language.translate,
+    ...(verifiedWork ? { verification: (agentId, taskId) => verifiedWork.status(agentId, taskId ?? "main") } : {}),
+    enabled: CODING_COMPLETION_ON,
+    sweepMs: appVariant === "dev" ? developmentDurationMs(process.env.OPENBOT_DEV_CODING_SWEEP_MS) : null,
+    wakeDelayMs: appVariant === "dev" ? developmentDurationMs(process.env.OPENBOT_DEV_CODING_WAKE_MS) : null,
+  });
+  teardown.push(TEARDOWN_ORDER.codingCompletion, "the coding completion checks", () => codingCompletion.close());
   const threadSettlement = new ThreadSettlementService({
     store: threadSettlementStore,
     facts: (agentIds) => {
@@ -5679,6 +5698,7 @@ export async function createApplicationServices({
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
       });
       yield* eventsRuntime.start();
+      codingCompletion.start();
       roomsListener?.start();
       yield* channelBridge.start();
       yield* sharedRooms.start();

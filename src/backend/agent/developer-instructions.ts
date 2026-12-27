@@ -460,6 +460,10 @@ export function steerNote(sender: "user" | "teammate"): string {
 
 const BACKGROUND_WAKE_START = "<openbot_background_wake>";
 
+/** Around the criteria of open coding work (`coding-chats.ts`). */
+export const CODING_WORK_BLOCK_START = "<openbot_coding_work>";
+export const CODING_WORK_BLOCK_END = "</openbot_coding_work>";
+
 /**
  * The prompt that connects an agent's wake-up for a finished background command to its open turn
  * (`AcpFlavor.wakesAfterPromptEnds`). The model reads it; the chat does not show it.
@@ -483,7 +487,7 @@ export const SELF_WAKE_NOTE = [
 
 /**
  * Whether a user text block is one that `memoryContextUpdate`, `sectionTeammatesUpdate`,
- * `instructionsFileUpdate`, the turn style reminder, `steerNote` or a background wake note wrote,
+ * `instructionsFileUpdate`, the turn style reminder, `steerNote`, a background wake note or open coding work wrote,
  * not text that a person wrote.
  */
 export function isTurnContextBlock(text: string): boolean {
@@ -496,6 +500,7 @@ export function isTurnContextBlock(text: string): boolean {
     TURN_STYLE_START,
     STEER_NOTE_START,
     BACKGROUND_WAKE_START,
+    CODING_WORK_BLOCK_START,
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
@@ -507,7 +512,7 @@ export function isTurnContextBlock(text: string): boolean {
  */
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_turn_style|openbot_steer|openbot_background_wake)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_turn_style|openbot_steer|openbot_background_wake|openbot_coding_work)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

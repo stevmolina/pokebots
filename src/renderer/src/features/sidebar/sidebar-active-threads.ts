@@ -2,6 +2,7 @@ import { expandAttachmentReferences } from "@pokebots/contracts/attachment-refer
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import {
   type AgentQueueWait,
+  CODING_SENDER_ID,
   type ConversationSubagent,
   type ConversationTurnTrace,
   type QueueDelivery,
@@ -203,6 +204,7 @@ interface ShelfMessage {
   turnId?: string | undefined;
   status?: string | undefined;
   subagents?: readonly ConversationSubagent[] | undefined;
+  senderMember?: { id: string } | undefined;
 }
 
 /**
@@ -220,7 +222,10 @@ export function sidebarThreadMessageActivity(
   workId: string | undefined,
   queue: readonly QueueDelivery[],
 ) {
-  const latestUser = messages.findLast((message) => message.author === userAuthor);
+  // The host wakes a chat with the author of a person. The row keeps the request of the person.
+  const latestUser = messages.findLast(
+    (message) => message.author === userAuthor && message.senderMember?.id !== CODING_SENDER_ID,
+  );
   const lastTrace = messages.findLast((message) => message.trace?.endedAt)?.trace;
   const userBody = latestUser?.body ?? latestUser?.text;
   const userDelivery = queue.findLast((item) => item.sender.kind === "user");

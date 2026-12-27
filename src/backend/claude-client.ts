@@ -35,7 +35,7 @@ import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
 import { agentScreenDisplay } from "./agent/agent-screens";
-import { isTurnContextBlock } from "./agent/developer-instructions";
+import { isTurnContextBlock, withoutTurnContext } from "./agent/developer-instructions";
 import {
   type ClaudePlanState,
   foldClaudePlanCall,
@@ -3994,9 +3994,9 @@ function readInputText(params: unknown): string {
 
 function messageText(message: unknown): string {
   if (!isRecord(message)) return "";
-  if (isString(message.content)) return message.content;
+  if (isString(message.content)) return userText(message, message.content);
   if (!Array.isArray(message.content)) return "";
-  return message.content
+  const text = message.content
     .filter(isRecord)
     .filter(
       (block) =>
@@ -4007,6 +4007,12 @@ function messageText(message: unknown): string {
     )
     .map((block) => block.text)
     .join("\n");
+  return userText(message, text);
+}
+
+/** Claude gets one text for all input items, so a turn context block can stand before the user's text in it. */
+function userText(message: DynamicRecord, text: string): string {
+  return message.role === "user" ? withoutTurnContext(text) : text;
 }
 
 /** The text a message placed before its first thinking block, with the break that follows it. */

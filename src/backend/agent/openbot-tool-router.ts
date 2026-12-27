@@ -58,6 +58,7 @@ import {
   agentNewChatAllowed,
   agentPermissionLevel,
   agentQuickAcknowledgementEnabled,
+  CODING_SENDER_ID,
   COMPUTER_USE_MCP_SERVER_ID,
   channelAllowsBrowser,
   channelBrowserAgent,
@@ -104,6 +105,8 @@ import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
+import type { CodingChats } from "../coding-completion/coding-chats";
+import { handleCodingWorkTool } from "../coding-completion/coding-completion-tool";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
 import type { IntegrationCredential } from "../integration-credential";
@@ -581,6 +584,7 @@ export interface OpenBotToolRouterOptions {
   routines: RoutineScheduler;
   memories: AgentMemories;
   waits: AgentWaits;
+  coding: CodingChats;
   tasks: AgentTasks;
   messagePins: MessagePins;
   drain: DrainScheduler;
@@ -664,6 +668,7 @@ export class OpenBotToolRouter {
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
+  readonly #coding: CodingChats;
   readonly #tasks: AgentTasks;
   readonly #messagePins: MessagePins;
   readonly #drain: DrainScheduler;
@@ -740,6 +745,7 @@ export class OpenBotToolRouter {
     this.#routines = options.routines;
     this.#memories = options.memories;
     this.#waits = options.waits;
+    this.#coding = options.coding;
     this.#tasks = options.tasks;
     this.#messagePins = options.messagePins;
     this.#drain = options.drain;
@@ -2826,6 +2832,17 @@ export class OpenBotToolRouter {
     });
     if (waitResult) return waitResult;
 
+    const codingResult = yield* handleCodingWorkTool(
+      params,
+      {
+        agentId: senderAgentId,
+        taskId: callerTaskId,
+        inExecutionThread: caller.inExecutionThread && callerTaskId === null,
+      },
+      this.#coding,
+    );
+    if (codingResult) return codingResult;
+
     const taskResult = yield* this.#tasks.handleTool(params, {
       ...caller,
       requesterIds: () => this.#turnRequesters(senderAgentId, params.turnId),
@@ -3331,6 +3348,9 @@ export class OpenBotToolRouter {
     if (!agent || !isAgentComputerTool(params.tool))
       return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
     const [requester, another] = this.#turnRequesters(agent.id, params.turnId);
+    // Nobody knows for whom the host woke the chat, so no account and no key of this server is right.
+    if (requester === CODING_SENDER_ID || another === CODING_SENDER_ID)
+      return openBotToolFailure(sourceText("error.connector.agentComputerMemberSignInNeeded"));
     const needsAdmin =
       requester !== undefined &&
       !another &&
@@ -3651,7 +3671,13 @@ export class OpenBotToolRouter {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)) &&
+      deliveries.every(
+        ({ delivery, senderMember }) =>
+          delivery.sender.kind === "user" &&
+          // The host wrote a wake for coding work, also when it continues the request of this person.
+          senderMember?.id !== CODING_SENDER_ID &&
+          !this.#remoteMember(delivery.messageId),
+      ) &&
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
           !this.#messaging.store.linkForThread(executionThreadId) &&
@@ -3686,19 +3712,22 @@ export class OpenBotToolRouter {
   /**
    * The people who sent the messages of this turn, as their `senderMember` ids. A message with no
    * sender is from a person on this computer who is signed out. Agent-started tasks also carry
-   * the requesters of the turn that started them.
+   * the requesters of the turn that started them. A wake of the host for coding work carries the people
+   * whose request it continues. With none, its own id stays, which has no access: an empty list would pass
+   * each check.
    */
   #turnRequesters(agentId: string, turnId: string): string[] {
     const threadId = this.#conversation.snapshotWithTurn(agentId, turnId)?.threadId;
     const taskId = threadId ? this.#tasks.taskForThread(threadId) : null;
     const ids = new Set(taskId ? this.#mailbox.taskBriefRequesters(taskId) : []);
-    for (const { delivery, agentTaskRequest, taskRequesterIds } of this.#mailbox.findDeliveriesByTurn(
+    for (const { delivery, agentTaskRequest, taskRequesterIds, senderMember } of this.#mailbox.findDeliveriesByTurn(
       agentId,
       turnId,
     )) {
       for (const id of agentTaskRequest?.requesterIds ?? taskRequesterIds ?? []) ids.add(id);
       if (delivery.sender.kind !== "user") continue;
-      ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      if (senderMember?.id === CODING_SENDER_ID && taskRequesterIds?.length) continue;
+      ids.add(senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
     }
     return [...ids];
   }
