@@ -1328,6 +1328,30 @@ export class MailboxStore {
     );
   }
 
+  /** The deliveries of the turn that this lane starts or runs. Empty for a turn that has none. */
+  laneTurnDeliveryIds(agentId: string, taskId: string | null): string[] {
+    return this.#state.deliveries
+      .filter(
+        (delivery) =>
+          delivery.recipientAgentId === agentId &&
+          (delivery.status === "starting" || delivery.status === "running") &&
+          this.#laneOf(delivery) === taskId,
+      )
+      .map((delivery) => delivery.id);
+  }
+
+  /** The queued deliveries of this lane that can start and whose sender is a user, in queue order. */
+  startableUserDeliveries(agentId: string, taskId: string | null): Array<{ id: string; createdAt: string }> {
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return [];
+    const messages = this.#messagesById();
+    return queued.flatMap((delivery) => {
+      if (this.#laneOf(delivery, messages) !== taskId || !this.#mayStart(delivery)) return [];
+      const message = this.#requireMessage(delivery.messageId, messages);
+      return message.sender.kind === "user" ? [{ id: delivery.id, createdAt: message.createdAt }] : [];
+    });
+  }
+
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
   laneQueuedIds(agentId: string, taskId: string | null): string[] {
     const messages = this.#messagesById();
@@ -2063,8 +2087,11 @@ export class MailboxStore {
    */
   nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
+    // The scheduler asks for each lane of each agent, and most have no queue: skip the message index.
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return null;
     const messages = this.#messagesById();
-    const delivery = this.#queuedFor(agentId).find(
+    const delivery = queued.find(
       (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
