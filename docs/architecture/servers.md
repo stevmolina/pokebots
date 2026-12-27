@@ -1970,14 +1970,17 @@ client is connected to one server at a time, so it asks that server only.
 
 These requests use `host-update-timed-v1` (Pokebots only). A `when-idle` restart can wait for hours on a
 busy server. A timed restart makes the backup copy while the agents work, gives them 15 seconds, then
-restarts. It still waits for work that a stop would lose, such as a file transfer (`holdsTimedRestart` in
-`update-readiness.ts`). The snapshot reports `when-idle`, because the mode list of
+restarts. An agent that writes an answer at that moment gets up to 2 minutes more, so the user does not see
+half of it (`writingAnswer`). The restart still waits for work that a stop would lose, such as a file
+transfer (`holdsTimedRestart` in `update-readiness.ts`). The snapshot reports `when-idle`, because the mode list of
 `host-update-v1` is frozen. A client falls back to `when-idle` for a host without the capability.
 
 Before a timed restart, `agent-resume-file.ts` writes `agent-resume.json`, and the agent service keeps
 the messages of the running turns open in place of marking them failed. The next start reads the mark
 once (24 h at most). `boot-recovery.ts` then sends each stopped turn again with a note that tells the
-agent to check what it finished before it continues, and the chat shows that it continues. A turn that
+agent to check what it finished before it continues. The chat shows nothing about the restart: a cut answer
+is removed, and the agent writes it again from its start. In a channel, that text becomes a step of the
+turn. A turn that
 waited for an approval asks again. A command that ran, such as a build, stopped with the restart. Work
 that an agent left in the background after its turn ended does not start again. A crash has no mark, so
 its turns stay interrupted. `bun run test:update-resume` and `bun run test:update-all-servers` check both
@@ -1985,7 +1988,7 @@ parts.
 
 An approved update of the desktop app follows the same rule. `pokebots-update-job.ts` lets the job copy the
 app while the agents work. It then quits when they stop, or 15 seconds after the approval, with the mark
-set. Each server on this computer gets a `continue-turns` command and writes its own mark. A quit that
+set. An answer that an agent writes holds the quit for at most 40 seconds, because the job waits 60. Each server on this computer gets a `continue-turns` command and writes its own mark. A quit that
 does not start takes the mark back. Turns that this computer runs for a joined server continue too, when
 that server has `session-runner-pause-v1`. A server without it would fail them, so they hold the quit as
 before.

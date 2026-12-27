@@ -9,7 +9,9 @@
 //      removes the resume mark.
 //   2. The mark: it is used once, and an old or damaged one is not used.
 //   3. For each provider: the turn of an own chat, of a side thread and of a channel task that the restart
-//      stops continues one time in the same provider session, before a message that waits, and shows one line.
+//      stops continues one time in the same provider session, before a message that waits. The chat shows
+//      no line about the restart and no part of the answer that the restart cut.
+//      An answer that an agent writes holds the restart for a limited time.
 //   4. A turn that ended while the server stopped does not run again (Codex, whose history tells it).
 //   5. Control: a restart with no mark, as after a crash, leaves the turn interrupted.
 //   6. The Mac path, with the real update job of the app and the real service: an approved update waits 15
@@ -42,6 +44,8 @@ const historyPath = join(root, "history.jsonl");
 const fakeCodex = join(root, "codex");
 const fakeOpenCode = join(root, "opencode");
 const NOTE = "Pokebots restarted to install an update";
+/** The first words of an answer that the restart cuts. */
+const CUT = "**Read";
 
 // Before the service modules load: the provider processes and the stores read the home folder.
 process.env.HOME = home;
@@ -60,6 +64,7 @@ const FAKE_START = `#!/usr/bin/env node
 const fs = require("node:fs");
 const NL = String.fromCharCode(10);
 const NOTE = ${JSON.stringify(NOTE)};
+const CUT = ${JSON.stringify(CUT)};
 const LOG = ${JSON.stringify(logPath)};
 const HISTORY = ${JSON.stringify(historyPath)};
 const append = (path, entry) => fs.appendFileSync(path, JSON.stringify(entry) + NL);
@@ -68,7 +73,7 @@ const log = (entry) => append(LOG, { pid: process.pid, ...entry });
 const isTitle = (text) => text.includes("Write a concise 3 to 6 word title summarizing the user's request below.");
 const current = (text) => text.split("--- current message ---").at(-1);
 /** How a turn ends: with an answer, not at all, or only in the provider history. */
-const ending = (text) => isTitle(text) || text.includes(NOTE) ? "answer" : current(text).includes("HOLD") ? "never" : current(text).includes("SILENT") ? "history" : "answer";
+const ending = (text) => isTitle(text) || text.includes(NOTE) ? "answer" : current(text).includes("HOLD") ? "cut" : current(text).includes("SILENT") ? "history" : "answer";
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -129,7 +134,7 @@ function handle(message) {
       result({ turn: { id, status: "inProgress", items: [] } });
       write({ method: "turn/started", params: { threadId, turn: { id } } });
       const how = ending(text);
-      if (how === "never") return;
+      if (how === "cut") return write({ method: "item/agentMessage/delta", params: { threadId, turnId: id, itemId: "message-" + id, delta: CUT } });
       append(HISTORY, { threadId, id, status: "completed" });
       if (how === "history") return;
       setTimeout(() => {
@@ -172,6 +177,8 @@ function handle(message) {
     case "session/prompt": {
       const text = (params.prompt || []).map((item) => item.text || "").join(NL);
       if (!isTitle(text)) log({ sessionId: params.sessionId, text });
+      if (ending(text) === "cut")
+        write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: CUT } } } });
       if (ending(text) !== "answer") return open.set(params.sessionId, message.id);
       write({ method: "session/update", params: { sessionId: params.sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } } });
       return result({ stopReason: "end_turn" });
@@ -205,6 +212,7 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 /** A server with an update ready, whose copy and work the check controls. */
 function updateHost(options: {
   agentTimeMs: number;
+  answerTimeMs?: number;
   installFails?: boolean;
   night?: NightWindow;
   clientInUse?: () => boolean;
@@ -219,7 +227,7 @@ function updateHost(options: {
     errorCode: null,
   };
   const marks: boolean[] = [];
-  const state = { reasons: ["agent-turn"], copies: 0, copyEnds: () => {}, installs: 0, marks };
+  const state = { reasons: ["agent-turn"], writingAnswer: false, copies: 0, copyEnds: () => {}, installs: 0, marks };
   const updater = Object.assign(new EventEmitter(), {
     getStatus: () => status,
     checkForUpdates: () => Effect.succeed(status),
@@ -248,7 +256,11 @@ function updateHost(options: {
   };
   const update = new RequestedUpdate({
     updater,
-    describeReadiness: () => ({ safeToRestart: state.reasons.length === 0, reasons: state.reasons }),
+    describeReadiness: () => ({
+      safeToRestart: state.reasons.length === 0,
+      reasons: state.reasons,
+      writingAnswer: state.writingAnswer,
+    }),
     preference,
     savePreference: (change) => Effect.succeed({ ...preference, ...change }),
     resumeAgentsAfterRestart: (resume) => state.marks.push(resume),
@@ -256,6 +268,7 @@ function updateHost(options: {
     pollMs: 20,
     graceMs: 5,
     agentTimeMs: options.agentTimeMs,
+    ...(options.answerTimeMs === undefined ? {} : { answerTimeMs: options.answerTimeMs }),
     ...(options.night ? { night: options.night } : {}),
     ...(options.clientInUse ? { clientInUse: options.clientInUse } : {}),
   });
@@ -369,8 +382,14 @@ const settled = (id: string) =>
     return isDone(status) ? status : null;
   });
 
-const restartLines = (messages: readonly { id: string }[]) =>
-  messages.filter((message) => message.id.endsWith(":restart-continuation")).length;
+/** What a chat shows of the restart: a line about it, or the first words of the cut answer. */
+const restartTraces = (
+  messages: readonly { id: string; text: string; author: string; itemType?: string | undefined }[],
+) =>
+  messages
+    .filter((message) => message.author !== "user" && message.itemType !== "commentary")
+    .filter((message) => message.author === "system" || message.text.includes(CUT))
+    .map((message) => message.text);
 
 async function checkProvider(provider: Provider) {
   const first = await start(provider);
@@ -433,6 +452,12 @@ async function checkProvider(provider: Provider) {
     for (const name of ["own chat", "side thread", "channel"]) {
       assert.equal(loggedTurns(`HOLD ${name} work ${provider}`).length, 1, `One ${name} turn before restart.`);
     }
+    await waitFor("the service to report the answer", () => first.service.writingAnswer());
+    // The channel copies an answer of OpenCode only when a step of it ends.
+    if (provider === "codex")
+      await waitFor("the channel to show the cut answer", () =>
+        first.service.channels.page(channelId).messages.some((entry) => entry.message.text.includes(CUT)),
+      );
     const waiting = await send(chat.id, `Second message ${provider}`);
     const mark = allTurns().length;
 
@@ -471,9 +496,14 @@ async function checkProvider(provider: Provider) {
     );
 
     const messages = (await runCauseEffect(next.service.readConversation(chat.id))).messages;
-    assert.equal(restartLines(messages), 1, "The chat says one time that the agent continues.");
+    assert.deepEqual(restartTraces(messages), [], "The chat shows nothing of the restart.");
+    assert.ok(
+      messages.some((message) => message.text === "Done."),
+      "The chat shows the full answer.",
+    );
     assert.equal(messages.filter((message) => message.id === work).length, 1, "The request shows one time.");
-    assert.equal(restartLines(next.service.readTask(threads.id, task.id).messages), 1);
+    assert.deepEqual(restartTraces(next.service.readTask(threads.id, task.id).messages), []);
+    assert.deepEqual(restartTraces(page.messages.map((entry) => entry.message)), [], "Nor does the channel.");
     assert.equal(page.tasks.length, 1, "The channel keeps one task.");
     assert.equal(existsSync(next.resumeFile), false, "The mark is used.");
     return { turnsAfterRestart: after.length, notes: notes.length };
@@ -582,6 +612,7 @@ async function checkMacUpdate() {
     now: () => clock,
   });
   let transfers = false;
+  let writingAnswer = false;
   const readiness = () =>
     checkRestartReadiness({
       agentWork: first.service.hasActiveWork(),
@@ -590,6 +621,7 @@ async function checkMacUpdate() {
       activeFileTransfers: transfers,
       updaterBusy: false,
       initializationPending: false,
+      writingAnswer,
     });
   const resumeAgentsAfterRestart = (resume: boolean) => {
     first.service.continueTurnsAfterStop(resume);
@@ -616,7 +648,14 @@ async function checkMacUpdate() {
       assert.equal(quit.busy(), true, "The script asks again later.");
       transfers = false;
       installRequest(directory, commit, "quit");
-      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits at the limit.");
+      writingAnswer = true;
+      assert.equal(job.shouldQuitForInstall(readiness), false, "An answer that is being written holds the quit.");
+      writingAnswer = false;
+      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits when the answer is complete.");
+      writingAnswer = true;
+      clock += 40_000;
+      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits before the script stops waiting.");
+      writingAnswer = false;
     },
   );
 
@@ -686,6 +725,31 @@ try {
     await waitFor("the restart to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
     state.reasons = [];
     await waitFor("the restart", () => state.installs === 1);
+  });
+
+  await check("an answer that is being written holds the restart until it ends", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 50 });
+    state.writingAnswer = true;
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    state.copyEnds();
+    await new Promise((done) => setTimeout(done, 400));
+    assert.equal(state.installs, 0, "The answer holds the restart.");
+    state.writingAnswer = false;
+    await waitFor("the restart", () => state.installs === 1);
+  });
+
+  await check("an answer that does not end holds the restart for a limited time", async () => {
+    const { state, update } = updateHost({ agentTimeMs: 50, answerTimeMs: 200 });
+    state.writingAnswer = true;
+    await runCauseEffect(update.start(member, "timed"));
+    await waitFor("the copy to start", () => state.copies === 1);
+    const copied = Date.now();
+    state.copyEnds();
+    await waitFor("the restart", () => state.installs === 1);
+    const waitedMs = Date.now() - copied;
+    assert.ok(waitedMs >= 250, `The answer got ${waitedMs} ms.`);
+    return { waitedMs };
   });
 
   await check("a file transfer holds the restart after the time ended", async () => {

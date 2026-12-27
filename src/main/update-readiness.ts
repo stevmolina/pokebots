@@ -18,11 +18,15 @@ export interface RestartReadinessInput {
   updaterBusy: boolean;
   /** First initialization — including database migrations — has not succeeded yet. */
   initializationPending: boolean;
+  /** AgentService.writingAnswer: an agent writes text to the user now. */
+  writingAnswer?: boolean;
 }
 
 export interface RestartReadiness {
   safeToRestart: boolean;
   reasons: string[];
+  /** An agent writes text to the user now. Not a reason: released clients show reasons, and the turn is one. */
+  writingAnswer?: boolean;
 }
 
 export function checkRestartReadiness(input: RestartReadinessInput): RestartReadiness {
@@ -31,11 +35,17 @@ export function checkRestartReadiness(input: RestartReadinessInput): RestartRead
   if (input.activeFileTransfers) reasons.push("file-transfer");
   if (input.updaterBusy) reasons.push("update-operation");
   if (input.initializationPending) reasons.push("initialization");
-  return { safeToRestart: reasons.length === 0, reasons };
+  return { safeToRestart: reasons.length === 0, reasons, writingAnswer: input.writingAnswer === true };
 }
 
 /** How long a restart that the user asked for lets running agents work. They continue after it. */
 export const TIMED_RESTART_AGENT_TIME_MS = 15_000;
+
+/**
+ * How much longer a timed restart waits for an answer that an agent writes at that moment. Stopped there,
+ * the user sees half an answer. A stop during a tool step or while the agent thinks shows nothing.
+ */
+export const TIMED_RESTART_ANSWER_TIME_MS = 120_000;
 
 /**
  * The runner work of a joined server that cannot continue it: a server without

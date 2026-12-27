@@ -50,8 +50,11 @@ const workStarts = () => startLog().filter((entry) => entry.cwd !== process.cwd(
 const notes = () => turnLog().filter((turn) => turn.blocks.some((block) => block.includes(NOTE)));
 const threadTexts = (agentId: string, taskId: string) =>
   h.service.readTask(agentId, taskId).messages.map((message) => message.text);
-const restartLines = (agentId: string, taskId: string) =>
-  h.service.readTask(agentId, taskId).messages.filter((message) => message.id.endsWith(":restart-continuation")).length;
+/** The request of the stopped turn waits to continue when its computer returns. */
+const waitsToContinue = (deliveryId: string) =>
+  waits(deliveryId) && h.mailbox.getDelivery(deliveryId)?.planContinuation?.restarted === true;
+const systemLines = (agentId: string, taskId: string) =>
+  h.service.readTask(agentId, taskId).messages.filter((message) => message.author === "system").length;
 
 /** Starts a side thread on the runner whose turn never ends by itself. */
 async function startWork(agentId: string, runner: RunnerLink, tag: string) {
@@ -91,7 +94,7 @@ try {
     await app.client.dispose({ returnsAfterUpdate: true });
     await waitFor("the process of the computer to stop", () => !isAlive(work.turn.pid));
     assert.ok(!app.out.some((message) => message.kind === "exit"), "The home hears no exit.");
-    await waitFor("the turn to wait", () => restartLines(agent.id, work.task.id) === 1);
+    await waitFor("the turn to wait", () => waitsToContinue(work.deliveryId));
     const later = await runCauseEffect(
       h.service.sendMessage({ agentId: agent.id, text: "[turn:r2] Next message.", taskId: work.task.id }),
     );
@@ -117,7 +120,7 @@ try {
       order.findIndex((turn) => turn.pid === continued[0]?.pid) < order.findIndex((turn) => turn.tag === "r2"),
       "The later message runs after the turn.",
     );
-    assert.equal(restartLines(agent.id, work.task.id), 1, "The thread says one time that the agent continues.");
+    assert.equal(systemLines(agent.id, work.task.id), 0, "The thread shows no line about the restart.");
     assert.ok(threadTexts(agent.id, work.task.id).includes("Done: r2"));
     pass("a computer that restarts into an update continues its turn one time, in the same session");
     await again.client.dispose();
@@ -137,7 +140,7 @@ try {
     await app.client.dispose({ returnsAfterUpdate: true });
     await settle();
     assert.equal(app.states.length, states, "The computer says nothing after its pause.");
-    assert.equal(restartLines(agent.id, work.task.id), 1);
+    assert.equal(systemLines(agent.id, work.task.id), 0);
     assert.ok(waits(work.deliveryId), "The turn waits.");
     const again = startApp("runner-late-state-0006", { v2: true });
     assert.equal(await ended(work.deliveryId), "completed");
@@ -174,7 +177,7 @@ try {
     const starts = workStarts();
     const leftAt = Date.now();
     await app.client.dispose({ returnsAfterUpdate: true });
-    await waitFor("the turn to wait", () => restartLines(agent.id, work.task.id) === 1);
+    await waitFor("the turn to wait", () => waitsToContinue(work.deliveryId));
     assert.equal(await ended(work.deliveryId), "failed");
     assert.ok(Date.now() - leftAt >= AWAY_MS - 100, "The home waited for the computer.");
     const reason = h.mailbox.getDelivery(work.deliveryId)?.delivery.error ?? "";
@@ -235,7 +238,7 @@ try {
     await waitFor("the process of the computer to stop", () => !isAlive(work.turn.pid));
     const starts = workStarts();
     h = await createHome({ awayMs: AWAY_MS, storePath, continueTurns: true, agentIds });
-    await waitFor("the turn to wait", () => restartLines(agent.id, work.task.id) === 1);
+    await waitFor("the turn to wait", () => waitsToContinue(work.deliveryId));
     await settle();
     assert.equal(workStarts(), starts, "The home waits for the computer.");
     startApp("runner-home-restart-0005");
