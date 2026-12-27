@@ -98,6 +98,8 @@ export interface MessagingOrigin {
 }
 
 interface StoredMessage {
+  /** Origin of a detached task. Never routes a reply. */
+  taskOriginThreadId?: string;
   /** Its chat copy is already stored with the launch. Only the original parent can run it. */
   agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
@@ -262,6 +264,7 @@ interface StoredReaction {
 }
 
 interface EnqueueInput {
+  taskOriginThreadId?: string | undefined;
   agentTaskRequest?: AgentTaskRequest;
   taskRequesterIds?: string[];
   taskFromExternalChat?: boolean;
@@ -823,6 +826,7 @@ export class MailboxStore {
       const committedByDraftId = new Map(drafts.map((draft, index) => [draft.id, attachments[index]] as const));
       const messaging = input.messaging ?? this.#answerReturn(input, recipients);
       const message: StoredMessage = {
+        ...(input.taskOriginThreadId ? { taskOriginThreadId: input.taskOriginThreadId } : {}),
         ...(input.agentTaskRequest ? { agentTaskRequest: input.agentTaskRequest } : {}),
         ...(input.taskRequesterIds?.length ? { taskRequesterIds: input.taskRequesterIds } : {}),
         ...(input.taskFromExternalChat ? { taskFromExternalChat: true } : {}),
@@ -2341,6 +2345,17 @@ export class MailboxStore {
     for (const { taskId, agentTaskRequest, sender } of this.#state.messages) {
       if (taskId && agentTaskRequest && sender.kind === "agent" && !origins.has(taskId))
         origins.set(taskId, { agentId: sender.agentId, threadId: agentTaskRequest.threadId });
+    }
+    return origins;
+  }
+
+  /** Includes detached tasks without giving them a return address or cancellation rights. */
+  settlementOrigins(): Map<string, { agentId: string; threadId: string; launchedAt: number }> {
+    const origins = new Map<string, { agentId: string; threadId: string; launchedAt: number }>();
+    for (const { taskId, sender, taskOriginThreadId, agentTaskRequest, createdAt } of this.#state.messages) {
+      const threadId = agentTaskRequest?.threadId ?? taskOriginThreadId;
+      if (taskId && threadId && sender.kind === "agent" && !origins.has(taskId))
+        origins.set(taskId, { agentId: sender.agentId, threadId, launchedAt: Date.parse(createdAt) });
     }
     return origins;
   }
@@ -4605,6 +4620,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
         isString(value.agentTaskRequest.messageId) &&
         Array.isArray(value.agentTaskRequest.requesterIds) &&
         value.agentTaskRequest.requesterIds.every(isString))) &&
+    (value.taskOriginThreadId === undefined || isString(value.taskOriginThreadId)) &&
     (value.taskRequesterIds === undefined ||
       (Array.isArray(value.taskRequesterIds) && value.taskRequesterIds.every(isString))) &&
     (value.taskFromExternalChat === undefined || value.taskFromExternalChat === true) &&

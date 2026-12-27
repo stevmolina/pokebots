@@ -70,10 +70,7 @@ export function createThreadAutoArchiveControl(path: string) {
   };
 }
 
-interface CachedState {
-  state: PullRequestState;
-  /** When GitHub says the pull request merged, or null. */
-  mergedAt: number | null;
+interface CachedState extends PullRequestDetails {
   checkedAt: number;
 }
 
@@ -81,6 +78,7 @@ interface CachedState {
 export interface PullRequestDetails {
   state: PullRequestState;
   mergedAt: number | null;
+  closedAt?: number | null;
 }
 
 export interface GitHubPullRequestStatesOptions {
@@ -128,7 +126,8 @@ export class GitHubPullRequestStates {
     const key = pullRequestKey(ref);
     const now = this.#now();
     const cached = this.#cache.get(key);
-    if (cached && fresh(cached, now)) return { state: cached.state, mergedAt: cached.mergedAt };
+    if (cached && fresh(cached, now))
+      return { state: cached.state, mergedAt: cached.mergedAt, closedAt: cached.closedAt ?? null };
     if (this.#budget <= 0)
       return { state: cached?.state === "open" ? ("open" as const) : ("unknown" as const), mergedAt: null };
     this.#budget -= 1;
@@ -202,7 +201,7 @@ export class GitHubPullRequestStates {
             "api",
             `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`,
             "--jq",
-            "{state: .state, merged: .merged, merged_at: .merged_at}",
+            "{state: .state, merged: .merged, merged_at: .merged_at, closed_at: .closed_at}",
           ],
           { timeout: GITHUB_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 },
           (error, stdout) => resume(Effect.succeed(error ? null : String(stdout))),
@@ -230,7 +229,8 @@ export class GitHubPullRequestStates {
 }
 
 function fresh(cached: CachedState, now: number): boolean {
-  if (cached.state === "merged" || cached.state === "closed") return true;
+  if (cached.state === "merged") return true;
+  if (cached.state === "closed") return now - cached.checkedAt < OPEN_RECHECK_MS;
   return now - cached.checkedAt < (cached.state === "open" ? OPEN_RECHECK_MS : UNKNOWN_RECHECK_MS);
 }
 
@@ -242,7 +242,11 @@ function pullRequestDetails(value: unknown): PullRequestDetails {
     state === "merged" && isDynamicRecord(value) && typeof value.merged_at === "string"
       ? Date.parse(value.merged_at) || null
       : null;
-  return { state, mergedAt };
+  const closedAt =
+    state === "closed" && isDynamicRecord(value) && typeof value.closed_at === "string"
+      ? Date.parse(value.closed_at) || null
+      : null;
+  return { state, mergedAt, closedAt };
 }
 
 function pullRequestState(value: unknown): PullRequestState {

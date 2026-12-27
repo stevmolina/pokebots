@@ -63,7 +63,7 @@ export type ChatState = "needsYou" | "working" | "doneUnread" | "quiet" | "settl
 export type ChatPhase = "waiting" | "limited" | "working" | "failed" | "interrupted" | "done" | "idle";
 
 /** Who settled a chat: the member, or the host after the idle time or at a merge. */
-export type ChatSettledBy = "user" | "host";
+export type ChatSettledBy = "user" | "host" | "pullRequest";
 
 export interface ChatStateInput {
   /** `taskChatPhase` gives it for a side thread. The client gives it for the agent's own chat. */
@@ -114,6 +114,8 @@ export function chatState(input: ChatStateInput): ChatState {
   if (input.phase === "working") return "working";
   const ended = input.phase === "failed" || input.phase === "limited";
   if (ended && !(input.endedSeen ?? !input.unread)) return "needsYou";
+  // A verified PR close can settle a completed chat before the owner reads it.
+  if (input.settled === "pullRequest" && input.phase === "done") return "settled";
   if (input.unread) return "doneUnread";
   return input.settled ? "settled" : "quiet";
 }
@@ -123,6 +125,7 @@ export function chatSettledBy(
   state: { settledAt?: number | undefined; settledBy?: ThreadSettledBy | undefined } | undefined,
 ): ChatSettledBy | undefined {
   if (state?.settledAt === undefined) return undefined;
+  if (state.settledBy === "merged") return "pullRequest";
   return state.settledBy === "user" ? "user" : "host";
 }
 
@@ -201,7 +204,7 @@ export function chatVisitsAfter(
  * A visit never changes the time of the chat, so a click does not move a chat in its section.
  */
 export function visitedChat<T extends ChatSectionItem>(chat: T, visit: ChatVisit | undefined, now: number): T {
-  if (chat.settled !== "host" || !visit || visit.openedState === "settled") return chat;
+  if (!chat.settled || chat.settled === "user" || !visit || visit.openedState === "settled") return chat;
   const held = visit.leftAt === undefined || now < Math.max(chat.changedAt, visit.leftAt) + THREAD_VISIT_HOLD_MS;
   return held ? { ...chat, settled: undefined } : chat;
 }

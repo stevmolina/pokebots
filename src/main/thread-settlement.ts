@@ -13,7 +13,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
-import type { PullRequestRef } from "../backend/agent-tasks/thread-pull-requests";
+import { type PullRequestRef, pullRequestKey } from "../backend/agent-tasks/thread-pull-requests";
 import type { PullRequestDetails } from "./thread-auto-archive";
 import type { ThreadSettlementStore, ThreadSettlementWrite } from "./thread-settlement-store";
 
@@ -27,7 +27,55 @@ const EVENT_DELAY_MS = 500;
 /** The first sweep after start waits for the agents to load. */
 const FIRST_SWEEP_DELAY_MS = 5_000;
 
-export type SettlementFacts = ThreadSettlementFacts & { storageThreadId: string };
+export type SettlementFacts = ThreadSettlementFacts & {
+  storageThreadId: string;
+  parentStorageId?: string | undefined;
+  launchedAt?: number | undefined;
+  descendants?: SettlementFacts[];
+};
+
+/** A detached task stays linked after it ends. Only follow launches of this same bot. */
+function taskTrees(facts: readonly SettlementFacts[]): SettlementFacts[] {
+  const byId = new Map<string, SettlementFacts>(
+    facts.map((fact) => [fact.storageThreadId, { ...fact, descendants: [] }]),
+  );
+  for (const child of byId.values()) {
+    const seen = new Set([child.storageThreadId]);
+    let branch = child;
+    let id = child.parentStorageId;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const parent = byId.get(id);
+      if (!parent || parent.agentId !== child.agentId) break;
+      // A new request in either chat starts independent work.
+      if (branch.userAt > 0 || (branch.launchedAt ?? 0) < parent.userAt) break;
+      parent.descendants?.push(child);
+      branch = parent;
+      id = parent.parentStorageId;
+    }
+  }
+  for (const fact of byId.values())
+    if (
+      fact.status === "completed" &&
+      fact.descendants?.some(
+        (child) => child.status === "busy" || child.status === "needs-user" || child.status === "limited",
+      )
+    )
+      fact.status = "busy";
+  return [...byId.values()];
+}
+
+function sameTree(left: SettlementFacts, right: SettlementFacts): boolean {
+  const after = right.descendants ?? [];
+  return (
+    sameFacts(left, right) &&
+    left.descendants?.length === after.length &&
+    (left.descendants ?? []).every((child, index) => {
+      const current = after[index];
+      return current?.storageThreadId === child.storageThreadId && sameFacts(child, current);
+    })
+  );
+}
 
 /** An archived side thread. It reads as settled (`thread-settlement-archived-v1`). */
 interface ArchivedSettlementThread {
@@ -107,6 +155,7 @@ function sameFacts(left: SettlementFacts, right: SettlementFacts): boolean {
 /** What the linked pull requests of a chat say: the merge, and whether one is open or not known. */
 interface PullRequestCheck {
   merge: ThreadSettlementMerge | null;
+  ownedClosedAt?: number | null;
   open: boolean;
 }
 
@@ -231,7 +280,7 @@ export class ThreadSettlementService {
     at?: number,
   ) {
     const options = this.#options;
-    const facts = options.facts(agentIds);
+    const facts = taskTrees(options.facts(agentIds));
     const known = latest(facts);
     const keys = options.store.keys();
     options.beginPullRequestSweep?.();
@@ -248,6 +297,7 @@ export class ThreadSettlementService {
       const replaced = fact.replacedAt != null && (fact.status === "failed" || fact.status === "interrupted");
       const people = new Set([
         ...reads.keys(),
+        ...(mergedPullRequests && options.ownerKey && fact.status === "completed" ? [options.ownerKey] : []),
         ...(replaced ? keys : keys.filter((key) => options.store.state(key, fact.agentId, fact.threadId))),
       ]);
       for (const key of people) plans.push({ key, fact, read: reads.get(key) ?? null });
@@ -256,26 +306,32 @@ export class ThreadSettlementService {
       const decision = decideThreadSettlement({
         now,
         facts: plan.fact,
+        checkOwned: mergedPullRequests && plan.key === options.ownerKey,
         state: options.store.state(plan.key, plan.fact.agentId, plan.fact.threadId),
         read: plan.read,
         idleMs,
         legacyPinned: plan.fact.threadId === "main" && options.legacyPinned?.(plan.key, plan.fact.agentId),
       });
-      if (decision.kind === "none" && decision.needsMerge) {
+      if (decision.kind === "none" && decision.needsMerge && (mergedPullRequests || plan.fact.status !== "completed")) {
         const id = threadSettlementKey(plan.fact.agentId, plan.fact.threadId);
-        if (!merges.has(id)) merges.set(id, yield* this.#merge(plan.fact));
+        if (!merges.has(id)) {
+          const check = yield* this.#merge(plan.fact, !!plan.read && !plan.read.unread);
+          if (check) merges.set(id, check);
+        }
       }
     }
     const changed = yield* options.store.update((read) => {
       // A pull request check can take seconds, and new work can come meanwhile. The decision reads the
       // facts again here, inside the write, so a sweep never settles a chat on facts older than its write.
-      const current = merges.size > 0 ? latest(options.facts(agentIds)) : known;
+      const current = merges.size > 0 ? latest(taskTrees(options.facts(agentIds))) : known;
+      const enabled = mergedPullRequests && options.preference().mergedPullRequests;
       const freshReads = new Map<string, Map<string, ThreadSettlementRead>>();
       const writes: ThreadSettlementWrite[] = [];
       for (const plan of plans) {
         const id = threadSettlementKey(plan.fact.agentId, plan.fact.threadId);
         const fact = current.get(id);
         if (!fact) continue;
+        if (merges.has(id) && !sameTree(plan.fact, fact)) continue;
         let reads = plan.read;
         if (fact !== plan.fact && !sameFacts(fact, plan.fact)) {
           const held = freshReads.get(id) ?? this.#reads(fact);
@@ -291,8 +347,10 @@ export class ThreadSettlementService {
           read: reads,
           idleMs,
           legacyPinned: fact.threadId === "main" && options.legacyPinned?.(plan.key, fact.agentId),
-          merge: mergedPullRequests ? (check?.merge ?? null) : null,
-          pullRequestOpen: check?.open,
+          merge: enabled ? (check?.merge ?? null) : null,
+          ownedClosedAt:
+            enabled && (plan.key === options.ownerKey || (reads && !reads.unread)) ? check?.ownedClosedAt : null,
+          pullRequestOpen: check?.open ?? false,
         });
         if (decision.kind === "change") {
           writes.push({ key: plan.key, agentId: fact.agentId, threadId: fact.threadId, next: decision.next });
@@ -336,26 +394,40 @@ export class ThreadSettlementService {
     return reads;
   }
 
-  /**
-   * The pull requests that the chat links: the latest merge when every one is done and one merged, and
-   * whether one is open or not known now. A chat that links too many is a review or a list: no rule
-   * reads them.
-   */
-  #merge(fact: SettlementFacts): Effect.Effect<PullRequestCheck> {
-    const none: PullRequestCheck = { merge: null, open: false };
+  /** Child reports can identify a PR even when the parent never repeats its URL. */
+  #merge(fact: SettlementFacts, includeLinks: boolean): Effect.Effect<PullRequestCheck | null> {
     const { pullRequests, pullRequestDetails } = this.#options;
-    if (!pullRequests || !pullRequestDetails) return Effect.succeed(none);
+    if (!pullRequests || !pullRequestDetails) return Effect.succeed(null);
     return Effect.gen(function* () {
-      const refs = pullRequests(fact.storageThreadId, fact.activityAt);
-      if (!refs || refs.length === 0) return none;
-      let mergedAt: number | null = null;
-      for (const ref of refs) {
-        const details = yield* pullRequestDetails(ref);
-        if (details.state === "merged" && details.mergedAt !== null)
-          mergedAt = Math.max(mergedAt ?? 0, details.mergedAt);
-        else if (details.state !== "closed") return { merge: null, open: true };
+      const refs = new Map<string, PullRequestRef>();
+      let owned = false;
+      for (const chat of [fact, ...(fact.descendants ?? [])]) {
+        const links = pullRequests(chat.storageThreadId, chat.activityAt);
+        if (!links) return null;
+        const hasCurrent = links.some(
+          (ref) => ref.openedAt !== undefined && ref.openedAt >= Math.max(fact.userAt, chat.userAt),
+        );
+        for (const ref of links) {
+          const current = ref.openedAt !== undefined && ref.openedAt >= Math.max(fact.userAt, chat.userAt);
+          if (!current && ((chat !== fact && !hasCurrent) || ref.openedAt !== undefined)) continue;
+          const key = pullRequestKey(ref);
+          if (current) owned = true;
+          if (current || !refs.has(key)) refs.set(key, ref);
+        }
       }
-      return { merge: mergedAt === null ? null : { mergedAt }, open: false };
+      if (!refs.size || (!owned && !includeLinks)) return null;
+      if (refs.size > 10) return { merge: null, open: true };
+      let mergedAt: number | null = null;
+      let ownedClosedAt: number | null = null;
+      for (const ref of refs.values()) {
+        const details = yield* pullRequestDetails(ref);
+        const endedAt =
+          details.state === "merged" ? details.mergedAt : details.state === "closed" ? details.closedAt : null;
+        if (!endedAt) return { merge: null, open: true };
+        if (details.state === "merged" && !owned) mergedAt = Math.max(mergedAt ?? 0, endedAt);
+        if (ref.openedAt !== undefined) ownedClosedAt = Math.max(ownedClosedAt ?? 0, endedAt);
+      }
+      return { merge: mergedAt === null ? null : { mergedAt }, ownedClosedAt, open: false };
     });
   }
 
@@ -488,9 +560,25 @@ export class ThreadSettlementService {
   ) {
     const settled = new Set<string>();
     const now = this.#now();
+    const options = this.#options;
+    const trees =
+      options.preference().mergedPullRequests && options.pullRequests
+        ? latest(taskTrees(options.facts(new Set(threads.map((thread) => thread.agentId)))))
+        : null;
     yield* this.#options.store.update((read) => {
       const writes: ThreadSettlementWrite[] = [];
       for (const thread of threads) {
+        // The older archive timer has no tree-wide GitHub check. Leave bot PRs to sweepNow.
+        const fact = trees?.get(threadSettlementKey(thread.agentId, thread.threadId));
+        if (
+          fact &&
+          [fact, ...(fact.descendants ?? [])].some((chat) =>
+            options
+              .pullRequests?.(chat.storageThreadId, chat.activityAt)
+              ?.some((ref) => ref.openedAt !== undefined && ref.openedAt >= Math.max(fact.userAt, chat.userAt)),
+          )
+        )
+          continue;
         for (const key of this.#autoSettlePeople(thread)) {
           const { wokeAt: _wokeAt, ...rest } = read(key, thread.agentId, thread.threadId) ?? {
             agentId: thread.agentId,
