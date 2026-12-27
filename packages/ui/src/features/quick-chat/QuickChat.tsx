@@ -761,6 +761,9 @@ export function QuickChat(props: QuickChatProps) {
   );
 }
 
+/** A pointer that moves less than this between press and release is a click, not a drag into the menu. */
+const CLICK_DISTANCE = 6;
+
 /** The agent of the chat, and the menu that changes it. Typing in the menu filters the agents. */
 function QuickChatAgentMenu(props: {
   agent: ComposerAgent;
@@ -792,6 +795,14 @@ function QuickChatAgentMenu(props: {
     // Enter chooses the first match.
     enter: () => query().trim() !== "",
   });
+  // The menu opens on the press and lies over its button until it has its place. The end of that same
+  // press must not choose the agent that is under it.
+  let press: { x: number; y: number } | null = null;
+  function endPress(event: PointerEvent) {
+    const start = press;
+    press = null;
+    if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < CLICK_DISTANCE) event.stopPropagation();
+  }
   return (
     <DropdownMenu.Root
       placement="bottom-start"
@@ -804,6 +815,12 @@ function QuickChatAgentMenu(props: {
     >
       <DropdownMenu.Trigger
         class="quick-chat-agent"
+        onPointerDown={(event: PointerEvent) => {
+          press = { x: event.clientX, y: event.clientY };
+        }}
+        onPointerUp={() => {
+          press = null;
+        }}
         aria-label={t("quickChat.agent.switch", { name: props.agent.name })}
       >
         <AgentAvatar agent={props.agent} motion="idle" class="quick-chat-avatar" />
@@ -816,6 +833,7 @@ function QuickChatAgentMenu(props: {
       <DropdownMenu.Portal>
         {/* The add menu of the agent dock has the same search field and rows. */}
         <DropdownMenu.Content
+          ref={(element: HTMLElement) => element.addEventListener("pointerup", endPress, { capture: true })}
           class="agent-dock-add-menu agent-dock-add-menu-search quick-chat-agent-menu"
           onOpenAutoFocus={search.onOpenAutoFocus}
           onFocusIn={search.onFocusIn}
