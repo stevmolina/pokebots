@@ -142,7 +142,10 @@ self.addEventListener("fetch", (event) => {
  */
 async function mediaResponse(event, token) {
   const { request } = event;
-  const refused = new Response(null, { status: 404, headers: MEDIA_HEADERS });
+  const refused = new Response("Not found", {
+    status: 404,
+    headers: { ...MEDIA_HEADERS, "Content-Type": "text/plain" },
+  });
   const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "");
   if (!range || request.mode === "navigate" || !MEDIA_DESTINATIONS.has(request.destination)) return refused;
   // `clients` holds only pages of this origin.

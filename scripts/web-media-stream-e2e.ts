@@ -262,7 +262,11 @@ async function checkAnswers(context: BrowserContext, base: string): Promise<void
   const own = await openStream(other, "front");
   assert.equal((await ask(other, own, "bytes=0-1")).status, 206);
   const foreign = await ask(other, url, "bytes=0-1");
-  assert.deepEqual([foreign.status, foreign.bytes], [404, []], "A page read the file of another page.");
+  assert.deepEqual(
+    [foreign.status, foreign.bytes],
+    [404, [...Buffer.from("Not found")]],
+    "A page read the file of another page.",
+  );
   passed("the address of another page is refused");
 
   const frame = await page.evaluate(async (address) => {
@@ -274,9 +278,9 @@ async function checkAnswers(context: BrowserContext, base: string): Promise<void
     return element.contentDocument?.body?.innerHTML ?? "";
   }, url);
   assert.equal(frame, "", "A frame showed the file.");
-  const visited = await other.goto(`${base}${url}`).catch(() => null);
-  assert.ok(visited === null || visited.status() === 404, "A navigation showed the file.");
-  assert.equal(await other.locator("video, h1").count(), 0, "A navigation showed content.");
+  const visited = await other.goto(`${base}${url}`);
+  assert.deepEqual([visited?.status(), visited?.fromServiceWorker()], [404, true], "A navigation got the file.");
+  assert.equal(await other.locator("body").innerText(), "Not found", "A navigation showed content.");
   await other.close();
   passed("a navigation is refused");
 

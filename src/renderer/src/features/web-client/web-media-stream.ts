@@ -171,7 +171,8 @@ function readAhead(token: string, file: MediaFile, index: number): void {
   for (const [key, part] of pending)
     if (part.token === token && !part.started && !part.needed && (part.index < index || part.index > last))
       pending.delete(key);
-  for (let next = index + 1; next <= last; next += 1) if (!kept.has(`${token}:${next}`)) want(token, file, next, false);
+  for (let next = index + 1; next <= last; next += 1)
+    if (!kept.has(`${token}:${next}`)) void want(token, file, next, false);
   readNext();
 }
 
