@@ -26,6 +26,8 @@ const CONCURRENT_DOWNLOADS = 2;
 /** Small image previews (30-150 KB) can download in parallel without filling the WebRTC buffer. */
 const CONCURRENT_PREVIEW_DOWNLOADS = 6;
 
+/** The host makes one poster at a time, so more requests only wait. They do not hold a place of a picture. */
+const CONCURRENT_POSTERS = 2;
 /** A poster is typically under 30 KB. */
 const POSTER_CACHE_ENTRIES = 200;
 
@@ -110,6 +112,8 @@ export function createWebAttachmentMedia(
   const htmlLoading = new Map<string, Promise<string | null>>();
   const waiting: (() => void)[] = [];
   const previewWaiting: (() => void)[] = [];
+  const posterWaiting: (() => void)[] = [];
+  let activePosters = 0;
   let active = 0;
   let activePreviews = 0;
   let cachedHost = "";
@@ -298,7 +302,8 @@ export function createWebAttachmentMedia(
       const known = posters.get(key);
       if (known) return known;
       const started = generation;
-      await previewSlot();
+      if (activePosters >= CONCURRENT_POSTERS) await new Promise<void>((resolve) => posterWaiting.push(resolve));
+      activePosters += 1;
       try {
         if (generation !== started) return null;
         const poster = videoPosterOf(await remote.attachmentPoster(attachment.id));
@@ -313,7 +318,8 @@ export function createWebAttachmentMedia(
         // The player shows without a picture.
         return null;
       } finally {
-        releasePreview();
+        activePosters -= 1;
+        posterWaiting.shift()?.();
       }
     },
     generatedImageLimit: WEB_GENERATED_IMAGE_BYTES,

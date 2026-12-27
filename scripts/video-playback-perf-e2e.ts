@@ -166,26 +166,31 @@ const pause = (player: Locator) => player.evaluate((element) => element.querySel
 /** Reads the chat over the connection again and again until `stop`, and answers the ms of each read. */
 function probeChat(page: Page, agentId: string, serverId: string) {
   let stopped = false;
+  let failed = 0;
   const values: number[] = [];
   const run = (async () => {
     while (!stopped) {
-      values.push(
-        await page.evaluate(
-          async ({ agentId, serverId }) => {
-            const start = performance.now();
-            await window.openbot.agent.readConversationPage({ agentId, limit: 20 }, serverId);
-            return performance.now() - start;
-          },
-          { agentId, serverId },
-        ),
+      const read = await page.evaluate(
+        async ({ agentId, serverId }) => {
+          const start = performance.now();
+          const done = await window.openbot.agent.readConversationPage({ agentId, limit: 20 }, serverId).then(
+            () => true,
+            () => false,
+          );
+          return { ms: performance.now() - start, done };
+        },
+        { agentId, serverId },
       );
+      // A video that fills a slow connection can make a read time out. That is a result, not an error.
+      values.push(read.ms);
+      if (!read.done) failed += 1;
       await page.waitForTimeout(PROBE_INTERVAL_MS);
     }
   })();
   return async () => {
     stopped = true;
     await run;
-    return { reads: values.length, p50: percentile(values, 0.5), p95: percentile(values, 0.95) };
+    return { reads: values.length, failed, p50: percentile(values, 0.5), p95: percentile(values, 0.95) };
   };
 }
 
@@ -204,14 +209,26 @@ const session = await connectToDevApp(clientRecord.remoteDebuggingPort, logger, 
 });
 try {
   const { page } = session;
-  const server = (await page.evaluate(() => window.openbot.servers.list())).find((item) => item.kind === "remote");
+  const joined = async () =>
+    (await page.evaluate(() => window.openbot.servers.list())).find((item) => item.kind === "remote");
+  let server = await joined();
+  const onlineBy = Date.now() + 60_000;
+  while (server?.state !== "online" && Date.now() < onlineBy) {
+    await page.waitForTimeout(500);
+    server = await joined();
+  }
   assert.ok(server, "The test client has no joined server.");
   assert.equal(server.state, "online", "The joined server is not online.");
   if (!server.active) await page.evaluate((id) => window.openbot.servers.select(id), server.id);
   const agents = await page.evaluate((id) => window.openbot.agent.listAgents(id), server.id);
   const agent = agents.find((item) => item.name === CHAT);
   assert.ok(agent, `The host has no agent "${CHAT}". Seed it with videos first.`);
+  // A second run starts with the chat open at an older message.
+  await openChat(page, OTHER_CHAT);
   await openChat(page, CHAT);
+  await page.mouse.move(700, 300);
+  await page.mouse.wheel(0, 200_000);
+  await page.waitForTimeout(500);
 
   const files = Array.from({ length: clips }, (_, index) => `clip-${from + index}.mp4`).reverse();
   const cold: Record<string, ClipTimes> = {};

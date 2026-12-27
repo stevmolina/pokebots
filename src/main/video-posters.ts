@@ -40,8 +40,11 @@ const PRUNE_EVERY = 64;
 /** The picture gets a lower quality, then a smaller size, until it is under this size. */
 const POSTER_TARGET_BYTES = 30_000;
 const DECODE_TIMEOUT = "10 seconds";
-/** After this many decodes that did not end in time, the video counts as one with no poster. */
-const MAX_TIMEOUTS = 2;
+/** A busy server can take long to start the window. That says nothing about the video. */
+const WINDOW_TIMEOUT = "20 seconds";
+/** After this many decodes that crashed or did not end in time, the video has no poster for a while. */
+const MAX_FAILURES = 2;
+const FAILURE_MS = 10 * 60_000;
 /** The window takes about 100 MB, so it closes when no video needs it. */
 const WINDOW_IDLE_MS = 15_000;
 /** More requests than this at the same time get "busy". */
@@ -57,7 +60,9 @@ const DECODER_NICENESS = 10;
 /** The host could not make the poster now. A later request can work. */
 export class VideoPosterBusy extends Schema.TaggedError<VideoPosterBusy>()("VideoPosterBusy", {}) {}
 
+/** The window did not start, or it could not read the file. */
 class DecodeFailed extends Schema.TaggedError<DecodeFailed>()("DecodeFailed", {}) {}
+/** The decoder crashed, gave no usable answer or did not end in time. */
 class DecodeStopped extends Schema.TaggedError<DecodeStopped>()("DecodeStopped", {}) {}
 
 interface VideoSource {
@@ -146,18 +151,25 @@ export class VideoPosters {
   readonly #decodes = Semaphore.makeUnsafe(1);
   readonly #pending = new Map<string, Deferred.Deferred<AttachmentPoster | null, VideoPosterBusy>>();
   readonly #prepared = new Set<string>();
-  readonly #timeouts = new Map<string, number>();
+  readonly #failures = new Map<string, { count: number; at: number }>();
   #preparing = false;
   #waiting = 0;
   #written = 0;
   #window: BrowserWindow | null = null;
   #idle: ReturnType<typeof setTimeout> | null = null;
-  #media: { token: string; source: VideoSource } | null = null;
+  #media: { token: string; source: VideoSource; unread: boolean } | null = null;
+  /** Ends the decode that runs now. The answer of a window that closed never comes. */
+  #stopDecode: (() => void) | null = null;
   #sessionReady = false;
   #disposed = false;
 
   constructor(options: VideoPostersOptions) {
     this.#options = options;
+  }
+
+  /** The poster on disk: null for a video that has none, and undefined when it is not made yet. */
+  kept(attachmentId: string): Effect.Effect<AttachmentPoster | null | undefined> {
+    return readPoster(join(this.#options.root, `${posterKey(attachmentId)}.json`));
   }
 
   /** The poster of a video, made now when there is none. Null when this computer cannot decode the video. */
@@ -241,12 +253,15 @@ export class VideoPosters {
     const path = join(this.#options.root, `${key}.json`);
     const kept = yield* readPoster(path);
     if (kept !== undefined) return kept;
-    if ((this.#timeouts.get(key) ?? 0) >= MAX_TIMEOUTS) return null;
+    const failure = this.#failures.get(key);
+    if (failure && Date.now() - failure.at > FAILURE_MS) this.#failures.delete(key);
+    else if (failure && failure.count >= MAX_FAILURES) return null;
     const made = yield* this.#decodes.withPermit(this.#decode(source)).pipe(
       Effect.catchTag("DecodeStopped", () =>
         Effect.gen({ self: this }, function* () {
-          this.#timeouts.set(key, (this.#timeouts.get(key) ?? 0) + 1);
-          this.#logger.warn("A video poster was not made in time.");
+          if (this.#disposed) return yield* new VideoPosterBusy();
+          this.#failures.set(key, { count: (this.#failures.get(key)?.count ?? 0) + 1, at: Date.now() });
+          this.#logger.warn("A video poster was not made.");
           return yield* new VideoPosterBusy();
         }),
       ),
@@ -264,26 +279,38 @@ export class VideoPosters {
     if (this.#disposed) return yield* new DecodeFailed();
     if (this.#idle) clearTimeout(this.#idle);
     const token = randomUUID();
-    this.#media = { token, source };
+    const media = { token, source, unread: false };
+    this.#media = media;
     return yield* this.#openWindow().pipe(
+      Effect.timeoutOrElse({ duration: WINDOW_TIMEOUT, orElse: () => Effect.fail(new DecodeFailed()) }),
       Effect.flatMap((window) =>
-        Effect.tryPromise({
-          try: () =>
-            window.webContents.executeJavaScript(
-              `openbotPoster(${JSON.stringify(`${ORIGIN}/${token}`)}, ${ATTACHMENT_POSTER_EDGE}, ${POSTER_TARGET_BYTES})`,
-            ),
-          catch: () => new DecodeFailed(),
-        }),
+        Effect.tryPromise(
+          () =>
+            new Promise<unknown>((resolve, reject) => {
+              this.#stopDecode = () => reject(new Error("The window closed."));
+              window.webContents
+                .executeJavaScript(
+                  `openbotPoster(${JSON.stringify(`${ORIGIN}/${token}`)}, ${ATTACHMENT_POSTER_EDGE}, ${POSTER_TARGET_BYTES})`,
+                )
+                .then(resolve, reject);
+            }),
+        ).pipe(
+          Effect.flatMap((value) => Schema.decodeUnknownEffect(DecodeResult)(value)),
+          Effect.flatMap((value) => Effect.try(() => (value === null ? null : decodeAttachmentPoster(value)))),
+          Effect.mapError(() => new DecodeStopped()),
+          Effect.timeoutOrElse({ duration: DECODE_TIMEOUT, orElse: () => Effect.fail(new DecodeStopped()) }),
+        ),
       ),
-      Effect.flatMap((value) => Schema.decodeUnknownEffect(DecodeResult)(value)),
-      Effect.flatMap((value) => Effect.try(() => (value === null ? null : decodeAttachmentPoster(value)))),
-      Effect.mapError(() => new DecodeFailed()),
-      Effect.timeoutOrElse({ duration: DECODE_TIMEOUT, orElse: () => Effect.fail(new DecodeStopped()) }),
+      // The file was not read, so "no poster" is not known and is not kept.
+      Effect.flatMap((poster) =>
+        poster === null && media.unread ? Effect.fail(new DecodeFailed()) : Effect.succeed(poster),
+      ),
       // A window that failed can hold a decoder that still runs.
       Effect.onError(() => Effect.sync(() => this.#closeWindow())),
       Effect.ensuring(
         Effect.sync(() => {
           this.#media = null;
+          this.#stopDecode = null;
           if (this.#window) this.#idle = setTimeout(() => this.#closeWindow(), WINDOW_IDLE_MS);
         }),
       ),
@@ -313,6 +340,9 @@ export class VideoPosters {
         contents.setWindowOpenHandler(() => ({ action: "deny" }));
         contents.on("will-navigate", (event) => event.preventDefault());
         contents.on("will-redirect", (event) => event.preventDefault());
+        contents.on("render-process-gone", () => {
+          if (this.#window === window) this.#closeWindow();
+        });
         await contents.loadURL(`${ORIGIN}/page`);
         try {
           setPriority(contents.getOSProcessId(), DECODER_NICENESS);
@@ -346,6 +376,7 @@ export class VideoPosters {
           ),
         );
       } catch {
+        media.unread = true;
         return new Response("Not found", { status: 404 });
       }
     });
@@ -363,6 +394,7 @@ export class VideoPosters {
     this.#idle = null;
     const window = this.#window;
     this.#window = null;
+    this.#stopDecode?.();
     if (window && !window.isDestroyed()) window.destroy();
   }
 

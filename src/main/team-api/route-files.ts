@@ -180,6 +180,12 @@ export async function routeFiles(
   const posterMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/poster$/);
   if (posterMatch && method === "GET" && attachmentPosters) {
     const attachmentId = pathIdentifier(posterMatch[1], "attachmentId");
+    // A kept poster needs no read of the video, whose check of its content reads the whole file.
+    const located = mailbox.locateAttachment?.(attachmentId) ?? null;
+    if (located && !located.deleted && located.mimeType.startsWith("video/")) {
+      const kept = await runCauseEffect(attachmentPosters.kept(attachmentId));
+      if (kept) return json(200, kept);
+    }
     const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
     if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
     // The client shows its usual card instead, so no user sees these texts.

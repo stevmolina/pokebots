@@ -764,9 +764,9 @@ const TEARDOWN_ORDER = {
   signalIngress: 86,
   /** Before the host and the devices: the host bridge stops its recordings while the simulators run. */
   shiply: 89,
+  /** Before the host, whose stop waits for its requests: those for a poster end now. */
+  videoPosters: 89.5,
   host: 90,
-  /** After the host, whose requests wait for a poster. */
-  videoPosters: 90.4,
   /** After the host and the device view: their sockets close before the helpers stop. */
   devices: 90.5,
   /** Before the team WebRTC bridge: the computer proxy streams stop before their channels. */

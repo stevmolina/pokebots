@@ -21,17 +21,18 @@ export function observeOnScreen(element: Element, onChange: (onScreen: boolean) 
 }
 
 /**
- * Calls `onNear` each time `element` comes within `margin` of the screen, also in a list that scrolls.
- * Without an observer, it calls once. Returns the function that stops the observation.
+ * Reports when `element` comes within `margin` of the screen and when it leaves, also in a list that
+ * scrolls. Without an observer, it is always near. Returns the function that stops the observation.
  */
-export function observeNear(element: Element, margin: number, onNear: () => void): () => void {
+export function observeNear(element: Element, margin: number, onChange: (near: boolean) => void): () => void {
   if (typeof IntersectionObserver === "undefined") {
-    onNear();
+    onChange(true);
     return () => {};
   }
   const observer = new IntersectionObserver(
     (entries) => {
-      if (entries.at(-1)?.isIntersecting) onNear();
+      const last = entries.at(-1);
+      if (last) onChange(last.isIntersecting);
     },
     // The first margin is for the window, the second one is for each list around the element.
     { rootMargin: `${margin}px`, scrollMargin: `${margin}px` },

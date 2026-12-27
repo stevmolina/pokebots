@@ -57,8 +57,8 @@ async function fetchVideoPoster(previewUrl: string): Promise<VideoPoster | null>
 
 /** A video this far from the screen gets its poster, so a scroll at a usual speed shows no empty player. */
 const NEAR_SCREEN = 600;
-/** The server can be offline or busy at the first try. A video with no poster is not asked for again and again. */
-const POSTER_TRIES = 3;
+/** The server can be offline or busy at the first try. Then a video that is still near is asked for again. */
+const RETRY_MS = [2_000, 8_000, 30_000];
 
 /** The poster of the video in `stage`. It loads when the video is near the screen. */
 export function createVideoPoster(
@@ -70,25 +70,39 @@ export function createVideoPoster(
     () => ({ element: stage(), wanted: load() !== undefined }),
     ({ element, wanted }) => {
       if (!element || !wanted) return;
+      let near = false;
       let tries = 0;
-      let loading = false;
       let active = true;
-      const stop = observeNear(element, NEAR_SCREEN, () => {
+      /** True from the start of a request to the end of the wait after it. */
+      let busy = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const start = () => {
         const run = load();
-        if (!run || loading || tries >= POSTER_TRIES) return;
-        tries += 1;
-        loading = true;
+        if (!active || !near || busy || !run || tries > RETRY_MS.length) return;
+        busy = true;
         void run()
           .catch(() => null)
           .then((found) => {
-            loading = false;
-            if (!active || !found) return;
-            stop();
-            setPoster(found);
+            if (!active) return;
+            if (found) {
+              stop();
+              setPoster(found);
+              return;
+            }
+            timer = setTimeout(() => {
+              busy = false;
+              start();
+            }, RETRY_MS[tries]);
+            tries += 1;
           });
+      };
+      const stop = observeNear(element, NEAR_SCREEN, (value) => {
+        near = value;
+        start();
       });
       return () => {
         active = false;
+        clearTimeout(timer);
         stop();
       };
     },

@@ -758,6 +758,8 @@ export interface TeamApiAttachmentPreviews {
 export interface TeamApiAttachmentPosters {
   /** Null when the host cannot decode the video. Fails when it cannot make the picture now. */
   poster(attachmentId: string, source: PreviewFile): Effect.Effect<AttachmentPoster | null, unknown>;
+  /** The poster on disk, with no read of the video. Undefined when it is not made yet. */
+  kept(attachmentId: string): Effect.Effect<AttachmentPoster | null | undefined>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,

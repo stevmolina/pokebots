@@ -80,9 +80,23 @@ async function run(): Promise<void> {
   const later = new VideoPosters(options);
   const again = await Effect.runPromise(later.poster("upright.mp4", { path: "/missing", mimeType: "video/mp4" }));
   assert.equal(again?.width, 360, "A kept poster is used again.");
+  assert.equal((await Effect.runPromise(later.kept("upright.mp4")))?.width, 360, "The kept poster is read alone.");
+  assert.equal(await Effect.runPromise(later.kept("new")), undefined, "A video with no poster yet is not a failure.");
   assert.equal(await Effect.runPromise(later.poster("broken", source("upright.mp4"))), null, "A failure is kept too.");
   assert.equal(BrowserWindow.getAllWindows().length, 0, "A kept poster opened a window.");
   cases.push({ name: "a kept poster", ms: 0 });
+
+  // A file that cannot be read now says nothing about the video, so the next request works.
+  const unread = Effect.runPromise(Effect.result(posters.poster("late", { path: "/missing", mimeType: "video/mp4" })));
+  assert.equal((await unread)._tag, "Failure", "A file that cannot be read has no answer.");
+  assert.equal((await make("a file that is there at the second try", "late", "upright.mp4")).poster?.width, 360);
+
+  // A decoder that crashes ends its request at once, and the next request gets a new window.
+  const crashed = Effect.runPromise(Effect.result(posters.poster("crash", source("moov-at-end.mp4"))));
+  while (BrowserWindow.getAllWindows().length === 0) await new Promise((resolve) => setImmediate(resolve));
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.forcefullyCrashRenderer();
+  assert.equal((await crashed)._tag, "Failure", "A crash is not an answer.");
+  assert.equal((await make("a video after a crash of the decoder", "crash", "moov-at-end.mp4")).poster?.width, 1280);
 
   // Requests for one video share one decode, and each other video waits for its turn.
   const shared = await Promise.all(

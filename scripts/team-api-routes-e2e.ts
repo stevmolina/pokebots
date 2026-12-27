@@ -2189,6 +2189,10 @@ const mailbox: TeamApiMailbox = {
               ? { path: videoAttachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
               : null,
     ),
+  locateAttachment: (id) =>
+    id.startsWith("att-video-kept")
+      ? { path: videoAttachmentPath, mimeType: "video/mp4", deleted: id === "att-video-kept-deleted" }
+      : null,
 };
 
 /** The poster service of `attachment-poster-v1`: it records the file that the route gives it. */
@@ -2198,6 +2202,11 @@ const attachmentPosters: TeamApiAttachmentPosters = {
       record("attachmentPoster", attachmentId, source);
       if (attachmentId === "att-video-busy") return Effect.fail(new Error("The computer is busy."));
       return Effect.succeed(attachmentId === "att-video-broken" ? null : videoPoster);
+    }),
+  kept: (attachmentId) =>
+    Effect.sync(() => {
+      record("keptAttachmentPoster", attachmentId);
+      return attachmentId.startsWith("att-video-kept") ? videoPoster : undefined;
     }),
 };
 
@@ -14575,6 +14584,15 @@ async function runRouteChecks() {
         ]),
       { answer: summary(poster), calls: callsOf("attachmentPoster") },
     );
+    const posterKept = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept"), { token: bobToken });
+    await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept-deleted"), { token: bobToken });
+    check(
+      "a kept poster is sent with no read of the video, and a kept poster of a deleted file is not used",
+      isDeepStrictEqual(decodeAttachmentPoster(posterKept.body), videoPoster) &&
+        !callsOf("attachmentPoster").some(([id]) => id === "att-video-kept") &&
+        !callsOf("keptAttachmentPoster").some(([id]) => id === "att-video-kept-deleted"),
+      { answer: summary(posterKept), calls: [callsOf("attachmentPoster"), callsOf("keptAttachmentPoster")] },
+    );
     const posterOfPicture = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-picture"), { token: bobToken });
     const posterBroken = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-broken"), { token: bobToken });
     const posterBusy = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-busy"), { token: bobToken });
@@ -14587,7 +14605,7 @@ async function runRouteChecks() {
         posterBusy.status === 503 &&
         errorIs(posterMissing, 404, sourceText("error.team.attachmentNotFound")) &&
         posterNoToken.status === 401 &&
-        callsOf("attachmentPoster").length === 3,
+        callsOf("attachmentPoster").length === 4,
       [posterOfPicture, posterBroken, posterBusy, posterMissing, posterNoToken].map(summary),
     );
     const posterPath = TEAM_API_ROUTES.attachmentPoster("att-video");
