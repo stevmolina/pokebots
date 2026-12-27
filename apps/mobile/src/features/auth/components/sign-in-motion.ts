@@ -22,9 +22,9 @@ const RISE = 8;
 export type Entrance = CSSAnimationProperties & { animationDelay: number; animationDuration: number };
 
 /**
- * An entrance is a CSS animation over an element that is visible without it: only the animation
- * hides the element, during the delay. A Reanimated `entering` animation instead hides the native
- * view until its first frame, so an entrance that a slow phone drops leaves the view invisible.
+ * An entrance is a CSS animation, not a Reanimated `entering` animation. `entering` hides the native
+ * view until its first frame, and only the animation shows it again, so an entrance that a slow
+ * phone drops leaves the view invisible. `SignInEntrance` shows the view with a timer.
  */
 function entrance(delay: number, duration: number, offset?: { translateX: number } | { translateY: number }) {
   const from = offset ? { opacity: 0, transform: [offset] } : { opacity: 0 };
@@ -35,8 +35,8 @@ function entrance(delay: number, duration: number, offset?: { translateX: number
     animationDuration: duration,
     animationDelay: delay,
     animationTimingFunction: ENTER_EASE,
-    // Holds the start values during the delay, so a staggered element never shows before its turn.
-    animationFillMode: "backwards",
+    // Holds the start values during the delay and the end values until the element settles.
+    animationFillMode: "both",
   } satisfies Entrance;
 }
 

@@ -44,7 +44,7 @@ const LABEL_IN: Entrance = {
   animationDelay: 100,
   // The same curve as `SIGN_IN_TEXT_EASE`, in the form that a CSS animation takes.
   animationTimingFunction: cubicBezier(0.45, 0, 0.55, 1),
-  animationFillMode: "backwards",
+  animationFillMode: "both",
 };
 const MESSAGE_HEIGHT = 20;
 
