@@ -2,7 +2,6 @@ import type { CentralAuthUser } from "@pokebots/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import {
-  ConversationLoadNotice,
   isQuietServerPhase,
   ServerConnectionNotice,
   ServerPanelLoadNotice,
@@ -438,13 +437,6 @@ export function WorkspaceShell(props: {
           connection={
             <>
               <Show when={connectionShown() && !fullWindowLoading() && !quietReconnect()}>{connectionNotice()}</Show>
-              <Show when={scope.loaded() && agentChatOpen() && !serverOnboardingOpen()}>
-                <ConversationLoadNotice
-                  name={activeAgent()?.name ?? ""}
-                  loading={!activeConversation()?.loaded && activeConversation()?.loading === true && !savedChatShown()}
-                  error={activeConversation()?.loadError ?? null}
-                />
-              </Show>
               <Show when={scope.loaded() && scope.connection.panelsFailed}>
                 <ServerPanelLoadNotice
                   busy={scope.connection.panelsLoading}
@@ -532,7 +524,17 @@ export function WorkspaceShell(props: {
             <Show when={activeDirectMember()}>{(member) => <WorkspaceDirectConversation member={member()} />}</Show>
           </Show>
           <Show when={agentChatOpen() && !chatHeld()}>
-            <WorkspaceConversation account={props.account} onRetryHistory={retryConversationLoad} />
+            <WorkspaceConversation
+              account={props.account}
+              historyLoading={
+                scope.loaded() &&
+                !serverOnboardingOpen() &&
+                !activeConversation()?.loaded &&
+                activeConversation()?.loading === true &&
+                !savedChatShown()
+              }
+              onRetryHistory={retryConversationLoad}
+            />
           </Show>
           <Show when={middlePane() === "routines"}>
             <WorkspaceRoutineFlows />

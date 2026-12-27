@@ -1257,6 +1257,25 @@ async function uiChecks(): Promise<void> {
       }),
     );
 
+    await check("ui: the composer stays available while a chat without a copy loads", () =>
+      onPage("no-copy", "cold-pending", async (page) => {
+        await agentRow(page).click();
+        const chat = page.getByRole("main", { name: "Chat", exact: true });
+        const status = chat.getByRole("status").filter({ hasText: "Loading Research" });
+        const composer = chat.getByRole("textbox", { name: "Message Research" });
+        await status.waitFor();
+        await composer.click({ trial: true });
+        assert.equal(await line(page, 29).count(), 0, "A message appeared before the live page arrived.");
+        await shot(page, "cold-pending");
+
+        await page.evaluate(() => window.savedChats.release("live"));
+        await line(page, 31).waitFor();
+        await status.waitFor({ state: "hidden" });
+        await composer.click({ trial: true });
+        return { historyStatusShown: true, composerAvailable: true };
+      }),
+    );
+
     await check("ui: a saved chat shows while the live page loads", () =>
       onPage("", "live", async (page) => {
         const saved = await timeOpening(page, "saved");

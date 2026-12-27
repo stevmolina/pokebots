@@ -106,7 +106,11 @@ import { trackUsageLimitShown, usageLimitAskFrom } from "./usage-limit-ask";
  * rather than captured once.
  */
 
-export function WorkspaceConversation(props: { account: () => CentralAuthUser; onRetryHistory: () => void }) {
+export function WorkspaceConversation(props: {
+  account: () => CentralAuthUser;
+  historyLoading: boolean;
+  onRetryHistory: () => void;
+}) {
   const scopeIsCurrent = createScopeGuard();
   const serverScope = useServerScope();
   const platform = usePlatform();
@@ -810,6 +814,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         firstUnreadMessageId={
           activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.read?.firstUnreadMessageId ?? null) : null
         }
+        historyLoading={props.historyLoading}
         historyLoadError={conversations[activeAgent()?.id ?? ""]?.loadError}
         onRetryHistory={props.onRetryHistory}
         loaded={activeSavedChat() !== undefined || conversations[activeAgent()?.id ?? ""]?.loaded === true}

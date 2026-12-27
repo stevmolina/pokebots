@@ -196,6 +196,8 @@ export interface ConversationProps {
    * its way, so the chat does not load older messages or settle where it opens yet.
    */
   savedCopy?: boolean | undefined;
+  /** The first live page is loading and there is no saved page to show. */
+  historyLoading?: boolean | undefined;
   /** A history refresh failure. The loaded messages stay visible. */
   historyLoadError?: string | null | undefined;
   onRetryHistory?: (() => void) | undefined;

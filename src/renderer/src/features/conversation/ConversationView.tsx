@@ -6,7 +6,7 @@ import { MessageSelectionActions } from "@pokebots/ui/features/conversation/Sele
 import { CoveredVoiceRecording } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@pokebots/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { agentFolderCalls } from "./agent-folders-port";
 import { ConversationComposer } from "./ConversationComposer";
@@ -17,6 +17,8 @@ import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationViewScopeContext, createConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
 import { conversationOwnerId } from "./stores/composer-store";
+
+const HISTORY_STATUS_DELAY_MS = 150;
 
 /** @internal Keeps file-drag state active while the pointer moves between conversation descendants. */
 function isDragLeavingConversation(currentTarget: HTMLElement, relatedTarget: EventTarget | null): boolean {
@@ -53,6 +55,16 @@ export function ConversationView(props: ConversationProps) {
     cancelVoiceRecording,
   } = scope;
   const { t } = useText();
+  const loadingHistoryFor = () =>
+    props.historyLoading && !props.historyLoadError && !sideThreadOpen() ? props.agent?.id : undefined;
+  const [historyStatusFor, setHistoryStatusFor] = createSignal<string>();
+  createEffect(loadingHistoryFor, (agentId) => {
+    setHistoryStatusFor(undefined);
+    // Fast reads need no status. A switch cancels the previous chat's timer.
+    if (!agentId) return;
+    const timer = setTimeout(() => setHistoryStatusFor(agentId), HISTORY_STATUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  });
   /**
    * Each view of the docked side panel makes the same room at the end of the chat, so a change to another tab
    * does not move the chat.
@@ -174,6 +186,11 @@ export function ConversationView(props: ConversationProps) {
         {/* A side thread covers the agent's own chat and its message box. They stay mounted, so the way
             back keeps their rows and scroll position and does not build the chat again. */}
         <ConversationTimeline />
+        <Show when={historyStatusFor() && historyStatusFor() === loadingHistoryFor()}>
+          <div class="conversation-history-status" role="status">
+            {t("server.connection.loading", { name: props.agent?.name ?? "" })}
+          </div>
+        </Show>
         <Show when={!sideThreadOpen() && props.onRetryHistory && props.historyLoadError}>
           {(error) => (
             <div class="conversation-history-status" role="status">
