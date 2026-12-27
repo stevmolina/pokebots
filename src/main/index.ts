@@ -1528,6 +1528,14 @@ function forwardCentralAuth(state: CentralAuthState): void {
   // The file is left alone until `applySignedInAccount` records the switch.
   services?.host.unbindChangedAccount(state.status === "signed_in" ? state.user : null);
   const generation = ++centralAuthGeneration;
+  const switching =
+    state.status === "signed_in" && activeRemotePrincipalId !== null && activeRemotePrincipalId !== state.user.id;
+  const publish = (next: CentralAuthState) => {
+    for (const window of [...windows.getFullWindows(), ...windows.getChatWindows()])
+      sendToRenderer(window, IPC_ENDPOINTS.auth.event, next);
+  };
+  // Close the old workspace before the new account can ask for data on a shared server.
+  publish(switching ? { status: "loading" } : state);
   void runCauseEffect(
     remoteAccountGate.withPermit(
       Effect.gen(function* () {
@@ -1553,6 +1561,7 @@ function forwardCentralAuth(state: CentralAuthState): void {
         // and activating this one now would put its host back within the newer account's reach.
         if (generation !== centralAuthGeneration) return;
         activeRemotePrincipalId = nextPrincipalId;
+        if (switching) publish(state);
         if (state.status !== "signed_in") {
           if (state.status === "signed_out" && services) {
             // Stopping is best-effort; unbinding the host is not, so a failed teardown
@@ -1604,9 +1613,6 @@ function forwardCentralAuth(state: CentralAuthState): void {
   ).catch((error) => {
     logger.error("Unable to synchronize the signed-in account:", toLogValue(error));
   });
-  // A chat window shows the workspace only while the account is signed in, as the main window does.
-  for (const window of [...windows.getFullWindows(), ...windows.getChatWindows()])
-    sendToRenderer(window, IPC_ENDPOINTS.auth.event, state);
 }
 
 /**

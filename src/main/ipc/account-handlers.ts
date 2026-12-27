@@ -57,6 +57,13 @@ export function accountIpcHandlers({ centralAuth, host }: AccountIpcDependencies
       revokeMobileConnectedDevice: payloadHandler(stringPayload("sessionId", INPUT_LIMITS.identifier), (sessionId) =>
         runCauseEffect(centralAuth.revokeMobileConnectedDevice(sessionId)),
       ),
+      listSavedAccounts: handler(() => centralAuth.listSavedAccounts()),
+      switchAccount: payloadHandler(stringPayload("accountId", INPUT_LIMITS.identifier), (accountId) =>
+        runCauseEffect(centralAuth.switchAccount(accountId)),
+      ),
+      removeAccount: payloadHandler(stringPayload("accountId", INPUT_LIMITS.identifier), (accountId) =>
+        runCauseEffect(centralAuth.removeAccount(accountId)),
+      ),
       logout: handler(() => runCauseEffect(centralAuth.logout())),
       openCompanySignIn: handler(() => runCauseEffect(centralAuth.openCompanySignIn())),
       getCompanySignIn: payloadHandler(stringPayload("serverId"), (serverId) =>

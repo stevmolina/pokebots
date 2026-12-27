@@ -491,6 +491,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #computerActivity: ComputerActivityReport | null;
   readonly #remoteViewerProxy: RemoteViewerProxy | null;
   #selections = Semaphore.makeUnsafe(1);
+  readonly #lastServerByAccount = new Map<string, string>();
+  #directoryAccount: string | null = null;
   /** One read of the account's host list at a time, so an older answer cannot replace a newer one. */
   readonly #directorySync = Semaphore.makeUnsafe(1);
   /** Done when the first read of the account's host list after `initialize` ends, either way. */
@@ -992,10 +994,16 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     }
   }
 
+  // The stored directory can still name the last account while the new directory loads or is offline.
+  #belongsToAccount(server: Readonly<StoredRemoteServer>, email: string | null): boolean {
+    return server.transport !== "webrtc-v2" || server.username === email;
+  }
+
   list(): ServerSummary[] {
+    const email = this.#copyAccount();
     return remoteServerSummaries(
-      this.#store.servers,
-      this.#store.activeServerId,
+      this.#store.servers.filter((server) => this.#belongsToAccount(server, email)),
+      this.activeServerId,
       (serverId) => this.#connections.statusFor(serverId),
       this.#localMemberLimit,
       (serverId) => this.#thisComputerServers.has(serverId),
@@ -1364,7 +1372,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ).bind(this);
 
   get activeServerId(): string {
-    return this.#store.activeServerId;
+    const id = this.#store.activeServerId;
+    const server = this.#store.find(id);
+    return server && this.#belongsToAccount(server, this.#copyAccount()) ? id : LOCAL_SERVER_ID;
   }
 
   /** The servers that a chat window shows. Their hosts keep sending chat events. */
@@ -1519,7 +1529,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     serverId: string,
     save: boolean,
   ) {
-    if (serverId !== LOCAL_SERVER_ID && !this.#store.has(serverId))
+    const server = this.#store.find(serverId);
+    if (serverId !== LOCAL_SERVER_ID && (!server || !this.#belongsToAccount(server, this.#copyAccount())))
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.serverNotFound")) });
     if (save) {
       const previousSelection = this.#store.selection;
@@ -3767,9 +3778,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this: RemoteServerManager,
     transport: TeamWebRtcClientTransport,
   ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+    const email = yield* remoteDecode(() => this.#centralAccount.getEmail().trim().toLowerCase());
     const hosts = yield* transport.listHosts();
-    // The account can be signed out or not loaded yet; that is a failed read, not a defect.
-    const email = yield* remoteDecode(() => this.#centralAccount.getEmail());
+    // A reply to a request from the previous account must not become the new account's directory.
+    if (email !== this.#copyAccount()) return;
     const localHostId = this.#getLocalHostId();
     this.#localMemberLimit = hosts.find((host) => host.hostId === localHostId)?.memberLimit ?? null;
     const followedHandovers = yield* followedHostKeyHandovers({
@@ -3808,6 +3820,16 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     // so both would deliver the same events and the socket for an entry that no longer exists could
     // still mark a healthy host offline. No `disconnect` -- see `staleTransportHostIds`.
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);
+    if (email !== this.#copyAccount()) return;
+    const selected = this.#store.find(this.#store.activeServerId);
+    const previous = this.#directoryAccount ?? (selected?.transport === "webrtc-v2" ? selected.username : null);
+    if (previous && previous !== email && this.#store.selection.unreadableActiveServerId === null) {
+      this.#lastServerByAccount.set(previous, this.#store.activeServerId);
+      const remembered = this.#lastServerByAccount.get(email);
+      const allowed = remembered && servers.some((server) => server.id === remembered && server.username === email);
+      this.#store.setActiveServerId(allowed && remembered ? remembered : LOCAL_SERVER_ID);
+    }
+    this.#directoryAccount = email;
     yield* this.#store.replaceServers(servers);
   });
 
