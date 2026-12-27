@@ -196,6 +196,8 @@ export class CodingCompletion {
   readonly #limits: CodingLimits;
   /** The record before each message that still waits in the queue of its chat, for a cancel or an edit of it. */
   readonly #before = new Map<string, CodingWork>();
+  /** The questions that this process already gave to the host. After a restart it gives them again. */
+  readonly #asked = new Set<string>();
   #running = false;
   #again = false;
 
@@ -346,16 +348,6 @@ export class CodingCompletion {
     if (!work || work.state === "needs-user") return;
     this.#change(work.id, (next) => {
       next.state = "paused";
-      resetWake(next);
-    });
-  }
-
-  /** A message of a person starts its turn. Paused work that this message belongs to goes on. */
-  messageStarted(agentId: string, taskId: string | null, requestId: string): void {
-    const work = this.#unfinished(agentId, taskId);
-    if (work?.state !== "paused" || !work.messages.includes(requestId)) return;
-    this.#change(work.id, (next) => {
-      next.state = "open";
       resetWake(next);
     });
   }
@@ -804,10 +796,11 @@ export class CodingCompletion {
   /** The host shows one key once, so a repeat after a restart only repairs a lost question. */
   #showQuestion(work: CodingWork): void {
     const { agentId, taskId, question } = work;
-    if (!question) return;
+    if (!question || this.#asked.has(question.key)) return;
     this.#quietly("question", () => {
       const { key, explanation, options } = question;
       this.#host.askPerson({ agentId, taskId, key, explanation, options });
+      this.#asked.add(key);
     });
   }
 
@@ -816,6 +809,7 @@ export class CodingCompletion {
     const { agentId, taskId, question } = work;
     if (!question) return;
     this.#quietly("question", () => this.#host.closeQuestion(agentId, taskId, question.key));
+    this.#asked.delete(question.key);
   }
 
   #leaveChat(work: CodingWork, deleted: boolean): void {
