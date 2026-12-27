@@ -235,7 +235,7 @@
     "test:onepassword-machines": "bun scripts/onepassword-machines-e2e.ts",
     "test:video-posters": "bun scripts/video-posters-e2e.ts",
     "test:video-stream": "bun scripts/video-stream-e2e.ts",
-    "test:browser-dialogs": "bun scripts/browser-dialogs-e2e.ts",
+    "test:browser-dialogs": "bun scripts/browser-dialogs-e2e.ts && bun run test:video-posters && bun run test:video-stream",
     "test:browser-fingerprint": "bun scripts/browser-fingerprint-e2e.ts",
     "test:browser-ambiguous-targets": "bun scripts/browser-ambiguous-targets-e2e.ts",
     "test:browser-profile-agents": "bun scripts/browser-profile-agents-e2e.ts",

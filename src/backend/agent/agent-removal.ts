@@ -24,6 +24,8 @@ export interface AgentRemovalHooks {
   listAgents(): AgentSummary[];
   /** Removes the agent's tasks, with their threads and provider session files. */
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
+  /** The agent left the roster, so the work that other agents did for it needs another chat to show in. */
+  parentAgentDeleted(agentId: string): void;
   /** Ends the agent's background memory review, so that it does not write to a deleted agent. */
   cancelMemoryReview(agentId: string): Effect.Effect<void>;
   /**
@@ -296,6 +298,7 @@ export class AgentRemoval {
         }
       }
       this.#compaction.forgetAgent(agent.id);
+      this.#hooks.parentAgentDeleted(agent.id);
     });
   });
 

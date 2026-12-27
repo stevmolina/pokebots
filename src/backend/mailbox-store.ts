@@ -38,6 +38,7 @@ import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -324,6 +325,8 @@ export interface DeliveryContext {
   channelId?: string;
   /** The side thread that an agent sent the message from. */
   senderTaskId?: string;
+  /** The person that the host saw send the message, or an automatic sender of the host. */
+  senderMember?: ConversationMessageSender;
   /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
   agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
@@ -1217,6 +1220,19 @@ export class MailboxStore {
   /** The side thread that a message went to, or null for an agent's own chat. */
   taskIdOfMessage(messageId: string): string | null {
     return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
+  }
+
+  /** The side threads that a person wrote in, that the host wrote in itself, and with a message of a routine. */
+  taskSenders(): { people: Set<string>; automatic: Set<string>; routines: Set<string> } {
+    const people = new Set<string>();
+    const automatic = new Set<string>();
+    const routines = new Set<string>();
+    for (const { taskId, sender, senderMember } of this.#state.messages) {
+      if (!taskId) continue;
+      if (sender.kind === "routine") routines.add(taskId);
+      if (sender.kind === "user") (isAutomaticSender(senderMember) ? automatic : people).add(taskId);
+    }
+    return { people, automatic, routines };
   }
 
   /** The side threads that `start_agent_task` made. */
@@ -2464,8 +2480,8 @@ export class MailboxStore {
   }
 
   /**
-   * Who sent the first message of each side thread that an agent opened, by task id, for the link of the
-   * threads from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
+   * Who sent the first message of each side thread that an agent opened, by task id, to settle the threads
+   * from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
    * chat in `threadId`; for another message `taskId` is the side thread that it came from.
    */
   delegationOrigins(): Map<
@@ -4339,6 +4355,7 @@ export class MailboxStore {
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
+      ...(message.senderMember ? { senderMember: message.senderMember } : {}),
       // A start_task brief is a message from the agent to itself. A later message to another
       // session of the same agent is not, so the prompt must not treat every self-message as a brief.
       ...(message.sender.kind === "agent" &&

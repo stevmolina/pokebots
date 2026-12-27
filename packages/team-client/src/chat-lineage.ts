@@ -35,8 +35,9 @@ export function chatLineage(tasks: readonly AgentTask[], chat: LineageChat): Cha
 
 /**
  * The thread is work that an agent does inside another chat, so it has no row, count or notice of its own.
- * Only the host decides it: a thread with no recorded purpose, as on an older host, stays a chat. An
- * archived one stays out too, because its parent chat still lists it.
+ * Only the host decides it: a thread with no recorded purpose, as on an older host, stays a chat. `parent` names
+ * the chat that shows it, which is the own chat of its agent when no chat asked or that chat is gone. An archived
+ * one stays out too, because that chat still lists it.
  */
 export function isInternalTask(task: Pick<AgentTask, "purpose" | "parent">): boolean {
   return task.purpose === "internal" && task.parent != null;
@@ -59,12 +60,14 @@ export function purposeMayChange(held: AgentTask, task: AgentTask): boolean {
   if (!isInternalTask(held)) return false;
   // A person can have written in a thread that starts a turn after its first one.
   if (turnStarts) return held.activeTurnId !== null || held.outcome !== null;
-  return task.updatedAt !== held.updatedAt && held.activeTurnId === null && task.activeTurnId === null;
+  // A person can make running work a chat of its own, and its parent agent can be deleted while it runs.
+  return task.updatedAt !== held.updatedAt && held.activeTurnId === task.activeTurnId;
 }
 
 /**
- * The agents with internal work of a thread that left the list of its agent. A deleted parent makes the work
- * a visible chat, and a parent past the end of the list changes nothing: only a new read tells them apart.
+ * The agents with internal work of a thread that left the list of its agent. A deleted parent moves the work to
+ * the own chat of its agent, and a parent past the end of the list changes nothing: only a new read tells them
+ * apart.
  */
 export function agentsOfLostParents(
   lists: () => readonly (AgentTasksSnapshot | undefined)[],

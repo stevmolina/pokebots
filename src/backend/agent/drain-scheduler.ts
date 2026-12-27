@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  AGENT_EXCHANGE_ITEM_TYPE,
   AGENT_PROVIDERS,
   AGENT_WELCOME_ITEM_TYPE,
   type AgentModelOption,
@@ -24,7 +23,7 @@ import {
 import type { AgentStore } from "../agent-store";
 import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { ChannelService } from "../channel-service";
-import { incomingAgentExchange } from "../conversation-snapshots";
+import { deliverySender } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -1448,27 +1447,22 @@ export class DrainScheduler {
         );
       };
 
-      for (const { delivery: item, senderTaskId, agentTaskResult } of batch) {
-        if (agentTaskResult) continue;
+      for (const context of batch) {
+        const { delivery: item } = context;
+        if (context.agentTaskResult) continue;
         if (snapshot.messages.some((message) => message.id === item.id)) continue;
         snapshot.messages.push({
           id: item.id,
-          author: item.sender.kind === "agent" ? "agent" : "user",
-          source: item.sender.kind === "user" ? "user" : item.sender.kind,
-          ...(item.sender.kind === "agent" ? { senderAgentId: item.sender.agentId } : {}),
+          ...deliverySender(context),
           replyToMessageId: item.replyToMessageId,
           attachments: item.attachments,
           delivery: { id: item.id, status: "starting", position: null },
           text: item.text,
           createdAt: item.createdAt,
           status: "completed",
-          // Marked as the mailbox marks it, so no client shows the setup message, and a message
-          // between agents does not make a side thread unread (#5794) and shows as one (#5812).
+          // Marked as the mailbox marks it, so no client shows the setup message.
           ...(item.sender.kind === "agent"
-            ? {
-                itemType: AGENT_EXCHANGE_ITEM_TYPE,
-                exchange: incomingAgentExchange(item, item.sender.agentId, senderTaskId),
-              }
+            ? {}
             : this.#mailbox.isWelcomeDelivery(item.id)
               ? { itemType: AGENT_WELCOME_ITEM_TYPE }
               : // The continuation of a channel request is not a new message from the person (#8812).

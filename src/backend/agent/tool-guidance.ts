@@ -192,7 +192,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "start_task":
     case "start_agent_task":
     case "stop_agent_task":
-      return "For a thread the user asks for, use openbot.start_task: a visible chat. For sub-agents, openbot.start_agent_task stays inside this chat and posts back. Stop it with openbot.stop_agent_task. Tasks share a workspace, have separate browser tabs and inherit agent settings. Set provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
+      return "For a thread the user asks for, use openbot.start_task: its result stays there. For sub-agents, openbot.start_agent_task posts back. Both show inside this chat. Stop it with openbot.stop_agent_task. Tasks share a workspace, have separate browser tabs and inherit agent settings. Set provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":
@@ -204,7 +204,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_message":
       return [
         RECIPIENT_RULE,
-        'Side threads: use newThread true for one inside this chat (independent true if the user asks for a new thread), taskId for an open non-routine thread (openThreads in list_agents/read_agent), or taskId "main" for main chat. You may message your other sessions, not this one.',
+        'Side threads: use newThread true for one inside this chat, taskId for an open non-routine thread (openThreads in list_agents/read_agent), or taskId "main" for main chat. You may message your other sessions, not this one.',
         "Replies never forward automatically. In channels, use channel_assign, channel_transfer, channel_reply, or channel_result. With expectsReply true, the result comes back once; wait_agent is only for provider subagents. Never message only to thank, confirm receipt, or say done.",
       ].join("\n");
     case "list_channels":

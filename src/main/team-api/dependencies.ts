@@ -446,6 +446,7 @@ export type TeamApiAgentTasks = Pick<
   | "listAgents"
   | "listTasks"
   | "launchedTaskIds"
+  | "orphanTaskIds"
   | "readTask"
   | "readTaskPage"
   | "readTaskAround"

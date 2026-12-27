@@ -157,7 +157,7 @@ export async function routeAgentTasks(
           })
           .slice(0, 50)
       : [];
-    const lineage = canChat ? threadLineage(context, tasks, full.tasks, hiddenAgentIds) : [];
+    const lineage = canChat ? threadLineage(context, tasks, full, hiddenAgentIds) : [];
     const reads = canChat ? tasks.listTaskReads(agentId, member.id, markerExclusionsForCapabilities(capabilities)) : [];
     const rawQueues = canChat
       ? full.tasks
