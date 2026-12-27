@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { SIGN_IN_CONTROL_HEIGHT, type SignInColors, useSignInColors } from "@/features/auth/components/sign-in-colors";
+import { SignInEntrance } from "@/features/auth/components/sign-in-entrance";
 import { SIGN_IN_EASE_OUT, type SignInMotion } from "@/features/auth/components/sign-in-motion";
 import { useShake } from "@/features/auth/components/use-shake";
 
@@ -101,7 +102,7 @@ export function EmailCodeInput({
   const editing = focused && !disabled && status === "idle";
 
   const slots = SLOT_POSITIONS.map((index) => (
-    <Animated.View key={index} entering={motion.enter(index * SLOT_STAGGER_MS)} className="flex-1">
+    <SignInEntrance key={index} entrance={motion.enter(index * SLOT_STAGGER_MS)} className="flex-1">
       <CodeSlot
         index={index}
         character={value[index] ?? null}
@@ -111,7 +112,7 @@ export function EmailCodeInput({
         colors={colors}
         reduced={reduced}
       />
-    </Animated.View>
+    </SignInEntrance>
   ));
 
   return (
@@ -123,9 +124,9 @@ export function EmailCodeInput({
           importantForAccessibility="no-hide-descendants"
         >
           {slots.slice(0, GROUP_SIZE)}
-          <Animated.View entering={motion.enter(GROUP_SIZE * SLOT_STAGGER_MS)}>
+          <SignInEntrance entrance={motion.enter(GROUP_SIZE * SLOT_STAGGER_MS)}>
             <View className="h-0.5 w-1.5 rounded-full" style={{ backgroundColor: colors.muted }} />
-          </Animated.View>
+          </SignInEntrance>
           {slots.slice(GROUP_SIZE)}
         </View>
       </Animated.View>

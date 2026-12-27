@@ -7,7 +7,7 @@ import ScanLine from "lucide-react-native/icons/scan-line";
 import { type ReactNode, type Ref, useEffect } from "react";
 import { Pressable, type TextInputInstance, View } from "react-native";
 import Animated, {
-  FadeIn,
+  cubicBezier,
   FadeOut,
   type SharedValue,
   useAnimatedStyle,
@@ -19,7 +19,9 @@ import Animated, {
 import { EmailCodeInput, type EmailCodeInputHandle } from "@/features/auth/components/email-code-input";
 import { EmailField } from "@/features/auth/components/email-field";
 import { SIGN_IN_CONTROL_HEIGHT, useSignInColors } from "@/features/auth/components/sign-in-colors";
+import { SignInEntrance } from "@/features/auth/components/sign-in-entrance";
 import {
+  type Entrance,
   PANE_STAGGER_MS,
   type PaneDirection,
   paneEnter,
@@ -36,7 +38,14 @@ import { useText } from "@/shared/lib/text";
 
 // A label change is a quiet fade: the old label leaves, and the new one comes as it is nearly gone.
 const LABEL_OUT = FadeOut.duration(120).easing(SIGN_IN_TEXT_EASE);
-const LABEL_IN = FadeIn.duration(180).delay(100).easing(SIGN_IN_TEXT_EASE);
+const LABEL_IN: Entrance = {
+  animationName: { from: { opacity: 0 }, to: { opacity: 1 } },
+  animationDuration: 180,
+  animationDelay: 100,
+  // The same curve as `SIGN_IN_TEXT_EASE`, in the form that a CSS animation takes.
+  animationTimingFunction: cubicBezier(0.45, 0, 0.55, 1),
+  animationFillMode: "backwards",
+};
 const MESSAGE_HEIGHT = 20;
 
 /** How the elements of a pane come in. Without it, nothing animates: the copy that measures. */
@@ -59,12 +68,12 @@ function PaneItem({
   children: ReactNode;
 }) {
   return (
-    <Animated.View
-      entering={motion ? paneEnter(index, motion.from, motion.reduced, motion.startMs) : undefined}
+    <SignInEntrance
+      entrance={motion ? paneEnter(index, motion.from, motion.reduced, motion.startMs) : null}
       className={className}
     >
       {children}
-    </Animated.View>
+    </SignInEntrance>
   );
 }
 
@@ -111,9 +120,9 @@ function SignInButton({
         onPress();
       }}
     >
-      <Animated.View
+      <SignInEntrance
         key={labelKey}
-        entering={reduced ? undefined : LABEL_IN}
+        entrance={reduced ? null : LABEL_IN}
         exiting={reduced ? undefined : LABEL_OUT}
         className="flex-row items-center gap-2"
       >
@@ -125,7 +134,7 @@ function SignInButton({
         <Button.Label className="font-sans font-semibold" style={{ color: textColor, opacity: waiting ? 0.5 : 1 }}>
           {label}
         </Button.Label>
-      </Animated.View>
+      </SignInEntrance>
     </Button>
   );
 }
@@ -159,11 +168,11 @@ function TextAction({
       className="min-h-11 justify-center"
       style={({ pressed }) => ({ opacity: disabled ? 0.5 : pressed ? 0.6 : 1 })}
     >
-      <Animated.View key={labelKey} entering={reduced ? undefined : LABEL_IN} exiting={reduced ? undefined : LABEL_OUT}>
+      <SignInEntrance key={labelKey} entrance={reduced ? null : LABEL_IN} exiting={reduced ? undefined : LABEL_OUT}>
         <Typography.Paragraph type="body-sm" color="muted">
           {label}
         </Typography.Paragraph>
-      </Animated.View>
+      </SignInEntrance>
     </Pressable>
   );
 }
@@ -183,9 +192,9 @@ function PaneMessage({
   return (
     <View className="mt-2 justify-center" style={{ minHeight: MESSAGE_HEIGHT }}>
       {message ? (
-        <Animated.View
+        <SignInEntrance
           key={message.key}
-          entering={motion.fadeIn()}
+          entrance={motion.fadeIn()}
           exiting={motion.fadeOut}
           className="flex-row items-center gap-2"
         >
@@ -198,7 +207,7 @@ function PaneMessage({
           >
             {message.text}
           </Typography.Paragraph>
-        </Animated.View>
+        </SignInEntrance>
       ) : null}
     </View>
   );

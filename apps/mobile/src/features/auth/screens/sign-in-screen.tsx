@@ -15,13 +15,7 @@ import {
   View,
 } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, {
-  FadeIn,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 
@@ -33,12 +27,14 @@ import {
 } from "@/features/auth/api/mobile-auth";
 import type { EmailCodeInputHandle } from "@/features/auth/components/email-code-input";
 import { QrScanner, type ScannerMode, type ScanStatus } from "@/features/auth/components/qr-scanner";
+import { SignInEntrance } from "@/features/auth/components/sign-in-entrance";
 import {
   PANE_ENTER_DELAY_MS,
   PANE_SIDE_ENTER_DELAY_MS,
   type PaneDirection,
   paneExit,
   SIGN_IN_EASE_MOVE,
+  signInMotion,
 } from "@/features/auth/components/sign-in-motion";
 import { CodePane, EmailPane, HELP_MOVE, OptionsPane, type PaneMotion } from "@/features/auth/components/sign-in-panes";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -488,8 +484,8 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
             onStatusChange={onStatusChange}
             renderOverlay={(camera) =>
               camera && scan?.mode === "camera" && !finished ? (
-                <Animated.View
-                  entering={FadeIn.duration(200).delay(reduced ? 0 : 650)}
+                <SignInEntrance
+                  entrance={signInMotion(reduced).fadeIn(650)}
                   pointerEvents="none"
                   className="absolute items-center"
                   style={{ top: insets.top + 15, left: insets.left + 60, right: insets.right + 60 }}
@@ -518,7 +514,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
                       </Typography.Paragraph>
                     </View>
                   </View>
-                </Animated.View>
+                </SignInEntrance>
               ) : null
             }
             onScan={async (data) => {
