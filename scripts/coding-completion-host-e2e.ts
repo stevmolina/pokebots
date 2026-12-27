@@ -933,7 +933,7 @@ async function child(root: string, policy: boolean): Promise<void> {
 
   /** An agent cannot end work early with a quote of the person that does not ask for it. */
   async function rescopes(): Promise<void> {
-    const quote = "Fix the crash in the importer";
+    const quote = "Fix the bug in the importer and ship it";
     const scoped = await agent("Scoped", ({ text }, index) => {
       if (index === 0)
         return [
@@ -950,6 +950,7 @@ async function child(root: string, policy: boolean): Promise<void> {
     check(
       "a quote that does not ask for it cannot weaken the finish",
       tools.get("scope")?.success === false &&
+        tools.get("scope")?.contentItems[0]?.text.includes("does not clearly ask for this change") === true &&
         work(scoped)?.criteria.finish === "merged" &&
         pulls.get("acme/app#15")?.state === "merged",
       { result: tools.get("scope") },
