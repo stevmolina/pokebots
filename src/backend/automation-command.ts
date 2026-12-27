@@ -8,6 +8,9 @@ export const AUTOMATION_TOKEN_FILE = "token";
  * arguments is in `/proc/<pid>/cmdline`, which other users on Linux can read.
  */
 export const AUTOMATION_HEADERS_FILE = "headers";
+/** The commands that send one wake and confirm that its turn started, from `resources/cli`. */
+export const WAKE_COMMAND_FILE = "wake.sh";
+export const WAKE_COMMAND_WINDOWS_FILE = "wake.ps1";
 
 export function automationRoot(userDataPath: string): string {
   return join(userDataPath, "automation");
@@ -22,8 +25,6 @@ interface AutomationRunCommandInput {
   agentId: string;
   routineId: string;
   payload: string;
-  /** The open wait the event continues. */
-  waitId?: string;
   platform: NodeJS.Platform;
 }
 
@@ -35,9 +36,7 @@ interface AutomationRunCommandInput {
 export function automationRunCommand(input: AutomationRunCommandInput): string {
   const path = automationRunPath(input.agentId, input.routineId);
   const url = join(input.root, AUTOMATION_URL_FILE);
-  const body = JSON.stringify(
-    input.waitId ? { payload: input.payload, waitId: input.waitId } : { payload: input.payload },
-  );
+  const body = JSON.stringify({ payload: input.payload });
   if (input.platform === "win32") {
     return [
       "Invoke-RestMethod -Method Post",
@@ -51,6 +50,14 @@ export function automationRunCommand(input: AutomationRunCommandInput): string {
     `-H @${shellQuote(join(input.root, AUTOMATION_HEADERS_FILE))}`,
     `-H 'Content-Type: application/json' -d ${shellQuote(body)}`,
   ].join(" ");
+}
+
+/** The wake command that an agent puts at the end of its own background job. */
+export function automationWakeCommand(input: { root: string; agentId: string; platform: NodeJS.Platform }): string {
+  const values = `<routineId> "<key>" "<what happened>" <waitId>`;
+  return input.platform === "win32"
+    ? `powershell -NoProfile -ExecutionPolicy Bypass -File ${powerShellQuote(join(input.root, WAKE_COMMAND_WINDOWS_FILE))} ${input.agentId} ${values}`
+    : `sh ${shellQuote(join(input.root, WAKE_COMMAND_FILE))} ${input.agentId} ${values}`;
 }
 
 export function shellQuote(value: string): string {

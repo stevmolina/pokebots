@@ -1,7 +1,8 @@
 // Runs the real host, its queue and the Team API on a temporary profile, with a fake Rooms MCP server
 // and a fake Codex CLI that logs each prompt it receives. Checks that the host listens to Rooms for
 // the agents that have it on: new messages start a turn, a paused room does not, the hourly cap
-// holds, failures back off instead of spinning, Stop on a room page turns listening off, and the
+// holds, failures back off instead of spinning, a batch whose delivery fails goes again before the next
+// `wait`, Stop on a room page turns listening off, and the
 // setting survives a restart. Also checks the `rooms-listening-v1` routes.
 // Run: bun scripts/rooms-listening-e2e.ts. Writes .openbot-build/rooms-listening-e2e/report.json.
 import assert from "node:assert/strict";
@@ -284,6 +285,9 @@ const makeControl = () =>
     changed: () => listener?.refresh(),
   });
 let roomsListening = makeControl();
+/** How the next deliveries fail: before the chat gets the message, or after it. */
+const deliveryFailures: ("before" | "after")[] = [];
+const deliverCalls: { key: string; text: string; at: number }[] = [];
 const makeListener = () =>
   new RoomsListener({
     url: new URL("/mcp", roomsServer.url).href,
@@ -291,8 +295,16 @@ const makeListener = () =>
     accessToken: () => Effect.succeed("rooms-fixture-token"),
     refreshAccessToken: () => Effect.succeed(null),
     listeningAgents: () => roomsListening.listeningAgents(),
-    deliver: (agentId, text, key) =>
-      agents.sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" }).pipe(Effect.asVoid),
+    deliver: (agentId, text, key) => {
+      const failure = deliveryFailures.shift();
+      deliverCalls.push({ key, text, at: Date.now() });
+      if (failure === "before") return Effect.fail(new Error("The fixture refused the turn."));
+      const send = agents
+        .sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" })
+        .pipe(Effect.asVoid);
+      // The chat has the message, but the listener does not learn it.
+      return failure === "after" ? Effect.andThen(send, Effect.fail(new Error("The fixture lost the receipt."))) : send;
+    },
     stopListening: (agentId) => roomsListening.set({ agentId, listening: false }),
     ignoredRooms: () => new Set(["r_shared"]),
     turnsPerHour: 3,
@@ -480,6 +492,41 @@ try {
   listener.start();
   await promptFor("ROOMS-AFTER-RESTART");
   report.checks.survivesRestart = true;
+
+  // A delivery fails twice, then works: the same batch goes again with its key before the next `wait`.
+  // The second failure comes after the chat has the message, so a wrong key would start a second turn.
+  const waitsBefore = waitCalls.length;
+  deliverCalls.length = 0;
+  deliveryFailures.push("before", "after");
+  plan("Quiet Bot", {
+    result: { messages: [roomMessage(41, "r_design", "ROOMS-RETRY ping")], rooms, next: "Reply..." },
+  });
+  await waitFor("the third delivery", () => (deliverCalls.length === 3 ? true : undefined), 30_000);
+  const waitsDuringRetry = waitCalls.slice(waitsBefore).filter((entry) => entry.at > (deliverCalls[0]?.at ?? 0));
+  assert.ok(waitsDuringRetry.every((entry) => entry.at >= (deliverCalls[2]?.at ?? 0)));
+  assert.equal(new Set(deliverCalls.map((entry) => `${entry.key} ${entry.text}`)).size, 1);
+  assert.ok(
+    (deliverCalls[2]?.at ?? 0) - (deliverCalls[1]?.at ?? 0) > (deliverCalls[1]?.at ?? 0) - (deliverCalls[0]?.at ?? 0),
+  );
+  await promptFor("ROOMS-RETRY");
+  await Bun.sleep(1_500);
+  assert.equal((await prompts()).filter((entry) => entry.text.includes("ROOMS-RETRY")).length, 1);
+  assert.equal(deliverCalls.length, 3);
+  report.checks.failedDeliveryRetriesOnce = true;
+
+  // Listening goes off while a batch waits for its next try: the retries end.
+  deliveryFailures.push("before", "before", "before");
+  plan("Quiet Bot", {
+    result: { messages: [roomMessage(42, "r_design", "ROOMS-STOPPED ping")], rooms, next: "Reply..." },
+  });
+  await waitFor("a failed delivery", () => (deliverCalls.length === 4 ? true : undefined));
+  await runCauseEffect(listener.stop());
+  deliveryFailures.length = 0;
+  await Bun.sleep(5_500);
+  assert.equal(deliverCalls.length, 4);
+  report.checks.stopEndsRetries = true;
+  listener = makeListener();
+  listener.start();
 
   // Stop on the room page turns listening off for the agent.
   plan("Quiet Bot", {

@@ -278,7 +278,12 @@ import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
-import { type RoutineMutationOptions, RoutineScheduler, toRoutineOperationFailed } from "./agent/routine-scheduler";
+import {
+  type RoutineMutationOptions,
+  RoutineScheduler,
+  type ScriptRunInput,
+  toRoutineOperationFailed,
+} from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
@@ -3057,7 +3062,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** A run that a local script starts through the automation server. Only for agents that allow it. */
   readonly runRoutineFromAutomation = Effect.fn("AgentService.runRoutineFromAutomation")(function* (
     this: AgentService,
-    input: TestRoutineInput & { payload: string; waitId?: string },
+    input: ScriptRunInput,
   ) {
     yield* lifecycleStep("validate automation run", () => {
       this.#requireAutomationAllowed(input.agentId);
