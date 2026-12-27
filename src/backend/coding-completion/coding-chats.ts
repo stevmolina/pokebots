@@ -1,6 +1,5 @@
-import type { ConversationMessageSender } from "@pokebots/contracts/ipc";
+import type { ConversationMessageSender, ThreadSettlementFacts } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
-import type { ThreadSettlementFacts } from "@pokebots/contracts/thread-settlement";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AttentionRegistry } from "../agent/attention-registry";

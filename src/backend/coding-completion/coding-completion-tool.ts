@@ -26,7 +26,7 @@ const codingWorkToolSchema = z.strictObject({
   url: z.string().trim().min(1).max(URL_LIMIT).optional(),
   reason: z.string().trim().min(1).max(TEXT_LIMIT).optional(),
   question: z.string().trim().min(1).max(2_000).optional(),
-  options: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+  options: z.array(z.string().trim().min(1).max(120)).max(5).optional(),
   quote: z.string().trim().min(1).max(TEXT_LIMIT).optional(),
   finish: z.enum(["merged", "pull-request"]).optional(),
   base: z.string().trim().min(1).max(200).nullable().optional(),
