@@ -341,6 +341,11 @@ export const messages = {
     "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis alojado por Pokebots con tu ID de cuenta y correo electrónico, junto con los sitios web que visitáis tú y tus agentes, el uso de herramientas y un resumen diario de tu configuración. Desactivado: solo se envía el uso básico, como turnos y recuentos de tokens, con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts.",
   "settings.analytics.webDescription":
     "Activado: los metadatos de uso y fiabilidad se envían al sistema de análisis alojado por Pokebots con tu ID de cuenta y correo electrónico. Desactivado: los mismos metadatos se envían solo con un ID de instalación aleatorio. Nunca se envían chats, archivos ni prompts. Este ajuste se aplica a este navegador.",
+  "settings.localAccess.title": "Permitir que Bot OS gestione mis bots en este equipo",
+  "settings.localAccess.description":
+    "Activado: los programas que se ejecutan con tu usuario en este equipo pueden leer los chats y archivos de tus bots. También pueden leer y cambiar los bots y sus instrucciones, recuerdos, habilidades y rutinas. No necesitan una cuenta. Desactivado: los programas no pueden hacerlo.",
+  "settings.localAccess.failed":
+    "El ajuste está activado, pero los programas no pueden conectarse. Desactívalo y vuelve a activarlo.",
   "settings.tab.general.title": "General",
   "settings.tab.general.description": "Elige cómo funcionan los chats y qué comparte Pokebots.",
   "settings.tab.agents.title": "Agentes",

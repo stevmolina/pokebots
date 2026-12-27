@@ -102,6 +102,8 @@ function SettingsModalStory(props: {
   notInstalled?: boolean;
   /** The downloaded dictation models and the saved voice setting. */
   voice?: MockVoiceOptions;
+  /** The Bot OS switch is on, but nothing listens. */
+  localAccessFails?: boolean;
   /** Whether Codex can open live voice. */
   codexLiveAccess?: CodexLiveAccess;
   /** Adds the Agent dock tab with the agents of the first server. */
@@ -109,7 +111,7 @@ function SettingsModalStory(props: {
 }) {
   const previousApi = window.openbot;
   const billingApi = createMockBilling();
-  const mock = createMockOpenBot(props.voice);
+  const mock = createMockOpenBot({ ...props.voice, localAccessFails: props.localAccessFails === true });
   window.openbot = mock.api;
   onCleanup(() => {
     mock.dispose();
@@ -327,6 +329,11 @@ export const Open: Story = {
 export const Narrow: Story = {
   render: () => <SettingsModalStory initialOpen />,
   parameters: { viewport: { defaultViewport: "settingsNarrow" } },
+};
+
+/** General, with the Bot OS switch on while its local server did not start. */
+export const LocalAccessFailed: Story = {
+  render: () => <SettingsModalStory initialOpen localAccessFails initialTab="general" />,
 };
 
 export const Profile: Story = {

@@ -210,6 +210,7 @@ export function SettingsModal(props: SettingsModalProps) {
     },
   );
 
+  const joinedServer = () => props.servers?.find((server) => server.active)?.kind === "remote";
   const dynamicIslandShown = () => dynamicIslandSettingsShown(props.appInfo?.platform, props.chatWindow === true);
   createEffect(
     () => {
@@ -358,6 +359,7 @@ export function SettingsModal(props: SettingsModalProps) {
             onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
+            joinedServer={joinedServer()}
             onSetChatColor={props.onSetChatColor}
           />
         </TabPanel>
@@ -373,6 +375,7 @@ export function SettingsModal(props: SettingsModalProps) {
             onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
+            joinedServer={joinedServer()}
             onSetChatColor={props.onSetChatColor}
           />
         </TabPanel>
@@ -388,6 +391,7 @@ export function SettingsModal(props: SettingsModalProps) {
             onUpdateSettings={updateSettings}
             selectMount={modalElement}
             chatColor={props.account.chatColor ?? null}
+            joinedServer={joinedServer()}
             onSetChatColor={props.onSetChatColor}
           />
         </TabPanel>

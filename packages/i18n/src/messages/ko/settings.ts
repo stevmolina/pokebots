@@ -332,6 +332,10 @@ export const messages = {
     "켜짐: 사용 및 안정성 메타데이터를 계정 ID 및 이메일과 함께 Pokebots의 자체 호스팅 분석 서비스로 보내요. 나와 에이전트가 방문한 웹사이트, 도구 사용 현황, 하루 단위 설정 요약도 함께 보내요. 꺼짐: 턴 수와 토큰 수 같은 기본 사용 현황만 임의의 설치 ID와 함께 보내요. 채팅, 파일, 프롬프트는 절대 보내지 않아요.",
   "settings.analytics.webDescription":
     "켜짐: 사용 및 안정성 메타데이터를 계정 ID 및 이메일과 함께 Pokebots의 자체 호스팅 분석 서비스로 보내요. 꺼짐: 같은 메타데이터를 임의의 설치 ID만 함께 보내요. 채팅, 파일, 프롬프트는 절대 보내지 않아요. 이 설정은 이 브라우저에 적용돼요.",
+  "settings.localAccess.title": "이 컴퓨터의 Bot OS가 내 봇을 관리하도록 허용",
+  "settings.localAccess.description":
+    "켜짐: 이 컴퓨터에서 내 사용자로 실행되는 프로그램이 내 봇의 채팅과 파일을 읽을 수 있어요. 봇과 봇의 지침, 메모리, 스킬, 루틴도 읽고 바꿀 수 있어요. 계정은 필요 없어요. 꺼짐: 프로그램이 이 작업을 할 수 없어요.",
+  "settings.localAccess.failed": "켜져 있지만 프로그램이 연결할 수 없어요. 껐다가 다시 켜세요.",
   "settings.tab.general.title": "일반",
   "settings.tab.general.description": "채팅 동작과 Pokebots이 공유하는 내용을 설정해요.",
   "settings.tab.agents.title": "에이전트",

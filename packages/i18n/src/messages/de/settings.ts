@@ -342,6 +342,11 @@ export const messages = {
     "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das von Pokebots selbst betriebene Analysesystem, mit den Websites, die du und deine Agenten besuchen, der Tool-Nutzung und einer täglichen Übersicht deiner Einrichtung. Aus: Nur die grundlegende Nutzung, etwa Durchläufe und Token-Zahlen, geht mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet.",
   "settings.analytics.webDescription":
     "An: Nutzungs- und Zuverlässigkeitsmetadaten gehen mit deiner Konto-ID und E-Mail-Adresse an das von Pokebots selbst betriebene Analysesystem. Aus: Dieselben Metadaten gehen nur mit einer zufälligen Installations-ID. Chats, Dateien und Prompts werden nie gesendet. Diese Einstellung gilt für diesen Browser.",
+  "settings.localAccess.title": "Bot OS auf diesem Computer meine Bots verwalten lassen",
+  "settings.localAccess.description":
+    "An: Programme, die auf diesem Computer unter deinem Benutzer laufen, können die Chats und Dateien deiner Bots lesen. Sie können auch die Bots sowie ihre Anweisungen, Erinnerungen, Fähigkeiten und Routinen lesen und ändern. Sie brauchen kein Konto. Aus: Programme können das nicht.",
+  "settings.localAccess.failed":
+    "Der Schalter ist an, aber Programme können sich nicht verbinden. Schalte ihn aus und wieder ein.",
   "settings.tab.general.title": "Allgemein",
   "settings.tab.general.description": "Lege fest, wie Chats funktionieren und was Pokebots teilt.",
   "settings.tab.agents.title": "Agenten",
