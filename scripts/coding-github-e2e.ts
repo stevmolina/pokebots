@@ -312,14 +312,17 @@ await check("a budget that ends inside one pull request keeps the earlier answer
   clock += 45_000;
   github.beginSweep();
   for (let number = 2; number <= 59; number += 1) await read(github, number);
-  assert.deepEqual(await read(github, 1), first);
+  assert.deepEqual(await read(github, 1), { ...first, limited: true });
 });
 
 await check("without a sign-in the budget is small", async () => {
   for (let number = 1; number <= 9; number += 1) pull(number, { state: "closed" });
   const github = reader({ connectionToken: () => Effect.succeed(null) });
   for (let number = 1; number <= 8; number += 1) assert.equal((await read(github, number)).state, "closed");
-  assert.equal((await read(github, 9)).state, "unknown");
+  const ninth = await read(github, 9);
+  assert.equal(ninth.state, "unknown");
+  assert.equal(ninth.limited, true, "the budget says nothing about GitHub");
+  assert.equal(await deployed(github, null), "limited");
   assert.equal(requests.length, 8);
   assert.ok(requests.every((request) => request.authorization === null));
 });
@@ -394,6 +397,10 @@ await check("a deployment needs a success of a lasting environment", async () =>
   ]);
   statuses(2, "failure");
   assert.equal(await result(), "no", "only the newest of an environment");
+  json("/deployments/2/statuses", [{ state: "inactive" }, { state: "success" }, { state: "in_progress" }]);
+  assert.equal(await result(), "yes", "a newer deployment replaced it");
+  json("/deployments/2/statuses", [{ state: "inactive" }, { state: "failure" }]);
+  assert.equal(await result(), "no", "it was never live");
   list([
     { id: 1, environment: "Preview – web" },
     { id: 1, environment: "pr-7", transient_environment: true },
@@ -420,9 +427,23 @@ await check("a deployment proof by an Actions run of the same repository", async
   clock += 3_600_000;
   assert.equal(await deployed(github, null), "yes", "a proof stays");
   assert.equal(requests.length, 1);
-  for (const extra of [{ status: "in_progress" }, { conclusion: "failure" }, { head_sha: HEAD }, { name: "Lint" }]) {
+  for (const extra of [
+    { status: "in_progress" },
+    { conclusion: "failure" },
+    { head_sha: HEAD },
+    { name: "Lint" },
+    { name: "Release notes check" },
+    { name: "Deploy (dry run)" },
+    { name: "Deploy preview" },
+    { name: "Test deploy script" },
+    { name: "Release", path: ".github/workflows/release-lint.yml" },
+  ]) {
     answer(extra);
     assert.equal(await deployed(reader(), url), "no", JSON.stringify(extra));
+  }
+  for (const name of ["Test and deploy", "Build, lint and deploy", "Check & Deploy"]) {
+    answer({ name, path: ".github/workflows/ci-test.yml" });
+    assert.equal(await deployed(reader(), url), "yes", name);
   }
   answer({});
   for (const other of [
@@ -490,6 +511,30 @@ await check("a gh that is signed out falls back to the public API for 1 hour", a
   clock += 3_600_000;
   await read(github, 3);
   assert.equal(await ghCalls(), 2);
+});
+
+await check("another gh failure stops gh for one sweep only", async () => {
+  pull(1, { state: "closed" });
+  pull(2, { state: "closed" });
+  pull(3, { state: "closed" });
+  let broken = true;
+  routes.set(`${REPO}/pulls/1`, () => {
+    const status = broken ? 502 : 200;
+    broken = false;
+    return Response.json({ state: "closed" }, { status });
+  });
+  await writeFile(ghLog, "");
+  const github = reader({ connectionToken: () => Effect.succeed(null), ghPath: fakeGh });
+  const ghCalls = async () => (await readFile(ghLog, "utf8")).split("\n").filter(Boolean).length;
+  assert.equal((await read(github, 1)).state, "closed", "the public API answers");
+  await read(github, 2);
+  assert.equal(await ghCalls(), 1);
+  github.beginSweep();
+  await read(github, 3);
+  assert.equal(await ghCalls(), 2);
+
+  const missing = reader({ connectionToken: () => Effect.succeed(null), ghPath: join(temp, "no-gh") });
+  assert.equal((await read(missing, 2)).state, "closed");
 });
 
 await check("the automatic archive still stops at any 403", async () => {

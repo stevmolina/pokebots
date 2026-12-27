@@ -15,7 +15,14 @@ import {
   reportsResult,
   targetBranch,
 } from "./coding-evaluation";
-import { type CodingHints, readCodingHints, readCodingIntent } from "./coding-request";
+import {
+  asksToContinue,
+  type CodingHints,
+  confirms,
+  namedRepositories,
+  readCodingHints,
+  readCodingIntent,
+} from "./coding-request";
 import { type CodingPersonText, type CodingPersonTextKey, codingPersonText } from "./person-text";
 import type {
   CodingAnswer,
@@ -42,6 +49,10 @@ export interface CodingLimits {
   wakesPerMessage: number;
   checksMs: number;
   unreadableMs: number;
+  /** GitHub also says "blocked" for a moment after the last check, so a missing review must last this long. */
+  reviewMs: number;
+  /** Paused work, or a question, without a change for this long ends. */
+  forgottenMs: number;
   /** A wake that did not start or end for this long, while the chat is idle, is lost. */
   lostWakeMs: number;
   /** How long one GitHub read or one wake call may take. */
@@ -53,6 +64,8 @@ const LIMITS: CodingLimits = {
   wakesPerMessage: 24,
   checksMs: 2 * HOUR,
   unreadableMs: 30 * MINUTE,
+  reviewMs: 10 * MINUTE,
+  forgottenMs: 60 * 24 * HOUR,
   lostWakeMs: HOUR,
   callMs: MINUTE,
 };
@@ -60,10 +73,13 @@ const LIMITS: CodingLimits = {
 const WAKE_DELAYS_MS: readonly number[] = [30_000, 5 * MINUTE, 15 * MINUTE];
 const PULL_REQUEST_LIMIT = 50;
 const MESSAGE_LIMIT = 200;
+const SAID_LIMIT = 20_000;
 /** The clock of the host and of GitHub can differ by this much. */
 const CLOCK_TOLERANCE_MS = 10 * MINUTE;
 /** "ok merge it" is about finished work only while the person can still mean it. */
 const FOLLOW_UP_MS = 7 * 24 * HOUR;
+/** When the budget stops a read, what GitHub said this long ago still decides. */
+const KNOWN_MS = 15 * MINUTE;
 
 const UNREADABLE: CodingPullRequestStatus = {
   state: "unknown",
@@ -148,6 +164,33 @@ function questionAnswer(work: CodingWork, text: string): CodingAnswer | undefine
   return question.answers.find((_answer, index) => lines.includes(plain(question.options[index] ?? "")));
 }
 
+/** The text as a quote of the agent can hold it. Quoted lines are a question of the host, not words of the person. */
+function plainWords(text: string): string {
+  return text
+    .replaceAll(/^\s*>.*$/gmu, "")
+    .normalize("NFKC")
+    .replaceAll(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function nameRepositories(work: CodingWork, names: readonly string[]): void {
+  const added = names.filter((name) => !work.repositories?.includes(name));
+  if (added.length > 0) work.repositories = [...(work.repositories ?? []), ...added].slice(-PULL_REQUEST_LIMIT);
+}
+
+/** What the person allows with a "yes" to a question of the agent that names pull requests. */
+function takeConfirmation(work: CodingWork, question: string): void {
+  const named = threadPullRequests([question]) ?? [];
+  const keys = new Set(named.map(pullRequestKey));
+  // The agent can now replace it. The other rules of `replacePullRequest` still hold.
+  for (const pull of work.pullRequests) if (keys.has(pullRequestKey(pull))) pull.source = "agent";
+  nameRepositories(
+    work,
+    named.map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase()),
+  );
+}
+
 function resetWake(work: CodingWork): void {
   work.attempts = 0;
   if (work.wake) work.wake.settled = true;
@@ -196,8 +239,15 @@ export class CodingCompletion {
   readonly #limits: CodingLimits;
   /** The record before each message that still waits in the queue of its chat, for a cancel or an edit of it. */
   readonly #before = new Map<string, CodingWork>();
-  /** The questions that this process already gave to the host. After a restart it gives them again. */
-  readonly #asked = new Set<string>();
+  /** The last messages of people, for a quote of the agent. In memory only: the file keeps no text. */
+  readonly #said = new Map<string, { agentId: string; taskId: string | null; text: string }>();
+  /** The messages whose turn started, so a repeat does not undo a Stop of that turn. */
+  readonly #started = new Set<string>();
+  /** When GitHub was last asked about each work, and about each pull request. The oldest one goes first. */
+  readonly #readAt = new Map<string, number>();
+  /** When GitHub last answered about each pull request. */
+  readonly #knownAt = new Map<string, number>();
+  readonly #passedAt = new Map<string, number>();
   #running = false;
   #again = false;
 
@@ -217,6 +267,8 @@ export class CodingCompletion {
    */
   personMessage(message: CodingPersonMessage): CodingWork | null {
     const { agentId, taskId, requestId, text } = message;
+    if (!this.#store.usable) return null;
+    remember(this.#said, requestId, { agentId, taskId, text: text.slice(0, SAID_LIMIT) });
     const works = this.#ofChat(agentId, taskId);
     if (works.some((work) => work.messages.includes(requestId))) return this.get(agentId, taskId) ?? null;
     const open = works.findLast((work) => !isFinished(work));
@@ -225,12 +277,13 @@ export class CodingCompletion {
     const now = this.#now();
     const intent = readCodingIntent(text);
     const answer = questionAnswer(open, text);
-    this.#before.set(requestId, structuredClone(open));
-    if (this.#before.size > MESSAGE_LIMIT) {
-      const [oldest] = this.#before.keys();
-      if (oldest !== undefined) this.#before.delete(oldest);
-    }
+    remember(this.#before, requestId, structuredClone(open));
     const canceled = answer === "cancel" || (answer === undefined && intent.kind === "cancel");
+    const hints = readCodingHints(text);
+    const chat = hints.unmerged ? this.#host.chat(agentId, taskId) : undefined;
+    // "Do not merge #12" is about this work when #12 is one of its pull requests, also a new one.
+    if (chat) this.#adoptOpened(open.id, chat);
+    const agentQuestion = open.question?.code === "agent" ? open.question.explanation : null;
     this.#dropQuestion(open);
     const next = this.#change(open.id, (work) => {
       work.messages = [...work.messages, requestId].slice(-MESSAGE_LIMIT);
@@ -244,19 +297,36 @@ export class CodingCompletion {
         work.finishedAt = now;
         return;
       }
+      nameRepositories(work, namedRepositories(text));
+      if (agentQuestion !== null && confirms(text)) takeConfirmation(work, agentQuestion);
+      if (answer === undefined && intent.kind === "pause") {
+        applyCriteria(work, explicitCriteria(hints));
+        work.state = "paused";
+        work.held = true;
+        return;
+      }
       if (answer === "leave-open") work.criteria = { ...work.criteria, finish: "pull-request", draft: true };
       if (answer === "it-is-live" || (answer === undefined && work.criteria.deployment && assertsLive(text)))
         work.deploymentConfirmedBy = "person";
       let changed = false;
       if (answer === undefined && (intent.kind === "implement" || intent.kind === "amend")) {
-        const hints = readCodingHints(text);
         changed = applyCriteria(work, intent.kind === "amend" ? intent.change : explicitCriteria(hints));
         if (intent.kind === "implement") {
           changed = true;
           work.explicit ||= intent.explicit;
-          if (hints.builds) work.requestedAt = now;
+          if (hints.builds) {
+            work.requestedAt = now;
+            delete work.landsOnly;
+          }
           for (const ref of intent.pullRequests) addPull(work, ref, "person", now);
         }
+      }
+      if (work.pullRequests.some((pull) => hints.unmerged?.includes(pull.number)))
+        changed = applyCriteria(work, { finish: "pull-request" }) || changed;
+      if (work.held) {
+        const lands = intent.kind === "amend" && (intent.change.finish === "merged" || intent.change.deployment);
+        if (intent.kind !== "implement" && !lands && !asksToContinue(text)) return;
+        delete work.held;
       }
       if (work.state !== "reporting" || changed) work.state = "open";
     });
@@ -266,6 +336,7 @@ export class CodingCompletion {
   /** Starts work for a chat that a person started and that opened a pull request without a coding request. */
   enroll(input: CodingEnrollment): CodingWork | null {
     const { agentId, taskId, text } = input;
+    if (!this.#store.usable) return null;
     const open = this.get(agentId, taskId);
     if (open) return open;
     // From the first pull request on, a restart must not hide one that opened just before it.
@@ -274,7 +345,7 @@ export class CodingCompletion {
     if (openedAt < this.#store.enrollAfter) return null;
     if (this.#ofChat(agentId, taskId).some((work) => (work.finishedAt ?? 0) >= openedAt)) return null;
     const hints: CodingHints = text === null ? { readOnly: false, builds: false } : readCodingHints(text);
-    if (hints.readOnly || (text !== null && readCodingIntent(text).kind === "cancel")) return null;
+    if (hints.readOnly || (text !== null && ["cancel", "pause"].includes(readCodingIntent(text).kind))) return null;
     return this.#start({
       agentId,
       taskId,
@@ -284,21 +355,23 @@ export class CodingCompletion {
       criteria: { finish: "merged", base: null, deployment: false, ...explicitCriteria(hints) },
       at: openedAt,
       pullRequests: [],
+      repositories: namedRepositories(text ?? ""),
     });
   }
 
   /**
    * A person canceled a message that never reached the agent. Work that only this message asked for ends;
-   * other work gets back what the message changed. After a restart that earlier state is not known, and the
-   * other work stays as it is.
+   * other work gets back what the message changed, also its pause or its question. After a restart that
+   * earlier state is not known, and the other work stays as it is.
    */
   requestCanceled(agentId: string, taskId: string | null, requestId: string): void {
     const work = this.#ofChat(agentId, taskId).findLast((candidate) => candidate.messages.includes(requestId));
     if (!work) return;
     const before = this.#before.get(requestId);
     this.#before.delete(requestId);
+    this.#said.delete(requestId);
     if (work.requestId !== requestId && work.messages.at(-1) !== requestId) return;
-    this.#change(work.id, (next) => {
+    const restored = this.#change(work.id, (next) => {
       next.messages = next.messages.filter((message) => message !== requestId);
       if (next.requestId === requestId) {
         // A later message of the person joined this work, so it goes on for that one.
@@ -312,16 +385,25 @@ export class CodingCompletion {
       next.explicit = before.explicit;
       next.requestedAt = before.requestedAt;
       next.deploymentConfirmedBy = before.deploymentConfirmedBy;
+      setOptional(next, "landsOnly", before.landsOnly);
+      setOptional(next, "repositories", before.repositories);
+      const known = new Map(before.pullRequests.map((pull) => [pullRequestKey(pull), pull]));
       next.pullRequests = next.pullRequests.filter(
-        (pull) =>
-          pull.source !== "person" ||
-          before.pullRequests.some((known) => pullRequestKey(known) === pullRequestKey(pull)),
+        (pull) => pull.source !== "person" || known.has(pullRequestKey(pull)),
       );
-      if (isFinished(next)) {
-        next.state = "open";
-        next.finishedAt = null;
-      }
+      for (const pull of next.pullRequests) pull.source = known.get(pullRequestKey(pull))?.source ?? pull.source;
+      // A question that came after the message is about the work itself, so it stays.
+      if (next.question) return;
+      next.state = before.state;
+      next.finishedAt = null;
+      next.question = before.question;
+      next.askedAt = before.askedAt;
+      next.attempts = before.attempts;
+      next.wakesAtMessage = before.wakesAtMessage;
+      next.unreadableSince = before.unreadableSince;
+      setOptional(next, "held", before.held);
     });
+    if (restored?.state === "needs-user") this.#showQuestion(restored);
   }
 
   /** A person changed a message that still waits in the queue, so its first text does not count. */
@@ -335,20 +417,27 @@ export class CodingCompletion {
     const work = this.#unfinished(agentId, taskId);
     if (work?.state !== "needs-user") return;
     this.#dropQuestion(work);
-    this.#change(work.id, (next) => {
-      next.state = "paused";
-      next.question = null;
-      resetWake(next);
-    });
+    this.#pause(work.id);
   }
 
   /** A person pressed Stop. An open question stays, because it still needs its answer. */
   personStopped(agentId: string, taskId: string | null): void {
     const work = this.#unfinished(agentId, taskId);
     if (!work || work.state === "needs-user") return;
+    this.#pause(work.id);
+  }
+
+  /**
+   * The turn of a person's message starts. "Send now" on a queued message stops the turn before it, and
+   * that Stop is no wish to pause the work that the message continues.
+   */
+  messageStarted(agentId: string, taskId: string | null, requestId: string): void {
+    if (this.#started.has(requestId)) return;
+    remember(this.#started, requestId);
+    const work = this.#unfinished(agentId, taskId);
+    if (work?.state !== "paused" || work.held || !work.messages.includes(requestId)) return;
     this.#change(work.id, (next) => {
-      next.state = "paused";
-      resetWake(next);
+      next.state = "open";
     });
   }
 
@@ -387,6 +476,12 @@ export class CodingCompletion {
     if (!ref) return Effect.succeed(BAD_URL);
     if (work.pullRequests.some((pull) => pullRequestKey(pull) === pullRequestKey(ref)))
       return Effect.succeed({ ok: true, work: structuredClone(work) });
+    if (!this.#knowsRepository(work, ref))
+      return Effect.succeed(
+        refuse(
+          `The repository ${ref.owner}/${ref.repo} is not a part of this work: the person did not name it, and this chat and its workers opened no pull request in it. If the pull request belongs to this work, ask the person with needs_user and give its URL in the question.`,
+        ),
+      );
     if (work.pullRequests.length >= PULL_REQUEST_LIMIT)
       return Effect.succeed(refuse(`This work already has ${PULL_REQUEST_LIMIT} pull requests, which is the limit.`));
     return this.#readPullRequest(ref).pipe(
@@ -406,6 +501,14 @@ export class CodingCompletion {
         });
       }),
     );
+  }
+
+  #knowsRepository(work: CodingWork, { owner, repo }: PullRequestRef): boolean {
+    const name = `${owner}/${repo}`.toLowerCase();
+    if (work.repositories?.some((known) => known === name || known === repo.toLowerCase())) return true;
+    if (work.replaced.some((key) => key.startsWith(`${name}#`))) return true;
+    const opened = this.#host.chat(work.agentId, work.taskId)?.opened ?? [];
+    return [...work.pullRequests, ...opened].some((pull) => `${pull.owner}/${pull.repo}`.toLowerCase() === name);
   }
 
   /**
@@ -441,6 +544,10 @@ export class CodingCompletion {
           );
         if (!fresh.pullRequests.some((pull) => pullRequestKey(pull) !== key && pull.status?.state !== "closed"))
           return refuse("Open the new pull request and add it first. Then replace this one.");
+        if (fresh.pullRequests.some((pull) => pullRequestKey(pull) === key && pull.source === "person"))
+          return refuse(
+            "The person named this pull request, so only the person can drop it. Ask with needs_user: give its URL in the question, and the options `Yes, replace it` and `No, keep it`. After a yes, call this again.",
+          );
         return this.#toolChange(fresh.id, (next) => {
           next.pullRequests = next.pullRequests.filter((pull) => pullRequestKey(pull) !== key);
           if (!next.replaced.includes(key)) next.replaced.push(key);
@@ -504,13 +611,23 @@ export class CodingCompletion {
     });
   }
 
-  /** The caller already verified that a person of this chat wrote `quote`. */
+  /**
+   * The caller already verified that a person of this chat wrote `quote`. The whole message around it must
+   * ask for this change, and no later message may say something else.
+   */
   rescope(agentId: string, taskId: string | null, change: Partial<CodingCriteria>, quote: string): CodingToolResult {
     const work = this.#unfinished(agentId, taskId);
     if (!work) return NO_WORK;
     if (!quote.trim()) return refuse("Quote the exact words of the person that change where this work ends.");
     if (change.base && !/^[\w][\w./-]{0,199}$/u.test(change.base)) return refuse("Give the name of one branch.");
     if (Object.keys(change).length === 0) return refuse("Say what changes: finish, base or deployment.");
+    const said = [...this.#said.values()].filter((message) => message.agentId === agentId && message.taskId === taskId);
+    const from = said.findLastIndex(({ text }) => plainWords(text).includes(plainWords(quote)));
+    const hints = said.slice(Math.max(from, 0)).map(({ text }) => readCodingHints(text));
+    if (from < 0 || !supports(hints, change))
+      return refuse(
+        "This message of the person does not clearly ask for this change. Ask with needs_user, and give options that say the result in full, such as `Merge it into develop` or `Leave the pull request open`. The answer changes the criteria by itself.",
+      );
     return this.#toolChange(work.id, (next) => {
       applyCriteria(next, change);
     });
@@ -542,6 +659,8 @@ export class CodingCompletion {
         const unfinished = self.#store.works().filter((work) => !isFinished(work));
         if (unfinished.length === 0) return;
         self.#quietly("sweep", () => self.#github.beginSweep());
+        // The budget of a sweep can end before the last one, so the one that waited longest goes first.
+        unfinished.sort((a, b) => (self.#readAt.get(a.id) ?? 0) - (self.#readAt.get(b.id) ?? 0));
         for (const { id } of unfinished) {
           yield* self
             .#reconcileWork(id)
@@ -560,6 +679,7 @@ export class CodingCompletion {
     return Effect.gen(function* () {
       const start = self.#store.find(id);
       if (!start || isFinished(start)) return;
+      if (self.#forget(start)) return;
       const before = self.#host.chat(start.agentId, start.taskId);
       if (!before) {
         self.#leaveChat(start, before === undefined);
@@ -570,16 +690,37 @@ export class CodingCompletion {
       self.#adoptOpened(id, before);
 
       const reads = new Map<string, CodingPullRequestStatus>();
-      for (const pull of self.#store.find(id)?.pullRequests ?? []) {
-        // A merge is final, so it needs no more reads.
-        if (pull.status?.state !== "merged") reads.set(pullRequestKey(pull), yield* self.#readPullRequest(pull));
+      let limited = false;
+      // A merge is final, so it needs no more reads.
+      const pulls = (self.#store.find(id)?.pullRequests ?? []).filter((pull) => pull.status?.state !== "merged");
+      const lastRead = (pull: TrackedPullRequest) => self.#readAt.get(pullRequestKey(pull)) ?? 0;
+      for (const pull of pulls.sort((a, b) => lastRead(a) - lastRead(b))) {
+        const key = pullRequestKey(pull);
+        const { limited: stopped, ...status } = yield* self.#readPullRequest(pull);
+        const now = self.#now();
+        if (stopped) {
+          // The last facts still decide for a while. After that nothing is known, and that proves nothing.
+          if (pull.status === null || now - (self.#knownAt.get(key) ?? 0) > KNOWN_MS) limited = true;
+          reads.set(key, status.state === "unknown" ? (pull.status ?? status) : status);
+          continue;
+        }
+        self.#readAt.set(key, now);
+        self.#readAt.set(id, now);
+        if (status.state !== "unknown") self.#knownAt.set(key, now);
+        reads.set(key, status);
       }
       // Each await lets a person write, stop or cancel. From here on only the newest record counts.
       if (!self.#active(id)) return;
       self.#takeReads(id, reads);
-      const deployment = yield* self.#readDeployment(id);
+      const deployment = limited ? undefined : yield* self.#readDeployment(id);
       const work = self.#active(id);
       if (!work) return;
+      const passedAt = self.#passedAt.get(id);
+      self.#passedAt.set(id, self.#now());
+      if (limited || deployment === "limited") {
+        self.#waitForBudget(work, passedAt);
+        return;
+      }
       if (work.pullRequests.some((pull) => pull.status === null && !reads.has(pullRequestKey(pull)))) {
         self.#again = true;
         return;
@@ -587,6 +728,41 @@ export class CodingCompletion {
       const unread = [...reads.values()].some((status) => status.state === "unknown");
       yield* self.#act(id, self.#recordBlockers(id, reads, deployment, unread));
     });
+  }
+
+  /** The budget stopped the reads, so this pass knows nothing: no wake, no new question, no lost time. */
+  #waitForBudget(work: CodingWork, passedAt: number | undefined): void {
+    if (work.unreadableSince !== null && passedAt !== undefined) {
+      const lost = Math.max(0, this.#now() - passedAt);
+      this.#change(work.id, (next) => {
+        if (next.unreadableSince !== null) next.unreadableSince += lost;
+      });
+    }
+    if (work.state === "needs-user") this.#showQuestion(work);
+  }
+
+  /** Ends work that waits for a person who does not come back. */
+  #forget(work: CodingWork): boolean {
+    if (work.state !== "paused" && work.state !== "needs-user") return false;
+    if (this.#now() - work.updatedAt < this.#limits.forgottenMs) return false;
+    this.#dropQuestion(work);
+    this.#change(work.id, (next) => {
+      next.state = "canceled";
+      next.question = null;
+      next.finishedAt = this.#now();
+    });
+    return true;
+  }
+
+  /** A Stop also counts for the state that a cancel of a queued message gives back. */
+  #pause(id: string): void {
+    const pause = (work: CodingWork) => {
+      work.state = "paused";
+      work.question = null;
+      resetWake(work);
+    };
+    this.#change(id, pause);
+    for (const before of this.#before.values()) if (before.id === id) pause(before);
   }
 
   /** Decides what happens now. It reads the chat again, because GitHub took time. */
@@ -622,6 +798,7 @@ export class CodingCompletion {
     const fresh = this.#active(id);
     if (!fresh) return Effect.void;
     if (blockers.some((blocker) => blocker.code === "waiting-review")) {
+      if (!this.#waitsLong(fresh, "waiting-review", blockers, this.#limits.reviewMs)) return Effect.void;
       this.#askAbout(fresh, "waiting-review", blockers);
     } else if (fresh.unreadableSince !== null && now - fresh.unreadableSince >= this.#limits.unreadableMs) {
       this.#askAbout(fresh, "github-unreadable", blockers);
@@ -670,7 +847,10 @@ export class CodingCompletion {
     }
     const progress = progressOf(work);
     const attempts = work.progress === progress ? work.attempts : 0;
-    const spent = work.wakes - work.wakesAtMessage >= this.#limits.wakesPerMessage;
+    // The person can merge it by hand after the last wake. Then the result is worth one more turn.
+    const spent =
+      work.wakes - work.wakesAtMessage >= this.#limits.wakesPerMessage &&
+      (reason !== "report" || work.wake?.reason === "report");
     const lastTurn = Math.max(
       work.askedAt,
       work.wake?.at ?? 0,
@@ -745,6 +925,14 @@ export class CodingCompletion {
     return pull?.waitingSince != null && now - pull.waitingSince >= this.#limits.checksMs;
   }
 
+  /** Whether one of the pull requests has this blocker for `ms`, on the same head commit. */
+  #waitsLong(work: CodingWork, code: CodingBlockerCode, blockers: readonly CodingBlocker[], ms: number): boolean {
+    const names = new Set(blockers.filter((blocker) => blocker.code === code).map(({ pullRequest }) => pullRequest));
+    return work.pullRequests.some(
+      (pull) => names.has(pullRequestName(pull)) && pull.waitingSince !== null && this.#now() - pull.waitingSince >= ms,
+    );
+  }
+
   #askAbout(work: CodingWork, code: CodingBlockerCode, blockers: readonly CodingBlocker[], spent = false): void {
     const named = blockers.filter((blocker) => spent || blocker.code === code).map((blocker) => blocker.pullRequest);
     const names = [...new Set(named.filter((name) => name !== undefined))];
@@ -793,14 +981,13 @@ export class CodingCompletion {
     if (next) this.#showQuestion(next);
   }
 
-  /** The host shows one key once, so a repeat after a restart only repairs a lost question. */
+  /** The host shows one card for a key while it is open, so a repeat only brings back a lost one. */
   #showQuestion(work: CodingWork): void {
     const { agentId, taskId, question } = work;
-    if (!question || this.#asked.has(question.key)) return;
+    if (!question) return;
     this.#quietly("question", () => {
       const { key, explanation, options } = question;
       this.#host.askPerson({ agentId, taskId, key, explanation, options });
-      this.#asked.add(key);
     });
   }
 
@@ -809,7 +996,6 @@ export class CodingCompletion {
     const { agentId, taskId, question } = work;
     if (!question) return;
     this.#quietly("question", () => this.#host.closeQuestion(agentId, taskId, question.key));
-    this.#asked.delete(question.key);
   }
 
   #leaveChat(work: CodingWork, deleted: boolean): void {
@@ -895,20 +1081,25 @@ export class CodingCompletion {
         .filter(isUnread)
         .map((pullRequest): CodingBlocker => ({ code: "github-unreadable", pullRequest }));
       blockers = [...known, ...missing];
+      const waitedFor = new Map(work.blockers.map((blocker) => [blocker.pullRequest, blocker.code]));
       work.blockers = blockers;
       const unreadable = unread || blockers.some((blocker) => blocker.code === "github-unreadable");
       work.unreadableSince = unreadable ? (work.unreadableSince ?? now) : null;
       for (const pull of work.pullRequests) {
         if (isUnread(pullRequestName(pull))) continue;
         const own = blockers.filter((blocker) => blocker.pullRequest === pullRequestName(pull));
-        const waits = own.length > 0 && own.every((blocker) => blocker.code === "waiting-checks");
+        const [code] = own.map((blocker) => blocker.code);
+        const waits = code !== undefined && WAITING.has(code) && own.every((blocker) => blocker.code === code);
+        const last = waitedFor.get(pullRequestName(pull));
+        // The time of the checks does not count for the review after them.
+        if (last !== undefined && WAITING.has(last) && last !== code) pull.waitingSince = null;
         pull.waitingSince = waits ? (pull.waitingSince ?? now) : null;
       }
     });
     return blockers;
   }
 
-  #readDeployment(id: string): Effect.Effect<DeploymentFact | undefined> {
+  #readDeployment(id: string): Effect.Effect<DeploymentFact | "limited" | undefined> {
     const self = this;
     return Effect.gen(function* () {
       const work = self.#active(id);
@@ -931,6 +1122,8 @@ export class CodingCompletion {
           Effect.map(Option.getOrElse(() => "unknown" as const)),
           Effect.catchCause(() => Effect.succeed("unknown" as const)),
         );
+        if (answer === "limited") return answer;
+        self.#readAt.set(id, self.#now());
         if (answer === "no") fact = "no";
         else if (answer === "unknown" && fact === "yes") fact = "unknown";
       }
@@ -964,13 +1157,26 @@ export class CodingCompletion {
     const previous = last && now - (last.finishedAt ?? 0) <= FOLLOW_UP_MS ? last : undefined;
     const origin = "request";
 
+    const repositories = namedRepositories(text);
     if (intent.kind === "implement") {
-      const onlyLands = !readCodingHints(text).builds && intent.pullRequests.length === 0;
+      const landsOnly = !readCodingHints(text).builds;
+      const onlyLands = landsOnly && intent.pullRequests.length === 0;
       // "Merge the PR" is about the one that an earlier request left open.
       const left = onlyLands ? (previous?.pullRequests ?? []).filter((pull) => pull.status?.state === "open") : [];
       const { criteria, explicit } = intent;
       const pullRequests = [...intent.pullRequests, ...left];
-      return this.#start({ agentId, taskId, requestId, origin, explicit, criteria, at: now, pullRequests });
+      return this.#start({
+        agentId,
+        taskId,
+        requestId,
+        origin,
+        explicit,
+        criteria,
+        at: now,
+        pullRequests,
+        landsOnly,
+        repositories,
+      });
     }
 
     if (!previous) return null;
@@ -985,7 +1191,18 @@ export class CodingCompletion {
     const pullRequests = previous.pullRequests.filter(
       (pull) => pull.status?.state !== "closed" && !(moves && pull.status?.state === "merged"),
     );
-    return this.#start({ agentId, taskId, requestId, origin, explicit: true, criteria, at: now, pullRequests });
+    return this.#start({
+      agentId,
+      taskId,
+      requestId,
+      origin,
+      explicit: true,
+      criteria,
+      at: now,
+      pullRequests,
+      landsOnly: true,
+      repositories,
+    });
   }
 
   #start(input: {
@@ -997,6 +1214,8 @@ export class CodingCompletion {
     criteria: CodingCriteria;
     at: number;
     pullRequests: readonly PullRequestRef[];
+    landsOnly?: boolean;
+    repositories: readonly string[];
   }): CodingWork {
     const { agentId, taskId, requestId, origin, explicit, criteria, at } = input;
     const work: CodingWork = {
@@ -1009,6 +1228,7 @@ export class CodingCompletion {
       askedAt: at,
       origin,
       explicit,
+      ...(input.landsOnly ? { landsOnly: true as const } : {}),
       criteria: { ...criteria },
       createdAt: at,
       updatedAt: this.#now(),
@@ -1029,6 +1249,7 @@ export class CodingCompletion {
       finishedAt: null,
     };
     for (const ref of input.pullRequests) addPull(work, ref, "person", at);
+    nameRepositories(work, input.repositories);
     this.#store.add(work);
     this.#quietly("change", () => this.#host.changed(agentId));
     return structuredClone(work);
@@ -1071,6 +1292,8 @@ export class CodingCompletion {
   }
 }
 
+const WAITING: ReadonlySet<CodingBlockerCode> = new Set(["waiting-checks", "waiting-review"]);
+
 const ASK_TEXT: Record<CodingBlockerCode, CodingPersonTextKey> = {
   "no-pull-request": "coding.ask.noPullRequest",
   "not-merged": "coding.ask.notMerged",
@@ -1111,6 +1334,37 @@ function explicitCriteria(hints: CodingHints): Partial<CodingCriteria> {
   if (hints.deployment !== undefined) change.deployment = hints.deployment;
   if (hints.draft) change.draft = true;
   return change;
+}
+
+/** Whether the first of these messages asks for each part of the change, and no later one for another. */
+function supports(messages: readonly CodingHints[], change: Partial<CodingCriteria>): boolean {
+  const [source, ...later] = messages;
+  const same = (hints: CodingHints | undefined, field: "finish" | "base" | "deployment") =>
+    hints?.[field] === change[field];
+  return (["finish", "base", "deployment"] as const).every(
+    (field) =>
+      change[field] === undefined ||
+      (same(source, field) && later.every((hints) => hints[field] === undefined || same(hints, field))),
+  );
+}
+
+function setOptional<Field extends "landsOnly" | "held" | "repositories">(
+  work: CodingWork,
+  field: Field,
+  value: CodingWork[Field],
+): void {
+  if (value === undefined) delete work[field];
+  else work[field] = value;
+}
+
+/** Keeps the last `MESSAGE_LIMIT` entries. */
+function remember<Value>(map: Map<string, Value>, key: string, value: Value): void;
+function remember(set: Set<string>, key: string): void;
+function remember<Value>(kept: Map<string, Value> | Set<string>, key: string, value?: Value): void {
+  if (kept instanceof Set) kept.add(key);
+  else if (value !== undefined) kept.set(key, value);
+  const [oldest] = kept.keys();
+  if (kept.size > MESSAGE_LIMIT && oldest !== undefined) kept.delete(oldest);
 }
 
 function applyCriteria(work: CodingWork, change: Partial<CodingCriteria>): boolean {

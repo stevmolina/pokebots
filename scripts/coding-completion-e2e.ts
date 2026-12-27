@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +66,9 @@ class World {
   readonly questions = new Map<string, { open: boolean; explanation: string; options: readonly string[] }>();
   shown = 0;
   githubDown = false;
+  /** The pull requests that one sweep can read. Past it GitHub says nothing. */
+  budget = Number.POSITIVE_INFINITY;
+  #left = Number.POSITIVE_INFINITY;
   nextResult: WakeResult = "completed";
   verification: "pending" | "failed" | "verified" | undefined;
   beforeRead: (() => Effect.Effect<void>) | undefined;
@@ -80,7 +92,9 @@ class World {
   }
 
   readonly github: CodingGitHub = {
-    beginSweep: () => undefined,
+    beginSweep: () => {
+      this.#left = this.budget;
+    },
     pullRequest: (ref) =>
       Effect.suspend(() => {
         const before = this.beforeRead;
@@ -89,6 +103,8 @@ class World {
       }).pipe(
         Effect.map(() => {
           const status = this.pulls.get(`${ref.owner}/${ref.repo}#${ref.number}`);
+          if (this.#left <= 0) return { ...OPEN, state: "unknown", limited: true };
+          this.#left -= 1;
           return this.githubDown || !status ? { ...OPEN, state: "unknown" } : { ...status };
         }),
       ),
@@ -110,7 +126,7 @@ class World {
         return this.nextResult;
       }),
     askPerson: ({ key, explanation, options }) => {
-      if (this.questions.has(key)) return;
+      if (this.questions.get(key)?.open) return;
       this.shown += 1;
       this.questions.set(key, { open: true, explanation, options });
     },
@@ -194,10 +210,10 @@ async function runVictim(file: string, sent: string, when: string): Promise<void
     host: {
       ...world.host,
       wake: ({ key }) =>
-        Effect.sync((): WakeResult => {
+        Effect.sync(() => {
           if (when === "after-send") appendFileSync(sent, `${key}\n`);
           kill();
-          return "queued";
+          return "queued" as const;
         }),
     },
     now: () => START + HOUR,
@@ -615,6 +631,7 @@ try {
     world.say("Fix the login bug");
     world.open(1, { review: "required", merge: "blocked", autoMerge: true });
     await world.pass(MINUTE);
+    await world.pass(10 * MINUTE);
     assert.equal(world.state, "needs-user", "only a person can approve");
     assert.equal(world.turns.size, 0);
     world.merge(1);
@@ -742,13 +759,274 @@ try {
     world.say("Fix the login bug and open a PR");
     assert.equal(world.engine.release("owner", null, "Not needed").ok, false, "explicit");
     assert.equal(world.engine.rescope("owner", null, { finish: "pull-request" }, "").ok, false);
-    assert.equal(world.engine.rescope("owner", null, { finish: "pull-request" }, "I merge it").ok, true);
+    assert.equal(world.engine.rescope("owner", null, { finish: "pull-request" }, "Fix the login bug").ok, false);
+    assert.equal(world.engine.rescope("owner", null, { finish: "pull-request" }, "I merge it").ok, false);
+    world.say("Is this one safe? Then I'll review it before anybody else");
+    world.say("Why is it slow? Merge it into develop when it is ready");
+    assert.equal(world.engine.get("owner", null)?.criteria.base, "develop");
+    const later = "Merge it into develop";
+    assert.equal(world.engine.rescope("owner", null, { base: "main" }, later).ok, false);
+    assert.equal(world.engine.rescope("owner", null, { finish: "pull-request" }, later).ok, false);
+    assert.equal(world.engine.rescope("owner", null, { base: "develop" }, later).ok, true);
+    world.say("Leave the pull request open");
+    assert.equal(world.engine.rescope("owner", null, { finish: "merged" }, later).ok, false, "an older wish");
     assert.equal(world.engine.get("owner", null)?.criteria.finish, "pull-request");
     assert.equal(world.engine.needsPerson("owner", null, "Which color?", ["Red", "Blue"]).ok, true);
     assert.equal(world.state, "needs-user");
     assert.equal(world.openQuestions.length, 1);
     world.say("Red");
     assert.equal(world.state, "open");
+    assert.equal(world.openQuestions.length, 0);
+  });
+
+  await check("only known repositories join, and the person's pull request stays until a yes", async (world) => {
+    const url = (repo: string, number: number) => `https://github.com/acme/${repo}/pull/${number}`;
+    const add = (repo: string, number: number) =>
+      Effect.runPromise(world.engine.addPullRequest("owner", null, url(repo, number)));
+    const replace = () => Effect.runPromise(world.engine.replacePullRequest("owner", null, url("app", 1)));
+    for (const [repo, number] of [
+      ["app", 1],
+      ["app", 2],
+      ["web", 3],
+      ["docs", 4],
+      ["other", 5],
+    ] as const)
+      world.set(number, {}, repo);
+    world.say(`Fix the checks of ${url("app", 1)} and merge it, and fix the page in the docs repo`);
+    const refused = await add("web", 3);
+    assert.match(refused.ok ? "" : refused.error, /acme\/web is not a part of this work/u);
+    assert.equal((await add("app", 2)).ok, true, "the repository of the work");
+    assert.equal((await add("docs", 4)).ok, true, "named by the person");
+    world.open(6, {}, "web");
+    assert.equal((await add("web", 3)).ok, true, "this chat opened one there");
+    assert.equal((await add("other", 5)).ok, false);
+    world.engine.needsPerson("owner", null, `Is ${url("other", 5)} a part of this?`, []);
+    world.say("Yes");
+    assert.equal((await add("other", 5)).ok, true, "the person said yes");
+
+    world.set(1, { state: "closed" });
+    const kept = await replace();
+    assert.match(kept.ok ? "" : kept.error, /only the person can drop it/u);
+    for (const [answer, ok] of [
+      ["No, keep it", false],
+      ["Yes, replace it", true],
+    ] as const) {
+      world.engine.needsPerson("owner", null, `Does #2 replace ${url("app", 1)}?`, ["Yes, replace it", "No, keep it"]);
+      world.say(answer);
+      assert.equal((await replace()).ok, ok, answer);
+    }
+  });
+
+  await check("an old merge that the person names does not answer a request for new code", async (world) => {
+    const url = "https://github.com/acme/app/pull/3";
+    world.set(3, { state: "merged", mergedAt: START - HOUR, mergeSha: "3".repeat(40) });
+    world.say(`Merge ${url} and implement the same endpoint in the mobile app`);
+    await world.pass(MINUTE);
+    assert.deepEqual(world.codes, ["no-pull-request"]);
+    world.say("cancel");
+    world.say(`Merge ${url}`);
+    await world.pass(MINUTE);
+    assert.equal(world.state, "done", "a merge request is answered by the merge that exists");
+  });
+
+  await check("words of the person hold the work until a request to go on", async (world) => {
+    for (const [hold, resume] of [
+      ["Actually don't code yet, just give me a plan", "go ahead"],
+      ["Stop, I will do it myself", "Implement the export feature"],
+      ["don't do it anymore", "continue"],
+      ["no lo hagas", "ok merge it"],
+      ["Don't push to GitHub, keep it local", "yes, do it"],
+    ] as const) {
+      world.say("Fix the login bug");
+      const turns = world.turns.size;
+      world.say(hold);
+      assert.equal(world.state, "paused", hold);
+      world.say("thanks");
+      world.say("What about the second option?");
+      await world.pass(HOUR);
+      assert.equal(world.state, "paused", hold);
+      assert.equal(world.turns.size, turns);
+      assert.deepEqual(world.engine.openChats(), []);
+      world.restart();
+      world.say(resume);
+      assert.equal(world.state, "open", resume);
+      await world.pass(HOUR);
+      assert.equal(world.turns.size, turns + 1);
+      world.say("cancel");
+    }
+    assert.equal(world.say("Fix the login bug, locally only, no PR"), null, "nothing to track");
+    assert.equal(world.say("Fix the login bug and push directly to main"), null);
+    assert.equal(world.openQuestions.length, 0);
+  });
+
+  await check("do not merge #12 limits only the work that has #12", async (world) => {
+    world.say("Implement the approval flow for rooms");
+    world.say("Don't merge #784, it belongs to somebody else");
+    assert.equal(world.engine.get("owner", null)?.criteria.finish, "merged");
+    world.open(12);
+    world.say("Don't merge #12 yet");
+    assert.equal(world.engine.get("owner", null)?.criteria.finish, "pull-request");
+  });
+
+  await check("a missing review must last ten minutes on one head", async (world) => {
+    world.say("Fix the login bug");
+    world.open(1, { checks: "pending" });
+    await world.pass(MINUTE);
+    await world.pass(HOUR);
+    const blocked = { checks: "passed", review: "required", merge: "blocked" } as const;
+    world.set(1, blocked);
+    await world.pass(MINUTE);
+    await world.pass(9 * MINUTE);
+    assert.equal(world.shown, 0);
+    world.set(1, { ...blocked, headSha: "c".repeat(40) });
+    await world.pass(MINUTE);
+    await world.pass(9 * MINUTE);
+    assert.equal(world.shown, 0, "a new head starts the time again");
+    await world.pass(MINUTE);
+    assert.equal(world.shown, 1);
+    assert.equal(world.turns.size, 0);
+    world.set(1, { ...blocked, review: "changes-requested" });
+    await world.pass(MINUTE);
+    assert.equal(world.openQuestions.length, 0, "the agent answers a review");
+    assert.equal(world.turns.size, 1);
+    assert.match(world.lastText(), /asked for changes/u);
+  });
+
+  await check("a small budget reads each work in turn and never asks the person", async (world) => {
+    world.budget = 2;
+    for (let number = 1; number <= 7; number += 1) {
+      const chat = world.chat("owner", `thread-${number}`);
+      world.say("Fix the login bug", "owner", `thread-${number}`);
+      world.open(number, { checks: "pending" }, "app", chat);
+    }
+    for (let sweep = 0; sweep < 4; sweep += 1) await world.pass(MINUTE);
+    assert.ok(world.engine.status().every((work) => work.pullRequests[0]?.status?.state === "open"));
+    for (let sweep = 0; sweep < 60; sweep += 1) await world.pass(MINUTE);
+    world.budget = 0;
+    for (let sweep = 0; sweep < 90; sweep += 1) await world.pass(MINUTE);
+    assert.equal(world.shown, 0);
+    assert.equal(world.turns.size, 0);
+    assert.ok(world.engine.status().every((work) => work.unreadableSince === null));
+
+    const wide = new World(profile, "wide");
+    wide.budget = 2;
+    wide.say("Fix the login bug");
+    for (let number = 1; number <= 3; number += 1) wide.open(number, { checks: "failed" });
+    await wide.pass(MINUTE);
+    assert.equal(wide.turns.size, 0, "one pull request is not read yet");
+    await wide.pass(MINUTE);
+    assert.equal(wide.turns.size, 1);
+
+    const down = new World(profile, "down");
+    down.say("Fix the login bug");
+    down.open(1, { checks: "pending" });
+    await down.pass(MINUTE);
+    down.githubDown = true;
+    await down.pass(MINUTE);
+    down.budget = 0;
+    for (let sweep = 0; sweep < 60; sweep += 1) await down.pass(MINUTE);
+    down.budget = 1;
+    await down.pass(MINUTE);
+    assert.equal(down.shown, 0, "the hour without a budget does not count as unreadable");
+    await down.pass(30 * MINUTE);
+    assert.equal(down.shown, 1);
+  });
+
+  await check("a canceled message gives back the pause or the question before it", async (world) => {
+    world.say("Fix the login bug");
+    world.engine.personStopped("owner", null);
+    world.say("Also add a test and merge it into develop", "owner", null, "queued-1");
+    assert.equal(world.state, "open");
+    world.engine.requestCanceled("owner", null, "queued-1");
+    assert.equal(world.state, "paused");
+    assert.equal(world.engine.get("owner", null)?.criteria.base, null);
+
+    world.say("continue");
+    world.say("Also add a test", "owner", null, "queued-2");
+    world.engine.personStopped("owner", null);
+    world.engine.requestCanceled("owner", null, "queued-2");
+    assert.equal(world.state, "paused", "the Stop came after the message");
+
+    world.say("continue");
+    world.engine.needsPerson("owner", null, "Which color?", ["Red", "Blue"]);
+    world.say("Also add a test", "owner", null, "queued-3");
+    assert.equal(world.openQuestions.length, 0);
+    world.engine.requestCanceled("owner", null, "queued-3");
+    assert.equal(world.state, "needs-user");
+    assert.equal(world.openQuestions[0]?.explanation, "Which color?");
+  });
+
+  await check("a question comes back when another message closed its card, and Skip pauses", async (world) => {
+    world.say("Fix the login bug");
+    world.engine.needsPerson("owner", null, "Which color?", ["Red", "Blue"]);
+    for (const question of world.questions.values()) question.open = false;
+    await world.pass(MINUTE);
+    assert.equal(world.openQuestions.length, 1);
+    await world.pass(MINUTE);
+    assert.equal(world.shown, 2);
+    world.engine.questionSkipped("owner", null);
+    await world.pass(HOUR);
+    assert.equal(world.state, "paused");
+    assert.equal(world.openQuestions.length, 0);
+  });
+
+  await check("Send now goes on, and a Stop of that turn pauses", (world) => {
+    world.say("Fix the login bug");
+    world.say("Use the new parser", "owner", null, "now");
+    world.engine.personStopped("owner", null);
+    world.engine.messageStarted("owner", null, "unknown");
+    assert.equal(world.state, "paused");
+    world.engine.messageStarted("owner", null, "now");
+    assert.equal(world.state, "open");
+    world.engine.personStopped("owner", null);
+    world.engine.messageStarted("owner", null, "now");
+    assert.equal(world.state, "paused");
+    world.say("don't code yet", "owner", null, "hold");
+    world.engine.messageStarted("owner", null, "hold");
+    assert.equal(world.state, "paused", "the words of the message hold it");
+  });
+
+  await check("a merge by somebody else ends the work with one report", async (world) => {
+    world.say("Implement the feature and open a PR for my review");
+    world.open(9);
+    world.reply("PR #9 is ready for your review.");
+    world.now += MINUTE;
+    world.merge(9);
+    await world.pass(MINUTE);
+    assert.equal(world.state, "done");
+    assert.equal(world.turns.size, 1);
+    assert.match(world.lastText(), /somebody merged it/u);
+
+    const late = new World(profile, "late-merge");
+    late.say("Fix the login bug");
+    late.open(1, { checks: "failed" });
+    for (let turn = 0; turn < 40; turn += 1) {
+      await late.pass(20 * MINUTE);
+      late.set(1, { headSha: `${turn}`.padStart(40, "b") });
+    }
+    assert.equal(late.turns.size, 24);
+    late.merge(1);
+    await late.pass(MINUTE);
+    assert.equal(late.turns.size, 25, "one report after the limit");
+    assert.equal(late.state, "done");
+  });
+
+  await check("work that waits for a person ends after 60 days", async (world) => {
+    world.say("Fix the login bug", "owner", "stopped");
+    world.engine.personStopped("owner", "stopped");
+    world.say("Fix the login bug", "owner", "asked");
+    world.engine.needsPerson("owner", "asked", "Which color?", []);
+    await world.pass(MINUTE);
+    await world.pass(59 * 24 * HOUR);
+    assert.deepEqual(
+      world.engine.status().map((work) => work.state),
+      ["needs-user", "paused"],
+    );
+    await world.pass(24 * HOUR);
+    assert.deepEqual(
+      world.engine.status().map((work) => work.state),
+      ["canceled", "canceled"],
+    );
     assert.equal(world.openQuestions.length, 0);
   });
 
@@ -793,6 +1071,29 @@ try {
     assert.ok(world.say("Fix the login bug"));
     const aside = readdirSync(profile).filter((name) => world.file.endsWith(name.split(".corrupt-")[0] ?? "-"));
     assert.ok(aside.some((name) => name.includes(".corrupt-")));
+  });
+
+  await check("a file that this version cannot read stays as it is", (world) => {
+    world.say("Fix the login bug");
+    const good = readFileSync(world.file, "utf8");
+    const newer = JSON.stringify({ ...JSON.parse(good), version: 2, more: true });
+    writeFileSync(world.file, newer);
+    world.restart();
+    assert.equal(world.say("Fix the login bug"), null);
+    assert.equal(world.engine.enroll({ agentId: "owner", taskId: null, openedAt: world.now, text: null }), null);
+    assert.equal(readFileSync(world.file, "utf8"), newer);
+
+    rmSync(world.file);
+    mkdirSync(world.file);
+    world.restart();
+    assert.equal(world.say("Fix the login bug"), null, "a read error is no damage");
+    assert.ok(statSync(world.file).isDirectory());
+    rmSync(world.file, { recursive: true });
+    writeFileSync(world.file, good);
+    world.restart();
+    assert.equal(world.engine.openChats().length, 1, "the work is back");
+    const name = world.file.split("/").at(-1) ?? "-";
+    assert.ok(!readdirSync(profile).some((entry) => entry.startsWith(`${name}.corrupt-`)));
   });
 
   await check("the file keeps the last 200 finished records", (world) => {

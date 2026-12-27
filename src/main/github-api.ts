@@ -3,8 +3,10 @@ import { access, constants } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { Effect } from "effect";
 
-/** The `gh` command is not tried again for this time after it failed. */
+/** The `gh` command is not tried again for this time when it is missing or signed out. */
 const GH_RETRY_MS = 60 * 60_000;
+/** `gh` exits with this code when it needs a sign-in. */
+const GH_SIGN_IN_CODE = 4;
 const GITHUB_TIMEOUT_MS = 15_000;
 const GH_OUTPUT_LIMIT = 64 * 1024;
 
@@ -45,7 +47,9 @@ export class GitHubApi {
   #anonymousBudget = 0;
   readonly #options: GitHubApiOptions;
   #ghPath: string | null | undefined;
-  #ghFailedAt: number | null = null;
+  #ghMissingAt: number | null = null;
+  /** Another failure, such as a timeout or an error of GitHub, stops `gh` only for this sweep. */
+  #ghFailed = false;
 
   constructor(options: GitHubApiOptions) {
     this.#options = options;
@@ -55,6 +59,7 @@ export class GitHubApi {
   beginSweep(signedIn: number, anonymous: number): void {
     this.signedInBudget = signedIn;
     this.#anonymousBudget = anonymous;
+    this.#ghFailed = false;
   }
 
   /** Reads `path`, such as `repos/o/r/pulls/1`. The caller encodes its parts. */
@@ -106,14 +111,18 @@ export class GitHubApi {
     return /rate limit/i.test(await response.text());
   }
 
-  /** The answer of the `gh` command, or null when `gh` is not installed or not signed in. */
+  /** The answer of the `gh` command, or null when `gh` cannot give one now. */
   #gh(path: string, request: GhRequest): Effect.Effect<GitHubApiAnswer | null> {
     return Effect.gen({ self: this }, function* () {
-      if (this.#ghFailedAt !== null && this.#now() - this.#ghFailedAt < GH_RETRY_MS) return null;
-      if (this.#ghPath === undefined) this.#ghPath = yield* findGh();
-      const ghPath = this.#ghPath;
-      if (!ghPath) return null;
-      const output = yield* Effect.callback<{ stdout: string } | { stderr: string }>((resume) => {
+      if (this.#ghFailed || this.#ghPath === null) return null;
+      if (this.#ghMissingAt !== null && this.#now() - this.#ghMissingAt < GH_RETRY_MS) return null;
+      const ghPath = this.#ghPath ?? (yield* findGh());
+      if (!ghPath) {
+        this.#ghMissingAt = this.#now();
+        return null;
+      }
+      this.#ghPath = ghPath;
+      const output = yield* Effect.callback<{ stdout: string } | { stderr: string; off: boolean }>((resume) => {
         const child = execFile(
           ghPath,
           ["api", path, ...(request.jq ? ["--jq", request.jq] : [])],
@@ -123,7 +132,13 @@ export class GitHubApi {
             maxBuffer: request.maxBuffer ?? GH_OUTPUT_LIMIT,
           },
           (error, stdout, stderr) =>
-            resume(Effect.succeed(error ? { stderr: String(stderr) } : { stdout: String(stdout) })),
+            resume(
+              Effect.succeed(
+                error
+                  ? { stderr: String(stderr), off: isMissingOrSignedOut(error.code, String(stderr)) }
+                  : { stdout: String(stdout) },
+              ),
+            ),
         );
         return Effect.sync(() => {
           child.kill();
@@ -135,13 +150,17 @@ export class GitHubApi {
             this.signedInBudget = 0;
             return LIMITED;
           }
-          const refused = /\(HTTP (404|409|422)\)/.exec(output.stderr);
+          const refused = /\(HTTP (403|404|409|422)\)/.exec(output.stderr);
           if (refused) return { ok: false as const, status: Number(refused[1]), limited: false };
         }
-        this.#ghFailedAt = this.#now();
+        if (output.off) {
+          this.#ghMissingAt = this.#now();
+          // It can come back in another folder.
+          this.#ghPath = this.#options.ghPath;
+        } else this.#ghFailed = true;
         return null;
       }
-      this.#ghFailedAt = null;
+      this.#ghMissingAt = null;
       try {
         return { ok: true as const, body: JSON.parse(output.stdout) };
       } catch {
@@ -157,6 +176,11 @@ export class GitHubApi {
 
 const FAILED: GitHubApiAnswer = { ok: false, status: null, limited: false };
 const LIMITED: GitHubApiAnswer = { ok: false, status: null, limited: true };
+
+function isMissingOrSignedOut(code: string | number | null | undefined, stderr: string): boolean {
+  if (code === "ENOENT" || code === "EACCES" || code === GH_SIGN_IN_CODE) return true;
+  return /\(HTTP 401\)|gh auth login|not logged in/i.test(stderr);
+}
 
 function findGh(): Effect.Effect<string | null> {
   return Effect.promise(async () => {

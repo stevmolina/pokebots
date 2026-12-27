@@ -38,7 +38,7 @@ type CodingWorkInput = z.infer<typeof codingWorkToolSchema>;
 export const CODING_WORK_TOOL_DEFINITION = {
   name: CODING_WORK_TOOL,
   description:
-    "The coding request that the host keeps open for this chat until its pull requests are merged. status: criteria and blockers. add_pull_request: a pull request of this work (url). replace_pull_request: a closed one that another one replaces (url). release: the request needs no code (reason). needs_user: only the person can continue (question, options). deployment: the successful workflow run (url). rescope: the person changed the finish, base or deployment; quote their exact words.",
+    "The coding request that the host keeps open for this chat until its pull requests are merged. status: criteria and blockers. add_pull_request: a pull request of this work, in one of its repositories (url). replace_pull_request: a closed one that another one replaces, after a yes of the person when the person named it (url). release: the request needs no code (reason). needs_user: only the person can continue (question, options). deployment: the successful workflow run (url). rescope: the person changed the finish, base or deployment; quote their exact words that say it.",
   shape: codingWorkToolSchema.shape,
 };
 

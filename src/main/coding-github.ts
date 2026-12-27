@@ -20,6 +20,11 @@ const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "cancelled", "action
 const PASSED_CONCLUSIONS = new Set(["success", "skipped", "neutral"]);
 /** A workflow with one of these words puts a version somewhere. A green lint run proves no deployment. */
 const DEPLOY_RUN = /deploy|releas|publish|rollout|roll[ _-]out|ship|install|deliver|production|\bprod\b|promot/i;
+/** "Deploy preview" and "Test deploy script" put no version anywhere. */
+const NO_DEPLOY_RUN =
+  /(?<![a-z])(?:notes?|dry[ _-]?run|previews?|(?:checks?|lint|tests?)[ _-]deploy\w*|deploy\w*[ _-](?:checks?|lint|tests?))(?![a-z])/i;
+/** "Release lint" is a check, but "Build, lint and deploy" also deploys. */
+const CHECK_RUN = /(?<![a-z])(?:checks?|lint(?:er|ing)?|tests?|testing)(?![a-z])/i;
 const SHA = /^[0-9a-f]{40}$/i;
 
 export type CodingGitHubReaderOptions = Pick<
@@ -30,6 +35,9 @@ export type CodingGitHubReaderOptions = Pick<
 type Checks = CodingPullRequestStatus["checks"];
 type Review = CodingPullRequestStatus["review"];
 type Deployed = "yes" | "no" | "unknown";
+
+/** A deployment can have many statuses. The newest ones say whether it was live. */
+const STATUS_SIZE = 30;
 
 interface CachedStatus {
   status: CodingPullRequestStatus;
@@ -90,7 +98,7 @@ export class CodingGitHubReader implements CodingGitHub {
     const repository = repositoryPath(ref);
     if (!repository) return UNKNOWN;
     const answer = yield* this.#get(`${repository}/pulls/${ref.number}`);
-    if (!answer.ok && answer.limited) return cached?.known ?? UNKNOWN;
+    if (!answer.ok && answer.limited) return { ...(cached?.known ?? UNKNOWN), limited: true as const };
     let status = answer.ok ? pullRequestStatus(answer.body) : UNKNOWN;
     if (status.state === "open") {
       const checks = yield* this.#checks(repository, status.headSha);
@@ -106,7 +114,7 @@ export class CodingGitHubReader implements CodingGitHub {
       };
       if (checks.limited || review.limited) {
         const known = cached?.known;
-        return known?.state === "open" && known.headSha === status.headSha ? known : status;
+        return { ...(known?.headSha === status.headSha ? known : UNKNOWN), limited: true as const };
       }
     }
     remember(this.#cache, key, {
@@ -151,7 +159,7 @@ export class CodingGitHubReader implements CodingGitHub {
       limited ||= read.limited;
       result = read.value === "no" && unreadable ? "unknown" : read.value;
     }
-    if (result !== "yes" && limited) return cached?.result ?? "unknown";
+    if (result !== "yes" && limited) return "limited" as const;
     remember(this.#deployments, result === "yes" ? proven : key, { result, checkedAt: now });
     return result;
   }).bind(this);
@@ -263,14 +271,16 @@ export class CodingGitHubReader implements CodingGitHub {
       let unreadable = false;
       let limited = false;
       for (const id of newest.values()) {
-        const statuses = yield* this.#get(`${repository}/deployments/${id}/statuses?per_page=1`);
+        const statuses = yield* this.#get(`${repository}/deployments/${id}/statuses?per_page=${STATUS_SIZE}`);
         if (!statuses.ok || !Array.isArray(statuses.body)) {
           unreadable = true;
           limited ||= !statuses.ok && statuses.limited;
           continue;
         }
-        const [status] = statuses.body;
-        if (isDynamicRecord(status) && status.state === "success") return { value: "yes" as const, limited: false };
+        // A newer deployment makes this one `inactive`. It was live when it had a success before that.
+        const states = statuses.body.map((status: unknown) => (isDynamicRecord(status) ? status.state : null));
+        const live = states[0] === "success" || (states[0] === "inactive" && states.includes("success"));
+        if (live) return { value: "yes" as const, limited: false };
       }
       return { value: unreadable ? ("unknown" as const) : ("no" as const), limited };
     });
@@ -350,12 +360,15 @@ function actionsRunId(ref: PullRequestRef, evidenceUrl: string): string | null {
 }
 
 function runProves(run: unknown, sha: string): boolean {
+  if (!isDynamicRecord(run)) return false;
+  const names = [run.name, run.path].filter((name) => typeof name === "string");
   return (
-    isDynamicRecord(run) &&
     run.status === "completed" &&
     run.conclusion === "success" &&
     typeof run.head_sha === "string" &&
     run.head_sha.toLowerCase() === sha &&
-    [run.name, run.path].some((name) => typeof name === "string" && DEPLOY_RUN.test(name))
+    names.some((name) => DEPLOY_RUN.test(name)) &&
+    !names.some((name) => NO_DEPLOY_RUN.test(name)) &&
+    (names.some((name) => /deploy/i.test(name)) || !names.some((name) => CHECK_RUN.test(name)))
   );
 }
