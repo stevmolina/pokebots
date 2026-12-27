@@ -1,14 +1,20 @@
 import { type PullRequestRef, threadPullRequests } from "../agent-tasks/thread-pull-requests";
 import {
+  APPROVED,
   BASE_PATTERNS,
   BUILDS,
+  BUSINESS,
+  BUSINESS_AREA,
   CANCEL,
   CLAUSE,
   CODE,
   CONFIRMS,
   DEFAULT_BRANCH,
+  DEPLOY_ONLY,
   DEPLOY_WORD,
   DEPLOYS,
+  DESCRIBED,
+  DESCRIBES,
   DETERMINER,
   DRAFT,
   EXPLICIT,
@@ -16,12 +22,18 @@ import {
   FINISHES,
   GOES_ON,
   HANDLES_LINK,
+  HANDLES_NUMBER,
   HOLDS,
+  IMPLEMENTS,
   LANDS_LINK,
+  LISTED_ACTION,
+  LISTS_ACTIONS,
+  MARKS,
   MERGE_CONDITION,
   MERGE_OBJECT,
   MERGE_WORD,
   MERGES,
+  NAMED_PULL,
   NAMED_REPOSITORY,
   NEGATED,
   NO_ASKING,
@@ -29,6 +41,7 @@ import {
   NOT_BRANCH,
   NOT_REPOSITORY,
   ONLY_LINK,
+  OTHER_PULL,
   PERSON_CHECKS,
   PERSON_MERGES,
   PHRASE_END,
@@ -49,6 +62,7 @@ import {
   STOPS,
   SYNC,
   TAKES_OVER,
+  UNRELATED,
   WEAK_CODE,
   WEB_PAGE,
 } from "./coding-words";
@@ -60,6 +74,8 @@ export interface CodingHints extends Partial<CodingCriteria> {
   readOnly: boolean;
   /** The text asks for a change of code, not only for a merge of what exists. */
   builds: boolean;
+  /** The numbers of pull requests that must not merge. They limit this work only when it has one of them. */
+  unmerged?: number[];
 }
 
 /** A request that is longer than this holds pasted material after its first part. */
@@ -112,8 +128,7 @@ interface Clauses {
 }
 
 /** The instructions of the text. A question about a change is not an instruction to make it. */
-function readClauses(text: string): Clauses {
-  const codeSignal = hasCodeSignal(text);
+function readClauses(text: string, codeSignal: boolean): Clauses {
   const found: Clauses = { builds: [], merges: [], lands: new Set(), deploys: false, reads: false };
   /** The links that "merge it" is about now. A link that only shows an example or a cause is none. */
   let subject: number[] = [];
@@ -134,9 +149,18 @@ function readClauses(text: string): Clauses {
       if (next < 0 || asks) continue;
       sentence = sentence.slice(next).replace(/^[,.\s]+/u, "");
     }
+    const approved = APPROVED.exec(sentence);
+    if (approved) {
+      found.builds.push("implementation");
+      if (approved[1]) found.merges.push("merge");
+    }
+    /** "support for cancel, merge and deploy" goes on with things, not with instructions. */
+    let listing = false;
     for (const part of sentence.split(/[,:;()?!]|\.(?=\s|$)|\s+-+\s+|\s(?=(?:and|then|but|so|y|luego|pero|e)\s)/iu)) {
       const clause = CLAUSE.exec(part.trim())?.[1]?.trim() ?? "";
       if (!clause) continue;
+      if (listing && LISTED_ACTION.test(part.trim())) continue;
+      listing = LISTS_ACTIONS.test(clause);
       const only = ONLY_LINK.exec(clause);
       if (only) {
         if (landing) found.lands.add(Number(only[1]));
@@ -174,11 +198,16 @@ function readClauses(text: string): Clauses {
 const FILES_ISSUE =
   /^(?:create|open|file|write|add|make|crea|abre)\s+(?:(?:an?|the|new|un|una|github|linear)\s+)*issues?\b/iu;
 
-/** "an email about the bug" and "un correo sobre el error", but not "the email template". */
-function isProse(object: string): boolean {
+/** The words of the thing itself: "the new hiring process with Ana" gives "hiring process". */
+function objectWords(object: string): string[] {
   let phrase = ` ${object}`.replace(PHRASE_END, "").trim();
   while (DETERMINER.test(`${phrase} `)) phrase = `${phrase} `.replace(DETERMINER, "").trim();
-  const parts = phrase.split(/\s+/u);
+  return phrase.split(/\s+/u);
+}
+
+/** "an email about the bug" and "un correo sobre el error", but not "the email template". */
+function isProse(object: string): boolean {
+  const parts = objectWords(object);
   const last = parts.at(-1) ?? "";
   if (PROSE.test(last)) return true;
   // Spanish puts the noun first: "correo electronico".
@@ -194,8 +223,18 @@ function readBase(text: string): string | null | undefined {
   return undefined;
 }
 
+/** "implement the approval flow", but not "implement the new hiring process". */
+function implementsCode(clause: string): boolean {
+  const object = IMPLEMENTS.exec(clause)?.[1];
+  if (object === undefined) return false;
+  const parts = objectWords(object);
+  return !BUSINESS_AREA.test(object) && ![parts[0], parts.at(-1)].some((word) => word && BUSINESS.test(word));
+}
+
 interface Reading {
   text: string;
+  /** The text without the parts that only describe a feature. */
+  wishes: string;
   clauses: Clauses;
   hints: CodingHints;
   links: PullRequestRef[];
@@ -203,20 +242,32 @@ interface Reading {
 
 function read(raw: string): Reading {
   const links: PullRequestRef[] = [];
-  const text = readable(raw, links)
+  const all = readable(raw, links)
     .replace(/\b(?:do not|don'?t|never) forget to\b|\bno (?:te )?olvides (?:de )?/giu, "")
     .replace(SYNC, "rebase");
+  const text = DESCRIBES.reduce((rest, pattern) => rest.replace(pattern, `$1${DESCRIBED} `), all);
+  const unmerged: number[] = [];
   const negatedVerbs: string[] = [];
   /** "do not merge into main, merge into develop" and "never merge directly, open a PR and merge it". */
   let refusesOnlyTheWay = true;
-  const positive = text.replace(NEGATED, (_all, verbs: string, rest: string) => {
+  const positive = text.replace(NEGATED, (_all, verbs: string, rest: string, offset: number) => {
     if (MERGE_WORD.test(verbs) && MERGE_CONDITION.test(rest)) return " merge ";
+    if (MERGE_WORD.test(verbs)) {
+      const before = /[^.;!?\n]*$/u.exec(text.slice(0, offset))?.[0] ?? "";
+      if (OTHER_PULL.test(rest) || (/#\d|\d+/u.test(before) && UNRELATED.test(before))) return " ";
+      const [, link, plain] = NAMED_PULL.exec(rest) ?? [];
+      const number = link === undefined ? Number(plain) : (links[Number(link)]?.number ?? Number.NaN);
+      if (Number.isFinite(number) && !handles(text, number, links)) {
+        unmerged.push(number);
+        return " ";
+      }
+    }
     negatedVerbs.push(verbs);
     if (MERGE_WORD.test(verbs) && !/^(?: (?:it|this))?(?: (?:in)?to| directly| straight| without)\b/iu.test(rest))
       refusesOnlyTheWay = false;
     return " ";
   });
-  const clauses = readClauses(positive);
+  const clauses = readClauses(positive, hasCodeSignal(all));
   const hints: CodingHints = {
     readOnly: false,
     builds: clauses.builds.length > 0 && !NO_CODE.test(text),
@@ -226,16 +277,23 @@ function read(raw: string): Reading {
   const merges = clauses.merges.length > 0;
   const base = readBase(positive);
   const noMerge = negatedVerbs.some((verbs) => MERGE_WORD.test(verbs));
-  const approvals = text.replace(NO_ASKING, " ");
+  const approvals = text.replace(NO_ASKING, " ").replace(DEPLOY_ONLY, " ");
   const personLands = PERSON_MERGES.test(approvals) || (!merges && PERSON_CHECKS.test(approvals));
   if (personLands || (noMerge && !(merges && refusesOnlyTheWay))) hints.finish = "pull-request";
   else if (merges) hints.finish = "merged";
   else if (REVIEW_ONLY_PULL_REQUEST.test(positive)) hints.finish = "pull-request";
   if (hints.finish === "pull-request" && DRAFT.test(positive)) hints.draft = true;
   if (base !== undefined) hints.base = base;
+  if (unmerged.length > 0) hints.unmerged = unmerged;
   if (clauses.deploys) hints.deployment = true;
   else if (negatedVerbs.some((verbs) => DEPLOY_WORD.test(verbs))) hints.deployment = false;
-  return { text, clauses, hints, links };
+  return { text: all, wishes: text, clauses, hints, links };
+}
+
+/** Whether the text asks for a change of this pull request: "fix the tests of #12, but don't merge #12". */
+function handles(text: string, number: number, links: readonly PullRequestRef[]): boolean {
+  const named = text.replace(MARKS, (_all, link: string) => `#${links[Number(link)]?.number}`);
+  return [...named.matchAll(HANDLES_NUMBER)].some((match) => Number(match[1]) === number);
 }
 
 function hasCodeSignal(text: string): boolean {
@@ -252,7 +310,7 @@ function followsPlan(clause: string): boolean {
 /** Whether one of the instructions changes software, when the words of the whole text do not say it. */
 function changesSoftware(builds: readonly string[], text: string): boolean {
   return builds.some((clause) => {
-    if (SCREEN_PART.test(clause) || followsPlan(clause)) return true;
+    if (SCREEN_PART.test(clause) || followsPlan(clause) || implementsCode(clause)) return true;
     // "The cancel button does nothing, fix it".
     if (POINTS_BACK.test(clause) && SCREEN_PART.test(text)) return true;
     return SOFTWARE_VERB.test(clause) && text.search(WEAK_CODE) >= 0;
@@ -296,15 +354,15 @@ export function readCodingHints(text: string): CodingHints {
 
 /** What one message of a person asks for. Pure. In doubt `none`: a pull request of the chat enrolls the work anyway. */
 export function readCodingIntent(raw: string): CodingIntent {
-  const { text, clauses, hints, links } = read(raw);
+  const { text, wishes, clauses, hints, links } = read(raw);
   const plain = text.trim();
   if (plain.length <= 80 && CANCEL.test(plain)) return { kind: "cancel" };
-  if (HOLDS.test(text)) return { kind: "pause" };
+  if (HOLDS.test(wishes)) return { kind: "pause" };
   const { finish, base, deployment, draft } = hints;
   if (
-    !NO_CODE.test(text) &&
+    !NO_CODE.test(wishes) &&
     (hints.builds || clauses.merges.length > 0) &&
-    (hasCodeSignal(text) || changesSoftware(clauses.builds, text))
+    ((hints.builds && clauses.merges.length > 0) || hasCodeSignal(text) || changesSoftware(clauses.builds, text))
   ) {
     return {
       kind: "implement",
@@ -318,7 +376,7 @@ export function readCodingIntent(raw: string): CodingIntent {
       explicit: EXPLICIT.test(text) || clauses.merges.length > 0 || base !== undefined || namesRepository(text),
     };
   }
-  if (STOPS.test(text) || (TAKES_OVER.test(text) && finish === undefined)) return { kind: "pause" };
+  if (STOPS.test(wishes) || (TAKES_OVER.test(wishes) && finish === undefined)) return { kind: "pause" };
   if (hints.readOnly && finish === undefined && deployment === undefined) return { kind: "none" };
   const change: Partial<CodingCriteria> = {};
   if (finish !== undefined) change.finish = finish;

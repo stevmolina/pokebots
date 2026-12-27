@@ -859,6 +859,15 @@ try {
     assert.equal(world.openQuestions.length, 0);
   });
 
+  await check("do not merge #12 limits only the work that has #12", async (world) => {
+    world.say("Implement the approval flow for rooms");
+    world.say("Don't merge #784, it belongs to somebody else");
+    assert.equal(world.engine.get("owner", null)?.criteria.finish, "merged");
+    world.open(12);
+    world.say("Don't merge #12 yet");
+    assert.equal(world.engine.get("owner", null)?.criteria.finish, "pull-request");
+  });
+
   await check("a missing review must last ten minutes on one head", async (world) => {
     world.say("Fix the login bug");
     world.open(1, { checks: "pending" });

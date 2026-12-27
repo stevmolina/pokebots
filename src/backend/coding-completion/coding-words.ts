@@ -10,8 +10,13 @@ export const QUOTED = "QUOTEDTEXT";
 
 const words = (...alternatives: string[]): string => `(?:${alternatives.join("|")})`;
 
+const IMPLEMENTATION =
+  "(?:(?:proceed|start|begin|continue|move forward|proced\\w+|empie\\w+|comien\\w+|segu\\w+|sigue|contin\\w+|avanza)(?: with| con)?|with|con) (?:the |la )?implementa(?:tion|cion)";
+
 const BUILD_VERB = words(
   "(?:re)?implement",
+  // "Proceed with the implementation"; "go ahead" and "dale" are words before the instruction.
+  IMPLEMENTATION,
   "(?:re)?build",
   "add",
   "fix",
@@ -95,7 +100,8 @@ const BUILD_VERB = words(
 
 const MERGE_VERB = words(
   "(?:auto-?|squash-?(?: and )?)?merge(?!-| conflicts?\\b| button\\b| queue\\b| commits?\\b)",
-  "ship",
+  // "Ship it to Madrid" sends a parcel.
+  "ship(?! (?:it|them|this) to (?!the\\b|main\\b|master\\b|dev|staging|prod|users|customers|everyone))",
   "land",
   "merge(?:a|alo|ala|ar|arlo|as)",
   "mergees?",
@@ -105,7 +111,7 @@ const MERGE_VERB = words(
 
 /** "merge it", "ship the feature", but not "ship the order". */
 export const MERGE_OBJECT =
-  /^(?:\s*$|\s+(?:it|this|that|them|these|all|everything|now|to|into|when|once|after|as|if|directly|yourself|a|en|cuando|ya|ahora|todo|esto|eso)\b|\s+(?:the|my|your|both|el|la|los|las)\s+(?:prs?|pull requests?|changes?|branch|work|fix|feature|cambios?|rama|trabajo)\b)/iu;
+  /^(?:\s*$|\s+(?:it|this|that|them|these|all|everything|now|to|into|when|once|after|as|if|directly|yourself|a|en|cuando|ya|ahora|todo|esto|eso)\b|\s+#\d+\b|\s+(?:the|my|your|both|el|la|los|las)\s+(?:prs?|pull requests?|changes?|branch|work|fix|feature|cambios?|rama|trabajo)\b)/iu;
 
 const DEPLOY_OBJECT =
   "(?: (?:it|this|that|them|these|everything|all|to|the|when|after|once|lo|a|en|la|el|esto|todo|QUOTEDTEXT)\\b|[ ]*$)";
@@ -353,7 +359,7 @@ export const DETERMINER =
   /^(?:a|an|the|my|our|your|his|her|their|this|that|these|those|some|any|new|short|quick|me|us|un|una|unos|unas|el|la|los|las|mi|mis|tu|tus|este|esta|estos|estas|nuevo|nueva|breve)\s+/iu;
 
 export const CODE = new RegExp(
-  `${PULL_REQUEST}|${REPOSITORY}|\\b${words(
+  `${PULL_REQUEST}|${REPOSITORY}|\\b(?:merge|ship|land) #\\d+|\\b${words(
     "prs?",
     "pull requests?",
     "repos?",
@@ -471,6 +477,46 @@ export const SCREEN_PART =
   /\b(?:buttons?|boton(?:es)?|sidebar|navbar|dropdowns?|tooltips?|modals?|toggles?|spinners?|dashboards?|log-?in|sign-?in|sign-?up)\b/iu;
 /** Verbs that people use for software. One word of software, or no object at all, is enough with them. */
 export const SOFTWARE_VERB = /^(?:(?:re)?implement\w*|refactor\w*|hotfix)\b(.*)$/iu;
+export const IMPLEMENTS = new RegExp(`^(?:(?:re)?implement\\w*|${IMPLEMENTATION})\\b(.*)$`, "iu");
+/** People implement these without code. The last word decides, or the first one in Spanish. */
+export const BUSINESS = new RegExp(
+  `^${words(
+    "process(?:es)?",
+    "polic(?:y|ies)",
+    "strateg(?:y|ies)",
+    "routines?",
+    "habits?",
+    "budgets?",
+    "programs?",
+    "training",
+    "culture",
+    "diet",
+    "workout",
+    "rules? at (?:home|work)",
+    "procesos?",
+    "politicas?",
+    "estrategias?",
+    "rutinas?",
+    "habitos?",
+    "presupuestos?",
+    "programas?",
+    "capacitacion",
+    "entrenamiento",
+    "cultura",
+    "dieta",
+  )}$`,
+  "iu",
+);
+export const BUSINESS_AREA =
+  /\b(?:hiring|recruit\w*|marketing|sales|vacation|payroll|contratacion|reclutamiento|mercadeo|ventas|vacaciones|nomina)\b/iu;
+/** "Steven approved implementation and shipping". */
+export const APPROVED =
+  /(?<!\b(?:not|never|nobody|yet) )\bapproved (?:the |this |for )?(?:implementation|building)\b(?: and (?:the )?(shipping|merge|merging|landing)\b)?/iu;
+/** "Add buttons for merge and deploy": the words after it are things, not instructions. */
+export const LISTS_ACTIONS =
+  /\b(?:for|of|like|with|as|about|de|para|como|support|the|el|los)\s(?:cancel|stop|pause|merge|approve|deploy|publish|ship|cancelar|aprobar|publicar|desplegar)$/iu;
+export const LISTED_ACTION =
+  /^(?:\w+\s)?(?:merge|ship|land|(?:re)?deploy|release|publish)\b(?! (?:it|this|that|them|everything)\b)/iu;
 /** "implement it", "implement the plan", "implementalo". */
 export const SETTLED_OBJECT =
   /^(?:\s*$|\s+(?:it|this|that|them|these|all|everything|now|esto|eso|todo)\b|\s+(?:the|your|this|that|el|tu|este)\s+(?:plan|proposal|spec|design|change|changes|fix|solution|propuesta|diseno|cambio|cambios|solucion)\b)/iu;
@@ -506,9 +552,22 @@ export const NEGATED = new RegExp(
 );
 export const MERGE_WORD = /merg|ship|land|fusion/iu;
 export const DEPLOY_WORD = /deploy|releas|publi|install|instal|live|despl/iu;
+const THAT = "(?:the|that|this|those|these|any|my|our|his|her|of|del?|el|la|los|ese|esos|esa|este|aquel|al)";
+/** The object of "do not merge" is another pull request than the one of this work. */
+export const OTHER_PULL = new RegExp(
+  `^(?: ${THAT})*(?: ${words("unrelated", "other", "another", "old(?:er)?", "separate", "different", "stale", "otr[oa]s?", "viej[oa]s?")}(?: \\S+){0,2}? (?:prs?|pull requests?|#?\\d+|${PULL_REQUEST})\\b| (?:prs?|pull requests?) (?:viejos?|antiguos?|ajenos?|(?:que )?no (?:esta )?relacionados?|of (?:others?|other \\w+))\\b| unrelated (?:changes?|work|commits?|branch(?:es)?)\\b)`,
+  "iu",
+);
+/** "do not merge #12" names one pull request. It can be the one of this work. */
+export const NAMED_PULL = new RegExp(
+  `^(?: (?:${THAT}|prs?|pull requests?))* (?:${PULL_REQUEST_MARK}(\\d+)|#?(\\d+))\\b`,
+  "iu",
+);
+export const UNRELATED =
+  /\b(?:unrelated|not related|no (?:esta |tiene )?relaci\w+|(?:only|just) (?:evidence|a reference|an example))\b/iu;
 /** The host waits for these anyway, so the person still wants the merge. */
 export const MERGE_CONDITION =
-  /^(?: (?:it|this|the pr|the pull request|lo))? ?(?:until|before|unless|if|while|hasta que|si|mientras) (?:the |all |every |los |las |el )?(?:ci|checks?|tests?|build|pipeline|it is green|they|it|pruebas|pasen)\b/iu;
+  /^(?: (?:it|this|the pr|the pull request|lo))? ?(?:until|before|unless|if|while|hasta que|si|mientras) (?:the |all |every |los |las |el )?(?:ci|checks?|tests?|build|pipeline|it is green|they|it|pruebas|pasen)\b|^(?: (?:it|an?|any|the|prs?|pull requests?))* (?:(?:red|failing|broken|untested)\b|with(?:out)? (?:the |any |all )?(?:red|failing|broken|passing|green|tests?|checks?|ci|conflicts?)\b)/iu;
 
 export const REVIEW_ONLY_PULL_REQUEST = new RegExp(
   words(
@@ -758,6 +817,9 @@ const PULL_OBJECT = `(?:it|this|that|them|the (?:${PULL}|changes?|code|diff|work
 /** "Merge it, don't wait for my review": the person gives the approval away. */
 export const NO_ASKING =
   /\b(?:(?:do not|don'?t|never|no need to|without) (?:ask|wait|tell|ping|check with|confirm with)(?:ing)?\b|no (?:me )?(?:preguntes|esperes|avises|consultes)\b|sin (?:preguntar|esperar))[^,.;!?\n]*/giu;
+/** "Do not deploy until I say so" is about the deployment, not about the merge. */
+export const DEPLOY_ONLY =
+  /\b(?:do not|don'?t|never) (?:deploy|release|publish|install)\b(?![^,.;!?\n]*\bmerg)[^,.;!?\n]*|(?:^|[,.;!?\n])[^,.;!?\n]*\bbefore (?:you )?(?:deploy|releas|publish)\w*/giu;
 /** The person approves or does the merge, so the work ends with an open pull request. */
 export const PERSON_MERGES = new RegExp(
   words(
@@ -767,7 +829,15 @@ export const PERSON_MERGES = new RegExp(
     "\\blet me (?:merge|do the merge|review)\\b",
     "\\bleave the merge to me\\b",
     "\\byo (?:lo |la )?(?:mergeo|fusiono|hago (?:el )?merge)\\b",
+    `\\b(?:it|this|nothing|the ${PULL}) (?:(?:must|should|may|can|shall)(?: not|n'?t)|cannot) be merged\\b`,
+    `\\bnothing (?:should|must|can|may) be merged\\b`,
     // The person reviews or approves it first.
+    `\\b(?:let me|i(?:'d| would) like to|i(?:'ll| will)|i (?:want|need|have) to|i must) (?:first )?(?:see|look|check|review|test|try|verify|approve|read|inspect|take a look)(?: (?:at|${PULL_OBJECT}|how it looks|myself|everything))* (?:first|before)\\b`,
+    `(?<!\\b(?:you|it|that|github|host) )\\bwill (?:review|approve|merge)(?: (?:it )?and merge)? ${PULL_OBJECT}\\b`,
+    `\\b${PULL} (?:to|for me to) (?:review|approve)\\b`,
+    `\\b${MERGING}[^.;!?\\n]{0,20}\\b(?:once|when|after|if) (?!i\\b|it\\b|ci\\b|github\\b)\\w+ (?:approves|reviews|has (?:approved|reviewed))\\b`,
+    `\\b(?:show (?:it to )?me|muestra(?:me(?:l[oa])?)|ensena(?:me(?:l[oa])?))(?: ${PULL_OBJECT})? (?:first|before|primero|antes)\\b`,
+    `\\b(?:dejame|quiero|necesito|tengo que|voy a) (?:ver|revisar|probar|mirar|checar|aprobar)(?:l[oa]s?)?(?: (?:el ${PULL}|los cambios|el resultado|como queda))? (?:primero|antes)\\b`,
     `\\bi(?:'ll| will| want to| would like to|'d like to| need to| must| have to) (?:then |first )?(?:review|approve) (?:${PULL_OBJECT}|before|first|myself)\\b(?! (?:later|afterwards?|after|tomorrow))`,
     `(?<!\\b(?:have|got|with|given|is) )\\bmy (?:approval|ok(?:ay)?|go-?ahead|green light|sign-?off)\\b`,
     `\\b(?:for|awaiting|needs?|after|until|before|without|get) (?:my|me to) ${SAY_SO}\\b`,
@@ -858,7 +928,7 @@ const STOP_END = "(?=\\s*(?:$|[,.;!\\n]))";
 export const STOPS = new RegExp(
   words(
     `(?:^|[.!\\n])\\s*(?:(?:${LEAD}|no|wait|espera)[\\s,.!]+)*(?:stop(?: (?:working|coding|now|here|there|please|everything|for now|this|that|it|the work|doing (?:this|that|it)))*|pause(?: (?:it|this|that|the work|for now))*|hold off(?: for now)?|detente|pausa(?:lo)?|para(?: (?:ya|todo|esto|el trabajo))*|deja de (?:trabajar|programar))${STOP_END}`,
-    `\\b(?:do not|don'?t) (?:do|continue|proceed|start|go on|keep going|work on)(?: (?:it|this|that|with (?:it|this|that)|any ?more|yet|now|for now))*${STOP_END}`,
+    `\\b(?:do not|don'?t) (?:do|continue|proceed|start|go on|keep going|work on)(?: (?:it|this|that|(?:with )?(?:the )?implementation|with (?:it|this|that)|any ?more|yet|now|for now))*${STOP_END}`,
     `\\bno (?:lo |la )?(?:hagas|sigas|continues|empieces)(?: (?:nada|esto|eso|todavia|aun|mas|ya|por ahora))*${STOP_END}`,
   ),
   "iu",
@@ -886,11 +956,12 @@ export const LANDS_LINK = new RegExp(
   `^(?:\\s+(?:${PULL_PARTS}|changes?|fix|work|cambios?))*((?:\\s+${PULL_REQUEST})+)\\b`,
   "iu",
 );
+const HANDLES =
+  "(?:fix|apply|repair|rebase|update|review|check|look at|address|resolve|unblock|take over|finish|complete|continue|test|arregl\\w+|corrig\\w+|revis\\w+|actuali\\w+|termin\\w+|resuelv\\w+)";
 /** A link that a later "merge it" is about: "fix the checks of <url> and merge it". */
-export const HANDLES_LINK = new RegExp(
-  `^(?:fix|repair|rebase|update|review|check|look at|address|resolve|unblock|take over|finish|complete|continue|test|arregl\\w+|corrig\\w+|revis\\w+|actuali\\w+|termin\\w+|resuelv\\w+)(?:\\s+${PULL_PARTS})*\\s+${LINK}\\b`,
-  "iu",
-);
+export const HANDLES_LINK = new RegExp(`^${HANDLES}(?:\\s+${PULL_PARTS})*\\s+${LINK}\\b`, "iu");
+export const HANDLES_NUMBER = new RegExp(`\\b${HANDLES}(?:\\s+${PULL_PARTS})*\\s+#?(\\d+)\\b`, "giu");
+export const MARKS = new RegExp(LINK, "gu");
 export const FINISHES = /^(?:finish|complete|termin)/iu;
 /** "<url>" alone, or "<url> is approved". */
 export const ONLY_LINK = new RegExp(
@@ -907,3 +978,43 @@ export const REPOSITORY_NAME =
 /** A yes to a question. */
 export const CONFIRMS =
   /^(?:yes|yep|yeah|sure|ok(?:ay)?|correct|right|go ahead|do it|replace it|drop it|add it|si|dale|claro|correcto|adelante|hazlo|reemplaza(?:lo|la)?|agrega(?:lo|la)?)\b/iu;
+
+const NO_PERSON = "(?![^.;!?\\n]*\\b(?:i|i'll|me|my|yo|mi)\\b)";
+const LIMIT = `\\b${words("do not", "don'?t", "no", "never", "without", "cancel\\w*", "stop\\w*", "merg\\w*", "ship\\w*", "deploy\\w*", "releas\\w*", "publi\\w+", "approv\\w+", "(?:review|local|plan)[ -]only", "keep it local", "solo local", "despl\\w+", "aprob\\w+")}\\b`;
+const PRODUCT = words(
+  "agents?",
+  "workers?",
+  "bots?",
+  "hosts?",
+  "engine",
+  "app",
+  "server",
+  "client",
+  "users?",
+  "viewers?",
+  "managers?",
+  "members?",
+  "chats?",
+  "system",
+  "service",
+  "agentes?",
+  "usuarios?",
+  "clientes?",
+  "servidor",
+  "sistema",
+);
+/**
+ * Parts that tell how a feature works. Their "do not merge" or "deploy" is no wish about this work, unless
+ * the person speaks of themselves. The first group stays.
+ */
+export const DESCRIBES: readonly RegExp[] = [
+  // "messages such as do not merge, keep it local"
+  `(\\b(?:such as|like|e\\.g\\.|for example|como|por ejemplo) )${NO_PERSON}(?=${LIMIT})[^.;!?\\n]*`,
+  // "when a person says don't code yet"
+  `(\\b(?:when|if|after|until|unless|where|that|cuando|si|que) (?:(?:the|an?|el|la|un|una|some|another) )?\\w+ (?:says?|asks?(?= (?:\\w+ )?(?:to|not to)\\b)|writes?|wants?|tells?|requests?|dice|pide|escribe|quiere) )${NO_PERSON}[^,.;!?\\n]*`,
+  // "Respect review-only, no-merge and other limits", but not "handle the errors and do not merge"
+  `(\\b(?:respect|honou?r|support(?: for)?|handle|detect|recogni[sz]e|parse|obey|respet\\w+|soport\\w+(?: para)?|detect\\w+|manej\\w+) )${NO_PERSON}(?=[^.:;!?\\n]*${LIMIT})[^.:;!?\\n]*?(?=$|[.:;!?\\n]|,? (?:and|but|then|y|pero|luego) (?:do not|don'?t|no|keep|leave|deploy it|ask|wait|show|let|haz|abre)\\b|(?:,| and| but| then) (?:merge|ship|open) (?:it|this|the|an?|to|into|when|once)\\b|, (?:do not|don'?t|no) )`,
+  // "workers must not merge pull requests of other chats"
+  `(\\b${PRODUCT} )${NO_PERSON}(?![^.;!?\\n]*\\b(?:(?:this|the) ${PULL}|merge(?: it)?\\s*(?:$|[.,;!?\\n])))(?:(?:must|should|can|may|shall)(?: not|n'?t| never| only)?|cannot|no (?:debe|puede)n?|(?:debe|puede)n?) [^.;!?\\n]*`,
+].map((source) => new RegExp(source, "giu"));
+export const DESCRIBED = "DESCRIBEDTEXT";

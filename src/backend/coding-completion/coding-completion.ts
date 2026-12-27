@@ -279,6 +279,10 @@ export class CodingCompletion {
     const answer = questionAnswer(open, text);
     remember(this.#before, requestId, structuredClone(open));
     const canceled = answer === "cancel" || (answer === undefined && intent.kind === "cancel");
+    const hints = readCodingHints(text);
+    const chat = hints.unmerged ? this.#host.chat(agentId, taskId) : undefined;
+    // "Do not merge #12" is about this work when #12 is one of its pull requests, also a new one.
+    if (chat) this.#adoptOpened(open.id, chat);
     const agentQuestion = open.question?.code === "agent" ? open.question.explanation : null;
     this.#dropQuestion(open);
     const next = this.#change(open.id, (work) => {
@@ -296,7 +300,7 @@ export class CodingCompletion {
       nameRepositories(work, namedRepositories(text));
       if (agentQuestion !== null && confirms(text)) takeConfirmation(work, agentQuestion);
       if (answer === undefined && intent.kind === "pause") {
-        applyCriteria(work, explicitCriteria(readCodingHints(text)));
+        applyCriteria(work, explicitCriteria(hints));
         work.state = "paused";
         work.held = true;
         return;
@@ -306,7 +310,6 @@ export class CodingCompletion {
         work.deploymentConfirmedBy = "person";
       let changed = false;
       if (answer === undefined && (intent.kind === "implement" || intent.kind === "amend")) {
-        const hints = readCodingHints(text);
         changed = applyCriteria(work, intent.kind === "amend" ? intent.change : explicitCriteria(hints));
         if (intent.kind === "implement") {
           changed = true;
@@ -318,6 +321,8 @@ export class CodingCompletion {
           for (const ref of intent.pullRequests) addPull(work, ref, "person", now);
         }
       }
+      if (work.pullRequests.some((pull) => hints.unmerged?.includes(pull.number)))
+        changed = applyCriteria(work, { finish: "pull-request" }) || changed;
       if (work.held) {
         const lands = intent.kind === "amend" && (intent.change.finish === "merged" || intent.change.deployment);
         if (intent.kind !== "implement" && !lands && !asksToContinue(text)) return;
