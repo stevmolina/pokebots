@@ -435,10 +435,15 @@ await check("a deployment proof by an Actions run of the same repository", async
     { name: "Release notes check" },
     { name: "Deploy (dry run)" },
     { name: "Deploy preview" },
+    { name: "Test deploy script" },
     { name: "Release", path: ".github/workflows/release-lint.yml" },
   ]) {
     answer(extra);
     assert.equal(await deployed(reader(), url), "no", JSON.stringify(extra));
+  }
+  for (const name of ["Test and deploy", "Build, lint and deploy", "Check & Deploy"]) {
+    answer({ name, path: ".github/workflows/ci-test.yml" });
+    assert.equal(await deployed(reader(), url), "yes", name);
   }
   answer({});
   for (const other of [

@@ -20,8 +20,11 @@ const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "cancelled", "action
 const PASSED_CONCLUSIONS = new Set(["success", "skipped", "neutral"]);
 /** A workflow with one of these words puts a version somewhere. A green lint run proves no deployment. */
 const DEPLOY_RUN = /deploy|releas|publish|rollout|roll[ _-]out|ship|install|deliver|production|\bprod\b|promot/i;
-/** "Release notes check" and "Deploy preview" put no version anywhere. */
-const NO_DEPLOY_RUN = /(?<![a-z])(?:checks?|lint(?:er|ing)?|tests?|testing|notes?|dry[ _-]?run|previews?)(?![a-z])/i;
+/** "Deploy preview" and "Test deploy script" put no version anywhere. */
+const NO_DEPLOY_RUN =
+  /(?<![a-z])(?:notes?|dry[ _-]?run|previews?|(?:checks?|lint|tests?)[ _-]deploy\w*|deploy\w*[ _-](?:checks?|lint|tests?))(?![a-z])/i;
+/** "Release lint" is a check, but "Build, lint and deploy" also deploys. */
+const CHECK_RUN = /(?<![a-z])(?:checks?|lint(?:er|ing)?|tests?|testing)(?![a-z])/i;
 const SHA = /^[0-9a-f]{40}$/i;
 
 export type CodingGitHubReaderOptions = Pick<
@@ -365,6 +368,7 @@ function runProves(run: unknown, sha: string): boolean {
     typeof run.head_sha === "string" &&
     run.head_sha.toLowerCase() === sha &&
     names.some((name) => DEPLOY_RUN.test(name)) &&
-    !names.some((name) => NO_DEPLOY_RUN.test(name))
+    !names.some((name) => NO_DEPLOY_RUN.test(name)) &&
+    (names.some((name) => /deploy/i.test(name)) || !names.some((name) => CHECK_RUN.test(name)))
   );
 }
