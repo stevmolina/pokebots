@@ -285,6 +285,7 @@ const web = (createRuntime: WebRuntimeFactory): Story => ({
         accountEmail="ana@example.com"
         accountName="Ana"
         accountFetch={accountFetch}
+        accountSwitcher={{ listSavedAccounts: async () => [], switchAccount: async () => {}, addAccount: () => {} }}
         onSessionCheck={async () => {}}
         onLogout={async () => {}}
         createRuntime={createRuntime}

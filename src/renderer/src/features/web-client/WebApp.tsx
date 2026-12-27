@@ -15,7 +15,7 @@ import {
   WEB_APP_MARKETPLACE_SKILL_PARAM,
 } from "@pokebots/contracts/marketplace-links";
 import { pluginSlugFromWebAppSearch, WEB_APP_PLUGIN_PARAM } from "@pokebots/contracts/plugin-links";
-import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { WEB_APP_WORKOS_SIGN_IN_ERROR_PARAM, workosSignInErrorKey } from "@pokebots/contracts/workos-sign-in";
 import { formatLocale, resolveLocale } from "@pokebots/i18n";
 import { sourceText } from "@pokebots/i18n/source";
@@ -391,7 +391,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       | { challengeId: string | null; code: string; firstTouch?: FirstTouch }
       | Record<string, never>,
     send?: { idempotencyKey: string; signal: AbortSignal },
-  ): Promise<unknown> {
+  ): Promise<DynamicRecord> {
     const response = await accountFetch(`/api/browser/${path}`, {
       method: body ? "POST" : "GET",
       credentials: "same-origin",
@@ -449,6 +449,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
           : text.t("webClient.login.requestFailed"),
       );
     }
+    if (!isDynamicRecord(value)) throw new Error(text.t("webClient.login.accountInvalid"));
     return value;
   }
   /** Like the desktop login, a server refusal is shown as the login issue, not also as a thrown error. */

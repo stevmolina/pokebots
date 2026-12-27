@@ -1005,7 +1005,10 @@ try {
     const pairs = response.headers.getSetCookie().filter((cookie) => /^__Host-openbot-(web|saved)=/u.test(cookie));
     assert.equal(pairs.length, 2);
     for (const cookie of pairs) assert(cookie.includes("Path=/; Secure; HttpOnly; SameSite=Lax"));
-    jar = pairs.filter((cookie) => !cookie.includes("Max-Age=0")).map((cookie) => cookie.split(";")[0]).join("; ");
+    jar = pairs
+      .filter((cookie) => !cookie.includes("Max-Age=0"))
+      .map((cookie) => cookie.split(";")[0])
+      .join("; ");
   }
   async function browserRequest(path: string, body?: Record<string, string>, expected?: string) {
     return fetch(`${origin}/api/browser/${path}`, {

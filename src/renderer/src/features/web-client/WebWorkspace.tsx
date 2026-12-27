@@ -346,7 +346,6 @@ import { createConnectorRegistry, createConnectorSet } from "../connectors/conne
 import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppPort } from "../connectors/whatsapp-connector";
 import { Conversation, createConversationController } from "../conversation/Conversation";
-import { windowNavigationStorage } from "../window/chat-window";
 import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
 import { computerLiveViewOpener, openInBrowserTab } from "../conversation/computer-live-view-opener";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
@@ -432,6 +431,7 @@ import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "../sidebar/sidebar-to
 import { isReaderAuthor } from "../team/reader-identity";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
+import { windowNavigationStorage } from "../window/chat-window";
 import { createHelpMenu } from "../window/help-menu";
 import {
   openFirstSettingsSection,

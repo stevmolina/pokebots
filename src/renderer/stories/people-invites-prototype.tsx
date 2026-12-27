@@ -616,6 +616,11 @@ export function PeopleInvitesPrototype(props: PeopleInvitesPrototypeProps) {
               accountEmail={CURRENT_USER.email ?? "steven@pokebots.dev"}
               accountName="Steven"
               accountFetch={accountFetch}
+              accountSwitcher={{
+                listSavedAccounts: async () => [],
+                switchAccount: async () => {},
+                addAccount: () => {},
+              }}
               onSessionCheck={async () => {}}
               onLogout={async () => {}}
               createRuntime={prototypeWebRuntime}
