@@ -13,6 +13,8 @@ export interface AccountPort {
     | "createMobileConnectLink"
     | "getMobileConnectLink"
     | "getState"
+    | "listSavedAccounts"
+    | "switchAccount"
     | "listAccountSessions"
     | "listMobileConnectedDevices"
     | "logout"

@@ -1316,6 +1316,29 @@
 
 /* The account menu: plain text rows on the menu surface. Space, not lines, splits its groups. Its
  * separators are `hr` elements. The one float shadow is the only edge: no ring. */
+.ui-action-menu.account-choices {
+  width: min(292px, calc(100vw - 24px));
+  box-shadow: var(--openbot-shadow-float);
+}
+.ui-action-menu.account-choices .account-choice[role="menuitem"] {
+  height: auto;
+  padding-block: var(--openbot-space-2);
+  gap: var(--openbot-space-3);
+}
+.account-choice .sidebar-footer-meta {
+  flex: 1;
+  gap: var(--openbot-space-1);
+}
+.account-choice[aria-current="true"] .ui-menu-trailing {
+  color: var(--openbot-success);
+}
+.account-choice-status {
+  display: block;
+  padding: var(--openbot-space-3);
+  font-size: var(--openbot-text-sm);
+  color: var(--openbot-text-muted);
+}
+
 .sidebar-footer-menu {
   min-width: 248px;
 }

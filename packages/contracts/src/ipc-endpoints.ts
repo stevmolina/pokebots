@@ -2015,6 +2015,11 @@ export const IPC_ENDPOINTS = {
     createMobileConnectLink: request<undefined, MobileConnectLink>()("auth:create-mobile-connect-link"),
     revokeMobileConnectLink: request<undefined, void>()("auth:revoke-mobile-connect-link"),
     listMobileConnectedDevices: request<undefined, MobileConnectedDevice[]>()("auth:list-mobile-connected-devices"),
+    listSavedAccounts: request<undefined, Array<{ id: string; email: string; name: string | null }>>()(
+      "auth:list-saved-accounts",
+    ),
+    switchAccount: request<string, void>()("auth:switch-account"),
+    removeAccount: request<string, void>()("auth:remove-account"),
     listAccountSessions: request<undefined, AccountSession[]>()("auth:list-account-sessions"),
     revokeAccountSession: request<string, void>()("auth:revoke-account-session"),
     revokeMobileConnectedDevice: request<string, void>()("auth:revoke-mobile-connected-device"),

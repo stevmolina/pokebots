@@ -21,6 +21,7 @@ interface AccountLoginProps {
   onRetry: () => Promise<void>;
   onRequestEmailCode: (email: string) => Promise<void>;
   onVerifyEmailCode: (challengeId: string, code: string) => Promise<void>;
+  onCancel?: (() => Promise<void>) | undefined;
   onReset: () => Promise<void>;
   /** Opens the company sign-in page again: in the browser on desktop, in this tab on the web. */
   onOpenCompanySignIn?: () => Promise<void>;
@@ -386,12 +387,12 @@ export function AccountLogin(props: AccountLoginProps) {
     }
   }
 
-  async function resetEmail(): Promise<void> {
+  async function resetEmail(action = props.onReset): Promise<void> {
     if (pendingAction()) return;
     setPendingAction("reset");
     setLocalError(null);
     try {
-      await props.onReset();
+      await action();
       setCode("");
       setCodeError(null);
       setIssueVisible(false);
@@ -792,6 +793,21 @@ export function AccountLogin(props: AccountLoginProps) {
           </Show>
         </section>
 
+        <Show when={props.onCancel && !verified() && !connecting() ? props.onCancel : undefined}>
+          {(cancel) => (
+            <Button
+              type="button"
+              class="account-login-language"
+              variant="ghost"
+              size="sm"
+              disabled={!!pendingAction()}
+              onClick={() => void resetEmail(cancel())}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              {t("common.cancel")}
+            </Button>
+          )}
+        </Show>
         <Show when={languageButtonShown() && props.onChangeLanguage && props.language}>
           {(language) => (
             <Button

@@ -458,6 +458,14 @@ export function decodeMobileConnectedDevices(value: unknown): MobileConnectedDev
   });
 }
 
+export function decodeSavedAccounts(value: unknown) {
+  return decodeList(value, "saved accounts", (user) => ({
+    id: requiredString(user, "id"),
+    email: requiredString(user, "email"),
+    name: nullableString(user, "name"),
+  }));
+}
+
 export function decodeAccountSessions(value: unknown): AccountSession[] {
   return decodeList(value, "account session list", (session) => {
     const { kind, hostedServer } = session;

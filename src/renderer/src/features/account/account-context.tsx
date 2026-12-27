@@ -11,6 +11,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
+import { bindNavigationOwner } from "../window/chat-window";
 import { accountPort } from "./account-port";
 
 type MobileConnectAction = DesktopAnalyticsProperties<"mobile_connect_action">["action"];
@@ -74,6 +75,35 @@ const Auth = createSimpleContext({
       data: AccountUsage | null;
       refreshRevision: number;
     }>({ targetKey: null, data: null, refreshRevision: 0 });
+    const [returnAccount, setReturnAccount] = createSignal<string | null>(null);
+    let reloading = false;
+    // Discard the whole previous workspace, including late replies and open overlays.
+    function enterAccount(state: CentralAuthState) {
+      if (reloading) return;
+      if (state.status === "signed_in") {
+        setReturnAccount(null);
+        if (!bindNavigationOwner(state.user.id)) {
+          reloading = true;
+          setCentralAuth({ status: "loading" });
+          window.location.reload();
+          return;
+        }
+      }
+      setCentralAuth(state);
+    }
+    function addAccount() {
+      const state = centralAuth();
+      if (state.status !== "signed_in") return;
+      setReturnAccount(state.user.id);
+      setCentralAuth({ status: "signed_out" });
+    }
+    async function cancelAdding() {
+      const id = returnAccount();
+      if (!id) return;
+      await accountPort().auth.switchAccount(id);
+      applyCentralAuthState(await accountPort().auth.getState());
+    }
+
     let accountUsageRequestGeneration = 0;
     /** The providers an event updated while the current refresh runs. Their rows are newer than it. */
     let accountUsageEventIds = new Set<string>();
@@ -108,7 +138,7 @@ const Auth = createSimpleContext({
           setAuthSuccessVisible(false);
         }, AUTH_SUCCESS_HOLD_MS);
       }
-      setCentralAuth(state);
+      enterAccount(state);
     }
 
     onSettled(() => {
@@ -121,7 +151,7 @@ const Auth = createSimpleContext({
       // play the success hold.
       void accountPort()
         .auth.getState()
-        .then(setCentralAuth)
+        .then(enterAccount)
         .catch(() =>
           setCentralAuth({
             status: "error",
@@ -319,6 +349,13 @@ const Auth = createSimpleContext({
 
     return {
       centralAuth,
+      returnAccount,
+      cancelAdding,
+      accountSwitcher: {
+        addAccount,
+        listSavedAccounts: () => accountPort().auth.listSavedAccounts(),
+        switchAccount: (id: string) => accountPort().auth.switchAccount(id),
+      },
       signedInAccount,
       visibleSignedInAccount,
       accountUsage,

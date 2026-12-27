@@ -115,6 +115,13 @@ export interface SidebarPages {
   /** Opens the Independent servers sheet. It sits in the profile menu. */
   onIndependent?: (() => void) | undefined;
   /** Signs in with another account. */
+  accountSwitcher?:
+    | {
+        listSavedAccounts: () => Promise<Array<{ id: string; email: string; name: string | null }>>;
+        switchAccount: (id: string) => Promise<void>;
+        addAccount: () => void;
+      }
+    | undefined;
   onAddAccount?: (() => void) | undefined;
   /** Signs out of the account. */
   onSignOut?: (() => void) | undefined;
