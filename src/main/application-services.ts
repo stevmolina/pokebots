@@ -7,6 +7,7 @@ import { makeOpenBotSignalRepository } from "@pokebots/whatsapp/signal-repositor
 import { Effect, Fiber, Schema } from "effect";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { perAgentScreensEnabled } from "../backend/agent/agent-screens";
+import { ROOMS_SENDER, VERIFIED_WORK_SENDER } from "../backend/agent/automatic-senders";
 import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordinator";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys } from "../backend/agent-api-keys";
@@ -3089,7 +3090,7 @@ export async function createApplicationServices({
     listeningAgents: () => roomsListening.listeningAgents(),
     ignoredRooms: () => service.channels.store.sharedRoomIds(),
     deliver: (agentId, text, key) =>
-      service.sendMessage({ agentId, text, clientMessageId: key }, { id: "rooms", name: "Rooms" }).pipe(Effect.asVoid),
+      service.sendMessage({ agentId, text, clientMessageId: key }, ROOMS_SENDER).pipe(Effect.asVoid),
     stopListening: (agentId) => roomsListening.set({ agentId, listening: false }),
   });
   const listener = roomsListener;
@@ -3772,7 +3773,7 @@ export async function createApplicationServices({
               service
                 .sendMessage(
                   { agentId, ...(taskId === "main" ? {} : { taskId }), text, clientMessageId },
-                  { id: "verified-work", name: "Verification" },
+                  VERIFIED_WORK_SENDER,
                 )
                 .pipe(Effect.asVoid),
             ),

@@ -1,0 +1,13 @@
+/**
+ * The senders of messages that the host writes itself through `AgentService.sendMessage`. Such a message is in
+ * the mailbox as a message of a user, but no person wrote it, so it is no action of a person on a chat.
+ */
+export const VERIFIED_WORK_SENDER = { id: "verified-work", name: "Verification" } as const;
+export const ROOMS_SENDER = { id: "rooms", name: "Rooms" } as const;
+
+const AUTOMATIC_SENDER_IDS: ReadonlySet<string> = new Set([VERIFIED_WORK_SENDER.id, ROOMS_SENDER.id]);
+
+/** No sender is the person at this computer. */
+export function isAutomaticSender(sender: { id: string } | undefined): boolean {
+  return sender !== undefined && AUTOMATIC_SENDER_IDS.has(sender.id);
+}
