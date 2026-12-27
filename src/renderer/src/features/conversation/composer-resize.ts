@@ -87,13 +87,19 @@ export function createComposerResize(input: ComposerResizeInput) {
     const to = element.getBoundingClientRect().height;
     element.style.height = `${from}px`;
     wrap?.style.removeProperty("height");
-    if (Math.abs(to - from) < 1) {
+    // A pane that hides before this frame has no height, and 0px would clip the draft when it shows again.
+    if (to <= 0 || Math.abs(to - from) < 1) {
       finishResize();
       return;
     }
     // The start height must be in the layout before the end height, or nothing moves.
     element.getBoundingClientRect();
     element.style.height = `${to}px`;
+    // With no transition there is no event to end the resize, and the fixed height would clip new lines.
+    const moves = element
+      .getAnimations()
+      .some((animation) => animation instanceof CSSTransition && animation.transitionProperty === "height");
+    if (!moves) finishResize();
   }
 
   /** A wrap in the one-line layout opens the composer before the browser paints the taller line. */
