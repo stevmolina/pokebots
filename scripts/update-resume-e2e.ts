@@ -383,7 +383,9 @@ const settled = (id: string) =>
   });
 
 /** What a chat shows of the restart: a line about it, or the first words of the cut answer. */
-const restartTraces = (messages: readonly { id: string; text: string; author: string; itemType?: string }[]) =>
+const restartTraces = (
+  messages: readonly { id: string; text: string; author: string; itemType?: string | undefined }[],
+) =>
   messages
     .filter((message) => message.author !== "user" && message.itemType !== "commentary")
     .filter((message) => message.author === "system" || message.text.includes(CUT))
