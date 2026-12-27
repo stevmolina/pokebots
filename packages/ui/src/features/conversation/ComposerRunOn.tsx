@@ -191,11 +191,6 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
             <Show when={autoSelected()} fallback={<MachineIcon machine={current()} />}>
               <Sparkles aria-hidden="true" />
             </Show>
-            <Show when={autoSelected() || autoPinned()}>
-              <span aria-hidden="true" class="composer-run-on-choice">
-                {autoLabel()}
-              </span>
-            </Show>
             <Show when={suggestion()}>
               <span class="composer-run-on-dot" aria-hidden="true" />
             </Show>

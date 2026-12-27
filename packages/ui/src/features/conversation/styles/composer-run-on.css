@@ -15,27 +15,6 @@
   color: var(--openbot-text-muted);
 }
 
-.composer-run-on-choice {
-  display: none;
-}
-
-@container openbot-composer (min-width: 640px) {
-  .composer-run-on-trigger:has(.composer-run-on-choice) {
-    width: auto;
-    max-width: 11rem;
-    gap: var(--openbot-space-1);
-    padding-inline: var(--openbot-space-1-5);
-  }
-
-  .composer-run-on-choice {
-    display: block;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: var(--openbot-text-sm);
-  }
-}
-
 /* The machine is busy and the home suggests a quieter one. The menu holds the text and the move. */
 .composer-run-on-dot {
   flex: none;

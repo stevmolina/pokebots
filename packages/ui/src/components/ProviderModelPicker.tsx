@@ -730,6 +730,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
    * keep the full name. A form field has the room of its row and keeps the full name.
    */
   const triggerShownName = () => {
+    if (composer() && props.provider === "claude" && props.value === LATEST_OPUS) return "Opus";
     const fullName = triggerModelName();
     const model = splitServiceName(props.provider, fullName).name;
     const name = !field() && activeProvider() === "opencode" && model.trim() ? model : fullName;
