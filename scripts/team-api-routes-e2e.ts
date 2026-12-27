@@ -187,6 +187,7 @@ import {
   AGENT_THREAD_FILES_CAPABILITY,
   AGENT_THREAD_FILES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import {
   AGENT_THREAD_LINEAGE_CAPABILITY,
   AGENT_THREAD_LINEAGE_ROUTES,
@@ -1867,6 +1868,8 @@ let activityThread = false;
 let lineageParent: string | null = null;
 /** What the agent made the idle thread for. */
 let threadPurpose: "internal" | "independent" | null = null;
+/** The chat that asked for `task-idle` is gone, so the host names the own chat of its agent. */
+let threadOrphaned = false;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1906,6 +1909,7 @@ function sideThreadSubagentMessages(): ConversationMessage[] {
 const fakeAgentTasks: TeamApiAgentTasks = {
   listAgents: () => agents,
   launchedTaskIds: () => new Set(threadPurpose === null ? ["task-idle"] : []),
+  orphanTaskIds: () => new Set(threadOrphaned ? ["task-idle"] : []),
   listTasks: (agentId) => {
     record("listTasks", agentId);
     const task = (id: string, queue: QueueDelivery[]): AgentTask => ({
@@ -15891,6 +15895,11 @@ async function runRouteChecks() {
     accessLevels = { ...levelsBefore, everyone: { "agent-pi": "view" } };
     lineageParent = "agent-pi";
     const hiddenParent = await call("POST", list, { token: bobToken, json, ...v10 });
+    const withHome = {
+      ...v10,
+      capabilities: [AGENT_THREAD_PURPOSE_CAPABILITY, AGENT_THREAD_HOME_CAPABILITY],
+    };
+    const hiddenHome = await call("POST", list, { token: bobToken, json, ...withHome });
     threadPurpose = "independent";
     const linked = await call("POST", list, { token: bobToken, json, ...v10 });
     check(
@@ -15910,6 +15919,27 @@ async function runRouteChecks() {
         summary(hiddenParent),
         summary(linked),
       ],
+    );
+    accessLevels = levelsBefore;
+    lineageParent = "agent-ada";
+    threadPurpose = "internal";
+    threadOrphaned = true;
+    const orphan = await call("POST", list, { token: bobToken, json, ...v10 });
+    const orphanHome = await call("POST", list, { token: bobToken, json, ...withHome });
+    threadOrphaned = false;
+    const home = entry("agent-ada", "internal");
+    const ownThread = agents.find((agent) => agent.id === "agent-ada")?.threadId ?? "agent-ada";
+    const atHome = {
+      ...home,
+      threads: home.threads.map((thread) => ({ ...thread, parent: { ...thread.parent, parentThreadId: ownThread } })),
+    };
+    check(
+      "internal work with no chat that the member can open shows in the own chat of its agent, only for a client that knows it",
+      isDeepStrictEqual(orphan.body, { ...json, threads: [] }) &&
+        isDeepStrictEqual(orphanHome.body, atHome) &&
+        isDeepStrictEqual(hiddenHome.body, atHome) &&
+        !JSON.stringify(hiddenHome.body).includes("agent-pi"),
+      [summary(orphan), summary(orphanHome), summary(hiddenHome)],
     );
     lineageParent = "agent-ada";
     accessLevels = { ...levelsBefore, everyone: { "agent-ada": "view" } };

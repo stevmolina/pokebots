@@ -8,7 +8,8 @@
 // Run: bun scripts/parent-chat-progress-e2e.ts            measure and report, exit 0
 //      bun scripts/parent-chat-progress-e2e.ts --expect   also check the new behavior (see `expectations`)
 //      bun scripts/parent-chat-progress-e2e.ts --quick    no load: five children at most, no stored messages
-// Writes .openbot-build/parent-chat-progress-e2e/report.json and report.md.
+//      bun scripts/parent-chat-progress-e2e.ts --ownership   only which threads are chats of their own (see `ownership`)
+// Writes .openbot-build/parent-chat-progress-e2e/report.json and report.md (`session-ownership-e2e` with --ownership).
 
 import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
@@ -37,10 +38,11 @@ import {
   mergeAgentTasksSummary,
 } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_PURPOSE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { createFormat, translateFor } from "@pokebots/i18n";
-import { ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
+import { chatLineage, ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { DynamicIslandCoordinator } from "@pokebots/team-client/dynamic-island-coordinator";
 import { type PushNotificationContent, pushNotificationKeys } from "@pokebots/team-client/push-notification-seal";
 import { readAgentThreadPurposes } from "@pokebots/team-client/team-api-requests";
@@ -60,7 +62,11 @@ import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
 const EXPECT = process.argv.includes("--expect");
 const QUICK = process.argv.includes("--quick");
-const OUT = resolve(import.meta.dirname, "../.openbot-build/parent-chat-progress-e2e");
+const OWNERSHIP_ONLY = process.argv.includes("--ownership");
+const OUT = resolve(
+  import.meta.dirname,
+  `../.openbot-build/${OWNERSHIP_ONLY ? "session-ownership-e2e" : "parent-chat-progress-e2e"}`,
+);
 const HOST_VERSION = "0.0.0-e2e";
 const PHONE_SESSION = "phone-session";
 const MAILBOX_MESSAGES = 5_000;
@@ -109,6 +115,11 @@ interface ToolArguments {
   text?: string;
   newThread?: boolean;
   taskId?: string;
+  expectsReply?: boolean;
+  /** An open provider session can still send what the tool no longer names. */
+  independent?: boolean;
+  note?: string;
+  routineId?: string;
 }
 const work = (tag: string, steps: Step[] = []) =>
   `Check the portfolio ${tag}\n<<DO:${Buffer.from(JSON.stringify({ tag, steps })).toString("base64")}>>`;
@@ -1491,19 +1502,497 @@ function forgetPurposes(): void {
   db.close();
 }
 
+// ---- Which threads are chats of their own. ----
+interface OwnershipCheck {
+  name: string;
+  ok: boolean;
+  detail?: unknown;
+}
+const ownershipChecks: OwnershipCheck[] = [];
+const expectOwnership = (name: string, ok: boolean, detail?: unknown) =>
+  ownershipChecks.push({ name, ok, ...(ok ? {} : { detail }) });
+
+/** The rows of side threads on every surface, as `surface agent/thread`. */
+async function sideRows(agentIds: readonly string[]): Promise<string[]> {
+  const seen = await surfaces(agentIds);
+  const rows = {
+    sidebar: [...seen.sidebarRows.keys()],
+    chatsTab: seen.chatsTab,
+    search: seen.search,
+    phone: [...seen.phoneRows.keys()],
+  };
+  return SURFACES.flatMap((surface) =>
+    rows[surface].flatMap((key) => (key.endsWith("/main") ? [] : `${surface} ${key}`)),
+  );
+}
+const rowsFor = (keys: readonly string[]) =>
+  SURFACES.flatMap((surface) => keys.map((key) => `${surface} ${key}`)).sort();
+const same = (left: readonly string[], right: readonly string[]) =>
+  JSON.stringify([...left].sort()) === JSON.stringify([...right].sort());
+
+/** The list of an agent as a joined client reads it. */
+async function joinedTasks(agentId: string): Promise<AgentTask[]> {
+  const summary = await host.api(AGENT_TASKS_SUMMARY_ROUTES.summary, { agentId });
+  assert.ok(isAgentTasksSummary(summary));
+  const { tasks } = await runCauseEffect(
+    readAgentThreadPurposes(
+      async (_method, path, decode, body) => decode(await host.api(path, z.record(z.string(), z.string()).parse(body))),
+      mergeAgentTasksSummary(summary).snapshot,
+    ),
+  );
+  return tasks;
+}
+async function groupOf(agentId: string): Promise<Group> {
+  return (await surfaces([agentId])).sidebarRows.get(`${agentId}/main`)?.group ?? "none";
+}
+async function stripOf(agentId: string): Promise<string[]> {
+  const all = host.agents.listAgents();
+  const agent = all.find(({ id }) => id === agentId);
+  assert.ok(agent);
+  return (await parentStrip(agent, all)).map((row) => `${row.title.split(" ").at(-1)} ${row.state}`).sort();
+}
+
+interface Owned {
+  chief: string;
+  worker: string;
+  /** Threads that must stay inside a chat, by how the agent asked for them. */
+  internal: Record<string, AgentTask>;
+  /** Threads that a person made chats of their own, by how. */
+  own: Record<string, AgentTask>;
+}
+const HOST_SENDER = { id: "verified-work", name: "Verification" };
+
+async function ownership(): Promise<Owned> {
+  const chief = await createAgent("Owner chief");
+  const worker = await createAgent("Owner worker");
+  const both = [chief, worker];
+  await tell(chief, work("own-hello"));
+  await started("own-hello");
+  await quiet(both);
+  await readChat(chief, null);
+  const noticesFrom = host.notices.length;
+
+  // Each way in which an agent can start a thread, in one turn.
+  const held = (name: string) => work(`own-${name}`, [{ gate: "own-end" }]);
+  const message = (name: string, to: string, more: ToolArguments): Step => ({
+    tool: "send_message",
+    tag: `call-own-${name}`,
+    args: { recipientAgentIds: [to], text: held(name), newThread: true, ...more },
+  });
+  const steps: Record<string, Step> = {
+    "no-reply": message("no-reply", worker, { expectsReply: false }),
+    self: message("self", chief, {}),
+    independent: message("independent", worker, { independent: true }),
+    reply: message("reply", worker, {}),
+    "start-task": {
+      tool: "start_task",
+      tag: "call-own-start-task",
+      args: { title: "Task own-start-task", brief: held("start-task") },
+    },
+    launch: {
+      tool: "start_agent_task",
+      tag: "call-own-launch",
+      args: { agentId: worker, brief: held("launch") },
+    },
+  };
+  await tell(chief, work("own-chief", Object.values(steps)));
+  const made: Record<string, AgentTask> = {};
+  for (const name of Object.keys(steps)) {
+    made[name] = await task(`own-${name}`, name === "self" || name === "start-task" ? chief : worker);
+    await started(`own-${name}`);
+  }
+  await until("the end of the chief turn", () => ready(!host.window.serverState(host.serverId)?.activeTurns[chief]));
+  const startedRows = await sideRows(both);
+  expectOwnership(
+    "no thread that an agent starts has a row, whatever the agent asked for",
+    startedRows.length === 0,
+    startedRows,
+  );
+  const chiefGroup = await groupOf(chief);
+  expectOwnership("the chat that asked is in Working while any of them works", chiefGroup === "working", chiefGroup);
+  const strip = await stripOf(chief);
+  expectOwnership(
+    "the chat that asked shows each of them as running",
+    strip.length === Object.keys(steps).length && strip.every((row) => row.endsWith(" running")),
+    strip,
+  );
+  await openGate("own-end");
+  await quiet(both);
+  await Bun.sleep(60);
+  const endedRows = await sideRows(both);
+  expectOwnership("ended work has no row and no unread mark", endedRows.length === 0, endedRows);
+  const threads = new Set(Object.values(made).map(({ threadId }) => threadId));
+  const noticed = host.notices.slice(noticesFrom).filter(({ threadId }) => threadId && threads.has(threadId));
+  expectOwnership("no such thread sends a notification", noticed.length === 0, noticed);
+  const answers = (await runCauseEffect(host.agents.readConversationPageFor(chief, host.owner, undefined, 50))).messages
+    .filter((item) => item.senderAgentId === worker)
+    .map((item) => /RESULT own-([a-z-]+)/.exec(item.text)?.[1])
+    .sort();
+  expectOwnership(
+    "only the work that was asked for an answer sends one",
+    JSON.stringify(answers) === JSON.stringify(["launch", "reply"]),
+    answers,
+  );
+  const afterwards = await groupOf(chief);
+  expectOwnership("the chat that asked leaves Working", afterwards !== "working", afterwards);
+
+  // Work below work, with no answer asked for.
+  await tell(
+    chief,
+    work("own-outer-chief", [
+      {
+        tool: "start_agent_task",
+        tag: "call-own-outer",
+        args: {
+          agentId: worker,
+          brief: work("own-outer", [
+            {
+              tool: "send_message",
+              tag: "call-own-inner",
+              args: {
+                recipientAgentIds: [worker],
+                newThread: true,
+                text: work("own-inner", [{ gate: "own-inner-end" }]),
+              },
+            },
+          ]),
+        },
+      },
+    ]),
+  );
+  made.outer = await task("own-outer", worker);
+  made.inner = await task("own-inner", worker);
+  await started("own-inner");
+  await until("the end of the outer worker", () =>
+    ready(host.agents.listTasks(worker).tasks.find(({ id }) => id === made.outer?.id)?.state === "idle"),
+  );
+  await until("the end of the chief turn", () => ready(!host.window.serverState(host.serverId)?.activeTurns[chief]));
+  const nestedGroup = await groupOf(chief);
+  const nestedRows = await sideRows(both);
+  expectOwnership(
+    "nested work with no answer keeps the first chat in Working and has no row",
+    nestedGroup === "working" && nestedRows.length === 0,
+    { nestedGroup, nestedRows },
+  );
+  await openGate("own-inner-end");
+  await quiet(both);
+
+  // The chat that asked is deleted while its work runs.
+  const orphanWork = work("own-orphan", [
+    { gate: "own-orphan-ask" },
+    { approval: "deploy report" },
+    { gate: "own-orphan-end" },
+  ]);
+  const parent = await host.api(AGENT_TASKS_ROUTES.start, {
+    agentId: chief,
+    text: work("own-parent", [
+      { tool: "start_agent_task", tag: "call-own-orphan", args: { agentId: worker, brief: orphanWork } },
+    ]),
+  });
+  assert.ok(isAgentTask(parent));
+  made.orphan = await task("own-orphan", worker);
+  await started("own-orphan");
+  await until("the end of the parent thread turn", () =>
+    ready(host.agents.listTasks(chief).tasks.find(({ id }) => id === parent.id)?.state === "idle"),
+  );
+  await runCauseEffect(host.agents.deleteTask({ agentId: chief, taskId: parent.id }));
+  const orphanRows = await sideRows(both);
+  const orphanGroup = await groupOf(worker);
+  const orphanStrip = await stripOf(worker);
+  expectOwnership(
+    "work of a deleted chat moves to the own chat of its agent, which is in Working",
+    orphanRows.length === 0 && orphanGroup === "working" && orphanStrip.includes("own-orphan running"),
+    { orphanRows, orphanGroup, orphanStrip },
+  );
+  const joined = (await joinedTasks(worker)).find(({ id }) => id === made.orphan?.id);
+  expectOwnership(
+    "a joined client gets the same home for it",
+    joined?.purpose === "internal" && joined.parent?.parentAgentId === worker && joined.parent.parentTaskId === null,
+    joined,
+  );
+  await openGate("own-orphan-ask");
+  const approval = await until("the approval of the orphan", () =>
+    host.approvals.find((item) => item.threadId === made.orphan?.threadId),
+  );
+  const asking = await groupOf(worker);
+  expectOwnership("its approval puts that chat in Needs you", asking === "needsYou", asking);
+  await runCauseEffect(host.agents.respondToApproval({ requestId: approval.requestId, decision: "accept" }));
+  await openGate("own-orphan-end");
+  await quiet(both);
+  const listed = chatLineage(host.lists[worker]?.tasks ?? [], { agentId: worker, taskId: null });
+  const history = host.agents.readTask(worker, made.orphan.id).messages;
+  expectOwnership(
+    "its history stays readable from that chat",
+    listed.previous.some(({ id }) => id === made.orphan?.id) && history.some(({ text }) => text.includes("RESULT")),
+    { previous: listed.previous.map(({ title }) => title), history: history.length },
+  );
+
+  // A whole agent that asked is deleted.
+  const leaver = await createAgent("Owner leaver");
+  await tell(
+    leaver,
+    work("own-leaver", [
+      {
+        tool: "start_agent_task",
+        tag: "call-own-left",
+        args: { agentId: worker, brief: work("own-left", [{ gate: "own-left-end" }]) },
+      },
+    ]),
+  );
+  made.left = await task("own-left", worker);
+  await started("own-left");
+  await until("the end of the leaver turn", () => ready(!host.window.serverState(host.serverId)?.activeTurns[leaver]));
+  await runCauseEffect(host.agents.deleteAgent(leaver));
+  const leftParent = host.lists[worker]?.tasks.find(({ id }) => id === made.left?.id);
+  expectOwnership(
+    "work of a deleted agent moves to the own chat of its agent",
+    leftParent?.purpose === "internal" && leftParent.parent?.parentAgentId === worker,
+    leftParent,
+  );
+  await openGate("own-left-end");
+  await quiet(both);
+
+  // Messages that no person wrote.
+  const reply = made.reply;
+  const scripted = made["start-task"];
+  assert.ok(reply && scripted && made.launch && made.self && made.independent);
+  await runCauseEffect(
+    host.agents.sendMessage({ agentId: worker, taskId: reply.id, text: work("own-automatic") }, HOST_SENDER),
+  );
+  await started("own-automatic");
+  await quiet(both);
+  const automatic = host.agents.readTask(worker, reply.id).messages.find(({ text }) => text.includes("own-automatic"));
+  expectOwnership(
+    "a message that the host writes keeps its sender and makes no chat",
+    automatic?.senderMember?.id === HOST_SENDER.id && (await sideRows(both)).length === 0,
+    automatic,
+  );
+  await runCauseEffect(
+    host.agents.sendMessage(
+      { agentId: worker, taskId: made.launch.id, text: work("own-late") },
+      undefined,
+      undefined,
+      true,
+    ),
+  );
+  await started("own-late");
+  await quiet(both);
+  const lateRows = await sideRows(both);
+  expectOwnership("a late answer to a question of the work makes no chat", lateRows.length === 0, lateRows);
+  await imported(worker, made.orphan.id);
+  const routine = host.agents.createRoutine({
+    agentId: chief,
+    name: "Script event",
+    instruction: work("own-event"),
+    active: false,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  // The person is not in this thread: another chat of the agent tells it to wait.
+  await tell(
+    chief,
+    work("own-wait-chief", [
+      {
+        tool: "send_message",
+        tag: "call-own-wait",
+        args: {
+          recipientAgentIds: [chief],
+          taskId: scripted.id,
+          text: work("own-wait", [
+            {
+              tool: "await_event",
+              tag: "own-waiting",
+              args: { note: "The build of the release", routineId: routine.id },
+            },
+          ]),
+        },
+      },
+    ]),
+  );
+  assert.equal((await toolResult("own-waiting")).result?.success, true);
+  await quiet(both);
+  await runCauseEffect(host.agents.testRoutine({ agentId: chief, routineId: routine.id }));
+  // The prompt of the event quotes the message that waits, so the fixture does not name its turn.
+  const event = await until("the script event", () => scriptEvent(chief, scripted.id));
+  await quiet(both);
+  expectOwnership(
+    "a script event in a thread is stored as a routine's, and makes no chat",
+    event?.source === "routine" && event.routine?.routineId === routine.id && (await sideRows(both)).length === 0,
+    event,
+  );
+
+  // Only these actions of a person make a chat.
+  await host.api(AGENT_THREAD_PURPOSE_ROUTES.promote, { agentId: worker, taskId: made.launch.id });
+  await host.api(AGENT_THREAD_PURPOSE_ROUTES.promote, { agentId: chief, taskId: made.self.id });
+  await host.api(AGENT_TASKS_ROUTES.send, {
+    agentId: worker,
+    taskId: made.independent.id,
+    text: work("own-person"),
+  });
+  await started("own-person");
+  await quiet(both);
+  const { launch, self, independent, ...internal } = made;
+  const owned: Owned = { chief, worker, internal, own: { launch, self, independent } };
+  await checkOwned(owned, "after a person promoted two threads and wrote in one");
+  return owned;
+}
+/** The history of an agent on another computer: its work, a chat that a person made of it, and a lost routine. */
+async function imported(worker: string, orphanId: string): Promise<void> {
+  const copy = await createAgent("Owner copy");
+  const history = host.agents.readTransferHistory(worker).filter((thread) => !thread.main && thread.origin === "agent");
+  const title = host.agents.listTasks(worker).tasks.find((item) => item.id === orphanId)?.title;
+  const base = history.find((thread) => thread.title === title);
+  assert.ok(base);
+  const threads = [
+    { ...base, title: "Imported work" },
+    { ...base, title: "Imported own chat", ownChat: true },
+    { ...base, title: "Imported routine", routineId: "routine-that-is-gone" },
+  ];
+  for (const thread of threads)
+    await runCauseEffect(
+      host.agents.importTransferHistory(
+        { agentId: copy, thread, files: new Map(), agentIds: new Map(), routineIds: new Map(), runIds: new Map() },
+        host.owner,
+      ),
+    );
+  const found = Object.fromEntries(host.agents.listTasks(copy).tasks.map(({ title, purpose }) => [title, purpose]));
+  expectOwnership(
+    "an import hides only the work of agents, not a chat of a person or of a routine that is gone",
+    found["Imported work"] === "internal" &&
+      found["Imported own chat"] === "independent" &&
+      found["Imported routine"] === "independent",
+    found,
+  );
+}
+const scriptEvent = (agentId: string, taskId: string) =>
+  host.agents.readTask(agentId, taskId).messages.find(({ text }) => text.trim() === work("own-event"));
+async function task(tag: string, worker: string): Promise<AgentTask> {
+  const child = await childOf(tag, worker);
+  assert.ok(child, `No thread for ${tag}.`);
+  return child;
+}
+
+async function checkOwned({ chief, worker, internal, own }: Owned, when: string): Promise<void> {
+  const rows = await sideRows([chief, worker]);
+  const expected = rowsFor(Object.values(own).map((item) => `${item.agentId}/${item.id}`));
+  expectOwnership(`${when}: exactly the chats of the person have a row on each surface`, same(rows, expected), {
+    rows,
+    expected,
+  });
+  const lists = [...(await joinedTasks(chief)), ...(await joinedTasks(worker))];
+  const wrong = Object.entries(internal).flatMap(([name, { id }]) => {
+    const found = lists.find((item) => item.id === id);
+    return found?.purpose === "internal" && found.parent
+      ? []
+      : [{ name, purpose: found?.purpose, parent: found?.parent }];
+  });
+  expectOwnership(
+    `${when}: a joined client gets all other threads as internal work of a chat`,
+    wrong.length === 0,
+    wrong,
+  );
+}
+
+const threadRows = () => {
+  const db = new Database(join(userData, "openbot.db"), { readonly: true });
+  try {
+    return {
+      threads: db
+        .query(
+          `SELECT thread_id, purpose, parent_agent_id, parent_thread_id, title, updated_at, archived_at
+           FROM projection_agent_threads ORDER BY thread_id`,
+        )
+        .all(),
+      messages: db.query("SELECT COUNT(*) AS total FROM projection_thread_messages").get(),
+      events: db.query("SELECT COUNT(*) AS total FROM orchestration_events").get(),
+    };
+  } finally {
+    db.close();
+  }
+};
+
+/** The stored threads as the build before this one left them (#785). The host is stopped. */
+function ageOwnership({ chief, internal, own }: Owned): void {
+  const db = new Database(join(userData, "openbot.db"));
+  const set = db.query("UPDATE projection_agent_threads SET purpose = ? WHERE thread_id = ?");
+  // No answer came back, so that build made a visible chat.
+  for (const name of ["no-reply", "inner"]) set.run("independent", internal[name]?.threadId ?? "");
+  // The live case: linked to its parent, with no purpose, because a script event looked like a person.
+  set.run(null, internal["start-task"]?.threadId ?? "");
+  db.query(
+    `UPDATE projection_thread_messages SET item_type = NULL,
+       message_json = json_remove(json_set(message_json, '$.source', 'user'), '$.itemType', '$.routine')
+     WHERE thread_id = ? AND json_extract(message_json, '$.source') = 'routine'`,
+  ).run(internal["start-task"]?.threadId ?? "");
+  // The host wrote in this one, and that build took it for a person.
+  set.run("independent", internal.reply?.threadId ?? "");
+  // No known parent.
+  db.query(
+    "UPDATE projection_agent_threads SET purpose = NULL, parent_agent_id = NULL, parent_thread_id = NULL WHERE thread_id = ?",
+  ).run(internal.orphan?.threadId ?? "");
+  // A person's threads: promoted, and written in. That build recorded no promotion.
+  set.run(null, own.independent?.threadId ?? "");
+  for (const { threadId } of [own.launch, own.independent].flatMap((item) => item ?? [])) {
+    db.query(
+      `DELETE FROM orchestration_command_receipts WHERE command_id IN (
+         SELECT command_id FROM orchestration_events WHERE aggregate_id = ? AND event_type = 'agent-thread.own-chat')`,
+    ).run(threadId);
+    db.query("DELETE FROM orchestration_events WHERE aggregate_id = ? AND event_type = 'agent-thread.own-chat'").run(
+      threadId,
+    );
+  }
+  assert.ok(chief);
+  db.close();
+}
+
+async function ownershipAfterRestarts(owned: Owned): Promise<void> {
+  const settle = () => quiet([owned.chief, owned.worker]);
+  await host.stop();
+  host = await startHost();
+  await settle();
+  await checkOwned(owned, "after a restart");
+  await host.stop();
+  const before = threadRows();
+  ageOwnership(owned);
+  host = await startHost();
+  await settle();
+  await checkOwned(owned, "after an update from the build before");
+  const task = owned.internal["start-task"];
+  assert.ok(task);
+  const event = scriptEvent(owned.chief, task.id);
+  expectOwnership(
+    "after an update from the build before: the script event has its sender again",
+    event?.source === "routine" && event.itemType === "routine",
+    event,
+  );
+  await host.stop();
+  const repaired = threadRows();
+  expectOwnership(
+    "the update keeps each thread, title, time and message",
+    JSON.stringify(repaired.messages) === JSON.stringify(before.messages) &&
+      repaired.threads.length === before.threads.length,
+    { before: before.messages, repaired: repaired.messages },
+  );
+  host = await startHost();
+  await settle();
+  await host.stop();
+  const again = threadRows();
+  expectOwnership("the next start changes nothing", JSON.stringify(again) === JSON.stringify(repaired), {
+    events: [repaired.events, again.events],
+  });
+  host = await startHost();
+}
+
 /** The behavior after the change. Only `--expect` checks it. */
 function expectations(): string[] {
-  const failed: string[] = [];
+  const failed = ownershipChecks.flatMap(({ name, ok }) => (ok ? [] : [name]));
+  if (OWNERSHIP_ONLY) return failed;
   for (const path of ["start_agent_task", "send_message new thread"] as const)
     if (nestedAnswers.get(path) !== 2)
       failed.push(`${path}, nested: the parent has ${nestedAnswers.get(path)} answers of the first worker, not 2`);
   for (const item of measures) {
     const name = `${item.path}, ${item.scenario}`;
     const total = SURFACES.reduce((sum, surface) => sum + item.rows[surface], 0);
-    if (item.path === "start_task") {
-      if (item.rows.sidebar === 0 || item.rows.chatsTab === 0) failed.push(`${name}: the independent chat has no row`);
-      continue;
-    }
     const promoted = item.scenario.startsWith("person wrote") || item.scenario === "after restart, completed work";
     if (promoted && item.rows.sidebar === 0) failed.push(`${name}: the chat that the person used has no row`);
     // The own chat of another agent is a chat of its own, so its row and its notices stay.
@@ -1521,7 +2010,13 @@ function expectations(): string[] {
     const { parentPhone, parentDesktop } = item.notified;
     // The failure is measured from the message of the person, whose own answer notifies too.
     const expected = item.scenario === "failed" ? 2 : 1;
-    if (item.path !== "send_message own chat" && ends && (parentPhone !== expected || parentDesktop !== expected))
+    // The result of `start_task` stays in the task, so the parent has no news to tell.
+    if (
+      item.path !== "send_message own chat" &&
+      item.path !== "start_task" &&
+      ends &&
+      (parentPhone !== expected || parentDesktop !== expected)
+    )
       failed.push(
         `${name}: the parent sent ${parentPhone} phone and ${parentDesktop} desktop notifications, not ${expected}`,
       );
@@ -1546,8 +2041,7 @@ function markdown(): string {
   for (const path of PATHS)
     for (const item of measures.filter((entry) => entry.path === path)) {
       const { chatsTab, search, phone } = item.rows;
-      const falseDone =
-        item.path !== "start_task" && item.childWorks && item.parent.sidebar === "done" ? " (false Done)" : "";
+      const falseDone = item.childWorks && item.parent.sidebar === "done" ? " (false Done)" : "";
       const endless = !item.childWorks && item.parent.sidebar === "working" ? " (endless Working)" : "";
       lines.push(
         `| ${path} | ${item.scenario} | ${counts(item.groups)} / ${chatsTab} / ${search} / ${phone} | ${item.unread.chats} | ${item.notified.phone} / ${item.notified.desktop} | ${item.notified.parentPhone} / ${item.notified.parentDesktop} | ${item.childWorks ? "yes" : "no"} | ${item.parent.sidebar}${falseDone}${endless} / ${item.parent.phone} | ${counts(item.strip)} |`,
@@ -1580,9 +2074,10 @@ try {
   phase("scenarios");
   const kept: Cell[] = [];
   const cut: Cell[] = [];
+  if (OWNERSHIP_ONLY) await ownershipAfterRestarts(await ownership());
   // The paths do not share an agent, so they run side by side.
   await Promise.all(
-    PATHS.map(async (path, index) => {
+    (OWNERSHIP_ONLY ? [] : PATHS).map(async (path, index) => {
       const id = `p${index + 1}`;
       await queued(path, id);
       kept.push(await lifecycle(path, id));
@@ -1593,14 +2088,14 @@ try {
     }),
   );
   // The load runs one path at a time, so no other work of this script is in its numbers.
-  for (const [index, path] of PATHS.entries())
+  for (const [index, path] of (OWNERSHIP_ONLY ? [] : PATHS).entries())
     for (const children of QUICK ? [5] : [5, 20]) {
       phase(`${path}, ${children} children`);
       await fanOut(path, `p${index + 1}`, children);
     }
   phase("restart");
   await host.stop();
-  forgetPurposes();
+  if (!OWNERSHIP_ONLY) forgetPurposes();
   host = await startHost();
   await quiet(host.agents.listAgents().map((agent) => agent.id));
   for (const cell of kept) {
@@ -1616,14 +2111,14 @@ try {
     await measure(cell, "after restart, work cut off by the restart", false);
   }
   await host.stop();
-  if (!QUICK) {
+  if (!QUICK && !OWNERSHIP_ONLY) {
     phase(`${MAILBOX_MESSAGES} stored messages`);
     await fillMailbox(MAILBOX_MESSAGES);
     host = await startHost();
     await fanOut("start_agent_task", "big", 20);
     await host.stop();
   }
-  if (EXPECT) unmet = expectations();
+  if (EXPECT || OWNERSHIP_ONLY) unmet = expectations();
 } catch (cause) {
   error = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
 }
@@ -1633,16 +2128,19 @@ const commit = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: import.meta.di
   .trim();
 const report = {
   completed: error === null,
-  mode: EXPECT ? "expect" : "measure",
+  mode: OWNERSHIP_ONLY ? "ownership" : EXPECT ? "expect" : "measure",
   commit,
   seconds: Math.round((performance.now() - begun) / 1_000),
   computer: { cpus: cpus().length, load: loadavg() },
   error,
   unmet,
+  ownership: ownershipChecks,
   measures,
   loads,
 };
-const table = markdown();
+const table = OWNERSHIP_ONLY
+  ? ownershipChecks.map(({ name, ok }) => `- ${ok ? "pass" : "FAIL"}: ${name}`).join("\n")
+  : markdown();
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 await writeFile(join(OUT, "report.md"), `${table}\n`);
