@@ -40,6 +40,7 @@ import {
   automaticMentionSpaceAtCaretBoundary,
   type ComposerPasteResult,
   type ComposerSelection,
+  caretLineRect,
   editorText,
   editorTextOffset,
   insertLineBreak,
@@ -751,14 +752,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (!editor || editor.ownerDocument.activeElement !== editor) return;
       const selection = readEditorSelection(editor);
       if (!selection) return;
-      const range = rangeFromTextOffsets(editor, selection.focus, selection.focus);
-      if (!range) return;
-      const text = editorText(editor);
-      const trailingLine =
-        selection.focus === text.length && text.endsWith("\n") && editor.lastChild instanceof HTMLBRElement
-          ? editor.lastChild
-          : null;
-      const rect = trailingLine?.getBoundingClientRect() ?? range.getClientRects?.()[0];
+      const rect = caretLineRect(editor, selection.focus);
       if (!rect?.height || !editor.offsetHeight) return;
       const box = editor.getBoundingClientRect();
       const scale = box.height / editor.offsetHeight;
