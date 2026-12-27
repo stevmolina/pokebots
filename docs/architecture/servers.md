@@ -721,7 +721,10 @@ it, a player waited for the whole file, and a long file on a slow connection del
   up to four while a part takes less than half a second. It keeps at most 32 MB, and drops the parts on a
   host switch and on sign-out.
 - Without the capability, without a worker, or with an older worker that does not answer a ping, the web
-  client reads the whole file on Play, up to 10 MB. A file that streams has no such limit.
+  client reads the whole file on Play, up to 10 MB. A file that streams has no such limit. After an error of a player that streams, the web
+  client also reads the whole file, with that limit.
+- Safari asks for a closed range up to the end of the file and accepts the shorter answers. Checked on
+  iOS 18.6 and 27.2 with `scripts/web-media-stream-e2e.ts --serve=<port>`.
 
 ### Prompt multi-select
 

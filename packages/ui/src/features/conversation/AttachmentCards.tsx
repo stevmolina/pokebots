@@ -38,6 +38,11 @@ export interface AttachmentMediaSource {
    */
   load(attachment: AttachmentSummary, limit?: "thumbnail" | "generated"): Promise<boolean>;
   /**
+   * After an error of a player whose file plays while it arrives: loads the whole file. Resolves false when
+   * the player already had the whole file, or when the file is too large.
+   */
+  loadWhole?(attachment: AttachmentSummary): Promise<boolean>;
+  /**
    * Reads the UTF-8 HTML source of an HTML attachment for isolated static inline preview (`srcdoc`
    * with no scripts or network loads), without creating a same-origin blob URL. Resolves null when
    * the file cannot be read or exceeds the inline preview limit.
@@ -248,12 +253,17 @@ export function AttachmentCards(props: {
     if (mediaKind(attachment) === "video") return isRemoteVideoUrl(attachment.previewUrl) ? "none" : "metadata";
     return attachment.previewUrl ? "none" : "metadata";
   };
-  const loadMedia = async (attachment: AttachmentSummary) => {
+  const loadMedia = async (attachment: AttachmentSummary, whole = false) => {
     const source = props.mediaSource;
-    if (!source || loadingMedia().has(attachment.id)) return;
+    if (loadingMedia().has(attachment.id)) return;
+    if (!source || (whole && !source.loadWhole)) {
+      if (whole) markUnplayable(attachment);
+      return;
+    }
     setLoadingMedia((current) => new Set(current).add(attachment.id));
     try {
-      if (await source.load(attachment)) setPlayRequested((current) => new Set(current).add(attachment.id));
+      if (await (whole ? source.loadWhole?.(attachment) : source.load(attachment)))
+        setPlayRequested((current) => new Set(current).add(attachment.id));
       else markUnplayable(attachment);
     } finally {
       setLoadingMedia((current) => {
@@ -307,7 +317,7 @@ export function AttachmentCards(props: {
               loading={loadingMedia().has(attachment.id)}
               onLoad={() => void loadMedia(attachment)}
               onPlay={() => started(attachment)}
-              onError={() => markUnplayable(attachment)}
+              onError={() => void loadMedia(attachment, true)}
               menu={videoMenu()}
               loadPoster={videoPosterLoader(attachment, props.mediaSource)}
             />

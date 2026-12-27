@@ -32,22 +32,29 @@ const media = createWebAttachmentMedia(
 const sizes = new Map<string, number>();
 const videos = new Map<string, HTMLVideoElement>();
 
+const attachmentOf = (id: string, size: number, mimeType = "video/mp4"): AttachmentSummary => ({
+  id,
+  name: `${id}.mp4`,
+  size,
+  kind: "file",
+  mimeType,
+  previewKind: "none",
+  previewUrl: null,
+});
+
 const page = {
   limit: () => media.mediaLimit,
   /** Presses Play on a file: its address, or null when it cannot play. */
   async open(id: string, size: number, mimeType = "video/mp4"): Promise<string | null> {
     sizes.set(id, size);
-    const attachment: AttachmentSummary = {
-      id,
-      name: `${id}.mp4`,
-      size,
-      kind: "file",
-      mimeType,
-      previewKind: "none",
-      previewUrl: null,
-    };
-    if (!(await media.load(attachment))) return null;
+    if (!(await media.load(attachmentOf(id, size, mimeType)))) return null;
     // The store of the addresses changes after this task.
+    await new Promise((done) => setTimeout(done));
+    return media.url(id) ?? null;
+  },
+  /** What the player does after an error of an address. */
+  async openWhole(id: string, size: number): Promise<string | null> {
+    if (!(await media.loadWhole?.(attachmentOf(id, size)))) return null;
     await new Promise((done) => setTimeout(done));
     return media.url(id) ?? null;
   },
@@ -56,6 +63,7 @@ const page = {
     const video = document.createElement("video");
     videos.set(id, video);
     video.muted = true;
+    video.playsInline = true;
     document.body.append(video);
     const asked = performance.now();
     await new Promise<void>((done, failed) => {
@@ -108,3 +116,52 @@ const page = {
 };
 
 Object.assign(window, { mediaTest: page });
+
+/** `?auto`: the page checks itself, for a browser that no script drives. The server prints what it finds. */
+async function checkItself(sizeOf: Record<string, number>): Promise<void> {
+  const log = async (step: string, detail: unknown = null) => {
+    const line = document.createElement("p");
+    line.textContent = `${step} ${JSON.stringify(detail)}`;
+    document.body.append(line);
+    await fetch("/log", { method: "POST", body: JSON.stringify({ step, detail }) });
+  };
+  const within = <T,>(what: string, result: Promise<T>) =>
+    Promise.race([
+      result,
+      new Promise<never>((_, failed) => setTimeout(() => failed(new Error(`${what} did not end in 30 s.`)), 30_000)),
+    ]);
+  try {
+    const controls = new Promise((done) => navigator.serviceWorker.addEventListener("controllerchange", done));
+    await navigator.serviceWorker.register("/app-sw.js", { scope: "/app" });
+    if (!navigator.serviceWorker.controller) await within("The worker", controls);
+    await log("browser", navigator.userAgent);
+    for (const id of ["front", "tail", "large"]) {
+      const url = await page.open(id, sizeOf[id] ?? 0);
+      await log(`${id} address`, url);
+      if (!url) continue;
+      const ms = await within(`The start of ${id}`, page.start(id, url));
+      await log(`${id} plays`, { ms, duration: videos.get(id)?.duration });
+      if (id === "large") {
+        await new Promise((done) => setTimeout(done, 1_000));
+        page.remove(id);
+        await log("large removed");
+        for (const seconds of [1, 2, 3]) {
+          await new Promise((done) => setTimeout(done, 1_000));
+          await log(`${seconds} s after`);
+        }
+        continue;
+      }
+      await log(`${id} seeks to`, await within(`The seek in ${id}`, page.seek(id, 2)));
+      await log(`${id} ends at`, await within(`The end of ${id}`, page.end(id)));
+      page.remove(id);
+    }
+    const whole = await page.openWhole("front", sizeOf.front ?? 0);
+    await log("front whole address", whole);
+    if (whole) await log("front whole plays", await within("The whole file", page.start("front", whole)));
+    await log("done");
+  } catch (error) {
+    await log("failed", String(error));
+  }
+}
+const sizesForItself = new URLSearchParams(location.search).get("auto");
+if (sizesForItself) void checkItself(JSON.parse(sizesForItself));

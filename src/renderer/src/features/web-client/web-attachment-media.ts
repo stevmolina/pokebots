@@ -419,6 +419,21 @@ export function createWebAttachmentMedia(
       loading.set(key, job);
       return job;
     },
+    loadWhole(attachment) {
+      const key = `${currentHost()}:${attachment.id}`;
+      const running = loading.get(key);
+      if (running) return running;
+      const type = mediaType(attachment);
+      const entry = entries.get(key);
+      if (!type || !entry || entry.blob || attachment.size > WEB_MEDIA_BYTES) return Promise.resolve(false);
+      entries.delete(key);
+      entry.revoke?.();
+      const job = download(attachment, type, WEB_MEDIA_BYTES, key, false).finally(() => {
+        if (loading.get(key) === job) loading.delete(key);
+      });
+      loading.set(key, job);
+      return job;
+    },
     async file(attachmentId) {
       if (disposed) return null;
       const key = `${currentHost()}:${attachmentId}`;

@@ -8,7 +8,10 @@
 // - the worker refuses the address of another page, a navigation, a request without a range, and a file
 //   that is closed by a host switch or a sign-out, and keeps nothing in Cache Storage.
 //
-// `bun scripts/web-media-stream-e2e.ts [--browser-executable=<path>]`. It needs a browser that plays H.264,
+// `--serve=<port>` checks nothing here. It serves a page that checks itself in a browser that no script drives,
+// such as Safari on a phone, and prints its results and each range that its players ask for.
+//
+// `bun scripts/web-media-stream-e2e.ts [--serve=<port>] [--browser-executable=<path>]`. It needs a browser that plays H.264,
 // so the default is Google Chrome. Run it under `~/.local/bin/vps-dev-run` on the VPS.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +23,7 @@ import { type BrowserContext, chromium, type Page } from "playwright-core";
 interface MediaTest {
   limit(): number;
   open(id: string, size: number, mimeType?: string): Promise<string | null>;
+  openWhole(id: string, size: number): Promise<string | null>;
   start(id: string, url: string): Promise<number>;
   seek(id: string, seconds: number): Promise<number>;
   end(id: string): Promise<number>;
@@ -83,7 +87,7 @@ interface FakeHost {
 }
 
 /** The web client page, its worker and a fake host on one origin. An `old` worker does not know the media messages. */
-async function startServer(script: string, worker: string) {
+async function startServer(script: string, worker: string, port = 0) {
   const host: FakeHost = { reads: [], most: 0, delay: PART_DELAY_MS, failures: 0 };
   let out = 0;
   const server = createServer((request, response) => {
@@ -96,6 +100,16 @@ async function startServer(script: string, worker: string) {
       );
     if (url.pathname === "/page.js") return send("text/javascript", script);
     if (url.pathname === "/app-sw.js") return send("text/javascript", worker);
+    if (url.pathname === "/log") {
+      const chunks: Buffer[] = [];
+      request.on("data", (chunk: Buffer) => chunks.push(chunk));
+      request.on("end", () => {
+        const parts = host.reads.length;
+        process.stdout.write(`${new Date().toISOString().slice(11, 23)} parts=${parts} ${Buffer.concat(chunks)}\n`);
+        response.writeHead(204).end();
+      });
+      return;
+    }
     // The real server answers an unknown path under /app with the page of the app.
     if (!url.pathname.startsWith("/host/")) return response.writeHead(404).end("<h1>From the network</h1>");
     const id = url.pathname.slice("/host/".length);
@@ -115,7 +129,7 @@ async function startServer(script: string, worker: string) {
       send("application/octet-stream", fileOf(id).subarray(from, length === null ? undefined : from + Number(length)));
     }, host.delay);
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   const address = server.address();
   assert.ok(address !== null && typeof address === "object");
   return { url: `http://127.0.0.1:${address.port}`, host, stop: () => server.close() };
@@ -212,6 +226,20 @@ async function checkPlayback(context: BrowserContext, base: string, host: FakeHo
   assert.equal(indexesOf(host, "large").length, left, "The reads go on after the player left.");
   assert.ok(left <= before + second + 4, `A player that left read ${left - before - second} parts more.`);
   passed("a removed player stops the reads", { parts: left, of: ALL_PARTS * 10, partsInOneSecond: second });
+
+  // The card asks for the whole file after an error of the player.
+  const openWhole = (id: string) =>
+    page.evaluate(([name, size]) => window.mediaTest.openWhole(name, size), [id, fileOf(id).length] as const);
+  const address = await openStream(page, "whole");
+  const whole = await openWhole("whole");
+  assert.match(whole ?? "", /^blob:/u, "The whole file did not load after an error.");
+  await start(page, "whole", whole ?? "");
+  await remove(page, "whole");
+  assert.equal((await ask(page, address, "bytes=0-1")).status, 404, "The address still plays.");
+  assert.equal(indexesOf(host, "whole").filter((index) => index === -1).length, 1);
+  assert.equal(await openWhole("whole"), null, "A whole file loaded again.");
+  assert.equal(await openWhole("large"), null, "A large file loaded whole.");
+  passed("a player error loads the whole file, up to the limit");
 
   host.delay = SLOW_PART_DELAY_MS;
   // The first slow part shows that the connection is slow.
@@ -315,7 +343,7 @@ async function checkWholeFile(name: string, page: Page, host: FakeHost): Promise
 }
 
 async function main(): Promise<void> {
-  rmSync(OUT, { recursive: true, force: true });
+  rmSync(join(OUT, "report.json"), { force: true });
   mkdirSync(OUT, { recursive: true });
   const built = await Bun.build({
     entrypoints: [join(ROOT, "scripts/web-media-stream-fixture.tsx")],
@@ -327,6 +355,20 @@ async function main(): Promise<void> {
   const worker = readFileSync(join(ROOT, "apps/auth-api/service-worker/app-sw.js"), "utf8")
     .replace("__OPENBOT_BUILD_ID__", "test")
     .replace("__OPENBOT_APP_NAME__", "Pokebots");
+  const servePort = process.argv.find((item) => item.startsWith("--serve="))?.split("=")[1];
+  if (servePort) {
+    // The first listener sees each request before the worker answers it.
+    const logged = `self.addEventListener("fetch", (event) => {
+      const range = event.request.headers.get("Range");
+      if (!event.request.url.includes("/__media/")) return;
+      const step = event.request.destination + " " + event.request.mode;
+      event.waitUntil(fetch("/log", { method: "POST", body: JSON.stringify({ step, range }) }));
+    });\n${worker}`;
+    const { url } = await startServer(script, logged, Number(servePort));
+    const auto = JSON.stringify({ front: front.length, tail: tail.length, large: large.length });
+    process.stdout.write(`${url}/app?auto=${encodeURIComponent(auto)}\n`);
+    return;
+  }
   const oldWorker = worker.replaceAll("openbot-media-", "openbot-unknown-");
   assert.notEqual(oldWorker, worker);
   const executablePath = process.argv.find((item) => item.startsWith("--browser-executable="))?.split("=")[1];

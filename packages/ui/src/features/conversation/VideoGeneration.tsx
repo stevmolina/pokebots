@@ -150,13 +150,17 @@ export function VideoGeneration(props: VideoGenerationProps) {
   };
 
   /** The web client loads the file on Play, then the video plays at once. */
-  const load = async () => {
+  const load = async (whole = false) => {
     const attachment = props.attachment;
-    if (!attachment || !props.mediaSource || !canLoad() || player.loading) return;
+    const source = props.mediaSource;
+    if (!attachment || !source || !canLoad() || player.loading) return;
     setPlayer((state) => {
       state.loading = true;
     });
-    const loaded = await props.mediaSource.load(attachment).catch(() => false);
+    const loaded = await Promise.resolve(whole ? source.loadWhole?.(attachment) : source.load(attachment)).then(
+      (value) => value === true,
+      () => false,
+    );
     setPlayer((state) => {
       state.loading = false;
       state.playOnLoad = loaded;
@@ -202,11 +206,13 @@ export function VideoGeneration(props: VideoGenerationProps) {
               const id = props.attachment?.id;
               if (id) rememberMediaSize(id, { width: videoWidth, height: videoHeight });
             }}
-            onError={() =>
-              setPlayer((state) => {
-                state.failed = true;
-              })
-            }
+            onError={() => {
+              if (props.mediaSource?.loadWhole && canLoad()) void load(true);
+              else
+                setPlayer((state) => {
+                  state.failed = true;
+                });
+            }}
             ref={(element) => {
               video = element;
             }}
