@@ -12,6 +12,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { type CSSTransitionProperties, cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useLargeFilePreference } from "@/features/settings/model/large-files";
 import { supportLog } from "@/features/support/model/support-log";
 import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
@@ -227,7 +228,9 @@ export function ChatVideoAttachment({
   const host = useHostPoster(serverId, attachment.id, settled);
   // True after a tap on Play or Retry, for a video that waits for the user.
   const [asked, setAsked] = useState(false);
-  const large = attachment.size > AUTO_DOWNLOAD_BYTES;
+  // With "Download large files automatically" on, no video waits for a tap.
+  const automatic = useLargeFilePreference((state) => state.automatic);
+  const large = attachment.size > AUTO_DOWNLOAD_BYTES && !automatic;
   // Above the attachment limit, a video downloads only after a tap, unless Settings say otherwise.
   const { download, request } = useAttachmentDownload(serverId, attachment);
   const limited = download === "ask";
