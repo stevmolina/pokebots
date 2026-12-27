@@ -31,7 +31,7 @@
   },
   "peerDependencies": {
     "@solidjs/web": "catalog:",
-    "solid-js": "2.0.0"
+    "solid-js": "2.0.4"
   },
   "devDependencies": {
     "typescript": "catalog:"
