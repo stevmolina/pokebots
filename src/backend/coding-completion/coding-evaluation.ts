@@ -74,13 +74,18 @@ function pullRequestBlockers(work: CodingWork, pull: TrackedPullRequest): Coding
   const blockers: CodingBlocker[] = [];
   if (status.draft && !(finish === "pull-request" && draft)) blockers.push({ code: "draft", pullRequest });
   if (!anyBranch && !sameBranch(status.baseRef, target) && carriers(work, pull).length === 0) blockers.push(wrongBase);
-  if (finish === "pull-request") return blockers;
+  if (finish === "pull-request" && draft) return blockers;
 
   if (status.merge === "conflict") blockers.push({ code: "conflict", pullRequest });
   if (status.checks === "failed") blockers.push({ code: "checks-failed", pullRequest });
   if (status.review === "changes-requested") blockers.push({ code: "changes-requested", pullRequest });
   if (blockers.length > 0) return blockers;
   if (status.checks === "pending") blockers.push({ code: "waiting-checks", pullRequest });
+  if (finish === "pull-request") {
+    if (status.checks === "unknown" || status.merge === "unknown")
+      blockers.push({ code: "github-unreadable", pullRequest });
+    return blockers;
+  }
   if (status.review === "required" && status.merge !== "clean") blockers.push({ code: "waiting-review", pullRequest });
   if (blockers.length > 0) return blockers;
   // GitHub merges it by itself as soon as its rules allow it.

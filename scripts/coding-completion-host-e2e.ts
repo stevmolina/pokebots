@@ -57,6 +57,7 @@ interface ToolArguments {
 /** What the fake agent does in one turn, in this order. */
 type Step =
   | { compacts: true }
+  | { edits: string }
   | { opens: string }
   | { tool: string; args: ToolArguments; tag: string }
   | { text: string };
@@ -80,6 +81,7 @@ async function run(threadId, turnId, params) {
     const id = "item-" + process.pid + "-" + ++count;
     if (step.compacts) for (const method of ["item/started", "item/completed"])
       write({ method, params: { threadId, turnId, item: { type: "contextCompaction", id } } });
+    else if (step.edits) write({method:"item/completed",params:{threadId,turnId,item:{type:"fileChange",id,status:"completed",changes:[{path:step.edits,kind:{type:"update"},diff:""}]}}});
     else if (step.opens) write({ method: "item/completed", params: { threadId, turnId, item: { type: "commandExecution", id,
       command: "gh pr create --fill", status: "completed", exitCode: 0, aggregatedOutput: step.opens + "\\n" } } });
     else if (step.tool) {
@@ -603,8 +605,14 @@ async function child(root: string, policy: boolean): Promise<void> {
       { opens: link(9) },
       { text: `Opened PR ${link(9)}` },
     ]);
-    set(9, {});
+    set(9, { checks: "pending" });
     await say(reviewer, "Fix the bug in the parser, but do not merge");
+    await until(
+      "the review checks",
+      () => work(reviewer)?.blockers.some((blocker) => blocker.code === "waiting-checks") === true,
+    );
+    check("a review PR waits for CI", inWorking(reviewer), work(reviewer)?.state);
+    set(9, {});
     await until("the end of the review work", () => work(reviewer)?.state === "done");
     await settle();
     check(
@@ -661,10 +669,26 @@ async function child(root: string, policy: boolean): Promise<void> {
 
   /** The person never asked for code, but the chat opened a pull request. */
   async function evidence(): Promise<void> {
-    const opener = await agent("Opener", () => [{ opens: link(10) }, { text: "I changed the header." }]);
+    const editor = await agent("Editor", () => [
+      { edits: "src/header.tsx" },
+      { text: "Implemented locally, UI only." },
+    ]);
+    await say(editor, "The header looks a bit off");
+    await until("the edit starts work", () => wakes(editor).length > 0);
+    check("an edit alone wakes the owner", work(editor)?.origin === "request", work(editor)?.state);
+    await say(editor, "Cancel this work");
+    const local = await agent("Local", () => [{ edits: "src/header.tsx" }, { text: "Implemented locally." }]);
+    await say(local, "The header looks a bit off. Keep it local.");
+    await idle(local, 1);
+    check("local work stays local", !work(local), wakes(local).length);
+    const opener = await agent("Opener", () => [
+      { edits: "src/header.tsx" },
+      { opens: link(10) },
+      { text: "I changed the header." },
+    ]);
     set(10, { checks: "pending" });
     await say(opener, "The header looks a bit off");
-    await until("the work of the pull request", () => work(opener)?.origin === "pull-request");
+    await until("the work of the pull request", () => work(opener)?.pullRequests.length === 1);
     check("a pull request without a request starts work and holds the chat", inWorking(opener), work(opener)?.criteria);
     merge(10);
     await until("the report", () => work(opener)?.state === "done");

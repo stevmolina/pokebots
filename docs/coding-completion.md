@@ -24,6 +24,12 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - A message that is canceled in the queue ends its request, or gives open work back its state before the message. An edited one is read again.
 - Paused work and questions without a change for 60 days end as canceled.
 
+## Local edits and review
+
+A completed source file edit in a personal chat can start tracking when the wording missed the request. The host also recognizes a successful Git commit with a local-only completion report. It ignores failed turns, pending user instructions, explicit local work and read-only requests. The owner checks that the person asked for a repository change before publishing anything. The isolated coding process supplies the patch. The owner handles GitHub with its own existing permissions.
+
+A ready PR must clear conflicts, failed or pending checks and requested changes. An explicit draft can stay a draft. Requests for live data migrations, deletion of customer data or production credential rotation default to review. The owner must assess the actual diff, keep other sensitive work open for approval and use auto-merge only for low-risk changes. The host reads GitHub and does not control write access.
+
 ## States
 
 | State | In the chat | What happens next |

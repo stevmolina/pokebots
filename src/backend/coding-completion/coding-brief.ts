@@ -33,6 +33,9 @@ export function loadShipSkill(folders: readonly string[]): string {
   return BUILT_IN_SHIP_SKILL;
 }
 
+const DELIVERY =
+  "Confirm the person requested a repository change. Never publish private files, examples or unrelated edits. If no repository change was requested, use release. A local edit or commit is not delivery. Push only the requested changes to a branch, open a PR, resolve conflicts and requested changes, and fix failing checks until they pass. Respect local-only, draft and review instructions. Only auto-merge low-risk changes, including small UI fixes. For risk to data, secrets, money or irreversible operations, never enable auto-merge. Bring a ready PR with passing checks and evidence to the person for approval with needs_user before merging. These limits override any ship skill.";
+
 function criteriaLines(work: CodingWork): string[] {
   const { finish, base, deployment, draft } = work.criteria;
   const branch = base === null ? "the default branch of its repository" : `the branch \`${base}\``;
@@ -102,6 +105,7 @@ export function codingBrief(work: CodingWork, shipSkill: string): string {
     "",
     ...(known.length > 0 ? ["Pull requests of this work:", ...known, ""] : []),
     "You are the owner until then. You can give parts to workers, but you check their result, land it and report. Do not ask the person to merge, to confirm or to say continue when you can do the step yourself.",
+    DELIVERY,
     TOOL_USE,
     "",
     "Follow this ship skill. If the repository has its own `.agents/skills/ship/SKILL.md`, that file wins.",
@@ -118,6 +122,7 @@ export function workerBrief(work: CodingWork): string {
   return [
     "<coding_work>",
     "You are a worker on a coding request that another chat owns. Follow the brief of the owner. The owner keeps the responsibility for the merge and for the report to the person.",
+    DELIVERY,
     "The request is complete only when:",
     ...criteriaLines(work)
       .slice(0, -1)
@@ -155,6 +160,7 @@ export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocke
     ...blockers.map((blocker) => missingLine(work, blocker)),
     "",
     `It is complete when: ${criteriaLines(work).slice(0, -1).join(" ")}`,
+    DELIVERY,
     "Follow the ship skill until then. Look first at the branch, the pull requests and the workers that exist. If only a person can decide, use `needs_user`.",
   ].join("\n");
 }

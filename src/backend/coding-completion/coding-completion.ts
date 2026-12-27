@@ -333,6 +333,27 @@ export class CodingCompletion {
     return next && !isFinished(next) ? structuredClone(next) : null;
   }
 
+  /** A successful edit can identify a coding request that the words alone missed. */
+  codeEdited(message: CodingPersonMessage, requestedAt: number): void {
+    const { agentId, taskId, requestId, text } = message;
+    if (!this.#store.usable || this.get(agentId, taskId)) return;
+    if (this.#ofChat(agentId, taskId).some((work) => work.messages.includes(requestId))) return;
+    const hints = readCodingHints(text);
+    if (hints.readOnly || ["cancel", "pause"].includes(readCodingIntent(text).kind)) return;
+    this.#start({
+      agentId,
+      taskId,
+      requestId,
+      origin: "request",
+      explicit: false,
+      criteria: { finish: "merged", base: null, deployment: false, ...explicitCriteria(hints) },
+      // Include a PR opened earlier in the same turn.
+      at: requestedAt || this.#now(),
+      pullRequests: [],
+      repositories: namedRepositories(text),
+    });
+  }
+
   /** Starts work for a chat that a person started and that opened a pull request without a coding request. */
   enroll(input: CodingEnrollment): CodingWork | null {
     const { agentId, taskId, text } = input;
