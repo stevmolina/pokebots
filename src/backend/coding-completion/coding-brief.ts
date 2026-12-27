@@ -1,16 +1,163 @@
-import type { CodingWork } from "./types";
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pullRequestName, pullRequestUrl, targetBranch } from "./coding-evaluation";
+import type { CodingBlocker, CodingBlockerCode, CodingWork } from "./types";
+
+const SHIP_SKILL_LIMIT = 24 * 1024;
+
+const BUILT_IN_SHIP_SKILL = `# Ship
+
+1. Read the \`AGENTS.md\` or \`CLAUDE.md\` of the repository. Work on a branch, never directly on the target branch.
+2. Read your diff. Commit only the intended changes. Run the checks that the repository asks for.
+3. Push the branch and open one pull request against the target branch. Use the template of the repository.
+4. Merge it when the required checks pass. If the repository allows it, turn on auto-merge: \`gh pr merge <pr> --squash --auto\`. Never use \`--admin\` or force-push to the target branch.
+5. When a check fails, read its log, fix the cause and push. When GitHub reports a conflict, update the branch and resolve it.
+6. Read \`gh pr view <pr> --json state,mergeCommit\`. The work is merged only when it says \`MERGED\`.
+7. Follow the after-merge rules of the repository. Then report the pull request, the merge commit and what you verified.`;
+
+/** The first readable `<folder>/ship/SKILL.md`, or a short built-in text. Give the repository's folder first. */
+export function loadShipSkill(folders: readonly string[]): string {
+  for (const folder of folders) {
+    const path = join(folder, "ship", "SKILL.md");
+    try {
+      const file = lstatSync(path);
+      if (!file.isFile() || file.size > SHIP_SKILL_LIMIT) continue;
+      const text = readFileSync(path, "utf8")
+        .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/u, "")
+        .trim();
+      if (text) return text;
+    } catch {
+      // A missing or unreadable file: the next folder can have it.
+    }
+  }
+  return BUILT_IN_SHIP_SKILL;
+}
+
+function criteriaLines(work: CodingWork): string[] {
+  const { finish, base, deployment, draft } = work.criteria;
+  const branch = base === null ? "the default branch of its repository" : `the branch \`${base}\``;
+  const lines =
+    finish === "merged"
+      ? [`Every required pull request is merged into ${branch}.`]
+      : [
+          `The work is in ${draft ? "a" : "an open, ready"} pull request${base === null ? "" : ` against ${branch}`}. A person merges it. Do not merge it and do not turn on auto-merge.`,
+        ];
+  if (deployment) lines.push("The merged version is deployed, and there is proof of it.");
+  lines.push("You report the final result to the person, with each pull request.");
+  return lines;
+}
+
+const MISSING: Record<CodingBlockerCode, string> = {
+  "no-pull-request": "There is no pull request for this work.",
+  "not-merged": "It is open and not merged. Merge it, or turn on auto-merge.",
+  draft: "It is a draft. Finish it and mark it as ready.",
+  "checks-failed": "Its checks fail. Read the log, fix the cause and push.",
+  conflict: "It has merge conflicts. Update the branch and resolve them.",
+  "changes-requested": "A reviewer asked for changes. Answer the review with a fix or with evidence.",
+  closed:
+    "It is closed without a merge. Reopen it, or open a new pull request and call `openbot.coding_work` with `replace_pull_request` and this URL.",
+  "wrong-base":
+    "It does not go into the required branch. Retarget it when it is open. When it is already merged, open a pull request that brings the work into the required branch, then call `openbot.coding_work` with `replace_pull_request` and this URL if it is not needed any more.",
+  deployment:
+    "Nothing proves the deployment of the merged commit. Follow the release or deployment rules of the repository. Then call `openbot.coding_work` with `deployment_evidence` and the URL of the GitHub Actions run.",
+  report: "The person did not get the final result.",
+  "waiting-checks": "Its checks do not end. Look at the runs and start a stuck one again.",
+  "waiting-review": "GitHub needs an approving review.",
+  "github-unreadable": "The host cannot read it on GitHub now.",
+};
+
+function missingLine(work: CodingWork, blocker: CodingBlocker): string {
+  const pull = work.pullRequests.find((candidate) => pullRequestName(candidate) === blocker.pullRequest);
+  if (!pull) return `- ${MISSING[blocker.code]}`;
+  const target = blocker.code === "wrong-base" ? ` Required branch: \`${targetBranch(work, pull.status)}\`.` : "";
+  const blocked =
+    blocker.code === "not-merged" && blocker.detail === "blocked"
+      ? " GitHub blocks the merge now: read the branch rules and the open review threads."
+      : "";
+  return `- ${pullRequestUrl(pull)}: ${MISSING[blocker.code]}${target}${blocked}`;
+}
+
+function pullRequestLines(work: CodingWork): string[] {
+  return work.pullRequests.map(
+    (pull) =>
+      `- ${pullRequestUrl(pull)} (${pull.status?.state ?? "not read yet"}${pull.status?.draft ? ", draft" : ""})`,
+  );
+}
+
+const TOOL_USE = `Use the tool \`openbot.coding_work\`:
+- \`add_pull_request\`: a pull request of this work that is not in the list. The host finds the ones that you open with \`gh pr create\`.
+- \`replace_pull_request\`: a closed pull request that another one of this work replaces.
+- \`deployment_evidence\`: the URL of the GitHub Actions run that deployed the merged commit.
+- \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person.
+- \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question.
+- \`release\`: only when the request needs no code change and there is no pull request.`;
 
 /** The block for each turn of the owner of open work. Returns agent-facing English. */
-export function codingBrief(_work: CodingWork, _shipSkill: string): string {
-  return "";
+export function codingBrief(work: CodingWork, shipSkill: string): string {
+  const known = pullRequestLines(work);
+  return [
+    "<coding_work>",
+    "The host holds this coding request open. A finished turn does not finish this work, and neither does a message that says it is done. The host reads GitHub and closes the request when all of this is true:",
+    ...criteriaLines(work).map((line, index) => `${index + 1}. ${line}`),
+    "",
+    ...(known.length > 0 ? ["Pull requests of this work:", ...known, ""] : []),
+    "You are the owner until then. You can give parts to workers, but you check their result, land it and report. Do not ask the person to merge, to confirm or to say continue when you can do the step yourself.",
+    TOOL_USE,
+    "",
+    "Follow this ship skill. If the repository has its own `.agents/skills/ship/SKILL.md`, that file wins.",
+    "<ship_skill>",
+    shipSkill,
+    "</ship_skill>",
+    "</coding_work>",
+  ].join("\n");
 }
 
 /** The shorter block for a worker below open work. */
-export function workerBrief(_work: CodingWork): string {
-  return "";
+export function workerBrief(work: CodingWork): string {
+  const known = pullRequestLines(work);
+  return [
+    "<coding_work>",
+    "You are a worker on a coding request that another chat owns. Follow the brief of the owner. The owner keeps the responsibility for the merge and for the report to the person.",
+    "The request is complete only when:",
+    ...criteriaLines(work)
+      .slice(0, -1)
+      .map((line) => `- ${line}`),
+    ...(known.length > 0
+      ? ["Pull requests that exist already. Do not open a second one for the same change:", ...known]
+      : []),
+    "End with the URL of your pull request, its state on GitHub, and the evidence of your checks. If you cannot finish, say exactly what is missing and what you tried.",
+    "</coding_work>",
+  ].join("\n");
 }
 
-/** The first readable `<folder>/ship/SKILL.md`, or a short built-in text. Give the repository's folder first. */
-export function loadShipSkill(_folders: readonly string[]): string {
-  return "";
+/** The self-contained text of a wake. The chat can have lost its earlier context. */
+export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocker[]): string {
+  if (blockers.length === 0) {
+    return [
+      work.criteria.finish === "merged"
+        ? "GitHub confirms that each required pull request of your coding request is merged:"
+        : "GitHub confirms that the pull request of your coding request is open and ready for the person:",
+      ...work.pullRequests.map((pull) => {
+        const sha = pull.status?.state === "merged" ? pull.status.mergeSha : null;
+        return `- ${pullRequestUrl(pull)}${sha ? ` (merge commit ${sha})` : ""}`;
+      }),
+      ...(work.criteria.deployment ? ["The deployment is confirmed too."] : []),
+      "Follow the after-merge rules of the repository, then report the final result to the person. Name each pull request and its state.",
+    ].join("\n");
+  }
+  return [
+    "The host still holds your coding request open. It is complete only when:",
+    ...criteriaLines(work).map((line) => `- ${line}`),
+    "",
+    "Missing now:",
+    ...blockers.map((blocker) => missingLine(work, blocker)),
+    ...(work.pullRequests.length > 0 ? ["", "Pull requests of this work:", ...pullRequestLines(work)] : []),
+    "",
+    "Load the ship skill. Continue the work yourself or with a worker. First look at what exists: the branch, the worktree, the pull requests and the workers. Do not start duplicate work.",
+    "If a pull request of this work is not in the list, call `openbot.coding_work` with `add_pull_request`.",
+    "If only a person can decide, call `openbot.coding_work` with `needs_user` and one precise question.",
+    ...(work.pullRequests.length === 0 && !work.explicit
+      ? ["If the request needs no code change, call `openbot.coding_work` with `release`."]
+      : []),
+  ].join("\n");
 }

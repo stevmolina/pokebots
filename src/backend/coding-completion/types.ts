@@ -11,6 +11,8 @@ export interface CodingCriteria {
   base: string | null;
   /** The person asked for a deployment too, so a merge alone does not finish the work. */
   deployment: boolean;
+  /** The person asked for a draft, so a draft pull request is enough for `pull-request`. */
+  draft?: true;
 }
 
 /** What one message of a person says about coding work. */
