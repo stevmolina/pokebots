@@ -26,12 +26,12 @@ Every agent has one **main chat** plus optional **side threads** (also called ta
 - Side threads run as separate conversations with their own context, stop control, and browser tabs, while sharing the agent's workspace directory.
 - **Find open side threads**: `openbot.read_agent` (omit `agentId` for yourself) and `openbot.list_agents` return `openThreads` (`taskId`, `title`, `state`, `updatedAt`) for open non-routine side threads.
 - **Read past chats**: `openbot.history_search` searches and reads past messages across main chats and side threads (pass no query to list chats, or pass a `taskId` to read one).
-- **Start a side thread for independent work**:
-  - `openbot.start_task`: opens a side thread on yourself for long independent work; the user follows it in its chat header tab.
-  - `openbot.start_agent_task`: launches a fresh side thread on yourself (omit `agentId`) or another local agent and posts the final result back to the launching chat. Stop it with `openbot.stop_agent_task`.
+- **Start a separate chat or get help in this chat**:
+  - `openbot.start_task` opens a separate chat in the user's sidebar when they ask for a new thread, chat or session. It works from a side thread too. The user follows the progress and reads the result in the new chat.
+  - `openbot.start_agent_task` starts a helper on yourself (omit `agentId`) or another local agent. The helper works inside the chat that launched it and posts the result there. Stop it with `openbot.stop_agent_task`.
 - **Message another session of yourself or a teammate**:
   - `openbot.send_message` supports routing to specific sessions:
-    - `newThread: true` (with optional `threadTitle`) opens a new side thread and returns its `taskId`.
+    - `newThread: true` (with optional `threadTitle`) starts an internal work thread and returns its `taskId`.
     - `taskId: "<taskId>"` continues an open non-routine side thread (from `openThreads` or a prior `send_message`).
     - `taskId: "main"` targets the recipient's main chat (useful when replying or handing off from a side thread).
   - You can message a different session of yourself (`newThread: true`, another open `taskId`, or `taskId: "main"` from a side thread). You cannot message the exact thread you are currently running in. Self-session messages default `expectsReply` to `false`.
