@@ -105,6 +105,8 @@ export interface RequestedUpdateOptions {
   clientInUse?: (() => boolean) | undefined;
   /** When the automatic install switch installs an update. Without it, at any time. */
   night?: NightWindow | undefined;
+  /** When this host last started a new version (`recordUpdateInstall`). Null or absent when not known. */
+  lastInstalledAt?: number | null | undefined;
 }
 
 interface Schedule {
@@ -121,6 +123,8 @@ interface Schedule {
 
 const DEFAULT_POLL_MS = 5_000;
 const DEFAULT_GRACE_MS = 1_000;
+/** A restart that no person asked to happen now waits this long after the last update install. */
+export const MIN_INSTALL_SPACING_MS = 3 * 60 * 60_000;
 /** A timer can fire just before its time. */
 const NIGHT_TIMER_MARGIN_MS = 1_000;
 /** The `waitingFor` reason while the host copies its data before the restart. Older clients show it as other work. */
@@ -144,6 +148,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #autoUpdateProviders: boolean;
   readonly #clientInUse: (() => boolean) | null;
   readonly #night: NightWindow | null;
+  readonly #lastInstalledAt: number | null;
   #nightTimer: ReturnType<typeof setTimeout> | null = null;
   /** This version is below the lowest one that the account service supports. */
   #required = false;
@@ -177,6 +182,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#autoUpdateProviders = options.preference.autoUpdateProviders;
     this.#clientInUse = options.clientInUse ?? null;
     this.#night = options.night ?? null;
+    this.#lastInstalledAt = options.lastInstalledAt ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
     this.#agentTimeMs = options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS;
@@ -229,7 +235,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     // A failed install has run shutdown preparation already, so only a relaunch can recover.
     if (status.phase === "error" && status.errorCode === "install_failed") return this.snapshot();
     // A second request, such as one from another client of the same user, must not start the time again.
-    if (mode === "timed" && this.#schedule?.timed) return this.snapshot();
+    // The automatic schedule does not count: it can wait hours, and a person who asks must not wait with it.
+    if (mode === "timed" && this.#schedule?.timed && this.#schedule.memberId !== null) return this.snapshot();
     this.#installError = null;
     this.#declinedVersion = null;
     this.#schedule = this.#newSchedule(member, mode);
@@ -430,6 +437,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       deadline: null,
     };
     if (mode === "when-idle") schedule.waitingFor = this.#blockers(schedule);
+    if (this.#holdsForRecentInstall(schedule))
+      this.#log("This restart waits: the last update was installed less than 3 hours ago.");
     return schedule;
   }
 
@@ -521,11 +530,25 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     const { safeToRestart, reasons } = this.#describeReadiness();
     // A member who asks for the restart is a client too, so only the automatic one waits for clients.
     const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
-    if (safeToRestart && !clientUse) return [];
+    const recent = this.#holdsForRecentInstall(schedule);
+    if (safeToRestart && !clientUse && !recent) return [];
     const blockers = new Set(reasons);
     if (clientUse) blockers.add("client-use");
-    if (!safeToRestart && blockers.size === 0) blockers.add("other");
+    // `host-update-v1` is frozen and has no reason for the spacing. `other` also holds a timed restart.
+    if (recent || (!safeToRestart && blockers.size === 0)) blockers.add("other");
     return [...blockers];
+  }
+
+  /**
+   * The automatic install and a `when-idle` request wait after an install. A person who asked for the
+   * restart now (`now` or `timed`) does not.
+   */
+  #holdsForRecentInstall(schedule: Schedule): boolean {
+    if (schedule.mode !== "when-idle" || (schedule.memberId !== null && schedule.timed)) return false;
+    if (this.#lastInstalledAt === null) return false;
+    const age = Date.now() - this.#lastInstalledAt;
+    // A negative age is a clock that moved back. It must not hold the restart for more than the spacing.
+    return Math.abs(age) < MIN_INSTALL_SPACING_MS;
   }
 
   /** Publishes what `schedule` waits for when it changed. */

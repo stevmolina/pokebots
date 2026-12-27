@@ -1,7 +1,9 @@
 // Run with `bun run test:update-all-servers`. One click on Update all in the real app must reach every server that
 // the user administers: one that this session thinks is up to date, one that it knows is out of date, one
 // that cannot update, and one that is offline. The offline one gets the update when it is back, also after
-// this app restarted into its own update. The button of one server starts the same restart. Writes a report and screenshots to
+// this app restarted into its own update. The button of one server starts the same restart. A retry and the restart of
+// this app wait for idle agents, one click restarts a server one time, and the list says why a server is away.
+// Writes a report and screenshots to
 // `.openbot-build/update-all-servers-e2e/`.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -32,6 +34,8 @@ interface Host {
   /** What a check for a new version finds. */
   released: string;
   calls: string[];
+  /** What the host said about its restart into an update. */
+  hostRestart?: ServerSummary["hostRestart"];
 }
 
 function host(name: string, status: Partial<HostUpdateStatus>, fields: Partial<Host> = {}): Host {
@@ -63,6 +67,8 @@ const hosts: Record<string, Host> = {
   missed: host("Personal", {}),
   known: host("Office", { phase: "available", availableVersion: NEW }),
   away: host("Depot", {}, { online: false }),
+  // Its release for servers is not out yet at the click.
+  late: host("Lab", {}, { released: OLD }),
   blocked: host("Studio", { remoteUpdates: "disabled" }),
   // The user is a member here, so Update all must not ask it.
   friend: host("Friends", {}, { role: "member" }),
@@ -109,6 +115,7 @@ function servers(): ServerSummary[] {
         role: entry.role,
         active: false,
         connectionSequence: entry.connection,
+        hostRestart: entry.hostRestart ?? null,
         compatibility: entry.online
           ? {
               localAppVersion: OLD,
@@ -257,7 +264,8 @@ try {
   const label = (await updateAll.innerText()).replace(/\s+/gu, " ");
   await shot("1-before");
   check("the button names each server that it asks, and not the server of a friend", () => {
-    for (const name of ["Update all", "Personal", "Office", "Depot", "Studio"]) assert(label.includes(name), label);
+    for (const name of ["Update all", "Personal", "Office", "Depot", "Studio", "Lab"])
+      assert(label.includes(name), label);
     assert(!label.includes("Friends"), label);
     return label;
   });
@@ -314,14 +322,44 @@ try {
     return afterRestart;
   });
 
+  // The host of Depot said that it restarts into an update, and then it cannot be reached.
   assert(hosts.away);
+  hosts.away.hostRestart = { state: "restarting", version: NEW };
+  await push(page);
+  await page.waitForTimeout(500);
+  await shot("3b-server-restarting");
+  await page.locator('.sidebar-updates-row[data-state="restarting"]').filter({ hasText: "Depot" }).waitFor();
+  const restartingText = await row("Depot").locator(".sidebar-updates-row-status").innerText();
+  delete hosts.away.hostRestart;
+  await push(page);
+  await page.locator('.sidebar-updates-row[data-state="offline"]').filter({ hasText: "Depot" }).waitFor();
+  const offlineText = await row("Depot").locator(".sidebar-updates-row-status").innerText();
+  check("an away server says whether it restarts into an update or cannot be reached", () => {
+    assert.match(restartingText, /Restarting to update/u);
+    assert.match(offlineText, /reach it now/u);
+    return { restartingText, offlineText };
+  });
+
+  assert(hosts.late);
+  const lateCalls = hosts.late.calls.length;
+  assert(!hosts.late.calls.some((call) => call.startsWith("start")));
+  // Another path, such as the night install, updated Lab, and a newer release is out again.
+  hosts.late.status = { ...hosts.late.status, phase: "available", currentVersion: NEW, availableVersion: "0.82.0" };
+  hosts.late.connection += 1;
   hosts.away.online = true;
   hosts.away.connection += 1;
   await push(page);
   await page.locator('.sidebar-updates-row[data-state="updating"]').filter({ hasText: "Depot" }).waitFor();
   await shot("4-server-back");
-  check("the server gets the update when it is back, with no click", () => {
-    assert.deepEqual(hosts.away?.calls, ["check", "start:timed"]);
+  await page.waitForFunction(
+    () => !(window.localStorage.getItem("pokebots:pending-server-updates:v1") ?? "").includes('"late"'),
+  );
+  check("one click restarts a server one time: a server that updated since gets no second restart", () => {
+    assert.equal(hosts.late?.calls.length, lateCalls);
+    return hosts.late?.calls;
+  });
+  check("the server gets the update when it is back, with no click, and waits for idle agents", () => {
+    assert.deepEqual(hosts.away?.calls, ["check", "start:when-idle"]);
     assert.deepEqual(hosts.missed?.calls, ["check", "start:timed"]);
     return hosts.away?.calls;
   });
@@ -380,6 +418,21 @@ try {
     assert.deepEqual(hosts.known?.calls, ["start:timed"]);
     assert.equal(questions, 0);
     return hosts.known?.calls;
+  });
+  // The user restarts this app into its own update, with no click on a server.
+  assert(hosts.missed);
+  hosts.missed.calls = [];
+  hosts.missed.released = "0.82.0";
+  appStatus.phase = "ready";
+  appStatus.availableVersion = "0.82.0";
+  order.length = 0;
+  await page.reload();
+  await openDetails();
+  await page.locator(".sidebar-updates-row").filter({ hasText: "Pokebots" }).getByRole("button").click();
+  await assertInstalled();
+  check("the restart of this app asks a server to update when its agents are idle", () => {
+    assert.deepEqual(hosts.missed?.calls, ["check", "start:when-idle"]);
+    return hosts.missed?.calls;
   });
   check("the page has no error", () => {
     assert.deepEqual(pageErrors, []);

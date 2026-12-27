@@ -299,23 +299,45 @@ export async function updateListedServer(row: ServerUpdateRow, canAdminister: bo
  * - `current`: the host has no newer version now.
  * - `refused`: the host cannot update this way. The Updates list says why.
  * - `unreachable`: no answer, or the host could not look for a new version. Ask again later.
+ * - `updated`: the host runs another version than at the first ask, so it installed an update since.
  */
-export type ServerUpdateAnswer = "started" | "current" | "refused" | "unreachable";
+type ServerUpdateAnswer = "started" | "current" | "refused" | "unreachable" | "updated";
+
+export interface ServerUpdateAsk {
+  answer: ServerUpdateAnswer;
+  /** The version that the host runs; null when it gave no answer. */
+  version: string | null;
+}
 
 /**
  * Asks the host for a new version now and starts it, whatever this session read before. The last read can
  * be hours old, so a server can be out of date with no sign of it here.
  */
-export async function requestServerUpdate(target: ServerUpdateTarget): Promise<ServerUpdateAnswer> {
+export async function requestServerUpdate(
+  target: ServerUpdateTarget,
+  /** `timed` for a click that asks now; `when-idle` for a request that no person asks for at this moment. */
+  mode: "timed" | "when-idle",
+  /** The version that the host ran at the first ask of this request. */
+  since?: string,
+): Promise<ServerUpdateAsk> {
   const id = target.serverId;
   const flow = flows[id];
-  if (flow && running(flow)) return "started";
-  const refuse = (detail: string): "refused" => {
+  // A click also starts now an update that only waits for idle.
+  const upgrades = (status: HostUpdateStatus) => mode === "timed" && status.restart?.mode === "when-idle";
+  if (flow && running(flow) && !(stageOf(flow) === "waiting" && upgrades(flow.status)))
+    return { answer: "started", version: flow.status.currentVersion };
+  let version: string | null = null;
+  const answer = (value: ServerUpdateAnswer): ServerUpdateAsk => ({ answer: value, version });
+  const refuse = (detail: string): ServerUpdateAsk => {
     setOutcome(id, { name: target.name, state: "failed", detail });
-    return "refused";
+    return answer("refused");
   };
   try {
     let status = await target.calls.getUpdateStatus(id);
+    version = status.currentVersion;
+    if (since !== undefined && version !== since) return answer("updated");
+    // A second request would replace the restart that the host has scheduled, also with a later one.
+    if (mode === "when-idle" && status.restart) return answer("started");
     const { t } = currentText();
     if (status.phase === "unsupported") return refuse(t("server.update.unsupportedTitle", { name: target.name }));
     if (status.remoteUpdates !== "allowed")
@@ -328,13 +350,17 @@ export async function requestServerUpdate(target: ServerUpdateTarget): Promise<S
       status = await target.calls.getUpdateStatus(id);
     }
     note(target, status);
-    if (installable(status)) return (await launch(target, status, "timed")) ? "started" : "unreachable";
+    if (installable(status)) return answer((await launch(target, status, mode)) ? "started" : "unreachable");
     if (status.errorCode === "install_failed")
       return refuse(t("server.update.status.installFailed", { name: target.name }));
-    return status.phase === "up-to-date" ? "current" : "unreachable";
+    if (upgrades(status)) {
+      await target.calls.startUpdate(mode, id);
+      return answer("started");
+    }
+    return answer(status.phase === "up-to-date" ? "current" : "unreachable");
   } catch {
     // A host that restarts or goes offline cannot answer.
-    return "unreachable";
+    return answer("unreachable");
   }
 }
 

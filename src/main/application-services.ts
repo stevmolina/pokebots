@@ -564,6 +564,7 @@ import {
   UPDATE_HANDOVER_FILE,
   UPDATE_INSTALL_RECORD_FILE,
 } from "./update-install-guard";
+import { recordUpdateInstall } from "./update-install-record";
 import { readUpdatePreference, UPDATE_PREFERENCE_FILE, writeUpdatePreference } from "./update-preference-store";
 import { checkRestartReadiness, type RestartReadiness, RUNNER_WORK_WITHOUT_PAUSE } from "./update-readiness";
 import {
@@ -5775,6 +5776,11 @@ export async function createApplicationServices({
     // boat restores the disk of a woken server lazily, so its start no longer applies a release.
     clientInUse: hostedServer ? clientInUseSinceStart : undefined,
     night: createNightWindow({ hour: nightHourFrom(process.env.OPENBOT_NIGHT_UPDATE_HOUR) }),
+    lastInstalledAt: recordUpdateInstall(
+      join(app.getPath("userData"), "pokebots-update-install-v1.json"),
+      updaterVersion,
+      (message) => logger.warn(message),
+    ),
   });
   const remoteUpdate = requestedUpdate;
   teardown.push(TEARDOWN_ORDER.requestedUpdate, "the requested update", () =>

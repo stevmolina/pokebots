@@ -177,7 +177,13 @@
   white-space: nowrap;
 }
 
-.sidebar-updates-row:is([data-state="waiting"], [data-state="restartRequired"]) .sidebar-updates-row-status {
+.sidebar-updates-row:is(
+    [data-state="waiting"],
+    [data-state="restartRequired"],
+    [data-state="restarting"],
+    [data-state="offline"]
+  )
+  .sidebar-updates-row-status {
   white-space: normal;
   overflow-wrap: anywhere;
 }

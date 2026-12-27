@@ -120,7 +120,7 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
           item: {
             id: row.serverId,
             name: server?.name ?? row.name,
-            state: row.state,
+            state: server && restartsIntoUpdate(server) ? "restarting" : row.state,
             detail: row.detail,
             onAction:
               row.state === "current" || row.state === "updated"
@@ -138,7 +138,11 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
   const offlineItems = createMemo((): SidebarUpdateItem[] =>
     servers()
       .filter(waitsOffline)
-      .map((server) => ({ id: server.id, name: server.name, state: "offline" })),
+      .map((server) => ({
+        id: server.id,
+        name: server.name,
+        state: restartsIntoUpdate(server) ? "restarting" : "offline",
+      })),
   );
 
   /** The servers that Update all asks, also those that this session does not know to be out of date. */
@@ -176,6 +180,11 @@ export function useSidebarUpdates(): () => SidebarUpdatesModel {
     actionableCount: actionableCount(),
     updateAllNames: administered().map((server) => server.name),
   });
+}
+
+/** The host said that it restarts into an update. This lasts while it is away for that restart. */
+function restartsIntoUpdate(server: ServerSummary): boolean {
+  return server.hostRestart?.state === "restarting";
 }
 
 /** Update all asked for this server, and it is not connected now. */
