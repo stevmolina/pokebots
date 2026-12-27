@@ -11,7 +11,7 @@ import { Button, buttonVariants, Check, ContextMenu, RotateCcw, Square, toast } 
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { QueueWaitText, queueStatusLabel } from "../conversation/QueueWaitStatus";
+import { QueueWaitText, QueueWaitTime, queueStatusLabel } from "../conversation/QueueWaitStatus";
 import { ChatListLoadMore } from "../conversation/threads/AgentSessions";
 import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/ChatActivityMark";
 import { chatAttentionLabel } from "../conversation/threads/chat-groups";
@@ -316,13 +316,20 @@ function SidebarChatSectionRow(cardProps: {
                 {(status) => (
                   <>
                     {" · "}
-                    <QueueWaitText status={status()} />
+                    <QueueWaitText status={status()} hideTime />
                   </>
                 )}
               </Show>
             </span>
           </span>
           <span class="sidebar-work-end" aria-hidden="true">
+            <Show when={queued()?.since}>
+              {(since) => (
+                <span class="sidebar-work-time">
+                  <QueueWaitTime since={since()} />
+                </span>
+              )}
+            </Show>
             <Show when={working() && !queued()}>
               <ChatActivityMark
                 activity={step()}
