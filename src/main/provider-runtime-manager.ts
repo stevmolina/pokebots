@@ -1209,6 +1209,12 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       this.#stopping = true;
       if (this.#checkTimer) clearInterval(this.#checkTimer);
       this.#checkTimer = null;
+      // A stop that takes too long is waiting for one of these.
+      if (this.#tasks.size > 0 || this.#removals.size > 0)
+        logger.info("Waiting for provider runtime work to stop.", {
+          downloads: [...this.#tasks.keys()].map((runtime) => `${runtime}:${this.#stages.get(runtime) ?? "wait"}`),
+          removals: [...this.#removals.keys()],
+        });
       for (const controller of this.#controllers.values()) controller.abort();
       if (this.#hermesInstaller) yield* this.#hermesInstaller.stop();
       yield* Effect.forEach(this.#tasks.values(), Fiber.await, { concurrency: "unbounded", discard: true });
@@ -1661,7 +1667,11 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
                 const destination = this.#installRoot(spec);
                 yield* runtimeIO(() => mkdir(dirname(destination), { recursive: true }));
                 committed = yield* this.#commitEffect(staging, destination, spec);
-                yield* verifyInstalledRuntime(destination, spec, this.#lock, this.#isProviderOn);
+                // Records the pass with the spec that a start checks this version against, so the next
+                // start does not hash and run a copy that did not change since this install.
+                const pinned = runtimeSpec(spec.runtime, spec.target, this.#lock);
+                const startSpec = spec.version === pinned.version ? pinned : recordedSpec(pinned, spec.version);
+                yield* verifyChangedRuntime(destination, startSpec, this.#lock, this.#isProviderOn);
                 return committed;
               }),
             );
