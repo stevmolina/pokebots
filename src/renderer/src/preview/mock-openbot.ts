@@ -269,6 +269,7 @@ import { createMockHostUpdate, type MockHostUpdateOptions } from "./mock-host-up
 import { createMockHostedServers } from "./mock-hosted-servers";
 import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
+import { createMockLocalAccess, type MockLocalAccessOptions } from "./mock-local-access";
 import { createMockMessaging } from "./mock-messaging";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
@@ -291,6 +292,7 @@ import { createShiplyMock, previewShiply, type ShiplyMockOptions } from "./shipl
 export interface MockOpenBotOptions
   extends MockProviderRuntimeOptions,
     MockVoiceOptions,
+    MockLocalAccessOptions,
     MockAuthOptions,
     MockBrowserOptions,
     MockTeamOptions,
@@ -2009,6 +2011,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     vault: createMockVault(),
     billing: createMockBilling(billingPlans),
     license: createMockLicense(),
+    localAccess: createMockLocalAccess(options),
     routineFeed: createMockRoutineFeed(),
     hostedServers: createMockHostedServers(billingPlans),
     customProviders: {

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import type { HostKeyHandover } from "@pokebots/contracts/host-key-handover";
 import { createInviteUrl, selfHostedApiOrigin } from "@pokebots/contracts/invite-links";
@@ -1225,6 +1226,14 @@ export class HostService extends EventEmitter<HostEvents> {
 
   #isActiveHost(serverId: string): boolean {
     return this.#options.store.getIdentity()?.serverId === serverId;
+  }
+
+  /**
+   * Runs a request that the local access listener authenticated, as an admin with no member and no
+   * session. It works with no account and while the host is stopped.
+   */
+  handleLocalAccess(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    return this.#api.handleLocalAccess(request, response);
   }
 
   /** `automatic` is a publish with no user action: at launch, after sign-in, or a retry after a failure. */

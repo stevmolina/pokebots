@@ -462,6 +462,7 @@ import type {
 import type { IntegrationStatus } from "./ipc-integration-status";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
+import type { LocalAccessStatus } from "./ipc-local-access";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type {
   AgentPublicationPreview,
@@ -1934,6 +1935,10 @@ export const IPC_ENDPOINTS = {
   // The account's Stripe subscription. The main process gets the Checkout or Portal URL from the
   // account server and opens it in the browser, so the renderer never sends a URL.
   // The iCalendar feed of this computer's routines. `create` also replaces the URL of a feed that is on.
+  localAccess: {
+    get: request<undefined, LocalAccessStatus>()("local-access:get"),
+    setEnabled: request<boolean, LocalAccessStatus>()("local-access:set-enabled"),
+  },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
@@ -2849,6 +2854,7 @@ export const IPC_GROUP_PATHS = {
   linkAccount: "linkAccount",
   vault: "vault",
   hostedSites: "hostedSites",
+  localAccess: "localAccess",
   routineFeed: "routineFeed",
   routineFlows: "routineFlows",
   workflows: "workflows",

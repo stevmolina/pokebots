@@ -146,6 +146,7 @@ import {
   decodeHostDefaultProviderFromMain,
   decodeHostProviderAccountsFromMain,
   decodeIndependentResponse,
+  decodeLocalAccessStatus,
   decodeMemories,
   decodeMemory,
   decodeMemorySelection,
@@ -1324,6 +1325,10 @@ const openbotApi: OpenBotDesktopApi = {
     removeMachine: decodeOnePasswordMachines,
     setAutomaticMachines: decodeOnePasswordMachines,
     machinesChanged: decodeOnePasswordMachines,
+  }),
+  localAccess: bridgeGroup(IPC_ENDPOINTS.localAccess, {
+    get: decodeLocalAccessStatus,
+    setEnabled: decodeLocalAccessStatus,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,
