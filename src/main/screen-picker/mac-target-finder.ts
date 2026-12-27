@@ -61,6 +61,9 @@ const MAX_TEXT_UNITS = 20_000;
  * windows of other tools have other layers.
  */
 const NORMAL_LAYER = 0;
+const DOCK_LAYER = 20;
+/** The Dock floats this far from the edge of its display, or less. */
+const DOCK_MARGIN = 24;
 const RAISED_LAYERS: ReadonlySet<number> = new Set([3, 8, 101]);
 const MIN_WINDOW_SIZE = { width: 40, height: 20 };
 /** A raised window of nearly a display is a click-through helper of a tool, not a menu. */
@@ -480,6 +483,25 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
     }
   }
 
+  /** The window of the Dock has the size of the display, so the place of the bar comes from Accessibility. */
+  const dock = (): Effect.Effect<Rectangle | null> =>
+    Effect.suspend(() => {
+      const [pid] = windowList(WINDOWS_ON_SCREEN, 0, (dictionary) =>
+        integerIn(dictionary, "kCGWindowLayer") === DOCK_LAYER ? integerIn(dictionary, "kCGWindowOwnerPID") : null,
+      );
+      if (pid === undefined || native().isTrusted() !== true) return Effect.succeed(null);
+      return reading<Rectangle | null>(
+        null,
+        Effect.fnUntraced(function* (refs) {
+          const app = refs.own(native().createApplication(pid));
+          const children = app ? yield* attribute(refs, app, "AXChildren") : null;
+          if (!children || Number(native().arrayCount(children)) === 0) return null;
+          const bar = yield* frameOf(refs, native().arrayItem(children, 0));
+          return bar && toDisplayEdge(bar, displayBounds());
+        }),
+      );
+    });
+
   function iconSource(window: PickWindow): AppIconSource | null {
     const buffer = Buffer.alloc(4096);
     const length = Number(native().processPath(window.pid, buffer, buffer.length));
@@ -505,10 +527,22 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
     windows,
     itemAt,
     describe,
+    dock,
     iconSource,
     windowPixels,
     release,
   };
+}
+
+/** With the gap between the Dock and the edge of its display, which also belongs to the Dock. */
+function toDisplayEdge(bar: Rectangle, displays: Rectangle[]): Rectangle {
+  const display = displays.find((bounds) => rectIntersection(bounds, bar));
+  if (!display) return bar;
+  const near = (gap: number) => (gap > 0 && gap <= DOCK_MARGIN ? gap : 0);
+  const left = near(bar.x - display.x);
+  const right = near(display.x + display.width - bar.x - bar.width);
+  const bottom = near(display.y + display.height - bar.y - bar.height);
+  return { x: bar.x - left, y: bar.y, width: bar.width + left + right, height: bar.height + bottom };
 }
 
 /** Accessibility and CoreGraphics can differ by a part of a point. */
