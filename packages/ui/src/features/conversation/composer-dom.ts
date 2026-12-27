@@ -140,7 +140,8 @@ function insertTextThroughBrowser(editor: HTMLDivElement, text: string): boolean
   const escaped = document.createElement("div");
   escaped.textContent = text;
   const atEnd = editorTextOffset(editor, range.endContainer, range.endOffset) === editorText(editor).length;
-  if (atEnd && editor.lastChild instanceof HTMLBRElement) range.setEndAfter(editor.lastChild);
+  const placeholder = atEnd ? trailingPlaceholder(editor) : null;
+  if (placeholder) range.setEndAfter(placeholder);
   // Include the final line box in the undoable edit, not in a later DOM mutation.
   const trailingLine = atEnd && text.endsWith("\n") ? "<br>" : "";
   return document.execCommand("insertHTML", false, escaped.innerHTML + trailingLine);
@@ -166,7 +167,7 @@ export function insertPlainText(editor: HTMLDivElement, text: string): void {
     if (!editor.textContent) editor.querySelector(":scope > br:last-child")?.remove();
     range.deleteContents();
     range.insertNode(document.createTextNode(text));
-    if (editor.textContent?.endsWith("\n") && !(editor.lastChild instanceof HTMLBRElement)) {
+    if (editor.textContent?.endsWith("\n") && !trailingPlaceholder(editor)) {
       editor.append(document.createElement("br"));
     }
   }
@@ -267,8 +268,42 @@ export function insertLineBreak(editor: HTMLDivElement): void {
   insertPlainText(editor, "");
 }
 
+/** An inserted tag leaves empty text nodes behind, and one after the placeholder does not make it a line. */
 function isTrailingPlaceholder(node: HTMLElement): boolean {
-  return node.tagName === "BR" && !node.nextSibling;
+  if (node.tagName !== "BR") return false;
+  let next = node.nextSibling;
+  while (next?.nodeType === Node.TEXT_NODE && !next.textContent) next = next.nextSibling;
+  return !next;
+}
+
+/** The `<br>` that shows the empty last line of a draft. */
+function trailingPlaceholder(editor: HTMLElement): HTMLElement | null {
+  const last = editor.lastElementChild;
+  return last instanceof HTMLElement && isTrailingPlaceholder(last) ? last : null;
+}
+
+/**
+ * The box of the line that holds the caret. The browser gives no box for a caret on an empty line or
+ * beside a tag, so those take the box of the placeholder, or of the character or tag beside the caret.
+ */
+export function caretLineRect(editor: HTMLElement, offset: number): DOMRect | null {
+  const length = editorText(editor).length;
+  const measure = (start: number, end: number) => {
+    // jsdom has no layout, and its ranges have no boxes.
+    const rects = rangeFromTextOffsets(editor, start, end)?.getClientRects?.();
+    return rects?.length ? rects : null;
+  };
+  if (offset === length) {
+    const placeholder = trailingPlaceholder(editor);
+    if (placeholder) return placeholder.getBoundingClientRect();
+  }
+  const caret = measure(offset, offset);
+  // At a soft wrap the caret has a box on both lines, and the browser draws it on the second one.
+  if (caret) return caret[caret.length - 1] ?? null;
+  const after = offset < length ? measure(offset, offset + 1) : null;
+  if (after) return after[0] ?? null;
+  const before = offset > 0 ? measure(offset - 1, offset) : null;
+  return before?.[before.length - 1] ?? null;
 }
 
 export function placeCaretAtEnd(editor: HTMLDivElement): void {

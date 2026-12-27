@@ -12,6 +12,7 @@ import type {
   RoutineRun,
   WorkflowRunSource,
 } from "@pokebots/contracts/ipc";
+import { isScreenQuoteId, screenQuoteLabel } from "@pokebots/contracts/screen-context";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactSecrets, redactText } from "@pokebots/logging";
 import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
@@ -757,6 +758,9 @@ export function displayMessageReferences(
           return options.fileHeadings
             ? taggedReference({ kind: reference.kind, id: reference.id, name: reference.name }, options.tags, seen)
             : undefined;
+        // A preview has one line, so a picked part of the screen is its app and title there.
+        if (reference.kind === "quote" && !options.fileHeadings && isScreenQuoteId(reference.id))
+          return screenQuoteLabel(reference.name);
         return reference.kind === "skill" && options.fileHeadings
           ? homeSkillTagName(reference.id, reference.name)
           : undefined;

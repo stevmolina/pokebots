@@ -6,7 +6,7 @@ import {
   rewriteAttachmentReferences,
   serializeAttachmentReference,
 } from "@pokebots/contracts/attachment-references";
-import { fileQuoteTarget } from "@pokebots/contracts/chat-tag-references";
+import { fileQuoteTarget, isScreenQuoteId } from "@pokebots/contracts/chat-tag-references";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AttachmentDataInput,
@@ -1212,7 +1212,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const target = deps.currentTarget();
     if (!target || deps.submitting() || !deps.canSend()) return false;
     // A file passage is in the body as a quote tag; only a message passage makes a reply.
-    const replyToMessageId = fileQuoteTarget(messageId) ? null : messageId;
+    const replyToMessageId = fileQuoteTarget(messageId) || isScreenQuoteId(messageId) ? null : messageId;
     queueSend(target, { text: body, attachments: [], replyToMessageId }, body);
     return true;
   }

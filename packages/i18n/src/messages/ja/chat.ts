@@ -318,6 +318,7 @@ export const messages = {
   "chat.reference.kind.mcp": "MCP サーバー",
   "chat.reference.kind.plugin": "プラグイン",
   "chat.reference.kind.quote": "引用",
+  "chat.reference.kind.screen": "画面",
   "chat.reference.kind.skill": "スキル",
   "chat.reference.open.agent": "エージェント {name} を開く",
   "chat.reference.open.mcp": "MCP {name} を開く",

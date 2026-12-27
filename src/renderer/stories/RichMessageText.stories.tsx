@@ -1,6 +1,7 @@
 import { serializeAttachmentReference } from "@pokebots/contracts/attachment-references";
 import { serializeChatTagReference } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary } from "@pokebots/contracts/ipc";
+import { serializeScreenContext } from "@pokebots/contracts/screen-context";
 import type { MessageCitation } from "@pokebots/ui/data";
 import { RichMessageText } from "@pokebots/ui/features/conversation/RichMessageText";
 import { fn } from "storybook/test";
@@ -277,6 +278,33 @@ export const ChipsInNarrowReply: Story = {
   args: allChipKindsArgs,
   render: (storyArgs) => (
     <div class="message-copy message-markdown" style={{ width: "240px" }}>
+      <p>
+        <RichMessageText {...storyArgs} />
+      </p>
+    </div>
+  ),
+};
+
+const screenParts = serializeScreenContext(
+  [
+    {
+      appName: "Safari",
+      windowTitle: "Example Domain",
+      pageTitle: "Example Domain",
+      pageUrl: "https://example.com/",
+      selectedText: "This domain is for use in illustrative examples in documents.",
+    },
+    { appName: "Calculator", windowTitle: "Calculator", pageTitle: null, pageUrl: null, selectedText: null },
+  ],
+  ["Safari - Example Domain.png", "Calculator (2).png"],
+);
+
+/** Parts of the screen that the user picked: a compact chip each, with the address in the tooltip. */
+export const ScreenParts: Story = {
+  name: "Picked parts of the screen",
+  args: { body: `${screenParts}What does this page say, and what is in the calculator?` },
+  render: (storyArgs) => (
+    <div class="message-copy message-markdown" style={{ width: "520px" }}>
       <p>
         <RichMessageText {...storyArgs} />
       </p>
