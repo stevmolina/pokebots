@@ -52,10 +52,10 @@ import {
 import type { DynamicToolCallParams } from "../protocol";
 import { readSharedRoomLaunchMark } from "../shared-room-proposals";
 import { storedSync } from "../stored-state-effects";
-
 import type { CodingJobs, ScopedCodingComputer } from "./coding-jobs";
 import { RUN_CODING_TASK_TOOL, remoteCodingBrief, runCodingTaskToolSchema } from "./remote-coding-task";
 import { taskTitle } from "./task-title";
+import type { PullRequestClosure } from "./thread-pull-requests";
 
 const logger = createOpenBotLogger("agent-tasks");
 
@@ -846,8 +846,8 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** The texts of a thread's messages that name a GitHub pull request, also for the agent's own chat. */
-  pullRequestTextsOf(threadId: string, opened: Map<string, number>): string[] {
-    return this.#store.pullRequestTexts(threadId, opened);
+  pullRequestTextsOf(threadId: string, opened: Map<string, number>, closed: Map<string, PullRequestClosure>): string[] {
+    return this.#store.pullRequestTexts(threadId, opened, closed);
   }
 
   #awaitedTaskIds(): Set<string> {

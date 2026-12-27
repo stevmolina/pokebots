@@ -8,12 +8,18 @@ the agent. The idle time is a separate setting.
   stay in Done until GitHub confirms that all tracked pull requests have closed.
 - The server can recognize a successful GitHub creation result or an explicit report
   such as “I opened PR” followed by its GitHub URL. A link alone does not establish
-  who opened it. The existing merge rule for read chats still applies to plain links.
+  who opened it. Reports inside fenced code examples do not count.
+  The existing merge rule for read chats still applies to plain links.
 - A native subagent or a side task of the same agent can supply the result. A new
   request in a side task separates that task from its parent. Older detached tasks
   without a saved parent link cannot update the parent.
-- The server checks GitHub for the state and time of the close. Anyone with permission
-  can close the pull request. Open results are cached for ten minutes. If GitHub cannot
+- For an agent-opened pull request, the server also needs a successful close or merge
+  from the same chat or a linked worker. It compares the repository, number, outcome
+  and time with GitHub. A shared login, a request to merge later, or a message that
+  says “closed” is insufficient. Use a GitHub tool with a structured result or a
+  direct GitHub CLI command with the pull request URL or a number and `-R owner/repo`.
+  Older chats without a saved close action stay visible.
+- Open results are cached for ten minutes. If GitHub cannot
   answer, the server can take an hour to retry. Private repositories need a GitHub
   connection or a signed-in GitHub CLI on the server.
 - For the server owner, a verified close can settle a completed chat before the owner

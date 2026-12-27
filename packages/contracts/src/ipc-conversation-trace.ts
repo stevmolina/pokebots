@@ -35,6 +35,8 @@ export interface ConversationTurnTrace {
   endedAt: string | null;
   /** Only the GitHub URLs returned by successful creation tools, including child tools. */
   openedPullRequests?: string[];
+  /** Successful immediate actions only. The host uses these after a restart. */
+  closedPullRequests?: { url: string; state: "merged" | "closed"; at: number }[];
   /** The first `CONVERSATION_TRACE_STEP_LIMIT` steps of the turn, in start order. */
   steps: ConversationTraceStep[];
   /** All the tokens that the provider reported for the turn: input, cached input, cache writes and output. */
@@ -56,6 +58,17 @@ export function isConversationTurnTrace(value: unknown): value is ConversationTu
       (Array.isArray(value.openedPullRequests) &&
         value.openedPullRequests.length <= 11 &&
         value.openedPullRequests.every((url) => isBoundedString(url, CONVERSATION_TRACE_TEXT_LIMIT)))) &&
+    (value.closedPullRequests === undefined ||
+      (Array.isArray(value.closedPullRequests) &&
+        value.closedPullRequests.length <= 11 &&
+        value.closedPullRequests.every(
+          (action) =>
+            isDynamicRecord(action) &&
+            isBoundedString(action.url, 200) &&
+            (action.state === "merged" || action.state === "closed") &&
+            isNumber(action.at) &&
+            Number.isSafeInteger(action.at),
+        ))) &&
     Array.isArray(value.steps) &&
     value.steps.length <= CONVERSATION_TRACE_STEP_LIMIT &&
     value.steps.every(isConversationTraceStep) &&

@@ -33,7 +33,7 @@ import { userErrorMessage } from "@pokebots/user-errors";
 import { Cause, Deferred, Effect, Exit, Schema, Scope } from "effect";
 import type { AgentClient } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { createdPullRequest, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
+import { closedPullRequest, createdPullRequest, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
 import { agentForThread, threadRuntime } from "../agent-tasks/thread-runtime";
 import { isOwnerThread } from "../agent-threads/owner-thread";
 import type { BrowserOperationError } from "../browser-effects";
@@ -3871,6 +3871,8 @@ export class TurnLifecycle {
         for (const child of item.receiverThreadIds) if (isString(child)) this.#traces.nestedChild(turnId, child);
       if (item.type === "subAgentActivity" && item.kind === "started" && isString(item.agentThreadId))
         this.#traces.nestedChild(turnId, item.agentThreadId);
+      const closure = closedPullRequest(item);
+      if (closure) this.#traces.closed(turnId, closure);
       const url = createdPullRequest(item);
       if (url) this.#traces.opened(turnId, url);
       if (item.type === "agentMessage" && typeof item.text === "string" && item.phase !== "commentary")
@@ -3906,6 +3908,8 @@ export class TurnLifecycle {
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       const failed = completed && toolFailed(item);
+      const closure = completed && !failed && closedPullRequest(item);
+      if (closure) this.#traces.closed(turnId, closure);
       const url = completed && !failed && createdPullRequest(item);
       if (url) this.#traces.opened(turnId, url);
       this.#traces.observe(turnId, item.id, "tool", {

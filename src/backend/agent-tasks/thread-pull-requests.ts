@@ -1,6 +1,8 @@
+import type { ConversationTurnTrace } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import type { Effect } from "effect";
 
+export type PullRequestClosure = NonNullable<ConversationTurnTrace["closedPullRequests"]>[number];
 /** One GitHub pull request that a thread names. */
 export interface PullRequestRef {
   owner: string;
@@ -8,6 +10,7 @@ export interface PullRequestRef {
   number: number;
   /** Host time of the bot's creation evidence. A plain link has no such time. */
   openedAt?: number;
+  closure?: PullRequestClosure;
 }
 
 /** What GitHub says about a pull request. `unknown` when it could not be read now. */
@@ -74,7 +77,18 @@ export function createdPullRequest(item: DynamicRecord): string | null {
 
 /** A bot can report opening a PR even when its provider omits the tool result. */
 export function reportedPullRequests(text: string): string[] {
+  let fence = "";
   return text.split("\n").flatMap((line) => {
+    const trimmed = line.trim();
+    if (fence) {
+      if (trimmed.startsWith(fence) && [...trimmed].every((c) => c === fence[0])) fence = "";
+      return [];
+    }
+    const marker = /^(\x60{3,}|~{3,})/u.exec(trimmed)?.[0];
+    if (marker) {
+      fence = marker;
+      return [];
+    }
     const links = line.match(PULL_REQUEST_URL);
     if (links?.length !== 1) return [];
     const prefix = line.slice(0, line.indexOf(links[0] ?? ""));
@@ -84,4 +98,67 @@ export function reportedPullRequests(text: string): string[] {
       ? links
       : [];
   });
+}
+
+/** Require a specific target and an immediate success. An auto-merge request can finish under another actor. */
+export function closedPullRequest(item: DynamicRecord): PullRequestClosure | null {
+  if (item.status !== "completed") return null;
+  if (
+    item.type === "commandExecution" &&
+    item.exitCode === 0 &&
+    typeof item.command === "string" &&
+    typeof item.aggregatedOutput === "string"
+  ) {
+    const command = item.command.trim().replace(/^\/(?:usr\/)?bin\/(?:ba|z)?sh\s+-[lc]+\s+(['"])([^'"]+)\1$/u, "$2");
+    const match =
+      /^gh\s+pr\s+(merge|close)\s+(\S+)(?:\s+(?:-R|--repo)\s+([\w.-]+\/[\w.-]+))?(?:\s+--(?:squash|merge|rebase|delete-branch))*$/u.exec(
+        command,
+      );
+    if (!match) return null;
+    const [, op, target, repo] = match;
+    if (!target || (repo && !/^\d+$/u.test(target))) return null;
+    const url = repo ? `https://github.com/${repo}/pull/${target}` : target;
+    if (url.match(PULL_REQUEST_URL)?.[0] !== url) return null;
+    const output = item.aggregatedOutput.trim();
+    if (
+      output &&
+      !new RegExp(
+        op === "merge"
+          ? "^✓?\\s*(?:Squashed and merged|Rebased and merged|Merged) pull request "
+          : "^✓?\\s*Closed pull request ",
+        "iu",
+      ).test(output)
+    )
+      return null;
+    return { url, state: op === "merge" ? "merged" : "closed", at: Date.now() };
+  }
+  if (
+    item.type !== "mcpToolCall" ||
+    !isDynamicRecord(item.result) ||
+    item.result.isError === true ||
+    !isDynamicRecord(item.arguments)
+  )
+    return null;
+  const result = item.result.structuredContent;
+  const args = item.arguments;
+  if (!isDynamicRecord(result)) return null;
+  const repository =
+    args.repository_full_name ??
+    (typeof args.owner === "string" && typeof args.repo === "string" ? `${args.owner}/${args.repo}` : null);
+  if (typeof repository !== "string") return null;
+  const number = args.pr_number ?? args.pullNumber ?? args.pull_number;
+  if (typeof number !== "number" || !Number.isSafeInteger(number)) return null;
+  const url = `https://github.com/${repository}/pull/${number}`;
+  if (url.match(PULL_REQUEST_URL)?.[0] !== url) return null;
+  if ((item.tool === "merge_pull_request" || item.tool === "github_merge_pull_request") && result.merged === true)
+    return { url, state: "merged", at: Date.now() };
+  if (
+    (item.tool === "update_pull_request" || item.tool === "github_update_pull_request") &&
+    args.state === "closed" &&
+    result.state === "closed" &&
+    (result.html_url ?? result.display_url ?? result.url) === url &&
+    result.merged !== true
+  )
+    return { url, state: "closed", at: Date.now() };
+  return null;
 }

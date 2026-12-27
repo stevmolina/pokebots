@@ -250,20 +250,40 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         background.add(threadId);
         return setImmediate(() => finish(threadId, turnId, "Background terminal started."));
       }
+      const closePR = (number, target = threadId, exitCode = 0) => write({method:"item/completed",params:{threadId:target,turnId,item:{
+        type:"commandExecution",id:"close-"+turnId,status:"completed",exitCode,
+        command:"gh pr "+(number===42?"merge":"close")+" "+number+" -R acme/widgets"+(number===42?" --squash":""),
+        aggregatedOutput:exitCode?"failed":""}}});
+      if(work?.[2]==="FENCE") return setImmediate(()=>finish(threadId,turnId,"Example only:"+String.fromCharCode(10,96,96,96,10)+"Opened PR https://github.com/acme/widgets/pull/41"+String.fromCharCode(10,96,96,96)));
+      if(work?.[2]==="OTHER") {closePR(41); return setImmediate(()=>finish(threadId,turnId,"Done."));}
+      if(work?.[2]==="UNKNOWN" || work?.[2]==="FAILED") {
+        if(work[2]==="FAILED") closePR(41,threadId,1);
+        return setImmediate(()=>finish(threadId,turnId,"Opened PR https://github.com/acme/widgets/pull/41"));
+      }
       if (work?.[2].startsWith("CREATE-")) {
         const number = work[2].slice(7);
         const item = {type:"commandExecution", id:"create-" + turnId, command:"gh pr create --fill", exitCode:0,
           status:"completed", aggregatedOutput:"https://github.com/" + (number===process.env.VERIFIED_LIVE_PR?"stevmolina/pokebots":"acme/widgets") + "/pull/" + number};
         write({method:"item/completed",params:{threadId,turnId,item}});
+        if(number==="41" || number==="44") closePR(Number(number));
         if(work[1] === "RUN") return setImmediate(() => finish(threadId,turnId,"Done."));
       }
-      if (work?.[2] === "NESTED") {
+      if (work?.[2] === "NESTED" || work?.[2] === "EXAMPLE") {
         const activity = (threadId, agentThreadId, kind) => write({method:"item/completed",params:{threadId,turnId,
           item:{type:"subAgentActivity",id:"activity-" + agentThreadId + kind,agentThreadId,kind}}});
         activity(threadId,"first","started");
         activity("first","second","started");
-        write({method:"item/completed",params:{threadId:"second",turnId,item:{type:"mcpToolCall",id:"nested-create",
+        if(work[2]==="EXAMPLE"){
+          write({method:"item/completed",params:{threadId:"second",turnId,item:{type:"agentMessage",id:"example",phase:"final_answer",
+            text:["~~~md","Opened PR https://github.com/acme/widgets/pull/42","~~~"].join(String.fromCharCode(10))}}});
+          activity("first","second","completed");
+          activity(threadId,"first","completed");
+          return setImmediate(()=>finish(threadId,turnId,"Done."));
+        }
+        write({method:"item/completed",params:{threadId,turnId,item:{type:"mcpToolCall",id:"nested-create",
           tool:"github_create_pull_request",status:"completed",result:{structuredContent:{display_url:"https://github.com/acme/widgets/pull/42"}}}}});
+        write({method:"item/completed",params:{threadId:"second",turnId,item:{type:"mcpToolCall",id:"nested-merge",
+          tool:"github_merge_pull_request",arguments:{repository_full_name:"acme/widgets",pr_number:42}, status:"completed",result:{structuredContent:{merged:true}}}}});
         activity("first","second","completed");
         activity(threadId,"first","completed");
         return setImmediate(() => finish(threadId,turnId,"Done."));
@@ -272,8 +292,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         const item = {type:"collabAgentToolCall",id:"spawn-" + turnId,tool:"spawnAgent",status:"completed",
           receiverThreadIds:["native-child"],agentsStates:{"native-child":{status:"completed",message:"I opened PR https://github.com/acme/widgets/pull/42"}}};
         write({method:"item/completed",params:{threadId,turnId,item}});
+        closePR(42);
         return setImmediate(() => finish(threadId,turnId,"Done."));
       }
+      if (work?.[2] === "REPORT") closePR(43);
       if (work?.[2] === "REPORT") return setImmediate(() => finish(threadId,turnId,"Opened PR https://github.com/acme/widgets/pull/43"));
       if (work?.[1] === "STARTTASK") {
         const id = "tool-" + turnId;
@@ -835,7 +857,7 @@ try {
   };
 
   // The host sees the creation result even without a link in the final answer.
-  const closedAt = new Date(Date.now() + 60_000).toISOString();
+  const closedAt = new Date(Date.now() + 4_000).toISOString();
   for (const number of [41, 43])
     pullRequests.set(number, { state: "closed", merged: false, merged_at: null, closed_at: closedAt });
   pullRequests.set(42, { state: "closed", merged: true, merged_at: closedAt });
@@ -846,6 +868,44 @@ try {
   const closed = seedThread("bot closed");
   await send(closed, "RUN CREATE-41");
   await idle(closed);
+  const { closedPullRequest } = await import("../src/backend/agent-tasks/thread-pull-requests");
+  const success = { type: "commandExecution", status: "completed", exitCode: 0, aggregatedOutput: "" };
+  for (const command of [
+    "gh pr merge 42",
+    "gh pr merge 42 -R acme/widgets --auto",
+    "echo gh pr close 41 -R acme/widgets",
+    "gh pr close 41 -R acme/widgets || true",
+  ])
+    assert.equal(closedPullRequest({ ...success, command }), null, command);
+  const command = "gh pr close https://github.com/acme/widgets/pull/41";
+  assert.equal(closedPullRequest({ ...success, command })?.state, "closed");
+  assert.equal(closedPullRequest({ ...success, command, aggregatedOutput: "already closed" }), null);
+  const heldChats: string[] = [];
+  for (const tag of ["UNKNOWN", "OTHER", "FAILED", "FENCE", "EXAMPLE"]) {
+    const id = seedThread(tag);
+    await send(id, `RUN ${tag}`);
+    await idle(id);
+    heldChats.push(id);
+    const fact = agents.threadSettlementFacts().find((f) => f.threadId === id);
+    assert.ok(fact);
+    const refs = agents.threadSettlementPullRequests(fact.storageThreadId, fact.activityAt);
+    assert.equal(!!refs?.some((r) => r.openedAt), tag === "UNKNOWN" || tag === "FAILED", tag);
+    assert.equal(!!refs?.some((r) => r.closure), tag === "OTHER", tag);
+    const history = new Map<string, number>();
+    new AgentThreadStore(database).pullRequestTexts(fact.storageThreadId, history);
+    assert.equal(history.size, tag === "UNKNOWN" || tag === "FAILED" ? 1 : 0, tag);
+    if (tag === "FENCE" || tag === "EXAMPLE") {
+      release.releases(
+        agents.threadSettlementFacts(),
+        (key, at) => agents.threadSettlementPullRequests(key, at),
+        "acme/widgets",
+      );
+      assert.equal(release.status(agent.id, id), undefined, "Example must not enroll");
+    }
+  }
+  await runCauseEffect(settlement.close());
+  settlement = await createSettlement();
+  settlement.subscribe(relay);
   const auto = seedThread("Automatic release enrollment");
   await send(auto, `RUN CREATE-${livePR ?? 42}`);
   await idle(auto);
@@ -1010,7 +1070,7 @@ try {
 
   for (const id of [closed, native, nested, child.id, parent, returning])
     assert.equal(stateOf(settled, id)?.settledBy, "merged", threads.task(id)?.title);
-  for (const id of [mention, mixed, newTurn])
+  for (const id of [...heldChats, mention, mixed, newTurn])
     assert.equal(stateOf(settled, id)?.settledAt, undefined, threads.task(id)?.title);
   await update(ownerToken, { threadId: closed, settledAt: null, reopenedAt: Date.now() });
   await sweepAt(Date.now() + 66_000);
@@ -1066,10 +1126,12 @@ try {
   assert.equal(settledShelf, "settled");
   assert.equal(await shelf(parent), "settled");
   assert.equal(await shelf(mixed), "done");
+  for (const id of heldChats) assert.equal(await shelf(id), "done", threads.task(id)?.title);
   githubOffset = 0;
   report.checks.botPullRequests = {
     openThenClosed: [working, doneShelf, settledShelf],
     nestedNative: "settled",
+    unreadAfterReload: ["unknown closer", "unrelated chat", "failed close", "fenced example"],
     archiveTimer: "protected",
     disabled: "stays",
     unmerged: "settled",

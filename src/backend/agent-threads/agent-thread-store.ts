@@ -11,7 +11,7 @@ import {
   parseConversationPlanText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
-import { reportedPullRequests } from "../agent-tasks/thread-pull-requests";
+import { type PullRequestClosure, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
 import { UNREAD_FILTER } from "../conversation-read-store";
 import { ORDER_KEY_DESC } from "../database/conversation-queries";
 import { deleteAggregateHistory, deleteThreadAttachments } from "../database/database-core";
@@ -290,7 +290,7 @@ export class AgentThreadStore {
    * address, oldest first. Tool output is left out: a listing of many pull requests does not belong to
    * the thread.
    */
-  pullRequestTexts(threadId: string, opened?: Map<string, number>): string[] {
+  pullRequestTexts(threadId: string, opened?: Map<string, number>, closed?: Map<string, PullRequestClosure>): string[] {
     return databaseRows(
       this.#database.connection
         .prepare(
@@ -316,8 +316,11 @@ export class AgentThreadStore {
                 : [],
             ),
           ];
-          for (const link of links) opened.set(link.toLowerCase(), Date.parse(message.createdAt));
-          return [text, ...links];
+          for (const link of links)
+            opened.set(link.toLowerCase(), Date.parse(message.trace?.startedAt ?? message.createdAt));
+          const actions = message.trace?.closedPullRequests ?? [];
+          for (const action of actions) closed?.set(action.url.toLowerCase(), action);
+          return [text, ...links, ...actions.map((a) => a.url)];
         }
         return text ? [text] : [];
       } catch {
