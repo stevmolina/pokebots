@@ -2,7 +2,10 @@ import type { ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_COLORS_ROUTES } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_HIDDEN_ROUTES } from "@pokebots/contracts/team-protocol/agent-hidden-v1";
+import { MACHINE_RESOURCES_ROUTES } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { SIDEBAR_FOLDERS_ROUTES } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
+import { STORAGE_DISK_ROUTES } from "@pokebots/contracts/team-protocol/storage-disk-v1";
+import { STORAGE_USER_FILES_ROUTES } from "@pokebots/contracts/team-protocol/storage-user-files-v1";
 import { type SourceMessages, sourceText } from "@pokebots/i18n/source";
 import { errorReference } from "@pokebots/user-errors/reference";
 import { Effect, Result, Schema } from "effect";
@@ -589,7 +592,22 @@ export function startRemoteRequestDeadline(
   return setTimeout(check, timeoutMs);
 }
 
-/** Bound the reads that make a workspace usable; file transfers and writes retain their own limits. */
+/**
+ * The limit of the disk, memory and CPU reads. A host answers within about 15 seconds, also when it
+ * first measures the files of its user, so a later answer is lost. Without a limit, a lost answer held
+ * back each later read of the same value for ten minutes.
+ */
+const REMOTE_MACHINE_READ_TIMEOUT_MS = 30_000;
+const MACHINE_READS: ReadonlySet<string | undefined> = new Set([
+  STORAGE_DISK_ROUTES.disk,
+  STORAGE_USER_FILES_ROUTES.disk,
+  MACHINE_RESOURCES_ROUTES.metrics,
+]);
+
+/**
+ * Bound the reads that make a workspace usable, and the reads that repeat to show the use of the
+ * machine; file transfers and writes retain their own limits.
+ */
 export function remoteWorkspaceReadTimeout(method: string, path: string): number | undefined {
   const route = path.split("?")[0];
   // These routes use POST to read data without changing it.
@@ -598,6 +616,7 @@ export function remoteWorkspaceReadTimeout(method: string, path: string): number
     (route === SIDEBAR_FOLDERS_ROUTES.read || route === AGENT_HIDDEN_ROUTES.read || route === AGENT_COLORS_ROUTES.read)
   )
     return 15_000;
+  if (method === "POST" && MACHINE_READS.has(route)) return REMOTE_MACHINE_READ_TIMEOUT_MS;
   if (method !== "GET") return undefined;
   return route === TEAM_API_ROUTES.compatibility ||
     route === TEAM_API_ROUTES.agents.all ||
