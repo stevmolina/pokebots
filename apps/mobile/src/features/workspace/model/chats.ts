@@ -1,4 +1,5 @@
 import { type AgentTask, THREAD_SETTLEMENT_MAIN_THREAD_ID } from "@pokebots/contracts/ipc";
+import { isInternalTask, raisedWaits, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import {
   type ChatActivity,
   type ChatPhase,
@@ -60,7 +61,14 @@ export interface ChatFacts {
   activity: (
     agent: MobileAgent,
   ) => { working: boolean; activity?: string | undefined; wait: MobileAgentWaitReason | undefined } | undefined;
+  /** The host says what each thread is for (`agent-thread-purpose-v1`). */
+  purposed?: (serverId: string) => boolean;
   taskWait: (agent: MobileAgent, task: AgentTask) => MobileAgentWaitReason | undefined;
+  /**
+   * What the internal work of a chat waits for (`useRaisedWaits`). That work can belong to an agent that is not
+   * in the list. Without it, the tasks of the listed agents give it.
+   */
+  raisedWait?: (agent: MobileAgent, taskId: string | null) => MobileAgentWaitReason | undefined;
   /** The chat (`main` or a task id) waits for work after its turn ended: a command, a routine run or an open plan. */
   background: (agent: MobileAgent, chatId: string) => boolean;
   unread: (agent: MobileAgent, chatId: string) => boolean;
@@ -95,10 +103,31 @@ function restingTask(task: AgentTask): AgentTask {
     : task;
 }
 
+/** What the internal work of each chat waits for, from the tasks of the listed agents. */
+function listedRaisedWaits(agents: readonly MobileAgent[], facts: ChatFacts): NonNullable<ChatFacts["raisedWait"]> {
+  const byServer = new Map<string, { agents: Map<string, MobileAgent>; tasks: AgentTask[] }>();
+  for (const agent of agents) {
+    const server = byServer.get(agent.serverId) ?? { agents: new Map<string, MobileAgent>(), tasks: [] };
+    byServer.set(agent.serverId, server);
+    server.agents.set(agent.id, agent);
+    server.tasks.push(...facts.tasks(agent));
+  }
+  const raised = new Map(
+    [...byServer].map(([serverId, server]) => [
+      serverId,
+      raisedWaits(server.tasks, (task) => {
+        const agent = facts.live(serverId) ? server.agents.get(task.agentId) : undefined;
+        return agent && facts.taskWait(agent, task);
+      }),
+    ]),
+  );
+  return (agent, taskId) => raised.get(agent.serverId)?.get(shownChatKey({ agentId: agent.id, taskId }));
+}
+
 /**
  * The chats of the agents, each with the state of the shared rule (`chat-state.ts`). A worker, a thread
  * that another chat started and that still runs, is part of that chat and has no row while it does not
- * wait for the user.
+ * wait for the user. Internal work has no row at all: the chat that asked for it waits in its place.
  */
 export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): PlainChat[] {
   const chats: PlainChat[] = [];
@@ -133,28 +162,33 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       live: facts.live(agent.serverId),
     });
   };
+  const raisedWait = facts.raisedWait ?? listedRaisedWaits(agents, facts);
   for (const agent of agents) {
     const live = facts.live(agent.serverId);
     const own = live ? facts.activity(agent) : undefined;
     // `agent.updatedAt` also moves for side threads and settings, so it is not the time of this chat.
     const messageAt = facts.mainMessageAt(agent);
+    const ownWait = own?.wait ?? raisedWait(agent, null);
     add(
       agent,
       null,
-      own?.wait
+      ownWait
         ? "waiting"
         : own?.working || (live && facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID))
           ? "working"
           : "idle",
-      own?.wait,
+      ownWait,
       messageAt ?? time(agent.updatedAt),
       own?.activity,
       messageAt === undefined,
     );
     for (const task of facts.tasks(agent)) {
-      const wait = live ? facts.taskWait(agent, task) : undefined;
-      // A worker that waits for the user shows, so that the wait does not go unseen.
-      if (task.worker && wait === undefined) continue;
+      if (isInternalTask(task)) continue;
+      // The host did not say yet what this thread is for. The list reads again, and no row flashes.
+      if (task.origin === "agent" && task.purpose === undefined && facts.purposed?.(agent.serverId)) continue;
+      const wait = live ? (facts.taskWait(agent, task) ?? raisedWait(agent, task.id)) : undefined;
+      // On an older host, a worker that waits for the user shows, so that the wait does not go unseen.
+      if (task.worker && task.purpose === undefined && wait === undefined) continue;
       const phase = taskChatPhase(live ? task : restingTask(task), {
         waiting: wait !== undefined,
         busy: live && facts.background(agent, task.id),

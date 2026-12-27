@@ -3,6 +3,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
+import { ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { toast } from "@pokebots/ui";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -22,7 +23,7 @@ import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
-import type { ThreadWaits } from "../agent-threads/conversation-threads";
+import { raisedTaskWaits, type ThreadWaits, withRaisedWait } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads, sidebarSessionItems } from "../agent-threads/sidebar-agent-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
@@ -202,6 +203,23 @@ export function WorkspaceSidebar(props: {
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, shelfScope(serverId)),
   });
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  /* A wait in a channel thread goes to the channel instead. Selecting the channel opens the view
+   * that answers it. */
+  const waits = createMemo((): ThreadWaits => {
+    const prompts = Object.values(pendingPrompts());
+    return {
+      prompts: prompts.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
+      takeovers: prompts.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
+      approvals: approvals(),
+    };
+  });
+  /** What the internal work of each chat waits for: the chat that asked for it shows the wait. */
+  const raisedByWork = createMemo(() =>
+    raisedTaskWaits(
+      agentList().map((agent) => agentTasks.snapshot(agent.id)),
+      waits(),
+    ),
+  );
   // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
   function mainSubagentTurn(agentId: string) {
     const turn = subagentTurns()[agentId];
@@ -217,7 +235,10 @@ export function WorkspaceSidebar(props: {
         agentList().map((agent) => [
           agent.id,
           sidebarMainThreadActivity({
-            state: sidebarAgentStates()[agent.id],
+            state: withRaisedWait(
+              sidebarAgentStates()[agent.id],
+              raisedByWork().get(shownChatKey({ agentId: agent.id, taskId: null })),
+            ),
             progress: turnProgress()[agent.id],
             updatedAt: agent.updatedAt,
             workId:
@@ -323,16 +344,6 @@ export function WorkspaceSidebar(props: {
     },
   );
 
-  /* A wait in a channel thread goes to the channel instead. Selecting the channel opens the view
-   * that answers it. */
-  const waits = createMemo((): ThreadWaits => {
-    const prompts = Object.values(pendingPrompts());
-    return {
-      prompts: prompts.flatMap((event) => (event?.type === "prompt" ? [event] : [])),
-      takeovers: prompts.flatMap((event) => (event?.type === "browser-takeover-requested" ? [event.request] : [])),
-      approvals: approvals(),
-    };
-  });
   const channelWaits = createMemo(() => sidebarChannelWaits({ channels: visibleChannels(), ...waits() }));
   const activeAgentId = () => (activeDirectMember() || channels.state.selectedId ? "" : (activeAgent()?.id ?? ""));
   /** The side threads under each agent row. A chat window shows one agent, so it has none. */
@@ -344,6 +355,7 @@ export function WorkspaceSidebar(props: {
           tabs: agentThreads,
           activeAgentId,
           waits,
+          raisedWaits: raisedByWork,
           backgroundWorkSince: (agentId, taskId) => backgroundWork()[backgroundWorkKey(agentId, taskId)],
           reconnecting: activeServerReloading,
           openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
@@ -467,7 +479,7 @@ export function WorkspaceSidebar(props: {
         if (!ref) return own?.threads(id) ?? [];
         const [lists] = allMachines.listsFor(ref.serverId);
         return sidebarSessionItems(
-          (lists.snapshots[ref.agentId]?.tasks ?? []).filter((task) => task.state !== "closed"),
+          ownChats(lists.snapshots[ref.agentId]?.tasks ?? []).filter((task) => task.state !== "closed"),
           (task) => {
             const item = sideThreadItem(task, undefined, lists.unread[ref.agentId]?.[task.id] ?? 0);
             return ref.reconnecting ? { ...item, reconnecting: true } : item;

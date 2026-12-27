@@ -15,6 +15,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
@@ -2138,7 +2139,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props.channel
       ? []
       : (props.threads?.tasks ?? [])
-          .filter((task) => task.closedAt === null)
+          .filter((task) => task.closedAt === null && !isInternalTask(task))
           .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
   );
 
@@ -2151,7 +2152,7 @@ export function createConversationViewScope(props: ConversationProps) {
       setActiveRightPanel("browser-expanded");
       return;
     }
-    if (!taggableThreads().some((task) => task.id === id)) return;
+    if (!props.threads?.tasks.some((task) => task.id === id && task.closedAt === null)) return;
     if (sideThreadIds().includes(id)) openPanelThread(id);
     else moveThreadToPanel(id);
   }

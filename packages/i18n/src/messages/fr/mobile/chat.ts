@@ -684,6 +684,7 @@ export const messages = {
     "Cet hôte ne peut pas renommer ni supprimer les discussions. Mettez à jour Pokebots sur l’hôte.",
   "mobile.chat.threads.error.rename": "Impossible de renommer la discussion.",
   "mobile.chat.threads.error.delete": "Impossible de supprimer la discussion.",
+  "mobile.chat.threads.error.promote": "Impossible d’afficher ce travail comme discussion.",
   "mobile.chat.channelWork.working": "Travaille dans {channel}",
   "mobile.chat.channelWork.waiting": "Vous attend dans {channel}",
   "mobile.chat.channelWork.open": "{label}. Ouvre le canal.",

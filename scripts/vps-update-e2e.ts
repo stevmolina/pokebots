@@ -67,10 +67,10 @@ const NEXT = { id: "sha256:eeee", labels: "0.74.0-custom|f1f1f1f1f|2026-11-28T08
 /** A build that the timer stages after the app downloaded NEW. */
 const LATER = { id: "sha256:ffff", labels: "0.73.0-custom|a1b2c3d4e|2026-11-26T20:00:00Z" };
 /** The build of the prepare scenario: newer than LATER, older than BROKEN. */
-const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z", schema: "69-1" };
+const PREP = { id: "sha256:1111", labels: "0.73.0-custom|7a7a7a7a7|2026-11-26T21:00:00Z", schema: "70-1" };
 /** A build with the database format of PREP that does not come back online, and one that does. */
-const BROKEN_SAME = { id: "sha256:2222", labels: "0.73.0-custom|b2b2b2b2b|2026-11-27T09:00:00Z", schema: "69-1" };
-const SAME = { id: "sha256:3333", labels: "0.73.0-custom|c3c3c3c3c|2026-11-27T10:00:00Z", schema: "69-1" };
+const BROKEN_SAME = { id: "sha256:2222", labels: "0.73.0-custom|b2b2b2b2b|2026-11-27T09:00:00Z", schema: "70-1" };
+const SAME = { id: "sha256:3333", labels: "0.73.0-custom|c3c3c3c3c|2026-11-27T10:00:00Z", schema: "70-1" };
 /** The app state: a copy has it, and a rollback restores it. */
 const STATE_FILES = [
   ".config/OpenBot/openbot.db-wal",

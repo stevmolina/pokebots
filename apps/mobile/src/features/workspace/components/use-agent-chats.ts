@@ -1,4 +1,5 @@
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
+import { shownChatKey } from "@pokebots/team-client/chat-lineage";
 import type { ChatVisits } from "@pokebots/team-client/chat-state";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
@@ -22,6 +23,7 @@ import {
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useMinuteClock } from "@/shared/lib/use-minute-clock";
 import { selectLiveState, useUnreadAgentIds } from "./use-live-workspace";
+import { useRaisedWaits, useWaitingAgentTasks } from "./use-raised-waits";
 
 const NO_TASKS: readonly AgentTask[] = [];
 const NO_VISITS: ChatVisits = new Map();
@@ -104,14 +106,20 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
     JSON.stringify(
       current.servers
         .filter((server) => server.state === "online")
-        .map((server) => [server.id, current.canUseTasks(server.id), current.canReadThreads(server.id)]),
+        .map((server) => [
+          server.id,
+          current.canUseTasks(server.id),
+          current.canReadThreads(server.id),
+          current.canPromoteThreads(server.id),
+        ]),
     ),
   );
   const enabled = useMemo(() => {
-    const servers: [string, boolean, boolean][] = JSON.parse(enabledKey);
+    const servers: [string, boolean, boolean, boolean][] = JSON.parse(enabledKey);
     return {
       tasks: new Set(servers.flatMap(([id, tasks]) => (tasks ? [id] : []))),
       reads: new Set(servers.flatMap(([id, , reads]) => (reads ? [id] : []))),
+      purposed: new Set(servers.flatMap(([id, , , purposed]) => (purposed ? [id] : []))),
     };
   }, [enabledKey]);
   // React Query keeps the previous result while the lists are equal, so the chats are not made again.
@@ -151,6 +159,9 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
   const mainMessageAt = useMainMessageTimes();
   const now = useMinuteClock();
   const live = useLiveChats();
+  const listed = useMemo(() => new Set(agents.map((agent) => agent.serverId)), [agents]);
+  const raised = useRaisedWaits([...listed]);
+  useWaitingAgentTasks(useMemo(() => new Set([...listed].filter((id) => enabled.tasks.has(id))), [listed, enabled]));
   const visits = useChatVisits((state) => (withVisits ? state.visits : NO_VISITS));
   // The clock changes a snooze that ended, a held settle after a visit, and the age of the chats in Done.
   const snoozeNow = [snoozes, threadSnoozes.until].some((map) => Object.values(map).some((until) => until > 0))
@@ -168,7 +179,10 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
         const own = live[agent.serverId]?.own[agent.id];
         return own && { working: own[0], wait: own[1] ?? undefined, activity: own[2] ?? undefined };
       },
+      purposed: (serverId) => enabled.purposed.has(serverId),
       taskWait: (agent, task) => live[agent.serverId]?.threads[`${agent.id}\n${task.threadId}`],
+      raisedWait: (agent, taskId) =>
+        live[agent.serverId] && raised[agent.serverId]?.[shownChatKey({ agentId: agent.id, taskId })],
       background: (agent, chatId) => live[agent.serverId]?.background.includes(`${agent.id}\n${chatId}`) ?? false,
       unread: (agent, chatId) =>
         chatId === "main" ? unreadOwn.has(agent.id) : unreadTasks.has(`${agent.serverId}:${agent.id}:${chatId}`),
@@ -185,6 +199,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
     });
   }, [
     agents,
+    enabled,
     lists,
     unreadThreads,
     unreadAgents,
@@ -195,6 +210,7 @@ export function useAgentChats(agents: readonly MobileAgent[], withVisits = true)
     snoozeNow,
     mainMessageAt,
     live,
+    raised,
   ]);
   return useMemo(() => visitedChats(chats, visits, Math.max(visitNow, Date.now())), [chats, visits, visitNow]);
 }

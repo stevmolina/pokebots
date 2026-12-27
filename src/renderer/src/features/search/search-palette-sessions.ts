@@ -1,4 +1,5 @@
 import type { AgentTasksSnapshot, ConversationMessage } from "@pokebots/contracts/ipc";
+import { ownChats } from "@pokebots/team-client/chat-lineage";
 import {
   type SearchPaletteSession,
   type SearchPaletteStatus,
@@ -42,7 +43,7 @@ export function paletteSessions(input: {
     sessionsOfAgent({
       agentId: agent.id,
       main: { title: input.mainTitle, lastMessage: agent.preview, updatedAt: agent.updatedAt },
-      tasks: input.tasks.snapshot(agent.id)?.tasks ?? [],
+      tasks: ownChats(input.tasks.snapshot(agent.id)?.tasks ?? []),
       hidden: input.hidden,
       lastMessage: (taskId) => lastMessageText(input.tasks.conversation(taskId)?.messages),
       status: (sessionId) => input.status?.(agent.id, sessionId),

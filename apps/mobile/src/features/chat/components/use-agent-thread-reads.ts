@@ -1,4 +1,5 @@
 import type { AgentTask, AgentTaskReadState } from "@pokebots/contracts/ipc";
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -9,6 +10,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { useThreadSettled } from "@/features/workspace/model/thread-settlement";
 
+const NO_TASK_IDS: readonly string[] = [];
 const NO_READS: ReadonlyMap<string, AgentTaskReadState> = new Map();
 
 /** True when `serverId` is online and keeps the read marks of side threads. */
@@ -113,6 +115,21 @@ export function useServerThreadReads(
   });
 }
 
+/** The ids of the internal work of the agent, whose unread output its parent chat shows. It starts no read. */
+function useInternalTaskIds(serverId: string, agentId: string): readonly string[] {
+  const queryScope = useQueryScope();
+  const workspace = useMobileWorkspaceReader();
+  return (
+    useQuery({
+      queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
+      enabled: false,
+      retry: false,
+      queryFn: () => workspace().loadAgentTasks(agentId, serverId),
+      select: (snapshot) => snapshot.tasks.filter(isInternalTask).map((task) => task.id),
+    }).data ?? NO_TASK_IDS
+  );
+}
+
 /** The read marks of the open threads of one agent: one shape for each place that reads them. */
 function threadReadsQuery(
   queryScope: ReturnType<typeof useQueryScope>,
@@ -138,6 +155,7 @@ export function useAgentThreadUnread(serverId: string, agentId: string): number 
   const workspace = useMobileWorkspaceReader();
   const enabled = useThreadReadsEnabled(serverId);
   const settledBy = useThreadSettled();
+  const internal = useInternalTaskIds(serverId, agentId);
   // A real query function, not `skipToken`: each observer writes its options into the shared query,
   // and a later invalidation of the key fetches with them.
   const unread = useQuery({
@@ -145,7 +163,11 @@ export function useAgentThreadUnread(serverId: string, agentId: string): number 
     // As in the shared rule, a settle of the user covers the unread output of the thread.
     select: (reads) =>
       reads.reduce(
-        (sum, read) => sum + (settledBy(serverId, agentId, read.taskId) === "user" ? 0 : read.unreadCount),
+        (sum, read) =>
+          sum +
+          (internal.includes(read.taskId) || settledBy(serverId, agentId, read.taskId) === "user"
+            ? 0
+            : read.unreadCount),
         0,
       ),
   }).data;

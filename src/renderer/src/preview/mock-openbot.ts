@@ -3689,6 +3689,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         Object.assign(task, { title: input.title, updatedAt: new Date().toISOString() });
         emitTasks(input.agentId);
       },
+      promoteTask: async (input) => {
+        Object.assign(findTask(input.agentId, input.taskId), { purpose: "independent" });
+        emitTasks(input.agentId);
+      },
       // The preview shows this server, one computer that is on, and one that is off.
       listSessionMachines: async (agentId) => ({
         agentId,

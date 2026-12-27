@@ -187,3 +187,46 @@ export const UnrelatedReply: Story = { render: () => <ProgressExample workers={1
 export const SameAgent: Story = {
   render: () => <ProgressExample workers={2} sameAgent states={["replied", "working"]} />,
 };
+
+/** Work given to other agents in each state, with nested work and a chat of its own. Click the line to open it. */
+function DelegatedExample(props: { items: readonly Partial<BackgroundWorker>[] }) {
+  const since = new Date(Date.now() - 420_000).toISOString();
+  return (
+    <div style={{ "max-width": "760px", margin: "24px auto" }}>
+      <BackgroundWorkers
+        items={props.items.map((item, index) => ({
+          id: String(index),
+          agent: STORY_AGENTS[index % STORY_AGENTS.length],
+          name: STORY_AGENTS[index % STORY_AGENTS.length]?.name,
+          title: "Conversion audit",
+          since,
+          state: "running" as const,
+          onOpen: () => undefined,
+          ...item,
+        }))}
+      />
+    </div>
+  );
+}
+export const DelegatedStates: Story = {
+  render: () => (
+    <DelegatedExample
+      items={[
+        { state: "waiting", wait: "approval", title: "Publish the report" },
+        { activity: "Reading the pricing page", step: 2, total: 5 },
+        { depth: 1, title: "Check broken links", activity: "Opening page 12" },
+        { state: "queued", title: "Compare the forms" },
+        { state: "failed", title: "Load test", activity: "The provider refused the request" },
+        { state: "stopped", title: "Old sitemap" },
+        { state: "completed", title: "Collect the pages" },
+        { linked: true, title: "Portfolio redesign", activity: "Writing the plan" },
+      ]}
+    />
+  ),
+};
+export const DelegatedOffline: Story = {
+  render: () => <DelegatedExample items={[{ stale: true, activity: "Reading the pricing page" }]} />,
+};
+export const LinkedChatOnly: Story = {
+  render: () => <DelegatedExample items={[{ linked: true, title: "Portfolio redesign" }]} />,
+};

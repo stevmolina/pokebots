@@ -143,6 +143,7 @@ export const messages = {
   "conversation.threads.error.archive": "تعذّرت تسوية الدردشة.",
   "conversation.threads.error.restore": "تعذّرت استعادة الدردشة.",
   "conversation.threads.error.rename": "تعذّرت إعادة تسمية الدردشة.",
+  "conversation.threads.error.promote": "تعذّر عرض هذا العمل كدردشة.",
   "conversation.threads.error.runtime": "تعذّر تغيير النموذج لهذه الدردشة.",
   "conversation.threads.runtimeNote": "يغيّر هذه الدردشة فقط. يحتفظ الوكيل ودردشاته الأخرى بنموذجها.",
   "conversation.threads.error.delete": "تعذّر حذف الدردشة.",

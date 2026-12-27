@@ -141,6 +141,7 @@ export const messages = {
   "conversation.threads.error.archive": "Не удалось завершить чат.",
   "conversation.threads.error.restore": "Не удалось восстановить чат.",
   "conversation.threads.error.rename": "Не удалось переименовать чат.",
+  "conversation.threads.error.promote": "Не удалось показать эту работу как чат.",
   "conversation.threads.error.runtime": "Не удалось сменить модель этого чата.",
   "conversation.threads.runtimeNote": "Меняет только этот чат. Агент и его другие чаты сохраняют свою модель.",
   "conversation.threads.error.delete": "Не удалось удалить чат.",

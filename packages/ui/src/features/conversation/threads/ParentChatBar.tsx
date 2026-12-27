@@ -9,6 +9,8 @@ export interface ParentChat {
   title: string;
   /** Missing when the parent cannot open. */
   onOpen?: (() => void) | undefined;
+  /** Makes this work a chat of its own, with a row in the chat list. Missing for a thread that has one. */
+  onPromote?: (() => void) | undefined;
 }
 
 /** The bar at the top of a worker's chat: where it came from, and the way back. */
@@ -24,6 +26,11 @@ export function ParentChatBar(props: { parent: ParentChat }) {
       <Show when={props.parent.onOpen}>
         <Button variant="ghost" size="xs" type="button" onClick={() => props.parent.onOpen?.()}>
           {t("conversation.lineage.openParent")}
+        </Button>
+      </Show>
+      <Show when={props.parent.onPromote}>
+        <Button variant="ghost" size="xs" type="button" onClick={() => props.parent.onPromote?.()}>
+          {t("common.delegated.promote")}
         </Button>
       </Show>
     </div>

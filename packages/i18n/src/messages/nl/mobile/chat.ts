@@ -644,6 +644,7 @@ export const messages = {
   "mobile.chat.threads.unsupported": "Deze host kan chats niet hernoemen of verwijderen. Werk Pokebots op de host bij.",
   "mobile.chat.threads.error.rename": "Kon de chat niet hernoemen.",
   "mobile.chat.threads.error.delete": "Kon de chat niet verwijderen.",
+  "mobile.chat.threads.error.promote": "Kan dit werk niet als chat tonen.",
   "mobile.chat.channelWork.working": "Bezig in {channel}",
   "mobile.chat.channelWork.waiting": "Wacht op jou in {channel}",
   "mobile.chat.channelWork.open": "{label}. Opent het kanaal.",

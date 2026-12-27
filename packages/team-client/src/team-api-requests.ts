@@ -132,6 +132,10 @@ import {
   AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_PURPOSE_ROUTES,
+  withAgentThreadPurposes,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import {
@@ -650,6 +654,33 @@ export const readPendingThreadRuntimes = Effect.fn("TeamClient.readPendingThread
     request("POST", AGENT_THREAD_PENDING_RUNTIME_ROUTES.list, (value) => withPendingThreadRuntimes(snapshot, value), {
       agentId: snapshot.agentId,
     }),
+  );
+});
+
+/**
+ * The tasks with what an agent made each one for. Send it only to a host that serves
+ * `agent-thread-purpose-v1`. Only a thread that an agent started has a purpose, so another list needs no read.
+ * A failed read leaves the purposes out and keeps the tasks, so the threads show as chats until the next read.
+ */
+export const readAgentThreadPurposes = Effect.fn("TeamClient.readAgentThreadPurposes")(function* (
+  request: TeamApiRequest,
+  snapshot: AgentTasksSnapshot,
+): Effect.fn.Return<AgentTasksSnapshot, TeamRequestError> {
+  if (!snapshot.tasks.some((task) => task.origin === "agent")) return snapshot;
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PURPOSE_ROUTES.list, (value) => withAgentThreadPurposes(snapshot, value), {
+      agentId: snapshot.agentId,
+    }),
+  ).pipe(Effect.catch(() => Effect.succeed(snapshot)));
+});
+
+/** Makes internal work a chat of its own. Send it only to a host that serves `agent-thread-purpose-v1`. */
+export const promoteAgentThread = Effect.fn("TeamClient.promoteAgentThread")(function* (
+  request: TeamApiRequest,
+  { agentId, taskId }: AgentTaskInput,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PURPOSE_ROUTES.promote, ignoreResponse, { agentId, taskId }),
   );
 });
 

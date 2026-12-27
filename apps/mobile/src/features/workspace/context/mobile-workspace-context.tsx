@@ -31,6 +31,7 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/ag
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
   AGENT_THREAD_REQUESTS_ROUTES,
@@ -1901,7 +1902,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         setSyncedNotificationLevels(serverId, { server: event.server, agents: event.agents });
         return;
       }
-      syncEventQueries(queryClient, queryScope, serverId, event);
+      syncEventQueries(
+        queryClient,
+        queryScope,
+        serverId,
+        event,
+        hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PURPOSE_CAPABILITY),
+      );
       if (
         event.type === "agent-tasks-changed" &&
         hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)

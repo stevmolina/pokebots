@@ -443,6 +443,7 @@ export type TeamApiAgentTasks = Pick<
   AgentService,
   | "listAgents"
   | "listTasks"
+  | "launchedTaskIds"
   | "readTask"
   | "readTaskPage"
   | "readTaskAround"
@@ -452,6 +453,7 @@ export type TeamApiAgentTasks = Pick<
   | "closeTask"
   | "reopenTask"
   | "renameTask"
+  | "promoteTask"
   | "updateTaskRuntime"
   | "deleteTask"
   | "listTaskReads"

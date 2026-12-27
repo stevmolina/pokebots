@@ -19,6 +19,7 @@ import { AGENT_PUBLISH_ROUTES } from "@pokebots/contracts/team-protocol/agent-pu
 import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_LIMIT_ROUTES } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_THREAD_LINEAGE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
+import { AGENT_THREAD_PURPOSE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-waits-v1";
 import { BACKGROUND_PROCESSES_ROUTES } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BROWSER_PROFILES_ROUTES } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
@@ -111,6 +112,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   ROUTINE_PAUSE_REASONS_ROUTES.list,
   AGENT_ACTIVE_QUEUES_ROUTES.list,
   AGENT_THREAD_LINEAGE_ROUTES.list,
+  AGENT_THREAD_PURPOSE_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
   HOST_UPDATE_ROUTES.status,
   HOST_RELEASE_ROUTES.status,

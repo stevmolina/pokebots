@@ -1237,6 +1237,8 @@ export interface MobileWorkspaceContextValue {
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   /** True when the host advertises `agent-threads-v1`: a member who can message an agent can rename and delete its threads. */
   canEditThreads: (serverId: string) => boolean;
+  /** True when the host advertises `agent-thread-purpose-v1`: internal work of an agent can become a chat of its own. */
+  canPromoteThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-reads-v1`: the host keeps the person's read mark of each thread. */
   canReadThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-files-v1`: a message in a thread can carry files. */
@@ -1348,6 +1350,8 @@ export interface MobileWorkspaceContextValue {
   updateSessionPlacement: (input: UpdateSessionPlacementInput, serverId: string) => Promise<SessionPlacementResult>;
   /** Deletes a thread, its conversation, its files and its queued messages for good. */
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
+  /** Makes the internal work of an agent a chat of its own. */
+  promoteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   /**
    * Copies the agent's chat (`taskId` null) or a thread through the turn of `messageId` into a new
    * thread. No turn starts. A retry with the same `requestId` answers the same thread.
@@ -1483,6 +1487,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
+  | "canPromoteThreads"
   | "canReadThreads"
   | "canAttachThreadFiles"
   | "canPinMessages"

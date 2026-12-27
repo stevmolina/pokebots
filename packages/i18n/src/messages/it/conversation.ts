@@ -139,6 +139,7 @@ export const messages = {
   "conversation.threads.error.archive": "Impossibile chiudere la chat.",
   "conversation.threads.error.restore": "Impossibile ripristinare la chat.",
   "conversation.threads.error.rename": "Impossibile rinominare la chat.",
+  "conversation.threads.error.promote": "Impossibile mostrare questo lavoro come chat.",
   "conversation.threads.error.runtime": "Impossibile cambiare il modello di questa chat.",
   "conversation.threads.runtimeNote":
     "Cambia solo questa chat. L'agente e le sue altre chat mantengono il loro modello.",

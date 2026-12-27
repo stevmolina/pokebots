@@ -673,6 +673,7 @@ export const messages = {
     "Bu ana bilgisayar sohbetleri yeniden adlandıramaz veya silemez. Ana bilgisayardaki Pokebots'u güncelleyin.",
   "mobile.chat.threads.error.rename": "Sohbet yeniden adlandırılamadı.",
   "mobile.chat.threads.error.delete": "Sohbet silinemedi.",
+  "mobile.chat.threads.error.promote": "Bu iş sohbet olarak gösterilemedi.",
   "mobile.chat.channelWork.working": "{channel} kanalında çalışıyor",
   "mobile.chat.channelWork.waiting": "{channel} kanalında sizi bekliyor",
   "mobile.chat.channelWork.open": "{label}. Kanalı açar.",

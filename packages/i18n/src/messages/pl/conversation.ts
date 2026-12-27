@@ -141,6 +141,7 @@ export const messages = {
   "conversation.threads.error.archive": "Nie udało się zamknąć czatu.",
   "conversation.threads.error.restore": "Nie udało się przywrócić czatu.",
   "conversation.threads.error.rename": "Nie udało się zmienić nazwy czatu.",
+  "conversation.threads.error.promote": "Nie udało się pokazać tej pracy jako czatu.",
   "conversation.threads.error.runtime": "Nie udało się zmienić modelu tego czatu.",
   "conversation.threads.runtimeNote": "Zmienia tylko ten czat. Agent i jego pozostałe czaty zachowują swój model.",
   "conversation.threads.error.delete": "Nie udało się usunąć czatu.",

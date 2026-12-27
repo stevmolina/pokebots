@@ -563,6 +563,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       approvals: approvals(),
       prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
       takeovers: pendingTakeovers(),
+      raisedWaits: threadActivity.raised,
       newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
       mainChat: () => threadActivity.mainChat(agent.id),
@@ -599,6 +600,14 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     agents: agentList,
     tasks: agentTasks,
     tabs: agentThreads,
+    waits: () => ({
+      approvals: approvals(),
+      prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
+      takeovers: pendingTakeovers(),
+    }),
+    offline: () =>
+      activeServer()?.kind === "remote" &&
+      (activeServer()?.state !== "online" || activeServer()?.hostRestart?.state === "restarting"),
     selectAgent,
   });
   // A worker can belong to another agent. The sidebar reads those lists in the main window; a chat

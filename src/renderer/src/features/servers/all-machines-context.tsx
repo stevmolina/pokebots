@@ -1,4 +1,5 @@
 import type { SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   createEffect,
   createMemo,
@@ -14,8 +15,9 @@ import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { agentTasksPort } from "../agent-tasks/agent-tasks-port";
-import { type AgentTaskLists, mergeTaskList, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
+import { type AgentTaskLists, taskUnreadKey } from "../agent-tasks/agent-tasks-state";
 import { createBackgroundReads } from "../agent-tasks/background-reads";
+import { createBackgroundTaskEvents } from "../agent-tasks/background-task-events";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
 import { createMachineRooms } from "../shared-rooms/all-machines-rooms-store";
 import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
@@ -146,6 +148,18 @@ const AllMachines = createSimpleContext({
         for (const id of loadedTaskAgents.keys()) if (id !== "local" && !ids.has(id)) loadedTaskAgents.delete(id);
       },
     );
+    const applyTaskList = createBackgroundTaskEvents({
+      snapshots: (serverId) => taskLists.get(serverId)?.[0].snapshots,
+      store: (serverId, snapshot) =>
+        taskLists.get(serverId)?.[1]((draft) => {
+          draft.snapshots[snapshot.agentId] = snapshot;
+        }),
+      read: async (serverId, agentId) => {
+        const cache = taskLists.get(serverId);
+        const snapshot = await agentTasksPort(serverId).listTasks(agentId);
+        return taskLists.get(serverId) === cache && serverId !== activeServerId() ? snapshot : undefined;
+      },
+    });
     // Keep a known thread list current after the user leaves that server.
     onSettled(() =>
       serversPort().agent.onScopedEvent(({ serverId, event }) => {
@@ -161,11 +175,9 @@ const AllMachines = createSimpleContext({
         const { snapshot } = event;
         const previous = lists.snapshots[snapshot.agentId];
         const unreadChanged = !previous || taskUnreadKey(previous) !== taskUnreadKey(snapshot);
-        const { tasks } = mergeTaskList(snapshot, previous);
-        setLists((current) => {
-          current.snapshots[snapshot.agentId] = { ...snapshot, tasks };
-        });
         const server = servers().find((item) => item.id === serverId);
+        const purposed = serverId === "local" || serverSupportsCapability(server, AGENT_THREAD_PURPOSE_CAPABILITY);
+        applyTaskList(serverId, snapshot, purposed);
         if (!unreadChanged || !serverSupportsCapability(server, "agent-thread-reads-v1")) return;
         const key = taskUnreadKey(snapshot);
         void agentTasksPort(serverId)

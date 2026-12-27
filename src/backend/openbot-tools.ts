@@ -654,13 +654,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Default for a new session. Start long independent work in a side tab with its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a new visible chat when the user asks for a thread, chat or session. It has its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start a fresh side thread on this host (omit agentId for yourself). Give a complete brief without relying on chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a sub-agent that works inside this chat (omit agentId for yourself). Give a complete brief: it has no chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
@@ -881,7 +881,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_message",
     description:
-      "Queue an asynchronous message and optional local files for one or more OpenBot agents. On a reply, pass the original message id as replyToMessageId.",
+      "Queue an asynchronous message and optional local files for one or more agents. On a reply, pass the original message id as replyToMessageId.",
     shape: {
       recipientAgentIds: z.array(z.string()).min(1).max(32),
       text: z.string().min(1).max(100_000),
@@ -890,27 +890,18 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       expectsReply: z
         .boolean()
         .describe(
-          "True (default for teammates) returns the result; false (default for self-session) sends info or a reply without expecting an answer.",
+          "True (default for teammates) returns the result; false (default for self-session) expects no answer.",
         )
         .optional(),
       newThread: z
         .boolean()
         .describe(
-          "Open a new side thread per recipient, not the main chat; returns each taskId. Not with taskId or replyToMessageId.",
+          "Open a side thread in this chat per recipient; returns each taskId. Not with taskId or replyToMessageId.",
         )
         .optional(),
-      threadTitle: z
-        .string()
-        .trim()
-        .min(1)
-        .max(INPUT_LIMITS.agentTaskTitle)
-        .describe("Title of a new side thread; implies newThread.")
-        .optional(),
-      taskId: z
-        .string()
-        .nullable()
-        .describe('Open side thread id to continue, or "main" for main chat. Not with newThread.')
-        .optional(),
+      independent: z.boolean().describe("With newThread: a visible chat, if the user asks for one.").optional(),
+      threadTitle: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle).describe("Implies newThread.").optional(),
+      taskId: z.string().nullable().describe('Open side thread to continue, or "main".').optional(),
     },
   },
 ];

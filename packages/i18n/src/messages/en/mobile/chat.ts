@@ -664,6 +664,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.threads.unsupported": "This host cannot rename or delete chats. Update Pokebots on the host.",
   "mobile.chat.threads.error.rename": "Could not rename the chat.",
   "mobile.chat.threads.error.delete": "Could not delete the chat.",
+  "mobile.chat.threads.error.promote": "Could not show this work as a chat.",
   "mobile.chat.channelWork.working": "Working in {channel}",
   "mobile.chat.channelWork.waiting": "Waiting for you in {channel}",
   "mobile.chat.channelWork.open": "{label}. Opens the channel.",

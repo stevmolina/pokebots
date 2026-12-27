@@ -1,6 +1,7 @@
 import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { rankAgentMentions } from "@pokebots/contracts/agent-mention-rank";
 import { isAgentTaskOpen } from "@pokebots/team-client/agent-tasks";
+import { ownChats } from "@pokebots/team-client/chat-lineage";
 import { type Href, router, useFocusEffect } from "expo-router";
 import { useNavigation } from "expo-router/react-navigation";
 import { Spinner, Typography } from "heroui-native";
@@ -1149,7 +1150,7 @@ function TaskEditorPage({ agent, search }: { agent: MobileAgent; search: HomeSea
   const muted = String(useThemeColor("muted"));
   const color = avatarHeadColor(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
   const { tasks } = useServerTasks(agent.serverId, { agentId: agent.id });
-  const sorted = [...tasks].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const sorted = ownChats(tasks).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   const ideas = [...new Set(sorted.filter((task) => !isAgentTaskOpen(task)).map((task) => task.title.trim()))]
     .filter(Boolean)
     .slice(0, IDEA_LIMIT);

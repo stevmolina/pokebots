@@ -139,6 +139,7 @@ export const messages = {
   "conversation.threads.error.archive": "Não foi possível resolver o chat.",
   "conversation.threads.error.restore": "Não foi possível restaurar o chat.",
   "conversation.threads.error.rename": "Não foi possível renomear o chat.",
+  "conversation.threads.error.promote": "Não foi possível mostrar este trabalho como chat.",
   "conversation.threads.error.runtime": "Não foi possível alterar o modelo deste chat.",
   "conversation.threads.runtimeNote": "Altera só este chat. O agente e os outros chats mantêm o modelo.",
   "conversation.threads.error.delete": "Não foi possível excluir o chat.",

@@ -671,6 +671,7 @@ export const messages = {
   "mobile.chat.threads.unsupported": "המארח הזה לא יכול לשנות שם של צ'אטים או למחוק אותם. יש לעדכן את Pokebots במארח.",
   "mobile.chat.threads.error.rename": "לא ניתן לשנות את שם הצ'אט.",
   "mobile.chat.threads.error.delete": "לא ניתן למחוק את הצ'אט.",
+  "mobile.chat.threads.error.promote": "לא ניתן להציג את העבודה הזו כצ'אט.",
   "mobile.chat.channelWork.working": "עובד ב-{channel}",
   "mobile.chat.channelWork.waiting": "ממתין לך ב-{channel}",
   "mobile.chat.channelWork.open": "{label}. פותח את הערוץ.",

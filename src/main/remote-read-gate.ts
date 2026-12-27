@@ -62,6 +62,7 @@ export const BACKGROUND_READ_POST_PATHS: ReadonlySet<string> = new Set([
   "/v1/agent-thread-queue/list",
   "/v1/agent-workers/list",
   "/v1/agent-thread-lineage/list",
+  "/v1/agent-thread-purpose/list",
   "/v1/agent-thread-placement/machines",
   "/v1/agent-thread-placement/machines-v2",
   "/v1/agent-thread-placement/list",

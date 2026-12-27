@@ -43,6 +43,7 @@ import { AGENT_THREAD_LINEAGE_CAPABILITY } from "./agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "./agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "./agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_AUTO_CAPABILITY, AGENT_THREAD_PLACEMENT_CAPABILITY } from "./agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "./agent-thread-purpose-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
@@ -934,6 +935,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [SHIPLY_CAPABILITY, V10],
   [ROOM_THREADS_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_AUTO_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_PURPOSE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
