@@ -1571,9 +1571,8 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * Answers `start_task`; null for every other tool. The brief is the task's first message, sent by
-   * the agent to itself, so the task conversation shows the agent as its author. A retried call
-   * returns the task that the first call started.
+   * Answers `start_task` and `run_coding_task`. The brief is the task's first message, sent by
+   * the agent to itself. A retried call returns the task that the first call started.
    */
   readonly handleTool = Effect.fn("AgentTasks.handleTool")(function* (
     this: AgentTasks,
@@ -1593,7 +1592,7 @@ export class AgentTasks implements TaskLanes {
         : params.arguments,
     );
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
-    // Custom: a side conversation, channel or task can start a task too, so `inExecutionThread` is not checked here.
+    // The tool router checks access. An allowed call can come from a side thread.
     return yield* this.#starts.withPermit(
       this.#start(params, caller, parsed.data, coding?.success ? coding.data : null),
     );
@@ -1664,10 +1663,14 @@ export class AgentTasks implements TaskLanes {
     const ownerOnly =
       isOwnerThread(launch?.request.threadId ?? caller.threadId ?? "") ||
       readSharedRoomLaunchMark(launch?.request.messageId) !== null;
-    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly, {
-      ...this.linkFrom(caller.agentId, launch?.request.threadId ?? caller.threadId),
-      ...(launch?.ownChat ? { purpose: "independent" } : {}),
-    });
+    const link: AgentThreadLink =
+      !launch && params.tool === START_TASK_TOOL
+        ? { purpose: "independent", parent: null }
+        : {
+            ...this.linkFrom(caller.agentId, launch?.request.threadId ?? caller.threadId),
+            purpose: launch?.ownChat ? "independent" : "internal",
+          };
+    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly, link);
     if (!admitted.ok) return openBotToolFailure(admitted.error);
     const thread = admitted.threads[0];
     if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));

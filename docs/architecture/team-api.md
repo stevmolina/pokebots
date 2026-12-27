@@ -657,11 +657,13 @@ Lineage and no "From" bar; the rows of the running workers stay.
 The optional `agent-thread-purpose-v1` capability (protocol 10 only) adds
 `POST /v1/agent-thread-purpose/list` (`agentId`) and `POST /v1/agent-thread-purpose/promote` (`agentId`,
 `taskId`). The list gives what an agent made each side thread for. The host decides it when the thread
-starts, and stores it with the parent chat (`projection_agent_threads`, migration 70). Each thread that an
-agent starts is `internal`: `start_agent_task`, `start_task`, and `send_message` with `newThread`, also when
-no reply comes back, when the agent works for itself, and when no chat asked. `independent` is a chat of its
-own, and only a person makes one: they promote the work, write in it, or approve it from a shared room. The
-event `agent-thread.own-chat` records it. Where the reply goes has no effect on the purpose. Clients show internal work above the message box of its parent chat, and in no list, count or
+starts, and stores it with its parent chat when there is one (`projection_agent_threads`, migration 70).
+`start_task` opens an `independent` chat without a parent from the main chat or any side thread.
+Its result stays in the new chat.
+Other agent work is `internal` by default, including `start_agent_task`, `send_message` with `newThread`,
+and `run_coding_task`. A person can also make work independent when they promote it, write in it, or
+approve it from a shared room. The event `agent-thread.own-chat` records that the thread is independent.
+Clients show internal work above the message box of its parent chat, and in no list, count or
 notification of its own. The parent chat is in `backgroundWork` of the runtime snapshot while such work
 runs. `promote` makes internal work a chat of its own, and so does a message from a person in it. A
 member needs a visible agent (else 404) and `chat` on it (else 403). For a peer without

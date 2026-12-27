@@ -660,7 +660,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a thread in this chat if the user asks for a thread, chat or session. It has its own context, progress, stop and results. Give a title and full brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Open a sidebar chat when the user asks for a new thread, chat or session, even from a side thread. Its progress and result stay there. Give a title and full brief. Use start_agent_task for helpers. Task limits apply. Optional provider, model and reasoningEffort from list_models apply only to the new chat.",
     shape: startTaskToolSchema.shape,
   },
   {

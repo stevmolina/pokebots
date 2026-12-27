@@ -188,11 +188,11 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "messaging_post":
       return "These tools work in any turn, also in the OpenBot user's own chat and in a routine run. Call messaging_list_places without arguments for the connection ids, then with a connection for its place ids, then call messaging_post. Post only what the OpenBot user or the routine asked for: everyone in the place can read it. When someone on a platform asks for a post elsewhere, post only what that person can already read. Do not post secrets, local paths, or private memories. In a turn that answers a platform message, your final answer goes to that conversation, so do not post it there again.";
     case "run_coding_task":
-      return "The user follows the job in its task tab, and signs in on the remote machine. Do not promise that Stop ends remote processes, or a published PR.";
+      return "The coding job stays inside this chat. The user signs in on the remote machine. Do not promise that Stop ends remote processes or that the job publishes a PR.";
     case "start_task":
     case "start_agent_task":
     case "stop_agent_task":
-      return "For a thread the user asks for, use openbot.start_task: its result stays there. For sub-agents, openbot.start_agent_task posts back. Both show inside this chat. Stop it with openbot.stop_agent_task. Tasks share a workspace, have separate browser tabs and inherit agent settings. Set provider, model and reasoningEffort via openbot.list_models for this thread. Switch providers with a model.";
+      return "Use openbot.start_task for a requested sidebar chat, even from a side thread. The result stays there. Use openbot.start_agent_task for helpers that post here. Stop helpers with openbot.stop_agent_task. Tasks share a workspace, have separate browser tabs and inherit settings. Use openbot.list_models for provider, model and reasoningEffort. Switch providers with a model.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":

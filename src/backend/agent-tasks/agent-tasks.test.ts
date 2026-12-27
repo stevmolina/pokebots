@@ -85,7 +85,7 @@ function call(threadId: string, callId = "start-1"): DynamicToolCallParams {
 }
 
 it.each(["own-chat", "task-thread", "channel-thread", "messaging-thread"])(
-  "starts an internal task from %s",
+  "starts an independent chat from %s",
   async (threadId) => {
     const { tasks, mailbox, conversation, queued } = await fixture();
     const caller = { agentId: "chief", inExecutionThread: threadId !== "own-chat" };
@@ -94,7 +94,13 @@ it.each(["own-chat", "task-thread", "channel-thread", "messaging-thread"])(
     const snapshot = tasks.snapshot("chief");
     expect(snapshot.tasks).toHaveLength(1);
     const task = snapshot.tasks[0];
-    expect(task).toMatchObject({ agentId: "chief", title: "Research", state: "queued", hold: "task-limit" });
+    expect(task).toMatchObject({
+      agentId: "chief",
+      title: "Research",
+      state: "queued",
+      hold: "task-limit",
+      purpose: "independent",
+    });
     expect(task?.threadId).not.toBe(threadId);
     expect(conversation.isTaskThread(task?.threadId ?? null)).toBe(true);
     const queuedMessages = mailbox.queuedTaskMessages("chief", task?.id ?? "");
