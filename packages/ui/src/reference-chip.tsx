@@ -39,6 +39,10 @@ export function ReferenceChip(props: {
   icon: JSX.Element;
   kind: ReferenceChipKind;
   class?: string;
+  /** The tooltip, when it says more than the name. */
+  title?: string | undefined;
+  /** What a reader hears before the name, when the kind of the chip does not say it. */
+  kindLabel?: AppTextKey | undefined;
   style?: JSX.CSSProperties;
   onClick?: ((event: MouseEvent) => void) | undefined;
   /** Sound cue for the click. The default is `open`. */
@@ -64,9 +68,9 @@ export function ReferenceChip(props: {
           class={[referenceChipClasses.root, props.class]}
           data-kind={props.kind}
           style={props.style}
-          title={props.name}
+          title={props.title ?? props.name}
         >
-          <span class="sr-only">{`${t(CHIP_KIND_LABELS[props.kind])} `}</span>
+          <span class="sr-only">{`${t(props.kindLabel ?? CHIP_KIND_LABELS[props.kind])} `}</span>
           {content()}
         </span>
       }
@@ -76,7 +80,7 @@ export function ReferenceChip(props: {
         class={[referenceChipClasses.root, props.class]}
         data-kind={props.kind}
         style={props.style}
-        title={props.name}
+        title={props.title ?? props.name}
         aria-label={t(CHIP_OPEN_LABELS[props.kind], { name: props.name })}
         data-cuelume-tap={props["data-cuelume-tap"] ?? "open"}
         onClick={(event) => props.onClick?.(event)}

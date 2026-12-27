@@ -360,6 +360,7 @@ export const messages = {
   "chat.reference.kind.mcp": "MCP sunucusu",
   "chat.reference.kind.plugin": "Eklenti",
   "chat.reference.kind.quote": "Alıntı",
+  "chat.reference.kind.screen": "Ekran",
   "chat.reference.kind.skill": "Beceri",
   "chat.reference.open.agent": "{name} ajanını aç",
   "chat.reference.open.mcp": "{name} MCP sunucusunu aç",

@@ -1,5 +1,6 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import type { AgentTask, AgentTaskRuntime } from "@pokebots/contracts/ipc";
+import { labelScreenQuotes } from "@pokebots/contracts/screen-context";
 import { createSignal } from "solid-js";
 
 /** The id of a thread that has no task yet. The host never gets this id. */
@@ -104,6 +105,6 @@ export type StartingThreads = ReturnType<typeof createStartingThreads>;
 export const startingThreads = createStartingThreads();
 
 function startingTitle(text: string): string {
-  const line = expandAttachmentReferences(text).trim().split("\n", 1)[0]?.trim() ?? "";
+  const line = labelScreenQuotes(expandAttachmentReferences(text)).trim().split("\n", 1)[0]?.trim() ?? "";
   return line.length > TITLE_LIMIT ? `${line.slice(0, TITLE_LIMIT - 1).trimEnd()}…` : line;
 }

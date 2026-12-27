@@ -384,6 +384,7 @@ export const messages = defineMessages("chat", {
   "chat.reference.kind.mcp": "MCP server",
   "chat.reference.kind.plugin": "Plugin",
   "chat.reference.kind.quote": "Quote",
+  "chat.reference.kind.screen": "Screen",
   "chat.reference.kind.skill": "Skill",
   "chat.reference.open.agent": "Open agent {name}",
   "chat.reference.open.mcp": "Open mcp {name}",

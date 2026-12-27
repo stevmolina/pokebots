@@ -20,6 +20,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { markdownPreviewText } from "@pokebots/contracts/markdown-preview-text";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { labelScreenQuotes, SCREEN_CONTEXT_LIMIT } from "@pokebots/contracts/screen-context";
 import {
   clientSharedChannel,
   sharedAuthor,
@@ -1421,11 +1422,17 @@ const CHANNEL_PREVIEW_SOURCE_LIMIT = CHANNEL_PREVIEW_LIMIT * 16;
 function previewText(entry: ChannelMessage): string {
   // The text is Markdown with mention markup (`@[Chief](agent:chief)`): show what a reader sees.
   // Only the start is parsed, so a very long message does not slow down every channel list.
-  const text = markdownPreviewText(entry.message.text.slice(0, CHANNEL_PREVIEW_SOURCE_LIMIT));
+  const text = markdownPreviewText(previewSource(entry.message.text));
   if (text.length > 0) return text.slice(0, CHANNEL_PREVIEW_LIMIT);
   if (entry.message.questionPrompt) return "Asked a question";
   if (entry.message.attachments?.length) return "Sent an attachment";
   return "Sent a message";
+}
+
+/** The start of a message. A cut in the long marker of a screen quote would show the marker itself. */
+function previewSource(text: string): string {
+  const start = text.slice(0, SCREEN_CONTEXT_LIMIT + CHANNEL_PREVIEW_SOURCE_LIMIT);
+  return labelScreenQuotes(start).slice(0, CHANNEL_PREVIEW_SOURCE_LIMIT);
 }
 
 function decodeAssignment(value: unknown): ChannelAssignment {
