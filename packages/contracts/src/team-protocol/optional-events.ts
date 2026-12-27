@@ -2,6 +2,7 @@ import { type AgentAccessEvent, agentAccessEvent } from "./agent-access-v1";
 import { type AgentColorsEvent, agentColorsEvent } from "./agent-colors-v1";
 import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
 import { type AgentNotificationLevelsEvent, agentNotificationLevelsEvent } from "./agent-notification-levels-v1";
+import { type QueueWaitsEvent, queueWaitsEvent } from "./agent-queue-waits-v1";
 import { type AgentSessionSettingsEvent, agentSessionSettingsEvent } from "./agent-session-settings-v1";
 import { withAgentTaskEventActivity } from "./agent-task-activity-v1";
 import { withAgentTaskEventSubagents } from "./agent-task-subagents-v1";
@@ -66,7 +67,8 @@ export type OptionalTeamEvent =
   | WorkflowsEvent
   | CrmEvent
   | SharedRoomsEvent
-  | ShiplyChangedEvent;
+  | ShiplyChangedEvent
+  | QueueWaitsEvent;
 
 export interface OptionalTeamEventOptions {
   /**
@@ -106,6 +108,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     sidebarFoldersEvent(value) ??
     skillsEvent(value) ??
     threadSettlementEvent(value) ??
+    queueWaitsEvent(value) ??
     quietTurnEvent(value) ??
     routineFlowsEvent(value) ??
     usageCreditsEvent(value) ??

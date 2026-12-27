@@ -1,4 +1,4 @@
-import { agentAccessRank } from "@pokebots/contracts/ipc";
+import { type AgentTask, agentAccessRank } from "@pokebots/contracts/ipc";
 import {
   AGENT_THREAD_LINEAGE_CAPABILITY,
   AGENT_THREAD_LINEAGE_LIMIT,
@@ -29,15 +29,28 @@ export async function routeAgentThreadLineage(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  const parents = tasks
-    .listTasks(agentId)
-    .tasks.flatMap(({ id, parent }) =>
+  return json(200, { agentId, parents: threadLineage(context, tasks, tasks.listTasks(agentId).tasks, hiddenAgentIds) });
+}
+
+/**
+ * The workers with a parent chat that this member can use. Released clients show each entry as a worker,
+ * so other threads that an agent made are left out: `agent-thread-purpose-v1` gives their links.
+ */
+export function threadLineage(
+  context: TeamApiRequestContext,
+  source: Pick<TeamApiAgentTasks, "launchedTaskIds">,
+  tasks: readonly AgentTask[],
+  hiddenAgentIds: ReadonlySet<string>,
+) {
+  const launched = source.launchedTaskIds();
+  return tasks
+    .flatMap(({ id, parent }) =>
       parent &&
+      launched.has(id) &&
       !hiddenAgentIds.has(parent.parentAgentId) &&
       agentAccessRank(context.agentLevel(parent.parentAgentId)) >= agentAccessRank("chat")
         ? [{ taskId: id, ...parent }]
         : [],
     )
     .slice(0, AGENT_THREAD_LINEAGE_LIMIT);
-  return json(200, { agentId, parents });
 }

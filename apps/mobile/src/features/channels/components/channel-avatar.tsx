@@ -1,5 +1,6 @@
 import { avatarHueSwatch } from "@pokebots/brand/bloub-avatar";
 import type { AvatarHue, ChannelIconName, ChannelSummary } from "@pokebots/contracts/ipc";
+import { roomPicture, roomPortraits } from "@pokebots/contracts/shared-rooms";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { Typography } from "heroui-native";
@@ -19,6 +20,7 @@ import { savedChannelImage } from "@/features/workspace/model/agent-avatar-cache
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
+import { ProfileAvatar } from "@/shared/components/profile-avatar";
 import { useText } from "@/shared/lib/text";
 import { CHANNEL_ICONS, knownChannelIcon } from "../model/channel-icons";
 
@@ -94,8 +96,7 @@ export const ChannelAvatar = memo(function ChannelAvatar({
   const fallback = icon ? (
     <ChannelIconTile name={icon.name} hue={icon.hue} size={size} disconnected={disconnected} />
   ) : channel.room ? (
-    // As on desktop, a shared room never shows the faces of my agents: they are not the whole room.
-    <PeoplePicture size={size} disconnected={disconnected} />
+    <RoomFaces channel={channel} agents={agents} size={size} disconnected={disconnected} />
   ) : (
     <MemberFaces channel={channel} agents={agents} size={size} disconnected={disconnected} />
   );
@@ -225,6 +226,52 @@ function ChannelImage({
         style={{ width: size, height: size, opacity: disconnected ? DISCONNECTED_APPEARANCE.opacity : 1 }}
         onError={() => setFailed(uri)}
       />
+    </View>
+  );
+}
+
+function RoomFaces({
+  channel,
+  agents,
+  size,
+  disconnected,
+}: {
+  channel: ChannelPictureSource;
+  agents: ReadonlyMap<string, MobileAgent>;
+  size: number;
+  disconnected: boolean;
+}) {
+  const portraits = roomPortraits(channel.room?.people ?? []);
+  if (!portraits.length) return <PeoplePicture size={size} disconnected={disconnected} />;
+  const width = portraits.length === 1 ? size : Math.round(size * FACE);
+  return (
+    <View style={{ width: size, height: size }}>
+      {portraits.map(({ person, photo, bot, face }, index) => {
+        const local =
+          person.you && bot
+            ? channel.members
+                .map((member) => agents.get(member.agentId))
+                .find((agent) => (bot.id ? agent?.id === bot.id : agent?.name === bot.name))
+            : undefined;
+        return (
+          <View key={person.id} style={{ position: "absolute", left: index * (size - width), top: (size - width) / 2 }}>
+            {face ? (
+              <BloubAvatarThumbnail
+                agentId={local?.id}
+                serverId={local?.serverId}
+                {...(local ? {} : { imageUrl: roomPicture(bot?.avatarUrl) })}
+                seed={local?.avatarSeed ?? face.seed}
+                hue={local?.avatarHue ?? face.hue}
+                color={local?.avatarColor ?? face.color}
+                size={width}
+                disconnected={disconnected}
+              />
+            ) : (
+              <ProfileAvatar neutral name={person.name} imageUrl={photo} size={width} />
+            )}
+          </View>
+        );
+      })}
     </View>
   );
 }

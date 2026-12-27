@@ -445,6 +445,22 @@ encrypted `.env.production` with `bunx dotenvx set` and to the `cloudflare-produ
 environment. A deployment stops before remote changes when they are not one key pair. A new pair ends
 every subscription: each web client subscribes again when it next opens.
 
+## Included Shiply devices
+
+Set `POKEBOTS_SHIPLY_INCLUDED_PRIVATE_KEY` to an Ed25519 PKCS #8 private PEM in
+the account API runtime. Give Shiply the matching public key. An absent key
+disables issuance. Development sign-in codes cannot enable issuance.
+
+The account API accepts `audience: "shiply:included"` on the existing local
+integration token route and the joined-server grant exchange. The account must
+be at least 24 hours old. Proof issuance is limited to 24 calls per account and
+600 per source IP per 15 minutes. The signed proof has issuer
+`https://api.pokebots.xyz`, the Pokebots account ID as its subject, the verified
+host ID as its workspace (or `local` for direct account sessions), and a
+60-second lifetime at most. A host cannot submit its own account or workspace
+claims. The Pokebots host exchanges each proof at Shiply’s fixed
+`/link/included` endpoint. Only Shiply controls bookings and allowances.
+
 ## Pokebots integration tokens
 
 Set the optional `POKEBOTS_INTEGRATION_PRIVATE_KEY` to an RSA PKCS#8 private PEM

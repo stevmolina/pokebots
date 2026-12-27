@@ -166,6 +166,7 @@ export type AgentEvent =
     }
   | { type: "queue-invalidated"; agentId: string }
   | { type: "queue-changed"; snapshot: QueueSnapshot }
+  | { type: "queue-waits-changed" }
   /** Local only: the Team API has no wait events, so a remote server never sends one. */
   | { type: "waits-changed"; snapshot: AgentWaitsSnapshot }
   /** The Team API sends the three task events below only to a peer with `agent-tasks-v1`, in this shape. */
@@ -383,6 +384,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isIdentifier(value.agentId);
     case "queue-changed":
       return isQueueSnapshot(value.snapshot);
+    case "queue-waits-changed":
+      return true;
     case "waits-changed":
       return isAgentWaitsSnapshot(value.snapshot);
     case "agent-tasks-changed":

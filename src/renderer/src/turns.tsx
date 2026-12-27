@@ -23,6 +23,7 @@ import { agentConversationKey, promptRequestKey } from "./features/conversation/
 import type { PromptAnswerOptions } from "./features/conversation/conversation-types";
 import type { TurnStepLines } from "./features/conversation/turn-step-lines";
 import { useDynamicIsland } from "./features/dynamic-island/dynamic-island-context";
+import { createQueueWaits } from "./features/queue-waits/queue-waits";
 import { useServers } from "./features/servers/servers-context";
 import { queueAfterTurnCompleted, queuedDeliveriesInOrder } from "./queue-reconciliation";
 import { isRoutineSteerRefusal } from "./routine-steer-refusal";
@@ -83,6 +84,9 @@ const Turns = createSimpleContext({
     // The layer-2 seed: what this server was doing the last time it was open. The scope is keyed
     // on the server, so its id and the seed are read once.
     const scopeServerId = untrack(activeServerId);
+    const queueWaitStore = createQueueWaits();
+    /** The messages of this server that wait for their turn. */
+    const queueWaits = () => queueWaitStore.waits(scopeServerId);
     const seed = dynamicIslandCoordinator.serverState(scopeServerId);
     const [activeTurns, setActiveTurns] = createSignal<Record<string, string | null>>(seed?.activeTurns ?? {});
     // In-flight sends drive the sidebar until the host reports work or answers the send.
@@ -752,6 +756,7 @@ const Turns = createSimpleContext({
       waitedUsageLimits,
       setWaitedUsageLimits,
       queues,
+      queueWaits,
       setQueues,
       setWaits,
       waitSnapshotRequests,

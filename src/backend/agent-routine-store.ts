@@ -14,6 +14,7 @@ import {
   type ReceivedWebhookEvent,
   type RoutineRunStart,
   RoutineStore,
+  type ScriptRunRequest,
   type WebhookReceiveResult,
 } from "./routine-store";
 import { ROUTINE_TABLES } from "./routine-tables";
@@ -149,8 +150,18 @@ export class AgentRoutineStore extends RoutineStore {
     triggerId: string | null,
     start: RoutineRunStart,
     scheduledFor: string,
+    script?: ScriptRunRequest & { runId: string },
   ): RoutineRun {
-    return toRun(this.createRunRow(runSource(routine), triggerId, start, scheduledFor));
+    return toRun(this.createRunRow(runSource(routine), triggerId, start, scheduledFor, script));
+  }
+
+  getRun(runId: string): RoutineRun | null {
+    const run = this.runRow(runId);
+    return run ? toRun(run) : null;
+  }
+
+  scriptRunRequest(runId: string): ScriptRunRequest | null {
+    return this.scriptRunRequestRow(runId);
   }
 
   /** Records the due occurrences that the scheduler did not start, and why, and moves the trigger. */

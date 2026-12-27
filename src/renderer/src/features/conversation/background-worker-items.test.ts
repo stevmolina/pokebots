@@ -4,11 +4,9 @@ import { backgroundWorkerItems } from "./background-worker-items";
 const base = {
   agent: undefined,
   messages: [],
-  tasks: [],
-  replies: [],
+  taskId: null,
+  lineage: undefined,
   onOpenSubagent: () => undefined,
-  onOpenTask: () => undefined,
-  onOpenAgent: () => undefined,
 };
 const sub = (status: string, background?: true) => ({
   id: "toolu_1",

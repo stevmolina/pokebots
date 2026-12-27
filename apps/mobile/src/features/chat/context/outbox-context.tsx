@@ -1,4 +1,4 @@
-import type { AgentSessionPlacements } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID, HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { classifyFailure } from "@pokebots/telemetry";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Alert } from "react-native";
+import { currentMachineId, runOnOf } from "@/features/agents/model/run-on";
 import { reportMobileNotification } from "@/features/analytics/failure-reports";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
@@ -26,9 +27,9 @@ import { addStartedTask } from "@/features/workspace/model/task-cache";
 import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
-import { draftRunOn, setDraftRunOn } from "../model/draft-run-on";
+import { draftMachineId, draftRunOn, setDraftRunOn } from "../model/draft-run-on";
 import { draftThreadRuntime, setDraftThreadRuntime } from "../model/draft-thread-runtime";
-import type { OutboxMessage } from "../model/outbox";
+import { type OutboxMessage, queuedTaskRunOn } from "../model/outbox";
 import { createOutboxFiles } from "../model/outbox-files";
 import {
   type OutboxDelivery,
@@ -134,10 +135,13 @@ export function useOutbox(kind: "chat" | "task" = "chat"): { store: OutboxStore;
   return { store, snapshot };
 }
 
-/** The runner a session runs on now, or null for the home. */
-function placementRunOn(placements: AgentSessionPlacements, taskId: string | null): string | null {
-  if (taskId === null) return placements.chat;
-  return placements.threads.find((thread) => thread.taskId === taskId)?.runOn ?? null;
+/** The saved draft choice remains visible when the app restarts while the first send is queued. */
+export function useQueuedTaskRunOn(serverId: string, agentId: string, isDraft: boolean): string | undefined {
+  const store = useContext(OutboxContext)?.task;
+  if (!store) throw new Error("OutboxProvider is missing.");
+  return useSyncExternalStore(store.subscribe, () =>
+    isDraft ? queuedTaskRunOn(store.snapshot().messages, serverId, agentId) : undefined,
+  );
 }
 
 /**
@@ -164,8 +168,9 @@ async function sendWithHomeFallback<T>(args: {
   ]).catch(() => null);
   if (delivery.cancelled()) throw new ChatUploadCancelledError();
   if (!placed) return send();
-  const runOn = placementRunOn(placed[1], taskId);
-  if (!runOn) return send();
+  const machineId = currentMachineId(placed[1], taskId);
+  const runOn = runOnOf(machineId);
+  if (!runOn || runOn === AUTO_MACHINE_ID) return send();
   const machine = placed[0].machines.find((candidate) => candidate.id === runOn);
   if (machine?.online) return send();
   if (delivery.cancelled()) throw new ChatUploadCancelledError();
@@ -190,7 +195,7 @@ async function sendWithHomeFallback<T>(args: {
     workspace.loadSessionMachines(agentId, serverId),
     workspace.loadSessionPlacements(agentId, serverId),
   ]).catch(() => null);
-  if (!rechecked || placementRunOn(rechecked[1], taskId) !== runOn || delivery.cancelled())
+  if (!rechecked || currentMachineId(rechecked[1], taskId) !== machineId || delivery.cancelled())
     throw new ChatUploadCancelledError();
   await workspace.updateSessionPlacement({ agentId, taskId, runOn: null }, serverId);
   if (delivery.cancelled()) throw new ChatUploadCancelledError();
@@ -310,14 +315,16 @@ async function deliverTaskMessage(
         if (taskId === null) {
           // A model picked for this new thread goes with its start, on a host that keeps it.
           const runtime = workspace.canSetThreadRuntime(serverId) ? draftThreadRuntime(serverId, agentId) : undefined;
-          // So does the machine picked in the Run on sheet, on a host that can place sessions.
-          const runOn = workspace.canChooseSessionMachine(serverId) ? draftRunOn(serverId, agentId) : undefined;
+          const pick = target.runOn ?? HOME_MACHINE_ID;
+          const runOn = workspace.canChooseSessionMachine(serverId)
+            ? runOnOf(draftMachineId(pick, workspace.canAutoPlaceSession(serverId)))
+            : null;
           const task = await workspace.startAgentTask(
             { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
             serverId,
           );
           if (runtime) setDraftThreadRuntime(serverId, agentId, null);
-          if (runOn) setDraftRunOn(serverId, agentId, null);
+          if (draftRunOn(serverId, agentId) === pick) setDraftRunOn(serverId, agentId, null);
           addStartedTask(queryClient, scope, serverId, task);
           return { messageId: task.id };
         }

@@ -31,6 +31,7 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/ag
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
   AGENT_THREAD_REQUESTS_ROUTES,
@@ -743,6 +744,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("failedChatsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("mainMessageAtByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
@@ -1901,7 +1903,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         setSyncedNotificationLevels(serverId, { server: event.server, agents: event.agents });
         return;
       }
-      syncEventQueries(queryClient, queryScope, serverId, event);
+      syncEventQueries(
+        queryClient,
+        queryScope,
+        serverId,
+        event,
+        hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PURPOSE_CAPABILITY),
+      );
       if (
         event.type === "agent-tasks-changed" &&
         hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
@@ -1968,6 +1976,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         liveState.update("backgroundWorkByServer", (current) =>
           (current[serverId] ?? []).join("\0") === work.join("\0") ? current : { ...current, [serverId]: work },
         );
+        const failed = event.snapshot.failedTurns.map((turn) => turn.agentId);
+        liveState.update("failedChatsByServer", (current) => {
+          const next = replaceEqualDeep(current[serverId], failed);
+          return next === current[serverId] ? current : { ...current, [serverId]: next };
+        });
         const times = mainMessageTimes(event.snapshot.latestMessages);
         liveState.update("mainMessageAtByServer", (current) => {
           const next = replaceEqualDeep(current[serverId], times);

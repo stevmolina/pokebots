@@ -1,4 +1,4 @@
-import { canPreviewAttachment } from "@pokebots/contracts/ipc";
+import { canPreviewAttachment, chatQueueWait } from "@pokebots/contracts/ipc";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -135,7 +135,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       const current = threadComposer.draft(key);
       return !current.text.trim() && current.attachments.length === 0;
     },
-    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId),
+    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId, thread()),
     onEdit: (key, clientMessageId) => threadComposer.editPendingSend(key, clientMessageId),
     onDismiss: (key, clientMessageId) => threadComposer.dismissPendingSend(key, clientMessageId),
   });
@@ -329,6 +329,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               replyTo={replyTo()}
               onCancelReply={() => threadComposer.setReply(draftKey(), null)}
               queue={threadQueue.view(current().thread.task, draftKey())}
+              queueWait={chatQueueWait(view.queueWaits, current().agent.id, current().thread.task.id)}
               awaiting={awaiting()}
               selectionActions={selectionActions(current().thread)}
               pendingSends={pendingView.pendingSends}

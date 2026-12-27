@@ -29,7 +29,7 @@ interface RoomServer {
   name: string;
 }
 
-/** The server that takes the new chat. Shows only with more than one of my own servers. */
+/** The server that takes the new chat, with a choice when more than one is available. */
 export interface RoomServerChoice {
   servers: RoomServer[];
   serverId: string;
@@ -45,6 +45,7 @@ interface DialogFrameProps {
   onSubmit: () => void;
   error: string;
   signIn?: SignInNotice;
+  actions: JSX.Element;
   children: JSX.Element;
 }
 
@@ -89,15 +90,18 @@ function RoomDialog(props: DialogFrameProps) {
                 props.onSubmit();
               }}
             >
-              <Show when={props.signIn} keyed>
-                {(signIn) => <div class="shared-block">{signIn()}</div>}
-              </Show>
-              <Show when={props.error}>
-                <Alert tone="danger" role="alert">
-                  <AlertDescription>{props.error}</AlertDescription>
-                </Alert>
-              </Show>
-              {props.children}
+              <div class="shared-dialog-body">
+                <Show when={props.signIn} keyed>
+                  {(signIn) => <div class="shared-block">{signIn()}</div>}
+                </Show>
+                <Show when={props.error}>
+                  <Alert class="shared-block" tone="danger" role="alert">
+                    <AlertDescription>{props.error}</AlertDescription>
+                  </Alert>
+                </Show>
+                {props.children}
+              </div>
+              {props.actions}
             </form>
           </Dialog.Content>
         </Dialog.Overlay>
@@ -131,24 +135,26 @@ function ServerField(props: RoomServerChoice) {
   const labelId = createUniqueId();
   const name = (id: string) => props.servers.find((server) => server.id === id)?.name ?? "";
   return (
-    <Show when={props.servers.length > 1}>
+    <Show when={props.servers.length}>
       <div class="shared-block shared-row">
         <span id={labelId} class="shared-row-label">
           {t("sharedRooms.server")}
         </span>
-        <Select<string>
-          options={props.servers.map((server) => server.id)}
-          value={props.serverId}
-          onChange={(value) => {
-            if (value && value !== props.serverId) props.onChange(value);
-          }}
-          itemComponent={(item) => <SelectItem item={item.item}>{name(item.item.rawValue)}</SelectItem>}
-        >
-          <SelectTrigger size="sm" aria-labelledby={labelId}>
-            <SelectValue<string>>{(state) => name(state.selectedOption() ?? "")}</SelectValue>
-          </SelectTrigger>
-          <SelectContent class="shared-room-select" />
-        </Select>
+        <Show when={props.servers.length > 1} fallback={<Text variant="body-sm">{name(props.serverId)}</Text>}>
+          <Select<string>
+            options={props.servers.map((server) => server.id)}
+            value={props.serverId}
+            onChange={(value) => {
+              if (value && value !== props.serverId) props.onChange(value);
+            }}
+            itemComponent={(item) => <SelectItem item={item.item}>{name(item.item.rawValue)}</SelectItem>}
+          >
+            <SelectTrigger size="sm" aria-labelledby={labelId}>
+              <SelectValue<string>>{(state) => name(state.selectedOption() ?? "")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent class="shared-room-select" />
+          </Select>
+        </Show>
       </div>
     </Show>
   );
@@ -208,13 +214,18 @@ export function CreateRoomDialogView(
   const [link, setLink] = createSignal("");
   const [joining, setJoining] = createSignal(false);
   const request = createRequest();
-  const bots = createBots(() => props.bots, props.initialAgentIds);
+  const createBotsDraft = createBots(() => props.bots, props.initialAgentIds);
+  const joinBotsDraft = createBots(() => props.bots);
+  const bots = () => (joining() ? joinBotsDraft : createBotsDraft);
   const people = createPeople(() => []);
   createEffect(
     () => props.server.serverId,
     (_serverId, previous) => {
       // Another server has other bots.
-      if (previous !== undefined) bots.reset();
+      if (previous !== undefined) {
+        createBotsDraft.reset();
+        joinBotsDraft.reset();
+      }
     },
   );
   const ready = () => !props.signIn && !request.busy() && (joining() ? link().trim() : name().trim()) !== "";
@@ -222,11 +233,11 @@ export function CreateRoomDialogView(
   function submit() {
     if (!ready()) return;
     if (joining()) {
-      void request.run(() => props.onJoinLink(link().trim(), bots.chosen()));
+      void request.run(() => props.onJoinLink(link().trim(), bots().chosen()));
       return;
     }
     const invitees = people.invitees();
-    if (invitees) void request.run(() => props.onCreate(name().trim(), invitees, bots.chosen()));
+    if (invitees) void request.run(() => props.onCreate(name().trim(), invitees, bots().chosen()));
   }
 
   return (
@@ -236,6 +247,28 @@ export function CreateRoomDialogView(
       onSubmit={submit}
       error={request.error()}
       signIn={props.signIn}
+      actions={
+        <footer class="channel-editor-footer">
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            disabled={request.busy()}
+            onClick={() => setJoining((value) => !value)}
+          >
+            {t(joining() ? "common.back" : "sharedRooms.joinWithLink")}
+          </Button>
+          <Button type="submit" disabled={!ready()}>
+            {t(
+              joining()
+                ? bots().chosen().length
+                  ? "sharedRooms.join"
+                  : "sharedRooms.joinWithoutBots"
+                : "sharedRooms.create",
+            )}
+          </Button>
+        </footer>
+      }
     >
       <Show
         when={joining()}
@@ -261,16 +294,13 @@ export function CreateRoomDialogView(
           <Input size="lg" dir="ltr" autocomplete="off" value={link()} onValueChange={setLink} />
         </Field>
       </Show>
-      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <ServerField {...props.server} />
-      <footer class="channel-editor-footer">
-        <Button variant="ghost" size="sm" type="button" onClick={() => setJoining((value) => !value)}>
-          {t(joining() ? "common.back" : "sharedRooms.joinWithLink")}
-        </Button>
-        <Button type="submit" disabled={!ready()}>
-          {t(joining() ? "sharedRooms.join" : "sharedRooms.create")}
-        </Button>
-      </footer>
+      <RoomBotPicker bots={props.bots} chosen={bots().chosen()} onChange={bots().setChosen} />
+      <Show when={joining()}>
+        <Text class="shared-block" tone="muted" variant="body-sm">
+          {t("sharedRooms.joinHistory")}
+        </Text>
+      </Show>
     </RoomDialog>
   );
 }
@@ -305,6 +335,25 @@ export function JoinRoomDialogView(
       }}
       error={request.error()}
       signIn={props.signIn}
+      actions={
+        <footer class="channel-editor-footer shared-footer-actions">
+          <Show when={props.onDecline}>
+            {(decline) => (
+              <Button
+                variant="ghost"
+                type="button"
+                disabled={request.busy()}
+                onClick={() => void request.run(decline())}
+              >
+                {t("sharedRooms.decline")}
+              </Button>
+            )}
+          </Show>
+          <Button type="submit" disabled={request.busy() || Boolean(props.signIn)}>
+            {t(bots.chosen().length ? "sharedRooms.join" : "sharedRooms.joinWithoutBots")}
+          </Button>
+        </footer>
+      }
     >
       <Show when={props.from}>
         {(from) => (
@@ -313,23 +362,11 @@ export function JoinRoomDialogView(
           </Text>
         )}
       </Show>
-      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <ServerField {...props.server} />
+      <RoomBotPicker bots={props.bots} chosen={bots.chosen()} onChange={bots.setChosen} />
       <Text class="shared-block" tone="muted" variant="body-sm">
-        {t("sharedRooms.privacy")}
+        {t(props.from ? "sharedRooms.joinHistory" : "sharedRooms.privacy")}
       </Text>
-      <footer class="channel-editor-footer shared-footer-actions">
-        <Show when={props.onDecline}>
-          {(decline) => (
-            <Button variant="ghost" type="button" disabled={request.busy()} onClick={() => void request.run(decline())}>
-              {t("sharedRooms.decline")}
-            </Button>
-          )}
-        </Show>
-        <Button type="submit" disabled={request.busy() || Boolean(props.signIn)}>
-          {t("sharedRooms.join")}
-        </Button>
-      </footer>
     </RoomDialog>
   );
 }
@@ -339,6 +376,7 @@ export function InvitePeopleDialogView(
     /** People who got no invitation when the room was made. */
     failed: NonNullable<SharedRoomsResult["failed"]>;
     me: SharedRoomMe | null;
+    roomName: string;
     signIn?: SignInNotice;
     /** Who got no invitation. Nothing when the account signed out: the dialog then shows the sign-in. */
     onInvite: (people: SharedRoomInvitee[]) => Promise<SharedRoomsResult["failed"]>;
@@ -392,12 +430,48 @@ export function InvitePeopleDialogView(
 
   return (
     <RoomDialog
-      title={t("sharedRooms.addPeople")}
+      title={props.roomName ? t("sharedRooms.inviteToRoom", { name: props.roomName }) : t("sharedRooms.addPeople")}
       onClose={props.onClose}
       onSubmit={submit}
       error={request.error()}
       signIn={props.signIn}
+      actions={
+        <footer class="channel-editor-footer">
+          <Show
+            when={link()}
+            fallback={
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                disabled={request.busy() || Boolean(props.signIn)}
+                onClick={() => void copyLink()}
+              >
+                {t("sharedRooms.copyLink")}
+              </Button>
+            }
+          >
+            {(made) => (
+              <CopyButton
+                value={made()}
+                label={t("sharedRooms.copyLink")}
+                copiedLabel={t("sharedRooms.linkCopied")}
+                written={linkWritten()}
+              />
+            )}
+          </Show>
+          <Button
+            type="submit"
+            disabled={request.busy() || Boolean(props.signIn) || (!people.people().length && !people.text().trim())}
+          >
+            {t(people.people().some((person) => person.failure) ? "common.retry" : "sharedRooms.invite")}
+          </Button>
+        </footer>
+      }
     >
+      <Text class="shared-block" tone="muted" variant="body-sm">
+        {t("sharedRooms.linkDisclosure")}
+      </Text>
       <PeopleField
         people={people.people()}
         onChange={people.setPeople}
@@ -415,37 +489,6 @@ export function InvitePeopleDialogView(
           </div>
         )}
       </Show>
-      <footer class="channel-editor-footer">
-        <Show
-          when={link()}
-          fallback={
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              disabled={request.busy() || Boolean(props.signIn)}
-              onClick={() => void copyLink()}
-            >
-              {t("sharedRooms.copyLink")}
-            </Button>
-          }
-        >
-          {(made) => (
-            <CopyButton
-              value={made()}
-              label={t("sharedRooms.copyLink")}
-              copiedLabel={t("sharedRooms.linkCopied")}
-              written={linkWritten()}
-            />
-          )}
-        </Show>
-        <Button
-          type="submit"
-          disabled={request.busy() || Boolean(props.signIn) || (!people.people().length && !people.text().trim())}
-        >
-          {t("sharedRooms.invite")}
-        </Button>
-      </footer>
     </RoomDialog>
   );
 }

@@ -1,6 +1,8 @@
 import { isAvatarMimeType } from "@pokebots/contracts/avatar-images";
 import { BRAIN_CAPABILITY, BRAIN_ROUTE, decodeBrainResponse } from "@pokebots/contracts/brain";
 import {
+  type AgentTasksSnapshot,
+  AUTO_MACHINE_ID,
   type AvatarColor,
   agentSpeed,
   assertStorageUsageScope,
@@ -35,7 +37,9 @@ import {
   isRoutine,
   isRoutineRun,
   LEGACY_RESPONSE_STYLE,
+  localQueueWaits,
   MCP_SERVERS_CAPABILITY,
+  queueWaitsFromQueues,
   type RoutineCalendarOwner,
   type RoutineFields,
   type SetAgentHiddenInput,
@@ -52,6 +56,11 @@ import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
+import {
+  AGENT_ACTIVE_QUEUES_CAPABILITY,
+  AGENT_ACTIVE_QUEUES_ROUTES,
+  decodeAgentActiveQueues,
+} from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/agent-admin-v1";
 import {
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -92,6 +101,11 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_QUEUE_WAITS_CAPABILITY,
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
@@ -109,7 +123,11 @@ import {
   withAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -435,9 +453,11 @@ import {
   listSessionPlacements,
   loadInstanceTransferSummary,
   markAgentThreadRead,
+  promoteAgentThread,
   readAgentMemories,
   readAgentMemorySelection,
   readAgentTask,
+  readAgentThreadPurposes,
   readPendingThreadRuntimes,
   renameAgentThread,
   runQueuedMessageAsAgentTask,
@@ -469,6 +489,7 @@ import {
   requireCapability,
   type ServerCapabilities,
 } from "@/features/workspace/model/server-capabilities";
+import { withKnownPurposes } from "@/features/workspace/model/task-cache";
 import { runTeamRequest } from "@/features/workspace/model/team-request";
 import { decodeAgentSummaries, ignoreResponse } from "@/features/workspace/model/workspace-records";
 import type {
@@ -530,6 +551,7 @@ type HostRequestActions = Pick<
   | "searchMessages"
   | "searchFiles"
   | "loadAgentTasks"
+  | "loadQueueWaits"
   | "loadAgentTaskConversation"
   | "startAgentTask"
   | "runQueuedMessageAsTask"
@@ -541,6 +563,7 @@ type HostRequestActions = Pick<
   | "loadSessionPlacements"
   | "updateSessionPlacement"
   | "deleteAgentThread"
+  | "promoteAgentThread"
   | "branchAgentThread"
   | "loadAgentThreadReads"
   | "markAgentThreadRead"
@@ -820,6 +843,7 @@ export function createHostRequestChecks(
     canRunQueuedMessageAsTask: (serverId) =>
       has(serverId, AGENT_QUEUE_TASK_CAPABILITY) && has(serverId, AGENT_TASKS_CAPABILITY),
     canEditThreads: (serverId) => has(serverId, AGENT_THREADS_CAPABILITY),
+    canPromoteThreads: (serverId) => has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY),
     canReadThreads: (serverId) => has(serverId, AGENT_THREAD_READS_CAPABILITY),
     canAttachThreadFiles: (serverId) => has(serverId, AGENT_THREAD_FILES_CAPABILITY),
     canPinMessages: (serverId) => has(serverId, MESSAGE_PINS_CAPABILITY),
@@ -827,6 +851,8 @@ export function createHostRequestChecks(
     canBranchThreads: (serverId) => has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY),
     canSetThreadRuntime: (serverId) => has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY),
     canChooseSessionMachine: (serverId) => has(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY),
+    canAutoPlaceSession: (serverId) =>
+      has(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY) && has(serverId, AGENT_THREAD_AUTO_CAPABILITY),
     canUseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY),
     canUseWorkflowGitHub: (serverId) =>
       has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_GITHUB_CAPABILITY),
@@ -929,6 +955,9 @@ export function createHostRequestActions({
   /** Rename and delete of a thread are an optional route set beside the tasks. */
   const threadsApi = (serverId: string) =>
     capabilityApi(serverId, AGENT_THREADS_CAPABILITY, "mobile.chat.threads.unsupported");
+  /** What an agent made each thread for is an optional route set beside the tasks. */
+  const threadPurposeApi = (serverId: string) =>
+    capabilityApi(serverId, AGENT_THREAD_PURPOSE_CAPABILITY, "mobile.chat.threads.unsupported");
   /** Files in a thread are an optional route set beside the tasks. A message without files uses the tasks. */
   const threadMessageApi = (serverId: string, attachmentDraftIds: readonly string[] | undefined) =>
     attachmentDraftIds?.length
@@ -1562,6 +1591,22 @@ export function createHostRequestActions({
     // Async, so a host without the capability rejects the promise and does not throw at the call.
     // A host with `agent-thread-branches-v1` also gives the branch links, read after the tasks so that
     // each listed branch has its link, as on desktop.
+    loadQueueWaits: async (serverId) => {
+      if (has(serverId, AGENT_QUEUE_WAITS_CAPABILITY)) {
+        const read = await request(
+          "GET",
+          AGENT_QUEUE_WAITS_ROUTES.read,
+          decodeAgentQueueWaitsResponse,
+          undefined,
+          serverId,
+        );
+        return { waits: localQueueWaits(read), live: true };
+      }
+      // An older host: its queues show what waits, with no reason.
+      if (!has(serverId, AGENT_ACTIVE_QUEUES_CAPABILITY)) return { waits: [], live: false };
+      const { queues } = await request("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {}, serverId);
+      return { waits: queueWaitsFromQueues(queues), live: false };
+    },
     loadAgentTasks: async (agentId, serverId) => {
       const tasks = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
       // Only a running thread that an agent started can be a worker of another chat.
@@ -1573,10 +1618,16 @@ export function createHostRequestActions({
               await request("POST", AGENT_WORKERS_ROUTES.list, decodeAgentWorkers, { agentId }, serverId),
             )
           : tasks;
-      const linked =
+      const parented =
         has(serverId, AGENT_THREAD_LINEAGE_CAPABILITY) && tasks.tasks.some((task) => task.origin === "agent")
           ? withAgentThreadLineage(listed, await runTeamRequest(listAgentThreadLineage(tasksApi(serverId), agentId)))
           : listed;
+      const linked = has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
+        ? withKnownPurposes(
+            await runTeamRequest(readAgentThreadPurposes(threadPurposeApi(serverId), parented)),
+            queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
+          )
+        : parented;
       const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
         ? withAgentThreadRequests(
             linked,
@@ -1600,14 +1651,20 @@ export function createHostRequestActions({
         : withRuntime;
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
-    startAgentTask: async (input, serverId) =>
-      runTeamRequest(
+    startAgentTask: async (input, serverId) => {
+      const task = await runTeamRequest(
         input.runOn
           ? startAgentTask(threadPlacementApi(serverId), input)
           : input.runtime
             ? startAgentTask(threadRuntimeApi(serverId), input)
             : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
-      ),
+      );
+      if (input.runOn === AUTO_MACHINE_ID)
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.sessionPlacements(queryScope, serverId, input.agentId),
+        });
+      return task;
+    },
     updateAgentTaskRuntime: async (input, serverId) =>
       runTeamRequest(
         updateAgentThreadRuntime(
@@ -1625,9 +1682,16 @@ export function createHostRequestActions({
           : listSessionMachines(threadPlacementApi(serverId), agentId),
       ),
     loadSessionPlacements: async (agentId, serverId) =>
-      runTeamRequest(listSessionPlacements(threadPlacementApi(serverId), agentId)),
-    updateSessionPlacement: async (input, serverId) =>
-      runTeamRequest(updateSessionPlacement(threadPlacementApi(serverId), input)),
+      runTeamRequest(
+        listSessionPlacements(threadPlacementApi(serverId), agentId, has(serverId, AGENT_THREAD_AUTO_CAPABILITY)),
+      ),
+    updateSessionPlacement: async (input, serverId) => {
+      const outcome = await runTeamRequest(updateSessionPlacement(threadPlacementApi(serverId), input));
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.sessionPlacements(queryScope, serverId, input.agentId),
+      });
+      return outcome;
+    },
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>
@@ -1642,6 +1706,8 @@ export function createHostRequestActions({
       runTeamRequest(agentTaskControl(tasksApi(serverId), action, input)),
     renameAgentThread: async (input, serverId) => runTeamRequest(renameAgentThread(threadsApi(serverId), input)),
     deleteAgentThread: async (input, serverId) => runTeamRequest(deleteAgentThread(threadsApi(serverId), input)),
+    promoteAgentThread: async (input, serverId) =>
+      runTeamRequest(promoteAgentThread(threadPurposeApi(serverId), input)),
     branchAgentThread: async (input, serverId) => runTeamRequest(branchAgentThread(threadBranchesApi(serverId), input)),
     loadAgentThreadReads: async (agentId, serverId) =>
       runTeamRequest(listAgentThreadReads(threadReadsApi(serverId), agentId)),

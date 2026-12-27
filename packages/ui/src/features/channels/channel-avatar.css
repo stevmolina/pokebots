@@ -279,3 +279,19 @@
 .channel-picture-editor .channel-icon-color-grid {
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
+
+.channel-avatar > .shared-avatar {
+  position: relative;
+  width: var(--channel-avatar-face, var(--openbot-space-8));
+  height: var(--channel-avatar-face, var(--openbot-space-8));
+  --channel-initial-size: calc(var(--channel-avatar-face, var(--openbot-space-8)) * 0.45);
+  font-size: var(--channel-initial-size);
+  border-radius: var(--openbot-radius-pill);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.channel-avatar > .shared-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

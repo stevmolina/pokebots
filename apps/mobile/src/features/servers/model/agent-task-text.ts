@@ -1,6 +1,6 @@
 import type { AgentTask, AgentTaskHold, AgentTaskOutcome } from "@pokebots/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@pokebots/i18n/mobile";
-import { chatListText } from "@pokebots/team-client/chat-state";
+import { chatListText, queueStateText } from "@pokebots/team-client/chat-state";
 import { AGENT_WAIT_STATE } from "@/features/agents/components/agent-wait-badge";
 import type { AgentChat } from "@/features/workspace/model/chats";
 
@@ -25,6 +25,7 @@ const HOLD_TEXT = {
 export function chatStatus(chat: AgentChat, t: MobileTranslate): string | null {
   if (chat.wait) return t(AGENT_WAIT_STATE[chat.wait]);
   if (chat.phase === "limited") return t("mobile.agent.runtime.usageLimit");
+  if (chat.queue) return t(queueStateText[chat.queue.state]);
   if (chat.phase === "working" && chat.task?.state === "queued") return t("mobile.server.threads.state.queued");
   if (chat.phase === "working") return t(chatListText[chat.activity ?? "working"]);
   if (chat.phase === "failed" || chat.phase === "interrupted") return t(OUTCOME_TEXT[chat.phase]);

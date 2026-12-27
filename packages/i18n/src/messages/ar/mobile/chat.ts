@@ -807,6 +807,7 @@ export const messages = {
   "mobile.chat.threads.unsupported": "لا يمكن لهذا المضيف إعادة تسمية الدردشات أو حذفها. حدّث Pokebots على المضيف.",
   "mobile.chat.threads.error.rename": "تعذّرت إعادة تسمية الدردشة.",
   "mobile.chat.threads.error.delete": "تعذّر حذف الدردشة.",
+  "mobile.chat.threads.error.promote": "تعذّر عرض هذا العمل كدردشة.",
   "mobile.chat.channelWork.working": "يعمل في {channel}",
   "mobile.chat.channelWork.waiting": "في انتظارك في {channel}",
   "mobile.chat.channelWork.open": "{label}. يفتح القناة.",

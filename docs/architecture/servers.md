@@ -766,6 +766,15 @@ connect, resync, agent changes and `queue-invalidated`, and read the full queue 
 user opens its chat. A host without the capability gets the released per-agent reads.
 `scripts/team-api-routes-e2e.ts` checks the route.
 
+### Messages that wait for a turn
+
+`agent-queue-waits-v1` adds `GET /v1/agent-queue-waits` and the event `queue-waits-changed`, which has
+no data. The answer is `{ waits, now }` for the agents that the member can see: the agent, the side
+thread, the delivery, `queued` or `starting`, the reason and the time of the message. It has no message
+text. A client moves `since` to its own clock with `now`, and reads again after the event and after each
+connect. With a host without the capability, a client shows Queued with no reason from the released
+queue data (`agent-active-queues-v1`, agent's own chat only) and from the side thread state.
+
 ### Browser control and page state
 
 The frozen `browser-changed` event and `GET /v1/browser/tabs` drop unknown tab keys in released

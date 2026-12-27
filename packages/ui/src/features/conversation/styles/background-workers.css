@@ -27,14 +27,34 @@
   color: var(--openbot-text-primary);
 }
 .worker-heading.ui-button {
+  width: 100%;
+  white-space: nowrap;
   height: 36px;
   background: transparent;
 }
 .worker-heading .agent-avatar {
+  flex: none;
   height: 32px;
   width: 32px;
 }
+/* The counts take their place first, and the current step gets what is left. */
+.worker-summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+.worker-summary[data-state="waiting"],
+.worker-line[data-state="waiting"] .worker-activity {
+  color: var(--openbot-warning);
+}
+.worker-heading > .worker-activity {
+  flex: 1 1 0;
+  text-align: start;
+}
 .worker-heading > svg {
+  flex: none;
   width: 13px;
   height: 13px;
   color: var(--openbot-text-tertiary);
@@ -58,7 +78,8 @@
   min-width: 0;
 }
 .worker-name {
-  flex: 0 1 98px;
+  flex: 0 1 auto;
+  max-width: 60%;
 }
 .worker-activity,
 .worker-step,
@@ -74,7 +95,15 @@
   font-size: var(--openbot-text-xs);
   font-variant-numeric: tabular-nums;
 }
+.worker-line[data-depth="1"] {
+  padding-inline-start: var(--openbot-space-5);
+}
+.worker-line[data-depth="2"],
+.worker-line[data-depth="3"] {
+  padding-inline-start: var(--openbot-space-8);
+}
 .worker-time {
+  flex: none;
   min-width: 34px;
   text-align: end;
 }
@@ -93,6 +122,16 @@
   background: var(--openbot-accent);
 }
 @container (max-width: 470px) {
+  .worker-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .worker-heading > .worker-time {
+    display: none;
+  }
   .worker-meter {
     display: none;
   }

@@ -5,6 +5,7 @@ import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime
 import {
   decodeShiplyConnection,
   decodeShiplyDevice,
+  decodeShiplyIncludedUsage,
   decodeShiplyPolicy,
   decodeShiplyRoute,
   decodeShiplySession,
@@ -92,6 +93,10 @@ function shiplyDevice(hostId: string, value: unknown): ShiplyDevice {
     maxCents: number(raw.maxCents),
     capabilities: (Array.isArray(raw.capabilities) ? raw.capabilities : []).slice(0, 32).map((item) => words(item, 32)),
   });
+}
+
+export function shiplyIncludedUsage(value: unknown) {
+  return value == null ? {} : { usage: decoded(decodeShiplyIncludedUsage, value) };
 }
 
 export function shiplyDevices(hostId: string, value: unknown): ShiplyDevice[] {

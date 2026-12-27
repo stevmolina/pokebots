@@ -10,6 +10,7 @@ import type {
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentQueueWait,
   AgentRuntimeSnapshot,
   AgentStatus,
   AgentWaitsSnapshot,
@@ -122,6 +123,10 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
   pendingRuntimeUpdateBody,
 } from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
+import {
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -509,6 +514,8 @@ export interface WebWorkspaceRuntime {
   queue(agentId: string): Promise<QueueSnapshot>;
   /** The open work of the queues of these agents, on a host with `agent-active-queues-v1`. */
   activeQueues(agentIds: string[]): Promise<AgentActiveQueues>;
+  /** The messages that wait for their turn, on a host with `agent-queue-waits-v1`. */
+  queueWaits(): Promise<{ waits: AgentQueueWait[]; now: string }>;
   editQueue(input: EditQueuedMessageInput): Promise<QueueSnapshot>;
   cancelQueued(input: CancelQueuedMessageInput): Promise<void>;
   steerQueued(input: SteerQueuedMessageInput): Promise<void>;
@@ -1969,6 +1976,7 @@ export function createWebWorkspaceRuntime(
       Effect.runPromise(interruptAgentTurn(teamApi, id, turnId).pipe(Effect.mapError((error) => error.cause))),
     queue: (id) => teamApi("GET", TEAM_API_ROUTES.agent.queue(id), (value) => queueSnapshot(id, value)),
     activeQueues: (agentIds) => teamApi("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, { agentIds }),
+    queueWaits: () => teamApi("GET", AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
     editQueue: ({ agentId, ...edit }) =>
       teamApi("POST", TEAM_API_ROUTES.agent.queueEdit(agentId), (value) => queueSnapshot(agentId, value), edit),
     cancelQueued: (input) =>

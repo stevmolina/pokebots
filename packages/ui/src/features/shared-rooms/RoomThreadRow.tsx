@@ -32,11 +32,16 @@ export function RoomThreadRow(props: {
               <Show
                 when={face.kind === "agent"}
                 fallback={
-                  <UserAvatar class="shared-avatar" user={{ name: face.name, email: "", avatarUrl: null }} decorative />
+                  <UserAvatar
+                    class="shared-avatar"
+                    user={{ name: face.name, email: "", avatarUrl: face.avatarUrl ?? null }}
+                    decorative
+                  />
                 }
               >
                 <AgentAvatar
                   agent={face.agent}
+                  url={face.avatarUrl}
                   seed={face.agent?.avatarSeed ?? face.avatarSeed}
                   hue={(face.agent ? face.agent.avatarHue : face.avatarHue) ?? null}
                   color={(face.agent ? face.agent.avatarColor : face.avatarColor) ?? null}

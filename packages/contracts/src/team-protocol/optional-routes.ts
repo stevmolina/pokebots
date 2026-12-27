@@ -26,6 +26,7 @@ import { AGENT_PENDING_RUNTIME_CODECS } from "./agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CODECS } from "./agent-plan-card-v1";
 import { AGENT_PUBLISH_CODECS } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CODECS } from "./agent-queue-task-v1";
+import { AGENT_QUEUE_WAITS_CODECS } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CODECS } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CODECS } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
@@ -36,7 +37,8 @@ import { AGENT_THREAD_FILES_CODECS } from "./agent-thread-files-v1";
 import { AGENT_THREAD_LINEAGE_CODECS } from "./agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CODECS } from "./agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CODECS } from "./agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
+import { AGENT_THREAD_AUTO_CODECS, AGENT_THREAD_PLACEMENT_CODECS } from "./agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CODECS } from "./agent-thread-purpose-v1";
 import { AGENT_THREAD_QUEUE_CODECS } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
@@ -317,6 +319,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_LINEAGE_CODECS,
   ...AGENT_THREAD_REQUESTS_CODECS,
   ...AGENT_ACTIVE_QUEUES_CODECS,
+  ...AGENT_QUEUE_WAITS_CODECS,
   ...AGENT_USAGE_LIMIT_CODECS,
   ...AGENT_PENDING_RUNTIME_CODECS,
   ...HERMES_IMPORT_CODECS,
@@ -390,6 +393,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_RUNTIME_CODECS,
   ...AGENT_THREAD_PENDING_RUNTIME_CODECS,
   ...AGENT_THREAD_PLACEMENT_CODECS,
+  ...AGENT_THREAD_AUTO_CODECS,
+  ...AGENT_THREAD_PURPOSE_CODECS,
   ...SESSION_RUNNER_CODECS,
   ...SESSION_RUNNER_V2_CODECS,
   ...SESSION_RUNNER_PAUSE_CODECS,

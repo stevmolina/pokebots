@@ -566,6 +566,7 @@ import type {
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { AgentQueueWaits } from "./ipc-queue-waits";
 import type {
   QuickChatAction,
   QuickChatOpenInput,
@@ -2168,6 +2169,7 @@ export const IPC_ENDPOINTS = {
     // The open work of the queues of many agents, for the agent rows. A joined server takes it through
     // `agent-active-queues-v1`; null when the host does not have it, and the caller reads each queue.
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
+    listQueueWaits: scopedQuery<AgentQueueWaits>()("agent:list-queue-waits"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
     // The pins of all chats of an agent. A joined server takes both through `message-pins-v1`.
@@ -2189,6 +2191,8 @@ export const IPC_ENDPOINTS = {
     reopenTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:reopen"),
     // A joined server takes these through `agent-threads-v1`.
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
+    // Makes internal work a chat of its own. A joined server takes this through `agent-thread-purpose-v1`.
+    promoteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:promote"),
     updateTaskRuntime: scopedRequest<UpdateAgentTaskRuntimeInput, void>()("agent:tasks:update-runtime"),
     // Where each session of an agent runs: the home server or a member's own computer. A joined server
     // takes these through `agent-thread-placement-v1`; the menu is hidden on a server without it.

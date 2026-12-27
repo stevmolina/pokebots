@@ -88,6 +88,7 @@ export const messages = {
   "error.team.routineRunPlaceUnsupported": "Questa connessione non può cambiare dove viene eseguita una routine.",
   "error.team.routinePauseReasonsUnsupported": "Questa connessione non può mostrare perché una routine è in pausa.",
   "error.team.activeQueuesUnsupported": "Questa connessione non può mostrare le code di tutti gli agenti.",
+  "error.team.queueWaitsUnsupported": "Questa connessione non può mostrare i messaggi in attesa.",
   "error.team.routinesOnceUnsupported": "Questa connessione non può salvare routine che vengono eseguite una volta.",
   "error.team.routineRunCommandUnsupported":
     "Questa connessione non può fornire il comando di esecuzione di una routine.",

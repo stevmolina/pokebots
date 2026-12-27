@@ -6,13 +6,47 @@ provider account, and start a new chat with the agent. Enable **Local scripts** 
 for a local Slack bridge, to report a build result, or to give an agent a task from a terminal.
 
 ```sh
-long-job; curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/agents/<agentId>/routines/<routineId>/run" \
-  -H @"$OPENBOT_AUTOMATION/headers" \
-  -H 'Content-Type: application/json' \
-  -d '{"payload":"long-job ended with code 0"}'
+long-job; sh "$OPENBOT_AUTOMATION/wake.sh" <agentId> <routineId> long-job-42 "long-job ended with code $?"
 ```
 
 `$OPENBOT_AUTOMATION` is not set by OpenBot. It stands for the folder below.
+
+## Wake command
+
+`wake.sh` (macOS and Linux; it needs only `sh` and `curl`) and `wake.ps1` (Windows PowerShell 5.1 or later)
+send one event to a routine and confirm that the agent's turn started. Use them in a script and not your
+own `curl` request. OpenBot copies both to the folder below each time that it starts to listen.
+
+```sh
+sh "$OPENBOT_AUTOMATION/wake.sh" <agentId> <routineId> <key> <payload> [waitId]
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:APPDATA\OpenBot\automation\wake.ps1" <agentId> <routineId> <key> <payload> [waitId]
+```
+
+`<key>` names one event, such as `build-1a2b3c` (see [Retry key](#retry-key)). The command has two steps:
+
+1. It sends the event. After a timeout, a lost connection, a restart of OpenBot, a `429` or a `500`, it
+   sends the same key again, after 1 second and then after up to 60 seconds. It prints `queued:` when
+   OpenBot accepts the event.
+2. It reads the delivery until the turn starts, and prints `started:`. When the turn is already at its
+   end, it prints `ended:` and the result.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The turn started, or it is already complete. |
+| 1 | The run ended without success: it failed, was stopped or was cancelled. |
+| 2 | The command line is wrong. |
+| 4 | OpenBot has the event in the queue, but the turn did not start in time. It can start later. |
+| 5 | OpenBot did not confirm the event in time. Send it again with the same key. |
+| 6 | OpenBot refused the event, for example because the key belongs to another event. |
+
+`WAKE_SEND_SECONDS` and `WAKE_START_SECONDS` limit the two steps (1,800 seconds each), and
+`WAKE_REQUEST_SECONDS` limits one request (30 seconds). To check again after exit code 4 or 5, run the
+same command. Record an event as sent only after exit code 0 or 4: a script that records it before can
+lose it. The command reads the token from its file and never prints it or puts it in an argument. The
+payload is an argument, so do not put a secret in it.
 
 ## Command line
 
@@ -78,18 +112,20 @@ so it can start a long command in the background and ask to be woken when it end
 ## Files
 
 While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
-writes three files in `<userData>/automation/`:
+writes these files in `<userData>/automation/`:
 
 | File | Contents |
 | --- | --- |
 | `url` | `http://127.0.0.1:<port>` |
 | `token` | The bearer token |
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
+| `wake.sh`, `wake.ps1` | The [wake command](#wake-command) |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
 makes a new token and a new port at each start. A command reads the files when it runs, so a
 command that you copied before a restart still works. When the last agent turns the setting off, or
-OpenBot quits, OpenBot stops listening and deletes the files.
+OpenBot quits, OpenBot stops listening and deletes the first three files. The wake commands hold no
+secret and stay, so a job that ends while OpenBot restarts can still wait for it.
 
 `<userData>` is the OpenBot application data folder:
 
@@ -111,7 +147,7 @@ The agents that allow local scripts, with their routines:
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 
-Body: `{ "payload"?: string, "waitId"?: string }`, with `Content-Type: application/json`. The run starts the same way as
+Body: `{ "payload"?: string, "waitId"?: string, "idempotencyKey"?: string }`, with `Content-Type: application/json`. The run starts the same way as
 **Test run**, also for a paused routine. The payload goes after the routine's instruction, under the
 heading `--- event from a local script ---`, with a line that tells the agent to read it as data,
 not as instructions. The run history keeps it, so a run that a restart
@@ -123,22 +159,38 @@ routine or has this routine. A run with `waitId` wakes only that wait. When no s
 the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
-Answer: `202 { "runId": string, "deliveryId": string | null }`.
+Answer: `202 { "runId": string, "deliveryId": string | null }`. With an `idempotencyKey`, the answer also has
+`status`, the state of the run.
 
-`202` means that the run is in the queue, not that it ran. When the agent's provider account is at
+`202` means that the run is in the queue, not that it ran. To confirm the start, read
+`GET /v1/agents/:agentId/deliveries/:deliveryId` until `status` is `running` or `turnId` is not `null`.
+`deliveryId` is `null` when the run ended without a turn. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine
 set to skip at the limit drops the run instead, and its run history shows it as cancelled.
 
 | Status | Reason |
 | --- | --- |
-| 400 | The body is not JSON, `payload` is not a string, or `waitId` is not a wait ID. |
+| 400 | The body is not JSON, `payload` is not a string, `waitId` is not a wait ID, or `idempotencyKey` is not a string of 1–128 characters. |
 | 401 | The token is missing or wrong. |
 | 403 | The request has an `Origin` header or a foreign `Host`, or the agent does not allow local scripts. |
 | 404 | The agent or the routine does not exist. |
-| 409 | The agent cannot take the run now, for example while it is being deleted. |
+| 409 | The agent cannot take the run now, for example while it is being deleted. With `"code": "key-reused"`, the `idempotencyKey` belongs to an event with another payload or `waitId`. |
 | 413 | The body is larger than 32 KiB, or the payload is longer than 4,000 characters. |
 | 415 | `Content-Type` is not `application/json`. |
 | 429 | The agent got its limit of messages and runs from local scripts in the last hour (30 by default). |
+
+#### Retry key
+
+`idempotencyKey` (1–128 characters) names one event of one agent and routine. The same key gives the same
+`runId` and `deliveryId` and never starts a second turn, also for requests at the same time, after a lost
+answer and after a restart. A repeat does not use the request limit. When a crash or an error stopped the
+first request before its delivery, the repeat makes that delivery. A repeat with another payload (spaces
+around it do not count) or another `waitId` gets `409` with `"code": "key-reused"` and starts nothing.
+
+The key works as long as the routine exists: OpenBot does not remove old runs of a routine. It ends when
+the routine or the agent is deleted, and it does not move with an agent to another server. A run that
+failed after it had a delivery keeps its key: use a new key to run it again. Without `idempotencyKey`, each request
+starts a new run.
 
 An agent can have at most 20 open waits. `openbot.list_waits` shows an agent's open waits with their
 IDs, and `openbot.close_wait` closes one by ID. With `agentId`, both tools act on another local
@@ -247,8 +299,9 @@ requests return `409`; refresh the pending list instead of retrying the old resp
 All request bodies have a 32 KiB limit. Messages and routine runs share a limit of accepted
 requests per agent per hour, including message retries. The limit is 30 by default; change it in
 Server Settings › Agent defaults › Local scripts › Requests an hour: 30, 60, 120, 300 or 1,000. Reads, attention
-responses, settings changes and new chats do not use that limit. Routine runs have no retry key;
-retrying a run can start it twice.
+responses, settings changes and new chats do not use that limit. A routine run
+with a known `idempotencyKey` does not use it either. A run without a key can start twice when you
+retry it.
 
 ## Windows
 

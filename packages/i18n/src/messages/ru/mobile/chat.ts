@@ -767,6 +767,7 @@ export const messages = {
   "mobile.chat.threads.unsupported": "Этот хост не может переименовывать или удалять чаты. Обновите Pokebots на хосте.",
   "mobile.chat.threads.error.rename": "Не удалось переименовать чат.",
   "mobile.chat.threads.error.delete": "Не удалось удалить чат.",
+  "mobile.chat.threads.error.promote": "Не удалось показать эту работу как чат.",
   "mobile.chat.channelWork.working": "Работает в канале {channel}",
   "mobile.chat.channelWork.waiting": "Ждёт вас в канале {channel}",
   "mobile.chat.channelWork.open": "{label}. Открывает канал.",

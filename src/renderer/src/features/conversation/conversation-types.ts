@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentModelChoice,
   AgentProviderId,
+  AgentQueueWait,
   AgentStatus,
   AgentTask,
   AgentTaskRuntime,
@@ -125,6 +126,7 @@ export interface ConversationChannelSource {
   mentionedGuests?: (() => readonly ComposerAgent[]) | undefined;
   /** A room that people of other servers are in. Its messages never name a server. */
   sharedRoom?: (() => boolean) | undefined;
+  roomPhoto?: (name: string) => string | null;
   /** Actions of the chat header, after the title. */
   HeaderActions?: (() => JSX.Element) | undefined;
   /** The channel takes no file, so the composer offers none. */
@@ -182,6 +184,8 @@ export interface ConversationChannelSettingsPaneProps {
 }
 
 export interface ConversationProps {
+  /** The messages of this server that wait for their turn, of each chat. */
+  queueWaits?: AgentQueueWait[] | undefined;
   /** A channel, in place of an agent. Read once, when the view opens. */
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;

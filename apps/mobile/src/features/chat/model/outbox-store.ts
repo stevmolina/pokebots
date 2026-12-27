@@ -311,13 +311,17 @@ export class OutboxStore {
   }
 
   /** Sends a failed message again, if a repeat cannot store it twice. */
-  retry(clientMessageId: string): void {
+  retry(clientMessageId: string, runOn?: string): void {
     const message = this.find(clientMessageId);
     if (message?.state !== "failed") return;
     if (!outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { repeatSafe: false });
     } else {
-      this.update(clientMessageId, { state: "waiting", error: null, returned: false, stopped: false });
+      const target =
+        message.target.kind === "task" && message.target.taskId === null && runOn !== undefined
+          ? { ...message.target, runOn }
+          : message.target;
+      this.update(clientMessageId, { target, state: "waiting", error: null, returned: false, stopped: false });
     }
     void this.persist();
     this.pump();
@@ -551,12 +555,25 @@ export class OutboxStore {
   private fail(clientMessageId: string, error: unknown, connection: number | undefined): void {
     const message = this.find(clientMessageId);
     if (!message) return;
+    const reference = errorReference(error);
     if (error instanceof ChatUploadCancelledError || this.cancelRequests.has(clientMessageId)) {
       this.cancelRequests.delete(clientMessageId);
       this.update(clientMessageId, { state: "failed", error: null, returned: true });
+    } else if (
+      message.target.kind === "task" &&
+      message.target.taskId === null &&
+      (reference === "http/409/auto_unavailable" || reference === "host/409/auto_unavailable")
+    ) {
+      // The host refused Auto before creating a thread. Retry can use a different placement.
+      this.update(clientMessageId, {
+        state: "failed",
+        firstAttemptAt: null,
+        repeatSafe: false,
+        error: this.options.describeError(error),
+      });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, this.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
-    } else if (connection !== undefined && errorReference(error) === "http/503/remote_disconnected") {
+    } else if (connection !== undefined && reference === "http/503/remote_disconnected") {
       // If a new connection already arrived, pump can resume right away with the same id.
       this.disconnected.set(clientMessageId, connection);
       this.update(clientMessageId, { state: "waiting", error: null });

@@ -26,6 +26,7 @@ import {
   type ApplyAgentImportInput,
   type ApplyInstanceTransferInput,
   type AttachmentSummary,
+  AUTO_MACHINE_ID,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
   type CancelQueuedMessageInput,
@@ -127,7 +128,14 @@ import {
   AGENT_THREAD_PENDING_RUNTIME_ROUTES,
   withPendingThreadRuntimes,
 } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_ROUTES,
+  AGENT_THREAD_PLACEMENT_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_PURPOSE_ROUTES,
+  withAgentThreadPurposes,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
 import {
@@ -401,16 +409,21 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
   return yield* teamCall(() =>
     runOn
-      ? request("POST", AGENT_THREAD_PLACEMENT_ROUTES.start, decodeAgentTask, {
-          agentId,
-          text,
-          attachmentDraftIds: attachmentDraftIds ?? [],
-          ...(clientMessageId === undefined ? {} : { clientMessageId }),
-          runOn,
-          ...(runtime
-            ? { provider: runtime.provider, model: runtime.model, reasoningEffort: runtime.reasoningEffort }
-            : {}),
-        })
+      ? request(
+          "POST",
+          runOn === AUTO_MACHINE_ID ? AGENT_THREAD_AUTO_ROUTES.start : AGENT_THREAD_PLACEMENT_ROUTES.start,
+          decodeAgentTask,
+          {
+            agentId,
+            text,
+            attachmentDraftIds: attachmentDraftIds ?? [],
+            ...(clientMessageId === undefined ? {} : { clientMessageId }),
+            runOn,
+            ...(runtime
+              ? { provider: runtime.provider, model: runtime.model, reasoningEffort: runtime.reasoningEffort }
+              : {}),
+          },
+        )
       : runtime
         ? request("POST", AGENT_THREAD_RUNTIME_ROUTES.start, decodeAgentTask, {
             agentId,
@@ -644,6 +657,33 @@ export const readPendingThreadRuntimes = Effect.fn("TeamClient.readPendingThread
   );
 });
 
+/**
+ * The tasks with what an agent made each one for. Send it only to a host that serves
+ * `agent-thread-purpose-v1`. Only a thread that an agent started has a purpose, so another list needs no read.
+ * A failed read leaves the purposes out and keeps the tasks, so the threads show as chats until the next read.
+ */
+export const readAgentThreadPurposes = Effect.fn("TeamClient.readAgentThreadPurposes")(function* (
+  request: TeamApiRequest,
+  snapshot: AgentTasksSnapshot,
+): Effect.fn.Return<AgentTasksSnapshot, TeamRequestError> {
+  if (!snapshot.tasks.some((task) => task.origin === "agent")) return snapshot;
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PURPOSE_ROUTES.list, (value) => withAgentThreadPurposes(snapshot, value), {
+      agentId: snapshot.agentId,
+    }),
+  ).pipe(Effect.catch(() => Effect.succeed(snapshot)));
+});
+
+/** Makes internal work a chat of its own. Send it only to a host that serves `agent-thread-purpose-v1`. */
+export const promoteAgentThread = Effect.fn("TeamClient.promoteAgentThread")(function* (
+  request: TeamApiRequest,
+  { agentId, taskId }: AgentTaskInput,
+): Effect.fn.Return<void, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREAD_PURPOSE_ROUTES.promote, ignoreResponse, { agentId, taskId }),
+  );
+});
+
 const decodeSessionMachines = guardedDecoder(isSessionMachines, "session machines response");
 const decodeSessionPlacements = guardedDecoder(isAgentSessionPlacements, "session placements response");
 const decodeSessionPlacementResult = guardedDecoder(isSessionPlacementResult, "session placement response");
@@ -675,9 +715,15 @@ export const listSessionMachinesV2 = Effect.fn("TeamClient.listSessionMachinesV2
 export const listSessionPlacements = Effect.fn("TeamClient.listSessionPlacements")(function* (
   request: TeamApiRequest,
   agentId: string,
+  supportsAuto = false,
 ): Effect.fn.Return<AgentSessionPlacements, TeamRequestError> {
   return yield* teamCall(() =>
-    request("POST", AGENT_THREAD_PLACEMENT_ROUTES.list, decodeSessionPlacements, { agentId }),
+    request(
+      "POST",
+      supportsAuto ? AGENT_THREAD_AUTO_ROUTES.list : AGENT_THREAD_PLACEMENT_ROUTES.list,
+      decodeSessionPlacements,
+      { agentId },
+    ),
   );
 });
 

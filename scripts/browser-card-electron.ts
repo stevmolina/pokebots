@@ -132,7 +132,9 @@ async function main(): Promise<void> {
 
     // HTTPS is served inside the browser session, so no certificate or network service is used.
     phase("https-fixtures");
-    const seed = await runCauseEffect(host.open(`${httpOrigin}/seed`, "card-thread", "card-agent"));
+    const seed = await runCauseEffect(
+      host.open(`${httpOrigin}/seed`, "card-thread", "card-agent", false, { waitForLoad: true }),
+    );
     const seedContents = webContents.getAllWebContents().find((contents) => contents.getURL() === seed.url);
     assert(seedContents, "Missing fixture session.");
     const protocol = seedContents.session.protocol;

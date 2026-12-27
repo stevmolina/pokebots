@@ -213,6 +213,7 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.offline": "Offline",
   "mobile.channel.room.removed": "You were removed from this room.",
   "mobile.channel.room.lineSignedOut": "Signed out of Rooms. Sign in from the room settings.",
+  "mobile.channel.room.everyoneMention": { one: "Everyone · {count} bot", other: "Everyone · {count} bots" },
   "mobile.channel.room.lineOffline": "Messages send when the connection is back.",
   "mobile.channel.room.linePaused": "Bots are paused in this room.",
   "mobile.channel.room.threadReply": "Reply in thread",
@@ -242,4 +243,19 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.room.chooseAlias": "Choose an alias",
   "mobile.channel.room.alias": "Alias",
   "mobile.channel.room.openWithBots": "Open with my bots",
+  "mobile.channel.room.joinHistory": "Joining gives you access to earlier room messages and available files.",
+  "mobile.channel.room.joinWithoutBots": "Join without bots",
+  "mobile.channel.room.searchBots": "Search bots",
+  "mobile.channel.room.noMatchingBots": "No bots match this search.",
+  "mobile.channel.room.botsLoading": "Loading bots…",
+  "mobile.channel.room.botsDisconnected": "This server is disconnected.",
+  "mobile.channel.room.linkDisclosure":
+    "Anyone with this link can join {name} and see its earlier messages and available files. The link allows up to 25 joins over 7 days. Each bot owner controls what guests can ask their bots to do.",
+  "mobile.channel.room.stopLinksConfirmation":
+    "Anyone who has an invite link will lose the ability to join with it. People who already joined keep their access.",
+  "mobile.channel.room.leaveOwnerKeepsHistory": "Another member becomes the owner. The chat moves to Deleted channels.",
+  "mobile.channel.room.leaveLastKeepsHistory":
+    "The room closes because no other members remain. The chat moves to Deleted channels.",
+  "mobile.channel.room.openCreatedRoom": "Open room",
+  "mobile.channel.room.savedHistory": "Previously saved messages can still be read.",
 });

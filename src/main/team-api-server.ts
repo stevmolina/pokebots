@@ -60,6 +60,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
@@ -72,6 +73,7 @@ import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { AGENT_THREAD_LINEAGE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
@@ -422,10 +424,12 @@ import { routeAgentNotificationLevels } from "./team-api/route-agent-notificatio
 import { routeAgentPendingRuntime } from "./team-api/route-agent-pending-runtime";
 import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
+import { routeAgentQueueWaits } from "./team-api/route-agent-queue-waits";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
 import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
+import { routeAgentThreadPurpose } from "./team-api/route-agent-thread-purpose";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
 import { routeAgentThreadRuntime } from "./team-api/route-agent-thread-runtime";
@@ -1874,9 +1878,13 @@ export class TeamApiServer {
       if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
+      const hiddenTask = (agentId: string, taskId: string) =>
+        agentTasks?.listTasks(agentId).tasks.some((task) => task.id === taskId && hiddenThread(task.threadId)) ?? false;
+      if ((await routeAgentQueueWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
       if ((await routeAgentThreadQueue(context, agentTasks, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWorkers(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadLineage(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadPurpose(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRequests(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentUsageLimit(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentPendingRuntime(context, this.#options.agents, hidden)) === "handled") return;
@@ -2032,7 +2040,7 @@ export class TeamApiServer {
         expected || (error instanceof Error && isFixedSourceText(error.message))
           ? error.message
           : sourceText("error.team.requestFailed");
-      const code = error instanceof RemoteScreenError ? error.code : undefined;
+      const code = error instanceof RemoteScreenError || error instanceof HttpError ? error.code : undefined;
       if (!expected) (this.#options.logger ?? logger).error("Team API request failed:", toLogValue(error));
       // A streamed file can fail after its head is on the wire. A second head is not possible, so
       // the socket closes and the client sees an incomplete download.
@@ -3599,6 +3607,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         // The queue list uses the agent operations, which every host has.
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
+        // The read uses the agent operations, which every host has.
+        if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY) return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3607,6 +3617,7 @@ export class TeamApiServer {
         if (capability === AGENT_TASK_SUBAGENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_THREAD_PURPOSE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_RUNTIME_CAPABILITY || capability === AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
           return this.#options.agentTasks !== undefined;
         if (capability === ARTIFACT_REQUEST_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3953,6 +3964,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   )
     return "channel-chats-v1";
   if (event.type === "agent-session-settings-changed") return AGENT_SESSION_SETTINGS_CAPABILITY;
+  if (event.type === "queue-waits-changed") return AGENT_QUEUE_WAITS_CAPABILITY;
   if (event.type === "message-pins-changed") return MESSAGE_PINS_CAPABILITY;
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;

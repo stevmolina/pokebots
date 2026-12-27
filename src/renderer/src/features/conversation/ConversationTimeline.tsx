@@ -2,8 +2,10 @@ import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import type { AgentApproval, ConversationMessageSender, MessageReaction } from "@pokebots/contracts/ipc";
+import { chatQueueWait } from "@pokebots/contracts/ipc";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
+import { chatRun } from "@pokebots/team-client/chat-state";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { Button, toast } from "@pokebots/ui";
 import type { AgentMessage, ChatActionMarkerModel, MessageKind } from "@pokebots/ui/data";
@@ -39,6 +41,7 @@ import {
 import { countableTimelineMessage } from "@pokebots/ui/features/conversation/new-message-tally";
 import { ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@pokebots/ui/features/conversation/PendingSendStatus";
+import { QueueWaitStatus } from "@pokebots/ui/features/conversation/QueueWaitStatus";
 import { SubagentDock, SubagentGroup } from "@pokebots/ui/features/conversation/Subagents";
 import { TaskList } from "@pokebots/ui/features/conversation/TaskList";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -481,7 +484,7 @@ export function ConversationTimeline() {
       // The sender id of a shared room is of one room only: the name keeps one colour in each room.
       avatarSeed: shared ? sender.name : sender.id,
       chatColor: member?.chatColor,
-      ...(shared ? { side: "start" as const } : {}),
+      ...(shared ? { side: "start" as const, avatarUrl: channel?.roomPhoto?.(sender.name) } : {}),
     };
   };
   /**
@@ -880,8 +883,20 @@ export function ConversationTimeline() {
   // Not shown: the detail names the wait. The indicator reads it only without a detail.
   const backgroundWorkLabel = nextAgentActivityLabel();
   const backgroundWorkSince = () => (props.activeTurnId ? undefined : props.backgroundWorkSince?.(null));
+  // A message of the agent's chat waits for its turn or starts: the line says so, with the time.
+  const queuedRun = createMemo(() => {
+    if (channel || props.prompt || props.approval) return null;
+    const agentId = props.agent?.id;
+    if (!agentId) return null;
+    return chatRun({
+      working: Boolean(props.activeTurnId),
+      deliveries: props.queue?.agentId === agentId ? props.queue.deliveries : undefined,
+      wait: chatQueueWait(props.queueWaits, agentId),
+    }).queue;
+  });
   const emptyAgent = createMemo(() =>
     !channel &&
+    !queuedRun() &&
     timelineMessages().length === 0 &&
     !props.hasOlder &&
     !props.activeTurnId &&
@@ -2006,34 +2021,41 @@ export function ConversationTimeline() {
                 }
               >
                 <Show
-                  when={renderedAgentActivity()}
+                  when={queuedRun()}
                   fallback={
-                    <Show when={backgroundWorkSince()}>
-                      {(since) => (
+                    <Show
+                      when={renderedAgentActivity()}
+                      fallback={
+                        <Show when={backgroundWorkSince()}>
+                          {(since) => (
+                            <AgentActivityIndicator
+                              agent={props.agent}
+                              detail={t("chat.activity.backgroundWork")}
+                              label={backgroundWorkLabel}
+                              since={since()}
+                            />
+                          )}
+                        </Show>
+                      }
+                    >
+                      {(activity) => (
                         <AgentActivityIndicator
-                          agent={props.agent}
-                          detail={t("chat.activity.backgroundWork")}
-                          label={backgroundWorkLabel}
-                          since={since()}
+                          agent={activity().agent}
+                          detail={activity().detail}
+                          label={activity().label}
+                          phase={activity().phase}
+                          since={activity().since}
+                          steps={turnSteps.activeSteps()}
+                          stepsOpenByDefault={showAgentSteps()}
+                          waitingFor={waitingProviderName()}
+                          plain={plainActivity()}
+                          activity={activeStepActivity()}
                         />
                       )}
                     </Show>
                   }
                 >
-                  {(activity) => (
-                    <AgentActivityIndicator
-                      agent={activity().agent}
-                      detail={activity().detail}
-                      label={activity().label}
-                      phase={activity().phase}
-                      since={activity().since}
-                      steps={turnSteps.activeSteps()}
-                      stepsOpenByDefault={showAgentSteps()}
-                      waitingFor={waitingProviderName()}
-                      plain={plainActivity()}
-                      activity={activeStepActivity()}
-                    />
-                  )}
+                  {(status) => <QueueWaitStatus status={status()} />}
                 </Show>
               </Show>
             </div>

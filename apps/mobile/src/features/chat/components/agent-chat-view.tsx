@@ -10,6 +10,7 @@ import { ChatChannelWorkRow } from "@/features/channels/components/chat-channel-
 import { useChannelList } from "@/features/channels/components/use-channels";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useChatPullPreference, useChatSwipePreference } from "@/features/settings/model/chat-swipe";
+import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
 import { useAgentActivity } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
@@ -464,6 +465,7 @@ export function MobileChatView({
     [agent.id, agent.serverId],
   );
   const workActivity = workChannel ? liveActivity : undefined;
+  const working = Boolean(conversation?.activeTurnId);
   // One element while its inputs stay, so a new render of this screen does not draw the list again.
   // The active side sessions show as one quiet tray row above the composer, as on the desktop.
   const activityAccessory = useMemo(
@@ -473,9 +475,10 @@ export function MobileChatView({
           <ChatChannelWorkRow channel={workChannel} activity={workActivity} serverId={agent.serverId} />
         ) : null}
         <ChatSessionsTray agent={agent} />
+        <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
       </>
     ),
-    [workChannel, workActivity, agent],
+    [workChannel, workActivity, agent, working],
   );
   return (
     <ChatView

@@ -46,6 +46,9 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
     (dialog.kind === "open" ? undefined : dialog.serverId) ?? store.activeServerId(),
   );
   const here = () => serverId() === store.activeServerId();
+  const setDisconnected = () => {
+    if (!here()) setOtherConnected(false);
+  };
 
   const [remoteBots, setRemoteBots] = createSignal<RoomBot[]>([]);
   createEffect(
@@ -86,8 +89,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
     me: null,
     features: [],
   });
-  const [connected, setConnected] = createSignal(true);
-  const signedOut = () => (here() ? store.state.connected === false || !connected() : !otherConnected());
+  const signedOut = () => (here() ? store.state.connected === false : !otherConnected());
   const signIn = (): SignInNotice =>
     signedOut()
       ? () => <ChannelBridgeSignIn serverId={serverId() || channels.bridgeServer()?.id} onOpen={store.close} />
@@ -98,9 +100,10 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   let pause: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(pause));
   function ask(next: string) {
-    void store.execute({ kind: "contacts", query: next }, serverId()).then(
+    const target = serverId();
+    void store.execute({ kind: "contacts", query: next }, target).then(
       (result) => {
-        if (query === next) setContacts(result.contacts ?? []);
+        if (query === next && serverId() === target) setContacts(result.contacts ?? []);
       },
       () => undefined,
     );
@@ -123,8 +126,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   /** Shows the chat that the host made. False when the server is signed out, or the window moves to it. */
   async function arrive(result: SharedRoomsResult): Promise<boolean> {
     if (!result.connected) {
-      if (here()) setConnected(false);
-      else setOtherConnected(false);
+      setDisconnected();
       return false;
     }
     if (!result.channelId) return true;
@@ -175,7 +177,8 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
           signIn={signIn()}
           onJoin={(agentIds) => join({ kind: "accept", invitationId: dialog.invitationId, agentIds, guests })}
           onDecline={async () => {
-            await store.execute({ kind: "decline", invitationId: dialog.invitationId }, serverId());
+            const result = await store.execute({ kind: "decline", invitationId: dialog.invitationId }, serverId());
+            if (!result.connected) return setDisconnected();
             store.close();
             await store.refresh();
           }}
@@ -199,6 +202,7 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
   return (
     <InvitePeopleDialogView
       failed={dialog.failed ?? []}
+      roomName={channels.state.channels.find((channel) => channel.id === dialog.channelId)?.room?.name ?? ""}
       me={here() ? store.state.me : other().me}
       contacts={contacts()}
       onQuery={search}
@@ -206,13 +210,13 @@ function SharedRoomDialog(props: { dialog: OpenDialog }) {
       signIn={signIn()}
       onInvite={async (people) => {
         const result = await store.execute({ kind: "invite", channelId: dialog.channelId, people }, serverId());
-        if (!result.connected) return void setConnected(false);
-        await channels.refresh();
+        if (!result.connected) return void setDisconnected();
+        void channels.refresh().catch(() => undefined);
         return result.failed ?? [];
       }}
       onLink={async () => {
         const result = await store.execute({ kind: "link", channelId: dialog.channelId }, serverId());
-        if (!result.connected) return void setConnected(false);
+        if (!result.connected) return void setDisconnected();
         if (!result.link) throw new Error(t("sharedRooms.failed"));
         return result.link;
       }}
@@ -237,8 +241,11 @@ function LeaveRoomDialog(props: {
   // Read once: the room goes while the dialog closes, and its text must stay.
   const shown = room();
   const description = () => {
-    if (shown?.role !== "owner") return t("sharedRooms.leaveMember");
-    return t(shown.people.length > 1 ? "sharedRooms.leaveOwner" : "sharedRooms.leaveLast");
+    const leaving =
+      shown?.role === "owner"
+        ? t(shown.people.length > 1 ? "sharedRooms.leaveOwner" : "sharedRooms.leaveLast")
+        : t("sharedRooms.leaveMember");
+    return [leaving, t("sharedRooms.savedHistory")].join(" ");
   };
   return (
     <ConfirmDialog
@@ -251,7 +258,8 @@ function LeaveRoomDialog(props: {
       onCancel={store.close}
       onConfirm={async () => {
         try {
-          await store.execute({ kind: "leave", channelId: props.channelId }, props.serverId);
+          const result = await store.execute({ kind: "leave", channelId: props.channelId }, props.serverId);
+          if (!result.connected) throw new Error(t("sharedRooms.failed"));
           store.close();
           await channels.refresh();
           await store.refresh();

@@ -1288,6 +1288,22 @@ async function uiChecks(): Promise<void> {
       }),
     );
 
+    await check("ui: reopening a saved chat still reaches the newest message while the host is slow", () =>
+      onPage("", "reopened", async (page) => {
+        const first = await timeOpening(page, "saved");
+        await page
+          .getByRole("button", { name: /I pulled together/u })
+          .first()
+          .click();
+        await line(page, 29).waitFor({ state: "detached" });
+        const reopened = await timeOpening(page, "saved");
+        assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
+        const update = await timeOpening(page, "update");
+        await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+        return { first, reopened, update };
+      }),
+    );
+
     await check("ui: a reader who scrolls up in a saved chat stays there when the live page arrives", () =>
       onPage("", "scrolled", async (page) => {
         await timeOpening(page, "saved");

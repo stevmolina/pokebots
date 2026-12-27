@@ -7,7 +7,7 @@ import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references
 import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
 import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
-import { type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { roomAuthorPicture, type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import CircleX from "lucide-react-native/icons/circle-x";
@@ -1087,13 +1087,23 @@ const MessageRow = memo(function MessageRow({
               <BloubAvatarThumbnail
                 agentId={speaker?.id}
                 serverId={speaker?.serverId}
+                {...(roomFace
+                  ? { imageUrl: roomAuthorPicture(shared.roomPeople ?? [], sharedAuthor?.owner ?? "", speakerName) }
+                  : {})}
                 seed={speaker?.avatarSeed ?? roomFace?.seed ?? message.speaker.id}
                 hue={speaker?.avatarHue ?? roomFace?.hue ?? null}
                 color={speaker?.avatarColor ?? roomFace?.color ?? null}
                 size={20}
               />
             ) : null}
-            {personBubble ? <ProfileAvatar neutral name={speakerName} size={20} /> : null}
+            {personBubble ? (
+              <ProfileAvatar
+                neutral
+                name={speakerName}
+                imageUrl={roomAuthorPicture(shared.roomPeople ?? [], speakerName)}
+                size={20}
+              />
+            ) : null}
             <Typography.Paragraph type="body-xs" className="shrink text-muted" numberOfLines={1}>
               {message.superseded ? t("mobile.chat.speaker.superseded", { name: speakerName }) : speakerName}
               {/* In the same line of text, so long names end in one ellipsis. */}

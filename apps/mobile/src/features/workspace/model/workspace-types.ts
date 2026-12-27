@@ -28,6 +28,7 @@ import type {
   AgentNotificationLevelsSnapshot,
   AgentPlanCardSettings,
   AgentProviderId,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentSessionPlacements,
   AgentSessionSettings,
@@ -1237,6 +1238,8 @@ export interface MobileWorkspaceContextValue {
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   /** True when the host advertises `agent-threads-v1`: a member who can message an agent can rename and delete its threads. */
   canEditThreads: (serverId: string) => boolean;
+  /** True when the host advertises `agent-thread-purpose-v1`: internal work of an agent can become a chat of its own. */
+  canPromoteThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-reads-v1`: the host keeps the person's read mark of each thread. */
   canReadThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-files-v1`: a message in a thread can carry files. */
@@ -1257,6 +1260,8 @@ export interface MobileWorkspaceContextValue {
    * another machine. The phone only chooses; it never runs a session.
    */
   canChooseSessionMachine: (serverId: string) => boolean;
+  /** The host can choose a machine on the first send of a new thread. */
+  canAutoPlaceSession: (serverId: string) => boolean;
   /** True when the host advertises `workflows-v1`. The host shows each member the workflows of their agents. */
   canUseWorkflows: (serverId: string) => boolean;
   listWorkflows: (serverId: string) => Promise<WorkflowSummary[]>;
@@ -1311,7 +1316,7 @@ export interface MobileWorkspaceContextValue {
       clientMessageId: string;
       /** The model of the new thread. Send it only with `canSetThreadRuntime`. */
       runtime?: AgentTaskRuntime;
-      /** The machine of the new thread: a runner id. Send it only with `canChooseSessionMachine`. */
+      /** A runner id with `canChooseSessionMachine`, or Auto with `canAutoPlaceSession`. */
       runOn?: string | null;
     },
     serverId: string,
@@ -1346,11 +1351,15 @@ export interface MobileWorkspaceContextValue {
   updateSessionPlacement: (input: UpdateSessionPlacementInput, serverId: string) => Promise<SessionPlacementResult>;
   /** Deletes a thread, its conversation, its files and its queued messages for good. */
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
+  /** Makes the internal work of an agent a chat of its own. */
+  promoteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   /**
    * Copies the agent's chat (`taskId` null) or a thread through the turn of `messageId` into a new
    * thread. No turn starts. A retry with the same `requestId` answers the same thread.
    */
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
+  /** The messages of a server that wait for their turn. `live` is false when the host sends no change event. */
+  loadQueueWaits: (serverId: string) => Promise<{ waits: AgentQueueWait[]; live: boolean }>;
   /** The person's read mark of each open thread of the agent. The member's devices share it. */
   loadAgentThreadReads: (agentId: string, serverId: string) => Promise<AgentTaskReadState[]>;
   /** Moves the person's read mark of a thread to a message that they see. */
@@ -1481,6 +1490,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
+  | "canPromoteThreads"
   | "canReadThreads"
   | "canAttachThreadFiles"
   | "canPinMessages"
@@ -1488,6 +1498,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canBranchThreads"
   | "canSetThreadRuntime"
   | "canChooseSessionMachine"
+  | "canAutoPlaceSession"
   | "canUseWorkflows"
   | "canUseWorkflowGitHub"
   | "canUseWorkflowChats"

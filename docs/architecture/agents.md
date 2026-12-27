@@ -7,7 +7,8 @@ messages, runs routines, and answers pending questions and approvals for an enab
 reads delivery results, changes the agent's model and account, and starts a new chat. [docs/automation.md](../automation.md) has the routes and the
 commands. The listener runs only while at least one agent has `allowAutomation`, and binds
 `127.0.0.1` on a free port. It writes the URL and a new bearer token to `<userData>/automation/`
-(folder `0700`, files `0600`) and deletes them when it stops. It refuses any request with an
+(folder `0700`, files `0600`) and deletes them when it stops. It also copies `resources/cli/wake.sh` and
+`wake.ps1` there, so the path in a prompt stays the same after an update, and keeps them when it stops. It refuses any request with an
 `Origin` header or a foreign `Host` before it checks the token, so a web page cannot reach it. Each
 agent accepts at most `automationRunsPerHour` messages and routine runs from scripts in one hour, so
 a script that loops cannot spend the user's quota. The value is an account default
@@ -16,10 +17,23 @@ Agents › Local scripts.
 
 A run is a manual routine run with the payload after the instruction, so no Team API protocol, run
 kind or sender changes. The payload is in the run row, and `resumePendingRuns` sends it again after a
-crash. The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
+crash. The `run-created` event of a script run keeps its `waitId`, so the recovery wakes only the wait
+that the event named; a run that an older version made has no such record and wakes no wait. The run row
+gets its delivery in one transaction with the woken wait. One gap stays: when the host dies after it
+stored the delivery and before that transaction, the turn can start on the next start before the
+recovery, and then its input does not repeat the request of the wait.
+
+`idempotencyKey` needs no column. `scriptRunId` (`src/backend/agent/routine-run-key.ts`) makes the run ID
+from the agent, the routine and the key, so the primary key of the run table allows one run for each
+event, and the event keeps a digest of the payload and `waitId` to refuse another event with the same key.
+`RoutineScheduler` shares one delivery attempt between requests at the same time and the recovery, and
+the delivery has its own mailbox key from the run ID. `admit` takes a slot of the hourly limit only for a
+new run. The key lasts as long as the run row, which only a delete of the routine or the agent removes.
+
+The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
 changes it: the general Team API agent parser and the agent profile tools do not accept it, the
 general remote IPC update refuses it, and duplication does not copy it. When the flag is
-on, the developer instructions name the two file paths, never the token.
+on, the developer instructions name the path of the wake command, never the token.
 
 An owner or administrator can also change the flag through the existing `agent-host-settings-v1`
 routes. Desktop, web and mobile clients use these routes. The general agent update route keeps
@@ -673,11 +687,35 @@ The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limi
 descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
 turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. The server-wide `TurnSlots` limit is
-separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
+separate: `MemoryHold.turnBudget` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
+
+A message that waits is shown, never read as finished. `DrainScheduler.queueWaits` gives one
+`AgentQueueWait` for each chat (the agent's own chat and each side thread) that has no turn and has an
+open message: `queued` or `starting`, when the host accepted the message, and for `queued` a reason
+(`server-full`, `low-memory`, `agent-busy`, `usage-limit`, `sign-in`, `provider-starting` or `other`).
+The read changes nothing. `QueueWaitTracker` sends `queue-waits-changed` only when a wait appears,
+changes or ends, and checks again every 5 seconds only while a wait exists. Desktop, web and phone
+derive the chat state with `chatRun` and `taskQueueStatus` (`packages/team-client/src/chat-state.ts`):
+needs the user, usage limit, working, starting, queued, failed, done. A queued chat stays in Working.
+`scripts/queue-wait-status-e2e.ts` checks it.
+
+A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
+an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
+background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message
+starts at once while background work fills the rest. A queue keeps its order: background work ahead of a
+person's message in the same chat starts with the priority of that person. Three more limits apply to background turns only.
+One agent uses at most half of the background slots; its task limit can only lower that. At most
+`BACKGROUND_STARTS_AT_ONCE` (2) start their provider together, so routines that are due at the same
+minute start one after the other; their runs keep their scheduled time and their order. A start that
+takes more than 15 seconds no longer holds the next one. On a server, `PressureGovernor`
+(`src/main/server-pressure.ts`) also reads the pressure stall information of the kernel every 5 seconds:
+after 2 high samples it halves the background turns, down to 1, and after each 30 calm seconds it gives
+one back. It never stops a turn, never changes a total that an owner or admin set, and limits nothing on
+a kernel that reports no pressure.
 
 The chat header shows a tab for the main thread and one for each open side thread, a "+" button and a
 menu of all threads with an "Archived" group (`packages/ui/src/features/conversation/threads/`). The

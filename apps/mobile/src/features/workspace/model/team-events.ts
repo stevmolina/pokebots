@@ -52,11 +52,22 @@ export function syncEventQueries(
   scope: QueryScope,
   serverId: string,
   event: WorkspaceTeamEvent,
+  /** The host serves `agent-thread-purpose-v1`. */
+  purposed: boolean,
 ): void {
   if (event.type === "queue-changed" || event.type === "queue-invalidated") {
     void applyMobileQueueEvent(queryClient, serverId, event);
   }
-  applyTaskEvent(queryClient, scope, serverId, event);
+  applyTaskEvent(queryClient, scope, serverId, event, purposed);
+  const waitsKey = queryKeys.queueWaits(scope, serverId);
+  // The snapshot comes on each connect. A host without the change event is read after a queue change.
+  if (
+    event.type === "queue-waits-changed" ||
+    event.type === "runtime-snapshot" ||
+    ((event.type === "queue-changed" || event.type === "agent-tasks-changed") &&
+      queryClient.getQueryData<{ live: boolean }>(waitsKey)?.live === false)
+  )
+    void queryClient.invalidateQueries({ queryKey: waitsKey });
   if (event.type === "shiply-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.shiply(scope, serverId) });
     return;

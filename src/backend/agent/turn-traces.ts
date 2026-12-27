@@ -14,6 +14,8 @@ import { redactText } from "@pokebots/logging";
 
 interface RunningTrace {
   startedAt: string;
+  opened: Set<string>;
+  nestedChildren: Set<string>;
   steps: Map<string, ConversationTraceStep>;
 }
 
@@ -26,7 +28,7 @@ export class TurnTraces {
   readonly #turns = new Map<string, RunningTrace>();
 
   begin(turnId: string, startedAt: string): void {
-    this.#turns.set(turnId, { startedAt, steps: new Map() });
+    this.#turns.set(turnId, { startedAt, opened: new Set(), nestedChildren: new Set(), steps: new Map() });
   }
 
   /**
@@ -74,12 +76,33 @@ export class TurnTraces {
     if (event.completed && event.failed) step.failed = true;
   }
 
+  /** A nested child inherits only PR attribution, never tool or approval permissions. */
+  nestedTurn(child: string): string | undefined {
+    for (const [turnId, trace] of this.#turns) if (trace.nestedChildren.has(child)) return turnId;
+    return undefined;
+  }
+
+  nestedChild(turnId: string, child: string): void {
+    this.#turns.get(turnId)?.nestedChildren.add(child);
+  }
+
+  opened(turnId: string, url: string): void {
+    const trace = this.#turns.get(turnId);
+    // Keep one over the scan limit so a large batch cannot look like a single PR.
+    if (trace && trace.opened.size < 11) trace.opened.add(url);
+  }
+
   /** The trace of a turn that ends now, without its usage. It removes the turn. */
   take(turnId: string, endedAt: string): ConversationTurnTrace | null {
     const trace = this.#turns.get(turnId);
     this.#turns.delete(turnId);
     if (!trace) return null;
-    return { startedAt: trace.startedAt, endedAt, steps: [...trace.steps.values()] };
+    return {
+      startedAt: trace.startedAt,
+      endedAt,
+      ...(trace.opened.size ? { openedPullRequests: [...trace.opened] } : {}),
+      steps: [...trace.steps.values()],
+    };
   }
 
   drop(turnId: string): void {

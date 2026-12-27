@@ -837,6 +837,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Wczytywanie pliku instrukcji…",
   "mobile.agent.instructionsFile.unsupported": "Ten host nie może edytować pliku instrukcji ze zdalnego urządzenia.",
   "mobile.agent.runOn.title": "Uruchom na",
+  "mobile.agent.runOn.auto": "Auto",
+  "mobile.agent.runOn.autoDescription": "Wybiera komputer po wysłaniu pierwszej wiadomości.",
+  "mobile.agent.runOn.autoMachine": "Auto · {machine}",
+  "mobile.agent.runOn.autoPinned": "Ten czat pozostaje na tym komputerze, dopóki go nie przeniesiesz.",
   "mobile.agent.runOn.home": "Ten serwer (główny)",
   "mobile.agent.runOn.offline": "Offline",
   "mobile.agent.runOn.note":
@@ -849,5 +853,6 @@ export const messages = {
     "Folder pracy nie jest repozytorium git, więc jego pliki zostają na starym komputerze.",
   "mobile.agent.runOn.workNoRemote":
     "Repozytorium git nie ma zdalnego repozytorium, więc jego praca zostaje na starym komputerze.",
+  "mobile.agent.runOn.workStayed": "Pliki robocze zostały na poprzednim komputerze.",
   "mobile.agent.runOn.workFailed": "Nowy komputer nie mógł pobrać gałęzi {branch}. Pobierz ją ręcznie.",
 } as const satisfies PartialTranslation<typeof source>;

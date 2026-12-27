@@ -22,6 +22,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentRuntimeSnapshot,
   AgentSessionPlacements,
@@ -144,6 +145,7 @@ import {
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentDefaults,
   type AgentModelChoice,
+  AUTO_MACHINE_ID,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -276,8 +278,14 @@ import type { ProviderAccountStore } from "./agent/provider-account-store";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from "./agent/provider-diagnostics";
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
+import { QueueWaitTracker } from "./agent/queue-waits";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
-import { type RoutineMutationOptions, RoutineScheduler, toRoutineOperationFailed } from "./agent/routine-scheduler";
+import {
+  type RoutineMutationOptions,
+  RoutineScheduler,
+  type ScriptRunInput,
+  toRoutineOperationFailed,
+} from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
@@ -354,7 +362,13 @@ import {
   type StageConversation,
 } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
-import { listThreadRunOn, sessionRunOn, setChatRunOn, setThreadRunOn } from "./agent-threads/session-placement";
+import {
+  autoPlacedThreads,
+  listThreadRunOn,
+  sessionRunOn,
+  setChatRunOn,
+  setThreadRunOn,
+} from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
@@ -760,6 +774,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #scope = Scope.makeUnsafe();
   /** User sends still before their mailbox write, by idempotency key: a retry joins the first call. */
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
+  // Reserve the slot until the first turn appears in activeSnapshots, including while its send waits.
+  readonly #autoStarts = new Map<
+    string,
+    { agentId: string; target: string | null; taskId: string | null; submitting: boolean }
+  >();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
   readonly #store: AgentStore;
@@ -772,6 +791,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #waits: AgentWaits;
   /** The side threads with an unfinished plan that the last snapshot named, by agent. */
   readonly #planWaits = new Map<string, string>();
+  /** The chats with internal work at the last sent snapshot, as `#planWaitsChanged` compares them. */
+  #delegating = "";
   readonly #tasks: AgentTasks;
   readonly #history: AgentHistoryTransfer;
   readonly #messageDeletion: MessageDeletion;
@@ -806,6 +827,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
+  readonly #queueWaits = new QueueWaitTracker({
+    read: () => this.#drain.queueWaits(),
+    changed: () => this.#emit({ type: "queue-waits-changed" }),
+  });
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #queue: QueueControls;
@@ -1041,8 +1066,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Read late: the attention registry is built further down this constructor.
         waitsForPerson: (agentId, threadId) => this.#attention.hasAttentionForThread(agentId, threadId),
         neededForUserOrRoutine: ({ agentId, threadId, routineId }) => {
-          if (this.#reader.hasUnreadOutput(threadId) || store.database.pinnedThreadMessageCount(threadId) > 0)
-            return true;
+          // Nobody opens internal work to read it: the chat that asked for it has the result.
+          const unread = !this.#tasks.isInternalThread(threadId) && this.#reader.hasUnreadOutput(threadId);
+          if (unread || store.database.pinnedThreadMessageCount(threadId) > 0) return true;
           if (routineId === null) return false;
           const routine = this.#routines.getRecord(agentId, routineId);
           return routine?.active === true && routine.runIn === "thread" && routine.trigger.kind === "schedule";
@@ -2325,6 +2351,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
+        endsDelegation: (agentId, taskId, deliveries) => this.#tasks.endsDelegation(agentId, taskId, deliveries),
+        requestToAnswer: (taskId, deliveries) => this.#tasks.requestToAnswer(taskId, deliveries),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits.list(agentId).waits.some((wait) => deliveryIds.includes(wait.requestMessageId)),
         routineAnswered: (agentId, deliveryId, answer) => {
@@ -2356,7 +2384,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
-        postAgentTaskResult: (delivery, text) => this.#postAgentTaskResult(delivery, text),
+        postAgentTaskResult: (delivery, text, laterTurnId) => this.#postAgentTaskResult(delivery, text, laterTurnId),
         interruptStoppedLaunch: (delivery, threadId, turnId) =>
           this.#interruptStoppedLaunch(delivery, threadId, turnId),
       },
@@ -2745,24 +2773,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
-   * The chats that are not done and that nothing runs for now: an open wait (`await_event`), or a last turn
-   * that ended with open steps in its plan. Clients show them in Working with `backgroundWork`.
+   * The chats that are not done and that nothing runs for now: an open wait (`await_event`), a last turn
+   * that ended with open steps in its plan, or work that another agent or thread still does for the chat. Clients
+   * show them in Working with `backgroundWork`.
    */
   #waitingChats(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
     const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
     return [
       ...this.#waits.waitingChats().filter(({ agentId }) => agentIds.has(agentId)),
+      ...this.#tasks.chatsWithOpenWork().filter(({ agentId }) => agentIds.has(agentId)),
       ...this.#tasks.unfinishedPlans(agentIds, plansSince),
     ];
   }
 
-  /** Sends the snapshot when a turn left or closed the open plan of a side thread. */
+  /** Sends the snapshot when a turn left or closed the open plan of a side thread, or a chat got or ended internal work. */
   #planWaitsChanged(agentId: string): void {
     if (!this.#initialized || this.#stopping) return;
     const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
     const plans = this.#tasks.unfinishedPlans(new Set([agentId]), plansSince);
     const key = plans.map(({ taskId, since }) => `${taskId}@${since}`).join(",");
-    if ((this.#planWaits.get(agentId) ?? "") === key) return;
+    // The chat can belong to another agent than the worker that changed.
+    const delegating = this.#tasks
+      .chatsWithOpenWork()
+      .map((chat) => `${chat.agentId}/${chat.taskId ?? ""}@${chat.since}`)
+      .join(",");
+    if ((this.#planWaits.get(agentId) ?? "") === key && this.#delegating === delegating) return;
+    this.#delegating = delegating;
     if (key) this.#planWaits.set(agentId, key);
     else this.#planWaits.delete(agentId);
     this.#emitRuntimeSnapshot();
@@ -3045,7 +3081,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** A run that a local script starts through the automation server. Only for agents that allow it. */
   readonly runRoutineFromAutomation = Effect.fn("AgentService.runRoutineFromAutomation")(function* (
     this: AgentService,
-    input: TestRoutineInput & { payload: string; waitId?: string },
+    input: ScriptRunInput,
   ) {
     yield* lifecycleStep("validate automation run", () => {
       this.#requireAutomationAllowed(input.agentId);
@@ -5416,9 +5452,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  #postAgentTaskResult(context: DeliveryContext, text: string): boolean {
+  #postAgentTaskResult(context: DeliveryContext, text: string, laterTurnId?: string): boolean {
     const mark = readSharedRoomLaunchMark(context.agentTaskRequest?.messageId);
     if (mark) {
+      // The channel closes the action once.
+      if (laterTurnId) return true;
       const status = this.#mailbox.getDelivery(context.delivery.id)?.delivery.status;
       this.channels.shared.actionEnded(mark, context.delivery.recipientAgentId, {
         completed: status === "completed",
@@ -5431,7 +5469,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const attempts = this.#mailbox.agentTaskStopRequested(context.delivery.id) ? 1 : 2;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        this.#tasks.postLaunchResult(context, this.#mcp.redact(text));
+        this.#tasks.postLaunchResult(context, this.#mcp.redact(text), laterTurnId);
         return true;
       } catch (error) {
         if (attempt === attempts) this.#emitError("agent_task_result_failed", error, context.delivery.recipientAgentId);
@@ -6107,6 +6145,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
       this.#routines.skipMissed(new Date(), options.heldRoutines);
       this.#channelRoutines.skipMissed(new Date(), options.heldRoutines);
+      this.#linkPastDelegations();
       this.#initialized = true;
       this.#memoryHold.start();
     });
@@ -6841,6 +6880,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     yield* this.#turn.dispose();
     yield* this.#usageLimits.dispose();
+    yield* this.#queueWaits.dispose();
     this.#drain.dispose();
     this.#queue.dispose();
     this.#planContinuation.dispose();
@@ -7225,6 +7265,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((queue) => this.#mailboxSync.withHold(queue));
   }
 
+  /**
+   * The chats with a message that waits for its turn or starts, with the reason: each agent's own chat
+   * and its side threads (`agent-queue-waits-v1`).
+   */
+  listQueueWaits(): AgentQueueWait[] {
+    return this.#initialized ? this.#drain.queueWaits() : [];
+  }
+
   listWaits(agentId: string): AgentWaitsSnapshot {
     return this.#waits.list(agentId);
   }
@@ -7232,6 +7280,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** The user cancels an open wait. */
   cancelWait(agentId: string, waitId: string): void {
     this.#waits.cancel(agentId, waitId);
+  }
+
+  /** The workers that `agent-thread-lineage-v1` names. It has no thread that `start_task` or `send_message` made. */
+  launchedTaskIds(): ReadonlySet<string> {
+    return this.#mailbox.launchedTaskIds();
   }
 
   listTasks(agentId: string): AgentTasksSnapshot {
@@ -7344,64 +7397,90 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const titleText =
       input.text.trim() ||
       (input.attachmentDraftIds?.[0] ? (this.#mailbox.draftName(input.attachmentDraftIds[0]) ?? "") : "");
-    yield* lifecycleStep("start task", () => {
-      if (!this.listAgents().some((agent) => agent.id === input.agentId))
-        throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
+    const agent = yield* lifecycleStep("start task", () => {
+      const current = this.listAgents().find((item) => item.id === input.agentId);
+      if (!current) throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
+      return agentWithThreadRuntime(current, input.runtime ?? null);
     });
-    // A start with files and no text takes its title from the first file.
-    const task = yield* this.#tasks
-      .create(input.agentId, titleText, "user")
-      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
-    // A thread that starts on its own model gets it before its first message can start a turn.
-    if (input.runtime) {
-      const runtime = input.runtime;
-      yield* this.#applyTaskRuntime(task, runtime, true).pipe(
-        Effect.tapError(() =>
-          Effect.sync(() => {
-            this.#tasks.discard(task);
-            this.#tasks.changed(task.agentId);
-          }),
-        ),
-      );
-    }
-    // A thread that starts on a runner is placed before its first message can start a turn there.
-    if (input.runOn) {
-      const runOn = input.runOn;
-      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }).pipe(
-        Effect.tapError(() =>
-          Effect.sync(() => {
-            this.#tasks.discard(task);
-            this.#tasks.changed(task.agentId);
-          }),
-        ),
-      );
-    }
-    this.#tasks.changed(task.agentId);
-    const receipt = yield* this.sendMessage(
-      {
-        agentId: task.agentId,
-        taskId: task.taskId,
-        text: input.text,
-        ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
-        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
-      },
-      sender,
-      timezone,
-    ).pipe(
-      // A task without its first message is no use: it goes, and the user can send again.
-      Effect.tapError(() =>
+    const auto = input.runOn === AUTO_MACHINE_ID;
+    const provisional = auto ? randomUUID() : null;
+    let key: string | null = provisional;
+    return yield* Effect.gen({ self: this }, function* () {
+      const runOn = yield* lifecycleStep("choose session machine", () => {
+        if (!auto) return input.runOn ?? null;
+        // Only a runner with an isolated folder and its own account is available remotely.
+        const homeOnly = Boolean(
+          workspaceAccessEnforced(agent) ||
+            agent.additionalFolders?.length ||
+            agent.excludedFolders?.length ||
+            input.attachmentDraftIds?.length ||
+            agent.pinnedAccountId ||
+            (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
+        );
+        const target = this.#sessionRunners?.autoRunOn?.(
+          sender?.id ?? null,
+          agent.id,
+          providerForAgent(agent),
+          homeOnly,
+          // A repository address requires GitHub reachability. Never send the text to candidate machines.
+          /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(input.text),
+        );
+        if (target === undefined) throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
+        // Do not yield between measuring capacity and reserving the last slot.
+        if (provisional)
+          this.#autoStarts.set(provisional, { agentId: agent.id, target, taskId: null, submitting: true });
+        return target;
+      });
+      // A start with files and no text takes its title from the first file.
+      const task = yield* this.#tasks
+        .create(input.agentId, titleText, "user")
+        .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
+      if (provisional) {
+        this.#autoStarts.delete(provisional);
+        key = task.threadId;
+        this.#autoStarts.set(key, { agentId: task.agentId, target: runOn, taskId: task.taskId, submitting: true });
+      }
+      const discard = () =>
         Effect.sync(() => {
+          this.#autoStarts.delete(task.threadId);
           this.#tasks.discard(task);
           this.#tasks.changed(task.agentId);
+        });
+      // Set both the runtime and the concrete placement before any message can start a turn.
+      if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
+      if (runOn || auto) {
+        yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }, auto).pipe(
+          Effect.tapError(discard),
+        );
+      }
+      this.#tasks.changed(task.agentId);
+      const receipt = yield* this.sendMessage(
+        {
+          agentId: task.agentId,
+          taskId: task.taskId,
+          text: input.text,
+          ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
+          ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
+        },
+        sender,
+        timezone,
+      ).pipe(Effect.tapError(discard));
+      this.#scheduleTaskTitle(task, titleText);
+      // The start answer names its first message, so the client settles its pending row by that id.
+      return {
+        ...this.#tasks.publicTask(task),
+        firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
+      };
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!key) return;
+          const slot = this.#autoStarts.get(key);
+          if (slot) slot.submitting = false;
+          if (!slot?.taskId || !this.#mailbox.taskBusy(agent.id, slot.taskId)) this.#autoStarts.delete(key);
         }),
       ),
     );
-    this.#scheduleTaskTitle(task, titleText);
-    // The start answer names its first message, so the client settles its pending row by that id.
-    return {
-      ...this.#tasks.publicTask(task),
-      firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
-    };
   }).bind(this);
 
   /** Moves a message that waits in the agent's own queue into a new task, so it starts beside the chat. */
@@ -7827,7 +7906,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * settle of the sidebar (`thread-settlement-v1`). `agentIds` limits it to some agents.
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
-  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<ThreadSettlementFacts & { storageThreadId: string }> {
+  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<
+    ThreadSettlementFacts & {
+      storageThreadId: string;
+      parentStorageId?: string | undefined;
+      launchedAt?: number | undefined;
+    }
+  > {
     const deleting = this.#removal.deleting();
     const agents = this.#store
       .list()
@@ -7839,10 +7924,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),
     );
     const waiting = new Set(
-      this.#waits.waitingChats().map(({ agentId, taskId }) => threadSettlementKey(agentId, taskId ?? "main")),
+      [...this.#waits.waitingChats(), ...this.#tasks.chatsWithOpenWork()].map(({ agentId, taskId }) =>
+        threadSettlementKey(agentId, taskId ?? "main"),
+      ),
     );
     const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
-    const facts: Array<ThreadSettlementFacts & { storageThreadId: string }> = [];
+    const origins = this.#mailbox.settlementOrigins();
+    const facts: Array<
+      ThreadSettlementFacts & {
+        storageThreadId: string;
+        parentStorageId?: string | undefined;
+        launchedAt?: number | undefined;
+      }
+    > = [];
     for (const { agent, tasks } of snapshots) {
       const limited = !this.#usageLimits.mayDrain(agent.id);
       if (agent.threadId) {
@@ -7913,8 +8007,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // A worker that the agent started again, for a chat that failed or was interrupted.
         const replacedAt =
           status === "failed" || status === "interrupted" ? this.#tasks.settlementReplacement(task) : null;
+        const origin = origins.get(task.id);
         facts.push({
           agentId: agent.id,
+          launchedAt: origin?.launchedAt,
+          parentStorageId: origin?.agentId === agent.id ? origin.threadId : undefined,
           threadId: task.id,
           storageThreadId: task.threadId,
           status,
@@ -7944,7 +8041,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const stamp = String(activityAt);
     const cached = this.#pullRequestScans.get(key);
     if (cached?.updatedAt === stamp) return cached.refs;
-    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId));
+    const opened = new Map<string, number>();
+    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened));
+    for (const ref of refs ?? []) {
+      const at = opened.get(
+        `https://github.com/${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}/pull/${ref.number}`,
+      );
+      if (at) ref.openedAt = at;
+    }
     this.#pullRequestScans.set(key, { updatedAt: stamp, refs });
     if (this.#pullRequestScans.size > PULL_REQUEST_SCAN_CACHE_LIMIT) {
       const oldest = this.#pullRequestScans.keys().next().value;
@@ -7963,6 +8067,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   renameTask(input: AgentTaskInput, title: string): void {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
+  }
+
+  /** A failed link leaves the older threads visible, as before, so it must not stop the start. */
+  #linkPastDelegations(): void {
+    try {
+      this.#tasks.linkPastDelegations();
+    } catch (error) {
+      logger.warn("Could not link past agent work to the chats that asked for it.", { error });
+    }
+  }
+
+  /** Makes internal work of another chat a chat of its own. */
+  promoteTask(input: AgentTaskInput): void {
+    this.#tasks.promote(this.#tasks.require(input.agentId, input.taskId));
   }
 
   #taskRuntimeBusy(task: AgentThreadRecord): boolean {
@@ -8194,7 +8312,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     port?.onAwaitedChanged?.(() => {
       if (this.#initialized && !this.#stopping) this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id));
     });
-    port?.setLocalActiveTurnCounter?.(() => {
+    port?.setLocalActiveTurnCounter?.((runOn = null) => {
       const seen = new Set<string>();
       let count = 0;
       for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
@@ -8204,8 +8322,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         seen.add(key);
         const threadKey =
           snapshot.threadId !== null && this.#conversation.isTaskThread(snapshot.threadId) ? snapshot.threadId : null;
-        if (sessionRunOn(this.#store.database, agentId, threadKey) !== null) continue;
+        if (sessionRunOn(this.#store.database, agentId, threadKey) !== runOn) continue;
         count += 1;
+      }
+      for (const [threadId, pending] of this.#autoStarts) {
+        if (
+          seen.has(threadId) ||
+          (!pending.submitting && (!pending.taskId || !this.#mailbox.taskBusy(pending.agentId, pending.taskId)))
+        ) {
+          this.#autoStarts.delete(threadId);
+        } else if (pending.target === runOn) count += 1;
       }
       return count;
     });
@@ -8215,8 +8341,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   listSessionPlacements(agentId: string): AgentSessionPlacements {
     const tasks = this.#tasks.snapshot(agentId).tasks;
     const taskOf = new Map(tasks.map((task) => [task.threadId, task.id]));
+    const automatic = autoPlacedThreads(
+      this.#store.database,
+      tasks.flatMap((task) => (task.threadId ? [task.threadId] : [])),
+    );
+    const autoTaskIds = tasks.filter((task) => task.threadId && automatic.has(task.threadId)).map((task) => task.id);
     return {
       agentId,
+      ...(autoTaskIds.length ? { autoTaskIds } : {}),
       chat: sessionRunOn(this.#store.database, agentId, null),
       threads: listThreadRunOn(this.#store.database, agentId).flatMap(({ threadId, runOn }) => {
         const taskId = taskOf.get(threadId);
@@ -8249,6 +8381,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly updateSessionPlacement = Effect.fn("AgentService.updateSessionPlacement")(function* (
     this: AgentService,
     input: UpdateSessionPlacementInput,
+    automatic = false,
   ): Effect.fn.Return<SessionPlacementResult, AgentLifecycleFailed> {
     yield* lifecycleStep("check chat owner", () =>
       requireNativeWriter(this.#store.database, input.agentId, input.taskId),
@@ -8265,7 +8398,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const publicThreadId = task ? task.threadId : agent.threadId;
     const current = sessionRunOn(this.#store.database, agent.id, task ? task.threadId : null);
     const target = input.runOn;
-    if (current === target) return { work: "none", branch: null };
+    if (current === target) {
+      if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId)))
+        yield* lifecycleStep("record session choice", () =>
+          setThreadRunOn(this.#store.database, task.threadId, target, automatic),
+        );
+      return { work: "none", branch: null };
+    }
     const busy = () =>
       task
         ? this.#mailbox.taskStarted(task.agentId, task.taskId) ||
@@ -8309,7 +8448,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     yield* lifecycleStep("store session placement", () => {
       requireNativeWriter(this.#store.database, input.agentId, input.taskId);
-      if (task) setThreadRunOn(this.#store.database, task.threadId, target);
+      if (task) setThreadRunOn(this.#store.database, task.threadId, target, automatic);
       else setChatRunOn(this.#store.database, agent.id, target);
       if (publicThreadId !== null) this.#store.database.deactivateProviderSessions(publicThreadId);
     });
@@ -8730,6 +8869,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cause: new Error(sourceText("error.backend.threadArchived")),
       });
     }
+    // A person who writes in internal work talks to it directly, so it becomes a chat of its own.
+    if (task) this.#tasks.promote(task);
     if (timezone !== undefined) this.#routines.noteDeliveryTimezone(delivery.delivery.id, timezone);
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
@@ -9287,17 +9428,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /** `responder` is absent for the person at this computer; the Team API gives the member who answers. */
+  onHumanApproval?: (approval: AgentApproval) => void;
   respondToApproval(
     input: RespondToApprovalInput,
     responder?: ApprovalResponder,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToApproval(input, responder)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToApproval", cause: failure.cause }),
-        ),
-      );
+    const approval = this.pendingApproval(input.requestId);
+    return this.#attention.respondToApproval(input, responder).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          if (approval) this.onHumanApproval?.(approval);
+        }),
+      ),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToApproval", cause: failure.cause })),
+    );
   }
 
   respondToBrowserSecret(input: LocalBrowserSecretResponse): Effect.Effect<void, AgentLifecycleFailed> {
@@ -9406,8 +9550,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emit(event: AgentEvent, memberId?: string): void {
     recordAgentRestartActivity(event);
     if (event.type === "turn-started" || event.type === "turn-completed") this.#observeTurn(event);
+    if (
+      event.type === "queue-changed" ||
+      event.type === "turn-started" ||
+      event.type === "turn-completed" ||
+      event.type === "agent-tasks-changed"
+    )
+      this.#queueWaits.touch();
     // The account in use is not saved: a new reading, as at start, sets it again.
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+    // A question to another agent's own chat starts and ends in a queue, and has no task event.
+    if (event.type === "queue-changed") this.#planWaitsChanged(event.snapshot.agentId);
     this.#liveVoice?.observe(event);
     if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);

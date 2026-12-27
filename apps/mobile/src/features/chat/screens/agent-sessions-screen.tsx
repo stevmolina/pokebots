@@ -11,6 +11,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AgentChatSwitcher } from "@/features/chat/components/agent-sessions-section";
+import { DelegatedWorkRow } from "@/features/chat/components/chat-delegated-work";
 import { ChatListSearch, useChatListPages } from "@/features/chat/components/chat-list-groups";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
@@ -28,6 +29,7 @@ import { useText } from "@/shared/lib/text";
 /** The route names in the app stack, such as `app/(app)/task/[taskId].tsx`. */
 const TASK_ROUTE = "task/[taskId]";
 const PINS_ROUTE = "pinned-messages";
+const WORK_ROUTE = "queued-messages";
 
 /**
  * The chats of an agent, from its name in the chat header. A tap opens a session and makes it the
@@ -47,6 +49,7 @@ export function AgentSessionsScreen() {
   const insets = useSafeAreaInsets();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
   const current = activeId || MAIN_THREAD_ID;
+  const taskId = current === MAIN_THREAD_ID ? undefined : current;
   // The agent's model is on top and the pinned messages are under the sessions.
   const pinsEnabled = useMessagePinsEnabled(serverId);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -132,6 +135,25 @@ export function AgentSessionsScreen() {
             pages={pages}
             onOpen={open}
             onNew={canUseTasks(serverId) ? () => open(DRAFT_THREAD_ID) : undefined}
+          />
+        ) : null}
+        {!searching && agent && canUseTasks(serverId) && current !== DRAFT_THREAD_ID ? (
+          <DelegatedWorkRow
+            agentId={agentId}
+            serverId={serverId}
+            taskId={taskId}
+            onOpen={() => {
+              void haptics.impact("soft");
+              sheetStack?.dispatch(
+                StackActions.replace(WORK_ROUTE, {
+                  chat: `${serverId}:${agentId}`,
+                  agentId,
+                  serverId,
+                  ...(taskId ? { taskId } : {}),
+                  all: "1",
+                }),
+              );
+            }}
           />
         ) : null}
         {!searching && pinsEnabled ? (

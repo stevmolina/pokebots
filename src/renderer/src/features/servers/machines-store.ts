@@ -54,7 +54,7 @@ const TRANSIENT_READ_ERRORS = new Set([
 ]);
 
 /** Whether a failed read should keep the last good value and try again. */
-function transientReadError(error: unknown): boolean {
+export function transientReadError(error: unknown): boolean {
   const reference = errorReference(error);
   if (!reference) return false;
   return TRANSIENT_READ_ERRORS.has(reference) || reference.startsWith("network/");

@@ -1,6 +1,7 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import {
+  type AgentQueueWait,
   type ConversationSubagent,
   type ConversationTurnTrace,
   type QueueDelivery,
@@ -10,7 +11,7 @@ import {
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { quotePreviewText } from "@pokebots/contracts/screen-context";
-import { chatActivity } from "@pokebots/team-client/chat-state";
+import { chatActivity, chatRun } from "@pokebots/team-client/chat-state";
 import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
@@ -51,13 +52,14 @@ function readPreferences(): Record<string, SidebarThreadPreference> | undefined 
  * member, so every device shows the same shelves, and it settles and wakes chats itself.
  */
 export interface ServerThreadSettlementSource {
-  canUpdateBackground: (serverId: string) => boolean;
   /** Whether the host of this server keeps the preferences. */
   supported: (serverId: string | undefined) => boolean;
   /** The states that the host gave last, or undefined before the first read. */
   snapshot: (serverId: string | undefined) => ThreadSettlementSnapshot | undefined;
-  /** Shows the changes at once and sends them to the host. */
+  /** Shows the changes at once and sends them to the host, now or when it answers again. */
   update: (serverId: string | undefined, patches: ThreadSettlementPatch[]) => void;
+  /** Keeps changes of this device for a host that did not say yet whether it keeps the preferences. */
+  holdUnanswered: (serverId: string | undefined, patches: ThreadSettlementPatch[]) => void;
 }
 
 /** The wire change for a sidebar change: a field set to undefined is cleared on the host. */
@@ -141,7 +143,13 @@ export function createActiveThreadPreferences(
         const patches = remote.get(entry.serverId) ?? [];
         patches.push(threadSettlementPatch(entry.agentId, entry.threadId, entry.patch));
         remote.set(entry.serverId, patches);
-      } else local.push(entry);
+      } else {
+        local.push(entry);
+        // Only a settle or an unsettle of the member names the reopen. The clean-up of an old state on this
+        // device does not, and it must not change what the host keeps.
+        if ("reopenedAt" in entry.patch)
+          server?.holdUnanswered(entry.serverId, [threadSettlementPatch(entry.agentId, entry.threadId, entry.patch)]);
+      }
     }
     applyLocal(local);
     for (const [serverId, patches] of remote) server?.update(serverId, patches);
@@ -153,8 +161,7 @@ export function createActiveThreadPreferences(
     },
     update: (serverId, agentId, threadId, patch) => applyPatches([{ serverId, agentId, threadId, patch }]),
     updateMany: applyPatches,
-    canUpdateBackground: server?.canUpdateBackground,
-  } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany" | "canUpdateBackground">;
+  } satisfies Pick<SidebarActiveThreads, "preference" | "update" | "updateMany">;
 }
 
 /**
@@ -249,6 +256,8 @@ export function sidebarMainThreadActivity(input: {
   messages: readonly ShelfMessage[];
   userAuthor: "you" | "user";
   queue: readonly QueueDelivery[];
+  /** The message of this chat that the host reports as waiting for its turn. */
+  wait?: AgentQueueWait | undefined;
   unread: boolean;
 }): SidebarThreadActivity {
   const { state, queue } = input;
@@ -270,16 +279,22 @@ export function sidebarMainThreadActivity(input: {
   // A chat that has a message time of its own has history. The preview text is not a signal: a new
   // chat shows "No messages yet", and a saved frame shows no preview at all for every chat.
   const hasHistory = threadAt > 0;
-  const phase = (() => {
-    if (state?.kind === "waiting") return "waiting";
-    if (input.limited || state?.kind === "limited") return "limited";
-    if (workId || input.backgroundWorkSince !== undefined || (state?.kind === "routine" && state.phase !== "failed"))
-      return "working";
-    if ((input.failed ?? messageActivity.failed) || (state?.kind === "routine" && state.phase === "failed"))
-      return "failed";
-    if (messageActivity.completed || hasHistory || input.unread || state?.kind === "responded") return "done";
-    return "idle";
-  })();
+  // A send that the host did not answer yet is work, until the queue shows that it waits.
+  const sending = input.workId === "sending" && !input.wait && !queue.some((item) => item.status === "queued");
+  const run = chatRun({
+    needsUser: state?.kind === "waiting",
+    limited: input.limited || state?.kind === "limited",
+    working:
+      sending ||
+      (input.workId !== undefined && input.workId !== "sending") ||
+      input.backgroundWorkSince !== undefined ||
+      (state?.kind === "routine" && state.phase === "running"),
+    deliveries: queue,
+    wait: input.wait,
+    failed: (input.failed ?? messageActivity.failed) || (state?.kind === "routine" && state.phase === "failed"),
+    done: messageActivity.completed || hasHistory || input.unread || state?.kind === "responded",
+  });
+  const { phase } = run;
   const progress = input.progress?.turnId === input.workId ? input.progress : undefined;
   const last = input.messages.at(-1);
   // Only provider reasoning items have these ids. Ordinary commentary can describe any step.
@@ -292,8 +307,9 @@ export function sidebarMainThreadActivity(input: {
   return {
     ...messageActivity,
     phase,
+    queue: run.queue,
     step:
-      phase === "working"
+      phase === "working" && !run.queue
         ? reasoning && !progress?.running
           ? "thinking"
           : chatActivity(progress?.activity)

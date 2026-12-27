@@ -1083,7 +1083,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
 
   function retryPendingSend(clientMessageId: string): void {
     const target = deps.currentTarget();
-    if (target) deps.pendingSends.retry(target, clientMessageId);
+    const send = deps.props.onSendMessage;
+    if (target)
+      deps.pendingSends.retry(target, clientMessageId, (pending) =>
+        send(pending.text, [], null, target, pending.clientMessageId),
+      );
   }
 
   /** Puts a failed message back in the composer. The composer must be empty, so nothing is lost. */

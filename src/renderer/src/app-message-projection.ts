@@ -493,7 +493,12 @@ function chatActionMarker(
     }));
     const status =
       message.exchange.direction === "incoming"
-        ? deliveryStatus(message.delivery?.status ?? targetDeliveries[0]?.status)
+        ? // The result of delegated work is stored with no delivery: it arrived when the message is complete.
+          deliveryStatus(
+            message.delivery?.status ??
+              targetDeliveries[0]?.status ??
+              (message.status === "completed" ? "completed" : undefined),
+          )
         : aggregateDeliveryStatus(targetDeliveries.map((delivery) => delivery.status));
     return {
       kind: "agent-message",

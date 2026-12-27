@@ -3,12 +3,14 @@ import {
   type AgentTask,
   type AgentTaskRuntime,
   type AgentTasksSnapshot,
+  AUTO_MACHINE_ID,
   type ConversationSnapshot,
   isQueuedMessageReceipt,
   type UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { isAgentTaskActive } from "@pokebots/team-client/agent-tasks";
+import { agentsOfLostParents, isInternalTask, purposeMayChange } from "@pokebots/team-client/chat-lineage";
 import { isHostDisconnect } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 import { currentText } from "@pokebots/ui/text";
@@ -99,11 +101,27 @@ export interface AgentTaskLists {
 }
 
 /** Keep fields that the released task event leaves to the list response. */
-export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasksSnapshot | undefined) {
+export function mergeTaskList(
+  snapshot: AgentTasksSnapshot,
+  previous: AgentTasksSnapshot | undefined,
+  /**
+   * The snapshot is an event of a host that says what each thread is for (`agent-thread-purpose-v1`). Its
+   * list says it, and its events do not. False for a list: a thread with no purpose in it shows.
+   */
+  purposed = false,
+) {
   const stored = new Map(previous?.tasks.map((task) => [task.id, task]));
   let staleQueue = false;
-  const tasks = snapshot.tasks.map((task) => {
+  /** A known thread can have another purpose now. */
+  let stalePurpose = false;
+  /** New threads that can be internal work. They have no row until the list says what they are for. */
+  const unplaced: AgentTask[] = [];
+  const tasks = snapshot.tasks.flatMap((task) => {
     const held = stored.get(task.id);
+    if (purposed && !held && task.origin === "agent" && task.purpose === undefined) {
+      unplaced.push(task);
+      return [];
+    }
     if (
       task.worker === undefined &&
       task.origin === "agent" &&
@@ -112,10 +130,12 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
     )
       staleQueue = true;
     if (!held) return task;
+    if (purposed && purposeMayChange(held, task)) stalePurpose = true;
     const next = { ...task };
     if (task.worker === undefined && held.worker && task.activeTurnId === held.activeTurnId)
       next.worker = { ...held.worker };
     if (task.parent === undefined && held.parent) next.parent = { ...held.parent };
+    if (task.purpose === undefined && held.purpose !== undefined) next.purpose = held.purpose;
     if (task.branch === undefined && held.branch) next.branch = { ...held.branch };
     // A remote event carries no own model: keep the one that the last list gave.
     if (task.runtime === undefined && held.runtime) next.runtime = { ...held.runtime };
@@ -135,7 +155,7 @@ export function mergeTaskList(snapshot: AgentTasksSnapshot, previous: AgentTasks
     }
     return next;
   });
-  return { tasks, staleQueue };
+  return { tasks, staleQueue, stalePurpose, unplaced };
 }
 
 /** What the waiting messages of a task are, as each list of the task gives them. */
@@ -244,11 +264,15 @@ export interface AgentTasksOptions {
    */
   runtimeSettable: () => boolean;
   refreshPendingRuntime?: () => boolean;
+  /** The server says what an agent made each thread for: this computer, or the `agent-thread-purpose-v1` routes. */
+  purposed?: () => boolean;
   /**
    * The server runs a session on another machine: this computer, or the `agent-thread-placement-v1`
    * routes. A server without it has no Run on menu.
    */
   placeable: () => boolean;
+  /** The server chooses a machine on the first send of a new chat. */
+  autoPlaceable: () => boolean;
   /**
    * A change of this value reads the lists of the active agent and of each agent with a running thread
    * again, for example when the agent starts again.
@@ -289,6 +313,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     port: () => (placeable() ? port().placement : undefined),
     scopeIsCurrent,
   });
+  const autoPlaceable = () => placeable() && options.autoPlaceable();
   // A reconnect or a start of the agent can change the machines (a runner that came online), and a read
   // that failed while the server was away should not wait for its retry.
   createEffect(options.reloadKey, () => placements.invalidate());
@@ -304,6 +329,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
   const listRequests = new Map<string, ListRequest>();
   const readRequests = new Map<string, symbol>();
+  /** The new threads that wait for a list read, by agent. See `mergeTaskList`. */
+  const unplacedTasks = new Map<string, Map<string, AgentTask>>();
   const unreadRequests = new Map<string, number>();
   /** The message that each thread's read mark last moved to, so a redraw does not send the same mark again. */
   const readMarks = new Map<string, string>();
@@ -402,14 +429,22 @@ export function createAgentTasks(options: AgentTasksOptions) {
    * a failed request starts the thread again. Returns true when a waiting message changed and the stored
    * list had a queue, when a thread became idle, when a thread with requests changed its state, or while
    * a stored request is queued: then only a new read of the list gives the full queue and the current
-   * requests.
+   * requests. `event` is true for a list from an event, which does not say what a new thread is for.
    */
-  function setSnapshot(snapshot: AgentTasksSnapshot): boolean {
+  function setSnapshot(snapshot: AgentTasksSnapshot, event = false): boolean {
     const ids = new Set(snapshot.tasks.map((task) => task.id));
-    const { tasks, staleQueue } = mergeTaskList(
+    const stored = untrack(() => lists.snapshots[snapshot.agentId]);
+    const { tasks, staleQueue, stalePurpose, unplaced } = mergeTaskList(
       snapshot,
-      untrack(() => lists.snapshots[snapshot.agentId]),
+      stored,
+      event && untrack(() => options.purposed?.() ?? false),
     );
+    const lostParents = untrack(() => agentsOfLostParents(() => Object.values(lists.snapshots), stored, snapshot));
+    const waiting = unplacedTasks.get(snapshot.agentId);
+    // One read answers for a new thread. Its next progress lines do not start the read again.
+    const newlyUnplaced = unplaced.some((task) => !waiting?.has(task.id));
+    if (unplaced.length > 0) unplacedTasks.set(snapshot.agentId, new Map(unplaced.map((task) => [task.id, task])));
+    else unplacedTasks.delete(snapshot.agentId);
     for (const task of tasks) {
       if (task.state !== "idle") finishTaskSend(task.id);
     }
@@ -427,7 +462,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
       for (const [taskId, conversation] of Object.entries(current.saved))
         if (conversation.agentId === snapshot.agentId && !ids.has(taskId)) delete current.saved[taskId];
     });
-    return staleQueue;
+    for (const agentId of lostParents) if (agentId !== snapshot.agentId) void loadTasks(agentId);
+    return staleQueue || stalePurpose || newlyUnplaced || lostParents.includes(snapshot.agentId);
   }
 
   function applySnapshot(snapshot: AgentTasksSnapshot): boolean {
@@ -436,7 +472,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       if (snapshot.tasks.some((task) => task.runtime !== undefined)) listRequests.delete(snapshot.agentId);
       else request.progressChanged = true;
     }
-    return setSnapshot(snapshot);
+    return setSnapshot(snapshot, true);
   }
 
   /**
@@ -728,11 +764,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
         if (request.progressChanged) {
           // Joined server events omit runtimes. Keep the newer task list and queue.
           const runtimes = new Map(snapshot.tasks.map((task) => [task.id, task.runtime]));
+          const placed = [...(unplacedTasks.get(agentId)?.values() ?? [])].flatMap((task) => {
+            const fresh = snapshot.tasks.find((entry) => entry.id === task.id);
+            return fresh ? mergeTaskList({ ...snapshot, tasks: [task] }, { ...snapshot, tasks: [fresh] }).tasks : [];
+          });
+          for (const task of placed) unplacedTasks.get(agentId)?.delete(task.id);
           setLists((current) => {
+            current.snapshots[agentId]?.tasks.unshift(...placed);
             for (const task of current.snapshots[agentId]?.tasks ?? []) {
               const fresh = snapshot.tasks.find((entry) => entry.id === task.id);
               if (fresh?.worker && task.activeTurnId === fresh.activeTurnId) task.worker = { ...fresh.worker };
               if (fresh?.parent) task.parent = { ...fresh.parent };
+              if (fresh?.purpose !== undefined) task.purpose = fresh.purpose;
               const runtime = runtimes.get(task.id);
               if (runtime !== undefined) task.runtime = runtime;
               if (fresh) {
@@ -749,13 +792,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
         return true;
       })
       .catch((error) => {
-        if (
-          !scopeIsCurrent() ||
-          listRequests.get(agentId) !== request ||
-          request.progressChanged ||
-          agentId !== activeAgentId()
-        )
-          return false;
+        if (!scopeIsCurrent() || listRequests.get(agentId) !== request) return false;
+        // Nothing says what the new threads are for, so they show. Their next change starts the read again.
+        const unplaced = [...(unplacedTasks.get(agentId)?.values() ?? [])];
+        unplacedTasks.delete(agentId);
+        if (unplaced.length > 0)
+          setLists((current) => {
+            current.snapshots[agentId]?.tasks.unshift(...unplaced);
+          });
+        if (request.progressChanged || agentId !== activeAgentId()) return false;
         const { t, errorMessage } = currentText();
         actionToast.error(errorMessage(error, t("conversation.threads.error.load")));
         return false;
@@ -845,9 +890,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
       .catch(() => undefined);
   }
 
-  /** The agent messages of a thread that the person has not read. An archived thread has none. */
+  /** The agent messages of a thread that the person has not read. An archived thread and internal work have none. */
   function unreadCount(task: AgentTask): number {
-    return task.state === "closed" ? 0 : (lists.unread[task.agentId]?.[task.id] ?? 0);
+    return task.state === "closed" || isInternalTask(task) ? 0 : (lists.unread[task.agentId]?.[task.id] ?? 0);
   }
 
   /** The unread agent messages of all open threads, by agent id. Agents without any are left out. */
@@ -960,6 +1005,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   const startIds = retryOperationIds(() => crypto.randomUUID());
 
+  function startPlacement(runOn: string | null | undefined): string | undefined {
+    if (!runOn || !untrack(placeable)) return undefined;
+    return runOn !== AUTO_MACHINE_ID || untrack(autoPlaceable) ? runOn : undefined;
+  }
+
+  function rememberStartedTask(task: AgentTask, runOn: string | undefined): void {
+    if (!scopeIsCurrent()) return;
+    rememberTask(task);
+    if (runOn) void placements.refreshAfterChange(task.agentId);
+  }
+
   /** Sends `attachmentDraftIds` only when there are files, so a server with text-only threads gets no new key. */
   async function startTask(
     agentId: string,
@@ -969,6 +1025,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<AgentTask | null> {
     const start = startIds([agentId, text, attachmentDraftIds]);
+    const target = startPlacement(runOn);
     const task = await runAction(
       () =>
         port().startTask({
@@ -977,13 +1034,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
           // Only a server that can keep it gets it: the picker is hidden on any other.
           ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-          ...(runOn && untrack(placeable) ? { runOn } : {}),
+          ...(target ? { runOn: target } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
     );
     if (!task) start.failed();
-    if (task && scopeIsCurrent()) rememberTask(task);
+    if (task) rememberStartedTask(task, target);
     return task;
   }
 
@@ -997,16 +1054,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
     runOn?: string | null,
   ): Promise<{ task: AgentTask } | { error: string | null; reference?: string | null }> {
     const id = clientMessageId ?? crypto.randomUUID();
+    const target = startPlacement(runOn);
     try {
       const task = await port().startTask({
         agentId,
         text,
         ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
         ...(runtime && untrack(runtimeSettable) ? { runtime } : {}),
-        ...(runOn && untrack(placeable) ? { runOn } : {}),
+        ...(target ? { runOn: target } : {}),
         clientMessageId: id,
       });
-      if (scopeIsCurrent()) rememberTask(task);
+      rememberStartedTask(task, target);
       return { task };
     } catch (error) {
       const { t, errorDetails } = currentText();
@@ -1205,6 +1263,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
       () => port().renameTask({ agentId, taskId, title }),
       "conversation.threads.error.rename",
     );
+    return done !== null;
+  }
+
+  /** Makes internal work a chat of its own. */
+  async function promoteTask(agentId: string, taskId: string): Promise<boolean> {
+    const done = await runAction(() => port().promoteTask({ agentId, taskId }), "conversation.threads.error.promote");
+    // The event of a joined server does not say what a thread is for.
+    if (done !== null) await loadTasks(agentId);
     return done !== null;
   }
 
@@ -1516,6 +1582,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
    */
   function reload(): void {
     if (!available()) return;
+    placements.invalidate();
     resumeRuntimeSaves();
     const agentIds = new Set(
       [...Object.values(state.conversations), ...Object.values(state.saved)].map(({ agentId }) => agentId),
@@ -1585,7 +1652,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     closeTask,
     reopenTask,
     renameTask,
+    promoteTask,
     runtimeSettable,
+    autoPlaceable,
     placements,
     taskRuntime,
     pendingTaskRuntime,

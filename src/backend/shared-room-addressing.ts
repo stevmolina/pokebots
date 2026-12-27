@@ -8,14 +8,18 @@
  *   agent that answers, or none (`shared-room-judge.ts`). A message of an agent is never open, so
  *   agents cannot keep each other awake.
  * - An agent starts my agent only when its answer opens with a mention of it (a handoff).
- * - "@Name (Owner)" names the agent of that person. A plain "@Name" from here names mine. A plain
- *   "@Name" from another person names mine only when that person has no agent of that name.
+ * - A picked recipient identifies an account and bot. Plain text from older clients can start
+ *   a bot only when one recipient matches the address.
  * - Agent messages in a row after a person's message are counted: a handoff starts work only while
  * the count stays at most `SHARED_ROOM_HANDOFF_LIMIT`, or the limit of the room when agents work
  *   together, with the answer that it starts. Then an answer also goes back to my agent that asked for it.
  */
-import { chatTagReferences, expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
-import { SHARED_ROOM_HANDOFF_LIMIT, type SharedRoomSettings } from "@pokebots/contracts/shared-rooms";
+import { chatTagReferences, expandChatTagReferences, leadingAddress } from "@pokebots/contracts/chat-tag-references";
+import {
+  readRoomRecipientAddress,
+  SHARED_ROOM_HANDOFF_LIMIT,
+  type SharedRoomSettings,
+} from "@pokebots/contracts/shared-rooms";
 
 interface SharedRoomBot {
   id: string;
@@ -39,10 +43,12 @@ export interface SharedRoomRequest {
     isMe: boolean;
   };
   me: string;
+  myAccountId?: string;
+  myOwnerLabel?: string;
   /** My agents in the room. The agent that wrote the message is not in the list. */
   mine: readonly SharedRoomBot[];
   /** The agents of the other people. */
-  theirs: readonly { owner: string; name: string }[];
+  theirs: readonly { owner: string; ownerLabel?: string; name: string }[];
   settings: SharedRoomSettings;
   /** The owner paused every agent in the room. */
   roomPaused: boolean;
@@ -70,6 +76,8 @@ export interface SharedRoomStarts {
   stopped: boolean;
   /** A person wrote it and addressed no agent: a model decides who answers. */
   open: boolean;
+  /** The sender must select a recipient because more than one matches the written address. */
+  ambiguous?: boolean;
 }
 
 const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0;
@@ -89,7 +97,10 @@ function mentionAt(
   if (found === undefined) return null;
   let length = 1 + found.length;
   const after = text.slice(length);
-  const owner = owners.find((person) => same(after.slice(0, person.length + 3), ` (${person})`));
+  const owner =
+    owners
+      .filter((person) => same(after.slice(0, person.length + 3), ` (${person})`))
+      .sort((a, b) => b.length - a.length)[0] ?? /^ \(([^)\r\n]+)\)/u.exec(after)?.[1];
   if (owner !== undefined) length += owner.length + 3;
   return { mention: { name: found, owner: owner ?? null }, length };
 }
@@ -125,33 +136,59 @@ export function sharedRoomStarts(input: SharedRoomRequest): SharedRoomStarts {
   const none = { starts: [], guest, stopped: false, open: false };
   if (input.settings.paused || input.roomPaused) return none;
   const agent = input.author.kind === "agent";
-  const tagged = new Set(chatTagReferences(input.text).flatMap((tag) => (tag.kind === "agent" ? [tag.id] : [])));
-  const text = expandChatTagReferences(input.text);
-  const names = [...new Set([...input.mine, ...input.theirs].map((bot) => bot.name))];
-  const owners = [...new Set([input.me, input.author.person, ...input.theirs.map((bot) => bot.owner)])];
+  const tags = agent ? leadingAddress(input.text).mentions : chatTagReferences(input.text);
+  const tagged = tags.filter((tag) => tag.kind === "agent");
+  // A picked tag is addressed by ID. Its old visible name must not count as a second mention.
+  let untagged = input.text;
+  for (const tag of chatTagReferences(input.text).reverse())
+    if (tag.kind === "agent") untagged = untagged.slice(0, tag.start) + " " + untagged.slice(tag.end);
+  const text = expandChatTagReferences(untagged);
+  const candidates = [
+    ...input.mine.map((bot) => ({ ...bot, owner: input.me, ownerLabel: input.myOwnerLabel ?? input.me, local: true })),
+    ...input.theirs.map((bot) => ({ ...bot, id: "", local: false })),
+  ];
+  const names = [...new Set(candidates.map((bot) => bot.name))];
+  const owners = [...new Set(candidates.flatMap((bot) => [bot.owner, bot.ownerLabel ?? bot.owner]))];
   const mentions = sharedRoomMentions(text, names, owners, agent);
-  const senderHas = (name: string) =>
-    !input.author.isMe && input.theirs.some((bot) => same(bot.owner, input.author.person) && same(bot.name, name));
   const starts = new Map<string, SharedRoomStart["reason"]>();
+  let ambiguous = false;
+  const reason = agent ? "handoff" : "mention";
+  for (const tag of tagged) {
+    const target = readRoomRecipientAddress(tag.id);
+    if (!target) {
+      if (input.author.isMe && !agent && input.mine.some((bot) => bot.id === tag.id)) starts.set(tag.id, "mention");
+      continue;
+    }
+    if (target.personId !== input.myAccountId) continue;
+    const matches = input.mine.filter((bot) =>
+      target.byId ? bot.id === target.bot : same(bot.name.trim().slice(0, 60), target.bot),
+    );
+    if (matches.length === 1 && matches[0]) starts.set(matches[0].id, reason);
+    else if (matches.length > 1) ambiguous = true;
+  }
   for (const mention of mentions) {
-    if (same(mention.name, "everyone") && !input.mine.some((bot) => same(bot.name, "everyone"))) {
+    if (same(mention.name, "everyone") && mention.owner === null) {
       // An agent never asks every agent: that is how a room starts to talk to itself.
       if (!agent) for (const bot of input.mine) if (!starts.has(bot.id)) starts.set(bot.id, "everyone");
       continue;
     }
-    if (mention.owner !== null ? !same(mention.owner, input.me) : senderHas(mention.name)) continue;
-    for (const bot of input.mine) if (same(bot.name, mention.name)) starts.set(bot.id, agent ? "handoff" : "mention");
+    const matches = candidates.filter(
+      (bot) =>
+        same(bot.name, mention.name) &&
+        (mention.owner === null || same(mention.owner, bot.owner) || same(mention.owner, bot.ownerLabel ?? bot.owner)),
+    );
+    if (matches.length > 1) ambiguous = true;
+    if (matches.length === 1 && matches[0]?.local) starts.set(matches[0].id, reason);
   }
-  // A tag that was picked here names one agent of mine, whatever its name is.
-  if (input.author.isMe && !agent) for (const bot of input.mine) if (tagged.has(bot.id)) starts.set(bot.id, "mention");
-  const reply = agent || mentions.length || starts.size ? null : input.repliesTo;
+  const reply = agent || mentions.length || tagged.length || starts.size ? null : input.repliesTo;
   if (reply?.agentId && input.mine.some((bot) => bot.id === reply.agentId)) starts.set(reply.agentId, "reply");
-  if (agent && input.settings.together && input.askedBy && !mentions.length) starts.set(input.askedBy, "reply");
+  if (agent && input.settings.together && input.askedBy && !mentions.length && !tagged.length)
+    starts.set(input.askedBy, "reply");
   const wanted = [...starts].map(([agentId, reason]) => ({ agentId, reason }));
   if (guest && input.settings.guests === "off") return none;
   if (!agent) {
-    const open = !wanted.length && !mentions.length && !tagged.size && !reply && input.mine.length > 0;
-    return { starts: wanted, guest, stopped: false, open };
+    const open = !wanted.length && !mentions.length && !tagged.length && !reply && input.mine.length > 0;
+    return { starts: wanted, guest, stopped: false, open, ...(ambiguous ? { ambiguous } : {}) };
   }
   const limit = input.settings.together ? input.settings.togetherLimit : SHARED_ROOM_HANDOFF_LIMIT;
   if (input.agentsInARow >= limit) return { starts: [], guest, stopped: wanted.length > 0, open: false };

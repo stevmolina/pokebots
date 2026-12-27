@@ -1,8 +1,10 @@
 import { readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { getPriority, setPriority } from "node:os";
 import { Deferred, Effect, Schema } from "effect";
+import { personTurnReserve } from "../backend/agent/turn-slots";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
+import { PressureGovernor, type PressureSample, readLinuxPressure } from "./server-pressure";
 
 const SAMPLE_INTERVAL_MS = 5_000;
 const MIB = 1024 * 1024;
@@ -43,6 +45,11 @@ export interface ServerMemoryOptions {
   onError: (message: string, error: unknown) => void;
   /** Called for each leftover agent process that the server signals to free memory. */
   onAgentProcessStopped?: (process: StoppedAgentProcess) => void;
+  /** Called when the CPU or memory pressure changes the number of background turns. */
+  onBackgroundTurnLimit?: (limit: number | null, sample: PressureSample | null) => void;
+  /** Reads the memory and the pressure of the computer. A check gives its own readings. */
+  readMemory?: () => Effect.Effect<MemorySample>;
+  readPressure?: () => Effect.Effect<PressureSample | null>;
   now?: () => number;
 }
 
@@ -81,7 +88,8 @@ export interface MemorySample {
 /**
  * Owns the memory reading of a hosted, self-hosted or container server. Every 5 seconds it reads the
  * memory of its cgroup (v2), such as the systemd unit or the container, and of the machine, and tunes
- * the agent processes (`AgentProcesses`). The backend reads the level through `HostMemory` and holds
+ * the agent processes (`AgentProcesses`). It also reads how long work waited for the CPU and the memory,
+ * and lowers the number of background turns while that is high (`PressureGovernor`). The backend reads the level through `HostMemory` and holds
  * new turns while it is not "ok". The desktop app does not use it.
  */
 export class ServerMemory implements HostMemory {
@@ -90,6 +98,7 @@ export class ServerMemory implements HostMemory {
   /** The start times of the turns reserved in the last `TURN_RESERVE_MS`. Each one is its own object, so its release removes only it. */
   readonly #reservations = new Set<{ at: number }>();
   readonly #agentProcesses = new AgentProcesses();
+  readonly #pressure = new PressureGovernor();
   #timer: ReturnType<typeof setInterval> | null = null;
   #pending: Deferred.Deferred<void> | null = null;
   #sample: MemorySample | null = null;
@@ -137,6 +146,10 @@ export class ServerMemory implements HostMemory {
     return 16;
   }
 
+  backgroundTurnLimit(): number | null {
+    return this.#pressure.limit();
+  }
+
   reserveTurn(): () => void {
     const reservation = { at: this.#now() };
     this.#reservations.add(reservation);
@@ -170,6 +183,7 @@ export class ServerMemory implements HostMemory {
   #tick = Effect.fn("ServerMemory.tick")(function* (this: ServerMemory) {
     this.#sample = yield* this.#read();
     this.#level = this.#nextLevel();
+    yield* this.#readPressure();
     const stopped = yield* this.#agentProcesses.update(this.#bytesToFree(), this.#now());
     for (const agentProcess of stopped) this.#options.onAgentProcessStopped?.(agentProcess);
     for (const listener of this.#listeners) {
@@ -181,7 +195,18 @@ export class ServerMemory implements HostMemory {
     }
   });
 
+  #readPressure = Effect.fn("ServerMemory.readPressure")(function* (this: ServerMemory) {
+    const read = this.#options.readPressure ?? readServerPressure;
+    const sample = yield* read();
+    const before = this.#pressure.limit();
+    const total = this.turnLimit();
+    this.#pressure.update(sample, total - personTurnReserve(total), this.#now());
+    const limit = this.#pressure.limit();
+    if (limit !== before) this.#options.onBackgroundTurnLimit?.(limit, sample);
+  });
+
   #read = Effect.fn("ServerMemory.read")(function* (this: ServerMemory) {
+    if (this.#options.readMemory) return yield* this.#options.readMemory();
     const result = yield* Effect.result(readLinuxMemory());
     if (result._tag === "Success") {
       if (result.success.unit === "unknown" && !this.#noCgroupLogged) {
@@ -282,6 +307,13 @@ export const readCgroupRoot = Effect.fn("ServerMemory.readCgroupRoot")(function*
   // A container with its own cgroup namespace sees "0::/", and its limits at /sys/fs/cgroup.
   return cgroup ? `/sys/fs/cgroup${cgroup.slice(3)}` : null;
 });
+
+/** Null when the cgroup of main cannot be read, so the pressure then limits nothing. */
+const readServerPressure = () =>
+  readCgroupRoot().pipe(
+    Effect.flatMap(readLinuxPressure),
+    Effect.catch(() => Effect.succeed(null)),
+  );
 
 /**
  * The limit and the use of main's cgroup, with no reclaimable file cache. "unlimited" when the cgroup

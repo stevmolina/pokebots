@@ -1,5 +1,5 @@
 import { agentSteersTurns } from "@pokebots/contracts/agent-providers";
-import { canPreviewAttachment } from "@pokebots/contracts/ipc";
+import { canPreviewAttachment, chatQueueWait } from "@pokebots/contracts/ipc";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -136,7 +136,7 @@ export function ConversationThread() {
       const current = threadComposer.draft(key);
       return !current.text.trim() && current.attachments.length === 0;
     },
-    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId),
+    onRetry: (key, clientMessageId) => threadComposer.retryPendingSend(key, clientMessageId, props.threads),
     onEdit: (key, clientMessageId) => threadComposer.editPendingSend(key, clientMessageId),
     onDismiss: (key, clientMessageId) => threadComposer.dismissPendingSend(key, clientMessageId),
   });
@@ -423,6 +423,11 @@ export function ConversationThread() {
             }
             task={current().threads.open ?? null}
             starting={current().threads.starting}
+            queueWait={
+              current().threads.open
+                ? chatQueueWait(props.queueWaits, current().agent.id, current().threads.open?.id)
+                : undefined
+            }
             viewId={current().threads.viewId}
             limit={current().threads.limit}
             busyThreads={current()

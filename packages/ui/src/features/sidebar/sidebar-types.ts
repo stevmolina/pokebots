@@ -378,9 +378,12 @@ export interface SidebarThreadPreferenceUpdate {
 }
 
 export interface SidebarActiveThreads {
-  canUpdateBackground?: ((serverId: string) => boolean) | undefined;
   main: (agentId: string) => SidebarThreadActivity | undefined;
   preference: (serverId: string | undefined, agentId: string, threadId: string) => SidebarThreadPreference;
+  /**
+   * Takes the change whatever the state of the server: it keeps the change for a server that does not
+   * answer. So the list has no rows that a member cannot settle, and it must not hide the action.
+   */
   update: (serverId: string | undefined, agentId: string, threadId: string, patch: SidebarThreadPreference) => void;
   updateMany?: ((entries: readonly SidebarThreadPreferenceUpdate[]) => void) | undefined;
   reconnecting: (serverId: string | undefined) => boolean;

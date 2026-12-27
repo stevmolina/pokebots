@@ -143,7 +143,9 @@ async function main(): Promise<void> {
     // without a timer that guesses how long the host needs.
     const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
     const open = async () => {
-      const tab = await runCauseEffect(host.open(`${origin}/page-${++sequence}`, "fixture-thread", "fixture-agent"));
+      const tab = await runCauseEffect(
+        host.open(`${origin}/page-${++sequence}`, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+      );
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing fixture contents.");
       return { tab, contents };

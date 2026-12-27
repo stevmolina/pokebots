@@ -23,6 +23,11 @@ import type {
   DraftAttachment,
   UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -104,7 +109,12 @@ interface ServerState {
 interface PendingStore {
   list(key: string): readonly { clientMessageId: string; state: string; text: string; error: string | null }[];
   syncServers(servers: readonly ServerState[]): void;
-  unsentTexts(): Record<string, string[]>;
+  pendingRows(): Record<string, unknown[]>;
+  retry(
+    key: string,
+    id: string,
+    delivery: (send: { text: string; clientMessageId: string }) => Promise<{ messageId: string }>,
+  ): void;
 }
 interface Tasks {
   loadTasks(agentId: string): Promise<boolean>;
@@ -121,6 +131,7 @@ interface Tasks {
   conversation(taskId: string): ConversationSnapshot | undefined;
 }
 interface Tabs {
+  setDraftRunOn(agentId: string, value: string | null): void;
   activeId(agentId: string): string;
   startNew(agentId: string): void;
   open(agentId: string, id: string): void;
@@ -170,9 +181,13 @@ const { createThreadComposerActions }: { createThreadComposerActions(deps: objec
 );
 const {
   createPendingSendStore,
-}: { createPendingSendStore(options: { checkGraceMs: number; offlineWatchdogMs: number }): PendingStore } = await load(
-  "conversation/stores/pending-send-store.ts",
-);
+}: {
+  createPendingSendStore(options: {
+    checkGraceMs: number;
+    offlineWatchdogMs: number;
+    restored?: Record<string, unknown[]>;
+  }): PendingStore;
+} = await load("conversation/stores/pending-send-store.ts");
 const { createThreadPendingView }: { createThreadPendingView(options: object): View } = await load(
   "conversation/stores/thread-pending-sends.ts",
 );
@@ -180,7 +195,7 @@ const {
   readStoredComposerDrafts,
   writeComposerDraftsOnChange,
 }: {
-  readStoredComposerDrafts(): { threads: Drafts };
+  readStoredComposerDrafts(): { threads: Drafts; pending: Record<string, { text: string }[]> };
   writeComposerDraftsOnChange(owner: object): void;
 } = await load("conversation/composer-draft-storage.ts");
 
@@ -212,6 +227,7 @@ const refused = () => new HostError("This thread cannot start now.", "http/409/t
 const RUNTIME = (model: string): AgentTaskRuntime => ({ provider: "claude", model, reasoningEffort: "high" });
 
 interface StartInput {
+  runOn?: string;
   agentId: string;
   text: string;
   clientMessageId: string;
@@ -384,7 +400,8 @@ function createWindow(options: { capabilities?: string[] } = {}) {
         aroundReadable: never,
         runtimeSettable: always,
         refreshPendingRuntime: always,
-        placeable: never,
+        placeable: () => capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY),
+        autoPlaceable: () => capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY),
         reloadKey: connection,
       });
       const tabs = createAgentThreadTabs({ serverId: () => SERVER, activeAgentId: agentId, tasks });
@@ -458,7 +475,7 @@ function createWindow(options: { capabilities?: string[] } = {}) {
       editingServerId: nothing,
       editingDraftBackup: nothing,
       threadQueueEdit: nothing,
-      unsentTexts: pendingSends.unsentTexts,
+      pendingRows: pendingSends.pendingRows,
     });
     return { pendingSends, threads, composer, view, dispose };
   });
@@ -570,11 +587,34 @@ await scenario("chat switches read only the selected list and a reconnect checks
   assert.equal(switched - before, 12, "every switch needs only the selected agent");
 });
 
+for (const choice of [undefined, null, "east"]) {
+  await scenario(
+    `first send with ${choice === undefined ? "Auto" : (choice ?? "explicit home")}`,
+    async (app) => {
+      await app.newThread("Write a list");
+      if (choice !== undefined) {
+        app.server().tabs.setDraftRunOn(AGENT, choice);
+        flush();
+      }
+      await app.send();
+      assert.equal(last(app.host.starts).input.runOn, choice === undefined ? AUTO_MACHINE_ID : (choice ?? undefined));
+    },
+    {
+      capabilities: [
+        TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
+        AGENT_THREAD_PLACEMENT_CAPABILITY,
+        AGENT_THREAD_AUTO_CAPABILITY,
+      ],
+    },
+  );
+}
+
 await scenario("the thread shows in the first frame, before the host answers", async (app) => {
   await app.newThread("Fix the login page");
   await app.send();
   assert.equal(app.host.starts.length, 1);
   assert.deepEqual(app.rows(), ["Fix the login page"]);
+  assert.equal(last(app.host.starts).input.runOn, undefined, "older hosts get an ordinary start");
   assert.equal(app.composer.draft(app.key()).text, "", "the message box is empty");
   assert.equal(app.session()?.title, "Fix the login page", "the thread has its title");
   assert.equal(app.session()?.status.kind, "working", "the thread shows that it works");
@@ -836,8 +876,49 @@ await scenario("after a restart the text of a thread that did not start is in th
   await app.type("two");
   await frame();
   for (const hide of [...pageHide]) hide();
-  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "one\n\ntwo");
+  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "two");
+  assert.equal(readStoredComposerDrafts().pending[draftKey("draft")]?.[0]?.text, "one");
   assert.deepEqual(Object.keys(readStoredComposerDrafts().threads), [draftKey("draft")]);
+});
+
+await scenario("reopening keeps a failed send separate from the next draft until manual retry", async (app) => {
+  await app.newThread("initial");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  last(app.host.reads).answer();
+  await frame();
+  await app.type("Z9");
+  await app.send();
+  const failed = last(app.host.sends);
+  failed.refuse();
+  await frame();
+  await app.type("B2");
+  for (const hide of [...pageHide]) hide();
+  const saved = readStoredComposerDrafts();
+  const key = app.key();
+  assert.equal(saved.threads[key]?.text, "B2");
+  const restored = createPendingSendStore({ checkGraceMs: 0, offlineWatchdogMs: WATCHDOG_MS, restored: saved.pending });
+  restored.syncServers([{ id: SERVER, ready: false }]);
+  restored.syncServers([{ id: SERVER, ready: true }]);
+  await frame();
+  assert.deepEqual(
+    restored.list(key).map((row) => [row.state, row.text]),
+    [["failed", "Z9"]],
+  );
+  const attempts: string[] = [];
+  const retry = () =>
+    restored.retry(key, failed.input.clientMessageId, async (row) => {
+      attempts.push(row.text);
+      assert.equal(row.clientMessageId, failed.input.clientMessageId);
+      return { messageId: "accepted" };
+    });
+  retry();
+  retry();
+  await frame();
+  assert.deepEqual(attempts, ["Z9"]);
+  assert.equal(restored.list(key)[0]?.state, "sent");
+  assert.equal(saved.threads[key]?.text, "B2");
 });
 
 await scenario("many quick model changes send the first and the last", async (app) => {

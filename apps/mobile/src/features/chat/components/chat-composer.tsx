@@ -1,4 +1,5 @@
 import { rankAgentMentions } from "@pokebots/contracts/agent-mention-rank";
+import { matchesRoomRecipient } from "@pokebots/contracts/shared-rooms";
 import { GlassView } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
@@ -343,8 +344,10 @@ export const ChatComposer = memo(function ChatComposer({
   const suggestions = query && !skillsOnly ? rankAgentMentions(mentionAgents, query.query).slice(0, 8) : [];
   const peopleSuggestions =
     query && !skillsOnly && roomMentions
-      ? roomMentions.filter((mention) => mention.name.toLocaleLowerCase().includes(query.query.trim())).slice(0, 8)
+      ? roomMentions.filter((mention) => matchesRoomRecipient(mention, query.query))
       : [];
+  const everyoneSuggestion =
+    query && !skillsOnly && roomMentions !== undefined && "everyone".startsWith(query.query.trim());
   const referenceSuggestions =
     query && !skillsOnly
       ? mentionReferences
@@ -741,7 +744,8 @@ export const ChatComposer = memo(function ChatComposer({
     }
   }, [disabled, sendGate]);
 
-  const suggestionCount = suggestions.length + peopleSuggestions.length + tagSuggestions.length;
+  const suggestionCount =
+    suggestions.length + peopleSuggestions.length + tagSuggestions.length + Number(everyoneSuggestion);
   // Android takes the focus from the field when its keyboard hides, which a drag in this list does, and
   // when the plus menu that asks for the skills closes. There the list stays while an `@` query is in
   // the text, and closes with a choice or the end of the query. iOS keeps the field focused for both.
@@ -1006,30 +1010,52 @@ export const ChatComposer = memo(function ChatComposer({
                 </Typography.Paragraph>
               </Button>
             ))}
-            {peopleSuggestions.map((mention) => (
+            {everyoneSuggestion ? (
               <Button
-                key={mention.key}
                 variant="ghost"
                 className="min-h-12 flex-row justify-start gap-3 rounded-none px-4"
-                accessibilityLabel={t("mobile.chat.composer.mention", { name: mention.name })}
+                accessibilityLabel={t("mobile.channel.room.everyoneMention", {
+                  count: mentionAgents.length + (roomMentions?.length ?? 0),
+                })}
                 onPress={() => {
                   void haptics.selection();
-                  const next = insertPlainMention(latestTextRef.current, query, mention.name);
+                  const next = insertPlainMention(latestTextRef.current, query, "everyone");
                   latestTextRef.current = next;
                   onChangeDraft(next);
-                  const position = query.start + mention.name.length + 2;
+                  const position = query.start + "@everyone ".length;
                   setCursor(position);
                   pendingCursor.current = position;
                   inputRef.current?.focus();
                 }}
               >
-                {mention.face === null ? (
-                  <View className="size-7 items-center justify-center rounded-full bg-default">
-                    <Users size={16} color={String(muted)} />
-                  </View>
-                ) : (
-                  <BloubAvatarThumbnail {...mention.face} size={28} />
-                )}
+                <View className="size-7 items-center justify-center rounded-full bg-default">
+                  <Users size={16} color={String(muted)} />
+                </View>
+                <Typography.Paragraph numberOfLines={1} className="flex-1">
+                  {t("mobile.channel.room.everyoneMention", {
+                    count: mentionAgents.length + (roomMentions?.length ?? 0),
+                  })}
+                </Typography.Paragraph>
+              </Button>
+            ) : null}
+            {peopleSuggestions.map((mention) => (
+              <Button
+                key={mention.id}
+                variant="ghost"
+                className="min-h-12 flex-row justify-start gap-3 rounded-none px-4"
+                accessibilityLabel={t("mobile.chat.composer.mention", { name: mention.label })}
+                onPress={() => {
+                  void haptics.selection();
+                  const next = insertMention(latestTextRef.current, query, { id: mention.id, name: mention.label });
+                  latestTextRef.current = next;
+                  onChangeDraft(next);
+                  const position = query.start + mention.label.length + 2;
+                  setCursor(position);
+                  pendingCursor.current = position;
+                  inputRef.current?.focus();
+                }}
+              >
+                <BloubAvatarThumbnail {...mention.face} size={28} />
                 <Typography.Paragraph numberOfLines={1} className="flex-1">
                   {mention.name}
                   {mention.owner ? (
@@ -1045,6 +1071,7 @@ export const ChatComposer = memo(function ChatComposer({
               const titled =
                 suggestions.length > 0 ||
                 peopleSuggestions.length > 0 ||
+                everyoneSuggestion ||
                 tagSuggestions.some((tag) => TAG_GROUPS.findIndex((other) => other.kind === tag.kind) < groupIndex);
               return (
                 <View key={kind}>

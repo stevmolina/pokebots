@@ -6,6 +6,7 @@ import type {
   ConversationSnapshot,
   TeamRealtimeEvent,
 } from "@pokebots/contracts/ipc";
+import { agentsOfLostParents, purposeMayChange } from "@pokebots/team-client/chat-lineage";
 import type { QueryClient } from "@tanstack/react-query";
 import { type QueryScope, queryKeys } from "./query-keys";
 
@@ -83,7 +84,13 @@ function queueTaskDelta(queryClient: QueryClient, scope: QueryScope, serverId: s
 function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnapshot | undefined): AgentTasksSnapshot {
   if (
     !stored?.tasks.some(
-      (task) => task.branch || task.runtime || task.worker || task.parent || task.awaitedReplies?.length,
+      (task) =>
+        task.branch ||
+        task.runtime ||
+        task.worker ||
+        task.parent ||
+        task.purpose !== undefined ||
+        task.awaitedReplies?.length,
     )
   )
     return snapshot;
@@ -101,13 +108,21 @@ function withStoredBranches(snapshot: AgentTasksSnapshot, stored: AgentTasksSnap
         task.worker === undefined && task.activeTurnId && task.activeTurnId === before?.activeTurnId
           ? before.worker
           : undefined;
+      const purpose = task.purpose === undefined ? before?.purpose : undefined;
       const pendingRuntime = task.pendingRuntime === undefined ? before?.pendingRuntime : task.pendingRuntime;
-      return branch || runtime || worker || parent || awaitedReplies?.length || pendingRuntime !== undefined
+      return branch ||
+        runtime ||
+        worker ||
+        parent ||
+        purpose !== undefined ||
+        awaitedReplies?.length ||
+        pendingRuntime !== undefined
         ? {
             ...task,
             ...(awaitedReplies ? { awaitedReplies } : {}),
             ...(branch ? { branch } : {}),
             ...(parent ? { parent } : {}),
+            ...(purpose !== undefined ? { purpose } : {}),
             ...(runtime ? { runtime } : {}),
             ...(worker ? { worker } : {}),
             ...(pendingRuntime !== undefined ? { pendingRuntime } : {}),
@@ -131,20 +146,25 @@ export function applyTaskEvent(
   scope: QueryScope,
   serverId: string,
   event: AgentEvent | TeamRealtimeEvent,
+  /** The host says what each thread is for, in its list and not in its events. */
+  purposed = false,
 ): void {
   if (event.type === "agent-tasks-changed") {
     const key = queryKeys.agentTasks(scope, serverId, event.snapshot.agentId);
     const stored = queryClient.getQueryData<AgentTasksSnapshot>(key);
-    queryClient.setQueryData(key, withStoredBranches(event.snapshot, stored));
+    const current = withStoredBranches(event.snapshot, stored);
+    queryClient.setQueryData(key, current);
     // The event carries no branch link. A task that the list did not have can be a branch from
     // another device, so the list loads again with the links. The event carries no worker link either: a
-    // thread that the agent started can start a new turn as a worker, so its list loads again too.
+    // thread that the agent started can start a new turn as a worker, so its list loads again too. Nor does
+    // it say what a thread is for, so a change that can change that loads the list again.
     if (
       stored &&
       event.snapshot.tasks.some((task) => {
         const entry = stored.tasks.find((held) => held.id === task.id);
         return (
           !entry ||
+          (purposed && purposeMayChange(entry, task)) ||
           (task.origin === "agent" &&
             task.worker === undefined &&
             task.activeTurnId !== null &&
@@ -153,6 +173,19 @@ export function applyTaskEvent(
       })
     )
       void queryClient.invalidateQueries({ queryKey: key, exact: true });
+    // The lists hold back a thread with no purpose yet (`agentChats`), so read it until it has one. A read
+    // that runs goes on: progress lines arrive faster than it ends.
+    else if (purposed && current.tasks.some((task) => task.origin === "agent" && task.purpose === undefined))
+      void queryClient.invalidateQueries({ queryKey: key, exact: true }, { cancelRefetch: false });
+    // Only the host knows if the work of a thread that left the list still belongs to a chat.
+    if (purposed) {
+      const lists = () =>
+        queryClient
+          .getQueriesData<AgentTasksSnapshot>({ queryKey: queryKeys.agentTaskLists(scope, serverId) })
+          .map(([, list]) => list);
+      for (const agentId of agentsOfLostParents(lists, stored, event.snapshot))
+        void queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(scope, serverId, agentId), exact: true });
+    }
     // A new answer in a thread, or a thread that starts or goes, changes what is unread. The host
     // sends no event when a read mark moves, so the marks load again with the list. Each progress
     // line sends a list too, and changes no count: as on the desktop, only a change of a thread, its
@@ -173,6 +206,26 @@ export function applyTaskEvent(
   } else if (event.type === "agent-task-conversation-delta") {
     queueTaskDelta(queryClient, scope, serverId, event);
   }
+}
+
+/**
+ * `snapshot` after a read of the purposes that can fail. A thread keeps the purpose that the phone knows, and
+ * a new thread shows as a chat, because the lists hold back a thread with no purpose (`agentChats`).
+ */
+export function withKnownPurposes(
+  snapshot: AgentTasksSnapshot,
+  stored: AgentTasksSnapshot | undefined,
+): AgentTasksSnapshot {
+  if (!snapshot.tasks.some((task) => task.origin === "agent" && task.purpose === undefined)) return snapshot;
+  const held = new Map(stored?.tasks.map((task) => [task.id, task] as const));
+  return {
+    ...snapshot,
+    tasks: snapshot.tasks.map((task) => {
+      if (task.origin !== "agent" || task.purpose !== undefined) return task;
+      const { purpose = null, parent } = held.get(task.id) ?? {};
+      return { ...task, purpose, ...(purpose && parent ? { parent } : {}) };
+    }),
+  };
 }
 
 /** Adds a task that this phone started to the cached list, so it shows before its list event arrives. */

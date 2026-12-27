@@ -86,7 +86,7 @@ export const DEVICE_TOOL_DEFINITIONS = [
   {
     name: "device_start",
     description:
-      "Book a Shiply device. Auto prefers free devices. On approval_required, tell the user about the approval card and end your turn. After approval, check device_status or retry with the same key. Stop on app defects. Call device_stop even after failure.",
+      "Auto prefers free devices. See device_list for limits. On approval_required, point to the card and end your turn. After approval, check device_status or retry the same key. Stop on app defects. Always call device_stop.",
     shape: startSchema.shape,
   },
   {
@@ -144,6 +144,9 @@ export const handleDeviceTool = Effect.fn("DeviceTools.handle")(function* (
         const list = yield* host.devices(member);
         return result({
           linked: host.linked(member),
+          included: host.included(member),
+          ...(list.usage ? { usage: list.usage } : {}),
+          ...(list.includedIssue ? { includedIssue: list.includedIssue } : {}),
           policy: list.policy,
           devices: list.devices.map(({ shiplyId: _shiplyId, capabilities, ...device }) => ({
             ...device,
@@ -154,7 +157,7 @@ export const handleDeviceTool = Effect.fn("DeviceTools.handle")(function* (
       }
       case "device_start": {
         const input = yield* parse(startSchema, request.arguments);
-        if (!host.linked(member)) return failure(sourceText("error.shiply.agentNotLinked"));
+        if (!host.linked(member) && !host.included(member)) return failure(sourceText("error.shiply.agentNotLinked"));
         const startKey =
           input.key ??
           createHash("sha256")
@@ -175,7 +178,13 @@ export const handleDeviceTool = Effect.fn("DeviceTools.handle")(function* (
         );
         if (started.state === "ready") {
           request.onSession(started.session);
-          return result({ key: startKey, state: "ready", reason: started.reason, session: brief(started.session) });
+          return result({
+            key: startKey,
+            state: "ready",
+            reason: started.reason,
+            session: brief(started.session),
+            ...(started.usage ? { usage: started.usage } : {}),
+          });
         }
         if (started.state === "approval_required") {
           const { request: waiting } = started;

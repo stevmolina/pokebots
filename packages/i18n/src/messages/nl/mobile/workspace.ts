@@ -9,6 +9,7 @@ export const messages = {
   "mobile.workspace.status.reconnecting": "Opnieuw verbinden",
   "mobile.workspace.status.attempt": "Poging {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "Opnieuw over {seconds} seconden",
+  "mobile.workspace.section.rooms": "Ruimtes",
   "mobile.workspace.section.agents": "Agents",
   "mobile.workspace.error.directoryUnavailable": "De serverlijst is niet beschikbaar.",
   "mobile.workspace.error.sectionsLoadFailed": "Kan mappen niet laden. Probeer opnieuw.",

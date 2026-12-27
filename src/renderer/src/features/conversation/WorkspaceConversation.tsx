@@ -57,7 +57,12 @@ import { createQuickChatSettings } from "../quick-chat/quick-chat-settings";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { serverAcceptsSends, serverHoldsSends } from "../servers/machines-store";
 import { useServerActions } from "../servers/server-actions";
-import { remoteMcpSignIn, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import {
+  remoteMcpSignIn,
+  serverAnswersCapabilities,
+  serverCanAdminister,
+  serverSupportsCapability,
+} from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
@@ -193,6 +198,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     setWaitedUsageLimits,
     failedModels,
     queues,
+    queueWaits,
   } = useTurns();
   const {
     activeMessages,
@@ -545,6 +551,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     supported: (serverId) =>
       (serverId === undefined || serverId === settlementServer()) &&
       activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
+    unanswered: () => {
+      const server = activeServer();
+      return server !== undefined && !serverAnswersCapabilities(server);
+    },
     server: settlementServer,
     servers: () => (platform.chatWindow ? [settlementServer()] : []),
     connection: () => activeServer()?.connectionSequence,
@@ -575,6 +585,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
       approvals: approvals(),
       prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
       takeovers: pendingTakeovers(),
+      raisedWaits: threadActivity.raised,
       newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
       mainChat: () => threadActivity.mainChat(agent.id),
@@ -611,6 +622,14 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     agents: agentList,
     tasks: agentTasks,
     tabs: agentThreads,
+    waits: () => ({
+      approvals: approvals(),
+      prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
+      takeovers: pendingTakeovers(),
+    }),
+    offline: () =>
+      activeServer()?.kind === "remote" &&
+      (activeServer()?.state !== "online" || activeServer()?.hostRestart?.state === "restarting"),
     selectAgent,
   });
   // A worker can belong to another agent. The sidebar reads those lists in the main window; a chat
@@ -805,6 +824,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         loadingOlder={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.olderLoading === true : false}
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}
         queue={activeQueue()}
+        queueWaits={queueWaits()}
         browserTabs={browserTabs()}
         activeBrowserTabId={activeBrowserTabId()}
         browserVisibilitySuspended={browserVisibilitySuspended()}

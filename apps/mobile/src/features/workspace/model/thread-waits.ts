@@ -155,15 +155,19 @@ export function hostAwaitsQuestion(
   );
 }
 
-/** What the side threads of an agent wait on: the wait of the highest rank, as the agent's chat names it. */
+/**
+ * What the side threads of an agent wait on: the wait of the highest rank, as the agent's chat names it.
+ * `internal` has the threads that work for another chat: that chat shows their waits.
+ */
 export function agentThreadWaitReason(
   waits: readonly MobileThreadWait[],
   agentId: string,
+  internal: readonly string[],
 ): MobileAgentWaitReason | undefined {
   let reason: MobileAgentWaitReason | undefined;
   for (const wait of waits) {
-    if (wait.task && wait.agentId === agentId && (!reason || WAIT_RANK[wait.reason] > WAIT_RANK[reason]))
-      reason = wait.reason;
+    if (!wait.task || wait.agentId !== agentId || internal.includes(wait.threadId)) continue;
+    if (!reason || WAIT_RANK[wait.reason] > WAIT_RANK[reason]) reason = wait.reason;
   }
   return reason;
 }

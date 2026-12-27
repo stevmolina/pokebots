@@ -75,6 +75,9 @@ function expectRowsKept(before: Contents, after: Contents): void {
         reasoning_effort: null,
         run_on: null,
         pending_runtime: null,
+        purpose: null,
+        parent_agent_id: null,
+        parent_thread_id: null,
       })),
     );
   }
@@ -88,7 +91,7 @@ function threadColumns(db: DatabaseSync): string[] {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 69 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 70 });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -164,9 +167,9 @@ describe("agent thread runtime migration", () => {
     seed(db);
     const before = contents(db);
     const columnsBefore = threadColumns(db);
-    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version=70; DELETE FROM schema_migrations WHERE version=47");
+    db.exec("DELETE FROM schema_migrations WHERE version=71; DELETE FROM schema_migrations WHERE version=47");
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(threadColumns(db)).toEqual(columnsBefore);
@@ -178,7 +181,7 @@ describe("agent thread runtime migration", () => {
     migrateOpenBotDatabase(db);
     const after = contents(db);
     // An application one release older knows versions up to 65 at most: version 66 is newer than it supports.
-    db.exec("INSERT INTO schema_migrations VALUES(70, 'now')");
+    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
     expect(contents(db)).toEqual(after);
   });
@@ -218,7 +221,13 @@ describe("pending thread runtime migration", () => {
     migrateOpenBotDatabase(db);
     expect(contents(db)).toEqual({
       ...before,
-      projection_agent_threads: before.projection_agent_threads?.map((row) => ({ ...row, pending_runtime: null })),
+      projection_agent_threads: before.projection_agent_threads?.map((row) => ({
+        ...row,
+        pending_runtime: null,
+        purpose: null,
+        parent_agent_id: null,
+        parent_thread_id: null,
+      })),
     });
     db.prepare("UPDATE projection_agent_threads SET pending_runtime = ? WHERE thread_id = ?").run(
       "null",
@@ -228,5 +237,63 @@ describe("pending thread runtime migration", () => {
     migrateOpenBotDatabase(db);
     expect(contents(db)).toEqual(saved);
     expectHealthy(db);
+  });
+});
+
+describe("agent thread purpose migration", () => {
+  const PURPOSE_COLUMNS = ["purpose", "parent_agent_id", "parent_thread_id"];
+  const withoutPurpose = (rows: ReturnType<typeof contents>) => ({
+    ...rows,
+    projection_agent_threads: rows.projection_agent_threads?.map((row) => ({
+      ...row,
+      purpose: null,
+      parent_agent_id: null,
+      parent_thread_id: null,
+    })),
+  });
+
+  it("keeps every row, records no purpose, and rolls back the columns and the marker on failure", () => {
+    const db = databaseAt(69);
+    seed(db);
+    const before = contents(db);
+    const columnsBefore = threadColumns(db);
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version = 70
+      BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow("migration to version 70 failed");
+    expect(contents(db)).toEqual(before);
+    expect(threadColumns(db)).toEqual(columnsBefore);
+    expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 70").get()).toBeUndefined();
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+
+    db.exec("DROP TRIGGER fail_marker");
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual(withoutPurpose(before));
+    expectHealthy(db);
+  });
+
+  it("keeps a purpose that a development build stored before the marker", () => {
+    const db = databaseAt(69);
+    seed(db);
+    db.exec("ALTER TABLE projection_agent_threads ADD COLUMN purpose TEXT");
+    db.exec("UPDATE projection_agent_threads SET purpose = 'internal' WHERE thread_id = 'openbot-thread-open'");
+    migrateOpenBotDatabase(db);
+    expect(threadColumns(db).filter((name) => PURPOSE_COLUMNS.includes(name))).toEqual(PURPOSE_COLUMNS);
+    expect(db.prepare("SELECT thread_id, purpose FROM projection_agent_threads ORDER BY thread_id").all()).toEqual([
+      { thread_id: "openbot-thread-closed", purpose: null },
+      { thread_id: "openbot-thread-open", purpose: "internal" },
+    ]);
+    expectHealthy(db);
+  });
+
+  it("rejects newer and incomplete histories before it adds the columns", () => {
+    const db = databaseAt(69);
+    seed(db);
+    const before = contents(db);
+    db.exec("INSERT INTO schema_migrations VALUES(71, 'now')");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
+    db.exec("DELETE FROM schema_migrations WHERE version=71; DELETE FROM schema_migrations WHERE version=47");
+    expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
+    expect(contents(db)).toEqual(before);
+    expect(threadColumns(db)).not.toContain("purpose");
   });
 });

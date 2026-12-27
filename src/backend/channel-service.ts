@@ -246,6 +246,11 @@ function channelHandoffAuthorId(agentId: string): string {
   return `agent:${agentId}`;
 }
 
+/** Whether a routine or an agent wrote this request, not a person. */
+function isAutomatedAuthor(authorId: string): boolean {
+  return authorId.startsWith("routine:") || authorId.startsWith("agent:");
+}
+
 /**
  * Owns channel commands and assignment scheduling. It never starts provider turns itself.
  */
@@ -273,6 +278,8 @@ export class ChannelService {
    */
   readonly #queuePlaces = new Map<string, number>();
   #nextQueuePlace = 0;
+  /** Whether each assignment delivery is background work. Its request and its task never change that. */
+  readonly #backgroundDeliveries = new Map<string, boolean>();
   /** The channels that each older waiting task held back, so they wake when it can no longer start. */
   readonly #heldBehind = new Map<string, Set<string>>();
   /**
@@ -682,6 +689,8 @@ export class ChannelService {
     const named = command.recipientAgentId;
     if (
       named &&
+      !starts.ambiguous &&
+      current.members.some((member) => member.agentId === named) &&
       !starts.starts.some((start) => start.agentId === named) &&
       !room.settings.paused &&
       !current.bridge?.paused
@@ -2623,6 +2632,26 @@ export class ChannelService {
       .some((channelId) =>
         this.store.tasks(channelId).some((task) => task.state === "queued" || task.state === "running"),
       );
+  }
+
+  /**
+   * Whether this assignment is work that no person waits for: a routine or an agent asked for it, or
+   * another member split it off its own task. The mailbox names a user as the sender of each one.
+   */
+  isBackgroundDelivery(deliveryId: string): boolean {
+    const known = this.#backgroundDeliveries.get(deliveryId);
+    if (known !== undefined) return known;
+    // The assignment gets its delivery id just after the delivery is made, so no answer is kept yet.
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment) return false;
+    const task = this.store.task(assignment.channelId, assignment.taskId);
+    const requestId = assignment.requestMessageId ?? task?.requestMessageId;
+    const request = requestId ? this.store.message(assignment.channelId, requestId) : null;
+    const background =
+      (task !== null && task.parentTaskId !== null) || (request !== null && isAutomatedAuthor(request.author.id));
+    if (this.#backgroundDeliveries.size >= 1_000) this.#backgroundDeliveries.clear();
+    this.#backgroundDeliveries.set(deliveryId, background);
+    return background;
   }
 
   /**

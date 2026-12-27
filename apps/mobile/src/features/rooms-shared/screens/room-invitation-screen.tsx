@@ -67,7 +67,11 @@ export function RoomInvitationScreen() {
 
   async function decline() {
     if (!invitation) return;
-    const done = await run(() => channelStore.sharedRooms(serverId, { kind: "decline", invitationId: invitation.id }));
+    const done = await run(async () => {
+      const result = await channelStore.sharedRooms(serverId, { kind: "decline", invitationId: invitation.id });
+      setDisconnected(!result.connected);
+      if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+    });
     if (!done) return;
     void refresh(serverId);
     router.back();
@@ -89,9 +93,8 @@ export function RoomInvitationScreen() {
           bots.reset();
         }}
       />
-      <RoomBotsChoice key={serverId} serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
       <Typography.Paragraph type="body-xs" align="center" className="px-4 text-grouped-secondary">
-        {t("mobile.channel.room.privacy")}
+        {t(invitation ? "mobile.channel.room.joinHistory" : "mobile.channel.room.privacy")}
       </Typography.Paragraph>
       {disconnected ? <RoomSignIn serverId={serverId} /> : null}
       <RoomError message={error} />
@@ -109,9 +112,12 @@ export function RoomInvitationScreen() {
           onPress={() => void join()}
         >
           {pending ? <Spinner size="sm" /> : null}
-          <Button.Label>{t("mobile.channel.room.join")}</Button.Label>
+          <Button.Label>
+            {t(bots.chosen.length ? "mobile.channel.room.join" : "mobile.channel.room.joinWithoutBots")}
+          </Button.Label>
         </Button>
       </View>
+      <RoomBotsChoice key={serverId} serverId={serverId} chosen={bots.chosen} onToggle={bots.toggle} />
     </SheetScrollView>
   );
 }

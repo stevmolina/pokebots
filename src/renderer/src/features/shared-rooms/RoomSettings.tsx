@@ -39,8 +39,9 @@ function createRoomRequest() {
     setError("");
     try {
       const result = await channels.sharedRooms.execute(request);
-      // Reading the people changes nothing that the chat shows.
-      if (request.kind !== "people") await channels.refresh();
+      if (!result.connected) throw new Error(t("sharedRooms.failed"));
+      // A refresh failure does not undo a successful change.
+      if (request.kind !== "people") void channels.refresh().catch(() => undefined);
       return result;
     } catch (cause) {
       setError(errorMessage(cause, t("sharedRooms.failed")));
@@ -68,6 +69,7 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
   const [pending, setPending] = createSignal<SharedRoomPendingInvite[]>([]);
   const [links, setLinks] = createSignal(0);
   const [removing, setRemoving] = createSignal<SharedRoomPerson>();
+  const [stoppingLinks, setStoppingLinks] = createSignal(false);
   const owner = () => props.room.role === "owner" && props.room.connection === "ok";
   const take = (result: { pending?: SharedRoomPendingInvite[]; links?: number } | undefined) => {
     if (result?.pending) setPending(result.pending);
@@ -200,7 +202,7 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
               size="sm"
               type="button"
               class="shared-quiet-action"
-              onClick={() => void request.send({ kind: "revoke-links", channelId: props.channelId }).then(take)}
+              onClick={() => setStoppingLinks(true)}
             >
               {t("sharedRooms.stopLinks")}
             </Button>
@@ -208,15 +210,37 @@ export function RoomPeople(props: { channelId: string; room: SharedRoomView }) {
         </section>
       </Show>
       <ConfirmDialog
+        open={stoppingLinks()}
+        title={t("sharedRooms.stopLinks")}
+        description={t("sharedRooms.stopLinksConfirmation")}
+        confirmLabel={t("sharedRooms.stopLinks")}
+        tone="destructive"
+        error={stoppingLinks() ? request.error() : ""}
+        onCancel={() => setStoppingLinks(false)}
+        onConfirm={async () => {
+          const result = await request.send({ kind: "revoke-links", channelId: props.channelId });
+          if (!result) return;
+          take(result);
+          setStoppingLinks(false);
+        }}
+      />
+      <ConfirmDialog
         open={removing() !== undefined}
         title={t("sharedRooms.removeTitle", { name: removing()?.name ?? "" })}
-        description={t("sharedRooms.removeDescription", { name: removing()?.name ?? "" })}
+        description={[
+          t("sharedRooms.removeDescription", { name: removing()?.name ?? "" }),
+          t("sharedRooms.savedHistory"),
+        ].join(" ")}
         confirmLabel={t("sharedRooms.remove")}
         tone="destructive"
+        error={removing() ? request.error() : ""}
         onCancel={() => setRemoving(undefined)}
         onConfirm={async () => {
           const person = removing();
-          if (person) await request.send({ kind: "remove", channelId: props.channelId, personId: person.id });
+          if (!person) return;
+          const result = await request.send({ kind: "remove", channelId: props.channelId, personId: person.id });
+          if (!result) return;
+          take(result);
           setRemoving(undefined);
         }}
       />

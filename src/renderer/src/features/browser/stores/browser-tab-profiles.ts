@@ -35,6 +35,7 @@ export function readTabProfilesWithProxies(calls: BrowserProfileCalls): () => Pr
 export function createBrowserTabProfiles(
   read: () => (() => Promise<BrowserTabLabel[]>) | undefined,
   tabs: () => readonly BrowserTab[],
+  enabled: () => boolean = () => true,
 ) {
   const [profiles, setProfiles] = createSignal<ReadonlyMap<string, BrowserTabLabel>>(new Map());
   let request = 0;
@@ -47,8 +48,9 @@ export function createBrowserTabProfiles(
   );
 
   createEffect(
-    () => ({ load: read(), ids: tabIds() }),
-    ({ load, ids }) => {
+    () => ({ active: enabled(), load: read(), ids: tabIds() }),
+    ({ active, load, ids }) => {
+      if (!active) return;
       const current = ++request;
       if (!load || ids === "") {
         setProfiles(new Map());

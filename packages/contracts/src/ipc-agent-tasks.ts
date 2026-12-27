@@ -168,6 +168,13 @@ export interface AgentTask {
    * `agent-thread-lineage-v1`; the frozen `agent-tasks-v1` routes do not.
    */
   parent?: AgentTaskParent | null;
+  /**
+   * What an agent made this thread for. `internal` belongs to its `parent` chat: a client shows it there
+   * and leaves it out of the chat lists, the search and the counts. `independent` is a chat of its own that
+   * names the chat that asked for it. Null is any other thread. Absent from a server without
+   * `agent-thread-purpose-v1`, whose threads all stay visible.
+   */
+  purpose?: AgentTaskPurpose | null;
   id: string;
   agentId: string;
   threadId: string;
@@ -232,6 +239,9 @@ export interface AgentTask {
   firstMessageId?: string;
 }
 
+export const AGENT_TASK_PURPOSES = ["internal", "independent"] as const;
+export type AgentTaskPurpose = (typeof AGENT_TASK_PURPOSES)[number];
+
 /** The chat that started a worker. */
 export interface AgentTaskParent {
   parentAgentId: string;
@@ -277,7 +287,7 @@ export interface StartAgentTaskInput {
   runtime?: AgentTaskRuntime;
   /**
    * The runner for the new thread, set before its first turn starts. Absent or null means the home
-   * server. The client sends a runner only to a host with `agent-thread-placement-v1`.
+   * server. AUTO_MACHINE_ID asks a host with agent-thread-auto-v1 to choose once.
    */
   runOn?: string | null;
 }
@@ -395,6 +405,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
         Number.isSafeInteger(value.worker.step) &&
         Number.isSafeInteger(value.worker.total))) &&
     (value.parent == null || isAgentTaskParent(value.parent)) &&
+    (value.purpose == null || isOneOf(AGENT_TASK_PURPOSES, value.purpose)) &&
     (value.origin === "user" || value.origin === "agent") &&
     isBoundedString(value.title, INPUT_LIMITS.agentTaskTitle) &&
     isOneOf(AGENT_TASK_STATES, value.state) &&

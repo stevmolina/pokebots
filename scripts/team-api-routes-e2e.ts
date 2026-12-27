@@ -196,9 +196,15 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_PURPOSE_CAPABILITY,
+  AGENT_THREAD_PURPOSE_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -1370,6 +1376,7 @@ const fakeAgents: TeamApiAgents = {
     record("listQueue", agentId);
     return queueSnapshot(agentId);
   },
+  listQueueWaits: () => [],
   listActiveQueues: (agentIds) => {
     record("listActiveQueues", agentIds);
     return agentIds.map(activeQueue);
@@ -1848,6 +1855,8 @@ let workerThread = false;
 let activityThread = false;
 /** The agent whose own chat started the idle thread, as a worker that ended. */
 let lineageParent: string | null = null;
+/** What the agent made the idle thread for. */
+let threadPurpose: "internal" | "independent" | null = null;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1886,6 +1895,7 @@ function sideThreadSubagentMessages(): ConversationMessage[] {
 }
 const fakeAgentTasks: TeamApiAgentTasks = {
   listAgents: () => agents,
+  launchedTaskIds: () => new Set(threadPurpose === null ? ["task-idle"] : []),
   listTasks: (agentId) => {
     record("listTasks", agentId);
     const task = (id: string, queue: QueueDelivery[]): AgentTask => ({
@@ -1969,6 +1979,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
           : lineageParent
             ? {
                 ...asking,
+                ...(threadPurpose ? { purpose: threadPurpose } : {}),
                 parent: {
                   parentAgentId: lineageParent,
                   parentTaskId: null,
@@ -2044,6 +2055,15 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     };
   },
   startTask: (input, sender) => {
+    if (input.runOn === ":auto:") {
+      record("autoStart", input, sender);
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "choose session machine",
+          cause: new AgentSettingsRefused(sourceText("error.agent.autoUnavailable")),
+        }),
+      );
+    }
     if (input.runtime) {
       record("startTask", input, sender);
       return Effect.succeed({
@@ -2114,6 +2134,9 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
+  promoteTask: (input) => {
+    record("promoteTask", input);
+  },
   listSessionPlacements: (agentId) => ({ agentId, chat: null, threads: [] }),
   updateSessionPlacement: (input) => {
     record("updateSessionPlacement", input);
@@ -3909,6 +3932,38 @@ async function runRouteChecks() {
       ...use,
       json: placement,
     });
+    const autoRequest = {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+        AGENT_THREAD_PLACEMENT_CAPABILITY,
+        AGENT_THREAD_AUTO_CAPABILITY,
+      ]),
+    };
+    const first = { ...placement, text: "First", attachmentDraftIds: [], clientMessageId: "auto-1", runOn: ":auto:" };
+    const autoList = await call("POST", AGENT_THREAD_AUTO_ROUTES.list, { ...autoRequest, json: placement });
+    const unsupportedAuto = await call("POST", AGENT_THREAD_AUTO_ROUTES.start, {
+      token: adaToken,
+      ...use,
+      json: first,
+    });
+    const invalidAuto = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.start, { ...autoRequest, json: first });
+    const noCapacity = await call("POST", AGENT_THREAD_AUTO_ROUTES.start, { ...autoRequest, json: first });
+    const autoInput = callsOf("autoStart")[0]?.[0];
+    check(
+      "Auto needs its own capability and start route, and a refusal is safe to retry",
+      autoList.status === 200 &&
+        isDeepStrictEqual(field(autoList.body, "autoTaskIds"), []) &&
+        field(listReply.body, "autoTaskIds") === undefined &&
+        unsupportedAuto.status !== 200 &&
+        invalidAuto.status !== 200 &&
+        noCapacity.status === 409 &&
+        field(noCapacity.body, "code") === "auto_unavailable" &&
+        callsOf("autoStart").length === 1 &&
+        isDynamicRecord(autoInput) &&
+        autoInput.clientMessageId === "auto-1",
+      [summary(autoList), summary(unsupportedAuto), summary(invalidAuto), summary(noCapacity)],
+    );
     const move = { ...placement, taskId: null, runOn: "fixture-runner" };
     const otherMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: bobToken, ...use, json: move });
     const ownMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: adaToken, ...use, json: move });
@@ -15689,6 +15744,92 @@ async function runRouteChecks() {
         viewedParent.status === 200 &&
         isDeepStrictEqual(viewedParent.body, { ...json, parents: [] }),
       [summary(missing), summary(result), summary(viewedParent)],
+    );
+  }
+  // ---- What an agent made a side thread for (agent-thread-purpose-v1) ----
+  {
+    const { list, promote } = AGENT_THREAD_PURPOSE_ROUTES;
+    const v10 = { capabilities: [AGENT_THREAD_PURPOSE_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const json = { agentId: "agent-ada" };
+    const thread = { ...json, taskId: "task-idle" };
+    const entry = (parentAgentId: string | null, purpose: string) => ({
+      ...json,
+      threads: [
+        {
+          taskId: "task-idle",
+          purpose,
+          parent: parentAgentId && {
+            parentAgentId,
+            parentTaskId: null,
+            parentThreadId: "parent",
+            parentTitle: null,
+          },
+        },
+      ],
+    });
+    const levelsBefore = accessLevels;
+    lineageParent = "agent-ada";
+    threadPurpose = "internal";
+    const missing = await call("POST", list, { token: bobToken, json });
+    const internal = await call("POST", list, { token: bobToken, json, ...v10 });
+    const released = await call("POST", AGENT_TASKS_ROUTES.list, {
+      token: bobToken,
+      json,
+      capabilities: [AGENT_TASKS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    // `agent-thread-lineage-v1` names the workers of `start_agent_task` only.
+    const lineage = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, {
+      token: bobToken,
+      json,
+      capabilities: [AGENT_THREAD_LINEAGE_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    accessLevels = { ...levelsBefore, everyone: { "agent-pi": "view" } };
+    lineageParent = "agent-pi";
+    const hiddenParent = await call("POST", list, { token: bobToken, json, ...v10 });
+    threadPurpose = "independent";
+    const linked = await call("POST", list, { token: bobToken, json, ...v10 });
+    check(
+      "only a negotiated purpose list names internal work, and it stays a visible chat when the member cannot open its parent",
+      missing.status === 400 &&
+        isDeepStrictEqual(internal.body, entry("agent-ada", "internal")) &&
+        released.status === 200 &&
+        !JSON.stringify(released.body).includes("purpose") &&
+        isDeepStrictEqual(lineage.body, { ...json, parents: [] }) &&
+        isDeepStrictEqual(hiddenParent.body, { ...json, threads: [] }) &&
+        isDeepStrictEqual(linked.body, entry(null, "independent")),
+      [
+        summary(missing),
+        summary(internal),
+        summary(released),
+        summary(lineage),
+        summary(hiddenParent),
+        summary(linked),
+      ],
+    );
+    lineageParent = "agent-ada";
+    accessLevels = { ...levelsBefore, everyone: { "agent-ada": "view" } };
+    const viewer = await call("POST", promote, { token: bobToken, json: thread, ...v10 });
+    accessLevels = levelsBefore;
+    const unknown = await call("POST", promote, { token: bobToken, json: { ...thread, taskId: "task-none" }, ...v10 });
+    const hiddenAgent = await call("POST", promote, {
+      token: bobToken,
+      json: { ...thread, agentId: "agent-none" },
+      ...v10,
+    });
+    const before = calls.length;
+    const promoted = await call("POST", promote, { token: bobToken, json: thread, ...v10 });
+    lineageParent = null;
+    threadPurpose = null;
+    check(
+      "a member who can message the agent makes internal work a chat, and nobody else does",
+      viewer.status === 403 &&
+        unknown.status === 404 &&
+        hiddenAgent.status === 404 &&
+        promoted.status === 200 &&
+        calls.slice(before).some(({ method, args }) => method === "promoteTask" && isDeepStrictEqual(args[0], thread)),
+      [summary(viewer), summary(unknown), summary(hiddenAgent), summary(promoted)],
     );
   }
   // ---- The requests of a side thread to other agents (agent-thread-requests-v1) ----

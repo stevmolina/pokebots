@@ -98,6 +98,8 @@ export interface MessagingOrigin {
 }
 
 interface StoredMessage {
+  /** Origin of a detached task. Never routes a reply. */
+  taskOriginThreadId?: string;
   /** Its chat copy is already stored with the launch. Only the original parent can run it. */
   agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
@@ -262,6 +264,7 @@ interface StoredReaction {
 }
 
 interface EnqueueInput {
+  taskOriginThreadId?: string | undefined;
   agentTaskRequest?: AgentTaskRequest;
   taskRequesterIds?: string[];
   taskFromExternalChat?: boolean;
@@ -301,6 +304,13 @@ export interface MailboxStoredFile {
   agentId: string | null;
   /** Null for a generated file: its record has no time. */
   createdAt: string | null;
+}
+
+export interface OpenChatLane {
+  agentId: string;
+  /** The side thread, or null for the agent's own chat. */
+  taskId: string | null;
+  deliveries: Array<{ id: string; status: QueueDeliveryStatus; fromPerson: boolean; createdAt: string }>;
 }
 
 export interface DeliveryContext {
@@ -823,6 +833,7 @@ export class MailboxStore {
       const committedByDraftId = new Map(drafts.map((draft, index) => [draft.id, attachments[index]] as const));
       const messaging = input.messaging ?? this.#answerReturn(input, recipients);
       const message: StoredMessage = {
+        ...(input.taskOriginThreadId ? { taskOriginThreadId: input.taskOriginThreadId } : {}),
         ...(input.agentTaskRequest ? { agentTaskRequest: input.agentTaskRequest } : {}),
         ...(input.taskRequesterIds?.length ? { taskRequesterIds: input.taskRequesterIds } : {}),
         ...(input.taskFromExternalChat ? { taskFromExternalChat: true } : {}),
@@ -1156,6 +1167,35 @@ export class MailboxStore {
     });
   }
 
+  /**
+   * The agents whose own chat waits for an answer from the own chat of another agent, with the time of the
+   * oldest such request. The rules are those of `awaitedThreadRequests`, which has the side threads.
+   */
+  chatsAwaitingAnswer(): Map<string, number> {
+    const chats = new Map<string, number>();
+    const open = this.#state.deliveries.filter((delivery) => isOneOf(AGENT_TASK_AWAITED_STATES, delivery.status));
+    if (open.length === 0) return chats;
+    const messages = this.#messagesById();
+    let answered: Set<string> | undefined;
+    for (const delivery of open) {
+      const message = messages.get(delivery.messageId);
+      if (message?.sender.kind !== "agent" || message.expectsReply === false) continue;
+      if (message.senderTaskId || message.taskId || message.agentTaskRequest) continue;
+      if (message.channelId || message.messaging || message.messagingReturn) continue;
+      if (message.replyToMessageId || message.welcome) continue;
+      answered ??= new Set(
+        this.#state.messages.flatMap((answer) =>
+          isAnswer(answer) ? [`${answer.replyToMessageId}:${answer.sender.agentId}`] : [],
+        ),
+      );
+      if (answered.has(`${message.id}:${delivery.recipientAgentId}`)) continue;
+      const since = Date.parse(message.createdAt) || 0;
+      const known = chats.get(message.sender.agentId);
+      if (known === undefined || known > since) chats.set(message.sender.agentId, since);
+    }
+    return chats;
+  }
+
   /** Indexed once for a whole read, so a read over many deliveries does not scan the messages for each one. */
   #messagesById(): Map<string, StoredMessage> {
     return new Map(this.#state.messages.map((message) => [message.id, message]));
@@ -1165,6 +1205,24 @@ export class MailboxStore {
   taskIdForDelivery(deliveryId: string): string | null {
     const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
     return delivery ? this.#taskIdOf(delivery) : null;
+  }
+
+  /** The side thread that a message went to, or null for an agent's own chat. */
+  taskIdOfMessage(messageId: string): string | null {
+    return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
+  }
+
+  /** The side threads that `start_agent_task` made. */
+  launchedTaskIds(): Set<string> {
+    return new Set(this.#state.messages.flatMap(({ taskId, agentTaskRequest }) => (agentTaskRequest && taskId) || []));
+  }
+
+  /** The request of another agent that opened a side thread. */
+  openingDelivery(taskId: string): DeliveryContext | null {
+    const request = this.#state.messages.find((message) => message.taskId === taskId);
+    if (request?.sender.kind !== "agent") return null;
+    const delivery = this.#state.deliveries.find((item) => item.messageId === request.id);
+    return delivery ? this.#context(delivery) : null;
   }
 
   /** Whether the delivery carries a new agent's setup message (`agent-welcome-v1`). */
@@ -1314,6 +1372,38 @@ export class MailboxStore {
     );
   }
 
+  /**
+   * The open deliveries of each agent's own chat and side threads, in queue order, in one pass over the
+   * mailbox: what the waits of the chats read. Channel and external conversation work is left out.
+   */
+  openChatLanes(): OpenChatLane[] {
+    const open = this.#state.deliveries.filter(
+      (delivery) =>
+        isActiveDelivery(delivery) && !waitsForPlanContinuation(delivery) && !delivery.agentTaskStopRequested,
+    );
+    if (open.length === 0) return [];
+    const messages = this.#messagesById();
+    const lanes = new Map<string, OpenChatLane>();
+    for (const delivery of open.sort(compareQueueOrder)) {
+      const laneId = this.#laneOf(delivery, messages);
+      if (laneId !== null && (laneId === MESSAGING_LANE || laneChannelId(laneId) !== null)) continue;
+      const key = `${delivery.recipientAgentId}\u0000${laneId ?? ""}`;
+      let lane = lanes.get(key);
+      if (!lane) {
+        lane = { agentId: delivery.recipientAgentId, taskId: laneId, deliveries: [] };
+        lanes.set(key, lane);
+      }
+      const message = this.#requireMessage(delivery.messageId, messages);
+      lane.deliveries.push({
+        id: delivery.id,
+        status: delivery.status,
+        fromPerson: message.sender.kind === "user",
+        createdAt: message.createdAt,
+      });
+    }
+    return [...lanes.values()];
+  }
+
   /** Whether a delivery of this lane is starting or running: the agent's own chat when `taskId` is null. */
   laneActive(agentId: string, taskId: string | null): boolean {
     return this.#state.deliveries.some(
@@ -1322,6 +1412,30 @@ export class MailboxStore {
         (delivery.status === "starting" || delivery.status === "running") &&
         this.#laneOf(delivery) === taskId,
     );
+  }
+
+  /** The deliveries of the turn that this lane starts or runs. Empty for a turn that has none. */
+  laneTurnDeliveryIds(agentId: string, taskId: string | null): string[] {
+    return this.#state.deliveries
+      .filter(
+        (delivery) =>
+          delivery.recipientAgentId === agentId &&
+          (delivery.status === "starting" || delivery.status === "running") &&
+          this.#laneOf(delivery) === taskId,
+      )
+      .map((delivery) => delivery.id);
+  }
+
+  /** The queued deliveries of this lane that can start and whose sender is a user, in queue order. */
+  startableUserDeliveries(agentId: string, taskId: string | null): Array<{ id: string; createdAt: string }> {
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return [];
+    const messages = this.#messagesById();
+    return queued.flatMap((delivery) => {
+      if (this.#laneOf(delivery, messages) !== taskId || !this.#mayStart(delivery)) return [];
+      const message = this.#requireMessage(delivery.messageId, messages);
+      return message.sender.kind === "user" ? [{ id: delivery.id, createdAt: message.createdAt }] : [];
+    });
   }
 
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
@@ -1338,6 +1452,13 @@ export class MailboxStore {
       (delivery) =>
         delivery.recipientAgentId === agentId && isActiveDelivery(delivery) && this.#taskIdOf(delivery) === taskId,
     );
+  }
+
+  /** The side threads with a message that waits or runs. One pass, for a caller that asks about many threads. */
+  busyTaskIds(): Set<string> {
+    const active = new Set(this.#state.deliveries.filter(isActiveDelivery).map((delivery) => delivery.messageId));
+    if (active.size === 0) return active;
+    return new Set(this.#state.messages.flatMap(({ id, taskId }) => (taskId && active.has(id) ? [taskId] : [])));
   }
 
   /** Whether a message of the agent outside its side threads has started: its turn starts or runs. */
@@ -2059,8 +2180,11 @@ export class MailboxStore {
    */
   nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
+    // The scheduler asks for each lane of each agent, and most have no queue: skip the message index.
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return null;
     const messages = this.#messagesById();
-    const delivery = this.#queuedFor(agentId).find(
+    const delivery = queued.find(
       (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
@@ -2333,14 +2457,49 @@ export class MailboxStore {
   }
 
   /**
-   * The agent and the thread that launched each worker, by task id. The launch stays on the brief of the
-   * worker for as long as the worker exists, so this link needs no row of its own.
+   * Who sent the first message of each side thread that an agent opened, by task id, for the link of the
+   * threads from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
+   * chat in `threadId`; for another message `taskId` is the side thread that it came from.
    */
-  launchOrigins(): Map<string, { agentId: string; threadId: string }> {
-    const origins = new Map<string, { agentId: string; threadId: string }>();
-    for (const { taskId, agentTaskRequest, sender } of this.#state.messages) {
-      if (taskId && agentTaskRequest && sender.kind === "agent" && !origins.has(taskId))
-        origins.set(taskId, { agentId: sender.agentId, threadId: agentTaskRequest.threadId });
+  delegationOrigins(): Map<
+    string,
+    {
+      agentId: string;
+      launched: boolean;
+      /** Whether its result goes back to the chat that asked. */
+      answers: boolean;
+      threadId: string | null;
+      taskId: string | null;
+      messageId: string;
+    }
+  > {
+    const origins: ReturnType<MailboxStore["delegationOrigins"]> = new Map();
+    const seen = new Set<string>();
+    for (const message of this.#state.messages) {
+      const { id, taskId, agentTaskRequest, sender, senderTaskId, channelId, messagingReturn } = message;
+      if (!taskId || seen.has(taskId)) continue;
+      seen.add(taskId);
+      // No agent chat can show the work of a channel or an external conversation.
+      if (sender.kind !== "agent" || channelId || messagingReturn) continue;
+      origins.set(taskId, {
+        agentId: sender.agentId,
+        launched: agentTaskRequest !== undefined,
+        answers: agentTaskRequest !== undefined || message.expectsReply !== false,
+        threadId: agentTaskRequest?.threadId ?? null,
+        taskId: senderTaskId ?? null,
+        messageId: agentTaskRequest?.messageId ?? id,
+      });
+    }
+    return origins;
+  }
+
+  /** Includes detached tasks without giving them a return address or cancellation rights. */
+  settlementOrigins(): Map<string, { agentId: string; threadId: string; launchedAt: number }> {
+    const origins = new Map<string, { agentId: string; threadId: string; launchedAt: number }>();
+    for (const { taskId, sender, taskOriginThreadId, agentTaskRequest, createdAt } of this.#state.messages) {
+      const threadId = agentTaskRequest?.threadId ?? taskOriginThreadId;
+      if (taskId && threadId && sender.kind === "agent" && !origins.has(taskId))
+        origins.set(taskId, { agentId: sender.agentId, threadId, launchedAt: Date.parse(createdAt) });
     }
     return origins;
   }
@@ -4605,6 +4764,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
         isString(value.agentTaskRequest.messageId) &&
         Array.isArray(value.agentTaskRequest.requesterIds) &&
         value.agentTaskRequest.requesterIds.every(isString))) &&
+    (value.taskOriginThreadId === undefined || isString(value.taskOriginThreadId)) &&
     (value.taskRequesterIds === undefined ||
       (Array.isArray(value.taskRequesterIds) && value.taskRequesterIds.every(isString))) &&
     (value.taskFromExternalChat === undefined || value.taskFromExternalChat === true) &&

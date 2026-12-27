@@ -524,6 +524,7 @@ import {
 } from "./session-configuration";
 import { readOrCreateRunnerId, SessionRunnerClient } from "./session-runner-client";
 import { SessionRunnerHost } from "./session-runner-host";
+import { machineExcludedFromAuto } from "./session-runner-metrics";
 import { readSetupState, writeSetupState } from "./setup-store";
 import { createShiplyHost, SHIPLY_LOCAL_MEMBER, type ShiplyHost } from "./shiply-host";
 import { OWNER_PIN_KEY, SidebarPinStore } from "./sidebar-pin-store";
@@ -571,6 +572,7 @@ import {
 import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
+import { VerifiedWork } from "./verified-work";
 import { VideoReader } from "./video-reader";
 import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
@@ -1697,6 +1699,8 @@ export async function createApplicationServices({
           onError: (message, error) => logger.warn(message, toLogValue(error)),
           onAgentProcessStopped: (stopped) =>
             logger.warn("Stopped a leftover agent process to free memory.", { ...stopped }),
+          onBackgroundTurnLimit: (limit, sample) =>
+            logger.info("The load of the server changed the number of background turns.", { limit, ...sample }),
         })
       : null;
   // Every provider process on a server gets the marker of leftover agent processes and the CPU limit
@@ -2497,7 +2501,14 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
-  const sessionRunners = new SessionRunnerHost({ storePath: join(app.getPath("userData"), "session-runners-v1.json") });
+  const isPersonalVps = await machineExcludedFromAuto();
+  const sessionRunners = new SessionRunnerHost({
+    autoHomeExcluded: isPersonalVps,
+    storePath: join(app.getPath("userData"), "session-runners-v1.json"),
+    autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
+    autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",
+    autoHomeProviders: () => service.sessionRunnerProviders(),
+  });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
   /*
    * The rim OpenBot draws over the window an agent works in.
@@ -2717,11 +2728,24 @@ export async function createApplicationServices({
   let shiplyOwnerHost: HostService | null = null;
   /** The owner of a server without an account, who signs in with a password. */
   let shiplyTeamOwner: () => string | null = () => null;
+  const officialAccountService = new URL(centralAuthApiUrl()).origin === "https://api.pokebots.xyz";
   const shiply = await createShiplyHost({
     path: join(app.getPath("userData"), SHIPLY_LINKS_FILE),
     cipher: secretCipher,
     devices: simulatorDevices,
     owner: () => shiplyOwnerHost?.conversationSender()?.id ?? shiplyTeamOwner() ?? SHIPLY_LOCAL_MEMBER,
+    ...(officialAccountService && {
+      included: (member: string) => {
+        const state = centralAuth.getState();
+        if (state.status === "signed_in" && shiplyOwnerHost?.conversationSender()?.id === member) {
+          return {
+            identity: `desktop:${state.user.id}:${centralAuth.shiplySessionIdentity()}`,
+            proof: centralAuth.requestIntegrationBearer(state.user.id, { audience: "shiply:included" }),
+          };
+        }
+        return joinedIntegrations?.shiplyIncluded(member) ?? null;
+      },
+    }),
     url: process.env.OPENBOT_SHIPLY_URL,
     fetch: accountServiceFetch,
     frameSize: (bytes) => nativeImage.createFromBuffer(Buffer.from(bytes)).getSize(),
@@ -3149,6 +3173,7 @@ export async function createApplicationServices({
   // Listens only while an agent allows local scripts; see `AutomationServer`.
   const automation = new AutomationServer({
     root: store.automationRoot,
+    wakeCommands: app.isPackaged ? join(process.resourcesPath, "cli") : resolve("resources/cli"),
     listAgents: () => service.listAgents(),
     agentDefaults: () => agentDefaults.get(),
     listModels: () => service.listModels(),
@@ -3709,9 +3734,62 @@ export async function createApplicationServices({
   const settlementPullRequests = new GitHubPullRequestStates({
     connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
   });
+  const verifiedTarget = process.env.OPENBOT_VERIFIED_TARGET;
+  const verifiedRevision = process.env.OPENBOT_IMAGE_REVISION ?? "";
+  const verifiedWork =
+    serverModeEnvironment && verifiedTarget && /^[a-f0-9]{9}(?:[a-f0-9]{31})?$/u.test(verifiedRevision)
+      ? new VerifiedWork(join(app.getPath("userData"), "verified-work-v1.json"), verifiedTarget, verifiedRevision)
+      : undefined;
+  const releaseRefs = (id: string, at: number) => service.threadSettlementPullRequests(id, at);
+  if (verifiedWork) {
+    service.onHumanApproval = (approval) => {
+      try {
+        verifiedWork.observeApproval(service, approval);
+      } catch {
+        logger.warn("Could not count an approval response.");
+      }
+    };
+    service.on("event", (event) => {
+      if (event.type !== "turn-completed" || event.continues) return;
+      if (event.status !== "completed" && event.status !== "failed" && event.status !== "interrupted") return;
+      const task = service
+        .threadSettlementFacts(new Set([event.agentId]))
+        .find((fact) => fact.storageThreadId === event.threadId || fact.threadId === event.threadId)?.threadId;
+      if (task) verifiedWork.observeTaskOutcome(event.agentId, task, event.status, event.turnId);
+    });
+    const timer = setInterval(() => {
+      const facts = service.threadSettlementFacts();
+      void (async () => {
+        settlementPullRequests.beginSweep();
+        for (const group of verifiedWork.releases(facts, releaseRefs)) {
+          await verifiedWork.syncRelease(group, (ref) => runCauseEffect(settlementPullRequests.details(ref)));
+        }
+        await verifiedWork.tick(
+          (agent, task) => facts.find((f) => f.agentId === agent && f.threadId === task)?.status,
+          (agentId, taskId, clientMessageId, text) =>
+            runCauseEffect(
+              service
+                .sendMessage(
+                  { agentId, ...(taskId === "main" ? {} : { taskId }), text, clientMessageId },
+                  { id: "verified-work", name: "Verification" },
+                )
+                .pipe(Effect.asVoid),
+            ),
+        );
+      })().catch(() => logger.warn("Could not process a verification event."));
+    }, 60000);
+    teardown.push(TEARDOWN_ORDER.serverMode, "verification timer", () => {
+      clearInterval(timer);
+    });
+  }
   const threadSettlement = new ThreadSettlementService({
     store: threadSettlementStore,
-    facts: (agentIds) => service.threadSettlementFacts(agentIds),
+    facts: (agentIds) => {
+      const facts = service.threadSettlementFacts(agentIds);
+      if (!verifiedWork) return facts;
+      verifiedWork.releases(facts, releaseRefs);
+      return facts.map((f) => verifiedWork.settlementFact(f));
+    },
     readMarks: (threadId) => service.threadReadMarks(threadId),
     keyForReader: (readerId) => {
       // The owner reads as their member id, or as the signed-in account before the server has members.
@@ -5139,9 +5217,6 @@ export async function createApplicationServices({
   }
   // Sessions of the bots of the joined servers that the user turned it on for, run on this computer with
   // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
-  const isPersonalVps =
-    process.env.AGENTS_MACHINE === "ovh" ||
-    (await readFile(join(homedir(), ".agents-machine"), "utf8").catch(() => "")).trim() === "ovh";
   let localServersForRestart: LocalServers | null = null;
   let returnsAfterUpdate = false;
   /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */
@@ -5775,6 +5850,7 @@ export async function createApplicationServices({
   }
   const serverMode = serverModeEnvironment
     ? new ServerMode({
+        verifiedWork,
         environment: serverModeEnvironment,
         version: app.getVersion(),
         centralAuth,

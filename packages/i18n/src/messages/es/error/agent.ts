@@ -207,6 +207,8 @@ export const messages = {
     "Este equipo no puede ejecutar sesiones de este bot. Solo el miembro que es dueño del equipo puede elegirlo, en un servidor donde ese miembro es el único.",
   "error.agent.runnerNeedsFullAccess":
     "Un bot con acceso «Solo espacio de trabajo» solo se ejecuta en su servidor. Elige primero «Acceso completo» en los ajustes del bot.",
+  "error.agent.autoUnavailable":
+    "No hay equipos disponibles para la selección automática. Elige uno o inténtalo más tarde. Los archivos locales se quedan en el equipo original.",
   "error.agent.runnerUnknown": "Este servidor no conoce esa máquina.",
   "error.agent.runnerNoProvider": "{machine} no puede ejecutar {provider}. Elige otro modelo u otra máquina.",
   "error.agent.runnerRefused": "El equipo no ejecutó esta sesión: {reason}",

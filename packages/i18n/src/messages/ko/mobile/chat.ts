@@ -655,6 +655,7 @@ export const messages = {
     "이 호스트는 채팅 이름을 바꾸거나 삭제할 수 없습니다. 호스트의 Pokebots을 업데이트하세요.",
   "mobile.chat.threads.error.rename": "채팅 이름을 바꾸지 못했습니다.",
   "mobile.chat.threads.error.delete": "채팅을 삭제하지 못했습니다.",
+  "mobile.chat.threads.error.promote": "이 작업을 채팅으로 표시할 수 없어요.",
   "mobile.chat.channelWork.working": "{channel}에서 작업 중",
   "mobile.chat.channelWork.waiting": "{channel}에서 확인을 기다리는 중",
   "mobile.chat.channelWork.open": "{label}. 채널을 열어요.",

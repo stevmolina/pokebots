@@ -98,6 +98,7 @@ export function ChannelHeaderTitle(props: { channelId: string; onOpenSettings: (
             disabled={current().channel.archived}
           >
             <ChannelAvatar
+              room={current().channel.room}
               members={channelFaces(current().channel)}
               agents={channels.agents()}
               icon={current().channel.icon}
@@ -186,6 +187,7 @@ export function ChannelEmptyState(props: { channelId: string }) {
       {(current) => (
         <div class="channel-empty">
           <ChannelAvatar
+            room={current().channel.room}
             members={channelFaces(current().channel)}
             agents={channels.agents()}
             icon={current().channel.icon}

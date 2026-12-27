@@ -4,7 +4,12 @@ import {
   type ConversationSubagent,
   isQueuedAgentReply,
 } from "@pokebots/contracts/ipc";
-import { chatLineage } from "@pokebots/team-client/chat-lineage";
+import {
+  DELEGATED_PHASES,
+  type DelegatedItem,
+  type DelegatedPhase,
+  delegatedWork,
+} from "@pokebots/team-client/chat-lineage";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 import { type AwaitingReply, awaitingReplies } from "./awaiting-replies";
 
@@ -13,10 +18,14 @@ interface SubagentWork {
   subagent: ConversationSubagent;
 }
 
-export function delegatedWork(
+/** What one chat gave to others: its subagents, and its delegated threads in the state of the shared rule. */
+export function chatDelegation(
   messages: readonly ConversationMessage[],
   tasks: readonly AgentTask[],
   parent: { agentId: string; threadId: string | null; taskId: string | null },
+  waiting: (task: AgentTask) => boolean,
+  /** Also the internal work that ended before the last message of the person. */
+  all = false,
 ) {
   const latest = new Map<string, SubagentWork>();
   for (const message of messages)
@@ -27,36 +36,70 @@ export function delegatedWork(
   const subagents = [...latest.values()].filter(
     ({ subagent }) => subagent.status === "running" || Date.parse(subagent.endedAt ?? subagent.startedAt) >= since,
   );
-
-  const lineage = chatLineage(tasks, parent);
-  const active = new Map(lineage.running.filter((task) => task.outcome === null).map((task) => [task.id, task]));
-  for (const task of tasks) {
-    const worker = task.worker;
-    if (
-      parent.threadId &&
-      task.state === "running" &&
-      worker?.parentAgentId === parent.agentId &&
-      worker.parentThreadId === parent.threadId
+  const work = delegatedWork(tasks, parent, { waiting, since: all ? 0 : since });
+  const { updatedAt } = work;
+  // A chat of its own has its row in the chat list.
+  const items = all ? work.items.filter((item) => !item.linked) : work.items;
+  const known = new Set(items.map(({ task }) => task.id));
+  // A host without the stored parents names only the workers that run.
+  const workers = tasks
+    .filter(
+      ({ id, state, worker }) =>
+        parent.threadId !== null &&
+        state === "running" &&
+        worker?.parentAgentId === parent.agentId &&
+        worker.parentThreadId === parent.threadId &&
+        !known.has(id),
     )
-      active.set(task.id, task);
-  }
-  return {
-    subagents,
-    activeTasks: [...active.values()],
-    finishedTasks: lineage.previous.filter((task) => Date.parse(task.updatedAt) >= since),
-  };
+    .map((task): DelegatedItem => ({ task, phase: waiting(task) ? "waiting" : "running", depth: 0, linked: false }));
+  return { subagents, items: [...workers, ...items], updatedAt };
 }
 
-export function delegatedRecipients(work: ReturnType<typeof delegatedWork>, replies: readonly AwaitingReply[]) {
-  const recipients = new Map<string, { task?: AgentTask; reply?: AwaitingReply }>();
-  for (const task of [...work.activeTasks, ...work.finishedTasks.filter((task) => task.outcome === "failed")]) {
-    if (!recipients.has(task.agentId)) recipients.set(task.agentId, { task });
-  }
-  for (const reply of replies) {
-    const group = recipients.get(reply.agentId);
-    if (!group?.reply || (!group.reply.wait && reply.wait)) recipients.set(reply.agentId, { ...group, reply });
-  }
-  return [...recipients.entries()];
+export const isActiveItem = ({ phase }: DelegatedItem) =>
+  phase === "waiting" || phase === "running" || phase === "queued";
+
+const REPLY_PHASE = {
+  asked: "queued",
+  working: "running",
+  replied: "completed",
+  failed: "failed",
+} as const satisfies Record<AwaitingReply["state"], DelegatedPhase>;
+
+/** One piece of work in the line above the message box. */
+export type DelegatedEntry = { phase: DelegatedPhase } & (
+  | { kind: "task"; agentId: string; task: AgentTask }
+  | { kind: "reply"; agentId: string; reply: AwaitingReply }
+  | { kind: "subagent"; subagent: ConversationSubagent }
+);
+
+/**
+ * The work that the line above the message box counts, what a person must act on first: the threads that
+ * work or failed, the subagents that run and the answers that this chat waits for. A teammate that works
+ * in a thread of this chat counts once. A chat of its own counts only when nothing else is there.
+ */
+export function delegatedEntries(
+  { items, subagents }: Pick<ReturnType<typeof chatDelegation>, "items" | "subagents">,
+  replies: readonly AwaitingReply[],
+): DelegatedEntry[] {
+  const tasks = items.filter((item) => !item.linked && (isActiveItem(item) || item.phase === "failed"));
+  const working = new Set(tasks.filter(isActiveItem).map(({ task }) => task.agentId));
+  const entries: DelegatedEntry[] = [
+    ...tasks.map(({ task, phase }): DelegatedEntry => ({ kind: "task", agentId: task.agentId, task, phase })),
+    ...subagents
+      .filter(({ subagent }) => subagent.status === "running")
+      .map(({ subagent }): DelegatedEntry => ({ kind: "subagent", subagent, phase: "running" })),
+    ...replies
+      .filter((reply) => reply.wait || !working.has(reply.agentId))
+      .map(
+        (reply): DelegatedEntry => ({
+          kind: "reply",
+          agentId: reply.agentId,
+          reply,
+          phase: reply.wait ? "waiting" : REPLY_PHASE[reply.state],
+        }),
+      ),
+  ];
+  return entries.sort((left, right) => DELEGATED_PHASES.indexOf(left.phase) - DELEGATED_PHASES.indexOf(right.phase));
 }
 
 /** The host keeps side-thread requests even when their messages are outside the loaded page. */

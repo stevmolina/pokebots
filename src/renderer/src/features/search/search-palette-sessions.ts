@@ -1,5 +1,10 @@
 import type { AgentTasksSnapshot, ConversationMessage } from "@pokebots/contracts/ipc";
-import { type SearchPaletteSession, sessionsOfAgent } from "@pokebots/ui/components/search-palette-mode";
+import { ownChats } from "@pokebots/team-client/chat-lineage";
+import {
+  type SearchPaletteSession,
+  type SearchPaletteStatus,
+  sessionsOfAgent,
+} from "@pokebots/ui/components/search-palette-mode";
 
 /** The part of the side thread state that the palette reads. Desktop and the web client both give it. */
 interface PaletteTasks {
@@ -31,14 +36,17 @@ export function paletteSessions(input: {
   /** Threads that wait for their delete. */
   hidden: ReadonlySet<string>;
   mainTitle: string;
+  /** What a session does now. The id of a bot's own chat is `main`. */
+  status?: ((agentId: string, sessionId: string) => SearchPaletteStatus | undefined) | undefined;
 }): SearchPaletteSession[] {
   return input.agents.flatMap((agent) =>
     sessionsOfAgent({
       agentId: agent.id,
       main: { title: input.mainTitle, lastMessage: agent.preview, updatedAt: agent.updatedAt },
-      tasks: input.tasks.snapshot(agent.id)?.tasks ?? [],
+      tasks: ownChats(input.tasks.snapshot(agent.id)?.tasks ?? []),
       hidden: input.hidden,
       lastMessage: (taskId) => lastMessageText(input.tasks.conversation(taskId)?.messages),
+      status: (sessionId) => input.status?.(agent.id, sessionId),
     }),
   );
 }

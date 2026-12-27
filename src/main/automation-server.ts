@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { chmod, mkdir, rm } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
@@ -26,9 +26,17 @@ import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
 import { InactiveAttentionRequest } from "../backend/agent/inactive-attention-request";
 import { type ModelRequest, requestedRuntime } from "../backend/agent/model-tools";
+import { RoutineRunKeyReused } from "../backend/agent/routine-run-key";
+import type { ScriptRunInput } from "../backend/agent/routine-scheduler";
 import type { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
-import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
+import {
+  AUTOMATION_HEADERS_FILE,
+  AUTOMATION_TOKEN_FILE,
+  AUTOMATION_URL_FILE,
+  WAKE_COMMAND_FILE,
+  WAKE_COMMAND_WINDOWS_FILE,
+} from "../backend/automation-command";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
 import { readBodyWithin } from "./http-body";
 import { listenLoopback } from "./listen-loopback";
@@ -67,6 +75,8 @@ export type UpdatedAgent = Pick<
 export interface AutomationServerOptions {
   /** The folder that holds the URL and token files. Only the user can read it. */
   root: string;
+  /** The folder with the wake commands of `resources/cli`, copied to `root` at each start. */
+  wakeCommands?: string;
   listAgents: () => readonly Pick<
     AgentSummary,
     "id" | "name" | "allowAutomation" | "provider" | "model" | "reasoningEffort"
@@ -76,13 +86,9 @@ export interface AutomationServerOptions {
   /** The models that the provider CLIs list now. */
   listModels: () => AgentModelOption[];
   listRoutines: (agentId: string) => readonly Pick<Routine, "id" | "name" | "active">[];
-  runRoutine: (input: {
-    agentId: string;
-    routineId: string;
-    payload: string;
-    /** The open wait the event continues. Absent: the run wakes every wait it matches. */
-    waitId?: string;
-  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId">, AgentLifecycleFailed>;
+  runRoutine: (
+    input: ScriptRunInput,
+  ) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status">, AgentLifecycleFailed>;
   now?: () => number;
   sendMessage: AgentService["sendMessage"];
   getLocalAttention: AgentService["getLocalAttention"];
@@ -176,10 +182,11 @@ export class AutomationServer {
     this.#token = Buffer.from(token);
     this.#filesClean = false;
     const { root } = this.#options;
-    yield* Effect.gen(function* () {
+    yield* Effect.gen({ self: this }, function* () {
       yield* automationIO(() => mkdir(root, { recursive: true, mode: 0o700 }));
       // `mkdir` keeps the mode of a folder that already exists.
       if (process.platform !== "win32") yield* automationIO(() => chmod(root, 0o700));
+      yield* this.#copyWakeCommands();
       // The token first: a script that finds the new URL also finds the token that goes with it.
       yield* writeAutomationFile(join(root, AUTOMATION_TOKEN_FILE), token);
       yield* writeAutomationFile(join(root, AUTOMATION_HEADERS_FILE), `Authorization: Bearer ${token}\n`);
@@ -189,6 +196,25 @@ export class AutomationServer {
       Effect.catch((error) => Effect.andThen(this.#close(), Effect.fail(error))),
     );
     logger.info(`The automation server listens on port ${this.#port}.`);
+  }).bind(this);
+
+  /**
+   * A release folder can move at an update, so agents run a copy at a path that stays. The copies hold no
+   * secret, and `#close` keeps them: a job that ends while OpenBot restarts still finds its command.
+   */
+  readonly #copyWakeCommands = Effect.fn("AutomationServer.copyWakeCommands")(function* (this: AutomationServer) {
+    const { root, wakeCommands } = this.#options;
+    if (!wakeCommands) return;
+    yield* Effect.forEach(
+      [WAKE_COMMAND_FILE, WAKE_COMMAND_WINDOWS_FILE],
+      (name) =>
+        automationIO(() => readFile(join(wakeCommands, name), "utf8")).pipe(
+          Effect.flatMap((content) => writeAutomationFile(join(root, name), content)),
+        ),
+      { discard: true },
+    ).pipe(
+      Effect.catch((error) => Effect.sync(() => logger.warn("The wake commands could not be copied.", error.cause))),
+    );
   }).bind(this);
 
   readonly #close = Effect.fn("AutomationServer.close")(function* (this: AutomationServer) {
@@ -368,6 +394,8 @@ export class AutomationServer {
     const waitId = value.waitId;
     if (waitId !== undefined && (!isString(waitId) || !waitId || waitId.length > INPUT_LIMITS.identifier))
       return send(response, 400, { error: "waitId must be a wait id." });
+    const idempotencyKey =
+      value.idempotencyKey === undefined ? undefined : requiredString(value, "idempotencyKey", INPUT_LIMITS.identifier);
     if (payload.length > INPUT_LIMITS.automationPayload) {
       const error = sourceText("error.agent.automationPayloadTooLong", { limit: INPUT_LIMITS.automationPayload });
       return send(response, 413, { error });
@@ -376,20 +404,37 @@ export class AutomationServer {
     if (!this.#options.listRoutines(agentId).some((routine) => routine.id === routineId)) {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
-    const now = this.#takeSlot(agentId, true);
-    let run: Pick<RoutineRun, "id" | "deliveryId">;
+    // With a key, only a new run uses the limit: a script must be able to repeat a request whose answer it lost.
+    const slots = idempotencyKey === undefined ? [this.#takeSlot(agentId, true)] : [];
+    let run: Pick<RoutineRun, "id" | "deliveryId" | "status">;
     try {
       run = await runCauseEffect(
-        this.#options.runRoutine({ agentId, routineId, payload, ...(waitId === undefined ? {} : { waitId }) }),
+        this.#options.runRoutine({
+          agentId,
+          routineId,
+          payload,
+          ...(waitId === undefined ? {} : { waitId }),
+          ...(idempotencyKey === undefined
+            ? {}
+            : { idempotencyKey, admit: () => slots.push(this.#takeSlot(agentId, true)) }),
+        }),
       );
     } catch (error) {
-      this.#releaseSlot(agentId, now);
+      for (const slot of slots) this.#releaseSlot(agentId, slot);
+      if (error instanceof RoutineRunKeyReused)
+        return send(response, 409, { error: error.message, code: "key-reused" });
       // Only a known refusal goes back to the script; another error is logged and gets a 500.
       if (error instanceof RoutineInputError) return send(response, 409, { error: error.message });
       throw error;
     }
-    logger.info(`A local script ran routine ${routineId} of agent ${agentId}.`);
-    send(response, 202, { runId: run.id, deliveryId: run.deliveryId });
+    logger.info(
+      `A local script ${slots.length > 0 ? "ran" : "asked again for a run of"} routine ${routineId} of agent ${agentId}.`,
+    );
+    send(response, 202, {
+      runId: run.id,
+      deliveryId: run.deliveryId,
+      ...(idempotencyKey === undefined ? {} : { status: run.status }),
+    });
   }
 
   #takeSlot(agentId: string, routine = false): number {

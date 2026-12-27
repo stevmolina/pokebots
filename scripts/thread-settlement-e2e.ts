@@ -13,6 +13,7 @@
 // turns; only a person's message or a new question wakes it. A chat with an open wait or an unfinished plan is
 // in `backgroundWork` of the runtime snapshot, and the routine run that wakes the wait runs in that chat.
 // Run: bun scripts/thread-settlement-e2e.ts. Report: .openbot-build/thread-settlement-e2e/report.json.
+
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,6 +48,7 @@ import {
 } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
+import { CHAT_LIST_SECTIONS, chatListSections, chatSettledBy, taskChatPhase } from "@pokebots/team-client/chat-state";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -248,12 +250,37 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         background.add(threadId);
         return setImmediate(() => finish(threadId, turnId, "Background terminal started."));
       }
+      if (work?.[2].startsWith("CREATE-")) {
+        const number = work[2].slice(7);
+        const item = {type:"commandExecution", id:"create-" + turnId, command:"gh pr create --fill", exitCode:0,
+          status:"completed", aggregatedOutput:"https://github.com/" + (number===process.env.VERIFIED_LIVE_PR?"stevmolina/pokebots":"acme/widgets") + "/pull/" + number};
+        write({method:"item/completed",params:{threadId,turnId,item}});
+        if(work[1] === "RUN") return setImmediate(() => finish(threadId,turnId,"Done."));
+      }
+      if (work?.[2] === "NESTED") {
+        const activity = (threadId, agentThreadId, kind) => write({method:"item/completed",params:{threadId,turnId,
+          item:{type:"subAgentActivity",id:"activity-" + agentThreadId + kind,agentThreadId,kind}}});
+        activity(threadId,"first","started");
+        activity("first","second","started");
+        write({method:"item/completed",params:{threadId:"second",turnId,item:{type:"mcpToolCall",id:"nested-create",
+          tool:"github_create_pull_request",status:"completed",result:{structuredContent:{display_url:"https://github.com/acme/widgets/pull/42"}}}}});
+        activity("first","second","completed");
+        activity(threadId,"first","completed");
+        return setImmediate(() => finish(threadId,turnId,"Done."));
+      }
+      if (work?.[2] === "NATIVE") {
+        const item = {type:"collabAgentToolCall",id:"spawn-" + turnId,tool:"spawnAgent",status:"completed",
+          receiverThreadIds:["native-child"],agentsStates:{"native-child":{status:"completed",message:"I opened PR https://github.com/acme/widgets/pull/42"}}};
+        write({method:"item/completed",params:{threadId,turnId,item}});
+        return setImmediate(() => finish(threadId,turnId,"Done."));
+      }
+      if (work?.[2] === "REPORT") return setImmediate(() => finish(threadId,turnId,"Opened PR https://github.com/acme/widgets/pull/43"));
       if (work?.[1] === "STARTTASK") {
         const id = "tool-" + turnId;
         pendingCalls.set(id, { threadId, turnId });
         return write({ id, method: "item/tool/call", params: {
-          threadId, turnId, callId: id, namespace: "openbot", tool: "start_task",
-          arguments: { title: "Started by agent", brief: "RUN STARTED-BY-AGENT" },
+          threadId, turnId, callId: id, namespace: "openbot", tool: work[2] === "RETURN" ? "start_agent_task" : "start_task",
+          arguments: work[2] === "RETURN" ? {brief:"RUN REPORT"} : { title: "Started by agent", brief: work[2] === "TREE" ? "RUN REPORT" : "RUN STARTED-BY-AGENT" },
         } });
       }
       if (work?.[1] === "FAIL") return setImmediate(() => finish(threadId, turnId, null, "failed"));
@@ -264,7 +291,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         unwatchFile(file, release);
         finish(threadId, turnId, "Done.");
       };
-      watchFile(file, { interval: 50 }, release);
+      if (existsSync(file)) release();
+      else watchFile(file, { interval: 50 }, release);
       return;
     }
     case "turn/interrupt":
@@ -301,8 +329,12 @@ const agents = new AgentService({
 });
 
 // GitHub: each pull request answers what `pullRequests` holds now. Calls are counted.
-const pullRequests = new Map<number, { state: "open" | "closed"; merged: boolean; merged_at: string | null }>();
+const pullRequests = new Map<
+  number,
+  { state: "open" | "closed"; merged: boolean; merged_at: string | null; closed_at?: string }
+>();
 let githubCalls = 0;
+let githubOffset = 0;
 /** Runs once at the next GitHub call, before it answers: new work that comes while a sweep waits for GitHub. */
 let duringGithubCall: (() => Promise<void>) | null = null;
 const githubFetch = async (input: string | URL | Request): Promise<Response> => {
@@ -327,7 +359,7 @@ const githubStates = () =>
     connectionToken: () => Effect.succeed("ghu_fixture"),
     fetch: githubFetch,
     ghPath: null,
-    now: hostNow,
+    now: () => hostNow() + githubOffset,
   });
 /** The host's settle service, as `application-services.ts` builds it, on a store read from the file. */
 /** The checks run with a short idle time; the last checks use the days of the setting. */
@@ -335,13 +367,49 @@ const SETTLE_IDLE_MS = 30 * 60_000;
 let settleIdleOverride: number | undefined = SETTLE_IDLE_MS;
 let settlePreference: ThreadAutoArchiveSetting = DEFAULT_THREAD_AUTO_ARCHIVE;
 
+const autoSettle = (task: AgentThreadRecord, reason: "idle" | "merged") => ({
+  agentId: task.agentId,
+  threadId: task.taskId,
+  storageThreadId: task.threadId,
+  activityAt: Date.parse(task.updatedAt) || 0,
+  reason,
+});
+
+const { VerifiedWork } = await import("../src/main/verified-work");
+const matrixCases: string[] = [];
+for (const event of ["closed", "merged", "idle"] as const) {
+  for (const verification of ["pending", "failed", "verified", undefined] as const) {
+    const name = `${event}/${verification ?? "ordinary"}`;
+    const result = decideThreadSettlement({
+      now: 100,
+      facts: {
+        agentId: "owner",
+        threadId: "parent",
+        status: "completed",
+        activityAt: 50,
+        completedAt: 50,
+        userAt: 10,
+        verification,
+      },
+      read: { readAt: 50, unread: false },
+      state: undefined,
+      idleMs: event === "idle" ? 1 : null,
+      ...(event === "closed" ? { ownedClosedAt: 45 } : event === "merged" ? { merge: { mergedAt: 45 } } : {}),
+    });
+    assert.equal(result.kind, verification === "pending" || verification === "failed" ? "none" : "change", name);
+    matrixCases.push(name);
+  }
+}
+const verifiedFile = join(userData, "verified.json");
+const build = "a".repeat(9);
+let verification = new VerifiedWork(verifiedFile, "fixture", build);
 async function createSettlement() {
   const settlementStore = new ThreadSettlementStore(settlementPath);
   await runCauseEffect(settlementStore.load());
   const github = githubStates();
   const service = new ThreadSettlementService({
     store: settlementStore,
-    facts: (agentIds) => agents.threadSettlementFacts(agentIds),
+    facts: (agentIds) => agents.threadSettlementFacts(agentIds).map((fact) => verification.settlementFact(fact)),
     readMarks: (threadId) => agents.threadReadMarks(threadId),
     keyForReader: (readerId) => {
       if (readerId === team.getOwnerMemberId() || readerId.startsWith("local-user:")) return OWNER_SETTLEMENT_KEY;
@@ -360,13 +428,6 @@ async function createSettlement() {
     now: hostNow,
   });
   // As `application-services.ts` connects it: the host settles side threads instead of archiving them.
-  const autoSettle = (task: AgentThreadRecord, reason: "idle" | "merged") => ({
-    agentId: task.agentId,
-    threadId: task.taskId,
-    storageThreadId: task.threadId,
-    activityAt: Date.parse(task.updatedAt) || 0,
-    reason,
-  });
   agents.useThreadSettlement({
     settled: (agentId, taskId) => service.settledByAnyone(agentId, taskId),
     pending: (task) => service.autoSettlePending(autoSettle(task, "idle")),
@@ -771,6 +832,260 @@ try {
     unread: "stays",
     githubCallsFirstSweep: callsFirst,
     githubCallsNextMinute: githubCalls,
+  };
+
+  // The host sees the creation result even without a link in the final answer.
+  const closedAt = new Date(Date.now() + 60_000).toISOString();
+  for (const number of [41, 43])
+    pullRequests.set(number, { state: "closed", merged: false, merged_at: null, closed_at: closedAt });
+  pullRequests.set(42, { state: "closed", merged: true, merged_at: closedAt });
+  const livePR = process.env.VERIFIED_LIVE_PR;
+  const runningRevision = process.env.VERIFIED_LIVE_BUILD;
+  const release = new VerifiedWork(join(userData, "auto.json"), "fixture", runningRevision ?? build);
+  release.apply(new URLSearchParams({ action: "policy", workflow: "release", agent: agent.id, enabled: "yes" }));
+  const closed = seedThread("bot closed");
+  await send(closed, "RUN CREATE-41");
+  await idle(closed);
+  const auto = seedThread("Automatic release enrollment");
+  await send(auto, `RUN CREATE-${livePR ?? 42}`);
+  await idle(auto);
+  const automatic = release
+    .releases(
+      agents.threadSettlementFacts(),
+      (id, at) => agents.threadSettlementPullRequests(id, at),
+      livePR ? "stevmolina/pokebots" : "acme/widgets",
+    )
+    .find((g) => g.task === auto);
+  assert.ok(automatic, "Created PR must automatically enroll");
+  assert.equal(release.status(agent.id, auto), "pending");
+  if (livePR && runningRevision) {
+    const reader = new GitHubPullRequestStates({ connectionToken: () => Effect.succeed(null), ghPath: null });
+    reader.beginSweep();
+    await release.syncRelease(automatic, (ref) => runCauseEffect(reader.details(ref)));
+    const notifications: string[] = [];
+    for (let i = 0; i < 3; i++)
+      await release.tick(
+        () => "completed",
+        async (_a, t, _id, text) => {
+          if (t === auto) notifications.push(text);
+        },
+      );
+    assert.equal(
+      notifications.filter((text) => text.includes(`Running build ${runningRevision}`)).length,
+      1,
+      "Installed build event must arrive once",
+    );
+  }
+  const native = seedThread("native report");
+  await send(native, "RUN NATIVE");
+  await idle(native);
+  const nested = seedThread("nested native creation");
+  await send(nested, "RUN NESTED");
+  await idle(nested);
+  const parent = seedThread("detached parent");
+  await send(parent, "STARTTASK TREE");
+  await idle(parent);
+  const child = await waitFor("the child report", async () =>
+    (await list()).find((task) => task.title === "Started by agent" && task.outcome === "completed"),
+  );
+  const returning = seedThread("agent task parent");
+  await send(returning, "STARTTASK RETURN");
+  await waitFor("the worker and its return", async () => {
+    const chats = agents.threadSettlementFacts();
+    const worker = chats.find((chat) => chat.parentStorageId === returning && chat.status === "completed");
+    return worker && chats.find((chat) => chat.threadId === returning && chat.status === "completed");
+  });
+  const mention = seedThread("only a mention");
+  await send(mention, `RUN REVIEW ${link(41)}`);
+  await idle(mention);
+  const mixed = seedThread("another PR is open");
+  await send(mixed, `RUN CREATE-41 ${link(8)}`);
+  await idle(mixed);
+  const newTurn = seedThread("later question");
+  await send(newTurn, "RUN CREATE-41");
+  await idle(newTurn);
+  await send(newTurn, "RUN DIFFERENT");
+  await idle(newTurn);
+  const action = (task: string, op: string, event: string, run = "", extra: Record<string, string> = {}) =>
+    verification.apply(
+      new URLSearchParams({
+        agent: agent.id,
+        workflow: "release",
+        task,
+        action: op,
+        event,
+        run,
+        build,
+        target: "fixture",
+        type: "deliver-proof",
+        ...extra,
+      }),
+    );
+  action(parent, "policy", "policy", "", { enabled: "yes" });
+  const runs = new Map([parent, returning].map((id) => [id, action(id, "start", "start").run ?? ""]));
+  // Simulate a delayed result store after a restart. Membership must survive independently.
+  const fs = await import("node:fs/promises");
+  const savedWork = await fs.readFile(verifiedFile, "utf8");
+  await fs.rename(verifiedFile, `${verifiedFile}.delayed`);
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  await sweepAt(Date.now() + 63_000);
+  const missing = await read();
+  assert.equal(stateOf(missing, parent)?.settledAt, undefined, "Missing run must hold the required parent");
+  assert.equal(stateOf(missing, closed)?.settledBy, "merged", "Ordinary PRs still settle");
+  await fs.writeFile(verifiedFile, savedWork);
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  action(returning, "failed", "failure", runs.get(returning));
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  action(returning, "failed", "failure", runs.get(returning));
+  const wakes: string[] = [];
+  await verification.tick(
+    () => "needs-user",
+    async () => {
+      assert.fail("Wait cannot wake");
+    },
+  );
+  await verification.tick(
+    () => "completed",
+    async (a, t) => {
+      assert.equal(a, agent.id);
+      wakes.push(t);
+    },
+  );
+  assert.deepEqual(wakes, [returning]);
+  const synthetic = seedThread("retry and cancellation");
+  const retryRun = action(synthetic, "start", "retry-test").run;
+  for (let n = 0; n < 3; n++) {
+    action(synthetic, "failed", `failure-${n}`, retryRun);
+    action(synthetic, "retry", `retry-${n}`, retryRun, { safe: "yes" });
+  }
+  action(synthetic, "failed", "last", retryRun);
+  assert.throws(() => action(synthetic, "retry", "fourth", retryRun, { safe: "yes" }));
+  action(synthetic, "cancel", "cancel", retryRun);
+  assert.throws(() => action(synthetic, "return", "late", retryRun));
+  await verification.tick(
+    () => "completed",
+    async () => {
+      assert.fail("Canceled and duplicate events must not wake");
+    },
+  );
+  await markRead(mention);
+  await sweepAt(Date.now() + 64_000);
+  const held = await read();
+  for (const id of [parent, returning]) {
+    assert.equal(stateOf(held, id)?.settledAt, undefined, "Child PR cannot settle an unverified parent");
+    const run = runs.get(id);
+    assert.throws(() => action(id, "verify", "missing", run));
+    if (id === returning) action(id, "retry", "retry", run, { safe: "yes" });
+    action(id, "installed", "installed", run);
+    action(id, "flow-succeeded", "real-flow", run);
+    assert.throws(() => action(id, "verify", "stale", run, { proof: "sample", result: "pass", build: "b".repeat(40) }));
+    assert.throws(() => action(id, "verify", "wrong", run, { proof: "sample", result: "pass", target: "other" }));
+    const proof = `held-${id}`;
+    const check = () => action(id, "verify", "checked", run, { proof, result: "pass" });
+    assert.throws(check);
+    const evidence = {
+      run,
+      agent: agent.id,
+      task: id,
+      workflow: "release",
+      target: "fixture",
+      build,
+      at: Date.now(),
+      exitCode: 0,
+      checks: [{ name: "parent-held", passed: stateOf(held, id)?.settledAt === undefined }],
+    };
+    const saveProof = (data: typeof evidence) =>
+      writeFile(`${verifiedFile}.${proof}.json`, JSON.stringify(data), { mode: 0o600 });
+    await saveProof({ ...evidence, exitCode: 1 });
+    assert.throws(check);
+    await saveProof({ ...evidence, at: 1 });
+    assert.throws(check);
+    await saveProof({ ...evidence, task: child.id });
+    assert.throws(check);
+    await saveProof(evidence);
+    check();
+  }
+  await sweepAt(Date.now() + 65_000);
+  const settled = await read();
+
+  for (const id of [closed, native, nested, child.id, parent, returning])
+    assert.equal(stateOf(settled, id)?.settledBy, "merged", threads.task(id)?.title);
+  for (const id of [mention, mixed, newTurn])
+    assert.equal(stateOf(settled, id)?.settledAt, undefined, threads.task(id)?.title);
+  await update(ownerToken, { threadId: closed, settledAt: null, reopenedAt: Date.now() });
+  await sweepAt(Date.now() + 66_000);
+  assert.equal(stateOf(await read(), closed)?.settledAt, undefined, "Manual reopen wins over closure.");
+  // Poll the same PR while it is open and again after GitHub reports an unmerged close.
+  pullRequests.set(44, { state: "open", merged: false, merged_at: null });
+  const lifecycle = seedThread("poll the same PR");
+  const shelf = async (id: string) => {
+    const task = (await list()).find((task) => task.id === id);
+    assert.ok(task);
+    const sections = chatListSections(
+      [
+        {
+          key: id,
+          phase: taskChatPhase(task, { waiting: false }),
+          unread: true,
+          changedAt: Date.parse(task.updatedAt),
+          settled: chatSettledBy(stateOf(await read(), id)),
+        },
+      ],
+      Date.now(),
+    );
+    return CHAT_LIST_SECTIONS.find((section) => sections[section].length);
+  };
+  await send(lifecycle, "HOLD CREATE-44");
+  await idle(lifecycle, "running");
+  const working = await shelf(lifecycle);
+  assert.equal(working, "working");
+  await writeFile(join(root, "release-CREATE-44"), "");
+  await idle(lifecycle);
+  await sweepAt(Date.now());
+  assert.equal(stateOf(await read(), lifecycle)?.settledAt, undefined, "An open PR stays Done.");
+  const doneShelf = await shelf(lifecycle);
+  assert.equal(doneShelf, "done");
+  const lifecycleTask = threads.task(lifecycle);
+  assert.ok(lifecycleTask);
+  await runCauseEffect(settlement.settleThreads([autoSettle(lifecycleTask, "idle")]));
+  assert.equal(stateOf(await read(), lifecycle)?.settledAt, undefined, "The archive timer cannot bypass the open PR.");
+  pullRequests.set(44, { state: "closed", merged: false, merged_at: null, closed_at: closedAt });
+  githubOffset = 11 * MINUTE;
+  settlePreference = { idleDays: 0, mergedPullRequests: false };
+  await sweepAt(Date.now() + githubOffset);
+  assert.equal(stateOf(await read(), lifecycle)?.settledAt, undefined, "The PR switch also covers owned PRs.");
+  settlePreference = DEFAULT_THREAD_AUTO_ARCHIVE;
+  await sweepAt(Date.now() + githubOffset);
+  assert.equal(stateOf(await read(), lifecycle)?.settledBy, "merged", "The next GitHub check settles it unread.");
+  assert.equal(
+    stateOf(await read(memberToken), lifecycle)?.settledAt,
+    undefined,
+    "Another member keeps their unread chat.",
+  );
+  const settledShelf = await shelf(lifecycle);
+  assert.equal(settledShelf, "settled");
+  assert.equal(await shelf(parent), "settled");
+  assert.equal(await shelf(mixed), "done");
+  githubOffset = 0;
+  report.checks.botPullRequests = {
+    openThenClosed: [working, doneShelf, settledShelf],
+    nestedNative: "settled",
+    archiveTimer: "protected",
+    disabled: "stays",
+    unmerged: "settled",
+    nativeMerge: "settled",
+    automaticEnrollment: true,
+    liveBuildChecked: livePR && runningRevision ? runningRevision : null,
+    matrixCases,
+    missingRunHeld: true,
+    ordinarySettled: true,
+    verifiedParents: verification.report(),
+    childAndParent: "settled",
+    returningWorker: "settled",
+    mention: "stays",
+    mixed: "stays",
+    newTurn: "stays",
+    manualReopen: "stays",
   };
 
   // 9. The main chat: completes, is read through the agent's conversation, and settles. A pin of the agent keeps it.
@@ -1274,3 +1589,4 @@ try {
   failures.push(error);
 }
 if (failures.length > 0) throw failures[0];
+await import("./verified-work-e2e");

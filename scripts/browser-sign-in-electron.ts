@@ -110,7 +110,9 @@ async function main(): Promise<void> {
     const target = { serverId: "fixture-server", tabId: "" };
 
     phase("cases");
-    const tab = await runCauseEffect(host.open(`${origin}/home`, "fixture-thread", "fixture-agent"));
+    const tab = await runCauseEffect(
+      host.open(`${origin}/home`, "fixture-thread", "fixture-agent", false, { waitForLoad: true }),
+    );
     target.tabId = tab.id;
     const tabContents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
     assert(tabContents, "Missing the tab contents.");
@@ -228,7 +230,9 @@ async function main(): Promise<void> {
 
     // 6b. A tab of an agent with a browser session of its own gets the sign-in in that session.
     const before = new Set(webContents.getAllWebContents());
-    const ownTab = await runCauseEffect(host.open(`${origin}/home`, "own-session-thread", "own-session-agent"));
+    const ownTab = await runCauseEffect(
+      host.open(`${origin}/home`, "own-session-thread", "own-session-agent", false, { waitForLoad: true }),
+    );
     const ownContents = webContents.getAllWebContents().find((item) => !before.has(item));
     assert(ownContents, "Missing the own-session tab contents.");
     assert.notEqual(ownContents.session, tabContents.session, "The agent tab uses the shared session.");

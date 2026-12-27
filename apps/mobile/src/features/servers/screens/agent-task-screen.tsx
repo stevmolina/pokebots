@@ -57,8 +57,15 @@ import {
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
+import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
 import { setMainSession } from "@/features/chat/model/main-session";
-import { type OutboxTarget, outboxChatMessage, outboxRowId, outboxTargetKey } from "@/features/chat/model/outbox";
+import {
+  type OutboxTarget,
+  outboxChatMessage,
+  outboxRowId,
+  outboxTargetKey,
+  queuedTaskRunOn,
+} from "@/features/chat/model/outbox";
 import {
   answerlessTurnSummaries,
   finishedTurnSummaries,
@@ -73,6 +80,7 @@ import { useThreadActions } from "@/features/servers/model/use-thread-actions";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
+import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
@@ -208,6 +216,7 @@ function AgentTaskChat({
     servers,
     agents,
     canUseTasks,
+    canAutoPlaceSession,
     knownServerChecks,
     canAttachThreadFiles,
     attachmentSupport,
@@ -480,7 +489,7 @@ function AgentTaskChat({
   }, [shownWithoutFocus]);
   const closed = task?.state === "closed";
   const canSend = (canUseTasks(serverId) || knownChecks?.canUseTasks(serverId) === true) && (isDraft || Boolean(task));
-  const destination: OutboxTarget = {
+  const destination: Extract<OutboxTarget, { kind: "task" }> = {
     kind: "task",
     serverId,
     agentId,
@@ -550,13 +559,13 @@ function AgentTaskChat({
         message,
         online: online,
         showStatus: message === lastWaiting || message.state === "failed",
-        retry: () => outbox.retry(id),
+        retry: () => outbox.retry(id, isDraft ? draftRunOn(serverId, agentId) : undefined),
         edit: () => void editMessage(id),
         cancel: () => void outbox.cancel(id),
       });
     }
     return statuses;
-  }, [pending, online, outbox, editMessage]);
+  }, [pending, online, outbox, editMessage, isDraft, serverId, agentId]);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
@@ -625,7 +634,17 @@ function AgentTaskChat({
       }
       return;
     }
-    outbox.add(destination, { text, files, busy, replyToMessageId: null }, [...edits]);
+    const runOn = isDraft
+      ? draftMachineId(
+          draftRunOn(serverId, agentId) ?? queuedTaskRunOn(outboxSnapshot.messages, serverId, agentId),
+          canAutoPlaceSession(serverId) || knownChecks?.canAutoPlaceSession(serverId) === true,
+        )
+      : undefined;
+    outbox.add(
+      runOn === undefined ? destination : { ...destination, runOn },
+      { text, files, busy, replyToMessageId: null },
+      [...edits],
+    );
     edits.clear();
     setDraft("");
     setSendError(null);
@@ -666,6 +685,7 @@ function AgentTaskChat({
     </Typography.Paragraph>
   ) : task ? (
     <View className="gap-3 pb-3">
+      <QueueWaitLine serverId={serverId} agentId={agentId} task={task} hideReason={Boolean(hold)} />
       {hold ? (
         <Typography.Paragraph type="body-xs" className="px-1 text-text-secondary">
           {hold}

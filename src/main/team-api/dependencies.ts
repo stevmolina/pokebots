@@ -194,6 +194,7 @@ type TeamApiAgentMethods = Pick<
   | "sendMessage"
   | "listQueue"
   | "listActiveQueues"
+  | "listQueueWaits"
   | "acknowledgeFailedTurn"
   | "setMessageReaction"
   | "deleteConversationMessage"
@@ -443,6 +444,7 @@ export type TeamApiAgentTasks = Pick<
   AgentService,
   | "listAgents"
   | "listTasks"
+  | "launchedTaskIds"
   | "readTask"
   | "readTaskPage"
   | "readTaskAround"
@@ -452,6 +454,7 @@ export type TeamApiAgentTasks = Pick<
   | "closeTask"
   | "reopenTask"
   | "renameTask"
+  | "promoteTask"
   | "updateTaskRuntime"
   | "deleteTask"
   | "listTaskReads"
