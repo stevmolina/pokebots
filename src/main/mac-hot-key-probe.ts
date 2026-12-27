@@ -4,7 +4,10 @@
 // Two apps that both share a shortcut both get it. macOS tells no app about that.
 
 import { createRequire } from "node:module";
+import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import type * as Koffi from "koffi";
+
+const logger = createOpenBotLogger("mac-hot-key-probe");
 
 const requireModule = createRequire(import.meta.url);
 
@@ -112,9 +115,15 @@ export function isHotKeyHeldAlone(accelerator: string): boolean {
   const code = NAMED.get(name) ?? LETTERS_AND_DIGITS.get(name);
   if (code === undefined) return false;
   const modifiers = parts.slice(0, -1).reduce((bits, part) => bits | (MODIFIERS[part] ?? 0), 0);
-  native ??= loadNative();
-  const hotKey: [Ref | null] = [null];
-  const error = native.register(code, modifiers, PROBE_ID, native.target(), EXCLUSIVE, hotKey);
-  if (error === 0 && hotKey[0]) native.unregister(hotKey[0]);
-  return error === EVENT_HOT_KEY_EXISTS;
+  try {
+    native ??= loadNative();
+    const hotKey: [Ref | null] = [null];
+    const error = native.register(code, modifiers, PROBE_ID, native.target(), EXCLUSIVE, hotKey);
+    if (error === 0 && hotKey[0]) native.unregister(hotKey[0]);
+    return error === EVENT_HOT_KEY_EXISTS;
+  } catch (error) {
+    // The shortcut must work also when this question cannot be asked.
+    logger.warn("Unable to ask macOS about a shortcut:", toLogValue(error));
+    return false;
+  }
 }

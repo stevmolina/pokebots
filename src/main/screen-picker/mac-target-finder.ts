@@ -79,6 +79,16 @@ const AREA_ROLES: ReadonlySet<string> = new Set(["AXScrollArea", "AXGroup"]);
 /** The app did not answer in time. The reader stops there: each more call would wait as long. */
 class AppNotResponding extends Schema.TaggedError<AppNotResponding>()("AppNotResponding", {}) {}
 
+/** A function that a later macOS can remove, or null. */
+function optional<A>(load: () => A): A | null {
+  try {
+    return load();
+  } catch (error) {
+    logger.warn("macOS has no function for a picture of a window:", toLogValue(error));
+    return null;
+  }
+}
+
 function loadNative() {
   const koffi: typeof Koffi = requireModule("koffi");
   const frameworks = "/System/Library/Frameworks";
@@ -122,7 +132,10 @@ function loadNative() {
     sizeValue: ax.func("AXValueGetValue", "bool", ["void *", "uint32_t", koffi.out(koffi.pointer(size))]),
     windowList: cg.func("void *CGWindowListCopyWindowInfo(uint32_t option, uint32_t relativeTo)"),
     rectValue: cg.func("CGRectMakeWithDictionaryRepresentation", "bool", ["void *", koffi.out(koffi.pointer(rect))]),
-    windowImage: cg.func("CGWindowListCreateImage", "void *", [rect, "uint32_t", "uint32_t", "uint32_t"]),
+    // Apple deprecated it. Each other part of the picker works without it.
+    windowImage: optional(() =>
+      cg.func("CGWindowListCreateImage", "void *", [rect, "uint32_t", "uint32_t", "uint32_t"]),
+    ),
     imageWidth: cg.func("size_t CGImageGetWidth(void *image)"),
     imageHeight: cg.func("size_t CGImageGetHeight(void *image)"),
     createColorSpace: cg.func("void *CGColorSpaceCreateDeviceRGB()"),
@@ -465,7 +478,7 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
   /** `desktopCapturer` lists only windows on the normal level: no palette, panel or menu. */
   function windowPixels(window: PickWindow): WindowPixels | null {
     const { windowImage, imageWidth, imageHeight, createColorSpace, createBitmap, drawImage, release } = native();
-    const image: Ref | null = windowImage(NO_RECT, ONE_WINDOW, window.id, WINDOW_IMAGE);
+    const image: Ref | null = windowImage?.(NO_RECT, ONE_WINDOW, window.id, WINDOW_IMAGE);
     if (!image) return null;
     const space: Ref = createColorSpace();
     try {
