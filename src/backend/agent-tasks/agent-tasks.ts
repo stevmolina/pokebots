@@ -52,6 +52,8 @@ import {
   AGENT_TASK_START_KEY_PREFIX,
   type AgentTaskRequest,
   type DeliveryContext,
+  interruptedByRestart,
+  launchResultId,
   type MailboxStore,
 } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
@@ -135,6 +137,8 @@ export interface AgentTasksHooks {
   /** A side thread updated the agent's last-used timestamp, so agent lists should refresh. */
   agentActivityChanged?(agentId: string): void;
   appendLaunchResult?(agentId: string, request: AgentTaskRequest, result: ConversationMessage, wake: boolean): void;
+  /** Whether this conversation of the agent stores the message. */
+  showsMessage?(agentId: string, threadId: string, messageId: string): boolean;
   /**
    * The settle state of each person on a host that settles side threads instead of archiving them
    * (`thread-settlement-archived-v1`), or null. Read late: the host connects it after the service starts.
@@ -1061,17 +1065,83 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * The request that an internal thread still answers when this turn brings back its own last internal
-   * work. The turn that took the request ended before that work did, so the chat above has no final answer.
+   * The request that an internal thread still answers with this turn, which came after the turn that took
+   * the request. That turn can end before the work does, such as with "I wait for the build", and then an
+   * event, another agent or the thread's own workers bring the work back. Null while its own internal work
+   * still runs, after a person stopped the request, or when the turn told the chat above itself. `awaited`
+   * says that the chat above asked for this turn or that the turn brings back internal work: that chat then
+   * hears about a turn with no answer too.
    */
-  requestToAnswer(taskId: string, deliveries: readonly DeliveryContext[]): DeliveryContext | null {
+  requestToAnswer(
+    taskId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+  ): { request: DeliveryContext; awaited: boolean } | null {
     const task = this.#store.task(taskId);
-    if (!task || !this.isInternal(task) || !deliveries.some((context) => this.#answersDelegation(context))) return null;
+    if (!task || !this.isInternal(task)) return null;
     const request = this.#mailbox.openingDelivery(taskId);
     if (!request || deliveries.some(({ delivery }) => delivery.id === request.delivery.id)) return null;
-    // The chat that asked wants no result of this work.
-    if (request.agentTaskStart || (request.delivery.expectsReply === false && !request.agentTaskRequest)) return null;
-    return this.#delegationEnded(task.agentId, taskId) ? request : null;
+    if (!this.awaitsResult(request) || !this.#delegationEnded(task.agentId, taskId)) return null;
+    if (this.toldOwner(request, turnId, deliveries)) return null;
+    const owner = this.#ownerChat(request);
+    const awaited = deliveries.some(
+      (context) =>
+        this.#answersDelegation(context) ||
+        (context.delivery.sender.kind === "agent" &&
+          context.delivery.sender.agentId === owner?.agentId &&
+          (context.senderTaskId ?? null) === owner.taskId),
+    );
+    return { request, awaited };
+  }
+
+  /** Whether the opening request of a thread has ended, its sender wants the result, and no person stopped it. */
+  awaitsResult({ delivery, agentTaskRequest, agentTaskStart }: DeliveryContext): boolean {
+    return (
+      !agentTaskStart &&
+      (agentTaskRequest !== undefined || delivery.expectsReply !== false) &&
+      !this.#mailbox.agentTaskStopRequested(delivery.id) &&
+      (delivery.status === "completed" || delivery.status === "failed" || interruptedByRestart(delivery))
+    );
+  }
+
+  /** The chat that sent the opening request of a thread. */
+  #ownerChat({ delivery, agentTaskRequest, senderTaskId }: DeliveryContext) {
+    if (delivery.sender.kind !== "agent") return null;
+    const taskId = agentTaskRequest ? this.taskForThread(agentTaskRequest.threadId) : (senderTaskId ?? null);
+    return { agentId: delivery.sender.agentId, taskId };
+  }
+
+  /** Whether the turn itself sent the chat that asked a message, which is not an answer to another chat. */
+  toldOwner(request: DeliveryContext, turnId: string, deliveries: readonly DeliveryContext[]): boolean {
+    const owner = this.#ownerChat(request);
+    if (!owner) return true;
+    const otherRequests = deliveries.filter(
+      ({ delivery, senderTaskId }) =>
+        delivery.sender.kind === "agent" &&
+        delivery.sender.agentId === owner.agentId &&
+        (senderTaskId ?? null) !== owner.taskId,
+    );
+    return this.#mailbox.hasAgentMessageFromTurnTo(
+      request.delivery.recipientAgentId,
+      turnId,
+      owner.agentId,
+      new Set(otherRequests.map(({ delivery }) => delivery.messageId)),
+    );
+  }
+
+  /** Whether the chat that launched the work shows its result: the first one, or the one of a later turn. */
+  showsLaunchResult({ delivery, agentTaskRequest }: DeliveryContext, laterTurnId?: string): boolean {
+    if (!agentTaskRequest || delivery.sender.kind !== "agent") return false;
+    const id = launchResultId(delivery.id, laterTurnId);
+    return this.#hooks.showsMessage?.(delivery.sender.agentId, agentTaskRequest.threadId, id) === true;
+  }
+
+  /** The open internal threads that were active since this time and in which nothing runs or waits to start. */
+  idleWorkers(since: string): AgentThreadRecord[] {
+    const recent = this.#store.openInternal().filter((task) => task.updatedAt >= since);
+    if (recent.length === 0) return [];
+    const busy = this.#mailbox.busyTaskIds();
+    return recent.filter((task) => !busy.has(task.taskId) && this.#turnEnded(task) && this.isInternal(task));
   }
 
   /**
@@ -1438,7 +1508,7 @@ export class AgentTasks implements TaskLanes {
       this.#conversation.registerTaskThread(callerId, threadId);
     }
     // A later turn of the thread can finish the work after its first result.
-    const id = `agent-task-result:${delivery.id}${laterTurnId ? `:${laterTurnId}` : ""}`;
+    const id = launchResultId(delivery.id, laterTurnId);
     const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
     const wake =
       !this.#mailbox.getDelivery(delivery.id)?.agentTaskRequest?.parentStopped &&

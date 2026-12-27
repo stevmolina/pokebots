@@ -226,6 +226,10 @@ export class OpenBotDatabase {
     return this.#conversations.readActiveTurnId(agentId, threadId);
   }
 
+  readLastTurn(threadId: string): { turnId: string; startedAt: string; running: boolean } | null {
+    return this.#conversations.readLastTurn(threadId);
+  }
+
   readRunningTurnIds(): Map<string, string[]> {
     return this.#conversations.readRunningTurnIds();
   }

@@ -56,6 +56,11 @@ export interface NativeTargetFinder {
   canReadItems: () => boolean;
   /** Front to back. Panels, the desktop and other system surfaces are not in the list. */
   windows: () => PickWindow[];
+  /**
+   * The front window of the list that takes a click at the point, or null. Undefined when the system does not
+   * say. Missing where a window that lets the pointer through is not in the list.
+   */
+  windowAt?: (point: PickPoint, windows: readonly PickWindow[]) => PickWindow | null | undefined;
   /** The smallest useful item at the point, or null for the window itself. */
   itemAt: (point: PickPoint, window: PickWindow) => Effect.Effect<PickItem | null>;
   /** Reads text of other apps, so only an explicit pick calls it. */

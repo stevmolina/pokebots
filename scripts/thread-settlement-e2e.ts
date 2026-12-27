@@ -1590,3 +1590,10 @@ try {
 }
 if (failures.length > 0) throw failures[0];
 await import("./verified-work-e2e");
+// The report of a resumed worker decides whether its parent chat can settle, so CI checks it with this script.
+const workerReport = Bun.spawn([process.execPath, resolve(import.meta.dirname, "worker-report-e2e.ts")], {
+  stdin: "ignore",
+  stdout: "inherit",
+  stderr: "inherit",
+});
+assert.equal(await workerReport.exited, 0, "worker-report-e2e.ts failed");
