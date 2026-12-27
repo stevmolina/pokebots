@@ -555,7 +555,6 @@ export function QuickChat(props: QuickChatProps) {
         texts.observe(element, { childList: true, characterData: true, subtree: true });
       }}
       class="quick-chat"
-      role="dialog"
       aria-label={t("quickChat.label")}
       data-open={props.open ? "" : undefined}
       data-expanded={state.expanded ? "" : undefined}
