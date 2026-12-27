@@ -350,7 +350,12 @@ import {
   parseGeneratedTaskTitle,
   taskTitle,
 } from "./agent-tasks/task-title";
-import { type PullRequestRef, type PullRequestStates, threadPullRequests } from "./agent-tasks/thread-pull-requests";
+import {
+  type PullRequestClosure,
+  type PullRequestRef,
+  type PullRequestStates,
+  threadPullRequests,
+} from "./agent-tasks/thread-pull-requests";
 import {
   agentForThread,
   agentWithThreadRuntime,
@@ -1616,7 +1621,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mailbox,
       attention: () => this.#attention,
       turnState: (agentId, taskId) => this.#turnState(agentId, taskId),
-      pullRequestTexts: (threadId, opened, from) => this.#tasks.pullRequestTextsOf(threadId, opened, from),
+      pullRequestTexts: (threadId, opened, from) => this.#tasks.pullRequestTextsOf(threadId, opened, { from }),
       send: ({ agentId, taskId, text, key, name, requesterIds }) =>
         this.#sendUserMessage(
           { agentId, text, queueOnly: true, ...(taskId === null ? {} : { taskId }) },
@@ -8176,11 +8181,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const cached = this.#pullRequestScans.get(key);
     if (cached?.updatedAt === stamp) return cached.refs;
     const opened = new Map<string, number>();
-    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened));
+    const closed = new Map<string, PullRequestClosure>();
+    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened, { closed }));
     for (const ref of refs ?? []) {
-      const at = opened.get(
-        `https://github.com/${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}/pull/${ref.number}`,
-      );
+      const url = `https://github.com/${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}/pull/${ref.number}`;
+      const at = opened.get(url);
+      const action = closed.get(url);
+      if (action) ref.closure = action;
       if (at) ref.openedAt = at;
     }
     this.#pullRequestScans.set(key, { updatedAt: stamp, refs });

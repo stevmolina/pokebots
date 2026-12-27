@@ -13,7 +13,11 @@ import {
 } from "@pokebots/contracts/ipc";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Fiber } from "effect";
-import { type PullRequestRef, pullRequestKey } from "../backend/agent-tasks/thread-pull-requests";
+import {
+  type PullRequestClosure,
+  type PullRequestRef,
+  pullRequestKey,
+} from "../backend/agent-tasks/thread-pull-requests";
 import type { PullRequestDetails } from "./thread-auto-archive";
 import type { ThreadSettlementStore, ThreadSettlementWrite } from "./thread-settlement-store";
 
@@ -401,6 +405,7 @@ export class ThreadSettlementService {
     if (!pullRequests || !pullRequestDetails) return Effect.succeed(null);
     return Effect.gen(function* () {
       const refs = new Map<string, PullRequestRef>();
+      const actions = new Map<string, PullRequestClosure>();
       let owned = false;
       for (const chat of [fact, ...(fact.descendants ?? [])]) {
         const links = pullRequests(chat.storageThreadId, chat.activityAt);
@@ -409,6 +414,9 @@ export class ThreadSettlementService {
           (ref) => ref.openedAt !== undefined && ref.openedAt >= Math.max(fact.userAt, chat.userAt),
         );
         for (const ref of links) {
+          // A linked child can close a PR opened by its parent or a sibling.
+          if (ref.closure && ref.closure.at >= Math.max(fact.userAt, chat.userAt))
+            actions.set(pullRequestKey(ref), ref.closure);
           const current = ref.openedAt !== undefined && ref.openedAt >= Math.max(fact.userAt, chat.userAt);
           if (!current && ((chat !== fact && !hasCurrent) || ref.openedAt !== undefined)) continue;
           const key = pullRequestKey(ref);
@@ -426,7 +434,19 @@ export class ThreadSettlementService {
           details.state === "merged" ? details.mergedAt : details.state === "closed" ? details.closedAt : null;
         if (!endedAt) return { merge: null, open: true };
         if (details.state === "merged" && !owned) mergedAt = Math.max(mergedAt ?? 0, endedAt);
-        if (ref.openedAt !== undefined) ownedClosedAt = Math.max(ownedClosedAt ?? 0, endedAt);
+        if (ref.openedAt !== undefined) {
+          const action = actions.get(pullRequestKey(ref));
+          // GitHub timestamps have second precision. Reject a later re-close by someone else.
+          if (
+            !action ||
+            action.state !== details.state ||
+            action.at < ref.openedAt ||
+            endedAt > action.at + 5_000 ||
+            action.at - endedAt > 120_000
+          )
+            return { merge: null, open: true };
+          ownedClosedAt = Math.max(ownedClosedAt ?? 0, endedAt);
+        }
       }
       return { merge: mergedAt === null ? null : { mergedAt }, ownedClosedAt, open: false };
     });

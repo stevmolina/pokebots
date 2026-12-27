@@ -15,6 +15,7 @@ import { redactText } from "@pokebots/logging";
 interface RunningTrace {
   startedAt: string;
   opened: Set<string>;
+  closed: NonNullable<ConversationTurnTrace["closedPullRequests"]>;
   nestedChildren: Set<string>;
   steps: Map<string, ConversationTraceStep>;
 }
@@ -28,7 +29,7 @@ export class TurnTraces {
   readonly #turns = new Map<string, RunningTrace>();
 
   begin(turnId: string, startedAt: string): void {
-    this.#turns.set(turnId, { startedAt, opened: new Set(), nestedChildren: new Set(), steps: new Map() });
+    this.#turns.set(turnId, { startedAt, closed: [], opened: new Set(), nestedChildren: new Set(), steps: new Map() });
   }
 
   /**
@@ -86,6 +87,11 @@ export class TurnTraces {
     this.#turns.get(turnId)?.nestedChildren.add(child);
   }
 
+  closed(turnId: string, action: NonNullable<ConversationTurnTrace["closedPullRequests"]>[number]): void {
+    const trace = this.#turns.get(turnId);
+    if (trace && trace.closed.length < 11) trace.closed.push(action);
+  }
+
   opened(turnId: string, url: string): void {
     const trace = this.#turns.get(turnId);
     // Keep one over the scan limit so a large batch cannot look like a single PR.
@@ -100,6 +106,7 @@ export class TurnTraces {
     return {
       startedAt: trace.startedAt,
       endedAt,
+      ...(trace.closed.length ? { closedPullRequests: trace.closed } : {}),
       ...(trace.opened.size ? { openedPullRequests: [...trace.opened] } : {}),
       steps: [...trace.steps.values()],
     };
