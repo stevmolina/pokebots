@@ -142,6 +142,7 @@ import {
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import { type AttachmentPoster, decodeAttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
+import { decodeAttachmentRangeName } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import {
   BROWSER_COLOR_SCHEME_CAPABILITY,
   BROWSER_COLOR_SCHEME_ROUTES,
@@ -257,7 +258,7 @@ import {
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
-import { bytesToBase64 } from "@pokebots/team-client/base64";
+import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import {
@@ -348,6 +349,7 @@ import {
   type WebHostState,
   type WebHostTabMessage,
 } from "./web-host-lock";
+import type { WebMediaPart } from "./web-media-stream";
 import { closeWebChatNotifications } from "./web-notifications";
 
 /**
@@ -532,6 +534,8 @@ export interface WebWorkspaceRuntime {
   downloadPreview(attachmentId: string): Promise<WebFile>;
   /** The small picture of a video attachment (`attachment-poster-v1`). */
   attachmentPoster(attachmentId: string): Promise<AttachmentPoster>;
+  /** One part of an attachment (`attachment-ranges-v1`). */
+  attachmentPart(attachmentId: string, start: number, length: number): Promise<WebMediaPart>;
   /** A file under the host's shared folder. */
   sharedFile(path: string): Promise<WebFile>;
   /** A file in one agent's workspace on the host. */
@@ -2056,6 +2060,12 @@ export function createWebWorkspaceRuntime(
     },
     async attachmentPoster(id) {
       return decodeAttachmentPoster(await request("GET", TEAM_API_ROUTES.attachmentPoster(id)));
+    },
+    async attachmentPart(id, start, length) {
+      const file = decodeWebFile(
+        await request("GET", TEAM_API_ROUTES.attachmentRange(id, start, length), {}, undefined, WEB_FILE_DOWNLOAD),
+      );
+      return { size: decodeAttachmentRangeName(file.name), bytes: base64ToBytes(file.base64) };
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });

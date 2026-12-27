@@ -6,9 +6,13 @@
 //   They are cache-first. Their cache stays across deploys: a new worker removes only the files that
 //   its build does not use, so a deploy downloads only the files that changed.
 // - The /app page is network-first. The cached copy answers on network errors and server errors.
-// It never keeps chats, host data or any API answer. Only the two kinds of request above get an
-// answer from this file, so every other request, including /v1, /v2, /api and other origins,
+// It never keeps chats, host data or any API answer. Only the two kinds of request above and the player
+// addresses below get an answer from this file, so every other request, including /v1, /v2, /api and other origins,
 // goes straight to the network.
+//
+// It also answers the video and audio players of a page at /app/__media/<token>. The page makes the token
+// and holds the file (`web-media-stream.ts`). For each `Range` request the worker asks the page that made
+// it for the bytes, so it has no state to lose when the browser restarts it.
 //
 // It also shows Web Push notifications. The payload (version 1) is JSON:
 //   { "v": 1, "title": string, "body": string, "tag"?: string, "path": string }
@@ -28,6 +32,31 @@ const APP_PATH = "/app";
 const ICON = "/icon-192x192.png";
 const NOTIFICATION_OPEN_MESSAGE = "openbot-notification-open";
 const PUSH_SUBSCRIPTION_CHANGE_MESSAGE = "openbot-push-subscription-change";
+
+const MEDIA_PATH = `${APP_PATH}/__media/`;
+const MEDIA_PING_MESSAGE = "openbot-media-ping";
+const MEDIA_READ_MESSAGE = "openbot-media-read";
+/** The page answers with a part that it reads from its host. After this, the player asks again. */
+const MEDIA_READ_MS = 30_000;
+/** The players that a request can come from. A `fetch` of the page has no destination. */
+const MEDIA_DESTINATIONS = new Set(["video", "audio", ""]);
+/** The audio and video types of `web-attachment-media.ts`. No type here can run as a page. */
+const MEDIA_TYPES = new Set([
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/wav",
+  "audio/aac",
+  "audio/ogg",
+  "audio/flac",
+  "video/quicktime",
+  "video/mp4",
+]);
+const MEDIA_HEADERS = {
+  "Accept-Ranges": "bytes",
+  "Cache-Control": "no-store",
+  "Content-Security-Policy": "default-src 'none'; sandbox",
+  "X-Content-Type-Options": "nosniff",
+};
 
 /** True for /app and the paths under it, and not for /application or /app-preview. */
 function isAppPath(pathname) {
@@ -87,6 +116,8 @@ async function keepUsedAssets() {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") void self.skipWaiting();
+  // The page asks if this worker can answer a player. An older worker does not reply.
+  if (event.data && event.data.type === MEDIA_PING_MESSAGE) event.ports[0]?.postMessage(true);
 });
 
 self.addEventListener("fetch", (event) => {
@@ -94,12 +125,66 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(MEDIA_PATH)) {
+    event.respondWith(mediaResponse(event, url.pathname.slice(MEDIA_PATH.length)));
+    return;
+  }
   if (request.mode === "navigate" && isAppPath(url.pathname)) {
     event.respondWith(navigationResponse(event));
     return;
   }
   if (url.pathname.startsWith("/assets/")) event.respondWith(assetResponse(request));
 });
+
+/**
+ * One part of a file, for a player. It can be shorter than the range that the player asked for: the player
+ * then asks for the rest. Only the page that made the request is asked, so a token of another page gets 404.
+ */
+async function mediaResponse(event, token) {
+  const { request } = event;
+  const refused = new Response("Not found", {
+    status: 404,
+    headers: { ...MEDIA_HEADERS, "Content-Type": "text/plain" },
+  });
+  const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "");
+  if (!range || request.mode === "navigate" || !MEDIA_DESTINATIONS.has(request.destination)) return refused;
+  // `clients` holds only pages of this origin.
+  const client = event.clientId ? await self.clients.get(event.clientId) : undefined;
+  if (!client || !isAppPath(new URL(client.url).pathname)) return refused;
+  const start = Number(range[1]);
+  const end = range[2] === "" ? null : Number(range[2]);
+  if (end !== null && end < start) return refused;
+  const part = await readFromPage(client, { type: MEDIA_READ_MESSAGE, token, start, end });
+  // A network error makes the player ask again.
+  if (part?.failed) return Response.error();
+  if (!part || !MEDIA_TYPES.has(part.mimeType)) return refused;
+  const headers = { ...MEDIA_HEADERS, "Content-Type": part.mimeType };
+  if (!part.bytes)
+    return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${part.size}` } });
+  const length = part.bytes.byteLength;
+  return new Response(part.bytes, {
+    status: 206,
+    headers: {
+      ...headers,
+      "Content-Length": String(length),
+      "Content-Range": `bytes ${start}-${start + length - 1}/${part.size}`,
+    },
+  });
+}
+
+function readFromPage(client, message) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const done = (value) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(value);
+    };
+    const timer = setTimeout(() => done({ failed: true }), MEDIA_READ_MS);
+    port1.onmessage = (event) => done(event.data);
+    client.postMessage(message, [port2]);
+  });
+}
 
 // A deployment can return a new shell before its worker activates. Only reuse a shell whose
 // asset paths belong to this worker's build. Old workers may also have cached such a shell.

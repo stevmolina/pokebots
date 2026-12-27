@@ -1,7 +1,7 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentEvent, AttachmentSummary, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 import { currentText } from "@pokebots/ui/text";
-import { onCleanup } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 import type { ChannelsPort } from "../channels/channels-port";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { createWebAttachmentMedia } from "./web-attachment-media";
@@ -40,8 +40,17 @@ export function createWebChannelsPort(
   webhookTestsEnabled: () => boolean,
   webhookSenderSecretEnabled: () => boolean,
   routinesOnceEnabled: () => boolean,
+  mediaStreamsEnabled: () => boolean,
 ): ChannelsPort {
-  const attachmentMedia = createWebAttachmentMedia(remote, hostId);
+  const attachmentMedia = createWebAttachmentMedia(
+    remote,
+    hostId,
+    undefined,
+    undefined,
+    undefined,
+    mediaStreamsEnabled,
+  );
+  createEffect(hostId, () => attachmentMedia.forgetOtherHosts());
   onCleanup(() => attachmentMedia.dispose());
   const files = createWebAttachmentFiles(remote, hostId, attachmentMedia);
   const channels = remote.channels;
