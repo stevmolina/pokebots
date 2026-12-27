@@ -1,4 +1,5 @@
-import type { ConversationMessageSender, ThreadSettlementFacts } from "@pokebots/contracts/ipc";
+import type { AgentTurnCompletedEvent, ConversationMessageSender } from "@pokebots/contracts/ipc";
+import { SIGNED_OUT_CHANNEL_MEMBER_ID } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -12,6 +13,7 @@ import {
   databaseRows,
   decodeConversationMessageJson,
   optionalStringColumn,
+  requiredNumberColumn,
   requiredStringColumn,
 } from "../database/database-rows";
 import { cachedStatement } from "../database/statement-cache";
@@ -31,6 +33,8 @@ const OPENED_CACHE_LIMIT = 500;
 /** Only a chat with activity in this time can have a pull request that no sweep saw yet. */
 const ENROLL_WINDOW_MS = 24 * 60 * 60_000;
 const QUOTE_MIN = 8;
+/** The request of work that a pull request started, with the time of that pull request. */
+const OPENED_REQUEST = /^pull-request:(\d+)$/u;
 
 /** The engine as the agent service uses it. */
 export type CodingCompletionPort = Omit<CodingCompletion, "reconcile">;
@@ -41,20 +45,26 @@ export interface CodingChatsOptions {
   mailbox: MailboxStore;
   /** Read late: it is built after this. */
   attention: () => Pick<AttentionRegistry, "askHostQuestion" | "closeHostQuestion">;
-  /** The chats of this agent as the settle rules see them, without the hold of open coding work. */
-  facts: (agentIds?: ReadonlySet<string>) => ReadonlyArray<ThreadSettlementFacts & { storageThreadId: string }>;
-  /** The message texts of a thread that name a pull request; `opened` gets the ones that it opened. */
-  pullRequestTexts: (threadId: string, opened: Map<string, number>) => string[];
-  /** Sends the text as a turn of its own. The same key sends it once. */
+  /** The state of the turn in this chat, without the hold of open coding work. Null before its first message. */
+  turnState: (agentId: string, taskId: string | null) => { threadId: string; status: CodingChat["status"] } | null;
+  /** The texts of a thread since `from` that name a pull request; `opened` gets the ones that it opened. */
+  pullRequestTexts: (threadId: string, opened: Map<string, number>, from: string) => string[];
+  /**
+   * Sends the text as a turn of its own. The same key sends it once. The turn has the rights that all of
+   * `requesterIds` have now.
+   */
   send: (input: {
     agentId: string;
     taskId: string | null;
     text: string;
     key: string;
     name: string;
+    requesterIds: string[];
   }) => Effect.Effect<unknown, { readonly cause: unknown }>;
   /** Gives clients a new snapshot. */
   changed: (agentId: string) => void;
+  /** Tells the person about the end of a turn that ended quietly, because its work is done now. */
+  completed: (taskId: string | null, turn: EndedTurn) => void;
 }
 
 /** The connection of the engine that `main` sets before the service starts. */
@@ -67,16 +77,24 @@ export interface CodingCompletionSetup {
   verification: CodingHost["verification"];
 }
 
+export type EndedTurn = Pick<AgentTurnCompletedEvent, "agentId" | "threadId" | "turnId" | "status">;
+
 interface CodingThread {
   taskId: string;
   agentId: string;
   threadId: string;
-  updatedAt: string;
   archived: boolean;
   /** Null when no chat can hold its work: the thread is a chat of its own. */
   parent: { agentId: string; threadId: string | null } | null;
   internal: boolean;
   routine: boolean;
+}
+
+/** A chat that can own coding work, with the thread that keeps its messages. */
+interface WorkChat {
+  agentId: string;
+  taskId: string | null;
+  threadId: string;
 }
 
 /** The block for the first turn that needs it. `sent` records it once the provider has the turn. */
@@ -88,6 +106,11 @@ export interface CodingTurnBlock {
 /** Whether a person wrote this message. The host and agents also write messages with the author `user`. */
 export function isPersonSender(memberId: string | undefined): boolean {
   return memberId === undefined || !isAutomaticSender({ id: memberId });
+}
+
+/** The id of the person who wrote the message. No sender is a person at this computer who is signed out. */
+function authorOf({ senderMember }: DeliveryContext): string {
+  return senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
 }
 
 /** Whether the host wrote this message for coding work, so it must not count as activity of a person. */
@@ -104,12 +127,14 @@ export function isCodingSender(sender: ConversationMessageSender | undefined): b
 export class CodingChats implements CodingHost {
   readonly #options: CodingChatsOptions;
   #setup: CodingCompletionSetup | null = null;
-  /** The deliveries that the engine read, so the queue does not give it a request again. */
-  readonly #read = new Set<string>();
-  /** Deliveries that a script of this computer sent. Nothing in the mailbox marks them. */
-  readonly #scripted = new Set<string>();
-  /** The block that each chat has now, by its thread. A restart sends it once more. */
-  readonly #sent = new Map<string, string>();
+  /** The deliveries that the engine read, with their authors, so the queue does not give it a request again. */
+  readonly #read = new Map<string, string>();
+  /** The block that each chat has now, by its thread, with its provider session. A restart sends it once more. */
+  readonly #sent = new Map<string, { session: string; key: string }>();
+  /** The last turn of each work that ended with no news for the person. */
+  readonly #quietTurns = new Map<string, { taskId: string | null; turn: EndedTurn }>();
+  /** The newest conversation write that `enrollOpened` looked at. */
+  #lookedTo = -1;
   readonly #opened = new Map<string, { stamp: string; refs: PullRequestRef[] }>();
 
   constructor(options: CodingChatsOptions) {
@@ -131,24 +156,42 @@ export class CodingChats implements CodingHost {
    * message is queued, and again before a provider gets it: a request that a restart or a faster drain
    * took first is then stored too. Each delivery is read once.
    */
-  readRequest(context: DeliveryContext | null, input: { scripted?: boolean } = {}): void {
+  readRequest(context: DeliveryContext | null): void {
     const port = this.port;
-    if (!port || !context || !this.#chatRequest(context)) return;
+    if (!port || !context || context.scripted || !this.#chatRequest(context)) return;
     const { delivery } = context;
-    if (input.scripted) this.#remember(this.#scripted, delivery.id);
-    if (this.#read.has(delivery.id) || this.#scripted.has(delivery.id)) return;
-    this.#remember(this.#read, delivery.id);
+    if (this.#read.has(delivery.id)) return;
+    const agentId = delivery.recipientAgentId;
+    const taskId = this.#options.mailbox.taskIdForDelivery(delivery.id);
+    this.#remember(delivery.id, authorOf(context));
+    // The turn of this message is the news now.
+    const open = this.#quietTurns.size > 0 ? port.get(agentId, taskId) : undefined;
+    if (open) this.#quietTurns.delete(open.id);
     try {
-      port.personMessage({
-        agentId: delivery.recipientAgentId,
-        taskId: this.#options.mailbox.taskIdForDelivery(delivery.id),
-        requestId: delivery.id,
-        text: delivery.text,
-      });
+      port.personMessage({ agentId, taskId, requestId: delivery.id, text: delivery.text });
     } catch (cause) {
       // A full disk must not stop the chat. The next step that sends this message reads it again.
       this.#read.delete(delivery.id);
       logger.error("Could not store a coding request.", toLogValue(cause));
+    }
+  }
+
+  /**
+   * This message starts its turn now, or joins a running one. "Send now" interrupts the turn before it, as
+   * Stop does, so the work that the message belongs to goes on here.
+   */
+  requestStarts(context: DeliveryContext): void {
+    if (!this.port || context.scripted || !this.#chatRequest(context)) return;
+    this.readRequest(context);
+    const { delivery } = context;
+    try {
+      this.port.messageStarted(
+        delivery.recipientAgentId,
+        this.#options.mailbox.taskIdForDelivery(delivery.id),
+        delivery.id,
+      );
+    } catch (cause) {
+      logger.error("Could not continue coding work.", toLogValue(cause));
     }
   }
 
@@ -167,7 +210,7 @@ export class CodingChats implements CodingHost {
   requestEdited(deliveryId: string): void {
     const context = this.#options.mailbox.getDelivery(deliveryId);
     if (!context || !this.#chatRequest(context)) return;
-    this.#remember(this.#read, deliveryId);
+    this.#remember(deliveryId, authorOf(context));
     this.port?.requestEdited({
       agentId: context.delivery.recipientAgentId,
       taskId: this.#options.mailbox.taskIdForDelivery(deliveryId),
@@ -197,11 +240,38 @@ export class CodingChats implements CodingHost {
     );
   }
 
-  #remember(set: Set<string>, id: string): void {
-    set.add(id);
-    if (set.size <= READ_LIMIT) return;
-    const [oldest] = set;
-    if (oldest !== undefined) set.delete(oldest);
+  #remember(deliveryId: string, author: string): void {
+    this.#read.delete(deliveryId);
+    this.#read.set(deliveryId, author);
+    if (this.#read.size <= READ_LIMIT) return;
+    const [oldest] = this.#read.keys();
+    if (oldest !== undefined) this.#read.delete(oldest);
+  }
+
+  /**
+   * The people whose request a wake continues, as the host knows them in `senderMember`. The wake then has
+   * the rights that they have at the time of its turn. The newest message counts, because it says what the
+   * agent does now. When it is deleted, its author can still be known here or on an earlier wake. When
+   * nobody knows the author, the result is the host itself, which has no rights.
+   */
+  #requesters(work: CodingWork): string[] {
+    const { mailbox } = this.#options;
+    const request = work.messages.at(-1) ?? work.requestId;
+    const context = mailbox.getDelivery(request);
+    if (context) return [authorOf(context)];
+    const known = this.#read.get(request);
+    if (known !== undefined) return [known];
+    for (let wake = work.wakes; wake > work.wakesAtMessage; wake -= 1) {
+      const earlier = mailbox.deliveryForKey(`${WAKE_KEY_PREFIX}coding:${work.id}:${wake}`)?.taskRequesterIds;
+      if (earlier?.length) return earlier;
+    }
+    const openedAt = Number(OPENED_REQUEST.exec(request)?.[1] ?? Number.NaN);
+    // The work does not say which message it came from, so the wake has only what each author may do.
+    const authors = mailbox
+      .chatMessages(work.agentId, work.taskId)
+      .filter((message) => message.createdAt <= openedAt && this.#fromPerson(message))
+      .map(({ memberId }) => memberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+    return authors.length > 0 ? [...new Set(authors)] : [CODING_SENDER_ID];
   }
 
   // The state that clients see.
@@ -209,6 +279,22 @@ export class CodingChats implements CodingHost {
   /** The chats that must stay in Working. Work that waits for a person shows its question instead. */
   heldChats(): { agentId: string; taskId: string | null; since: number }[] {
     return this.port?.openChats() ?? [];
+  }
+
+  /**
+   * Whether the end of this turn is no news for the person: the host woke the chat, and the work goes on.
+   * The turn that reports the result is news.
+   */
+  endsQuietly(deliveries: readonly DeliveryContext[], turn: EndedTurn): boolean {
+    const [first] = deliveries;
+    if (!first || !deliveries.every(({ senderMember }) => isCodingSender(senderMember))) return false;
+    const taskId = this.#options.mailbox.taskIdForDelivery(first.delivery.id);
+    const work = this.port?.get(turn.agentId, taskId);
+    if (!work) return false;
+    this.#quietTurns.delete(work.id);
+    if (work.state === "reporting" && work.wake?.reason === "report") return false;
+    if (turn.status === "completed") this.#quietTurns.set(work.id, { taskId, turn });
+    return true;
   }
 
   // The turn input.
@@ -225,7 +311,7 @@ export class CodingChats implements CodingHost {
     const work = own ?? this.#workAbove(taskId);
     if (!work) return null;
     const key = JSON.stringify([providerThreadId, work.id, own !== undefined, work.criteria]);
-    if (this.#sent.get(threadId) === key) return null;
+    if (this.#sent.get(threadId)?.key === key) return null;
     const text = own ? codingBrief(work, loadShipSkill(setup.skillFolders(agentId))) : workerBrief(work);
     if (!text) return null;
     return {
@@ -236,9 +322,14 @@ export class CodingChats implements CodingHost {
         CODING_WORK_BLOCK_END,
       ].join("\n"),
       sent: () => {
-        this.#sent.set(threadId, key);
+        this.#sent.set(threadId, { session: providerThreadId, key });
       },
     };
+  }
+
+  /** The provider compacted this session in place, so its next turn needs the block again. */
+  contextCompacted(providerThreadId: string): void {
+    for (const [threadId, { session }] of this.#sent) if (session === providerThreadId) this.#sent.delete(threadId);
   }
 
   /** The work that this chat or a chat above it owns, and whether it is a chat below. */
@@ -282,8 +373,8 @@ export class CodingChats implements CodingHost {
     );
   }
 
-  #fromPerson({ deliveryId, sender, memberId, status }: MailboxChatMessage): boolean {
-    return sender === "user" && isPersonSender(memberId) && !this.#scripted.has(deliveryId) && status !== "cancelled";
+  #fromPerson({ sender, memberId, scripted, status }: MailboxChatMessage): boolean {
+    return sender === "user" && isPersonSender(memberId) && !scripted && status !== "cancelled";
   }
 
   // The host that the engine reads (`CodingHost`).
@@ -293,19 +384,21 @@ export class CodingChats implements CodingHost {
     const thread = taskId === null ? null : this.#thread(taskId);
     if (taskId !== null && thread?.agentId !== agentId) return undefined;
     if (thread?.archived) return null;
-    const fact = this.#options.facts(new Set([agentId])).find((candidate) => candidate.threadId === (taskId ?? "main"));
-    if (!fact) {
+    const state = this.#options.turnState(agentId, taskId);
+    if (!state) {
       // A new agent has no thread until its first turn starts.
       const { mailbox } = this.#options;
       const busy = mailbox.laneActive(agentId, taskId) || mailbox.laneQueuedIds(agentId, taskId).length > 0;
       return { agentId, taskId, status: busy ? "busy" : "other", lastReply: null, opened: [] };
     }
+    const work = this.port?.get(agentId, taskId);
     return {
       agentId,
       taskId,
-      status: fact.status,
-      lastReply: this.#lastReply(fact.storageThreadId),
-      opened: this.#openedBelow(fact, this.port?.get(agentId, taskId)?.createdAt ?? 0),
+      status: state.status,
+      lastReply: this.#lastReply(state.threadId),
+      // Only what the chat opened for its work counts.
+      opened: work ? this.#openedBelow({ agentId, taskId, threadId: state.threadId }, work.createdAt) : [],
     };
   }
 
@@ -318,9 +411,18 @@ export class CodingChats implements CodingHost {
       if (!known()) {
         const chat = this.chat(agentId, taskId);
         if (!chat || chat.status === "limited" || chat.status === "needs-user") return "refused" as const;
+        const work = this.port?.get(agentId, taskId);
+        if (!work) return "refused" as const;
         mailbox.forgetIdempotencyKeys(WAKE_KEY_PREFIX, new Date(Date.now() - WAKE_KEY_MS));
         yield* this.#options
-          .send({ agentId, taskId, text, key: wakeKey, name: this.#setup?.senderName() ?? "Pokebots" })
+          .send({
+            agentId,
+            taskId,
+            text,
+            key: wakeKey,
+            name: this.#setup?.senderName() ?? "Pokebots",
+            requesterIds: this.#requesters(work),
+          })
           .pipe(
             Effect.catch((failure) =>
               Effect.sync(() => logger.warn("Could not wake the owner of coding work.", toLogValue(failure.cause))),
@@ -339,7 +441,9 @@ export class CodingChats implements CodingHost {
   askPerson({ agentId, taskId, key, explanation, options }: Parameters<CodingHost["askPerson"]>[0]): void {
     const threadId = this.#threadId(agentId, taskId);
     if (!threadId || !this.#setup) return;
-    const shown = this.#options.attention().askHostQuestion({
+    // A question of the agent can be open in this chat. The engine asks again on each pass, so the card
+    // comes back after that one has its answer.
+    this.#options.attention().askHostQuestion({
       agentId,
       publicThreadId: threadId,
       key,
@@ -347,8 +451,6 @@ export class CodingChats implements CodingHost {
       explanation,
       options,
     });
-    // The engine asks again later, when the question of the agent in this chat has its answer.
-    if (!shown) throw new Error("The question of the host cannot show now.");
   }
 
   closeQuestion(_agentId: string, _taskId: string | null, key: string): void {
@@ -357,6 +459,15 @@ export class CodingChats implements CodingHost {
 
   changed(agentId: string): void {
     this.#options.changed(agentId);
+    if (this.#quietTurns.size === 0) return;
+    for (const work of this.port?.status() ?? []) {
+      if (work.agentId !== agentId || (work.state !== "done" && work.state !== "canceled")) continue;
+      const quiet = this.#quietTurns.get(work.id);
+      if (!quiet) continue;
+      this.#quietTurns.delete(work.id);
+      // The turn that finished the work also reported it, before GitHub proved the merge.
+      if (work.state === "done") this.#options.completed(quiet.taskId, quiet.turn);
+    }
   }
 
   verification(agentId: string, taskId: string | null): "pending" | "failed" | "verified" | undefined {
@@ -367,31 +478,66 @@ export class CodingChats implements CodingHost {
 
   /**
    * Starts work for each chat that a person started, that has no open work, and that opened a pull request.
-   * The person's last message before the pull request says how it must end.
+   * The person's last message before the pull request says how it must end. It looks only at the chats with
+   * a write since its last look, in the chat or in a worker below it.
    */
   enrollOpened(): void {
     const port = this.port;
     if (!port) return;
     const since = Date.now() - ENROLL_WINDOW_MS;
-    for (const fact of this.#options.facts()) {
-      if (fact.activityAt < since) continue;
-      const taskId = fact.threadId === "main" ? null : fact.threadId;
-      if (port.get(fact.agentId, taskId)) continue;
-      const thread = taskId === null ? null : this.#thread(taskId);
-      if (thread?.routine || thread?.internal) continue;
-      const times = this.#openedBelow(fact, since)
-        .flatMap(({ openedAt }) => (openedAt !== undefined && openedAt >= since ? [openedAt] : []))
-        .sort((left, right) => left - right);
-      if (times.length === 0) continue;
-      const messages = this.#options.mailbox
-        .chatMessages(fact.agentId, taskId)
-        .filter(({ sender, memberId }) => sender !== "user" || isPersonSender(memberId));
-      for (const openedAt of times) {
-        // The work belongs to who asked last: a routine or another agent has its own way to finish.
-        const request = messages.findLast(({ createdAt }) => createdAt <= openedAt);
-        if (!request || !this.#fromPerson(request)) continue;
-        if (port.enroll({ agentId: fact.agentId, taskId, openedAt, text: request.text })) break;
+    const rows = databaseRows(
+      cachedStatement(
+        this.#options.database.connection,
+        `SELECT thread_id, agent_id, last_event_sequence FROM projection_threads
+         WHERE last_event_sequence > ? AND updated_at >= ?`,
+      ).all(this.#lookedTo, new Date(since).toISOString()),
+    );
+    if (rows.length === 0) return;
+    const chats = new Map<string, WorkChat>();
+    for (const row of rows)
+      this.#chatsAbove(requiredStringColumn(row, "agent_id"), requiredStringColumn(row, "thread_id"), chats);
+    for (const chat of chats.values()) this.#enroll(port, chat, since);
+    // After the look: when the disk refuses a record, the next look sees the same chats.
+    for (const row of rows) this.#lookedTo = Math.max(this.#lookedTo, requiredNumberColumn(row, "last_event_sequence"));
+  }
+
+  #enroll(port: CodingCompletionPort, chat: WorkChat, since: number): void {
+    const { agentId, taskId } = chat;
+    if (port.get(agentId, taskId)) return;
+    const times = this.#openedBelow(chat, since)
+      .flatMap(({ openedAt }) => (openedAt !== undefined && openedAt >= since ? [openedAt] : []))
+      .sort((left, right) => left - right);
+    if (times.length === 0) return;
+    const messages = this.#options.mailbox
+      .chatMessages(agentId, taskId)
+      .filter(({ sender, memberId }) => sender !== "user" || isPersonSender(memberId));
+    for (const openedAt of times) {
+      // The work belongs to who asked last: a routine or another agent has its own way to finish.
+      const request = messages.findLast(({ createdAt }) => createdAt <= openedAt);
+      if (!request || !this.#fromPerson(request)) continue;
+      const work = port.enroll({ agentId, taskId, openedAt, text: request.text });
+      if (!work) continue;
+      this.#remember(work.requestId, request.memberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      return;
+    }
+  }
+
+  /** Adds the chat of this thread and each chat that it works for, when coding work can start there. */
+  #chatsAbove(agentId: string, threadId: string, chats: Map<string, WorkChat>): void {
+    let next: { agentId: string; threadId: string | null } | null = { agentId, threadId };
+    const seen = new Set<string>();
+    while (next) {
+      const main: string | null | undefined = this.#options.store.get(next.agentId)?.threadId;
+      if (next.threadId === null || next.threadId === main) {
+        if (main) chats.set(main, { agentId: next.agentId, taskId: null, threadId: main });
+        return;
       }
+      // A thread with no row belongs to a channel or to an external conversation.
+      const thread: CodingThread | null = seen.has(next.threadId) ? null : this.#threadOf(next.threadId);
+      if (!thread) return;
+      seen.add(thread.threadId);
+      if (!thread.archived && !thread.internal && !thread.routine) chats.set(thread.threadId, thread);
+      next = thread.parent;
     }
   }
 
@@ -418,18 +564,15 @@ export class CodingChats implements CodingHost {
    * The pull requests that the chat or a worker below it opened. Workers of other agents count too, also
    * archived ones. A worker that owns work of its own keeps its pull requests.
    */
-  #openedBelow(
-    fact: Pick<ThreadSettlementFacts, "agentId" | "threadId" | "status" | "activityAt"> & { storageThreadId: string },
-    since: number,
-  ): PullRequestRef[] {
-    const refs = [...this.#openedIn(fact.storageThreadId, `${fact.status}:${fact.activityAt}`)];
-    const seen = new Set([fact.storageThreadId]);
+  #openedBelow({ agentId, taskId, threadId }: WorkChat, since: number): PullRequestRef[] {
     const from = new Date(since).toISOString();
-    const queue = this.#workers(fact.agentId, fact.threadId === "main" ? null : fact.storageThreadId, from);
+    const refs = [...this.#openedIn(agentId, threadId, from)];
+    const seen = new Set([threadId]);
+    const queue = this.#workers(agentId, taskId === null ? null : threadId, from);
     for (let worker = queue.shift(); worker; worker = queue.shift()) {
       if (seen.has(worker.threadId) || this.port?.get(worker.agentId, worker.taskId)) continue;
       seen.add(worker.threadId);
-      refs.push(...this.#openedIn(worker.threadId, worker.updatedAt));
+      refs.push(...this.#openedIn(worker.agentId, worker.threadId, from));
       queue.push(...this.#workers(worker.agentId, worker.threadId, from));
     }
     return refs;
@@ -446,11 +589,12 @@ export class CodingChats implements CodingHost {
     ).map(codingThread);
   }
 
-  /** The pull requests with evidence that this thread opened them, read again after new activity. */
-  #openedIn(threadId: string, stamp: string): PullRequestRef[] {
+  /** The pull requests that this thread opened since `from`, with evidence. Read again after a write in it. */
+  #openedIn(agentId: string, threadId: string, from: string): PullRequestRef[] {
+    const stamp = `${from}:${this.#options.database.readConversationRevision(agentId, threadId)}`;
     const cached = this.#opened.get(threadId);
     if (cached?.stamp === stamp) return cached.refs;
-    const refs = openedPullRequests(this.#options.pullRequestTexts, threadId);
+    const refs = openedPullRequests(this.#options.pullRequestTexts, threadId, from);
     this.#opened.delete(threadId);
     this.#opened.set(threadId, { stamp, refs });
     if (this.#opened.size > OPENED_CACHE_LIMIT) {
@@ -484,7 +628,7 @@ export class CodingChats implements CodingHost {
   }
 }
 
-const SELECT_THREAD = `SELECT COALESCE(legacy_task_id, thread_id) AS task_id, agent_id, thread_id, updated_at, archived_at,
+const SELECT_THREAD = `SELECT COALESCE(legacy_task_id, thread_id) AS task_id, agent_id, thread_id, archived_at,
   purpose, parent_agent_id, parent_thread_id, routine_id FROM projection_agent_threads`;
 
 function codingThread(row: DynamicRecord): CodingThread {
@@ -494,7 +638,6 @@ function codingThread(row: DynamicRecord): CodingThread {
     taskId: requiredStringColumn(row, "task_id"),
     agentId: requiredStringColumn(row, "agent_id"),
     threadId: requiredStringColumn(row, "thread_id"),
-    updatedAt: requiredStringColumn(row, "updated_at"),
     archived: optionalStringColumn(row, "archived_at") !== null,
     parent:
       parentAgentId === null || purpose === "independent"
@@ -505,11 +648,15 @@ function codingThread(row: DynamicRecord): CodingThread {
   };
 }
 
-function openedPullRequests(texts: CodingChatsOptions["pullRequestTexts"], threadId: string): PullRequestRef[] {
+function openedPullRequests(
+  texts: CodingChatsOptions["pullRequestTexts"],
+  threadId: string,
+  from: string,
+): PullRequestRef[] {
   const opened = new Map<string, number>();
   const refs = new Map<string, PullRequestRef>();
   // Each text on its own: a chat that names many pull requests still has the ones that it opened.
-  for (const text of texts(threadId, opened)) {
+  for (const text of texts(threadId, opened, from)) {
     for (const ref of threadPullRequests([text]) ?? []) {
       const openedAt = opened.get(`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`.toLowerCase());
       if (openedAt) refs.set(pullRequestKey(ref), { ...ref, openedAt });

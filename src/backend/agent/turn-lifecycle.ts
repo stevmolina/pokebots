@@ -5,6 +5,7 @@ import {
   type AgentEvent,
   type AgentStepActivity,
   type AgentSummary,
+  type AgentTurnCompletedEvent,
   agentProviderDescriptor,
   type BrowserControlState,
   type BrowserTab,
@@ -336,6 +337,14 @@ export interface TurnHooks {
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
   /** Whether a turn with these deliveries brings back the last internal work of the chat (`AgentTasks`). */
   endsDelegation(agentId: string, taskId: string | null, deliveries: readonly DeliveryContext[]): boolean;
+  /**
+   * Whether the host started this turn for coding work that goes on after it. The person asked for no such
+   * turn, so its end is no news.
+   */
+  endsQuietly(
+    deliveries: readonly DeliveryContext[],
+    turn: Pick<AgentTurnCompletedEvent, "agentId" | "threadId" | "turnId" | "status">,
+  ): boolean;
   /** The request that an internal thread still answers with a turn after the one that took it (`AgentTasks`). */
   requestToAnswer(
     taskId: string,
@@ -3073,19 +3082,20 @@ export class TurnLifecycle {
           this.#mailboxSync.retryDeliveryReconciliation(agentId);
         }
       }
+      const ended = { agentId, threadId: publicThreadId, turnId, status: outcome };
+      const goesOn = !continuation && this.#hooks.endsQuietly(deliveries, ended);
       this.#hooks.emit({
         type: "turn-completed",
-        agentId,
-        threadId: publicThreadId,
-        turnId,
-        status: outcome,
+        ...ended,
         // Clients keep a turn with the origin "agent" quiet. The turn that brings back the last internal
         // work of this chat is the news that the person waits for, so it does not say "agent".
-        origin: this.#hooks.endsDelegation(agentId, this.#taskForThread(agentId, threadId), deliveries)
-          ? "unknown"
-          : (deliveries[0]?.delivery.sender.kind ?? "unknown"),
+        origin: goesOn
+          ? "agent"
+          : this.#hooks.endsDelegation(agentId, this.#taskForThread(agentId, threadId), deliveries)
+            ? "unknown"
+            : (deliveries[0]?.delivery.sender.kind ?? "unknown"),
         ...(quiet ? { quiet: true as const } : {}),
-        ...(continuation ? { continues: true as const } : {}),
+        ...(continuation || goesOn ? { continues: true as const } : {}),
       });
       if (!channelTurn && !routineSession) {
         // An automatic continuation is part of the turn that the person started, so it counts once.
@@ -3226,13 +3236,13 @@ export class TurnLifecycle {
       // Clear the cached turn before queue listeners can read or change the agent.
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);
+      const ended = { agentId, threadId: publicThreadId, turnId, status: terminal };
+      const goesOn = this.#hooks.endsQuietly(deliveries, ended);
       this.#hooks.emit({
         type: "turn-completed",
-        agentId,
-        threadId: publicThreadId,
-        turnId,
-        status: terminal,
-        origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
+        ...ended,
+        origin: goesOn ? "agent" : (deliveries[0]?.delivery.sender.kind ?? "unknown"),
+        ...(goesOn ? { continues: true as const } : {}),
       });
     }).pipe(Effect.catchCause(report));
     for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
