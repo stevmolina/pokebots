@@ -59,6 +59,7 @@ import { AGENT_WORKERS_CAPABILITY } from "./agent-workers-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "./artifact-request-v1";
 import { ATTACHMENT_POSTER_CAPABILITY } from "./attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "./attachment-preview-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "./attachment-ranges-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
 import { BRAIN_CONTEXT_CAPABILITY } from "./brain-context-v1";
@@ -414,6 +415,7 @@ export {
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
   ATTACHMENT_POSTER_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
+  ATTACHMENT_RANGES_CAPABILITY,
   BACKGROUND_PROCESSES_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
   BROWSER_COLOR_SCHEME_CAPABILITY,
@@ -942,6 +944,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_PURPOSE_CAPABILITY, V10],
   [AGENT_QUEUE_WAITS_CAPABILITY, POKEBOTS],
   [ATTACHMENT_POSTER_CAPABILITY, POKEBOTS],
+  [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

@@ -123,7 +123,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
     event.preventDefault();
     frame?.hidePopover();
   };
-  onCleanup(() => window.removeEventListener("keydown", onEscape));
+  onCleanup(() => {
+    window.removeEventListener("keydown", onEscape);
+    // A removed element keeps its file open until the browser frees it, and a stream goes on until then.
+    if (!video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  });
 
   return (
     <div

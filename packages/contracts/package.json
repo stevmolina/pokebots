@@ -344,6 +344,7 @@
     "./team-protocol/agent-background-work-v1": "./src/team-protocol/agent-background-work-v1.ts",
     "./team-protocol/agent-create-operation-v1": "./src/team-protocol/agent-create-operation-v1.ts",
     "./team-protocol/attachment-poster-v1": "./src/team-protocol/attachment-poster-v1.ts",
+    "./team-protocol/attachment-ranges-v1": "./src/team-protocol/attachment-ranges-v1.ts",
     "./team-protocol/attachment-preview-v1": "./src/team-protocol/attachment-preview-v1.ts",
     "./team-protocol/agent-workers-v1": "./src/team-protocol/agent-workers-v1.ts",
     "./team-protocol/thread-settlement-v1": "./src/team-protocol/thread-settlement-v1.ts",

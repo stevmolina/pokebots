@@ -16,13 +16,14 @@
 // hold 1 GB in main. An upload must be in memory, because `prepareImportedAttachments` takes bytes,
 // so `attachmentUploads` lets only a small number of them read a body at the same time.
 
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { canAdministerServer } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { attachmentRangeName, decodeAttachmentRange } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -175,6 +176,30 @@ export async function routeFiles(
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(preview.path))}`,
       "X-Content-Type-Options": "nosniff",
     }));
+  }
+  // `attachment-ranges-v1`: a part of a file, with the access of the file itself.
+  const rangeMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/bytes$/);
+  if (rangeMatch && method === "GET") {
+    const attachmentId = pathIdentifier(rangeMatch[1], "attachmentId");
+    const range = decodeAttachmentRange(url.searchParams);
+    if (!range) throw new HttpError(400, "A valid part of the attachment is required.");
+    const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
+    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    const { size } = await stat(attachment.path);
+    // The player of the client reads the size first, so no user sees this text.
+    if (range.start >= size) throw new HttpError(416, "The attachment has no such part.");
+    return sendFile(
+      response,
+      attachment.path,
+      null,
+      (length) => ({
+        "Content-Type": attachment.mimeType || "application/octet-stream",
+        "Content-Length": String(length),
+        "Content-Disposition": `attachment; filename*=UTF-8''${attachmentRangeName(size)}`,
+        "X-Content-Type-Options": "nosniff",
+      }),
+      range,
+    );
   }
   // `attachment-poster-v1`: a small picture of a video, with the access of the file itself.
   const posterMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/poster$/);
