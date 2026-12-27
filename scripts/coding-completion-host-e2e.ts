@@ -905,7 +905,9 @@ async function child(root: string, policy: boolean): Promise<void> {
     await idle(asker, 4);
     check(
       "messages that no person wrote keep the card",
-      cards(asker).length === 1 && cards(asker)[0]?.requestId === card.requestId && prompts(asker).length === 1,
+      cards(asker).length === 1 &&
+        prompts(asker).length === 1 &&
+        !events.some((event) => event.type === "agent-input-resolved" && event.requestId === card.requestId),
       cards(asker),
     );
     await runCauseEffect(
