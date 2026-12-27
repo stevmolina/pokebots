@@ -17,6 +17,11 @@ const STALE_GRACE_MS = 2 * 60_000;
 const LOADED_CHECK_EVERY_MS = 60_000;
 /** A setup run reloads the job, which is unloaded for a moment. Two misses in a row mean it is off. */
 const NOT_LOADED_MISSES = 2;
+/**
+ * How long an answer that an agent writes holds the quit. The job waits 60 seconds for the quit, then reads
+ * the silence as an app that does not respond, so this must stay well below that.
+ */
+const ANSWER_HOLD_MS = 40_000;
 /** Results of the job that Retry builds again. */
 const FAILED_STATUSES = new Set(["build_failed", "install_failed", "launch_failed"]);
 
@@ -45,6 +50,8 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   let retriedWait: number | null = null;
   /** When running agents stop holding the install of this approved build. */
   let agentDeadline: { commit: string; at: number } | null = null;
+  /** The quit request that the job waits on, and when the app read it first. */
+  let quitRequest: { token: string; at: number } | null = null;
 
   /** The time starts at the approval, or at the first request after a start of the app. */
   function agentTimeEnded(commit: string): boolean {
@@ -320,13 +327,18 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       process.kill(Number(owner), 0);
       const busy = join(lock, "busy");
       if (existsSync(busy)) return false;
-      const blockers = blockersOf(readiness());
+      const work = readiness();
+      const blockers = blockersOf(work);
       if (holdsTimedRestart(blockers)) {
         writeFileSync(busy, token, { mode: 0o600 });
         return false;
       }
       const timeEnded = agentTimeEnded(staged);
-      if (command === `quit ${token}`) return blockers.length === 0 || timeEnded;
+      if (command === `quit ${token}`) {
+        if (quitRequest?.token !== token) quitRequest = { token, at: now() };
+        if (blockers.length === 0) return true;
+        return timeEnded && (!work.writingAnswer || now() - quitRequest.at >= ANSWER_HOLD_MS);
+      }
       writeFileSync(join(lock, "idle"), token, { mode: 0o600 });
     } catch {
       // The lock or the job can disappear at any time. Never quit on incomplete information.

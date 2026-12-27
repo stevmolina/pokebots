@@ -302,6 +302,8 @@ export class BootRecovery {
    *
    * The history of a provider other than Codex reports each turn as completed, also one that the restart
    * cut, so only Codex can say that the turn ended. The note covers a turn that ended at the same moment.
+   *
+   * The chat shows nothing about the restart: the user has nothing to do, and the answer comes.
    */
   readonly #continueAfterRestart = Effect.fn("BootRecovery.continueAfterRestart")(function* (
     this: BootRecovery,
@@ -338,38 +340,37 @@ export class BootRecovery {
       return true;
     }
     yield* this.#mailbox.requeueForRestart(delivery.id, turnId).pipe(toBootRecoveryFailed);
-    const line: ConversationMessage = {
-      id: `${turnId}:restart-continuation`,
-      author: "system",
-      source: "system",
-      status: "completed",
-      createdAt: new Date().toISOString(),
-      itemType: PLAN_CONTINUATION_ITEM_TYPE,
-      text: sourceText("status.agent.updateRestartContinues"),
-    };
     yield* recoveryStep(() => {
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
       // Only a turn that a runner ran is still open here: a start of this process closed the others.
       const closed = this.#closedMessages(agent.id, threadId, turnId);
       replaceMessages(snapshot, closed);
+      // The agent writes a cut answer again from its start, so the chat does not keep the first words of
+      // it. In a channel, whose store keeps its own copy, that text becomes a step of the turn.
+      const cut = cutAnswers(snapshot.messages.filter((message) => message.turnId === turnId));
+      const inChannel = this.#conversation.channelForThread(threadId) !== null;
+      const cutIds = inChannel ? [] : cut.map((message) => message.id);
+      const steps = inChannel ? cut.map((message) => ({ ...message, itemType: "commentary" })) : [];
+      replaceMessages(snapshot, steps);
+      snapshot.messages = snapshot.messages.filter((message) => !cutIds.includes(message.id));
       snapshot.activeTurnId = null;
       this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
       const request = snapshot.messages.find((message) => message.id === delivery.id);
-      // The deliveries of one turn share one line.
-      const shown = snapshot.messages.some((message) => message.id === line.id);
-      if (!shown) snapshot.messages.push(line);
       snapshot.revision = this.#store.database.persistConversationChanges({
         agentId: agent.id,
         threadId,
         activeTurnId: null,
         changedMessages: [
-          ...closed.filter((message) => message.id !== request?.id),
+          ...closed.filter((message) => message.id !== request?.id && !cut.some(({ id }) => id === message.id)),
+          ...steps,
           ...(request ? [request] : []),
-          ...(shown ? [] : [line]),
         ],
+        // Recorded as deleted, so a later import of the provider history does not bring the text back.
+        deletedMessageIds: cutIds,
         eventType: "turn.continued-after-update",
         detail: { turnId },
       });
+      for (const id of cutIds) this.#conversation.forgetDeletedMessage(agent.id, threadId, id, snapshot.revision);
       this.#conversation.setSnapshot(agent.id, snapshot);
       this.#conversation.publishConversation(snapshot);
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
@@ -754,6 +755,31 @@ export class BootRecovery {
     const signature = conversationContentSignature(published);
     if (!live || signature !== previousSignature) this.#conversation.publishConversation(published, signature);
   }
+}
+
+/**
+ * The answers that a stopped turn did not finish. An ACP agent reports its text as complete when its
+ * process stops, so the status does not tell: an answer with no step after it counts too.
+ */
+function cutAnswers(turnMessages: readonly ConversationMessage[]): ConversationMessage[] {
+  const last = turnMessages.findLast(
+    (message) => message.author !== "user" && message.itemType !== CONVERSATION_PLAN_ITEM_TYPE,
+  );
+  return turnMessages.filter(
+    (message) =>
+      isPlainAnswer(message) &&
+      (message.id === last?.id || message.status === "interrupted" || message.status === "streaming"),
+  );
+}
+
+function isPlainAnswer(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer") &&
+    !message.questionPrompt &&
+    !message.uiBlock &&
+    !message.attachments?.length
+  );
 }
 
 function replaceMessages(snapshot: { messages: ConversationMessage[] }, changed: readonly ConversationMessage[]): void {

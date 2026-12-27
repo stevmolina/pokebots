@@ -28,7 +28,12 @@ import { Effect, Exit, Schema, Scope } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { NightWindow } from "./night-window";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
-import { holdsTimedRestart, type RestartReadiness, TIMED_RESTART_AGENT_TIME_MS } from "./update-readiness";
+import {
+  holdsTimedRestart,
+  type RestartReadiness,
+  TIMED_RESTART_AGENT_TIME_MS,
+  TIMED_RESTART_ANSWER_TIME_MS,
+} from "./update-readiness";
 import type { InstallPreparation } from "./update-service";
 
 export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
@@ -91,6 +96,8 @@ export interface RequestedUpdateOptions {
   graceMs?: number;
   /** How long a `timed` restart lets running agents work after the update is prepared. */
   agentTimeMs?: number;
+  /** How much longer an answer that an agent writes at that moment holds a `timed` restart. */
+  answerTimeMs?: number;
   /**
    * Set on a hosted server. It installs each release by itself, as its start applied the staged one
    * before, and the automatic restart also waits until no client uses the server.
@@ -130,6 +137,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #pollMs: number;
   readonly #graceMs: number;
   readonly #agentTimeMs: number;
+  readonly #answerTimeMs: number;
   readonly #resumeAgentsAfterRestart: (resume: boolean) => void;
   #allowed: boolean;
   #autoInstall: boolean;
@@ -172,6 +180,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
     this.#agentTimeMs = options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS;
+    this.#answerTimeMs = options.answerTimeMs ?? TIMED_RESTART_ANSWER_TIME_MS;
     this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart ?? (() => undefined);
     this.#updater.on("status", this.#onStatus);
     this.#onStatus(this.#updater.getStatus());
@@ -532,7 +541,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (waitingFor.length === 0) return true;
     if (schedule.timed && !holdsTimedRestart(waitingFor)) {
       // Before the copy, agents do not hold it. After their time, the restart stops them.
-      if (schedule.deadline === null || Date.now() >= schedule.deadline) return true;
+      // An answer that is being written gets more time, so the user does not see half of it.
+      if (schedule.deadline === null) return true;
+      const late = Date.now() - schedule.deadline;
+      if (late >= 0 && (late >= this.#answerTimeMs || !this.#describeReadiness().writingAnswer)) return true;
     }
     if (waitingFor.join() !== schedule.waitingFor.join()) {
       schedule.waitingFor = waitingFor;

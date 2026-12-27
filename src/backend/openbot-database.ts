@@ -392,7 +392,7 @@ export class OpenBotDatabase {
     eventType: string;
     detail?: unknown;
     commandId?: string;
-    /** The shown messages that a person deletes. No later write or replay brings them back. */
+    /** The shown messages that a person deletes, or a cut answer that its agent writes again. No later write or replay brings them back. */
     deletedMessageIds?: readonly string[];
   }): number {
     return this.#conversationWrites.persistConversationChanges(input);
