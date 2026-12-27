@@ -130,7 +130,16 @@ export interface TrackedPullRequest {
   repo: string;
   number: number;
   status: CodingPullRequestStatus | null;
+  /** Who tied it to this work. An older merge counts only when a person named the pull request. */
+  source: "person" | "opened" | "agent";
+  /** Host time of the creation evidence, or of the message or tool call that named it. */
+  addedAt: number;
+  /** Since when GitHub alone holds it back. Null while the owner or a person has to act. */
+  waitingSince: number | null;
 }
+
+/** What an offered answer does. An answer to a question of the agent has no action. */
+export type CodingAnswer = "try-again" | "leave-open" | "cancel" | "it-is-live" | "mark-done";
 
 /** One coding request that the host holds open until its criteria are true. It keeps no message text. */
 export interface CodingWork {
@@ -139,6 +148,12 @@ export interface CodingWork {
   taskId: string | null;
   /** The delivery of the person's request; the evidence time of a request that a pull request started. */
   requestId: string;
+  /** The deliveries that this record took in, newest last. A repeated delivery changes nothing. */
+  messages: string[];
+  /** The newest message that asked for a change of code. Work that was merged before it does not answer it. */
+  requestedAt: number;
+  /** The newest message of a person. */
+  askedAt: number;
   origin: "request" | "pull-request";
   /** The request names a pull request, a merge or a repository, so the agent cannot release it. */
   explicit: boolean;
@@ -158,6 +173,19 @@ export interface CodingWork {
   /** The wake that is on its way or that ended last. Written before the send. */
   wake: { key: string; reason: CodingBlockerCode; at: number; settled: boolean } | null;
   wakes: number;
-  question: { key: string; code: CodingBlockerCode | "agent"; explanation: string; options: string[] } | null;
+  /** `wakes` at the newest message of a person. It limits the turns that no person asked for. */
+  wakesAtMessage: number;
+  /** Since when GitHub could not be read. */
+  unreadableSince: number | null;
+  /** How many questions the work asked. Each question has its own key. */
+  questions: number;
+  question: {
+    key: string;
+    code: CodingBlockerCode | "agent";
+    explanation: string;
+    options: string[];
+    /** The action of each option, in the same order. Empty for a question of the agent. */
+    answers: CodingAnswer[];
+  } | null;
   finishedAt: number | null;
 }
