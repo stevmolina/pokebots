@@ -1063,6 +1063,7 @@ export const UpdatesOfAllServers: Story = {
         { id: "research", name: "Research server", state: "updating", onAction: fn() },
         { id: "acme", name: "Acme HQ", state: "updated" },
         { id: "lab", name: "Home lab", state: "offline" },
+        { id: "vps", name: "Personal VPS", state: "restarting" },
         {
           id: "studio",
           name: "Studio",

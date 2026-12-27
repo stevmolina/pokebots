@@ -1399,6 +1399,18 @@ brings one update at most, so the versions of a day go in together. The Mac app 
 approves its build in the same hours, when nobody used the Mac for 10 minutes. A hosted server and a
 version below the lowest supported one do not wait for the night: they install when idle.
 
+A restart that no person asked to happen now (the automatic install, the night install, and a
+`when-idle` request) also waits 3 hours after the last install (`MIN_INSTALL_SPACING_MS`).
+`update-install-record.ts` reads at each start whether the version changed, and keeps that time in
+`pokebots-update-install-v1.json`. `host-update-v1` has no reason for this wait, so it reports
+`other`. A `timed` or `now` request is a person's click and does not wait, also when it replaces the
+automatic schedule. `update-all-servers.ts` sends `timed` only for the click on "Update all". A retry,
+and the request of the desktop app as it restarts into its own update, send `when-idle`, and do not
+replace a restart that the host has already scheduled. A saved request ends when the server runs
+another version than at its first answer. A desktop app from before this change sends `timed` for its
+retries too, so the host cannot space those. `bun run test:update-resume` and
+`bun run test:update-all-servers` check this.
+
 `server-update-flow.tsx` reads the update status once on each connection of a member with update access.
 The sidebar header then shows an update button next to the server name. Each time the user enters a server
 that has a new version, the update dialog opens again; it stays closed on a reconnect to the same server. The dialog confirm calls `start`, which downloads and restarts in one call, and automatically hides the dialog once the update runs. The

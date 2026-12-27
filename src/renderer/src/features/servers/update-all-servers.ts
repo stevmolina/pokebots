@@ -6,6 +6,10 @@ import { requestServerUpdate, type ServerUpdateTarget } from "./server-update-fl
  * "Update all" for the joined servers. A click asks each server that the user administers, not only the
  * ones that this session knows to be out of date. A server that cannot answer keeps its request in this
  * app's storage, also over the restart of the app into its own update, and is asked when it is back.
+ *
+ * Only the click asks a server to restart now. A repeated ask, and the ask of the app as it restarts
+ * into its own update, wait for idle agents, and the host also spaces them after its last install. One
+ * request ends when the server runs another version, so it cannot restart a server twice.
  */
 
 const STORAGE_KEY = "pokebots:pending-server-updates:v1";
@@ -28,9 +32,19 @@ export interface ServerUpdateCandidate {
   accepts: boolean;
 }
 
-const requestsSchema = z.record(z.string().min(1), z.number());
+// A number is a request that an older app stored: only its time.
+const requestsSchema = z.record(
+  z.string().min(1),
+  z.union([
+    z.number().transform((at) => ({ at, version: undefined })),
+    z.object({ at: z.number(), version: z.string().optional() }),
+  ]),
+);
 
-function readRequests(): Record<string, number> {
+/** When the user asked, and the version that the server ran at its first answer. */
+type Requests = Record<string, { at: number; version?: string | undefined }>;
+
+function readRequests(): Requests {
   try {
     const parsed = requestsSchema.safeParse(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}"));
     return parsed.success ? parsed.data : {};
@@ -39,13 +53,13 @@ function readRequests(): Record<string, number> {
   }
 }
 
-const [requests, setRequests] = createSignal<Record<string, number>>(readRequests());
+const [requests, setRequests] = createSignal<Requests>(readRequests());
 const asking = new Map<string, Promise<void>>();
 /** The app restarts soon, so a refusal that shows now is gone in a moment. */
 let appRestarts = false;
 let candidates: (() => ServerUpdateCandidate[] | null) | null = null;
 
-function saveRequests(change: (current: Record<string, number>) => Record<string, number>): void {
+function saveRequests(change: (current: Requests) => Requests): void {
   // Another window can have changed the stored requests.
   const next = change(readRequests());
   setRequests(next);
@@ -72,48 +86,76 @@ export function serverUpdateRequested(serverId: string): boolean {
 
 /** Asks each server that the user administers to update now. Resolves when each online one answered. */
 export async function updateAllServers(): Promise<void> {
-  const list = (candidates?.() ?? []).filter((candidate) => candidate.target.canManage);
+  const list = administered();
   if (list.length === 0) return;
-  const now = Date.now();
-  saveRequests((current) => ({
-    ...current,
-    ...Object.fromEntries(list.map((candidate) => [candidate.target.serverId, now])),
-  }));
-  await settleServerUpdates();
+  const at = Date.now();
+  saveRequests((current) => ({ ...current, ...Object.fromEntries(list.map((id) => [id, { at }])) }));
+  await settle(new Set(list));
 }
 
-/** The same, for the action that restarts this app: the requests stay saved, so the app waits a short time only. */
+/**
+ * The same, for the action that restarts this app: the requests stay saved, so the app waits a short time
+ * only. The user asked for the app, not for a server restart now, so each server waits for idle.
+ */
 export async function updateAllServersBeforeRestart(): Promise<void> {
   appRestarts = true;
-  await Promise.race([updateAllServers(), new Promise((done) => setTimeout(done, APP_WAIT_MS))]);
+  const list = administered();
+  const at = Date.now();
+  // A request that waits already keeps the version of its first answer.
+  saveRequests((current) => ({ ...Object.fromEntries(list.map((id) => [id, { at }])), ...current }));
+  await Promise.race([settle(new Set()), new Promise((done) => setTimeout(done, APP_WAIT_MS))]);
 }
 
-/** Asks the online servers whose request still waits. */
+/** Asks again the online servers whose request still waits. */
 export async function settleServerUpdates(): Promise<void> {
+  await settle(new Set());
+}
+
+function administered(): string[] {
+  return (candidates?.() ?? [])
+    .filter((candidate) => candidate.target.canManage)
+    .map((candidate) => candidate.target.serverId);
+}
+
+/** `clicked` names the servers that a click asks now; the others wait for idle. */
+async function settle(clicked: ReadonlySet<string>): Promise<void> {
   const list = candidates?.();
   if (!list) return;
   const now = Date.now();
   await Promise.all(
-    Object.entries(readRequests()).map(([serverId, requestedAt]) => {
+    Object.entries(readRequests()).map(([serverId, request]) => {
       const candidate = list.find((item) => item.target.serverId === serverId);
-      if (!candidate || now - requestedAt > REQUEST_LIMIT_MS) return dropRequest(serverId);
+      if (!candidate || now - request.at > REQUEST_LIMIT_MS) return dropRequest(serverId);
       if (!candidate.online || !candidate.accepts) return undefined;
       const running = asking.get(serverId);
-      if (running) return running;
-      const asked = ask(candidate.target, requestedAt).finally(() => asking.delete(serverId));
+      const click = clicked.has(serverId);
+      // A click does not take the answer of a retry, which waits for idle.
+      if (running && !click) return running;
+      const asked: Promise<void> = (running ?? Promise.resolve())
+        .then(() => ask(candidate.target, click))
+        .finally(() => {
+          if (asking.get(serverId) === asked) asking.delete(serverId);
+        });
       asking.set(serverId, asked);
       return asked;
     }),
   );
 }
 
-async function ask(target: ServerUpdateTarget, requestedAt: number): Promise<void> {
-  const answer = await requestServerUpdate(target);
+async function ask(target: ServerUpdateTarget, click: boolean): Promise<void> {
+  const request = readRequests()[target.serverId];
+  if (!request) return;
+  const { answer, version } = await requestServerUpdate(target, click ? "timed" : "when-idle", request.version);
   if (
     answer === "started" ||
+    answer === "updated" ||
     // The app asks again after its restart, so the user can read why the server refused.
     (answer === "refused" && !appRestarts) ||
-    (answer === "current" && Date.now() - requestedAt > NEW_VERSION_WAIT_MS)
+    (answer === "current" && Date.now() - request.at > NEW_VERSION_WAIT_MS)
   )
     dropRequest(target.serverId);
+  else if (version !== null && request.version === undefined)
+    saveRequests((current) =>
+      current[target.serverId] ? { ...current, [target.serverId]: { at: request.at, version } } : current,
+    );
 }

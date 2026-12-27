@@ -15,7 +15,8 @@ import { useText } from "../../text";
  * - `failed`: the last try failed; the action tries again.
  * - `retrying`: the last try failed on the network and tries again on its own; the action tries now.
  * - `updating`: a server updates; the action shows its progress.
- * - `offline`: the server is not connected and updates when it is back; no action.
+ * - `restarting`: the server said that it restarts into an update, and is away for a moment.
+ * - `offline`: the server cannot be reached and updates when it reconnects; no action.
  * - `updated`: the server installed the update in this session; no action.
  * - `current`: up to date; no action.
  */
@@ -29,6 +30,7 @@ export type SidebarUpdateState =
   | "failed"
   | "retrying"
   | "updating"
+  | "restarting"
   | "offline"
   | "updated"
   | "current";
@@ -73,6 +75,7 @@ const STATUS_KEY = {
   failed: "sidebar.updates.status.failed",
   retrying: "sidebar.updates.status.retrying",
   updating: "sidebar.updates.status.updating",
+  restarting: "sidebar.updates.status.restarting",
   offline: "sidebar.updates.status.offline",
   updated: "sidebar.updates.status.updated",
   current: "sidebar.updates.status.current",
@@ -85,10 +88,11 @@ const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   restartRequired: "sidebar.updates.action.retry",
   retrying: "sidebar.updates.action.retry",
   updating: "sidebar.updates.action.show",
+  restarting: "sidebar.updates.action.show",
 };
 
 const BUSY_STATES = new Set<SidebarUpdateState>(["preparing", "installing"]);
-const RUNNING_STATES = new Set<SidebarUpdateState>(["preparing", "installing", "updating"]);
+const RUNNING_STATES = new Set<SidebarUpdateState>(["preparing", "installing", "updating", "restarting"]);
 const FAILURE_STATES = new Set<SidebarUpdateState>(["failed", "retrying", "restartRequired"]);
 const ACTIONABLE_STATES = new Set<SidebarUpdateState>(["available", "ready", "failed", "retrying", "restartRequired"]);
 
@@ -202,6 +206,7 @@ export function SidebarUpdates(
     const items = pendingItems();
     const first = items[0];
     if (!first) return t("sidebar.updates.status.updated");
+    if (items.every((item) => item.state === "restarting")) return t("sidebar.updates.status.restarting");
     if (updatingAll() || allRunning()) {
       if (items.length === 1 && first?.state === "preparing" && first.progress != null) {
         return t("sidebar.updates.status.downloading", {
