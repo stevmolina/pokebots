@@ -57,6 +57,7 @@ import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-waits-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import { BRAIN_CONTEXT_ROUTES, decodeBrainContextResponse } from "@pokebots/contracts/team-protocol/brain-context-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
@@ -2526,6 +2527,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookTestsEnabled,
     webhookSenderSecretEnabled,
     routinesOnceEnabled,
+    () => workspace.state.capabilities.includes(ATTACHMENT_RANGES_CAPABILITY),
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&

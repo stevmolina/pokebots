@@ -714,7 +714,14 @@ it, a player waited for the whole file, and a long file on a slow connection del
   (`RemoteReadGate.afterChat`), and a poster waits at most two seconds for a player that waits.
 - The parts stay in memory only, at most 64 MB and one hour, and go with sign-out and the end of access.
 - A player uses the whole file when this computer already has it. An older host still sends the whole file.
-- The web client still reads the whole file on Play.
+- The web client does the same in the page (`web-media-stream.ts`). Its player gets an address with a random
+  token, `/app/__media/<token>`. The service worker (`app-sw.js`) answers it with 206 and asks the page that
+  made the request for the bytes, so the worker keeps no state and a token means nothing in another page. An
+  answer can be shorter than the range that the player asked for. The page has two parts on their way, and
+  up to four while a part takes less than half a second. It keeps at most 32 MB, and drops the parts on a
+  host switch and on sign-out.
+- Without the capability, without a worker, or with an older worker that does not answer a ping, the web
+  client reads the whole file on Play, up to 10 MB. A file that streams has no such limit.
 
 ### Prompt multi-select
 
