@@ -301,7 +301,9 @@ try {
   });
   await check("the right button stops it", async () => {
     await pointer("down", middle(button), "right");
-    await until(async () => !(await state()).picking, "the stop");
+    const stopped = until(async () => !(await state()).picking, "the stop");
+    // The overlay is gone, so only the real mouse has a button to release.
+    await stopped.finally(() => (REAL_POINTER ? pointer("up", middle(button), "right") : undefined));
     const visible = (await app.send({ op: "overlays" }, decodeOverlays)).filter((overlay) => overlay.visible);
     assert.deepEqual(visible, []);
     assert.equal((await state()).dismissals, 0);

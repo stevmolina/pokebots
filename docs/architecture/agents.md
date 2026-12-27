@@ -585,7 +585,7 @@ It uses the window kind, the pointer rules and the chat log of the agent dock.
   immediate. It opens on the display with the pointer. It sends the messages itself, with the same
   service as the agent dock, and gives the other actions to the main renderer.
 - `src/main/quick-chat-settings.ts` applies the saved choice (`pokebots-quick-chat-v1.json`) to the
-  window, the global shortcut and the menu bar item. Quick Chat is off until the user turns it on. A
+  window, the global shortcut and the menu bar item. Quick Chat is on until the user turns it off. A
   shortcut that another app holds stays the choice of the user, and Settings shows that it is taken.
 - `src/main/screen-picker/screen-picker-controller.ts` is Point and Chat. While it runs, one transparent
   overlay on each display takes the pointer. A target finder for each system (macOS, Windows, X11) reads
