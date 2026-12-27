@@ -52,6 +52,16 @@ expired handle cannot answer a later provider request. Pending details are not t
 snapshot budget. The HTTP boundary redacts outgoing values. Browser takeovers and secret questions
 are notices only and direct the person to OpenBot. Messages and routine runs share the rate limit.
 
+## Local access
+
+`src/main/local-access-server.ts` is another loopback listener, for a program on this computer that
+manages the agents, such as Bot OS. It runs only while its switch in Settings > General is on, and never
+on a headless host. [docs/local-access.md](../local-access.md) has the files, the checks and the allowed
+requests. It gives an allowed request to `TeamApiServer.handleLocalAccess`, which runs the Team API routes
+with `LOCAL_ACCESS_PRINCIPAL`: an administrator that exists in memory only, with no member in `TeamStore`,
+no session and no seat. So it works with no account and while the Team API is stopped. The Team API port
+does not know the token, because requests of remote members reach that port from `127.0.0.1` too.
+
 ## Scheduled routine changes
 
 The agent scheduler reads the due list once per pass. It reads each routine again before it starts
