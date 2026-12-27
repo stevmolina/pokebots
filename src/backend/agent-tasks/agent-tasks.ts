@@ -1081,11 +1081,6 @@ export class AgentTasks implements TaskLanes {
     if (!task || !this.isInternal(task)) return null;
     const request = this.#mailbox.openingDelivery(taskId);
     if (!request || deliveries.some(({ delivery }) => delivery.id === request.delivery.id)) return null;
-<<<<<<< HEAD
-    // The chat that asked wants no result of this work.
-    if (request.agentTaskStart || (request.delivery.expectsReply === false && !request.agentTaskRequest)) return null;
-    return this.#delegationEnded(task.agentId, taskId) ? request : null;
-=======
     if (!this.awaitsResult(request) || !this.#delegationEnded(task.agentId, taskId)) return null;
     if (this.toldOwner(request, turnId, deliveries)) return null;
     const owner = this.#ownerChat(request);
@@ -1100,8 +1095,9 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** Whether the opening request of a thread has ended, its sender wants the result, and no person stopped it. */
-  awaitsResult({ delivery, agentTaskRequest }: DeliveryContext): boolean {
+  awaitsResult({ delivery, agentTaskRequest, agentTaskStart }: DeliveryContext): boolean {
     return (
+      !agentTaskStart &&
       (agentTaskRequest !== undefined || delivery.expectsReply !== false) &&
       !this.#mailbox.agentTaskStopRequested(delivery.id) &&
       (delivery.status === "completed" || delivery.status === "failed" || interruptedByRestart(delivery))
@@ -1146,7 +1142,6 @@ export class AgentTasks implements TaskLanes {
     if (recent.length === 0) return [];
     const busy = this.#mailbox.busyTaskIds();
     return recent.filter((task) => !busy.has(task.taskId) && this.#turnEnded(task) && this.isInternal(task));
->>>>>>> fd11b56a0 (Report the later result of a worker to the chat that asked)
   }
 
   /**
