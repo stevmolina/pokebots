@@ -55,7 +55,12 @@ import { copyEntityLink } from "../links/copy-entity-link";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { serverAcceptsSends, serverHoldsSends } from "../servers/machines-store";
 import { useServerActions } from "../servers/server-actions";
-import { remoteMcpSignIn, serverCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import {
+  remoteMcpSignIn,
+  serverAnswersCapabilities,
+  serverCanAdminister,
+  serverSupportsCapability,
+} from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
@@ -534,6 +539,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     supported: (serverId) =>
       (serverId === undefined || serverId === settlementServer()) &&
       activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
+    unanswered: () => {
+      const server = activeServer();
+      return server !== undefined && !serverAnswersCapabilities(server);
+    },
     server: settlementServer,
     servers: () => (platform.chatWindow ? [settlementServer()] : []),
     connection: () => activeServer()?.connectionSequence,

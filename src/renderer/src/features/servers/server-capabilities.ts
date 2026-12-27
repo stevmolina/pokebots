@@ -194,6 +194,15 @@ export function serverSupportsCapability(
 }
 
 /**
+ * Whether a server is online and said what it can do. Each connection asks again, and the question can fail,
+ * so a capability that is missing before the answer is not known, not absent.
+ */
+export function serverAnswersCapabilities(server: ServerSummary): boolean {
+  if (server.kind === "local") return true;
+  return server.state === "online" && !server.capabilitiesPending && Boolean(server.compatibility?.negotiatedProtocol);
+}
+
+/**
  * Whether the routine editor sends a joined server's routines through `routine-recovery-v1`, which
  * keeps `missedPolicy` and the missed-run history. This computer's host keeps them through IPC.
  */

@@ -103,6 +103,7 @@ function Fixture() {
   const [writes, setWrites] = createSignal<string[]>([]);
   const server = createServerThreadSettlement({
     supported: (id) => scope(id) === scope(),
+    unanswered: () => false,
     server: scope,
     scope,
     servers: () => [web ? undefined : active()],
@@ -114,16 +115,21 @@ function Fixture() {
         .map((id) => ({
           id,
           connection: 1,
-          read: async () => (id === "Builder" ? saved : empty),
-          update: async ({ patches }) => {
-            const patch = patches[0];
-            if (!patch) throw new Error("Missing patch");
-            const state = applyThreadSettlementPatch(undefined, patch, Date.now(), null);
-            setWrites((held) => [
-              ...held,
-              [id, patch.agentId, patch.threadId, state?.settledAt ? "settle" : "restore"].join("/"),
-            ]);
-            return { threads: state ? [...saved.threads, state] : saved.threads, updatedAt: new Date().toISOString() };
+          host: {
+            read: async () => (id === "Builder" ? saved : empty),
+            update: async ({ patches }) => {
+              const patch = patches[0];
+              if (!patch) throw new Error("Missing patch");
+              const state = applyThreadSettlementPatch(undefined, patch, Date.now(), null);
+              setWrites((held) => [
+                ...held,
+                [id, patch.agentId, patch.threadId, state?.settledAt ? "settle" : "restore"].join("/"),
+              ]);
+              return {
+                threads: state ? [...saved.threads, state] : saved.threads,
+                updatedAt: new Date().toISOString(),
+              };
+            },
           },
         })),
     update: async () => {

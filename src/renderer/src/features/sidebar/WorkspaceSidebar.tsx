@@ -38,7 +38,11 @@ import { useAllMachines } from "../servers/all-machines-context";
 import { mergeAllMachinesSidebar, resolveAllMachinesLayoutAction } from "../servers/all-machines-sidebar";
 import { useOpenMachineAgent } from "../servers/machine-agent-open";
 import { useServerActions } from "../servers/server-actions";
-import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
+import {
+  serverAnswersCapabilities,
+  serverRoleCanAdminister,
+  serverSupportsCapability,
+} from "../servers/server-capabilities";
 import { useServerScope } from "../servers/server-scope";
 import { useServerSettings } from "../servers/server-settings";
 import { serverUpdateBadge, showServerUpdate } from "../servers/server-update-flow";
@@ -174,6 +178,10 @@ export function WorkspaceSidebar(props: {
     supported: (serverId) =>
       (serverId === undefined || serverId === activeServerId()) &&
       activeServerSupportsCapability(THREAD_SETTLEMENT_CAPABILITY),
+    unanswered: (serverId) => {
+      const server = serverActions.orderedServers().find(({ id }) => id === shelfScope(serverId));
+      return server !== undefined && !serverAnswersCapabilities(server);
+    },
     server: shelfScope,
     servers: () => [activeServerId()],
     background: () =>
@@ -183,19 +191,17 @@ export function WorkspaceSidebar(props: {
             .filter(
               (server) =>
                 server.id !== activeServerId() &&
-                (server.state !== "online" || serverSupportsCapability(server, THREAD_SETTLEMENT_CAPABILITY)),
+                (!serverAnswersCapabilities(server) || serverSupportsCapability(server, THREAD_SETTLEMENT_CAPABILITY)),
             )
             .map((server) => ({
               id: server.id,
               connection: server.connectionSequence,
-              update:
-                server.kind === "local" || server.state === "online"
-                  ? (input) => sidebarPort().agent.updateThreadSettlement(input, server.id)
-                  : undefined,
-              read:
-                server.kind === "local" || server.state === "online"
-                  ? () => sidebarPort().agent.getThreadSettlement(server.id)
-                  : undefined,
+              host: serverAnswersCapabilities(server)
+                ? {
+                    read: () => sidebarPort().agent.getThreadSettlement(server.id),
+                    update: (input) => sidebarPort().agent.updateThreadSettlement(input, server.id),
+                  }
+                : undefined,
             }))
         : [],
     connection: () => activeServer()?.connectionSequence,

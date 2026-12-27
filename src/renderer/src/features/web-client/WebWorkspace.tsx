@@ -3367,31 +3367,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     receiveThreadSettlement(shelfScope(id), snapshot),
   );
   if (stopSettlement) onCleanup(stopSettlement);
+  /** A host that this tab did not open is online and said what it can do. */
+  const backgroundAnswers = (hostId: string) =>
+    hostMachineState(hostId) === "online" && Boolean(backgroundHosts?.capabilities(hostId));
   // The host keeps the shelves of the open host for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
     supported: (serverId) =>
       shelfScope(serverId) === openHostScope() &&
       workspace.runtime.threadSettlement !== undefined &&
       workspace.state.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY),
+    unanswered: (serverId) =>
+      serverId === undefined || shelfScope(serverId) === openHostScope()
+        ? workspace.state.status !== "online"
+        : !backgroundAnswers(serverId),
     server: shelfScope,
     servers: () => [undefined],
     background: () => {
       const read = backgroundHosts?.readThreadSettlement;
       const update = backgroundHosts?.updateThreadSettlement;
-      if (!allMachinesOn() || !read) return [];
+      if (!allMachinesOn() || !read || !update) return [];
       return servers()
-        .filter(
-          ({ id }) =>
-            id !== workspace.state.host?.hostId &&
-            (hostMachineState(id) !== "online" ||
-              backgroundHosts?.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)),
-        )
-        .map(({ id }) => ({
-          id,
-          connection: undefined,
-          update: hostMachineState(id) === "online" && update ? (input) => update(id, input) : undefined,
-          read: hostMachineState(id) === "online" ? () => read(id) : undefined,
-        }));
+        .filter(({ id }) => id !== workspace.state.host?.hostId)
+        .flatMap(({ id }) => {
+          const answers = backgroundAnswers(id);
+          if (answers && !backgroundHosts.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)) return [];
+          return [
+            {
+              id,
+              connection: undefined,
+              host: answers ? { read: () => read(id), update: (input) => update(id, input) } : undefined,
+            },
+          ];
+        });
     },
     connection: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : null),
     scope: shelfScope,
