@@ -20,6 +20,8 @@ export type CodingIntent =
   | { kind: "implement"; criteria: CodingCriteria; pullRequests: PullRequestRef[]; explicit: boolean }
   | { kind: "amend"; change: Partial<CodingCriteria> }
   | { kind: "cancel" }
+  /** No code now, or work that stays on this computer. It starts nothing and holds open work. */
+  | { kind: "pause" }
   | { kind: "none" };
 
 export type CodingWorkState =
@@ -27,7 +29,7 @@ export type CodingWorkState =
   | "open"
   /** Only a person can continue. The chat shows a question with the reason. */
   | "needs-user"
-  /** A person pressed Stop. The next message of a person continues it. */
+  /** A person stopped it. The next message of a person continues it; see `held` for a stop with words. */
   | "paused"
   /** The criteria hold. The owner still has to report the result. */
   | "reporting"
@@ -72,6 +74,11 @@ export interface CodingPullRequestStatus {
   merge: "clean" | "conflict" | "blocked" | "unknown";
   checks: "passed" | "failed" | "pending" | "none" | "unknown";
   review: "approved" | "changes-requested" | "required" | "none" | "unknown";
+  /**
+   * The budget or a rate limit stopped this read. The other fields are the last known ones, and it says
+   * nothing about GitHub now. Never stored.
+   */
+  limited?: true;
 }
 
 /** The GitHub reads of the reconciler. The adapter owns tokens, caches and budgets. It never writes. */
@@ -82,7 +89,11 @@ export interface CodingGitHub {
    * Whether GitHub proves a successful deployment of `sha`: a deployment with a success status, or the
    * workflow run at `evidenceUrl` that succeeded for exactly this commit.
    */
-  deployed(ref: PullRequestRef, sha: string, evidenceUrl: string | null): Effect.Effect<"yes" | "no" | "unknown">;
+  deployed(
+    ref: PullRequestRef,
+    sha: string,
+    evidenceUrl: string | null,
+  ): Effect.Effect<"yes" | "no" | "unknown" | "limited">;
 }
 
 /** What the host knows now about the chat that owns coding work. */
@@ -136,7 +147,7 @@ export interface TrackedPullRequest {
   source: "person" | "opened" | "agent";
   /** Host time of the creation evidence, or of the message or tool call that named it. */
   addedAt: number;
-  /** Since when GitHub alone holds it back. Null while the owner or a person has to act. */
+  /** Since when it waits for the same thing: its checks, or a review. Null while the owner has to act. */
   waitingSince: number | null;
 }
 
@@ -159,6 +170,12 @@ export interface CodingWork {
   origin: "request" | "pull-request";
   /** The request names a pull request, a merge or a repository, so the agent cannot release it. */
   explicit: boolean;
+  /** The request only merges or deploys what exists, so an earlier merge can be its answer. */
+  landsOnly?: true;
+  /** The person paused it with words. Only a request to go on opens it again, not each message. */
+  held?: true;
+  /** `owner/repo`, or `repo` alone, that the person named. The agent can add pull requests of them. */
+  repositories?: string[];
   criteria: CodingCriteria;
   createdAt: number;
   updatedAt: number;
