@@ -23,7 +23,10 @@ import { MobileSessionProvider, useMobileSession } from "@/features/auth/context
 import { loadDesignPreview, useDesignPreview } from "@/features/design-preview/model/preview-switch";
 import { loadOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { resetNotificationAvatars } from "@/features/push-notifications/notification-avatars";
-import { installNotificationHandler } from "@/features/push-notifications/use-notification-taps";
+import {
+  installNotificationHandler,
+  resetAccountNotifications,
+} from "@/features/push-notifications/use-notification-taps";
 import { installQuickActions, resetQuickActions } from "@/features/quick-actions/quick-actions-native";
 import { ThemeSweep } from "@/features/settings/components/theme-sweep";
 import { loadAppLanguage } from "@/features/settings/model/app-language";
@@ -94,7 +97,8 @@ const SLOW_LAUNCH_MS = 700;
 
 function RootNavigator() {
   const { t } = useText();
-  const { loading, session } = useMobileSession();
+  const { loading, session: active, addingAccount, changingAccount } = useMobileSession();
+  const session = addingAccount || changingAccount ? null : active;
   const pathname = usePathname();
   const segments = useSegments();
   // The screen goes to the support log by its route name, such as `chat/[agentId]`: a report then
@@ -152,6 +156,7 @@ function RootNavigator() {
     resetShortcutDirectory();
     resetShortcuts();
     resetNotificationAvatars();
+    resetAccountNotifications();
   }, [loading, session]);
 
   useLayoutEffect(() => {

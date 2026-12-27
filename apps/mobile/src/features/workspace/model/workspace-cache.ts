@@ -376,6 +376,18 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
   };
 }
 
+/** Other signed-in accounts still use the key and their own folders. */
+export async function deleteWorkspaceCache(scope: string): Promise<void> {
+  const root = rootDirectory();
+  if (!root) return;
+  try {
+    const account = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, scope);
+    await FileSystem.deleteAsync(`${root}${account}/`, { idempotent: true });
+  } catch {
+    // The full cleanup removes any remaining encrypted files on the last sign-out.
+  }
+}
+
 /** Deletes the cache of every account and its key, such as on sign-out. A file left behind cannot be read. */
 export async function deleteWorkspaceCaches(): Promise<void> {
   keyLoad = null;

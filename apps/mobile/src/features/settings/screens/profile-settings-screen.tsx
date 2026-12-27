@@ -120,7 +120,7 @@ export function ProfileSettingsScreen() {
   }
 
   function confirmSignOut(): void {
-    Alert.alert(t("mobile.settings.profile.signOutTitle"), t("mobile.settings.profile.signOutBody"), [
+    Alert.alert(t("mobile.settings.profile.signOutTitle"), session?.user.email, [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("mobile.settings.profile.signOut"),

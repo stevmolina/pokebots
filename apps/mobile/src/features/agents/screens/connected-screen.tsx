@@ -74,6 +74,8 @@ import { CalmRowsContext } from "@/features/design-preview/model/calm-look";
 import { previewSize } from "@/features/design-preview/model/preview-tokens";
 import { OnboardingFlow } from "@/features/onboarding/components/onboarding-flow";
 import { useHomeOnboarding } from "@/features/onboarding/context/home-onboarding-context";
+import { recentAgentsKey } from "@/features/quick-actions/model/recent-agents";
+import { readRecentAgents } from "@/features/quick-actions/quick-actions-sync";
 import { useRatingAskGate } from "@/features/rating-ask/model/use-rating-ask-gate";
 import { RoomInvitationRow } from "@/features/rooms-shared/components/room-invitation-row";
 import { reachableRoomServers } from "@/features/rooms-shared/model/room-machines";
@@ -447,7 +449,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   }, []);
   const calmColors = useCalmColors();
   // The profile button shows the user's photo, or initials.
-  const { session } = useMobileSession();
+  const { session, takeChatRestore } = useMobileSession();
   const profileName = session ? mobileUserName(session.user) : "";
   const profilePhoto = session?.user.avatarUrl ? new URL(session.user.avatarUrl, session.apiUrl).toString() : null;
   const { isLoaderPresent } = useAppLoadingOverlay();
@@ -679,6 +681,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const insets = useSafeAreaInsets();
   const barTop = useBarTop();
   const focused = useIsFocused();
+  // Only an explicit account change resumes a chat. Cold starts and external links keep their route.
+  useEffect(() => {
+    if (pane || !listReady || !session || !takeChatRestore() || !focused || onboarding.active) return;
+    const recent = readRecentAgents(recentAgentsKey(session.apiUrl, session.user.id))?.[0];
+    if (!recent || recent.serverId !== activeServer.id || !activeAgents.some((agent) => agent.id === recent.agentId))
+      return;
+    router.push({ pathname: "/chat/[agentId]", params: { agentId: recent.agentId, serverId: recent.serverId } });
+  }, [pane, listReady, session, takeChatRestore, focused, onboarding.active, activeServer.id, activeAgents]);
   // With a backdrop, the list is a card under the pinned agents.
   const homeCard = useHomeCard();
   const cardBackground = String(useThemeColor("background"));

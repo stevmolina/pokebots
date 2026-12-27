@@ -18,6 +18,7 @@ import Mic from "lucide-react-native/icons/mic";
 import Palette from "lucide-react-native/icons/palette";
 import PanelLeft from "lucide-react-native/icons/panel-left";
 import Shield from "lucide-react-native/icons/shield";
+import UserPlus from "lucide-react-native/icons/user-plus";
 import Vibrate from "lucide-react-native/icons/vibrate";
 import WandSparkles from "lucide-react-native/icons/wand-sparkles";
 import X from "lucide-react-native/icons/x";
@@ -27,6 +28,7 @@ import { useCSSVariable, useUniwind } from "uniwind";
 import { mobileUserName } from "@/features/auth/api/mobile-user-name";
 import { AppLogo } from "@/features/auth/components/app-logo";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { accountKey, type MobileAccount } from "@/features/auth/model/mobile-accounts";
 import { fileLimitText, MOBILE_LARGE_FILE_BYTES } from "@/features/chat/model/large-files";
 import { useAppDrawer } from "@/features/servers/components/app-drawer-context";
 import { ServerAvatar } from "@/features/servers/components/server-avatar";
@@ -65,7 +67,7 @@ import { useText } from "@/shared/lib/text";
  * row of the current look is here; only the order and the grouping change.
  */
 export function CalmSettingsScreen() {
-  const { session, signOut } = useMobileSession();
+  const { session, signOut, accounts, startAddingAccount, switchAccount } = useMobileSession();
   const text = useText();
   const { t, errorMessage } = text;
   const { theme } = useUniwind();
@@ -129,9 +131,26 @@ export function CalmSettingsScreen() {
       void haptics.notification("error");
     });
   }
+  async function chooseAccount(account: MobileAccount) {
+    if (signOutLock.current || leaving.current) return;
+    signOutLock.current = true;
+    setSigningOut(true);
+    try {
+      await switchAccount(account);
+    } catch (cause) {
+      Alert.alert(
+        t("mobile.settings.profile.accounts"),
+        errorMessage(cause, t("mobile.settings.profile.switchFailed")),
+      );
+    } finally {
+      signOutLock.current = false;
+      setSigningOut(false);
+    }
+  }
+
   function confirmSignOut() {
     if (signOutLock.current) return;
-    Alert.alert(t("mobile.settings.profile.signOutTitle"), t("mobile.settings.profile.signOutBody"), [
+    Alert.alert(t("mobile.settings.profile.signOutTitle"), session?.user.email, [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("mobile.settings.profile.signOut"),
@@ -197,6 +216,49 @@ export function CalmSettingsScreen() {
               <Typography.Paragraph>{t("mobile.settings.billing.title")}</Typography.Paragraph>
             </SettingsRow>
           ) : null}
+        </SettingsSection>
+        <SettingsSection title={t("mobile.settings.profile.accounts")}>
+          {accounts.length > 1
+            ? accounts.map((account) => {
+                const active = session !== null && accountKey(account) === accountKey(session);
+                const name = mobileUserName(account.user);
+                return (
+                  <SettingsRow
+                    key={accountKey(account)}
+                    checked={active}
+                    disclosure={false}
+                    disabled={signingOut}
+                    onPress={() => {
+                      if (!active) void chooseAccount(account);
+                    }}
+                    leading={
+                      <ProfileAvatar
+                        neutral
+                        name={name}
+                        imageUrl={
+                          account.user.avatarUrl ? new URL(account.user.avatarUrl, account.apiUrl).toString() : null
+                        }
+                        size={32}
+                      />
+                    }
+                    supportingText={account.user.email}
+                    trailing={active ? <Check size={18} color={accent} strokeWidth={2.2} /> : undefined}
+                  >
+                    <Typography.Paragraph>{name}</Typography.Paragraph>
+                  </SettingsRow>
+                );
+              })
+            : null}
+          <SettingsRow
+            disabled={signingOut}
+            onPress={startAddingAccount}
+            disclosure={false}
+            leading={<RowIcon icon={UserPlus} tone="accent" />}
+          >
+            <Typography.Paragraph style={{ color: accent }}>
+              {t("mobile.settings.profile.addAccount")}
+            </Typography.Paragraph>
+          </SettingsRow>
         </SettingsSection>
         {servers.length > 0 ? (
           <SettingsSection title={t("mobile.settings.calm.servers")}>
@@ -309,7 +371,12 @@ export function CalmSettingsScreen() {
         </SettingsSection>
         {session ? (
           <SettingsSection>
-            <SettingsRow disclosure={false} disabled={signingOut} onPress={confirmSignOut}>
+            <SettingsRow
+              supportingText={session.user.email}
+              disclosure={false}
+              disabled={signingOut}
+              onPress={confirmSignOut}
+            >
               <Typography.Paragraph style={{ color: danger }}>
                 {t("mobile.settings.profile.signOut")}
               </Typography.Paragraph>

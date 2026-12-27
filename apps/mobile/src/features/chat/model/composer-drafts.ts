@@ -15,9 +15,21 @@ interface Draft {
  * does not lose it.
  *
  * It stays in memory only: it is not part of the phone's workspace copy, and a closed app starts
- * with empty composers. A change of account and server removal delete it, as they delete that copy.
+ * with empty composers. Sign-out and server removal delete the drafts they own.
  */
 const useComposerDrafts = create<{ drafts: Readonly<Record<string, Draft>> }>(() => ({ drafts: {} }));
+
+let owner: string | null = null;
+const parked = new Map<string, Readonly<Record<string, Draft>>>();
+
+/** Drafts remain in memory. An account switch parks them, a sign-out drops them. */
+export function selectDraftAccount(next: string | null, clearAll = false): void {
+  if (clearAll) parked.clear();
+  if (owner && next) parked.set(owner, useComposerDrafts.getState().drafts);
+  owner = next;
+  useComposerDrafts.setState({ drafts: next ? (parked.get(next) ?? {}) : {} });
+  if (next) parked.delete(next);
+}
 
 function writeDraft({ serverId }: DraftChat, key: string, value: SetStateAction<string>): void {
   useComposerDrafts.setState(({ drafts }) => {
@@ -32,10 +44,13 @@ function writeDraft({ serverId }: DraftChat, key: string, value: SetStateAction<
 /** The draft of one chat, with a setter that takes a value or an update, as `useState` does. */
 export function useComposerDraft(chat: DraftChat): [string, (value: SetStateAction<string>) => void] {
   const key = outboxChatKey(chat);
+  const account = owner;
   const { kind, serverId, id } = chat;
   const draft = useComposerDrafts((state) => state.drafts[key]?.text ?? "");
   const setDraft = useCallback(
-    (value: SetStateAction<string>) => writeDraft({ kind, serverId, id }, key, value),
+    (value: SetStateAction<string>) => {
+      if (account === owner) writeDraft({ kind, serverId, id }, key, value);
+    },
     [key, kind, serverId, id],
   );
   return [draft, setDraft];
@@ -52,9 +67,4 @@ export function deleteServerDrafts(serverIds: ReadonlySet<string>): void {
     const kept = Object.entries(drafts).filter(([, draft]) => !serverIds.has(draft.serverId));
     return kept.length === Object.keys(drafts).length ? {} : { drafts: Object.fromEntries(kept) };
   });
-}
-
-/** Deletes every draft, when the account changes or signs out. */
-export function deleteComposerDrafts(): void {
-  useComposerDrafts.setState({ drafts: {} });
 }
