@@ -26,6 +26,7 @@ import { currentText } from "@pokebots/ui/text";
 import { playActionSound } from "../../../action-sounds";
 import { confirmPlacementSendTarget } from "../../agent-tasks/placement-send-guard";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
+import { windowNavigationStorage } from "../../window/chat-window";
 import { rememberAttachmentKinds } from "../attachment-analytics";
 import { busyOppositeAction } from "../busy-submit";
 import { type PastedComposerCopy, rememberComposerFile } from "../composer-clipboard";
@@ -271,11 +272,11 @@ export async function importPastedFiles(
 
 export function createComposerActions(deps: ComposerActionsDeps) {
   function storeQueueEdit(edit: StoredQueueEdit): void {
-    if (deps.persistQueueEdit) window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
+    if (deps.persistQueueEdit) windowNavigationStorage().setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
   }
 
   function clearStoredQueueEdit(): void {
-    if (deps.persistQueueEdit) window.localStorage.removeItem(QUEUE_EDIT_STORAGE_KEY);
+    if (deps.persistQueueEdit) windowNavigationStorage().removeItem(QUEUE_EDIT_STORAGE_KEY);
   }
 
   const TYPING_KEEPALIVE_MS = 2_000;

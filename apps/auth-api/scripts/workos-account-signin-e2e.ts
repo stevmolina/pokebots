@@ -999,6 +999,68 @@ try {
     "provider picture is saved at sign-in from the token or userinfo; a non-image or a missing picture leaves none; a saved picture is kept",
   );
 
+  // A local provider and the deployed browser handler. Model the browser cookie jar across reloads.
+  let jar = "";
+  function applyCookies(response: Response) {
+    const pairs = response.headers.getSetCookie().filter((cookie) => /^__Host-openbot-(web|saved)=/u.test(cookie));
+    assert.equal(pairs.length, 2);
+    for (const cookie of pairs) assert(cookie.includes("Path=/; Secure; HttpOnly; SameSite=Lax"));
+    jar = pairs.filter((cookie) => !cookie.includes("Max-Age=0")).map((cookie) => cookie.split(";")[0]).join("; ");
+  }
+  async function browserRequest(path: string, body?: Record<string, string>, expected?: string) {
+    return fetch(`${origin}/api/browser/${path}`, {
+      headers: { ...browserHeaders, Cookie: jar, ...(expected ? { "X-OpenBot-Account": expected } : {}) },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+  }
+  const webUserSchema = Schema.Struct({ user: Schema.Struct({ id: Schema.String, email: Schema.String }) });
+  async function browserUserId() {
+    return Schema.decodeUnknownSync(webUserSchema)(await (await browserRequest("session")).json()).user.id;
+  }
+  async function addBrowserAccount(email: string) {
+    const begin = await browserRequest("workos/start", { email });
+    const flow = begin.headers.get("Set-Cookie")?.split(";")[0];
+    assert(flow);
+    const returned = await callback(Schema.decodeUnknownSync(authorizationSchema)(await begin.json()).authorizationUrl);
+    assert(returned.target);
+    const response = await fetch(returned.target, {
+      headers: { Cookie: [jar, flow].filter(Boolean).join("; "), "Sec-Fetch-Site": "cross-site" },
+      redirect: "manual",
+    });
+    assert.equal(response.status, 303);
+    applyCookies(response);
+    return browserUserId();
+  }
+  const firstWeb = await addBrowserAccount("first-web@example.test");
+  const secondWeb = await addBrowserAccount("second-web@example.test");
+  assert.notEqual(firstWeb, secondWeb);
+  assert.equal(await addBrowserAccount("second-web@example.test"), secondWeb);
+  const accounts = await browserRequest("accounts");
+  assert.equal(accounts.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await accounts.json(), {
+    accounts: [
+      { id: secondWeb, email: "second-web@example.test", name: null },
+      { id: firstWeb, email: "first-web@example.test", name: null },
+    ],
+  });
+  assert.equal((await browserRequest("accounts/switch", { id: "unknown" })).status, 404);
+  assert.equal((await browserRequest("logout", {}, firstWeb)).status, 409);
+  assert.equal(await browserUserId(), secondWeb);
+  applyCookies(await browserRequest("accounts/switch", { id: firstWeb }, secondWeb));
+  assert.equal(await browserUserId(), firstWeb);
+  const beforeLogout = jar;
+  applyCookies(await browserRequest("logout", {}, firstWeb));
+  assert.equal(await browserUserId(), secondWeb);
+  assert.equal((await browserRequest("accounts/switch", { id: firstWeb })).status, 404);
+  jar = beforeLogout;
+  assert.equal((await browserRequest("session")).status, 401);
+  applyCookies(await browserRequest("accounts/restore", {}));
+  assert.equal(await browserUserId(), secondWeb);
+  applyCookies(await browserRequest("logout", {}, secondWeb));
+  assert(!jar);
+  assert.equal((await browserRequest("session")).status, 401);
+  checks.push("browser saved accounts, duplicate sign-in, switch, stale tab, single logout, revocation and recovery");
+
   await writeFile(
     join(
       root,

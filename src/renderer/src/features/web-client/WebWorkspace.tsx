@@ -346,7 +346,8 @@ import { createConnectorRegistry, createConnectorSet } from "../connectors/conne
 import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppPort } from "../connectors/whatsapp-connector";
 import { Conversation, createConversationController } from "../conversation/Conversation";
-import { clearStoredQueueEdit } from "../conversation/composer-draft";
+import { windowNavigationStorage } from "../window/chat-window";
+import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
 import { computerLiveViewOpener, openInBrowserTab } from "../conversation/computer-live-view-opener";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
@@ -596,6 +597,7 @@ type WebWorkspaceProps = {
   /** True when the account session has ended, so closing sends no remote session end. */
   accountSessionEnded?: () => boolean;
   onLogout: () => Promise<void>;
+  accountSwitcher: NonNullable<SidebarPages["accountSwitcher"]>;
   createRuntime?: WebRuntimeFactory | undefined;
   /** A shared agent that a `/app?agent=<id>` link named. The dialog installs it only on a press. */
   agentTemplateId?: string | null;
@@ -739,10 +741,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const notifications = createWebServerNotifications(props.accountId);
   // A stored queue edit holds message text of the account that opened it. Another account must not restore it.
   try {
-    if (window.localStorage.getItem(QUEUE_EDIT_ACCOUNT_KEY) !== props.accountId) clearStoredQueueEdit();
-    window.localStorage.setItem(QUEUE_EDIT_ACCOUNT_KEY, props.accountId);
+    const storage = windowNavigationStorage();
+    if (storage.getItem(QUEUE_EDIT_ACCOUNT_KEY) !== props.accountId) {
+      clearStoredQueueEdit();
+      clearStoredThreadQueueEdit();
+    }
+    storage.setItem(QUEUE_EDIT_ACCOUNT_KEY, props.accountId);
   } catch {
     clearStoredQueueEdit();
+    clearStoredThreadQueueEdit();
   }
   /** As on desktop: the host shows the other members which agent this account is writing to. */
   function setTyping(agentId: string, typing: boolean): void {
@@ -777,6 +784,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     // time learns it from the account service, which refuses the ended session.
     await Promise.race([webPush.signOut(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
     await props.onLogout();
+  }
+  // Keep the user's choice and open queue edits, but stop push deliveries before changing accounts.
+  async function pauseNotifications() {
+    await Promise.race([webPush.pause(), new Promise((resolve) => setTimeout(resolve, 2_000))]);
+  }
+  async function addAccount() {
+    try {
+      if ((await props.accountSwitcher.listSavedAccounts()).length >= 6) {
+        toast.error(text.t("sidebar.footer.accountLimit"));
+        return;
+      }
+      await pauseNotifications();
+      props.accountSwitcher.addAccount();
+    } catch {
+      toast.error(text.t("webClient.login.requestFailed"));
+    }
   }
   /** The host list was read and holds no computer to connect to. */
   const noHost = () => !workspace.state.host && (workspace.state.hostsLoaded || Boolean(workspace.state.hostsError));
@@ -1196,7 +1219,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     openHostId: () => server()?.id ?? null,
   });
   // Each server notifies this browser through Web Push while no window of the app shows.
-  const webPush = createWebPush({ servers, runtime: workspace.runtime, locale: () => text.locale() });
+  const webPush = createWebPush({ accountId: props.accountId, servers, runtime: workspace.runtime, locale: () => text.locale() });
   // A click on a Web Push notification opens its agent or channel, in this window or in a new one.
   watchWebPushOpens({
     startLink: takeWebPushOpenLink(),
@@ -4162,6 +4185,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onMarketplace: workspace.state.status === "online" ? openMarketplace : undefined,
     onSettings: openAccountSettings,
     account: account(),
+    accountSwitcher: {
+      listSavedAccounts: props.accountSwitcher.listSavedAccounts,
+      addAccount: () => void addAccount(),
+      switchAccount: async (id) => {
+        await pauseNotifications();
+        await props.accountSwitcher.switchAccount(id);
+      },
+    },
     onUpgrade: () => setBillingOpen(true),
     onFollowX: () => void openWebDestination("x"),
     onIndependent: connectIndependent,

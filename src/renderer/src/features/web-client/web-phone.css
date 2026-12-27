@@ -631,7 +631,12 @@
     }
   }
 
-  /* Without a server the pane holds the connect screen. It is the root then, under the search pill. */
+  /* Keep the profile menu above the connect screen so an account without a server can switch. */
+  .web-app-frame[data-web-phone-connect]:not([data-web-phone-settings]) > .server-connection-workspace {
+    margin-top: calc(var(--web-phone-top-inset) + 52px);
+    padding-top: 0;
+  }
+
   .web-app-frame[data-web-phone-connect] > .server-connection-workspace {
     z-index: 1;
     display: flex;

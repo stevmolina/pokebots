@@ -64,18 +64,22 @@ export function webPushCovers(hostId: string): boolean {
   return coveredHosts.has(hostId);
 }
 
-function readEnabled(): boolean {
+function readEnabled(key: string): boolean {
   try {
-    return window.localStorage.getItem(ENABLED_KEY) === "1";
+    if (window.localStorage.getItem(ENABLED_KEY) === "1") {
+      window.localStorage.setItem(key, "1");
+      window.localStorage.removeItem(ENABLED_KEY);
+    }
+    return window.localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
-function writeEnabled(enabled: boolean): void {
+function writeEnabled(key: string, enabled: boolean): void {
   try {
-    if (enabled) window.localStorage.setItem(ENABLED_KEY, "1");
-    else window.localStorage.removeItem(ENABLED_KEY);
+    if (enabled) window.localStorage.setItem(key, "1");
+    else window.localStorage.removeItem(key);
   } catch {
     // Without storage, the choice lasts for this window.
   }
@@ -144,14 +148,16 @@ function subscribedWith(subscription: PushSubscription, publicKey: string): bool
 }
 
 export function createWebPush(options: {
+  accountId: string;
   servers: () => readonly ServerSummary[];
   runtime: WebPushRuntime;
   /** The interface language, for the text of the notifications. */
   locale: () => string;
 }) {
+  const key = `${ENABLED_KEY}:${options.accountId}`;
   const [state, setState] = createStore({
     support: initialSupport(),
-    enabled: readEnabled(),
+    enabled: readEnabled(key),
     permission: permission(),
     busy: false,
     /** The last change from the settings failed. */
@@ -310,7 +316,7 @@ export function createWebPush(options: {
         if (answer !== "granted") return;
         setSubscription(await ensureSubscription(true));
         if (!subscription) throw new Error("No push subscription.");
-        writeEnabled(true);
+        writeEnabled(key, true);
         setState((draft) => {
           draft.enabled = true;
         });
@@ -330,8 +336,8 @@ export function createWebPush(options: {
   }
 
   /** Removes the registration from each server that has it, and ends the subscription. */
-  async function turnOff(): Promise<void> {
-    writeEnabled(false);
+  async function turnOff(forget = true): Promise<void> {
+    if (forget) writeEnabled(key, false);
     setState((draft) => {
       draft.enabled = false;
     });
@@ -413,6 +419,7 @@ export function createWebPush(options: {
      * the next account on this browser turns it on itself.
      */
     signOut: () => turnOff(),
+    pause: () => turnOff(false),
   };
 }
 
