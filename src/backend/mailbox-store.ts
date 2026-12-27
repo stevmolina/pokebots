@@ -32,6 +32,7 @@ import {
   isConversationMessageSender,
   isMessageReaction,
   QUEUE_STEER_FALLBACKS,
+  threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-edit-v1";
@@ -311,6 +312,16 @@ export interface OpenChatLane {
   /** The side thread, or null for the agent's own chat. */
   taskId: string | null;
   deliveries: Array<{ id: string; status: QueueDeliveryStatus; fromPerson: boolean; createdAt: string }>;
+}
+
+/** One message of a chat, as `MailboxStore.chatMessages` gives it. `memberId` names who wrote a `user` message. */
+export interface MailboxChatMessage {
+  deliveryId: string;
+  status: QueueDelivery["status"];
+  sender: "user" | "agent" | "routine";
+  memberId?: string;
+  text: string;
+  createdAt: number;
 }
 
 export interface DeliveryContext {
@@ -2491,6 +2502,56 @@ export class MailboxStore {
       });
     }
     return origins;
+  }
+
+  /**
+   * The messages that this chat of an agent got, oldest first: its own chat (`taskId` null) or a side
+   * thread. No channel work, external message or hidden setup message. For host checks of who asked for what.
+   */
+  chatMessages(agentId: string, taskId: string | null): MailboxChatMessage[] {
+    const messages = this.#messagesById();
+    return this.#state.deliveries
+      .flatMap((delivery) => {
+        const message = delivery.recipientAgentId === agentId ? messages.get(delivery.messageId) : undefined;
+        if (!message || message.channelId || message.messaging || message.welcome || message.agentSetup) return [];
+        if (this.#taskIdOf(delivery, messages) !== taskId) return [];
+        return [
+          {
+            deliveryId: delivery.id,
+            status: delivery.status,
+            sender: message.sender.kind,
+            ...(message.senderMember ? { memberId: message.senderMember.id } : {}),
+            text: message.text,
+            createdAt: Date.parse(message.createdAt) || 0,
+          },
+        ];
+      })
+      .sort((left, right) => left.createdAt - right.createdAt);
+  }
+
+  /**
+   * The chats that the host itself wrote to as `hostSenderId`, by `threadSettlementKey`, each with the time
+   * of the last message of a person there. Such a chat has a host message with the author of a person.
+   */
+  personTimesBeside(hostSenderId: string): Map<string, number> {
+    const times = new Map<string, number>();
+    const messages = this.#messagesById();
+    const written: StoredDelivery[] = [];
+    const chats = new Set<string>();
+    for (const delivery of this.#state.deliveries) {
+      const message = messages.get(delivery.messageId);
+      if (message?.sender.kind !== "user") continue;
+      if (message.senderMember?.id !== hostSenderId) written.push(delivery);
+      else chats.add(threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main"));
+    }
+    if (chats.size === 0) return times;
+    for (const key of chats) times.set(key, 0);
+    for (const delivery of written) {
+      const key = threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main");
+      const known = times.get(key);
+      if (known !== undefined) times.set(key, Math.max(known, Date.parse(delivery.createdAt) || 0));
+    }
+    return times;
   }
 
   /** Includes detached tasks without giving them a return address or cancellation rights. */

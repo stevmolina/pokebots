@@ -37,6 +37,7 @@ import {
   wantsBrainStartContext,
 } from "./brain-start-context";
 import type { ContextCompaction } from "./context-compaction";
+import type { CodingTurnBlock } from "../coding-completion/coding-chats";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
   type AnsweredRoutine,
@@ -201,6 +202,10 @@ export interface DrainHooks {
    * Never fails, and waits at most a few seconds. Optional: without it, no turn gets brain context.
    */
   brainStartContext?: BrainStartContextSource;
+  /** A message is about to reach a provider: coding work stores a request that it did not read yet. */
+  requestStarts?(context: DeliveryContext): void;
+  /** The criteria of open coding work for this chat, when its provider session does not have them. */
+  codingBlock?(agentId: string, taskId: string | null, providerThreadId: string): CodingTurnBlock | null;
 }
 
 /** The tasks of the agents, as the drain reads them. */
@@ -1186,6 +1191,7 @@ export class DrainScheduler {
     let failsAtLimit = false;
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
+      for (const item of batch) this.#hooks.requestStarts?.(item);
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
@@ -1423,7 +1429,25 @@ export class DrainScheduler {
       const deltaInput = delta ? promptInput(delta.text) : null;
       // The handoff that each start sent: the cleanup after the turn removes only that part.
       const sentHandoffs = new Map<string, string>();
+      const codingBlocks = new Map<string, CodingTurnBlock>();
       const inputForThread = (providerThreadId: string) => {
+        const input = chatInputForThread(providerThreadId);
+        codingBlocks.delete(providerThreadId);
+        // A slash command must stay at the start of the input.
+        const block =
+          channelDelivery ||
+          messagingDelivery ||
+          ownSession ||
+          delivery.sender.kind === "routine" ||
+          delivery.text.trimStart().startsWith("/")
+            ? null
+            : this.#hooks.codingBlock?.(agent.id, taskId, providerThreadId);
+        if (!block) return input;
+        codingBlocks.set(providerThreadId, block);
+        // A block of its own, as the other turn context blocks are, so history readers remove it.
+        return [{ type: "text" as const, text: block.text }, ...input];
+      };
+      const chatInputForThread = (providerThreadId: string) => {
         const handoff = this.#threads.consumePendingHandoff(providerThreadId);
         const chosen =
           deltaInput && shortened?.sendsDelta(delivery.id, providerThreadId)
@@ -1573,6 +1597,7 @@ export class DrainScheduler {
       // event would end it, and it would hold every message of this agent.
       if (!this.#hooks.turnEnded(response.turn.id)) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
+      codingBlocks.get(threadId)?.sent();
       this.#busyRetries.delete(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

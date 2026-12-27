@@ -104,6 +104,8 @@ import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
+import type { CodingChats } from "../coding-completion/coding-chats";
+import { handleCodingWorkTool } from "../coding-completion/coding-completion-tool";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
 import type { IntegrationCredential } from "../integration-credential";
@@ -581,6 +583,7 @@ export interface OpenBotToolRouterOptions {
   routines: RoutineScheduler;
   memories: AgentMemories;
   waits: AgentWaits;
+  coding: CodingChats;
   tasks: AgentTasks;
   messagePins: MessagePins;
   drain: DrainScheduler;
@@ -664,6 +667,7 @@ export class OpenBotToolRouter {
   readonly #routines: RoutineScheduler;
   readonly #memories: AgentMemories;
   readonly #waits: AgentWaits;
+  readonly #coding: CodingChats;
   readonly #tasks: AgentTasks;
   readonly #messagePins: MessagePins;
   readonly #drain: DrainScheduler;
@@ -740,6 +744,7 @@ export class OpenBotToolRouter {
     this.#routines = options.routines;
     this.#memories = options.memories;
     this.#waits = options.waits;
+    this.#coding = options.coding;
     this.#tasks = options.tasks;
     this.#messagePins = options.messagePins;
     this.#drain = options.drain;
@@ -2825,6 +2830,13 @@ export class OpenBotToolRouter {
       inExecutionThread: caller.inExecutionThread && (callerTaskId === null || isOwnerThread(callerThreadId)),
     });
     if (waitResult) return waitResult;
+
+    const codingResult = yield* handleCodingWorkTool(
+      params,
+      { agentId: senderAgentId, taskId: callerTaskId, inExecutionThread: caller.inExecutionThread && callerTaskId === null },
+      this.#coding,
+    );
+    if (codingResult) return codingResult;
 
     const taskResult = yield* this.#tasks.handleTool(params, {
       ...caller,
