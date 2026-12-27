@@ -85,7 +85,7 @@ export class TurnSlots {
    */
   round<T>(check: () => T): T {
     if (this.#round) return check();
-    this.#round = { grants: null };
+    this.#round = { running: null, waiting: null };
     try {
       return check();
     } finally {
@@ -96,62 +96,76 @@ export class TurnSlots {
   mayStart(lane: string): boolean {
     const budget = this.#options.budget();
     if (budget === null) return true;
-    let grants = this.#round?.grants ?? null;
-    if (!grants) {
-      grants = this.#grants(budget, this.#round ? null : lane);
-      if (this.#round) this.#round.grants = grants;
-    }
-    if (!grants.free) return false;
-    if (grants.started.has(lane)) return true;
+    const running = this.#running();
+    let free = budget.total - running.lanes.size;
+    // A full server and an empty queue are the usual answers, so they come before the read of the
+    // other queues: that read costs more with each agent and each message (#11710).
+    if (free <= 0) return false;
     // A lane with nothing to start uses no slot: its drain only does the work of an empty queue.
     if (!this.#options.head(lane)) return true;
-    // The round read this lane before it could start.
-    return !grants.considered.has(lane) && this.#grants(budget, lane).started.has(lane);
+    const waiting = this.#waiting(running.lanes);
+    const asked = waiting.get(lane) ?? this.#waitingLane(lane);
+    if (!asked) return true;
+    const ofAgent = new Map(running.backgroundOfAgent);
+    let backgroundFree = Math.min(
+      budget.background - running.background,
+      BACKGROUND_STARTS_AT_ONCE - running.backgroundStarts,
+    );
+    const ordered = [...waiting.values(), ...(waiting.has(lane) ? [] : [asked])].sort((left, right) =>
+      startsBefore(left, right) ? -1 : 1,
+    );
+    for (const candidate of ordered) {
+      if (free <= 0) return false;
+      if (!candidate.person) {
+        const agent = this.#options.agentId(candidate.lane);
+        const used = ofAgent.get(agent) ?? 0;
+        if (backgroundFree <= 0 || used >= budget.backgroundPerAgent) {
+          if (candidate === asked) return false;
+          continue;
+        }
+        backgroundFree -= 1;
+        ofAgent.set(agent, used + 1);
+      }
+      if (candidate === asked) return true;
+      free -= 1;
+    }
+    return false;
   }
 
-  /** The waiting lanes that get the free slots now, in queue order. `asked` counts as waiting. */
-  #grants(budget: TurnBudget, asked: string | null): SlotGrants {
-    const { agentId, head, isRunning, isStarting, isWaiting, lanes, personWaitsSince, runsForPerson } = this.#options;
-    const waiting: WaitingLane[] = [];
-    const ofAgent = new Map<string, number>();
-    const count = (lane: string) => ofAgent.set(agentId(lane), (ofAgent.get(agentId(lane)) ?? 0) + 1);
-    let running = 0;
-    let background = 0;
-    let starting = 0;
-    for (const lane of new Set(asked === null ? lanes() : [...lanes(), asked])) {
-      if (isRunning(lane)) {
-        running += 1;
-        if (runsForPerson(lane)) continue;
-        background += 1;
-        if (isStarting(lane)) starting += 1;
-        count(lane);
-        continue;
-      }
-      const delivery = lane === asked || isWaiting(lane) ? head(lane) : null;
-      if (!delivery) continue;
-      const personSince = personWaitsSince(lane);
-      waiting.push({ lane, person: personSince !== null, since: personSince ?? delivery.createdAt });
+  #running(): RunningLanes {
+    if (this.#round?.running) return this.#round.running;
+    const { agentId, isRunning, isStarting, lanes, runsForPerson } = this.#options;
+    const read: RunningLanes = { lanes: new Set(), background: 0, backgroundStarts: 0, backgroundOfAgent: new Map() };
+    for (const lane of lanes()) {
+      if (!isRunning(lane)) continue;
+      read.lanes.add(lane);
+      if (runsForPerson(lane)) continue;
+      read.background += 1;
+      if (isStarting(lane)) read.backgroundStarts += 1;
+      const agent = agentId(lane);
+      read.backgroundOfAgent.set(agent, (read.backgroundOfAgent.get(agent) ?? 0) + 1);
     }
-    let free = budget.total - running;
-    const grants: SlotGrants = {
-      free: free > 0,
-      started: new Set(),
-      considered: new Set(waiting.map(({ lane }) => lane)),
-    };
-    let backgroundFree = Math.min(budget.background - background, BACKGROUND_STARTS_AT_ONCE - starting);
-    waiting.sort((left, right) => (startsBefore(left, right) ? -1 : 1));
-    for (const { lane, person } of waiting) {
-      if (free <= 0) break;
-      if (!person) {
-        const agent = agentId(lane);
-        if (backgroundFree <= 0 || (ofAgent.get(agent) ?? 0) >= budget.backgroundPerAgent) continue;
-        backgroundFree -= 1;
-        count(lane);
-      }
-      free -= 1;
-      grants.started.add(lane);
+    if (this.#round) this.#round.running = read;
+    return read;
+  }
+
+  #waiting(running: ReadonlySet<string>): Map<string, WaitingLane> {
+    if (this.#round?.waiting) return this.#round.waiting;
+    const read = new Map<string, WaitingLane>();
+    for (const lane of this.#options.lanes()) {
+      if (running.has(lane) || !this.#options.isWaiting(lane)) continue;
+      const waiting = this.#waitingLane(lane);
+      if (waiting) read.set(lane, waiting);
     }
-    return grants;
+    if (this.#round) this.#round.waiting = read;
+    return read;
+  }
+
+  #waitingLane(lane: string): WaitingLane | null {
+    const delivery = this.#options.head(lane);
+    if (!delivery) return null;
+    const personSince = this.#options.personWaitsSince(lane);
+    return { lane, person: personSince !== null, since: personSince ?? delivery.createdAt };
   }
 }
 
@@ -162,14 +176,16 @@ interface WaitingLane {
   since: string;
 }
 
-interface SlotGrants {
-  free: boolean;
-  started: Set<string>;
-  considered: Set<string>;
+interface RunningLanes {
+  lanes: Set<string>;
+  background: number;
+  backgroundStarts: number;
+  backgroundOfAgent: Map<string, number>;
 }
 
 interface RoundReads {
-  grants: SlotGrants | null;
+  running: RunningLanes | null;
+  waiting: Map<string, WaitingLane> | null;
 }
 
 function startsBefore(left: WaitingLane, right: WaitingLane): boolean {

@@ -658,7 +658,7 @@ memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low 
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
 
-A background turn is one with no person's message in it: a routine run, a teammate message, or work that
+A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
 an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
 background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message
 starts at once while background work fills the rest. A queue keeps its order: background work ahead of a

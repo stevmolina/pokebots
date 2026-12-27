@@ -6,6 +6,7 @@ import {
   type AgentModelOption,
   type AgentSummary,
   CHANNEL_RESUME_ITEM_TYPE,
+  type QueueDelivery,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -374,7 +375,16 @@ export class DrainScheduler {
       agentId: (key) => laneOf(key).agentId,
       runsForPerson: (key) => {
         const { agentId, taskId } = laneOf(key);
-        return this.#mailbox.laneRunsForPerson(agentId, taskId);
+        const ids = this.#mailbox.laneTurnDeliveryIds(agentId, taskId);
+        // A drain that has not marked its delivery yet starts the head of the queue.
+        if (ids.length === 0 && this.#drainingLanes.has(key)) {
+          const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
+          return head !== undefined && this.#fromPerson(head, taskId);
+        }
+        return ids.some((id) => {
+          const delivery = this.#mailbox.getDelivery(id)?.delivery;
+          return delivery !== undefined && this.#fromPerson(delivery, taskId);
+        });
       },
       isStarting: (key) => Date.now() - (this.#laneStarts.get(key) ?? 0) < STAGGERED_START_MS,
       lanes: () =>
@@ -401,9 +411,24 @@ export class DrainScheduler {
       },
       personWaitsSince: (key) => {
         const { agentId, taskId } = laneOf(key);
-        return this.#mailbox.personWaitsSince(agentId, taskId);
+        return this.#mailbox
+          .startableUserDeliveries(agentId, taskId)
+          .filter(({ id }) => !this.#isBackgroundChannelWork(id, taskId))
+          .reduce<string | null>(
+            (oldest, { createdAt }) => (oldest === null || createdAt < oldest ? createdAt : oldest),
+            null,
+          );
       },
     });
+  }
+
+  #fromPerson(delivery: QueueDelivery, lane: string | null): boolean {
+    return delivery.sender.kind === "user" && !this.#isBackgroundChannelWork(delivery.id, lane);
+  }
+
+  /** Channel work always has a user as its sender, also when a routine or an agent asked for it. */
+  #isBackgroundChannelWork(deliveryId: string, lane: string | null): boolean {
+    return laneChannelId(lane) !== null && this.#channels?.isBackgroundDelivery(deliveryId) === true;
   }
 
   /** The clauses of this agent's own state. `#heldByMachine` adds the memory and the turn slots. */

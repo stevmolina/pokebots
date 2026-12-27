@@ -7,6 +7,7 @@
 // the real agent processes of this computer. Its turn limit and memory level are set by the check.
 // `bun run test:turn-scheduling`. Writes .openbot-build/turn-scheduling-load-e2e/report.json.
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -504,6 +505,68 @@ async function routineRun(agentIndex: number, runIn: "chat" | "thread" = "chat",
   });
 }
 
+const OWNER = { id: "load-owner", name: "Owner" };
+
+/** One channel with one agent, and one request in it: from a person, or from a routine of the channel. */
+async function channelRequest(agentIndex: number, from: "person" | "routine"): Promise<string> {
+  const agentId = agent(agentIndex);
+  const channelId = randomUUID();
+  const { channels } = host.service;
+  await runCauseEffect(
+    channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: `Load ${agentIndex}`,
+          title: "Checks turn scheduling",
+          instructions: "",
+          members: [{ agentId }],
+          leadAgentId: agentId,
+        },
+      },
+      OWNER,
+    ),
+  );
+  const tag = nextTag(from);
+  const text = `[[m:${tag}]] Do the channel work.`;
+  accept({ tag, kind: from, agentId, deliveryId: "", acceptedAt: performance.now() });
+  const operationId = randomUUID();
+  await runCauseEffect(
+    channels.command(
+      from === "routine"
+        ? {
+            type: "request",
+            operationId,
+            channelId,
+            text,
+            recipientAgentId: agentId,
+            requestMessageId: randomUUID(),
+            origin: { kind: "routine", routineId: "load-routine", routineName: "Load", runId: randomUUID() },
+          }
+        : {
+            type: "send",
+            operationId,
+            channelId,
+            text,
+            recipientAgentId: agentId,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          },
+      OWNER,
+    ),
+  );
+  const deliveryId = await waitFor(
+    `the delivery of ${tag}`,
+    () => channels.store.assignments(channelId).find((assignment) => assignment.deliveryId)?.deliveryId,
+  );
+  const entry = ledger.get(tag);
+  assert.ok(entry);
+  ledger.set(tag, { ...entry, deliveryId });
+  return tag;
+}
+
 /** The sender agent's routine turn calls `send_message` once for each recipient. */
 async function teammateMessages(senderIndex: number, recipients: number[]): Promise<string[]> {
   // The script is set first: the sender's turn can start before its run returns.
@@ -956,6 +1019,18 @@ try {
     finish(run);
     await measure(tag);
     return { startedAhead: ahead };
+  });
+
+  await run("channel routines are background work", async () => {
+    for (let index = 0; index < 8; index += 1) await channelRequest(index, "routine");
+    await waitFor("six background turns", () => activeBackground().length === 6);
+    assert.equal(open_().length, 6, "The routines of channels leave the reserve free.");
+    // The mailbox names a user as the sender of all channel work, so only the request tells them apart.
+    const asked = await started(await channelRequest(20, "person"));
+    await measure(await person(21));
+    assert.equal(asked.state, "active", "A person who writes in a channel uses the reserve.");
+    assert.equal(open_().length, 8);
+    return { backgroundPeak: peak.background, startsTogether: peak.starting };
   });
 
   await run("the share of one agent with no task limit of its own", async () => {

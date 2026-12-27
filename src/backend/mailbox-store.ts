@@ -1328,35 +1328,28 @@ export class MailboxStore {
     );
   }
 
-  /**
-   * Whether a person's message is in the turn that this lane starts or runs, or is the next one of a
-   * lane whose start has not marked its delivery yet. False for a turn that has no delivery.
-   */
-  laneRunsForPerson(agentId: string, taskId: string | null): boolean {
-    const messages = this.#messagesById();
-    const active = this.#state.deliveries.filter(
-      (delivery) =>
-        delivery.recipientAgentId === agentId &&
-        (delivery.status === "starting" || delivery.status === "running") &&
-        this.#laneOf(delivery, messages) === taskId,
-    );
-    if (active.length === 0) return this.nextQueued(agentId, taskId)?.delivery.sender.kind === "user";
-    return active.some((delivery) => this.#requireMessage(delivery.messageId, messages).sender.kind === "user");
+  /** The deliveries of the turn that this lane starts or runs. Empty for a turn that has none. */
+  laneTurnDeliveryIds(agentId: string, taskId: string | null): string[] {
+    return this.#state.deliveries
+      .filter(
+        (delivery) =>
+          delivery.recipientAgentId === agentId &&
+          (delivery.status === "starting" || delivery.status === "running") &&
+          this.#laneOf(delivery) === taskId,
+      )
+      .map((delivery) => delivery.id);
   }
 
-  /** When the oldest queued message from a person in this lane was sent, or null when none can start. */
-  personWaitsSince(agentId: string, taskId: string | null): string | null {
+  /** The queued deliveries of this lane that can start and whose sender is a user, in queue order. */
+  startableUserDeliveries(agentId: string, taskId: string | null): Array<{ id: string; createdAt: string }> {
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return [];
     const messages = this.#messagesById();
-    const waiting = this.#queuedFor(agentId).filter(
-      (delivery) =>
-        this.#laneOf(delivery, messages) === taskId &&
-        this.#mayStart(delivery) &&
-        this.#requireMessage(delivery.messageId, messages).sender.kind === "user",
-    );
-    return waiting.reduce<string | null>((oldest, delivery) => {
-      const { createdAt } = this.#requireMessage(delivery.messageId, messages);
-      return oldest === null || createdAt < oldest ? createdAt : oldest;
-    }, null);
+    return queued.flatMap((delivery) => {
+      if (this.#laneOf(delivery, messages) !== taskId || !this.#mayStart(delivery)) return [];
+      const message = this.#requireMessage(delivery.messageId, messages);
+      return message.sender.kind === "user" ? [{ id: delivery.id, createdAt: message.createdAt }] : [];
+    });
   }
 
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
@@ -2094,8 +2087,11 @@ export class MailboxStore {
    */
   nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
+    // The scheduler asks for each lane of each agent, and most have no queue: skip the message index.
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return null;
     const messages = this.#messagesById();
-    const delivery = this.#queuedFor(agentId).find(
+    const delivery = queued.find(
       (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
