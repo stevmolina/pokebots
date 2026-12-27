@@ -103,6 +103,8 @@ const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 /** How many times in a row a session that did not open in time tries again before its message fails. */
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
+/** A background start that takes longer than this no longer holds the next one: its provider can hang. */
+const STAGGERED_START_MS = 15_000;
 
 /**
  * The retries of an agent whose provider could not open a session: the busy refusals in a row, whether
@@ -298,6 +300,8 @@ export class DrainScheduler {
   /** Lanes that a full set of turn slots held back. A drain that may free a slot tries them again. */
   readonly #slotWaiters = new Set<string>();
   #wakingSlotWaiters = false;
+  /** When the drain of each lane that starts a turn now began, by lane key. */
+  readonly #laneStarts = new Map<string, number>();
   readonly #hooks: DrainHooks;
   readonly #channels: ChannelService | undefined;
   readonly #messaging: MessagingThreads | undefined;
@@ -366,7 +370,13 @@ export class DrainScheduler {
     this.#channels = options.channels;
     this.#messaging = options.messaging;
     this.#slots = new TurnSlots({
-      limit: () => this.#memory.turnLimit(),
+      budget: () => this.#memory.turnBudget(),
+      agentId: (key) => laneOf(key).agentId,
+      runsForPerson: (key) => {
+        const { agentId, taskId } = laneOf(key);
+        return this.#mailbox.laneRunsForPerson(agentId, taskId);
+      },
+      isStarting: (key) => Date.now() - (this.#laneStarts.get(key) ?? 0) < STAGGERED_START_MS,
       lanes: () =>
         this.#store
           .list()
@@ -388,6 +398,10 @@ export class DrainScheduler {
       head: (key) => {
         const lane = laneOf(key);
         return this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery ?? null;
+      },
+      personWaitsSince: (key) => {
+        const { agentId, taskId } = laneOf(key);
+        return this.#mailbox.personWaitsSince(agentId, taskId);
       },
     });
   }
@@ -823,6 +837,7 @@ export class DrainScheduler {
       for (const key of [...keys]) if (ofAgent(key)) keys.delete(key);
     for (const key of [...this.#reportedHolds.keys()]) if (ofAgent(key)) this.#reportedHolds.delete(key);
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
+    for (const key of [...this.#laneStarts.keys()]) if (ofAgent(key)) this.#laneStarts.delete(key);
     this.#requeuedAtLimit.delete(agentId);
     this.#drainCalls.delete(agentId);
     this.#startRetry.forgetAgent(agentId);
@@ -836,6 +851,7 @@ export class DrainScheduler {
     this.#unconfirmedStarts.clear();
     this.#busyRetries.clear();
     this.#drainingLanes.clear();
+    this.#laneStarts.clear();
     this.#scheduledDrains.clear();
     this.#slotWaiters.clear();
     this.#reportedHolds.clear();
@@ -894,6 +910,7 @@ export class DrainScheduler {
     }
     this.#reportedHolds.delete(key);
     this.#drainingLanes.add(key);
+    this.#laneStarts.set(key, Date.now());
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
       const context = this.#mailbox.nextQueued(agentId, taskId);
@@ -972,6 +989,7 @@ export class DrainScheduler {
       Effect.ensuring(
         Effect.sync(() => {
           this.#drainingLanes.delete(key);
+          this.#laneStarts.delete(key);
           if (this.#requeuedAtLimit.delete(agentId) || this.#mailbox.nextQueued(agentId))
             this.#scheduleLane(mainLane(agentId));
           // Every task and channel too: this lane can have held another one for the task limit or

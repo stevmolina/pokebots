@@ -1636,6 +1636,8 @@ export async function createApplicationServices({
           onError: (message, error) => logger.warn(message, toLogValue(error)),
           onAgentProcessStopped: (stopped) =>
             logger.warn("Stopped a leftover agent process to free memory.", { ...stopped }),
+          onBackgroundTurnLimit: (limit, sample) =>
+            logger.info("The load of the server changed the number of background turns.", { limit, ...sample }),
         })
       : null;
   // Every provider process on a server gets the marker of leftover agent processes and the CPU limit

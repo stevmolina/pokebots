@@ -652,11 +652,25 @@ The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limi
 descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
 turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. The server-wide `TurnSlots` limit is
-separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
+separate: `MemoryHold.turnBudget` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
+
+A background turn is one with no person's message in it: a routine run, a teammate message, or work that
+an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
+background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message
+starts at once while background work fills the rest. A queue keeps its order: background work ahead of a
+person's message in the same chat starts with the priority of that person. Three more limits apply to background turns only.
+One agent uses at most half of the background slots; its task limit can only lower that. At most
+`BACKGROUND_STARTS_AT_ONCE` (2) start their provider together, so routines that are due at the same
+minute start one after the other; their runs keep their scheduled time and their order. A start that
+takes more than 15 seconds no longer holds the next one. On a server, `PressureGovernor`
+(`src/main/server-pressure.ts`) also reads the pressure stall information of the kernel every 5 seconds:
+after 2 high samples it halves the background turns, down to 1, and after each 30 calm seconds it gives
+one back. It never stops a turn, never changes a total that an owner or admin set, and limits nothing on
+a kernel that reports no pressure.
 
 The chat header shows a tab for the main thread and one for each open side thread, a "+" button and a
 menu of all threads with an "Archived" group (`packages/ui/src/features/conversation/threads/`). The

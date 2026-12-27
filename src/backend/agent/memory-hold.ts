@@ -2,6 +2,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Duration, Effect, Exit, Schedule, Scope } from "effect";
 import type { HostMemory } from "../host-memory";
 import type { ProviderClientOperationError } from "../provider-client-effects";
+import { type TurnBudget, turnBudget } from "./turn-slots";
 
 export interface MemoryHoldHooks {
   /** Tries each agent again. The memory is back, so a delivery that waited can start. */
@@ -116,11 +117,16 @@ export class MemoryHold {
     return this.#memory?.reserveTurn() ?? (() => {});
   }
 
-  /** The most turns that run at the same time, or null for no limit. */
-  turnLimit(): number | null {
+  /**
+   * The turns that run at the same time, or null for no limit. The pressure of the computer lowers only
+   * the automatic number: a total that an owner or admin set stays as it is.
+   */
+  turnBudget(): TurnBudget | null {
     const chosen = this.#chosenTurnLimit();
     if (chosen === "unlimited") return null;
-    return chosen ?? this.#memory?.turnLimit() ?? null;
+    const total = chosen ?? this.#memory?.turnLimit() ?? null;
+    if (total === null) return null;
+    return turnBudget(total, chosen === null ? (this.#memory?.backgroundTurnLimit?.() ?? null) : null);
   }
 
   readonly #sampled = Effect.fn("MemoryHold.sampled")(function* (this: MemoryHold) {
