@@ -2409,7 +2409,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
         endsDelegation: (agentId, taskId, deliveries) => this.#tasks.endsDelegation(agentId, taskId, deliveries),
-        endsQuietly: (deliveries, turn) => this.#coding.endsQuietly(deliveries, turn),
+        endsQuietly: (deliveries, turn, editedCode) => this.#coding.endsQuietly(deliveries, turn, editedCode),
         requestToAnswer: (taskId, turnId, deliveries) => this.#tasks.requestToAnswer(taskId, turnId, deliveries),
         isInternalThread: (threadId) => this.#tasks.isInternalThread(threadId),
         hasOpenWait: (agentId, deliveryIds) =>

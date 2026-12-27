@@ -589,6 +589,17 @@ try {
     assert.equal(world.turns.size, 1);
   });
 
+  await check("a sensitive change stays open for repairs and stops before merge", async (world) => {
+    world.say("Implement a live database migration");
+    world.open(1, { checks: "failed", merge: "conflict" });
+    await world.pass(MINUTE);
+    assert.deepEqual(world.codes, ["conflict", "checks-failed"]);
+    world.set(1, { checks: "passed", merge: "clean" });
+    world.reply("PR #1 is ready.");
+    await world.pass(MINUTE);
+    assert.equal(world.state, "done");
+  });
+
   await check("three wakes without progress ask the person, and the answers work", async (world) => {
     world.say("Fix the login bug");
     world.open(1, { checks: "failed" });

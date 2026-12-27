@@ -344,6 +344,7 @@ export interface TurnHooks {
   endsQuietly(
     deliveries: readonly DeliveryContext[],
     turn: Pick<AgentTurnCompletedEvent, "agentId" | "threadId" | "turnId" | "status">,
+    editedCode?: boolean,
   ): boolean;
   /** The request that an internal thread still answers with a turn after the one that took it (`AgentTasks`). */
   requestToAnswer(
@@ -503,6 +504,7 @@ export class TurnLifecycle {
       start: DeliveryStart | null;
       firstOutputAt: number | null;
       produced: boolean;
+      editedCode?: boolean;
       acted: boolean;
       /** A step other than the agent's reaction to the user's message ran in the turn. */
       workedBesidesReaction: boolean;
@@ -3083,7 +3085,12 @@ export class TurnLifecycle {
         }
       }
       const ended = { agentId, threadId: publicThreadId, turnId, status: outcome };
-      const goesOn = !continuation && this.#hooks.endsQuietly(deliveries, ended);
+      // Shell-based editors may only expose a command and a final local-work report.
+      const localCommit =
+        trace?.steps.some(
+          (step) => step.endedAt && !step.failed && /\bgit (?:-C \S+ )?commit\b/u.test(step.command ?? ""),
+        ) && /\b(?:implemented|fixed|committed|patched|changed) locally\b/iu.test(latestAssistant?.text ?? "");
+      const goesOn = !continuation && this.#hooks.endsQuietly(deliveries, ended, running?.editedCode || localCommit);
       this.#hooks.emit({
         type: "turn-completed",
         ...ended,
@@ -3989,6 +3996,20 @@ export class TurnLifecycle {
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       const failed = completed && toolFailed(item);
+      if (completed && !failed && item.type === "fileChange" && getString(item, "status") === "completed") {
+        const running = this.#runningTurns.get(turnId);
+        if (
+          running &&
+          getArray(item, "changes").some(
+            (change) =>
+              isRecord(change) &&
+              /\.(?:[cm]?[jt]sx?|css|scss|html|vue|svelte|py|go|rs|rb|java|kt|swift|php|sql|cs|cpp|c|h)$/iu.test(
+                getString(change, "path") ?? "",
+              ),
+          )
+        )
+          running.editedCode = true;
+      }
       const closure = completed && !failed && closedPullRequest(item);
       if (closure) this.#traces.closed(turnId, closure);
       const url = completed && !failed && createdPullRequest(item);

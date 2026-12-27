@@ -16,6 +16,13 @@ const merged = { kind: "implement", finish: "merged", base: null, deployment: fa
 const review = { ...merged, finish: "pull-request" } as const;
 
 export const PHRASES: readonly PhraseCase[] = [
+  {
+    text: "We want to see in here not the latest Opus but rather just Opus and we don't want to see auto on pace. We need to see it much smaller: maybe just the server icon and that's it or maybe the server icon and a small mark that shows that it's auto, something like that. We don't need the name under\\nThis is not behavior. I don't want you to change behavior, only the UI",
+    ...merged,
+  },
+  { text: "Implement a live database migration", ...review },
+  { text: "We want only the UI. Keep it local.", kind: "pause" },
+  { text: "We want only the UI. Can you explain the options?", kind: "none" },
   // Implement, default finish.
   { text: "Implement dark mode in the settings page", ...merged, explicit: false },
   { text: "Fix the login bug", ...merged, explicit: false },

@@ -268,6 +268,14 @@ function read(raw: string): Reading {
     return " ";
   });
   const clauses = readClauses(positive, hasCodeSignal(all));
+  // A visual request can describe the desired result without an imperative verb.
+  if (
+    !clauses.reads &&
+    /\b(?:we|i) (?:want|need)(?: to see)?\b/iu.test(positive) &&
+    /\b(?:only (?:the )?ui|ui only|just (?:the )?ui|visual changes? only)\b/iu.test(positive) &&
+    !text.includes("?")
+  )
+    clauses.builds.push("implement the UI");
   const hints: CodingHints = {
     readOnly: false,
     builds: clauses.builds.length > 0 && !NO_CODE.test(text),
@@ -282,6 +290,13 @@ function read(raw: string): Reading {
   if (personLands || (noMerge && !(merges && refusesOnlyTheWay))) hints.finish = "pull-request";
   else if (merges) hints.finish = "merged";
   else if (REVIEW_ONLY_PULL_REQUEST.test(positive)) hints.finish = "pull-request";
+  if (
+    hints.builds &&
+    /\b(?:live (?:data|database) migration|(?:production|customer|user) data (?:deletion|migration)|(?:delete|purge|erase) (?:all )?(?:production|customer|user) data|rotate (?:production )?(?:secrets|credentials|api keys))\b/iu.test(
+      positive,
+    )
+  )
+    hints.finish = "pull-request";
   if (hints.finish === "pull-request" && DRAFT.test(positive)) hints.draft = true;
   if (base !== undefined) hints.base = base;
   if (unmerged.length > 0) hints.unmerged = unmerged;

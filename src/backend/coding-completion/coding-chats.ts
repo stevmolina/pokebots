@@ -283,7 +283,28 @@ export class CodingChats implements CodingHost {
    * Whether the end of this turn is no news for the person: the host woke the chat, and the work goes on.
    * The turn that reports the result is news.
    */
-  endsQuietly(deliveries: readonly DeliveryContext[], turn: EndedTurn): boolean {
+  endsQuietly(deliveries: readonly DeliveryContext[], turn: EndedTurn, editedCode = false): boolean {
+    const context = deliveries.at(-1);
+    if (
+      editedCode &&
+      turn.status === "completed" &&
+      this.port &&
+      context &&
+      !context.scripted &&
+      this.#chatRequest(context)
+    ) {
+      const { delivery } = context;
+      const taskId = this.#options.mailbox.taskIdForDelivery(delivery.id);
+      try {
+        if (!this.#options.mailbox.laneQueuedIds(turn.agentId, taskId).length)
+          this.port.codeEdited(
+            { agentId: turn.agentId, taskId, requestId: delivery.id, text: delivery.text },
+            Date.parse(delivery.createdAt),
+          );
+      } catch (cause) {
+        logger.error("Could not track the code edit.", toLogValue(cause));
+      }
+    }
     const [first] = deliveries;
     if (!first || !deliveries.every(({ senderMember }) => isCodingSender(senderMember))) return false;
     const taskId = this.#options.mailbox.taskIdForDelivery(first.delivery.id);
