@@ -49,6 +49,10 @@
       "reason": "The check names what it looks for."
     },
     {
+      "path": "scripts/pokebots-rename-all.ts",
+      "reason": "The migration matches the old product name in source labels."
+    },
+    {
       "path": "scripts/pokebots-rename-packages.ts",
       "reason": "The rename script names the old scope."
     },

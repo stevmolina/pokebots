@@ -70,3 +70,19 @@ check.
 If `bun install --frozen-lockfile` fails after the scripts, the lockfile and a `package.json` disagree.
 Run `bun install` and commit the new `bun.lock`. Do not run `bun install` first on a lockfile that still
 has the old names: Bun cannot rename a workspace in place, so it resolves every version again.
+
+## Automate the Pokebots rename
+
+Run `bun scripts/pokebots-rename-all.ts` from a clean commit. Add `--write` to apply
+the changes or `--check` to fail when changes are pending. Add `--styles` to include
+the shared CSS variables and their consumers. Use a separate branch for that change.
+
+The command runs the catalog and package scripts in a temporary local clone. It also
+updates the mobile About and feedback labels and the accessible logo label. It checks
+a second pass and tests the patch before it changes tracked files. Untracked files
+stay out of the clone. The command does not commit, push or deploy.
+
+See `.openbot-build/pokebots-rename/report.json` for the changed paths and tracked
+text files that still contain the old name. Review the diff before you commit.
+Check the desktop, web and mobile palettes after a style change. Keep released
+identities, data paths, provider names, service addresses and required notices.
