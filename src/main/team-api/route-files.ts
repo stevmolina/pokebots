@@ -27,7 +27,12 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
-import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
+import type {
+  TeamApiAgents,
+  TeamApiAttachmentPosters,
+  TeamApiAttachmentPreviews,
+  TeamApiMailbox,
+} from "./dependencies";
 import { HttpError } from "./http-error";
 import { stampHttpResponseTiming } from "./http-timing";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -92,11 +97,13 @@ export interface FileRouteDependencies {
   mailbox: TeamApiMailbox;
   /** `attachment-preview-v1`: absent, the preview route is not served. */
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
+  /** `attachment-poster-v1`: absent, the poster route is not served. */
+  attachmentPosters?: TeamApiAttachmentPosters | undefined;
 }
 
 export async function routeFiles(
   context: TeamApiRequestContext,
-  { agents, mailbox, attachmentPreviews }: FileRouteDependencies,
+  { agents, mailbox, attachmentPreviews, attachmentPosters }: FileRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, response, member, json, empty } = context;
 
@@ -168,6 +175,23 @@ export async function routeFiles(
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(preview.path))}`,
       "X-Content-Type-Options": "nosniff",
     }));
+  }
+  // `attachment-poster-v1`: a small picture of a video, with the access of the file itself.
+  const posterMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/poster$/);
+  if (posterMatch && method === "GET" && attachmentPosters) {
+    const attachmentId = pathIdentifier(posterMatch[1], "attachmentId");
+    const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
+    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    // The client shows its usual card instead, so no user sees these texts.
+    if (!attachment.mimeType.startsWith("video/")) throw new HttpError(415, "The attachment is not a video.");
+    const poster = await runCauseEffect(
+      attachmentPosters
+        .poster(attachmentId, { path: attachment.path, mimeType: attachment.mimeType })
+        .pipe(Effect.catch(() => Effect.succeed("busy" as const))),
+    );
+    if (poster === "busy") throw new HttpError(503, "The host cannot make the poster now.");
+    if (!poster) throw new HttpError(415, "The attachment has no poster.");
+    return json(200, poster);
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.sharedFiles) {
     const sharedPath = url.searchParams.get("path");

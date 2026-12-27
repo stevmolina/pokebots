@@ -141,6 +141,7 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import { type AttachmentPoster, decodeAttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import {
   BROWSER_COLOR_SCHEME_CAPABILITY,
   BROWSER_COLOR_SCHEME_ROUTES,
@@ -529,6 +530,8 @@ export interface WebWorkspaceRuntime {
   download(attachmentId: string): Promise<WebFile>;
   /** A small copy of an image attachment (`attachment-preview-v1`), or the file when the host makes none. */
   downloadPreview(attachmentId: string): Promise<WebFile>;
+  /** The small picture of a video attachment (`attachment-poster-v1`). */
+  attachmentPoster(attachmentId: string): Promise<AttachmentPoster>;
   /** A file under the host's shared folder. */
   sharedFile(path: string): Promise<WebFile>;
   /** A file in one agent's workspace on the host. */
@@ -2050,6 +2053,9 @@ export function createWebWorkspaceRuntime(
       return decodeWebFile(
         await request("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, undefined, WEB_FILE_DOWNLOAD),
       );
+    },
+    async attachmentPoster(id) {
+      return decodeAttachmentPoster(await request("GET", TEAM_API_ROUTES.attachmentPoster(id)));
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });

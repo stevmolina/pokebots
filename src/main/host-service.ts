@@ -204,6 +204,7 @@ interface HostServiceOptions {
   sidebarLayout: NonNullable<ForwardedApiOptions["sidebarLayout"]>;
   mailbox: ForwardedApiOptions["mailbox"];
   attachmentPreviews?: ForwardedApiOptions["attachmentPreviews"];
+  attachmentPosters?: ForwardedApiOptions["attachmentPosters"];
   browser: ForwardedApiOptions["browser"];
   chat?: TeamChatStore;
   /**
@@ -613,6 +614,7 @@ export class HostService extends EventEmitter<HostEvents> {
       sidebarLayout: options.sidebarLayout,
       mailbox: options.mailbox,
       ...(options.attachmentPreviews === undefined ? {} : { attachmentPreviews: options.attachmentPreviews }),
+      ...(options.attachmentPosters === undefined ? {} : { attachmentPosters: options.attachmentPosters }),
       browser: options.browser,
       browserView: this.#browserView,
       ...(this.#deviceView ? { deviceView: this.#deviceView } : {}),

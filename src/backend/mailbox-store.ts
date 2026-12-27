@@ -425,13 +425,20 @@ export class MailboxStore {
     reactionKeys: new Set<string>(),
   };
 
+  /** Hears of each new file of a message or of an agent, before its record is saved. */
+  onAttachmentStored: ((attachment: { id: string; mimeType: string }) => void) | null = null;
+
   /**
    * `database` is the one connection of the process to `openbot.db`, the one that `AgentStore` holds.
    * A second connection would run the migrations again and compete for the write lock.
    */
   constructor(userDataPath: string, sharedRoot: string, database: OpenBotDatabase) {
     this.#statePath = join(userDataPath, "mailbox.json");
-    this.#files = new AttachmentFiles({ userDataPath, sharedRoot });
+    this.#files = new AttachmentFiles({
+      userDataPath,
+      sharedRoot,
+      onStored: (attachment) => this.onAttachmentStored?.(attachment),
+    });
     this.#database = database;
   }
 

@@ -61,6 +61,16 @@ export const REMOTE_ATTACHMENT_PREVIEW_LIMITS: RemoteAttachmentCacheLimits = {
   previewsPerServer: 8,
 };
 
+/**
+ * The limits of the posters of videos (`attachment-poster-v1`). A poster is typically under 30 KB. The
+ * host makes one missing poster at a time, so few requests wait there together.
+ */
+export const REMOTE_ATTACHMENT_POSTER_LIMITS: RemoteAttachmentCacheLimits = {
+  bytes: 16 * 1024 * 1024,
+  ttlMs: 4 * 60 * 60_000,
+  previewsPerServer: 4,
+};
+
 /** The user stopped the download. The open or the save that waited for it does nothing. */
 export class AttachmentDownloadStopped extends Error {
   constructor() {
