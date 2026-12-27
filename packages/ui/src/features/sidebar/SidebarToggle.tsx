@@ -21,8 +21,11 @@ const SidebarToggleContext = createContext<() => SidebarToggleValue | undefined>
   name: "SidebarToggle",
 });
 
-/** Draws what the open sidebar shows at its foot, for a header whose sidebar is closed or missing. */
-const SidebarClosedNoticeContext = createContext<(() => JSX.Element) | undefined>(undefined, {
+/**
+ * Draws what the open sidebar shows at its foot, for a header whose sidebar is closed or missing.
+ * The default is null: with an undefined default, a header without the provider throws.
+ */
+const SidebarClosedNoticeContext = createContext<(() => JSX.Element) | null>(null, {
   name: "SidebarClosedNotice",
 });
 
@@ -34,7 +37,7 @@ export function SidebarToggleProvider(
 ) {
   return (
     <SidebarToggleContext value={props.value}>
-      <SidebarClosedNoticeContext value={props.closedNotice}>{props.children}</SidebarClosedNoticeContext>
+      <SidebarClosedNoticeContext value={props.closedNotice ?? null}>{props.children}</SidebarClosedNoticeContext>
     </SidebarToggleContext>
   );
 }
