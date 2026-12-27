@@ -120,14 +120,18 @@ export function ProfileSettingsScreen() {
   }
 
   function confirmSignOut(): void {
-    Alert.alert(t("mobile.settings.profile.signOutTitle"), session?.user.email, [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("mobile.settings.profile.signOut"),
-        style: "destructive",
-        onPress: () => void perform("sign-out", signOut),
-      },
-    ]);
+    Alert.alert(
+      t("mobile.settings.profile.signOutTitle"),
+      session?.user.email || t("mobile.settings.profile.signOutBody"),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("mobile.settings.profile.signOut"),
+          style: "destructive",
+          onPress: () => void perform("sign-out", signOut),
+        },
+      ],
+    );
   }
 
   function editPhoto(): void {
