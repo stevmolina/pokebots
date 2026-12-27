@@ -119,7 +119,7 @@ function main() {
       if (write) git(root, ["apply"], patch);
     }
     const report = { commit, write, styles, ...counts, second, files, remaining };
-    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    writeFileSync(join(output, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
     process.stdout.write(
       `${write ? "Changed" : "Would change"} ${files.length} files. ${remaining.length} files retain references.\n` +
         `${JSON.stringify(counts)}\nReport: .openbot-build/pokebots-rename/report.json\n`,
