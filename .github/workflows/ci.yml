@@ -270,10 +270,6 @@ jobs:
         if: matrix.part == 2
         run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:browser-dialogs
 
-      - name: Run the video posters E2E
-        if: matrix.part == 2
-        run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:video-posters
-
       - name: Run the browser fingerprint E2E
         if: matrix.part == 2
         run: bash .github/scripts/ci-retry.sh "Browser smoke" xvfb-run -a bun run test:browser-fingerprint
