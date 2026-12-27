@@ -1,0 +1,162 @@
+{
+  "passed": true,
+  "realPointer": true,
+  "results": [
+    {
+      "check": "permissions",
+      "passed": true,
+      "detail": {
+        "screen": true,
+        "accessibility": true
+      }
+    },
+    {
+      "check": "the overlay shows",
+      "passed": true,
+      "detail": {
+        "firstStartMs": 212.756125
+      }
+    },
+    {
+      "check": "a button has the outline",
+      "passed": true
+    },
+    {
+      "check": "a click picks the button",
+      "passed": true,
+      "detail": {
+        "width": 320,
+        "height": 120,
+        "context": {
+          "appName": "Electron",
+          "windowTitle": "Smoke window",
+          "pageTitle": "Smoke page – ñ",
+          "pageUrl": "http://127.0.0.1:55927/page?from=smoke",
+          "selectedText": null
+        },
+        "colors": [
+          {
+            "color": "#108844",
+            "share": 1
+          }
+        ]
+      }
+    },
+    {
+      "check": "the selected text of a field",
+      "passed": true,
+      "detail": {
+        "width": 640,
+        "height": 160,
+        "context": {
+          "appName": "Electron",
+          "windowTitle": "Smoke window",
+          "pageTitle": "Smoke page – ñ",
+          "pageUrl": "http://127.0.0.1:55927/page?from=smoke",
+          "selectedText": "Chosen words"
+        },
+        "colors": [
+          {
+            "color": "#ffffff",
+            "share": 0.909677734375
+          },
+          {
+            "color": "#dcdcdc",
+            "share": 0.043154296875
+          },
+          {
+            "color": "#000000",
+            "share": 0.02171875
+          }
+        ]
+      }
+    },
+    {
+      "check": "no text of a password",
+      "passed": true,
+      "detail": {
+        "width": 640,
+        "height": 72,
+        "context": {
+          "appName": "Electron",
+          "windowTitle": "Smoke window",
+          "pageTitle": "Smoke page – ñ",
+          "pageUrl": "http://127.0.0.1:55927/page?from=smoke",
+          "selectedText": null
+        },
+        "colors": [
+          {
+            "color": "#ffffff",
+            "share": 0.9246527777777778
+          },
+          {
+            "color": "#dcdcdc",
+            "share": 0.06258680555555556
+          },
+          {
+            "color": "#000000",
+            "share": 0.006944444444444444
+          }
+        ]
+      }
+    },
+    {
+      "check": "the selected text of a page",
+      "passed": true,
+      "detail": {
+        "width": 218,
+        "height": 38,
+        "context": {
+          "appName": "Electron",
+          "windowTitle": "Smoke window",
+          "pageTitle": "Smoke page – ñ",
+          "pageUrl": "http://127.0.0.1:55927/page?from=smoke",
+          "selectedText": "a selected part"
+        },
+        "colors": [
+          {
+            "color": "#dcdcdc",
+            "share": 0.7175277643650411
+          },
+          {
+            "color": "#000000",
+            "share": 0.13942539835828102
+          },
+          {
+            "color": "#8b8b8b",
+            "share": 0.007242877836793819
+          }
+        ]
+      }
+    },
+    {
+      "check": "a region over the bar",
+      "passed": true,
+      "detail": {
+        "width": 1360,
+        "height": 376,
+        "context": {
+          "appName": "Electron",
+          "windowTitle": "Smoke window",
+          "pageTitle": "Smoke page – ñ",
+          "pageUrl": "http://127.0.0.1:55927/page?from=smoke",
+          "selectedText": null
+        },
+        "colors": [
+          {
+            "color": "#3665c5",
+            "share": 1
+          }
+        ]
+      }
+    },
+    {
+      "check": "the right button stops it",
+      "passed": true
+    },
+    {
+      "check": "no error in the page",
+      "passed": true
+    }
+  ]
+}
