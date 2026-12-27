@@ -85,10 +85,10 @@ function pullRequestLines(work: CodingWork): string[] {
 }
 
 const TOOL_USE = `Use the tool \`openbot.coding_work\`:
-- \`add_pull_request\`: a pull request of this work that is not in the list. The host finds the ones that you open with \`gh pr create\`.
-- \`replace_pull_request\`: a closed pull request that another one of this work replaces.
+- \`add_pull_request\`: a pull request of this work that is not in the list. The host finds the ones that you open with \`gh pr create\`. The repository must be a part of this work.
+- \`replace_pull_request\`: a closed pull request that another one of this work replaces. When the person named it, ask the person first.
 - \`deployment\`: the URL of the GitHub Actions run that deployed the merged commit.
-- \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person.
+- \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person that say it. If no message says it clearly, use \`needs_user\`.
 - \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question.
 - \`release\`: only when the request needs no code change and there is no pull request.`;
 
@@ -133,13 +133,16 @@ export function workerBrief(work: CodingWork): string {
 /** The self-contained text of a wake. The chat can have lost its earlier context. */
 export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocker[]): string {
   if (blockers.length === 0) {
+    const merged = work.pullRequests.some((pull) => pull.status?.state === "merged");
     return [
       work.criteria.finish === "merged"
         ? "GitHub confirms that each required pull request of your coding request is merged:"
-        : "GitHub confirms that the pull request of your coding request is open and ready for the person:",
+        : merged
+          ? "Your coding request had to end with an open pull request, but GitHub confirms that somebody merged it. Tell the person that it is merged:"
+          : "GitHub confirms that the pull request of your coding request is open and ready for the person:",
       ...work.pullRequests.map((pull) => {
         const sha = pull.status?.state === "merged" ? pull.status.mergeSha : null;
-        return `- ${pullRequestUrl(pull)}${sha ? ` (merge commit ${sha})` : ""}`;
+        return `- ${pullRequestUrl(pull)}${sha ? ` (merge commit ${sha})` : merged ? ` (${pull.status?.state})` : ""}`;
       }),
       ...(work.criteria.deployment ? ["The deployment is confirmed too."] : []),
       "Follow the after-merge rules of the repository, then report the final result to the person. Name each pull request and its state.",

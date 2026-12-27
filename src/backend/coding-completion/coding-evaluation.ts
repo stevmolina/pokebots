@@ -88,11 +88,14 @@ function pullRequestBlockers(work: CodingWork, pull: TrackedPullRequest): Coding
   return [{ code: "not-merged", pullRequest, ...(status.merge === "blocked" ? { detail: "blocked" } : {}) }];
 }
 
-/** Whether this pull request can be the answer to the newest request, not a merge from before it. */
+/**
+ * Whether this pull request can be the answer to the newest request, not a merge from before it. A request
+ * for new code is not answered by an old merge, also when the person named it.
+ */
 function answersRequest(work: CodingWork, pull: TrackedPullRequest): boolean {
   return (
     pull.status?.state !== "merged" ||
-    pull.addedAt >= work.requestedAt ||
+    (pull.addedAt >= work.requestedAt && (pull.source !== "person" || work.landsOnly === true)) ||
     (pull.status.mergedAt ?? 0) >= work.requestedAt
   );
 }
@@ -183,12 +186,14 @@ export function reportsResult(work: CodingWork, reply: { text: string; at: numbe
   for (const pull of work.pullRequests) {
     if (!new RegExp(`(?:#|/pull/|\\b(?:PR|pull request)\\s+)${pull.number}(?!\\d)`, "iu").test(reply.text))
       return false;
-    const merged = work.criteria.finish === "merged";
+    // A person can merge a pull request that had to stay open. Then the report says so.
+    const merged = work.criteria.finish === "merged" || pull.status?.state === "merged";
+    if (merged && !MERGED.test(reply.text)) return false;
     const knownAt = merged ? pull.status?.mergedAt : pull.addedAt;
     if (knownAt === null || knownAt === undefined || reply.at < knownAt) return false;
   }
-  if (work.criteria.finish === "pull-request" && !work.criteria.deployment) return true;
+  const anyMerged = work.pullRequests.some((pull) => pull.status?.state === "merged");
+  if (work.criteria.finish === "pull-request" && !work.criteria.deployment && !anyMerged) return true;
   if (NOT_YET.test(reply.text)) return false;
-  if (work.criteria.finish === "merged" && !MERGED.test(reply.text)) return false;
   return !work.criteria.deployment || LIVE.test(reply.text);
 }
