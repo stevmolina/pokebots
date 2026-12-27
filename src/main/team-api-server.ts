@@ -2131,8 +2131,9 @@ export class TeamApiServer {
   }
 
   #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    // A file of a shared room, and its preview, are for the server owner only (`shared-rooms-v1`).
-    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/preview)?$/);
+    // A file of a shared room is for the server owner only (`shared-rooms-v1`), and so is each address
+    // under it, such as its preview and its poster.
+    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/[^/]+)?$/);
     if (
       attachment &&
       context.member.role !== "owner" &&

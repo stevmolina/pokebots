@@ -10330,6 +10330,7 @@ async function runRouteChecks() {
             ? Effect.succeed({ path: roomFile, mimeType: "text/plain", name: "plan.txt" })
             : mailbox.resolveAttachment(id),
       },
+      attachmentPosters,
       browser,
       channels: pictures,
       // channel-bridge-v1 over the real bridge, with a Rooms account that is not connected.
@@ -10696,6 +10697,20 @@ async function runRouteChecks() {
           copy.status === 404 &&
           deletedFiles.length === 0,
         [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
+      );
+      // The owner gets to the poster service, which refuses a text file. Each other member does not.
+      const roomPoster = TEAM_API_ROUTES.attachmentPoster("shared-room-file");
+      const posters = [
+        await call("GET", roomPoster, as(owner.sessionToken)),
+        await call("GET", roomPoster, as(adaToken)),
+      ];
+      check(
+        "shared-rooms-v1: only the owner reads the poster of a file of a shared room",
+        isDeepStrictEqual(
+          posters.map((reply) => reply.status),
+          [415, 404],
+        ),
+        posters.map(summary),
       );
 
       const answers = callsOf("respondToApproval").length;
