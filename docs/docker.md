@@ -462,9 +462,14 @@ it changes to `/var/lib/openbot-vps-update/setup-backups/<time>/`. It removes th
 | --- | --- |
 | `openbot-vps-update-stage.timer` | Every 15 minutes, pulls `IMAGE_REF` and writes `<version> <commit> <commit time>` to `/var/lib/openbot-vps-update/status/staged.ready` when it is a newer build. It never replaces the container. It also makes the daily copy of the app state (see below). Before and after each pull it deletes the OpenBot images that lost their tag, and it downloads nothing when `/var/lib` has less than 6 GiB free (`PULL_MIN_FREE_BYTES`). |
 | `openbot-vps-update.path` | Runs `openbot-vps-update request` as root when the app writes `update-stage`, `update-prepare` or `update-install` to `/var/lib/openbot-vps-update/requests`, a tmpfs of 64 KiB that the container can write. |
-| `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. |
+| `compose.update.yaml` | Runs the local tag `openbot-vps:current`, so a pull or a `docker compose up -d` never changes the image. Mounts the request folder, and the status folder read-only. Gives the server more processor and disk weight than other containers (see below). |
 | `status/enabled` | Pokebots offers updates from the app only when this file is there. |
 | `status/capabilities` | `setup` writes `update-prepare-v1` here, after it restarts the path unit so that it watches `update-prepare`. The app asks for a prepare only when it reads that word. |
+
+The weights of `compose.update.yaml` count only between containers and services of one cgroup parent,
+which is `system.slice` with the systemd cgroup driver. Programs that a person starts over SSH run in
+`user.slice` and have their own share. The disk weight needs the BFQ scheduler or `io.cost` on the
+disk. Check the result with `cat /sys/fs/cgroup/cpu.weight` in the container.
 
 All Pokebots images of one release have the same version, such as `0.73.0-custom`. So the host and
 the app compare builds: a newer version is newer; with the same version, the commit must differ and
