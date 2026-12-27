@@ -5,6 +5,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { sourceText } from "@pokebots/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
 import { isPathInside } from "./path-containment";
+import { unreadableFolders } from "./unreadable-folders";
 
 /**
  * The folders one Workspace only agent may write: its workspace and the shared folder. The temporary
@@ -620,43 +621,51 @@ export function confineSpawnTarget(
   state: ProviderStatePaths,
   platform: NodeJS.Platform = process.platform,
 ): SpawnTarget {
-  const writable = [...confinement.writableRoots, ...state.writable, ...workspaceTemporaryPaths(platform)];
-  const excluded = confinement.excludedFolders ?? [];
-  const protectedPaths = [
-    ...state.protected,
-    ...excluded,
-    ...confinement.writableRoots.flatMap((root) => PROJECT_SETTINGS.map((name) => join(root, name))),
-  ];
-  // A protected path in a writable folder must not move out of its rule with that folder.
-  const held = [
-    ...excluded,
-    ...confinement.writableRoots.flatMap((root) =>
-      PROJECT_SETTINGS.filter((name) => name.includes("/")).map((name) => join(root, name)),
-    ),
-  ];
   if (canConfineProcesses(platform)) {
     if (!existsSync(SANDBOX_EXEC)) throw new ProcessConfinementUnavailableError(unavailable("macOS sandbox-exec"));
     return {
       command: SANDBOX_EXEC,
-      args: [
-        "-p",
-        seatbeltProfile(
-          writable,
-          protectedPaths,
-          state.protectedInProjects,
-          state.writableContents ?? [],
-          state.lockFolders ?? [],
-          held,
-        ),
-        target.command,
-        ...target.args,
-      ],
+      args: ["-p", confinementProfile(confinement, state, platform), target.command, ...target.args],
       windowsVerbatimArguments: false,
     };
   }
   // bubblewrap on Linux cannot deny a protected file that does not exist yet, such as a new
   // `opencode.json`, so Linux fails closed until it can.
   throw new ProcessConfinementUnavailableError(sourceText("error.agent.workspaceOnlyMacOnly"));
+}
+
+/** The Seatbelt profile of one confined process. */
+export function confinementProfile(
+  confinement: ProcessConfinement,
+  state: ProviderStatePaths,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const writable = [...confinement.writableRoots, ...state.writable, ...workspaceTemporaryPaths(platform)];
+  const excluded = confinement.excludedFolders ?? [];
+  const unreadable = unreadableFolders();
+  const protectedPaths = [
+    ...state.protected,
+    ...excluded,
+    ...unreadable,
+    ...confinement.writableRoots.flatMap((root) => PROJECT_SETTINGS.map((name) => join(root, name))),
+  ];
+  // A protected path in a writable folder must not move out of its rule with that folder.
+  const held = [
+    ...excluded,
+    ...unreadable,
+    ...confinement.writableRoots.flatMap((root) =>
+      PROJECT_SETTINGS.filter((name) => name.includes("/")).map((name) => join(root, name)),
+    ),
+  ];
+  return seatbeltProfile(
+    writable,
+    protectedPaths,
+    state.protectedInProjects,
+    state.writableContents ?? [],
+    state.lockFolders ?? [],
+    held,
+    unreadable,
+  );
 }
 
 /** Whether `confineSpawnTarget` can make a sandbox on this platform. Only macOS has one now. */
@@ -676,7 +685,8 @@ function unavailable(tool: string): string {
  * or a protected project path cannot be removed or renamed, because that path would move with it
  * out of its rule. When that folder does not exist, it cannot be made: a folder renamed or linked
  * into its place would bring a protected path with no write on that path, such as `.github/mcp.json`.
- * Everything else stays open, as the Access setting says: reads, the network and process starts.
+ * The folders of `unreadableFolders` are closed for reads too. Every other read stays open, as the
+ * Access setting says, and so do the network and process starts.
  */
 function seatbeltProfile(
   writable: readonly string[],
@@ -685,6 +695,7 @@ function seatbeltProfile(
   contents: readonly string[],
   lockFolders: readonly string[],
   held: readonly string[],
+  unreadable: readonly string[],
 ): string {
   const writableReal = unique(writable.flatMap(realPaths));
   const allowed = writableReal.map((path) => `(subpath ${sbplString(path)})`);
@@ -696,6 +707,9 @@ function seatbeltProfile(
   // `file-write*`.
   const locks = unique(lockFolders.flatMap(realPaths)).map((path) => `(literal ${sbplString(path)})`);
   const names = inProjects?.names.map(regexText).join("|");
+  const closed = unique(unreadable.flatMap(realPaths)).map(
+    (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
+  );
   const denied = [
     ...unique(protectedPaths.flatMap(realPaths)).map(
       (path) => `(literal ${sbplString(path)}) (subpath ${sbplString(path)})`,
@@ -721,6 +735,7 @@ function seatbeltProfile(
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))',
     ...(denied.length > 0 ? [`(deny file-write* ${denied.join(" ")})`] : []),
     ...(holders.length > 0 ? [`(deny file-write-unlink file-write-create ${holders.join(" ")})`] : []),
+    ...(closed.length > 0 ? [`(deny file-read* ${closed.join(" ")})`] : []),
     "",
   ].join("\n");
 }

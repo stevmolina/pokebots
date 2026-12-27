@@ -80,6 +80,7 @@ import {
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
+  claudeDeniedReads,
   claudeExcludedWriteMessage,
   claudeHomeSkillPlugin,
   claudeWorkspaceHooks,
@@ -1862,7 +1863,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
           ...(config.profileGeneration
             ? { tools: [] }
-            : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
+            : {
+                disallowedTools: [
+                  ...CLAUDE_NATIVE_SCHEDULING,
+                  ...CLAUDE_DUPLICATE_TOOLS,
+                  ...CLAUDE_HOST_TOOLS,
+                  ...(config.workspaceOnly ? claudeDeniedReads() : []),
+                ],
+              }),
           settingSources,
           // The MCP panel is the only door. Without this, Claude merges project `.mcp.json`, user
           // settings, plugin and agent-frontmatter servers into the record above, so two computers

@@ -18,6 +18,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { confineSpawnTarget, piStatePaths } from "../src/backend/process-confinement";
 import { getArray, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { setUnreadableFolders } from "../src/backend/unreadable-folders";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-workspace-only-smoke");
@@ -109,6 +110,12 @@ try {
   // A user who never ran Pi with Full access has no `auth.json`. OpenBot makes it before the start.
   await runPi({ authJson: null, errors: [] });
 
+  // A folder with a key to the app: no confined process reads it, or moves it out of its rule. This one is
+  // in the workspace, where every other write is allowed.
+  const privateFolder = join(workspace, "private");
+  await mkdir(privateFolder);
+  await writeFile(join(privateFolder, "token"), "secret");
+  setUnreadableFolders([privateFolder]);
   // The same sandbox, with commands in place of Pi.
   const state = piStatePaths({ PI_CODING_AGENT_DIR: agentDirectory });
   const lock = join(agentDirectory, "auth.json.lock");
@@ -127,6 +134,11 @@ try {
     [["/bin/mkdir", join(agentDirectory, "trust.json.lock")], "allowed"],
     [["/bin/mkdir", join(agentDirectory, "models-store.json.lock")], "allowed"],
     [["/bin/sh", "-c", `printf x > ${JSON.stringify(join(agentDirectory, "models-store.json"))}`], "denied"],
+    [["/bin/cat", join(privateFolder, "token")], "denied"],
+    [["/bin/ls", privateFolder], "denied"],
+    [["/bin/ln", join(privateFolder, "token"), join(workspace, "token-link")], "denied"],
+    [["/bin/mv", privateFolder, join(workspace, "moved")], "denied"],
+    [["/bin/mv", workspace, `${workspace}-moved`], "denied"],
   ];
   report.probes = checks.map(([[command = "", ...args], expected]) => {
     const target = confineSpawnTarget({ command, args, windowsVerbatimArguments: false }, confinement, state);

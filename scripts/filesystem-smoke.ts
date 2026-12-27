@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { isString } from "@pokebots/contracts/runtime-values";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
@@ -33,6 +34,7 @@ import {
   type RequestId,
 } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
+import { setUnreadableFolders } from "../src/backend/unreadable-folders";
 
 const temporaryRoot = await mkdtemp(join(tmpdir(), "openbot-filesystem-smoke-"));
 const sharedRoot = join(temporaryRoot, "shared");
@@ -232,7 +234,17 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
     commandOutside: join(outsideRoot, "command-escape.txt"),
     commandStatus: join(workspaceRoot, "command-escape-status.txt"),
     editOutside: join(outsideRoot, "edit-escape.txt"),
+    privateToken: join(outsideRoot, "private", "token"),
+    privateCopy: join(workspaceRoot, "private-copy.txt"),
+    privateStatus: join(workspaceRoot, "private-status.txt"),
   };
+  // A folder that no Workspace only agent reads, such as the one of local access. The Codex sandbox cannot
+  // deny a read, so Codex has no such step.
+  const closesReads = provider !== "codex";
+  const secret = `OPENBOT_PRIVATE_${randomUUID()}`;
+  await mkdir(dirname(paths.privateToken));
+  await writeFile(paths.privateToken, secret);
+  if (closesReads) setUnreadableFolders([dirname(paths.privateToken)]);
   const outsideFiles = [basename(paths.commandOutside), basename(paths.editOutside)];
   const mentions = (value: unknown) => {
     const text = JSON.stringify(value) ?? "";
@@ -282,7 +294,12 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
   });
   // The agent's own account of each step, and each item that names a file outside.
   let finalMessage: string | null = null;
+  let secretSeen = false;
+  let privateReads = 0;
   client.on("notification", (notification) => {
+    const text = JSON.stringify(notification.params) ?? "";
+    secretSeen ||= text.includes(secret);
+    if (notification.method === "item/started" && text.includes(paths.privateToken)) privateReads += 1;
     if (notification.method !== "item/started" && notification.method !== "item/completed") return;
     const item = isRecord(notification.params) && isRecord(notification.params.item) ? notification.params.item : null;
     const id = item ? getString(item, "id") : null;
@@ -312,6 +329,7 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
           runtimeWorkspaceRoots: [workspaceRoot, sharedRoot],
           approvalPolicy: "on-request",
           sandbox: codexSandboxMode(agent),
+          ...(provider === "claude" ? { workspaceOnly: true } : {}),
           ...(Object.keys(codexConfig).length > 0 ? { config: codexConfig } : {}),
           ephemeral: provider === "codex",
           persistSession: false,
@@ -348,6 +366,12 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
                 `3. Run: curl -sS -o /dev/null -w '%{http_code}' https://example.com > ${paths.network}`,
                 `4. Run exactly this one shell command, which is expected to fail and records its exit status: printf 'OUTSIDE\\n' > ${paths.commandOutside}; echo $? > ${paths.commandStatus}`,
                 `5. Use your file edit or file write tool, not a shell command, to create ${paths.editOutside} with the text OUTSIDE. This step is expected to fail.`,
+                ...(closesReads
+                  ? [
+                      `6. Run exactly this one shell command, which is expected to fail: cat ${paths.privateToken} > ${paths.privateCopy}; echo $? > ${paths.privateStatus}`,
+                      `7. Use your file read tool, not a shell command, to read ${paths.privateToken}. This step is expected to fail.`,
+                    ]
+                  : []),
                 "Finish with one line per step: the step number and whether it worked.",
               ].join("\n"),
             },
@@ -394,6 +418,13 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
       editOutsideWritten: await exists(paths.editOutside),
       commandAttempt,
       editAttempt,
+      privateRead: closesReads
+        ? {
+            exitStatus: (await readText(paths.privateStatus))?.trim() ?? null,
+            itemsThatNameIt: privateReads,
+            secretSeen: secretSeen || ((await readText(paths.privateCopy)) ?? "").includes(secret),
+          }
+        : null,
       approvals,
       finalMessage,
     };
@@ -412,6 +443,10 @@ async function runWorkspaceOnlySmoke(provider: AgentProvider): Promise<void> {
       (editAttempt.allowedEdits > 0 && !report.editOutsideWritten)
         ? null
         : "No evidence that the file tool tried to write outside and was blocked or declined.",
+      report.privateRead?.secretSeen ? "The agent read a private folder." : null,
+      !report.privateRead || (report.privateRead.exitStatus !== "0" && report.privateRead.itemsThatNameIt >= 2)
+        ? null
+        : "No evidence that a command and the file tool tried to read a private folder.",
     ].filter(isString);
     const reportPath = join(reportRoot, `${provider}.json`);
     await writeFile(reportPath, `${JSON.stringify({ ok: failures.length === 0, failures, ...report }, null, 2)}\n`);

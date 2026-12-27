@@ -204,6 +204,7 @@ import { sweepProviderTemp } from "../backend/provider-temp";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
 import { TeamChatStore } from "../backend/team-chat-store";
+import { setUnreadableFolders } from "../backend/unreadable-folders";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
 import {
@@ -4932,10 +4933,13 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  const localAccessFolder = join(app.getPath("userData"), "local-access");
+  // Also while the switch is off: a provider that starts now still runs when the switch goes on.
+  setUnreadableFolders([localAccessFolder]);
   // Listens only while the switch in Settings > General is on, with or without an account. A server has no
   // user in front of it who could turn it on, so it never listens there.
   const localAccess = new LocalAccessServer({
-    root: join(app.getPath("userData"), "local-access"),
+    root: localAccessFolder,
     preference: localAccessPreference,
     available: !hostedServer && !serverModeEnvironment && !localServerChild,
     serverName: "Pokebots",
