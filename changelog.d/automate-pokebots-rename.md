@@ -1,0 +1,1 @@
+- Developers can preview and apply Pokebots name changes with one command. The command checks that a second run makes no changes.
