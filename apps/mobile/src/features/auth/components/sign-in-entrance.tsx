@@ -17,8 +17,9 @@ const SETTLED = { opacity: 1 };
  */
 export function SignInEntrance({
   entrance,
+  style,
   ...props
-}: Omit<ComponentProps<typeof Animated.View>, "entering" | "style"> & { entrance: Entrance | null }) {
+}: Omit<ComponentProps<typeof Animated.View>, "entering"> & { entrance: Entrance | null }) {
   // Only the first render counts. A new value must not start the animation again.
   const [animation] = useState(entrance);
   const [settled, setSettled] = useState(false);
@@ -30,5 +31,5 @@ export function SignInEntrance({
     );
     return () => clearTimeout(timer);
   }, [animation]);
-  return <Animated.View {...props} style={animation ? (settled ? SETTLED : [PENDING, animation]) : undefined} />;
+  return <Animated.View {...props} style={[style, animation && (settled ? SETTLED : [PENDING, animation])]} />;
 }
