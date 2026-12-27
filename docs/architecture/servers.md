@@ -677,6 +677,28 @@ one page share a wire budget, newest first. Channel messages and the task conver
 `agent-tasks-v1` do not carry it. The WebRTC host peer encodes the local response and the events
 again with the same option.
 
+### Video posters
+
+`attachment-poster-v1` gives a client one small picture of a video attachment, with the size and the
+length of the video (`GET /v1/attachments/<id>/poster`, `team-protocol/attachment-poster-v1.ts`). A
+file of a joined server costs a download, so without the poster its player stays empty until Play.
+
+- `src/main/video-posters.ts` makes the poster on the host. No ffmpeg ships with the app, so a
+  sandboxed window that is never shown decodes one frame. The window has its own session, which can
+  load only the file that it decodes. It closes after 15 seconds with no work.
+- A poster is made once: soon after the video is stored, or at the first request for an older one. One
+  decode runs at a time. A request goes before a prepared poster, and prepared posters wait while the
+  server is under load (`ServerMemory`).
+- A poster is a JPEG of at most 480 pixels, typically under 30 KB. The files are in `video-posters` in
+  the user data folder, at most 64 MB and 30 days. The route reads the attachment first, so the poster
+  of a deleted attachment is not sent.
+- The answer is JSON on the `rpc-bulk` lane: one round trip, and no place in the file channel. 415
+  means that there is no poster, 503 that the host is busy.
+- The desktop reads it at `openbot-remote-attachment://<server>/<id>?poster=1` and keeps it in memory
+  with the other small copies (`RemoteAttachmentCache`). The web client keeps it in the page. Both ask
+  only for a video near the screen (`packages/ui/src/features/conversation/video-poster.ts`), and
+  neither reads the whole file when the host has no poster.
+
 ### Prompt multi-select
 
 `prompt-multi-select-v1` carries `multiSelect: true` on an agent question that takes more than one

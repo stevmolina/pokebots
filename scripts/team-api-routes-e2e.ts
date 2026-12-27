@@ -236,6 +236,10 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import {
+  ATTACHMENT_POSTER_CAPABILITY,
+  decodeAttachmentPoster,
+} from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
@@ -555,6 +559,7 @@ import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
+import { isBulkRpcPath } from "@pokebots/team-client/rpc-lanes";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
@@ -640,6 +645,7 @@ import type {
   TeamApiAgentAccess,
   TeamApiAgents,
   TeamApiAgentTasks,
+  TeamApiAttachmentPosters,
   TeamApiAttachmentPreviews,
   TeamApiBrowser,
   TeamApiConnectors,
@@ -877,6 +883,10 @@ writeFileSync(workspacePath, "# workspace notes\n");
 // A picture and its small copy, for `attachment-preview-v1`. The fake copy service does not decode it.
 const pictureAttachmentPath = join(files, "picture.png");
 writeFileSync(pictureAttachmentPath, "the whole picture\n");
+const videoAttachmentPath = join(files, "clip.mp4");
+writeFileSync(videoAttachmentPath, "the whole video\n");
+/** The poster of each video, for `attachment-poster-v1`. The fake poster service does not decode the file. */
+const videoPoster = { width: 360, height: 640, durationMs: 15_170, data: "/9j/4AAQ" };
 const picturePreviewPath = join(files, "picture-preview.jpg");
 const picturePreviewBytes = "the small copy of the picture\n";
 writeFileSync(picturePreviewPath, picturePreviewBytes);
@@ -2179,8 +2189,29 @@ const mailbox: TeamApiMailbox = {
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
-            : null,
+            : id.startsWith("att-video")
+              ? { path: videoAttachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
+              : null,
     ),
+  locateAttachment: (id) =>
+    id.startsWith("att-video-kept")
+      ? { path: videoAttachmentPath, mimeType: "video/mp4", deleted: id === "att-video-kept-deleted" }
+      : null,
+};
+
+/** The poster service of `attachment-poster-v1`: it records the file that the route gives it. */
+const attachmentPosters: TeamApiAttachmentPosters = {
+  poster: (attachmentId, source) =>
+    Effect.suspend(() => {
+      record("attachmentPoster", attachmentId, source);
+      if (attachmentId === "att-video-busy") return Effect.fail(new Error("The computer is busy."));
+      return Effect.succeed(attachmentId === "att-video-broken" ? null : videoPoster);
+    }),
+  kept: (attachmentId) =>
+    Effect.sync(() => {
+      record("keptAttachmentPoster", attachmentId);
+      return attachmentId.startsWith("att-video-kept") ? videoPoster : undefined;
+    }),
 };
 
 /** The copy service of `attachment-preview-v1`: it records the file that the route gives it. */
@@ -3077,6 +3108,7 @@ async function runRouteChecks() {
     agentAccess,
     mailbox,
     attachmentPreviews,
+    attachmentPosters,
     browser,
     chat: new TeamChatStore(database),
     skills: chatSkills,
@@ -10302,6 +10334,7 @@ async function runRouteChecks() {
             ? Effect.succeed({ path: roomFile, mimeType: "text/plain", name: "plan.txt" })
             : mailbox.resolveAttachment(id),
       },
+      attachmentPosters,
       browser,
       channels: pictures,
       // channel-bridge-v1 over the real bridge, with a Rooms account that is not connected.
@@ -10668,6 +10701,20 @@ async function runRouteChecks() {
           copy.status === 404 &&
           deletedFiles.length === 0,
         [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
+      );
+      // The owner gets to the poster service, which refuses a text file. Each other member does not.
+      const roomPoster = TEAM_API_ROUTES.attachmentPoster("shared-room-file");
+      const posters = [
+        await call("GET", roomPoster, as(owner.sessionToken)),
+        await call("GET", roomPoster, as(adaToken)),
+      ];
+      check(
+        "shared-rooms-v1: only the owner reads the poster of a file of a shared room",
+        isDeepStrictEqual(
+          posters.map((reply) => reply.status),
+          [415, 404],
+        ),
+        posters.map(summary),
       );
 
       const answers = callsOf("respondToApproval").length;
@@ -14538,6 +14585,62 @@ async function runRouteChecks() {
           code: "not_found",
         }) &&
         refuses(() => encodeTeamProtocolV9WebRtcHttpRequest("GET", previewPath, undefined)),
+    );
+
+    // attachment-poster-v1: a small picture of a video, with the access of the file itself.
+    check(
+      "the host advertises attachment-poster-v1",
+      decodeTeamProtocolSupportExpanded(previewV10.body).capabilities.includes(ATTACHMENT_POSTER_CAPABILITY),
+      summary(previewV10),
+    );
+    const poster = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video"), { token: bobToken });
+    check(
+      "a video poster gives the picture with the size and the length of the video",
+      poster.status === 200 &&
+        isDeepStrictEqual(decodeAttachmentPoster(poster.body), videoPoster) &&
+        isDeepStrictEqual(callsOf("attachmentPoster"), [
+          ["att-video", { path: videoAttachmentPath, mimeType: "video/mp4" }],
+        ]),
+      { answer: summary(poster), calls: callsOf("attachmentPoster") },
+    );
+    const posterKept = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept"), { token: bobToken });
+    await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept-deleted"), { token: bobToken });
+    check(
+      "a kept poster is sent with no read of the video, and a kept poster of a deleted file is not used",
+      isDeepStrictEqual(decodeAttachmentPoster(posterKept.body), videoPoster) &&
+        !callsOf("attachmentPoster").some(([id]) => id === "att-video-kept") &&
+        !callsOf("keptAttachmentPoster").some(([id]) => id === "att-video-kept-deleted"),
+      { answer: summary(posterKept), calls: [callsOf("attachmentPoster"), callsOf("keptAttachmentPoster")] },
+    );
+    const posterOfPicture = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-picture"), { token: bobToken });
+    const posterBroken = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-broken"), { token: bobToken });
+    const posterBusy = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-busy"), { token: bobToken });
+    const posterMissing = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-missing"), { token: bobToken });
+    const posterNoToken = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video"));
+    check(
+      "a poster of a picture or of a video that does not decode gets 415, of a busy host 503, of a missing file 404, and without a session 401",
+      posterOfPicture.status === 415 &&
+        posterBroken.status === 415 &&
+        posterBusy.status === 503 &&
+        errorIs(posterMissing, 404, sourceText("error.team.attachmentNotFound")) &&
+        posterNoToken.status === 401 &&
+        callsOf("attachmentPoster").length === 4,
+      [posterOfPicture, posterBroken, posterBusy, posterMissing, posterNoToken].map(summary),
+    );
+    const posterPath = TEAM_API_ROUTES.attachmentPoster("att-video");
+    const posterCodec = teamSideRouteCodec(posterPath);
+    check(
+      "the WebRTC frame of a video poster has no body, and only a JPEG with the size of the video is accepted",
+      posterCodec !== null &&
+        posterCodec.request(posterPath, undefined) === null &&
+        posterCodec.request(posterPath, {}) === null &&
+        refuses(() => posterCodec.request(posterPath, { width: 100 })) &&
+        isDeepStrictEqual(posterCodec.response(posterPath, 200, videoPoster), videoPoster) &&
+        refuses(() => posterCodec.response(posterPath, 200, { ...videoPoster, durationMs: "15" })) &&
+        refuses(() => decodeAttachmentPoster({ ...videoPoster, width: 0 })) &&
+        refuses(() => decodeAttachmentPoster({ ...videoPoster, data: "PHN2Zz4=" })) &&
+        isBulkRpcPath(posterPath),
+      posterCodec !== null,
     );
 
     const cancelCalls = callsOf("cancelQueuedMessage").length;

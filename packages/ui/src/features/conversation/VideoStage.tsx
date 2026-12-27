@@ -20,6 +20,7 @@ export interface VideoStageMenu {
  * frame on hover, as on a canvas node, and the actions are in the menu of a right click.
  */
 export function VideoStage(props: {
+  ref?: ((stage: HTMLElement) => void) | undefined;
   class?: string | undefined;
   /** The shape of the frame, as a CSS ratio such as "16 / 9". */
   ratio: string;
@@ -35,7 +36,10 @@ export function VideoStage(props: {
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger
         as="div"
-        ref={stage}
+        ref={(element: HTMLDivElement) => {
+          stage = element;
+          props.ref?.(element);
+        }}
         class={stageClass()}
         style={{ "--media-generation-ratio": props.ratio }}
         disabled={!props.menu}

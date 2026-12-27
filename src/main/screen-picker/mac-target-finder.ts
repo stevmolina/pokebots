@@ -21,6 +21,7 @@ import {
   type PickPoint,
   type PickWindow,
   rectIntersection,
+  type WindowPixels,
 } from "./native-target-finder";
 
 const logger = createOpenBotLogger("screen-picker");
@@ -35,6 +36,12 @@ const UTF8 = 0x08000100;
 /** `kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements`, and one window by its id. */
 const WINDOWS_ON_SCREEN = 1 | 16;
 const ONE_WINDOW = 8;
+/** `kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution`: no shadow, and all pixels. */
+const WINDOW_IMAGE = 1 | 8;
+/** `kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little`: BGRA in memory. */
+const BGRA_PREMULTIPLIED = 2 | (2 << 12);
+/** `CGRectNull`: the rectangle of the window itself. */
+const NO_RECT = { origin: { x: Infinity, y: Infinity }, size: { width: 0, height: 0 } };
 const NUMBER_INT64 = 4;
 const NUMBER_DOUBLE = 13;
 const AX_POINT = 1;
@@ -54,6 +61,9 @@ const MAX_TEXT_UNITS = 20_000;
  * windows of other tools have other layers.
  */
 const NORMAL_LAYER = 0;
+const DOCK_LAYER = 20;
+/** The Dock floats this far from the edge of its display, or less. */
+const DOCK_MARGIN = 24;
 const RAISED_LAYERS: ReadonlySet<number> = new Set([3, 8, 101]);
 const MIN_WINDOW_SIZE = { width: 40, height: 20 };
 /** A raised window of nearly a display is a click-through helper of a tool, not a menu. */
@@ -63,9 +73,21 @@ const MIN_ALPHA = 0.05;
 
 const SECURE_FIELD = "AXSecureTextField";
 const WINDOW_ROLES: ReadonlySet<string> = new Set(["AXWindow", "AXApplication"]);
+/** What an Electron app without its tree has at each point of its page: one empty area. */
+const AREA_ROLES: ReadonlySet<string> = new Set(["AXScrollArea", "AXGroup"]);
 
 /** The app did not answer in time. The reader stops there: each more call would wait as long. */
 class AppNotResponding extends Schema.TaggedError<AppNotResponding>()("AppNotResponding", {}) {}
+
+/** A function that a later macOS can remove, or null. */
+function optional<A>(load: () => A): A | null {
+  try {
+    return load();
+  } catch (error) {
+    logger.warn("macOS has no function for a picture of a window:", toLogValue(error));
+    return null;
+  }
+}
 
 function loadNative() {
   const koffi: typeof Koffi = requireModule("koffi");
@@ -110,6 +132,17 @@ function loadNative() {
     sizeValue: ax.func("AXValueGetValue", "bool", ["void *", "uint32_t", koffi.out(koffi.pointer(size))]),
     windowList: cg.func("void *CGWindowListCopyWindowInfo(uint32_t option, uint32_t relativeTo)"),
     rectValue: cg.func("CGRectMakeWithDictionaryRepresentation", "bool", ["void *", koffi.out(koffi.pointer(rect))]),
+    // Apple deprecated it. Each other part of the picker works without it.
+    windowImage: optional(() =>
+      cg.func("CGWindowListCreateImage", "void *", [rect, "uint32_t", "uint32_t", "uint32_t"]),
+    ),
+    imageWidth: cg.func("size_t CGImageGetWidth(void *image)"),
+    imageHeight: cg.func("size_t CGImageGetHeight(void *image)"),
+    createColorSpace: cg.func("void *CGColorSpaceCreateDeviceRGB()"),
+    createBitmap: cg.func(
+      "void *CGBitmapContextCreate(void *data, size_t width, size_t height, size_t bits, size_t rowBytes, void *space, uint32_t info)",
+    ),
+    drawImage: cg.func("CGContextDrawImage", "void", ["void *", rect, "void *"]),
     processPath: system.func("int proc_pidpath(int pid, _Out_ uint8_t *buffer, uint32_t size)"),
     booleanTrue,
     booleanFalse,
@@ -149,7 +182,8 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
   const keys = new Map<string, Ref>();
   /** The apps that built their Accessibility tree because the picker asked. */
   const askedForTree = new Set<number>();
-  const refusedTree = new Set<number>();
+  /** The apps that refused, or that had their tree. The picker must not turn off the tree of another tool. */
+  const leftAlone = new Set<number>();
 
   function native(): Native {
     if (loaded) return loaded;
@@ -229,9 +263,26 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
    * how windows move in every app, and breaks window managers.
    */
   const askForTree = Effect.fnUntraced(function* (app: Ref, pid: number) {
-    if (askedForTree.has(pid) || refusedTree.has(pid)) return;
+    if (askedForTree.has(pid) || leftAlone.has(pid)) return;
     const error = yield* call(native().setAttribute, app, key("AXManualAccessibility"), native().booleanTrue);
-    (error === 0 ? askedForTree : refusedTree).add(pid);
+    (error === 0 ? askedForTree : leftAlone).add(pid);
+  });
+
+  /** Asks when the item is an area outside each web page. The next hit test finds the items in it. */
+  const askForMissingTree = Effect.fnUntraced(function* (refs: OwnedRefs, app: Ref, pid: number, item: Ref) {
+    if (askedForTree.has(pid) || leftAlone.has(pid)) return;
+    if (!AREA_ROLES.has((yield* text(refs, item, "AXRole")) ?? "")) return;
+    let element: Ref | null = item;
+    for (let depth = 0; element && depth < MAX_DEPTH; depth += 1) {
+      const role: string | null = yield* text(refs, element, "AXRole");
+      if (role === "AXWebArea") {
+        leftAlone.add(pid);
+        return;
+      }
+      if (WINDOW_ROLES.has(role ?? "")) break;
+      element = yield* attribute(refs, element, "AXParent");
+    }
+    yield* askForTree(app, pid);
   });
 
   /** Runs a read that owns its objects, and releases them at its end. */
@@ -265,6 +316,7 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
           const app = refs.own(native().createApplication(window.pid));
           if (!app) return null;
           let element = yield* elementAt(refs, app, point);
+          if (element) yield* askForMissingTree(refs, app, window.pid, element);
           let rect = element ? yield* frameOf(refs, element) : null;
           for (let step = 0; element && step < MAX_CLIMB; step += 1) {
             if (WINDOW_ROLES.has((yield* text(refs, element, "AXRole")) ?? "")) break;
@@ -423,6 +475,46 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
     });
   }
 
+  /** `desktopCapturer` lists only windows on the normal level: no palette, panel or menu. */
+  function windowPixels(window: PickWindow): WindowPixels | null {
+    const { windowImage, imageWidth, imageHeight, createColorSpace, createBitmap, drawImage, release } = native();
+    const image: Ref | null = windowImage?.(NO_RECT, ONE_WINDOW, window.id, WINDOW_IMAGE);
+    if (!image) return null;
+    const space: Ref = createColorSpace();
+    try {
+      const width = Number(imageWidth(image));
+      const height = Number(imageHeight(image));
+      const pixels = Buffer.alloc(width * height * 4);
+      const bitmap: Ref | null = createBitmap(pixels, width, height, 8, width * 4, space, BGRA_PREMULTIPLIED);
+      if (!bitmap) return null;
+      drawImage(bitmap, { origin: { x: 0, y: 0 }, size: { width, height } }, image);
+      release(bitmap);
+      return { pixels, width, height };
+    } finally {
+      release(space);
+      release(image);
+    }
+  }
+
+  /** The window of the Dock has the size of the display, so the place of the bar comes from Accessibility. */
+  const dock = (): Effect.Effect<Rectangle | null> =>
+    Effect.suspend(() => {
+      const [pid] = windowList(WINDOWS_ON_SCREEN, 0, (dictionary) =>
+        integerIn(dictionary, "kCGWindowLayer") === DOCK_LAYER ? integerIn(dictionary, "kCGWindowOwnerPID") : null,
+      );
+      if (pid === undefined || native().isTrusted() !== true) return Effect.succeed(null);
+      return reading<Rectangle | null>(
+        null,
+        Effect.fnUntraced(function* (refs) {
+          const app = refs.own(native().createApplication(pid));
+          const children = app ? yield* attribute(refs, app, "AXChildren") : null;
+          if (!children || Number(native().arrayCount(children)) === 0) return null;
+          const bar = yield* frameOf(refs, native().arrayItem(children, 0));
+          return bar && toDisplayEdge(bar, displayBounds());
+        }),
+      );
+    });
+
   function iconSource(window: PickWindow): AppIconSource | null {
     const buffer = Buffer.alloc(4096);
     const length = Number(native().processPath(window.pid, buffer, buffer.length));
@@ -440,10 +532,30 @@ export function createMacTargetFinder({ displayBounds }: MacTargetFinderOptions)
       setAttribute.async(app, key("AXManualAccessibility"), booleanFalse, () => releaseRef(app));
     }
     askedForTree.clear();
-    refusedTree.clear();
+    leftAlone.clear();
   }
 
-  return { canReadItems: () => native().isTrusted() === true, windows, itemAt, describe, iconSource, release };
+  return {
+    canReadItems: () => native().isTrusted() === true,
+    windows,
+    itemAt,
+    describe,
+    dock,
+    iconSource,
+    windowPixels,
+    release,
+  };
+}
+
+/** With the gap between the Dock and the edge of its display, which also belongs to the Dock. */
+function toDisplayEdge(bar: Rectangle, displays: Rectangle[]): Rectangle {
+  const display = displays.find((bounds) => rectIntersection(bounds, bar));
+  if (!display) return bar;
+  const near = (gap: number) => (gap > 0 && gap <= DOCK_MARGIN ? gap : 0);
+  const left = near(bar.x - display.x);
+  const right = near(display.x + display.width - bar.x - bar.width);
+  const bottom = near(display.y + display.height - bar.y - bar.height);
+  return { x: bar.x - left, y: bar.y, width: bar.width + left + right, height: bar.height + bottom };
 }
 
 /** Accessibility and CoreGraphics can differ by a part of a point. */

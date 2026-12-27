@@ -395,6 +395,7 @@ import { LocalServers, sandboxArguments } from "./local-servers/local-servers";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
+import { isHotKeyHeldAlone } from "./mac-hot-key-probe";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { MachineMetricsSampler } from "./machine-metrics";
 import {
@@ -578,6 +579,7 @@ import { listSiblingOpenBotInstances } from "./update-sibling-instances";
 import { VaultService } from "./vault-service";
 import { VaultStore } from "./vault-store";
 import { VerifiedWork } from "./verified-work";
+import { VideoPosters } from "./video-posters";
 import { VideoReader } from "./video-reader";
 import { cleanupTranscriptWithGemini, voiceAiCleanupAvailable } from "./voice-ai-cleanup";
 import { VoiceApiKeyStore } from "./voice-api-key-store";
@@ -767,6 +769,8 @@ const TEARDOWN_ORDER = {
   signalIngress: 86,
   /** Before the host and the devices: the host bridge stops its recordings while the simulators run. */
   shiply: 89,
+  /** Before the host, whose stop waits for its requests: those for a poster end now. */
+  videoPosters: 89.5,
   host: 90,
   /** After the host and the device view: their sockets close before the helpers stop. */
   devices: 90.5,
@@ -1510,7 +1514,12 @@ export async function createApplicationServices({
   const quickChatSettings = new QuickChatSettingsService({
     store: quickChatPreference,
     window: quickChat,
-    shortcut: new QuickChatShortcut(globalShortcut, () => quickChat.toggle(), onXWayland()),
+    shortcut: new QuickChatShortcut(
+      globalShortcut,
+      () => quickChat.toggle(),
+      onXWayland(),
+      process.platform === "darwin" ? isHotKeyHeldAlone : undefined,
+    ),
     picker: screenPicker,
   });
   teardown.push(TEARDOWN_ORDER.quickChat, "Quick Chat", () => quickChatSettings.destroy());
@@ -4442,6 +4451,16 @@ export async function createApplicationServices({
   }
   // Small copies of image attachments, for the cards of the Workflows canvas here and on joined clients.
   const attachmentPreviews = new AttachmentPreviews(join(app.getPath("userData"), "attachment-previews"));
+  // Small pictures of video attachments, for the players of joined clients.
+  const videoPosters = new VideoPosters({
+    root: join(app.getPath("userData"), "video-posters"),
+    resolve: (attachmentId) => mailbox.resolveAttachment(attachmentId),
+    underLoad: () => hostMemory !== null && (hostMemory.level() !== "ok" || hostMemory.backgroundTurnLimit() !== null),
+  });
+  mailbox.onAttachmentStored = ({ id, mimeType }) => {
+    if (mimeType.startsWith("video/")) videoPosters.prepare(id);
+  };
+  teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
   const host = new HostService({
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
@@ -4457,6 +4476,7 @@ export async function createApplicationServices({
     sidebarLayout,
     mailbox,
     attachmentPreviews,
+    attachmentPosters: videoPosters,
     browser,
     chat: teamChatStore,
     channels: service.channels,

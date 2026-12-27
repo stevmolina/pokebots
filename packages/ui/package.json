@@ -111,6 +111,7 @@
     "./features/connectors/connector-catalog": "./src/features/connectors/connector-catalog.tsx",
     "./features/connectors/connectors": "./src/features/connectors/connectors.ts",
     "./features/conversation/AgentActivity": "./src/features/conversation/AgentActivity.tsx",
+    "./features/conversation/video-poster": "./src/features/conversation/video-poster.ts",
     "./features/conversation/QueueWaitStatus": "./src/features/conversation/QueueWaitStatus.tsx",
     "./features/conversation/AgentChatEmptyState": "./src/features/conversation/AgentChatEmptyState.tsx",
     "./features/conversation/AgentFolders": "./src/features/conversation/AgentFolders.tsx",

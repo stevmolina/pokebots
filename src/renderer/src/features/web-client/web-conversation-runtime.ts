@@ -13,6 +13,7 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-folders-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-memory-limit-v1";
+import { ATTACHMENT_POSTER_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
 import {
   decodeFeedbackWithdrawResult,
@@ -198,6 +199,7 @@ export function createWebConversationRuntime(
     hostId,
     undefined,
     () => hasCapability?.(ATTACHMENT_PREVIEW_CAPABILITY) === true,
+    () => hasCapability?.(ATTACHMENT_POSTER_CAPABILITY) === true,
   );
   const files = createWebAttachmentFiles(remote, hostId, attachmentMedia);
   let importing: { cancelled: boolean; serverId: string } | undefined;

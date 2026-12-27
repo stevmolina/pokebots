@@ -145,6 +145,8 @@ export class ScreenPickerController {
   #nextPick = 1;
   /** Front to back, without the windows that the picker skips. */
   #windows: PickWindow[] = [];
+  /** The user clicks the Dock and not the window under it. */
+  #dock: Rectangle | null = null;
   #hover: Hover | null = null;
   #pointer: PickPoint | null = null;
   /** One hit test runs at a time. A point that comes in the meantime runs next, and only the newest. */
@@ -252,6 +254,7 @@ export class ScreenPickerController {
     this.#hover = null;
     this.#pointer = null;
     this.#windows = [];
+    this.#dock = null;
     for (const pick of this.#picks) pick.marked = false;
     this.#publishViews();
     for (const { window } of this.#liveOverlays()) window.hide();
@@ -360,10 +363,18 @@ export class ScreenPickerController {
     this.#windows = finder.windows().filter((window) => !window.ownWindow || own.has(window.id));
     // Also gives the first outline before the pointer moves.
     this.#hoverAt(screen.getCursorScreenPoint());
+    if (finder.dock) Effect.runFork(Effect.map(finder.dock(), (dock) => this.#setDock(dock)));
+  }
+
+  #setDock(dock: Rectangle | null): void {
+    if (!this.#picking || isDeepStrictEqual(this.#dock, dock)) return;
+    this.#dock = dock;
+    if (this.#pointer) this.#hoverAt(this.#pointer);
   }
 
   #targetAt(point: PickPoint): Target {
     if (this.#aboveRects().some((rect) => rectContains(rect, point))) return { kind: "above" };
+    if (this.#dock && rectContains(this.#dock, point)) return { kind: "outside" };
     const window = this.#windows.find(({ bounds }) => rectContains(bounds, point));
     const display = this.#options.screen.getAllDisplays().find(({ bounds }) => rectContains(bounds, point));
     if (!window || !display) return { kind: "outside" };

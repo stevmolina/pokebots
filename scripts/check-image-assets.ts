@@ -15,6 +15,8 @@ const ALLOWED_DIRECTORIES = [
   "packages/brand/src/assets/pokebots/",
   "packages/ui/src/features/agents/assets/pokebots/",
   "packages/ui/src/features/servers/assets/machines/",
+  // Small test videos of the video posters and playback checks.
+  "scripts/fixtures/video-posters/",
   // Expo icons and splash screens.
   "apps/mobile/assets/",
   // Public site files, news and guide art, and guide images.

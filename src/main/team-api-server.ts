@@ -113,6 +113,7 @@ import {
   AGENT_PUBLISH_CAPABILITY,
   AGENT_UPDATE_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
+  ATTACHMENT_POSTER_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
   BROWSER_SECRET_VAULT_CAPABILITY,
@@ -2131,8 +2132,9 @@ export class TeamApiServer {
   }
 
   #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    // A file of a shared room, and its preview, are for the server owner only (`shared-rooms-v1`).
-    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/preview)?$/);
+    // A file of a shared room is for the server owner only (`shared-rooms-v1`), and so is each address
+    // under it, such as its preview and its poster.
+    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/[^/]+)?$/);
     if (
       attachment &&
       context.member.role !== "owner" &&
@@ -2143,6 +2145,7 @@ export class TeamApiServer {
       agents: this.#options.agents,
       mailbox: this.#options.mailbox,
       attachmentPreviews: this.#options.attachmentPreviews,
+      attachmentPosters: this.#options.attachmentPosters,
     });
   }
 
@@ -3510,6 +3513,7 @@ export class TeamApiServer {
         if (capability === BRAIN_CAPABILITY) return this.#options.brain !== undefined;
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
+        if (capability === ATTACHMENT_POSTER_CAPABILITY) return this.#options.attachmentPosters !== undefined;
         if (capability === GEMINI_LIVE_CAPABILITY)
           return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();
         if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)

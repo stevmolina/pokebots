@@ -42,7 +42,13 @@ export function createScreenPicker({
   const finder = createFinder(windowKind);
   return new ScreenPickerController({
     finder,
-    capturer: new PickCapturer({ getSources: (options) => desktopCapturer.getSources(options) }),
+    capturer: new PickCapturer({
+      getSources: (options) => desktopCapturer.getSources(options),
+      readWindow: (window) => {
+        const read = finder?.windowPixels?.(window);
+        return read ? nativeImage.createFromBitmap(read.pixels, { width: read.width, height: read.height }) : null;
+      },
+    }),
     platform: process.platform,
     createWindow: createScreenPickerOverlayWindow,
     loadWindow: loadScreenPickerRenderer,
