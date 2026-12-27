@@ -230,6 +230,24 @@ try {
     return { closed: target.waitId };
   });
 
+  await step("A script event wakes only the wait that it names", async () => {
+    const [named, other] = waits.list(worker.id).waits;
+    assert.ok(named && other);
+    const run = { agentId: worker.id, routineId: "routine-of-the-script" };
+    waits.wakeForRun(run, "delivery-of-a-closed-wait", "no-such-wait");
+    assert.equal(waits.wokenBy("delivery-of-a-closed-wait").length, 0, "A wait that is gone wakes no other wait.");
+    waits.wakeForRun(run, "delivery-of-the-script", named.id);
+    // The recovery of the run can ask again with the same delivery.
+    waits.wakeForRun(run, "delivery-of-the-script", named.id);
+    assert.deepEqual(
+      waits.wokenBy("delivery-of-the-script").map((wait) => wait.id),
+      [named.id],
+    );
+    const { value } = call(worker.id, AWAIT_EVENT_TOOL, { note: "Uses the wake command" });
+    assert.ok(String(value.scriptEvent).includes(`${value.waitId} as the last argument of the wake command`));
+    return { woken: named.id, notWoken: other.id };
+  });
+
   await step("An unknown agentId is refused", async () => {
     const listing = call(coordinator.id, LIST_WAITS_TOOL, { agentId: "no-such-agent" });
     assert.equal(listing.success, false);

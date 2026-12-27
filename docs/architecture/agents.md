@@ -7,7 +7,8 @@ messages, runs routines, and answers pending questions and approvals for an enab
 reads delivery results, changes the agent's model and account, and starts a new chat. [docs/automation.md](../automation.md) has the routes and the
 commands. The listener runs only while at least one agent has `allowAutomation`, and binds
 `127.0.0.1` on a free port. It writes the URL and a new bearer token to `<userData>/automation/`
-(folder `0700`, files `0600`) and deletes them when it stops. It refuses any request with an
+(folder `0700`, files `0600`) and deletes them when it stops. It also copies `resources/cli/wake.sh` and
+`wake.ps1` there, so the path in a prompt stays the same after an update, and keeps them when it stops. It refuses any request with an
 `Origin` header or a foreign `Host` before it checks the token, so a web page cannot reach it. Each
 agent accepts at most `automationRunsPerHour` messages and routine runs from scripts in one hour, so
 a script that loops cannot spend the user's quota. The value is an account default
@@ -16,10 +17,23 @@ Agents › Local scripts.
 
 A run is a manual routine run with the payload after the instruction, so no Team API protocol, run
 kind or sender changes. The payload is in the run row, and `resumePendingRuns` sends it again after a
-crash. The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
+crash. The `run-created` event of a script run keeps its `waitId`, so the recovery wakes only the wait
+that the event named; a run that an older version made has no such record and wakes no wait. The run row
+gets its delivery in one transaction with the woken wait. One gap stays: when the host dies after it
+stored the delivery and before that transaction, the turn can start on the next start before the
+recovery, and then its input does not repeat the request of the wait.
+
+`idempotencyKey` needs no column. `scriptRunId` (`src/backend/agent/routine-run-key.ts`) makes the run ID
+from the agent, the routine and the key, so the primary key of the run table allows one run for each
+event, and the event keeps a digest of the payload and `waitId` to refuse another event with the same key.
+`RoutineScheduler` shares one delivery attempt between requests at the same time and the recovery, and
+the delivery has its own mailbox key from the run ID. `admit` takes a slot of the hourly limit only for a
+new run. The key lasts as long as the run row, which only a delete of the routine or the agent removes.
+
+The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
 changes it: the general Team API agent parser and the agent profile tools do not accept it, the
 general remote IPC update refuses it, and duplication does not copy it. When the flag is
-on, the developer instructions name the two file paths, never the token.
+on, the developer instructions name the path of the wake command, never the token.
 
 An owner or administrator can also change the flag through the existing `agent-host-settings-v1`
 routes. Desktop, web and mobile clients use these routes. The general agent update route keeps

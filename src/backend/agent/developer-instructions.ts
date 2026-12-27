@@ -21,7 +21,7 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import { automationRunCommand } from "../automation-command";
+import { automationWakeCommand } from "../automation-command";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
@@ -769,15 +769,8 @@ function longJobStart() {
 
 /** Only the file paths go into the prompt. The token stays in its file, because a provider receives this text. */
 function automationInstructions(agentId: string, root: string): string {
-  const command = automationRunCommand({
-    root,
-    agentId,
-    routineId: "<routineId>",
-    payload: "<what happened>",
-    waitId: "<waitId>",
-    platform: process.platform,
-  });
-  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. Start the long command in its own process group, as for any long job, so that it continues after your turn, and run this command after it in the same detached process, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. OpenBot runs the routine and adds the payload to its task. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
+  const command = automationWakeCommand({ root, agentId, platform: process.platform });
+  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. Start the long command in its own process group, as for any long job, so that it continues after your turn, and run this command after it in the same detached process, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. Pokebots runs the routine and adds the payload to its task. Give each event one stable key, such as build-<commit>: a repeat with that key never starts a second run. The command retries by itself and then confirms the start: exit code 0 means started, and 4 means only queued, as a 202 answer does. In your own scripts, use this command and not curl, and record an event as sent only after exit code 0 or 4. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
 }
 
 const MAX_HOME_SKILLS_IN_INSTRUCTIONS = 100;

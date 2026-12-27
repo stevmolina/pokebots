@@ -3109,6 +3109,7 @@ export async function createApplicationServices({
   // Listens only while an agent allows local scripts; see `AutomationServer`.
   const automation = new AutomationServer({
     root: store.automationRoot,
+    wakeCommands: app.isPackaged ? join(process.resourcesPath, "cli") : resolve("resources/cli"),
     listAgents: () => service.listAgents(),
     agentDefaults: () => agentDefaults.get(),
     listModels: () => service.listModels(),

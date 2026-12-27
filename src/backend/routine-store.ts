@@ -78,6 +78,14 @@ export interface OwnedRoutine extends RoutineFields {
 /** What starts a run: its trigger, or the source of a manual run. */
 export type RoutineRunStart = "scheduled" | RoutineRunSource;
 
+/** The parts of a script's request that no run column holds. The `run-created` event keeps them. */
+export interface ScriptRunRequest {
+  /** The one open wait that the event names, or null when it wakes each wait that the run matches. */
+  waitId: string | null;
+  /** `scriptEventDigest` of a request with an idempotency key, or null without a key. */
+  digest: string | null;
+}
+
 /**
  * A finished run that a server transfer brought, with the times of the other server. It has no
  * trigger and no handle here: both belonged to the other server.
@@ -1114,12 +1122,15 @@ export class RoutineStore {
     triggerId: string | null,
     start: RoutineRunStart,
     scheduledFor: string,
+    script?: ScriptRunRequest & { runId: string },
   ): OwnedRoutineRun {
     const { commandPrefix, eventPrefix, runAggregate } = this.tables;
+    const runId = script?.runId ?? randomUUID();
     const commandId = triggerId
       ? `${commandPrefix}-run:scheduled:${triggerId}:${scheduledFor}`
-      : `${commandPrefix}-run:manual:${routine.id}:${randomUUID()}`;
-    const runId = randomUUID();
+      : script
+        ? this.#scriptRunCommand(runId)
+        : `${commandPrefix}-run:manual:${routine.id}:${randomUUID()}`;
     return this.database.dispatch(
       commandId,
       [
@@ -1127,7 +1138,13 @@ export class RoutineStore {
           aggregateType: runAggregate,
           aggregateId: routine.id,
           eventType: `${eventPrefix}.run-created`,
-          payload: { runId, triggerId, ...runStartColumns(start), scheduledFor },
+          payload: {
+            runId,
+            triggerId,
+            ...runStartColumns(start),
+            scheduledFor,
+            ...(script ? { waitId: script.waitId, digest: script.digest } : {}),
+          },
         },
       ],
       (db, sequences) => {
@@ -1135,6 +1152,31 @@ export class RoutineStore {
         return this.#requireRun(runId);
       },
     );
+  }
+
+  #scriptRunCommand(runId: string): string {
+    return `${this.tables.commandPrefix}-run:script:${runId}`;
+  }
+
+  /** The request that made a script run, or null for another run and for one that an older version made. */
+  protected scriptRunRequestRow(runId: string): ScriptRunRequest | null {
+    const row = this.database.connection
+      .prepare("SELECT payload_json FROM orchestration_events WHERE command_id = ?")
+      .get(this.#scriptRunCommand(runId));
+    if (!isDynamicRecord(row)) return null;
+    const payload = JSON.parse(requiredStringColumn(row, "payload_json"));
+    if (!isDynamicRecord(payload)) throw new Error("The stored script run request is invalid.");
+    return {
+      waitId: isString(payload.waitId) ? payload.waitId : null,
+      digest: isString(payload.digest) ? payload.digest : null,
+    };
+  }
+
+  protected runRow(runId: string): OwnedRoutineRun | null {
+    const row = this.database.connection
+      .prepare(`SELECT ${this.runColumns} FROM ${this.tables.runTable} WHERE run_id = ?`)
+      .get(runId);
+    return isDynamicRecord(row) ? this.#run(row) : null;
   }
 
   #insertRun(
@@ -1347,11 +1389,9 @@ export class RoutineStore {
   }
 
   #requireRun(runId: string): OwnedRoutineRun {
-    const row = this.database.connection
-      .prepare(`SELECT ${this.runColumns} FROM ${this.tables.runTable} WHERE run_id = ?`)
-      .get(runId);
-    if (!isDynamicRecord(row)) throw new Error("The routine run no longer exists.");
-    return this.#run(row);
+    const run = this.runRow(runId);
+    if (!run) throw new Error("The routine run no longer exists.");
+    return run;
   }
 
   #mutateRun(

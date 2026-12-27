@@ -574,7 +574,9 @@ The optional `rooms-listening-v1` capability (Pokebots) adds `POST /v1/admin/hos
 (empty request) and `POST /v1/admin/host/rooms-listening/update` (`agentId`, `listening`). The answer
 lists each agent of the host with `listening` and `roomsConnected` (the agent has the Rooms app). On,
 the host keeps the Rooms `wait` tool open for that agent with the host's Rooms sign-in and starts a
-turn in the agent's chat for new messages (`src/main/rooms-listener.ts`). Only owners and admins can
+turn in the agent's chat for new messages (`src/main/rooms-listener.ts`). Rooms moves its read position
+when `wait` answers, so the host sends a batch whose turn could not start again, with the same key and a
+wait of 5 seconds up to 5 minutes, before it calls `wait` again. A stop or a crash in that time loses the batch. Only owners and admins can
 use the routes (else 403). They carry agent ids, names and flags, never room content.
 `src/main/team-api/route-rooms-listening.ts` owns them. Without the capability a client hides the
 section for that host.
