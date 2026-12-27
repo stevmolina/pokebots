@@ -356,6 +356,7 @@ import {
   sessionPlacementOf,
   threadRuntime,
 } from "./agent-tasks/thread-runtime";
+import { WorkerReports } from "./agent-tasks/worker-reports";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import {
   migrateNativeConversation,
@@ -389,7 +390,7 @@ import type { HostMemory } from "./host-memory";
 import type { IntegrationCredential } from "./integration-credential";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
-import { type DeliveryContext, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
+import { type DeliveryContext, interruptedByRestart, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInOpener } from "./mcp-oauth-provider";
 import type { McpServerAudience } from "./mcp-provider-shapes";
@@ -841,6 +842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #boot: BootRecovery;
   readonly #deltas: DeltaBuffer;
   readonly #turn: TurnLifecycle;
+  readonly #workerReports: WorkerReports;
   readonly #compaction: ContextCompaction;
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
@@ -1008,6 +1010,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               cause instanceof AgentSettingsRefused ? cause.message : sourceText("error.backend.taskStartFailed"),
             ),
           ),
+        showsMessage: (agentId, threadId, messageId) =>
+          this.#store.database.readConversationMessages(agentId, threadId, [messageId]).length > 0,
         applyRuntime: (task, runtime) =>
           this.#applyTaskRuntime(task, runtime, true).pipe(
             Effect.mapError(({ cause, operation }) =>
@@ -1032,7 +1036,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             origin &&
             origin.delivery.recipientAgentId === agentId &&
             origin.delivery.status !== "cancelled" &&
-            origin.delivery.status !== "interrupted" &&
+            // A restart also ends the turn that launched the work. Only a person's Stop ends the request.
+            (origin.delivery.status !== "interrupted" || interruptedByRestart(origin.delivery)) &&
             this.#stoppedTurn(agentId, taskId) !== turnId &&
             (taskId
               ? this.#tasks.threadId(taskId) === threadId
@@ -1319,12 +1324,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
                 ),
               );
+            // Before the drains: a result that the last run of the host did not send goes first.
+            yield* this.#workerReports.check();
             yield* this.channels.recover();
             this.#channelRoutines.reconcileAll();
             // One after the other, so the two background passes do not compete with the start. A failed
             // backfill (a typed error or a defect) must not stop the compaction at each start.
             yield* this.#boot.backfillProviderHistory().pipe(
               Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.void)),
+              Effect.tap(() => this.#workerReports.historyRead()),
               Effect.andThen(this.#boot.compactThreadEvents()),
               Effect.forkIn(this.#scope),
             );
@@ -2171,7 +2179,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             const origin = delivery.replyToMessageId && this.#mailbox.getDelivery(delivery.replyToMessageId);
             return (
               !!origin &&
-              origin.delivery.status !== "interrupted" &&
+              (origin.delivery.status !== "interrupted" || interruptedByRestart(origin.delivery)) &&
               origin.delivery.status !== "cancelled" &&
               this.#tasks.canReceiveResult(delivery.recipientAgentId, delivery.sender.agentId, taskRequesterIds ?? [])
             );
@@ -2353,7 +2361,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
         endsDelegation: (agentId, taskId, deliveries) => this.#tasks.endsDelegation(agentId, taskId, deliveries),
-        requestToAnswer: (taskId, deliveries) => this.#tasks.requestToAnswer(taskId, deliveries),
+        requestToAnswer: (taskId, turnId, deliveries) => this.#tasks.requestToAnswer(taskId, turnId, deliveries),
+        isInternalThread: (threadId) => this.#tasks.isInternalThread(threadId),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits.list(agentId).waits.some((wait) => deliveryIds.includes(wait.requestMessageId)),
         routineAnswered: (agentId, deliveryId, answer) => {
@@ -2389,6 +2398,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         interruptStoppedLaunch: (delivery, threadId, turnId) =>
           this.#interruptStoppedLaunch(delivery, threadId, turnId),
       },
+    });
+    this.#workerReports = new WorkerReports({
+      database: store.database,
+      mailbox,
+      tasks: this.#tasks,
+      worksInBackground: (agentId, threadId) => this.#turn.threadHasTrackedBackgroundWork(agentId, threadId),
+      send: (request, turnId, text, later) => this.#turn.sendWorkerResult(request, turnId, text, later),
     });
     this.#removal = new AgentRemoval({
       store,
@@ -2800,6 +2816,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((chat) => `${chat.agentId}/${chat.taskId ?? ""}@${chat.since}`)
       .join(",");
     if ((this.#planWaits.get(agentId) ?? "") === key && this.#delegating === delegating) return;
+    // The last internal work of a worker can end with no more turn of that worker.
+    if (this.#delegating !== delegating) this.#workerReports.checkSoon();
     this.#delegating = delegating;
     if (key) this.#planWaits.set(agentId, key);
     else this.#planWaits.delete(agentId);
@@ -6824,6 +6842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.catch((failure) =>
           Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
         ),
+        Effect.andThen(this.#workerReports.check()),
         Effect.ensuring(
           Effect.sync(() => {
             this.#drain.scheduleDrain(agentId);
@@ -6866,6 +6885,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#compaction.dispose();
     this.#deltas.dispose();
     this.#codingJobs.dispose();
+    this.#workerReports.dispose();
     this.#conversation.dispose();
     this.#threads.dispose();
     this.#codexIdleSessions.dispose();
@@ -9578,6 +9598,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
     // A question to another agent's own chat starts and ends in a queue, and has no task event.
     if (event.type === "queue-changed") this.#planWaitsChanged(event.snapshot.agentId);
+    // The end of a turn or of a wait can be what a worker's result waited for.
+    if ((event.type === "turn-completed" || event.type === "waits-changed") && !this.#stopping)
+      this.#workerReports?.checkSoon();
     this.#liveVoice?.observe(event);
     if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);
