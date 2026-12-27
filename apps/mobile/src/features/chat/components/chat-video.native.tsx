@@ -8,7 +8,7 @@ import { Button, Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Play from "lucide-react-native/icons/play";
 import VideoOff from "lucide-react-native/icons/video-off";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { type CSSTransitionProperties, cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
@@ -19,6 +19,7 @@ import { useReducedMotion } from "@/shared/lib/motion";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentFrame, FILL, FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
 import { knownHostPoster, loadHostPoster } from "../model/host-video-posters";
+import { useAttachmentDownload } from "../model/large-files";
 import { playbackTime } from "../model/playback-time";
 import { shareTypeOptions } from "../model/share-file-type";
 import { knownImageDimensions, rememberImageDimensions } from "./attachment-preview";
@@ -208,12 +209,15 @@ export function ChatVideoAttachment({
   serverId,
   alignment = "left",
   unknownRatio = UNKNOWN_RATIO,
+  fileCard,
 }: {
   attachment: AttachmentSummary;
   serverId: string;
   alignment?: "left" | "right";
   /** The width over height of the frame until the video gives its first frame. */
   unknownRatio?: number;
+  /** What a video above the attachment limit shows while the host gives no poster for it. */
+  fileCard: ReactNode;
 }) {
   const text = useText();
   const { t, format, sourceText } = text;
@@ -224,6 +228,9 @@ export function ChatVideoAttachment({
   // True after a tap on Play or Retry, for a video that waits for the user.
   const [asked, setAsked] = useState(false);
   const large = attachment.size > AUTO_DOWNLOAD_BYTES;
+  // Above the attachment limit, a video downloads only after a tap, unless Settings say otherwise.
+  const { download, request } = useAttachmentDownload(serverId, attachment);
+  const limited = download === "ask";
   // A large video that is already on the phone costs no download.
   const onPhone = useMemo(() => {
     if (!large) return false;
@@ -233,7 +240,7 @@ export function ChatVideoAttachment({
   const query = useMediaFile(
     serverId,
     attachment,
-    settled && (!large || asked || onPhone || (host.done && !host.poster)),
+    settled && (onPhone || (!limited && (!large || asked || (host.done && !host.poster)))),
   );
   const uri = query.data ?? null;
   const { poster, missing } = useVideoPoster(`${serverId}:${attachment.id}`, settled ? uri : null);
@@ -317,6 +324,8 @@ export function ChatVideoAttachment({
     return saved;
   }
 
+  if (limited && !host.poster) return fileCard;
+
   return (
     <View className={`max-w-full gap-2 ${alignment === "right" ? "items-end" : "items-start"}`}>
       <View
@@ -349,7 +358,10 @@ export function ChatVideoAttachment({
           onPress={() => {
             void haptics.impact("soft");
             // The player opens when the file is here.
-            if (!uri) setAsked(true);
+            if (!uri) {
+              setAsked(true);
+              request();
+            }
             setViewing(true);
           }}
           style={FILL}
