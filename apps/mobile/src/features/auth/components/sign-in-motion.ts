@@ -1,4 +1,4 @@
-import { Easing, FadeIn, FadeInLeft, FadeInRight, FadeInUp, FadeOut, Keyframe } from "react-native-reanimated";
+import { type CSSAnimationProperties, cubicBezier, Easing, FadeOut, Keyframe } from "react-native-reanimated";
 
 /** Strong ease-out for elements that enter or leave. */
 export const SIGN_IN_EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
@@ -11,29 +11,41 @@ export const SIGN_IN_EASE_MOVE = Easing.bezier(0.32, 0.72, 0, 1);
 /** A soft, symmetric curve for text that changes in place. */
 export const SIGN_IN_TEXT_EASE = Easing.bezier(0.45, 0, 0.55, 1);
 
+// CSS animations take `cubicBezier`; `withTiming` and keyframes take a worklet `Easing` function.
+const ENTER_EASE = cubicBezier(0.23, 1, 0.32, 1);
+
 const ENTER_MS = 220;
 const EXIT_MS = 120;
 const RISE = 8;
 
+/** How one element comes in. `SignInEntrance` plays it. */
+export type Entrance = CSSAnimationProperties & { animationDelay: number; animationDuration: number };
+
 /**
- * The entrances and fades of the sign-in screen. Built-in animations apply their start values
- * before any delay, so a staggered element never shows for a frame before it animates. Reduced
- * motion keeps the fades and drops all movement.
+ * An entrance is a CSS animation, not a Reanimated `entering` animation. `entering` hides the native
+ * view until its first frame, and only the animation shows it again, so an entrance that a slow
+ * phone drops leaves the view invisible. `SignInEntrance` shows the view with a timer.
  */
+function entrance(delay: number, duration: number, offset?: { translateX: number } | { translateY: number }) {
+  const from = offset ? { opacity: 0, transform: [offset] } : { opacity: 0 };
+  const rest = offset && ("translateX" in offset ? { translateX: 0 } : { translateY: 0 });
+  const to = rest ? { opacity: 1, transform: [rest] } : { opacity: 1 };
+  return {
+    animationName: { from, to },
+    animationDuration: duration,
+    animationDelay: delay,
+    animationTimingFunction: ENTER_EASE,
+    // Holds the start values during the delay and the end values until the element settles.
+    animationFillMode: "both",
+  } satisfies Entrance;
+}
+
+/** The entrances and fades of the sign-in screen. Reduced motion keeps the fades and drops all movement. */
 export function signInMotion(reduced: boolean) {
-  const fadeIn = (delay = 0) =>
-    FadeIn.duration(ENTER_MS)
-      .delay(reduced ? 0 : delay)
-      .easing(SIGN_IN_EASE_OUT);
+  const fadeIn = (delay = 0) => entrance(reduced ? 0 : delay, ENTER_MS);
   return {
     /** An element that rises into place. `delay` staggers a group. */
-    enter: (delay = 0) =>
-      reduced
-        ? fadeIn()
-        : FadeInUp.duration(ENTER_MS)
-            .delay(delay)
-            .easing(SIGN_IN_EASE_OUT)
-            .withInitialValues({ opacity: 0, transform: [{ translateY: RISE }] }),
+    enter: (delay = 0): Entrance => (reduced ? fadeIn() : entrance(delay, ENTER_MS, { translateY: RISE })),
     /** A cross-fade in place, for text that changes but keeps its position. */
     fadeIn,
     fadeOut: FadeOut.duration(EXIT_MS),
@@ -59,19 +71,11 @@ const PANE_SHIFT = 24;
  * The entrance of one element of a pane: the elements rise in one after another, or come in from
  * the side when the pane replaces another one beside it. Reduced motion keeps only a fade.
  */
-export function paneEnter(index: number, from: PaneDirection, reduced: boolean, startMs: number) {
+export function paneEnter(index: number, from: PaneDirection, reduced: boolean, startMs: number): Entrance {
+  if (reduced) return entrance(index * PANE_STAGGER_MS, ENTER_MS);
   const delay = startMs + index * PANE_STAGGER_MS;
-  if (reduced) return FadeIn.duration(ENTER_MS).delay(index * PANE_STAGGER_MS);
-  if (from === "vertical")
-    return FadeInUp.duration(PANE_ENTER_MS)
-      .delay(delay)
-      .easing(SIGN_IN_EASE_OUT)
-      .withInitialValues({ opacity: 0, transform: [{ translateY: PANE_RISE }] });
-  const Enter = from === "left" ? FadeInLeft : FadeInRight;
-  return Enter.duration(PANE_ENTER_MS)
-    .delay(delay)
-    .easing(SIGN_IN_EASE_OUT)
-    .withInitialValues({ opacity: 0, transform: [{ translateX: from === "left" ? -PANE_SHIFT : PANE_SHIFT }] });
+  if (from === "vertical") return entrance(delay, PANE_ENTER_MS, { translateY: PANE_RISE });
+  return entrance(delay, PANE_ENTER_MS, { translateX: from === "left" ? -PANE_SHIFT : PANE_SHIFT });
 }
 
 /** The pane leaves as one piece, down a little or to the side, before the next one comes in. */
