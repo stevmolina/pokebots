@@ -931,29 +931,28 @@ async function child(root: string, policy: boolean): Promise<void> {
     check("the answer to needs_user continues the work to its end", cards(asker).length === 0);
   }
 
-  /** The person's own words can change where the work ends. */
+  /** An agent cannot end work early with a quote of the person that does not ask for it. */
   async function rescopes(): Promise<void> {
-    const quote = "I press the merge button myself tomorrow morning";
-    const scoped = await agent("Scoped", (_turn, index) =>
-      index === 0
-        ? [
-            { tool: "coding_work", args: { action: "status" }, tag: "scope-before" },
-            { tool: "coding_work", args: { action: "rescope", finish: "pull-request", quote }, tag: "scope" },
-            { opens: link(15) },
-            { text: `Opened PR ${link(15)}` },
-          ]
-        : [{ text: `Opened PR ${link(15)}` }],
-    );
+    const quote = "Fix the crash in the importer";
+    const scoped = await agent("Scoped", ({ text }, index) => {
+      if (index === 0)
+        return [
+          { tool: "coding_work", args: { action: "rescope", finish: "pull-request", quote }, tag: "scope" },
+          { opens: link(15) },
+          { text: `Opened PR ${link(15)}` },
+        ];
+      if (!text.includes("GitHub confirms")) merge(15);
+      return [{ text: `Merged ${link(15)}. The importer works.` }];
+    });
     set(15, {});
-    await say(scoped, `Fix the crash in the importer. ${quote}.`);
-    await until("the end of the rescoped work", () => work(scoped)?.state === "done");
+    await say(scoped, `${quote}.`);
+    await until("the end of the work with a refused rescope", () => work(scoped)?.state === "done");
     check(
-      "a rescope that the person's message supports is accepted",
-      tools.get("scope-before")?.contentItems[0]?.text.includes('"finish":"merged"') === true &&
-        tools.get("scope")?.success === true &&
-        work(scoped)?.criteria.finish === "pull-request" &&
-        pulls.get("acme/app#15")?.state === "open",
-      { before: tools.get("scope-before"), result: tools.get("scope") },
+      "a quote that does not ask for it cannot weaken the finish",
+      tools.get("scope")?.success === false &&
+        work(scoped)?.criteria.finish === "merged" &&
+        pulls.get("acme/app#15")?.state === "merged",
+      { result: tools.get("scope") },
     );
   }
 

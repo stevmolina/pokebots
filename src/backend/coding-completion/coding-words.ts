@@ -828,6 +828,7 @@ export const PERSON_MERGES = new RegExp(
     `\\bi(?:'ll| will)? (?:merge ${PULL_OBJECT}|(?:do|approve|handle) the merge)\\b`,
     "\\blet me (?:merge|do the merge|review)\\b",
     "\\bleave the merge to me\\b",
+    "\\bi (?:(?:will|want to) )?(?:press|hit|click|push) the merge button\\b",
     "\\byo (?:lo |la )?(?:mergeo|fusiono|hago (?:el )?merge)\\b",
     `\\b(?:it|this|nothing|the ${PULL}) (?:(?:must|should|may|can|shall)(?: not|n'?t)|cannot) be merged\\b`,
     `\\bnothing (?:should|must|can|may) be merged\\b`,

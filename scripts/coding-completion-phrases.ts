@@ -60,6 +60,7 @@ export const PHRASES: readonly PhraseCase[] = [
   { text: "Fix the bug in the parser, but do not merge", ...review },
   { text: "Implement the feature and open a PR for my review", ...review },
   { text: "Add a test for the parser. I will merge it.", ...review },
+  { text: "Fix the crash in the importer. I press the merge button myself tomorrow.", ...review },
   { text: "Refactor the API client, draft PR only", ...review },
   { text: "Fix the bug, no merge", ...review },
   { text: "Add the endpoint and leave the PR open", ...review },
