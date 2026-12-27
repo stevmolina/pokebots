@@ -67,7 +67,10 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     untrack(() => fallbackItems(initialCount, options.estimateSize, options.getItemKey, options.scrollMargin())),
   );
   const [totalSize, setTotalSize] = createSignal(initialCount * options.estimateSize(0));
-  const stableItems = new Map<VirtualItem["key"], { item: VirtualItem; update: (next: VirtualItem) => void }>();
+  const stableItems = new Map<
+    VirtualItem["key"],
+    { element?: WeakRef<TItemElement>; item: VirtualItem; update: (next: VirtualItem) => void }
+  >();
   // Within this threshold of the end, the virtualizer keeps the reader at the end when a row grows or
   // one is added. The rows end above the activity line, so a reader who scrolled up a little still
   // counts as at the end, and each growth of a streaming reply would move them down. Only a reader who
@@ -262,6 +265,16 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     }
     virtualizer.measureElement(null);
     if (detachedRows.size > 0) measureAttachedRows();
+    // The virtualizer drops each row that leaves the document, also one that comes back. Solid does not
+    // run the ref of that row again, so its size would stay the old one. Register only the lost rows.
+    if (!scrollElement?.isConnected || virtualizer.elementsCache.size >= stableItems.size) return;
+    for (const [key, { element }] of stableItems) {
+      if (virtualizer.elementsCache.has(key)) continue;
+      const row = element?.deref();
+      if (row && scrollElement.contains(row) && options.getItemKey(virtualizer.indexFromElement(row)) === key) {
+        virtualizer.measureElement(row);
+      }
+    }
   }
 
   let openingPage = false;
@@ -415,6 +428,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       // Solid can run a ref before data-index and the row contents are committed.
       queueMicrotask(() => {
         if (disposed || !options.getScrollElement()?.contains(element)) return;
+        const record = stableItems.get(options.getItemKey(virtualizer.indexFromElement(element)));
+        if (record) record.element = new WeakRef(element);
         if (element.isConnected) {
           virtualizer.measureElement(element);
           return;
