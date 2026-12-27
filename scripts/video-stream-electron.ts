@@ -172,7 +172,7 @@ async function run(): Promise<void> {
   const idleReader = idle?.body?.getReader();
   await idleReader?.read();
   await settle();
-  assert.ok(reads.length <= 4, `A reader that waits read ${reads.length} parts.`);
+  assert.ok(reads.length <= 9, `A reader that waits read ${reads.length} parts.`);
   await idleReader?.cancel();
   cases.push({ name: "a reader that waits", parts: reads.length });
 

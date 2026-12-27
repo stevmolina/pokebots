@@ -9,8 +9,8 @@ import { RemoteWorkflowError } from "./remote-service-effects";
 // Before, the first byte range that a player asked for waited for the whole file: 20 MB took about four
 // seconds on a good connection and half a minute on a slow one, and a chat read could time out behind it.
 //
-// The player gets a stream that reads parts of 128 KB. It reads two parts ahead, and up to four when the
-// player waits on a connection that answers fast, so a part never fills a slow connection for long.
+// The player gets a stream that reads parts of 128 KB. It reads two parts ahead, and up to eight while
+// the parts come fast, so a seek is short and the parts never fill a slow connection for long.
 // A player that stops reading, such as a paused one or one that left the page, starts no more parts.
 // A chat read goes before the next part, and a poster of the same server waits for a player that waits.
 //
@@ -22,10 +22,10 @@ export const MEDIA_PART_BYTES = 128 * 1024;
 const CACHE_BYTES = 64 * 1024 * 1024;
 const CACHE_TTL_MS = 60 * 60_000;
 const MIN_AHEAD = 2;
-const MAX_AHEAD = 4;
+const MAX_AHEAD = 8;
 /** All players of one server together. */
-const PARTS_PER_SERVER = 4;
-/** A part that takes longer than this fills the connection, so more parts at once only delay the chat. */
+const PARTS_PER_SERVER = 8;
+/** A part that takes longer than this fills the connection, so fewer parts go at once. */
 const FAST_PART_MS = 500;
 /** A poster waits for a player at most this long. */
 const POSTER_HOLD = "2 seconds";
@@ -75,6 +75,8 @@ export class RemoteMediaStreams {
   readonly #permits = new Map<string, Semaphore.Semaphore>();
   /** The players that wait for a part now, for each server. */
   readonly #hungry = new Map<string, { count: number; fed: Deferred.Deferred<void> }>();
+  /** The parts that a player reads ahead, as the connection of each server showed before. */
+  readonly #ahead = new Map<string, number>();
   #bytes = 0;
 
   constructor(options: RemoteMediaStreamsOptions) {
@@ -138,18 +140,16 @@ export class RemoteMediaStreams {
 
   #stream(file: MediaFile, reader: symbol, start: number, end: number): ReadableStream<Uint8Array> {
     let position = start;
-    let ahead = MIN_AHEAD;
     const last = Math.floor(end / MEDIA_PART_BYTES);
     const next = Effect.fn("RemoteMedia.next")(
       { self: this },
       function* (this: RemoteMediaStreams, controller: ReadableStreamDefaultController<Uint8Array>) {
         const index = Math.floor(position / MEDIA_PART_BYTES);
+        const ahead = this.#ahead.get(file.serverId) ?? MIN_AHEAD;
         for (let other = index + 1; other <= Math.min(last, index + ahead - 1); other += 1)
           this.#start(file, other, reader);
         const ready = this.#peek(file, index);
-        const asked = this.#now();
         const { bytes } = ready ?? (yield* this.#whileHungry(file.serverId, this.#part(file, index, reader)));
-        if (!ready) ahead = this.#now() - asked < FAST_PART_MS ? Math.min(MAX_AHEAD, ahead + 1) : MIN_AHEAD;
         const from = position - index * MEDIA_PART_BYTES;
         const piece = bytes.slice(from, Math.min(bytes.byteLength, end + 1 - index * MEDIA_PART_BYTES));
         position += piece.byteLength;
@@ -222,7 +222,11 @@ export class RemoteMediaStreams {
       if (pending.readers.size === 0)
         return yield* new RemoteWorkflowError({ cause: new Error("No player needs this part.") });
       const start = index * MEDIA_PART_BYTES;
+      const asked = this.#now();
       const part = yield* this.#options.read(file.serverId, file.attachmentId, start, MEDIA_PART_BYTES);
+      const ahead = this.#ahead.get(file.serverId) ?? MIN_AHEAD;
+      const fast = this.#now() - asked < FAST_PART_MS;
+      this.#ahead.set(file.serverId, fast ? Math.min(MAX_AHEAD, ahead + 1) : Math.max(MIN_AHEAD, ahead - 1));
       if (part.bytes.byteLength !== Math.min(MEDIA_PART_BYTES, part.size - start))
         return yield* new RemoteWorkflowError({ cause: new Error("The server sent an incomplete part.") });
       // After `forget` or `clear`, the part is not in the list.
