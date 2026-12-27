@@ -391,6 +391,7 @@ import { LocalServers, sandboxArguments } from "./local-servers/local-servers";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
+import { isHotKeyHeldAlone } from "./mac-hot-key-probe";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
 import { MachineMetricsSampler } from "./machine-metrics";
 import {
@@ -1504,7 +1505,12 @@ export async function createApplicationServices({
   const quickChatSettings = new QuickChatSettingsService({
     store: quickChatPreference,
     window: quickChat,
-    shortcut: new QuickChatShortcut(globalShortcut, () => quickChat.toggle(), onXWayland()),
+    shortcut: new QuickChatShortcut(
+      globalShortcut,
+      () => quickChat.toggle(),
+      onXWayland(),
+      process.platform === "darwin" ? isHotKeyHeldAlone : undefined,
+    ),
     picker: screenPicker,
   });
   teardown.push(TEARDOWN_ORDER.quickChat, "Quick Chat", () => quickChatSettings.destroy());

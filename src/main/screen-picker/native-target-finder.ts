@@ -44,6 +44,13 @@ export type AppIconSource =
   | { kind: "bundle" | "executable"; path: string }
   | { kind: "bitmap"; pixels: Buffer; width: number; height: number };
 
+/** BGRA with premultiplied alpha, as Electron takes it. */
+export interface WindowPixels {
+  pixels: Buffer;
+  width: number;
+  height: number;
+}
+
 export interface NativeTargetFinder {
   /** False when the system lets this app see windows but no items in them. It never asks the user. */
   canReadItems: () => boolean;
@@ -53,7 +60,11 @@ export interface NativeTargetFinder {
   itemAt: (point: PickPoint, window: PickWindow) => Effect.Effect<PickItem | null>;
   /** Reads text of other apps, so only an explicit pick calls it. */
   describe: (point: PickPoint, window: PickWindow) => Effect.Effect<PickDescription>;
+  /** The Dock while it shows, or null. One that hides itself comes out over the windows in the work area. */
+  dock?: () => Effect.Effect<Rectangle | null>;
   iconSource: (window: PickWindow) => AppIconSource | null;
+  /** Reads a window that `desktopCapturer` does not list. Missing where it lists each window of `windows`. */
+  windowPixels?: (window: PickWindow) => WindowPixels | null;
   /** The picker stopped: puts back what the finder changed in other apps. */
   release: () => void;
 }
