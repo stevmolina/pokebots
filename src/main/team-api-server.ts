@@ -60,6 +60,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-p
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
@@ -69,9 +70,11 @@ import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import { AGENT_THREAD_LINEAGE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-replies-v1";
@@ -110,6 +113,7 @@ import {
   AGENT_PUBLISH_CAPABILITY,
   AGENT_UPDATE_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
+  ATTACHMENT_POSTER_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
   BROWSER_SECRET_VAULT_CAPABILITY,
@@ -422,10 +426,12 @@ import { routeAgentNotificationLevels } from "./team-api/route-agent-notificatio
 import { routeAgentPendingRuntime } from "./team-api/route-agent-pending-runtime";
 import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
+import { routeAgentQueueWaits } from "./team-api/route-agent-queue-waits";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
 import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
+import { routeAgentThreadPurpose } from "./team-api/route-agent-thread-purpose";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
 import { routeAgentThreadRuntime } from "./team-api/route-agent-thread-runtime";
@@ -1874,9 +1880,13 @@ export class TeamApiServer {
       if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
+      const hiddenTask = (agentId: string, taskId: string) =>
+        agentTasks?.listTasks(agentId).tasks.some((task) => task.id === taskId && hiddenThread(task.threadId)) ?? false;
+      if ((await routeAgentQueueWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
       if ((await routeAgentThreadQueue(context, agentTasks, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWorkers(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadLineage(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadPurpose(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRequests(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentUsageLimit(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentPendingRuntime(context, this.#options.agents, hidden)) === "handled") return;
@@ -2122,8 +2132,9 @@ export class TeamApiServer {
   }
 
   #routeFiles(context: TeamApiRequestContext): Promise<RouteOutcome> {
-    // A file of a shared room, and its preview, are for the server owner only (`shared-rooms-v1`).
-    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/preview)?$/);
+    // A file of a shared room is for the server owner only (`shared-rooms-v1`), and so is each address
+    // under it, such as its preview and its poster.
+    const attachment = context.url.pathname.match(/^\/v1\/attachments\/([^/]+)(?:\/[^/]+)?$/);
     if (
       attachment &&
       context.member.role !== "owner" &&
@@ -2134,6 +2145,7 @@ export class TeamApiServer {
       agents: this.#options.agents,
       mailbox: this.#options.mailbox,
       attachmentPreviews: this.#options.attachmentPreviews,
+      attachmentPosters: this.#options.attachmentPosters,
     });
   }
 
@@ -3501,6 +3513,7 @@ export class TeamApiServer {
         if (capability === BRAIN_CAPABILITY) return this.#options.brain !== undefined;
         if (capability === MCP_SERVERS_CAPABILITY) return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
+        if (capability === ATTACHMENT_POSTER_CAPABILITY) return this.#options.attachmentPosters !== undefined;
         if (capability === GEMINI_LIVE_CAPABILITY)
           return this.#options.liveVoice?.gemini !== undefined && geminiLiveEnabled();
         if (capability === LIVE_VOICE_CAPABILITY || capability === LIVE_VOICE_THREAD_CAPABILITY)
@@ -3599,6 +3612,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         // The queue list uses the agent operations, which every host has.
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
+        // The read uses the agent operations, which every host has.
+        if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY) return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3607,6 +3622,8 @@ export class TeamApiServer {
         if (capability === AGENT_TASK_SUBAGENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_THREAD_PURPOSE_CAPABILITY || capability === AGENT_THREAD_HOME_CAPABILITY)
+          return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_RUNTIME_CAPABILITY || capability === AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
           return this.#options.agentTasks !== undefined;
         if (capability === ARTIFACT_REQUEST_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3953,6 +3970,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   )
     return "channel-chats-v1";
   if (event.type === "agent-session-settings-changed") return AGENT_SESSION_SETTINGS_CAPABILITY;
+  if (event.type === "queue-waits-changed") return AGENT_QUEUE_WAITS_CAPABILITY;
   if (event.type === "message-pins-changed") return MESSAGE_PINS_CAPABILITY;
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;

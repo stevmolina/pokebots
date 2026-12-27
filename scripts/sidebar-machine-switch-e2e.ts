@@ -103,3 +103,5 @@ try {
   writeFileSync(resolve(out, "report.json"), JSON.stringify(report, null, 2));
   await browser.close();
 }
+// The same CI step runs the check of each server state.
+await import("./sidebar-machine-switch-settle-e2e");

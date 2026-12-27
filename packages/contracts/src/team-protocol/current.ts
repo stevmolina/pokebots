@@ -29,6 +29,7 @@ import { AGENT_PENDING_RUNTIME_CAPABILITY } from "./agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
+import { AGENT_QUEUE_WAITS_CAPABILITY } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
@@ -39,10 +40,12 @@ import { AGENT_TASKS_SUMMARY_CAPABILITY } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "./agent-thread-files-v1";
+import { AGENT_THREAD_HOME_CAPABILITY } from "./agent-thread-home-v1";
 import { AGENT_THREAD_LINEAGE_CAPABILITY } from "./agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "./agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "./agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_AUTO_CAPABILITY, AGENT_THREAD_PLACEMENT_CAPABILITY } from "./agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "./agent-thread-purpose-v1";
 import { AGENT_THREAD_QUEUE_CAPABILITY } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
@@ -55,7 +58,9 @@ import { AGENT_WAITS_CAPABILITY } from "./agent-waits-v1";
 import { AGENT_WELCOME_CAPABILITY } from "./agent-welcome-v1";
 import { AGENT_WORKERS_CAPABILITY } from "./agent-workers-v1";
 import { ARTIFACT_REQUEST_CAPABILITY } from "./artifact-request-v1";
+import { ATTACHMENT_POSTER_CAPABILITY } from "./attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "./attachment-preview-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "./attachment-ranges-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
 import { BRAIN_CONTEXT_CAPABILITY } from "./brain-context-v1";
@@ -390,6 +395,7 @@ export {
   AGENT_PLAN_CARD_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_QUEUE_TASK_CAPABILITY,
+  AGENT_QUEUE_WAITS_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -408,7 +414,9 @@ export {
   AGENT_WAITS_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
+  ATTACHMENT_POSTER_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
+  ATTACHMENT_RANGES_CAPABILITY,
   BACKGROUND_PROCESSES_CAPABILITY,
   BITWARDEN_CONNECTOR_CAPABILITY,
   BROWSER_COLOR_SCHEME_CAPABILITY,
@@ -934,6 +942,11 @@ const TEAM_CAPABILITY_REGISTRY = [
   [SHIPLY_CAPABILITY, V10],
   [ROOM_THREADS_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_AUTO_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_PURPOSE_CAPABILITY, V10],
+  [AGENT_QUEUE_WAITS_CAPABILITY, POKEBOTS],
+  [AGENT_THREAD_HOME_CAPABILITY, POKEBOTS],
+  [ATTACHMENT_POSTER_CAPABILITY, POKEBOTS],
+  [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

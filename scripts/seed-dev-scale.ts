@@ -4,6 +4,11 @@
 // channels and large images, written through the same public stores as the
 // showcase so the app reads them back exactly as it reads its own writes.
 
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import {
   type AgentSummary,
   type AttachmentSummary,
@@ -28,11 +33,27 @@ export interface SeedScale {
   channelMessages: number;
   // Large images, all in the first scaled agent's conversation.
   attachments: number;
+  // Short test videos and `LONG_VIDEOS` long ones, all in the first scaled agent's conversation. Needs `ffmpeg`.
+  videos: number;
 }
 
-export const NO_SCALE: SeedScale = { agents: 0, messages: 0, channels: 0, channelMessages: 0, attachments: 0 };
+export const NO_SCALE: SeedScale = {
+  agents: 0,
+  messages: 0,
+  channels: 0,
+  channelMessages: 0,
+  attachments: 0,
+  videos: 0,
+};
 
-const SCALE_KEYS: readonly (keyof SeedScale)[] = ["agents", "messages", "channels", "channelMessages", "attachments"];
+const SCALE_KEYS: readonly (keyof SeedScale)[] = [
+  "agents",
+  "messages",
+  "channels",
+  "channelMessages",
+  "attachments",
+  "videos",
+];
 
 const SCALE_LIMITS: Record<keyof SeedScale, number> = {
   agents: 500,
@@ -40,6 +61,7 @@ const SCALE_LIMITS: Record<keyof SeedScale, number> = {
   channels: 100,
   channelMessages: 50_000,
   attachments: 200,
+  videos: 60,
 };
 
 /** Reads `agents:10,messages:2000,channels:5,attachments:20`. Unknown keys and bad counts throw. */
@@ -57,6 +79,9 @@ export function parseSeedScale(raw: string): SeedScale {
     }
     scale[name] = count;
     if (name === "channelMessages") channelMessagesSet = true;
+  }
+  if (scale.videos > 0 && scale.agents === 0) {
+    throw new Error("--scale videos go into the first scaled agent, so agents must be at least 1.");
   }
   if (!channelMessagesSet) scale.channelMessages = scale.messages;
   if (scale.attachments > 0 && scale.agents === 0) {
@@ -241,6 +266,48 @@ function scaledTask(
   };
 }
 
+/** The long videos that a seed with `videos` adds: enough to measure play and seek on a slow link. */
+const LONG_VIDEOS = 6;
+
+interface TestVideo {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** Makes one test video with a moving picture, a clock and a tone. No real recording is used. */
+async function testVideo(folder: string, name: string, size: string, seconds: number, rate: string, tail: boolean) {
+  const path = join(folder, name);
+  const source = `testsrc2=size=${size}:rate=30:duration=${seconds}`;
+  const args = ["-v", "error", "-y", "-f", "lavfi", "-i", source, "-f", "lavfi", "-i", `sine=440:duration=${seconds}`];
+  args.push("-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-b:v", rate, "-maxrate", rate);
+  // The index of the file (`moov`) is at its start, as in a web video, or at its end, as a camera writes it.
+  args.push("-bufsize", rate, "-c:a", "aac", "-shortest", ...(tail ? [] : ["-movflags", "+faststart"]), path);
+  await promisify(execFile)("ffmpeg", args);
+  return { name, bytes: new Uint8Array(await readFile(path)) } satisfies TestVideo;
+}
+
+/** Short clips of about 300 KB, then long videos of about 20 MB. Every second long video has its index at the end. */
+async function testVideos(count: number): Promise<TestVideo[]> {
+  if (count === 0) return [];
+  const folder = await mkdtemp(join(tmpdir(), "openbot-seed-videos-"));
+  try {
+    const [clip, front, tail] = await Promise.all([
+      testVideo(folder, "clip.mp4", "360x640", 15, "110k", false),
+      testVideo(folder, "long.mp4", "1280x720", 60, "2600k", false),
+      testVideo(folder, "long-tail.mp4", "1280x720", 60, "2600k", true),
+    ]);
+    return [
+      ...Array.from({ length: LONG_VIDEOS }, (_, index) => {
+        const video = index % 2 === 0 ? front : tail;
+        return { ...video, name: video.name.replace(".mp4", `-${index + 1}.mp4`) };
+      }),
+      ...Array.from({ length: count }, (_, index) => ({ ...clip, name: `clip-${index + 1}.mp4` })),
+    ];
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 export interface ScaledSeedOptions {
   agentStore: AgentStore;
   mailbox: MailboxStore;
@@ -292,6 +359,26 @@ export async function seedScale(options: ScaledSeedOptions): Promise<void> {
           source: "assistant",
           text: `Image ${image + 1} of the generated set.`,
           createdAt: new Date(now - 30 * 60_000 + image * 1_000).toISOString(),
+          status: "completed",
+          attachments: [attachment],
+        });
+      }
+      for (const [position, video] of (await testVideos(scale.videos)).entries()) {
+        const attachment = await runCauseEffect(
+          mailbox.storeGeneratedAttachment({
+            ...video,
+            mimeType: "video/mp4",
+            ownerAgentId: agentId,
+            ownerThreadId: threadId,
+          }),
+        );
+        transferDirectories.push(`generated/${attachment.id}`);
+        messages.push({
+          id: `${agentId}-video-${position}`,
+          author: "assistant",
+          source: "assistant",
+          text: `Video ${video.name}.`,
+          createdAt: new Date(now - 20 * 60_000 + position * 1_000).toISOString(),
           status: "completed",
           attachments: [attachment],
         });

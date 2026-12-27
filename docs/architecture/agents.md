@@ -7,7 +7,8 @@ messages, runs routines, and answers pending questions and approvals for an enab
 reads delivery results, changes the agent's model and account, and starts a new chat. [docs/automation.md](../automation.md) has the routes and the
 commands. The listener runs only while at least one agent has `allowAutomation`, and binds
 `127.0.0.1` on a free port. It writes the URL and a new bearer token to `<userData>/automation/`
-(folder `0700`, files `0600`) and deletes them when it stops. It refuses any request with an
+(folder `0700`, files `0600`) and deletes them when it stops. It also copies `resources/cli/wake.sh` and
+`wake.ps1` there, so the path in a prompt stays the same after an update, and keeps them when it stops. It refuses any request with an
 `Origin` header or a foreign `Host` before it checks the token, so a web page cannot reach it. Each
 agent accepts at most `automationRunsPerHour` messages and routine runs from scripts in one hour, so
 a script that loops cannot spend the user's quota. The value is an account default
@@ -16,10 +17,23 @@ Agents › Local scripts.
 
 A run is a manual routine run with the payload after the instruction, so no Team API protocol, run
 kind or sender changes. The payload is in the run row, and `resumePendingRuns` sends it again after a
-crash. The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
+crash. The `run-created` event of a script run keeps its `waitId`, so the recovery wakes only the wait
+that the event named; a run that an older version made has no such record and wakes no wait. The run row
+gets its delivery in one transaction with the woken wait. One gap stays: when the host dies after it
+stored the delivery and before that transaction, the turn can start on the next start before the
+recovery, and then its input does not repeat the request of the wait.
+
+`idempotencyKey` needs no column. `scriptRunId` (`src/backend/agent/routine-run-key.ts`) makes the run ID
+from the agent, the routine and the key, so the primary key of the run table allows one run for each
+event, and the event keeps a digest of the payload and `waitId` to refuse another event with the same key.
+`RoutineScheduler` shares one delivery attempt between requests at the same time and the recovery, and
+the delivery has its own mailbox key from the run ID. `admit` takes a slot of the hourly limit only for a
+new run. The key lasts as long as the run row, which only a delete of the routine or the agent removes.
+
+The flag is in `agent_json` and needs no migration; a profile without it is off. Only the user
 changes it: the general Team API agent parser and the agent profile tools do not accept it, the
 general remote IPC update refuses it, and duplication does not copy it. When the flag is
-on, the developer instructions name the two file paths, never the token.
+on, the developer instructions name the path of the wake command, never the token.
 
 An owner or administrator can also change the flag through the existing `agent-host-settings-v1`
 routes. Desktop, web and mobile clients use these routes. The general agent update route keeps
@@ -559,11 +573,40 @@ capability gets only the hue. A create sends the hue, then sets the colour; a fa
 does not fail the create. The web client (`web-runtime.ts`, `web-client-context.tsx`) does the same
 and keeps the list in its state.
 
+## Quick Chat
+
+Quick Chat is a chat bar in a window of its own above the other apps, on macOS, Windows and Linux X11.
+It uses the window kind, the pointer rules and the chat log of the agent dock.
+
+- The main renderer owns the conversations. `QuickChatHost.tsx` publishes the agents of the active
+  server and the chat of the last used agent, also for a joined server. It saves the last used agent of
+  each server on this computer.
+- `src/main/quick-chat-window.ts` makes the window 4 seconds after the start, hidden, so an opening is
+  immediate. It opens on the display with the pointer. It sends the messages itself, with the same
+  service as the agent dock, and gives the other actions to the main renderer.
+- `src/main/quick-chat-settings.ts` applies the saved choice (`pokebots-quick-chat-v1.json`) to the
+  window, the global shortcut and the menu bar item. Quick Chat is on until the user turns it off. A
+  shortcut that another app holds stays the choice of the user, and Settings shows that it is taken.
+- `src/main/screen-picker/screen-picker-controller.ts` is Point and Chat. While it runs, one transparent
+  overlay on each display takes the pointer. A target finder for each system (macOS, Windows, X11) reads
+  the windows and items under it. A picture is made only after a click or a drag, and it stays in memory
+  until the message goes out. The page of the bar gets only the chips of the picks.
+- `src/main/quick-chat-sender.ts` sends the picks: each picture is a PNG attachment, and its app name,
+  window title, page and selected text are a `quote` tag with the id `screen:<n>`
+  (`packages/contracts/src/screen-context.ts`). Each server in the support window takes both, so there is
+  no capability for it. A retry uses the pictures that already arrived.
+- A server and native Wayland have no window above the apps, so Settings says that Quick Chat does not
+  work there. The browser client and the phone have no Quick Chat for the same reason.
+
+`bun scripts/linux-quick-chat-e2e.ts` runs it on an X11 desktop after `bun run build`.
+`bun scripts/linux-point-and-chat-e2e.ts` picks from other apps and reads what the agent of this computer,
+of a joined server and of an older server got.
+
 ## Agent chat colours
 
 An agent can have a chat colour, `chatColor` (`#rrggbb`, lower case), for its chat bubbles. On the
-desktop and in the web client, only the agent dock draws it; the chat draws neutral bubbles. It is
-not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
+desktop and in the web client, only the agent dock and Quick Chat draw it; the chat draws neutral
+bubbles. It is not the avatar colour, and it does not change `avatarColor` or `avatarHue`. `chatColor: null`
 removes it. The colour is in `agent_json`, and an instance transfer carries it. A team member record
 has an optional `chatColor` that comes from the member's account.
 
@@ -652,11 +695,35 @@ The frozen `agent-tasks-v1` wire carries 1 to 4, so the host sends a higher limi
 descriptor has `concurrentTurns: false` (custom ACP agents) gets 1, and its chat and tasks run one
 turn at a time. Other task messages wait with a `hold` reason: `task-limit`, `agent-restarting`,
 `usage-limit`, `server-busy`, `agent-busy` or `one-turn`. The server-wide `TurnSlots` limit is
-separate: `MemoryHold.turnLimit` gives the `turnLimit` that an owner or admin chose (1 to
+separate: `MemoryHold.turnBudget` gives the `turnLimit` that an owner or admin chose (1 to
 `HOST_TURN_LIMIT_MAX`, 128, also above the automatic value, or `"unlimited"` for no limit), else the
 memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low memory still holds a new turn. Server Settings > General
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
+
+A message that waits is shown, never read as finished. `DrainScheduler.queueWaits` gives one
+`AgentQueueWait` for each chat (the agent's own chat and each side thread) that has no turn and has an
+open message: `queued` or `starting`, when the host accepted the message, and for `queued` a reason
+(`server-full`, `low-memory`, `agent-busy`, `usage-limit`, `sign-in`, `provider-starting` or `other`).
+The read changes nothing. `QueueWaitTracker` sends `queue-waits-changed` only when a wait appears,
+changes or ends, and checks again every 5 seconds only while a wait exists. Desktop, web and phone
+derive the chat state with `chatRun` and `taskQueueStatus` (`packages/team-client/src/chat-state.ts`):
+needs the user, usage limit, working, starting, queued, failed, done. A queued chat stays in Working.
+`scripts/queue-wait-status-e2e.ts` checks it.
+
+A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
+an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
+background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message
+starts at once while background work fills the rest. A queue keeps its order: background work ahead of a
+person's message in the same chat starts with the priority of that person. Three more limits apply to background turns only.
+One agent uses at most half of the background slots; its task limit can only lower that. At most
+`BACKGROUND_STARTS_AT_ONCE` (2) start their provider together, so routines that are due at the same
+minute start one after the other; their runs keep their scheduled time and their order. A start that
+takes more than 15 seconds no longer holds the next one. On a server, `PressureGovernor`
+(`src/main/server-pressure.ts`) also reads the pressure stall information of the kernel every 5 seconds:
+after 2 high samples it halves the background turns, down to 1, and after each 30 calm seconds it gives
+one back. It never stops a turn, never changes a total that an owner or admin set, and limits nothing on
+a kernel that reports no pressure.
 
 The chat header shows a tab for the main thread and one for each open side thread, a "+" button and a
 menu of all threads with an "Archived" group (`packages/ui/src/features/conversation/threads/`). The
@@ -701,8 +768,9 @@ its own transcript, with a note that workspace files were not rolled back. A bra
 open-thread limit.
 
 The agent starts a side thread with the `start_task` OpenBot tool from its own chat, another task,
-a channel or a messaging conversation. These callers share the limit of 8 unfinished tasks. On desktop and
-the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
+a channel or a messaging conversation. These callers share the limit of 8 unfinished tasks. It shows as
+internal work in the chat that asked, until a person makes it a chat of its own (`agent-thread-purpose-v1` in
+[team-api.md](team-api.md)). An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. A message to a
 running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
 and the provider steers natively, as in the main chat. Stop interrupts the task turn; close moves
@@ -846,6 +914,16 @@ cannot see it. The channel threads of the agent
 (`ChannelStore.contextThreadsForAgent`) are retired too, and their work steps are saved. A channel
 turn also carries its own self-contained context packet. The instance transfer file keeps `taskLimit`, and its server
 preferences keep the host turn limits.
+
+### Coding completion
+
+`CodingChats` (`src/backend/coding-completion/coding-chats.ts`) connects the coding completion engine to
+the chats. `#sendUserMessage` gives each message of a person to the engine before anything can start its
+turn. The chat of an open request is in `backgroundWork` of the runtime snapshot, so each client, also a
+released one, shows it in Working. `AttentionRegistry.askHostQuestion` shows the question of the host as a
+detached prompt with no provider client. A wake is a message with the sender `coding-completion`: it does
+not promote internal work, close a question, retry a usage limit or count as a message of the person. See
+[Coding completion](../coding-completion.md).
 
 ### Run on
 
@@ -999,6 +1077,26 @@ caller's queued requests to the target before it sends `turn/interrupt`, because
 turn drains the queue as it completes. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
+
+A worker (an internal thread that `start_agent_task`, or `send_message` with `newThread`, made) can end its
+first turn before the work is done, such as with "I wait for capacity". Each later turn that has an answer
+also reports to the chat that asked, whatever started it: a script event, the provider, another agent, or
+a late answer. No word in the text decides this. `AgentTasks.requestToAnswer` holds the rules and
+`TurnLifecycle` applies them at the end of the turn. There is no report when the turn told that chat itself,
+when internal or background work of the worker still runs, when a person stopped the worker, for a quiet
+routine run, or in a thread in which a person wrote (it is then a chat of its own). A turn that the chat
+itself asked for reports also with no answer. When a person stopped the turn that launched the work, the
+result shows in the chat and wakes nobody. A restart is not a Stop: the delivery keeps the restart reason,
+and a Stop keeps none.
+
+The end of a turn and its report are two writes, so a crash between them lost the report.
+`WorkerReports` (`src/backend/agent-tasks/worker-reports.ts`) looks for such results after the boot
+recovery, after the provider history import, after a lost provider process, and one second after a turn or
+a wait ends. It reads only the last turn of each open internal thread with activity in the last 24 hours,
+and only when that turn started in that time, so an upgrade does not replay old work. The result gets the
+same id as at the end of the turn (`agent-task-result:<delivery>[:<turn>]` or `auto-result:<turn>:<message>`),
+so a chat gets it once. A turn that the provider started itself, after the first result, is not in this check:
+nothing stored says whether that turn ended quiet.
 
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).

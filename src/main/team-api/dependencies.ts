@@ -1,4 +1,5 @@
 import type { SharedRoomsRequest, SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import type { Effect } from "effect";
 import type { BrainService } from "../../backend/brain-service";
 import type { ChannelService } from "../../backend/channel-service";
@@ -194,6 +195,7 @@ type TeamApiAgentMethods = Pick<
   | "sendMessage"
   | "listQueue"
   | "listActiveQueues"
+  | "listQueueWaits"
   | "acknowledgeFailedTurn"
   | "setMessageReaction"
   | "deleteConversationMessage"
@@ -443,6 +445,8 @@ export type TeamApiAgentTasks = Pick<
   AgentService,
   | "listAgents"
   | "listTasks"
+  | "launchedTaskIds"
+  | "orphanTaskIds"
   | "readTask"
   | "readTaskPage"
   | "readTaskAround"
@@ -452,6 +456,7 @@ export type TeamApiAgentTasks = Pick<
   | "closeTask"
   | "reopenTask"
   | "renameTask"
+  | "promoteTask"
   | "updateTaskRuntime"
   | "deleteTask"
   | "listTaskReads"
@@ -750,6 +755,13 @@ export interface TeamApiAttachmentPreviews {
    */
   cachedCopy?(attachmentId: string): Effect.Effect<PreviewFile | null>;
 }
+/** `attachment-poster-v1`: the small picture of a video attachment (`VideoPosters`). */
+export interface TeamApiAttachmentPosters {
+  /** Null when the host cannot decode the video. Fails when it cannot make the picture now. */
+  poster(attachmentId: string, source: PreviewFile): Effect.Effect<AttachmentPoster | null, unknown>;
+  /** The poster on disk, with no read of the video. Undefined when it is not made yet. */
+  kept(attachmentId: string): Effect.Effect<AttachmentPoster | null | undefined>;
+}
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,
   "getSnapshot" | "mutate" | "removeAgent" | "placeDuplicateAfter" | "withProfileAssignment"
@@ -959,6 +971,7 @@ export interface TeamApiOptions {
   mailbox: TeamApiMailbox;
   /** Present, so the host advertises `attachment-preview-v1` and serves small copies of its pictures. */
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
+  attachmentPosters?: TeamApiAttachmentPosters | undefined;
   browser: TeamApiBrowser;
   browserView?: TeamApiBrowserView | undefined;
   /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */

@@ -139,6 +139,7 @@ export const messages = {
   "conversation.threads.error.archive": "Der Chat konnte nicht abgeschlossen werden.",
   "conversation.threads.error.restore": "Der Chat konnte nicht wiederhergestellt werden.",
   "conversation.threads.error.rename": "Der Chat konnte nicht umbenannt werden.",
+  "conversation.threads.error.promote": "Diese Arbeit konnte nicht als Chat angezeigt werden.",
   "conversation.threads.error.runtime": "Das Modell dieses Chats konnte nicht geändert werden.",
   "conversation.threads.runtimeNote":
     "Gilt nur für diesen Chat. Der Agent und seine anderen Chats behalten ihr Modell.",

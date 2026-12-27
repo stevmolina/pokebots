@@ -1,11 +1,13 @@
 // Runs `resources/cli/openbot-cli.mjs` as a child process against the real `AutomationServer` on a
 // loopback port. The agent service behind the server is a small in-memory stand-in: a message gets a
 // delivery that moves from queued to running to its end each time the CLI reads it. The script checks
-// the CLI's output and exit codes for each outcome and that the token never reaches the output.
+// the CLI's output and exit codes for each outcome and that the token never reaches the output. It also
+// checks the `idempotencyKey` of the routine run route: a repeat gives the same answer and uses no slot of
+// the hourly limit. `scripts/routine-wake-e2e.ts` checks the same key with the real agent service.
 // Writes .openbot-build/automation-cli-e2e/report.json. Run: `bun scripts/automation-cli-e2e.ts`.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
@@ -13,11 +15,13 @@ import {
   DEFAULT_AGENT_DEFAULTS,
   type QueueDelivery,
   type QueuedMessageReceipt,
+  type RoutineRun,
   type UpdateAgentInput,
 } from "@pokebots/contracts/ipc";
 import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context-reset-v1";
 import { Effect } from "effect";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
+import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { AutomationServer, type UpdatedAgent } from "../src/main/automation-server";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/automation-cli-e2e");
@@ -73,6 +77,8 @@ const models = [
 const deliveries = new Map<string, FakeDelivery>();
 const updates: UpdateAgentInput[] = [];
 const cleared: string[] = [];
+const keyedRuns = new Map<string, Pick<RoutineRun, "id" | "deliveryId" | "status">>();
+let runCount = 0;
 let busy = false;
 /** The account default "Requests an hour" of Server Settings › Agents › Local scripts. */
 let automationRunsPerHour = DEFAULT_AGENT_DEFAULTS.automationRunsPerHour;
@@ -97,8 +103,22 @@ const options: ConstructorParameters<typeof AutomationServer>[0] = {
   listAgents: () => agents,
   agentDefaults: () => ({ ...DEFAULT_AGENT_DEFAULTS, automationRunsPerHour }),
   listModels: () => models,
-  listRoutines: () => [],
-  runRoutine: () => Effect.die(new Error("No routine runs in this test.")),
+  wakeCommands: resolve(CLI, ".."),
+  listRoutines: () => [{ id: "routine-1", name: "Wake", active: false }],
+  // As the routine scheduler: the first request of a key asks for a slot, and a repeat gets the same run.
+  runRoutine: (input) =>
+    Effect.try({
+      try: () => {
+        const known = input.idempotencyKey === undefined ? undefined : keyedRuns.get(input.idempotencyKey);
+        if (known) return known;
+        input.admit?.();
+        runCount += 1;
+        const run = { id: `run-${runCount}`, deliveryId: `run-delivery-${runCount}`, status: "queued" as const };
+        if (input.idempotencyKey !== undefined) keyedRuns.set(input.idempotencyKey, run);
+        return run;
+      },
+      catch: (cause) => new AgentLifecycleFailed({ operation: "run routine", cause }),
+    }),
   sendMessage: (input) => {
     const id = `delivery-${deliveries.size + 1}`;
     const outcome: Outcome =
@@ -324,6 +344,34 @@ try {
   await check("a raised limit accepts the next message at once", ["run", "Ada", "hello"], 0, () => {
     return deliveries.size === beforeLimit + 1;
   });
+  automationRunsPerHour = 5;
+  const run = async (body: Record<string, string>) => {
+    const response = await fetch(
+      `${readFileSync(join(root, "url"), "utf8")}/v1/agents/agent-ada/routines/routine-1/run`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${newToken}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    return `${response.status} ${await response.text()}`;
+  };
+  const plainRun = await run({ payload: "x" });
+  const keyed = [];
+  for (let index = 0; index < 4; index++) keyed.push(await run({ payload: "x", idempotencyKey: "event-1" }));
+  const overLimit = await run({ payload: "x", idempotencyKey: "event-2" });
+  const repeatOverLimit = await run({ payload: "x", idempotencyKey: "event-1" });
+  checks.push({
+    name: "a routine run with no key keeps its answer, and repeats of a key give one run and use one slot",
+    passed:
+      plainRun === '202 {"runId":"run-1","deliveryId":"run-delivery-1"}' &&
+      [...keyed, repeatOverLimit].every(
+        (answer) => answer === '202 {"runId":"run-2","deliveryId":"run-delivery-2","status":"queued"}',
+      ) &&
+      overLimit.startsWith("429 ") &&
+      runCount === 2,
+    detail: { plainRun, keyed, overLimit, repeatOverLimit },
+  });
   busy = true;
   await check("a refused update exits 1 with its reason", ["agent", "set-account", "Ada", "default"], 1, (run) => {
     return run.stderr.includes("Wait until the agent is idle.");
@@ -333,6 +381,13 @@ try {
   });
   busy = false;
   await Effect.runPromise(server.stop());
+  checks.push({
+    name: "the wake commands stay for the owner only when the app stops, and the token goes",
+    passed:
+      ["wake.sh", "wake.ps1"].every((name) => (statSync(join(root, name)).mode & 0o777) === 0o600) &&
+      !existsSync(join(root, "token")),
+    detail: null,
+  });
   await check("a stopped app exits 5", ["list"], 5, (run) => run.stderr.includes("OpenBot is not running"));
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),

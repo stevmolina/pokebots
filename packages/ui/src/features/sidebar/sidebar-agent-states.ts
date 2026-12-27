@@ -30,6 +30,16 @@ export interface SidebarAgentStatesInput {
    * where the host does not report it, as on a remote server.
    */
   usageLimits?: Record<string, number | null>;
+  /** The agents with a message in their own chat that waits for its turn or starts. */
+  waitingForTurn?: ReadonlySet<string>;
+}
+
+/** A message that waits for its turn is work to do: the row must not read as done. */
+function awaitsTurn(agentId: string, input: SidebarAgentStatesInput): boolean {
+  return (
+    Boolean(input.waitingForTurn?.has(agentId)) ||
+    Boolean(input.queues[agentId]?.deliveries.some((delivery) => delivery.status === "queued"))
+  );
 }
 
 /**
@@ -78,7 +88,8 @@ export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Recor
   for (const agentId of input.agentIds) {
     const marked = sidebarAgentWait(agentId, input) ?? routineBadge(agentId, input);
     if (marked) states[agentId] = marked;
-    else if (isAgentWorking(agentId, input.activeTurns, input.queues)) states[agentId] = { kind: "working" };
+    else if (isAgentWorking(agentId, input.activeTurns, input.queues) || awaitsTurn(agentId, input))
+      states[agentId] = { kind: "working" };
     else if ((input.unreadReplies[agentId] ?? 0) > 0) {
       states[agentId] = { kind: "unread", count: input.unreadReplies[agentId] ?? 1 };
     } else if ((input.unreadThreadReplies?.[agentId] ?? 0) > 0) states[agentId] = { kind: "unread", count: 0 };

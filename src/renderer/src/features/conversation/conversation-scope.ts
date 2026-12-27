@@ -3,10 +3,12 @@ import {
   type FileQuoteTarget,
   fileQuoteId,
   fileQuoteTarget,
+  isScreenQuoteId,
   limitedQuoteText,
 } from "@pokebots/contracts/chat-tag-references";
 import { isNarrationItemId } from "@pokebots/contracts/conversation-narration";
 import {
+  chatQueueWait,
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
@@ -15,6 +17,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
@@ -524,6 +527,9 @@ export function createConversationViewScope(props: ConversationProps) {
   // queued delivery is found by its text.
   const startingDeliveryIds = createMemo(() => {
     const ids = new Set<string>();
+    // The host says why it waits: it does not start soon, so the message shows as queued.
+    const wait = props.agent && chatQueueWait(props.queueWaits, props.agent.id);
+    if (wait?.state === "queued" && wait.reason) return ids;
     const unanswered: string[] = [];
     for (const send of currentPendingSends()) {
       if (send.starting && send.messageId) ids.add(send.messageId);
@@ -2138,7 +2144,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props.channel
       ? []
       : (props.threads?.tasks ?? [])
-          .filter((task) => task.closedAt === null)
+          .filter((task) => task.closedAt === null && !isInternalTask(task))
           .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)),
   );
 
@@ -2151,7 +2157,7 @@ export function createConversationViewScope(props: ConversationProps) {
       setActiveRightPanel("browser-expanded");
       return;
     }
-    if (!taggableThreads().some((task) => task.id === id)) return;
+    if (!props.threads?.tasks.some((task) => task.id === id && task.closedAt === null)) return;
     if (sideThreadIds().includes(id)) openPanelThread(id);
     else moveThreadToPanel(id);
   }
@@ -2161,6 +2167,8 @@ export function createConversationViewScope(props: ConversationProps) {
 
   /** Scrolls to the passage that a quote points to and marks it. A file passage opens in the side panel. */
   function openQuote(messageId: string, text: string) {
+    // A part of the screen is in no message and no file, so there is nothing to show.
+    if (isScreenQuoteId(messageId)) return;
     stopRevealingFileQuote();
     const file = fileQuoteTarget(messageId);
     if (file) {

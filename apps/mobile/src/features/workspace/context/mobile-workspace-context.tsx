@@ -31,6 +31,7 @@ import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/ag
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
   AGENT_THREAD_REQUESTS_ROUTES,
@@ -40,6 +41,10 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import {
+  ATTACHMENT_POSTER_CAPABILITY,
+  decodeAttachmentPoster,
+} from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/bitwarden-connector-v1";
 import { BRAIN_CONTEXT_CAPABILITY } from "@pokebots/contracts/team-protocol/brain-context-v1";
@@ -191,6 +196,7 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { decodeMobileBrowserTabs } from "@/features/browser/model/browser-tabs";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
+import { forgetHostPosters } from "@/features/chat/model/host-video-posters";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
@@ -416,6 +422,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { session, sessionScope } = useMobileSession();
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
+  useEffect(() => () => forgetHostPosters(), []);
   // The shared room reads have no account in their keys, so they go with the account.
   useEffect(() => () => queryClient.removeQueries({ queryKey: ["shared-rooms"] }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
@@ -733,6 +740,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       forgetDrawerSnapshots(serverIds);
       forgetAgentBackdrops(serverIds);
+      forgetHostPosters(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
@@ -743,6 +751,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("failedChatsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("mainMessageAtByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
@@ -1901,7 +1910,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         setSyncedNotificationLevels(serverId, { server: event.server, agents: event.agents });
         return;
       }
-      syncEventQueries(queryClient, queryScope, serverId, event);
+      syncEventQueries(
+        queryClient,
+        queryScope,
+        serverId,
+        event,
+        hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PURPOSE_CAPABILITY),
+      );
       if (
         event.type === "agent-tasks-changed" &&
         hasCapability(serverCapabilities.current, serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
@@ -1968,6 +1983,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         liveState.update("backgroundWorkByServer", (current) =>
           (current[serverId] ?? []).join("\0") === work.join("\0") ? current : { ...current, [serverId]: work },
         );
+        const failed = event.snapshot.failedTurns.map((turn) => turn.agentId);
+        liveState.update("failedChatsByServer", (current) => {
+          const next = replaceEqualDeep(current[serverId], failed);
+          return next === current[serverId] ? current : { ...current, [serverId]: next };
+        });
         const times = mainMessageTimes(event.snapshot.latestMessages);
         liveState.update("mainMessageAtByServer", (current) => {
           const next = replaceEqualDeep(current[serverId], times);
@@ -2199,6 +2219,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ...workflows,
       openBrowserView: browser.openBrowserView,
       remoteDesktopConnection: (serverId) => connections.current.get(serverId)?.client ?? null,
+      attachmentPoster: async (serverId, attachmentId) => {
+        // At a start the chat shows before the server connects, so the last connection's answer counts.
+        // The request then waits for the connection.
+        const capabilities = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
+        if (!capabilities?.includes(ATTACHMENT_POSTER_CAPABILITY)) return null;
+        return request(
+          "GET",
+          TEAM_API_ROUTES.attachmentPoster(attachmentId),
+          decodeAttachmentPoster,
+          undefined,
+          serverId,
+        );
+      },
       controlBrowserTab: browser.controlBrowserTab,
       mutateSidebarLayout: async (serverId, action) => {
         requireCapability(

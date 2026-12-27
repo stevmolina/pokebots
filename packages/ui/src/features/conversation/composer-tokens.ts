@@ -1,5 +1,6 @@
 import { chatTagReferences, referenceName } from "@pokebots/contracts/chat-tag-references";
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import { isScreenQuoteId, screenChip } from "@pokebots/contracts/screen-context";
 import { referenceChipClasses } from "@pokebots/ui/reference-chip";
 import { usesTouchLayout } from "@pokebots/ui/utils";
 import { createStaticAvatarSvg } from "../../bloub-avatar";
@@ -248,23 +249,30 @@ function updateMcpToken(token: HTMLSpanElement, server: ComposerMcpServer): void
   token.replaceChildren(iconWrap, name);
 }
 
-/** A passage that the user selected in a message. Its id is the id of that message. */
+/**
+ * A passage that the user selected in a message, whose id is the id of that message, or a picked part
+ * of the screen. The token keeps the whole text, and shows a screen part as its label.
+ */
 export function createQuoteToken(messageId: string, text: string): HTMLSpanElement {
   const token = document.createElement("span");
   token.className = `composer-mention-token ${referenceChipClasses.root}`;
   token.dataset.kind = "quote";
-  token.title = text;
+  const screen = isScreenQuoteId(messageId) ? screenChip(text) : null;
+  const shown = screen?.label ?? text;
+  token.title = screen?.title ?? text;
   token.contentEditable = "false";
   token.dataset.quoteMessageId = messageId;
   token.dataset.quoteText = text;
-  token.setAttribute("aria-label", currentText().t("composer.token.quote", { name: text }));
+  token.setAttribute("aria-label", currentText().t("composer.token.quote", { name: shown }));
   const iconWrap = document.createElement("span");
   iconWrap.className = referenceChipClasses.icon;
   iconWrap.setAttribute("aria-hidden", "true");
-  iconWrap.append(createChipGlyph("text-quote", TEXT_QUOTE_GLYPH));
+  iconWrap.append(
+    screen ? createChipGlyph("app-window", APP_WINDOW_GLYPH) : createChipGlyph("text-quote", TEXT_QUOTE_GLYPH),
+  );
   const name = document.createElement("span");
   name.className = referenceChipClasses.name;
-  name.textContent = text;
+  name.textContent = shown;
   token.append(iconWrap, name);
   return token;
 }

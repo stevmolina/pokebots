@@ -32,12 +32,14 @@ import {
   isConversationMessageSender,
   isMessageReaction,
   QUEUE_STEER_FALLBACKS,
+  threadSettlementKey,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isNumber, isOneOf, isString } from "@pokebots/contracts/runtime-values";
 import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -72,6 +74,18 @@ export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 /** The key of a teammate's result that went back to the queue after a restart (`requeueResultAfterRestart`). */
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 export const AGENT_TASK_START_KEY_PREFIX = "start-task:";
+/** The end of the reason that the boot recovery stores. Rows from before a rename start with another name. */
+const RESTART_REASON_END = " restarted before this delivery reached a confirmed terminal state.";
+
+/** Whether a restart or a crash ended the turn of this delivery. A person's Stop stores no reason. */
+export function interruptedByRestart({ status, error }: Pick<QueueDelivery, "status" | "error">): boolean {
+  return status === "interrupted" && error?.endsWith(RESTART_REASON_END) === true;
+}
+
+/** The id of the result of a launched task. A turn after the first result has a result of its own. */
+export function launchResultId(deliveryId: string, laterTurnId?: string): string {
+  return `agent-task-result:${deliveryId}${laterTurnId ? `:${laterTurnId}` : ""}`;
+}
 
 /** Host-only return address and member permissions for a brief sent by start_agent_task. */
 export interface AgentTaskRequest {
@@ -103,7 +117,10 @@ interface StoredMessage {
   /** Its chat copy is already stored with the launch. Only the original parent can run it. */
   agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
-  /** Requesters inherited by a task whose result stays in its own chat. */
+  /**
+   * Requesters inherited by a task whose result stays in its own chat, or the people whose coding request
+   * a message of the host (`CODING_SENDER_ID`) continues.
+   */
   taskRequesterIds?: string[];
   /** The task brief came from an external conversation. This does not route the answer there. */
   taskFromExternalChat?: true;
@@ -160,6 +177,11 @@ interface StoredMessage {
    * on every other message.
    */
   agentSetup?: true;
+  /**
+   * A script of this computer sent it with the rights of the person, so it is no request of a person for
+   * coding work. Absent on every other message, and on messages of builds before this field.
+   */
+  scripted?: true;
   createdAt: string;
 }
 
@@ -286,6 +308,8 @@ interface EnqueueInput {
   welcome?: boolean;
   /** The first message that another agent gave a new agent, which can end with no answer. */
   agentSetup?: boolean;
+  /** A script of this computer sent the message, not a person. */
+  scripted?: boolean;
   draftIds?: string[];
   /** An audio draft of what the user said. Kept with the message, not sent to the recipient. */
   voiceRecordingDraftId?: string;
@@ -306,7 +330,27 @@ export interface MailboxStoredFile {
   createdAt: string | null;
 }
 
+export interface OpenChatLane {
+  agentId: string;
+  /** The side thread, or null for the agent's own chat. */
+  taskId: string | null;
+  deliveries: Array<{ id: string; status: QueueDeliveryStatus; fromPerson: boolean; createdAt: string }>;
+}
+
+/** One message of a chat, as `MailboxStore.chatMessages` gives it. `memberId` names who wrote a `user` message. */
+export interface MailboxChatMessage {
+  deliveryId: string;
+  status: QueueDelivery["status"];
+  sender: "user" | "agent" | "routine";
+  memberId?: string;
+  scripted?: true;
+  text: string;
+  createdAt: number;
+}
+
 export interface DeliveryContext {
+  /** A script of this computer sent it, not a person. */
+  scripted?: true;
   agentTaskResult?: true;
   delivery: QueueDelivery;
   agentTaskRequest?: AgentTaskRequest;
@@ -317,6 +361,8 @@ export interface DeliveryContext {
   channelId?: string;
   /** The side thread that an agent sent the message from. */
   senderTaskId?: string;
+  /** The person that the host saw send the message, or an automatic sender of the host. */
+  senderMember?: ConversationMessageSender;
   /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
   agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
@@ -418,13 +464,20 @@ export class MailboxStore {
     reactionKeys: new Set<string>(),
   };
 
+  /** Hears of each new file of a message or of an agent, before its record is saved. */
+  onAttachmentStored: ((attachment: { id: string; mimeType: string }) => void) | null = null;
+
   /**
    * `database` is the one connection of the process to `openbot.db`, the one that `AgentStore` holds.
    * A second connection would run the migrations again and compete for the write lock.
    */
   constructor(userDataPath: string, sharedRoot: string, database: OpenBotDatabase) {
     this.#statePath = join(userDataPath, "mailbox.json");
-    this.#files = new AttachmentFiles({ userDataPath, sharedRoot });
+    this.#files = new AttachmentFiles({
+      userDataPath,
+      sharedRoot,
+      onStored: (attachment) => this.onAttachmentStored?.(attachment),
+    });
     this.#database = database;
   }
 
@@ -849,6 +902,7 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
+        ...(input.scripted ? { scripted: true as const } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -1160,6 +1214,35 @@ export class MailboxStore {
     });
   }
 
+  /**
+   * The agents whose own chat waits for an answer from the own chat of another agent, with the time of the
+   * oldest such request. The rules are those of `awaitedThreadRequests`, which has the side threads.
+   */
+  chatsAwaitingAnswer(): Map<string, number> {
+    const chats = new Map<string, number>();
+    const open = this.#state.deliveries.filter((delivery) => isOneOf(AGENT_TASK_AWAITED_STATES, delivery.status));
+    if (open.length === 0) return chats;
+    const messages = this.#messagesById();
+    let answered: Set<string> | undefined;
+    for (const delivery of open) {
+      const message = messages.get(delivery.messageId);
+      if (message?.sender.kind !== "agent" || message.expectsReply === false) continue;
+      if (message.senderTaskId || message.taskId || message.agentTaskRequest) continue;
+      if (message.channelId || message.messaging || message.messagingReturn) continue;
+      if (message.replyToMessageId || message.welcome) continue;
+      answered ??= new Set(
+        this.#state.messages.flatMap((answer) =>
+          isAnswer(answer) ? [`${answer.replyToMessageId}:${answer.sender.agentId}`] : [],
+        ),
+      );
+      if (answered.has(`${message.id}:${delivery.recipientAgentId}`)) continue;
+      const since = Date.parse(message.createdAt) || 0;
+      const known = chats.get(message.sender.agentId);
+      if (known === undefined || known > since) chats.set(message.sender.agentId, since);
+    }
+    return chats;
+  }
+
   /** Indexed once for a whole read, so a read over many deliveries does not scan the messages for each one. */
   #messagesById(): Map<string, StoredMessage> {
     return new Map(this.#state.messages.map((message) => [message.id, message]));
@@ -1169,6 +1252,37 @@ export class MailboxStore {
   taskIdForDelivery(deliveryId: string): string | null {
     const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
     return delivery ? this.#taskIdOf(delivery) : null;
+  }
+
+  /** The side thread that a message went to, or null for an agent's own chat. */
+  taskIdOfMessage(messageId: string): string | null {
+    return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
+  }
+
+  /** The side threads that a person wrote in, that the host wrote in itself, and with a message of a routine. */
+  taskSenders(): { people: Set<string>; automatic: Set<string>; routines: Set<string> } {
+    const people = new Set<string>();
+    const automatic = new Set<string>();
+    const routines = new Set<string>();
+    for (const { taskId, sender, senderMember } of this.#state.messages) {
+      if (!taskId) continue;
+      if (sender.kind === "routine") routines.add(taskId);
+      if (sender.kind === "user") (isAutomaticSender(senderMember) ? automatic : people).add(taskId);
+    }
+    return { people, automatic, routines };
+  }
+
+  /** The side threads that `start_agent_task` made. */
+  launchedTaskIds(): Set<string> {
+    return new Set(this.#state.messages.flatMap(({ taskId, agentTaskRequest }) => (agentTaskRequest && taskId) || []));
+  }
+
+  /** The request of another agent that opened a side thread. */
+  openingDelivery(taskId: string): DeliveryContext | null {
+    const request = this.#state.messages.find((message) => message.taskId === taskId);
+    if (request?.sender.kind !== "agent") return null;
+    const delivery = this.#state.deliveries.find((item) => item.messageId === request.id);
+    return delivery ? this.#context(delivery) : null;
   }
 
   /** Whether the delivery carries a new agent's setup message (`agent-welcome-v1`). */
@@ -1318,6 +1432,38 @@ export class MailboxStore {
     );
   }
 
+  /**
+   * The open deliveries of each agent's own chat and side threads, in queue order, in one pass over the
+   * mailbox: what the waits of the chats read. Channel and external conversation work is left out.
+   */
+  openChatLanes(): OpenChatLane[] {
+    const open = this.#state.deliveries.filter(
+      (delivery) =>
+        isActiveDelivery(delivery) && !waitsForPlanContinuation(delivery) && !delivery.agentTaskStopRequested,
+    );
+    if (open.length === 0) return [];
+    const messages = this.#messagesById();
+    const lanes = new Map<string, OpenChatLane>();
+    for (const delivery of open.sort(compareQueueOrder)) {
+      const laneId = this.#laneOf(delivery, messages);
+      if (laneId !== null && (laneId === MESSAGING_LANE || laneChannelId(laneId) !== null)) continue;
+      const key = `${delivery.recipientAgentId}\u0000${laneId ?? ""}`;
+      let lane = lanes.get(key);
+      if (!lane) {
+        lane = { agentId: delivery.recipientAgentId, taskId: laneId, deliveries: [] };
+        lanes.set(key, lane);
+      }
+      const message = this.#requireMessage(delivery.messageId, messages);
+      lane.deliveries.push({
+        id: delivery.id,
+        status: delivery.status,
+        fromPerson: message.sender.kind === "user",
+        createdAt: message.createdAt,
+      });
+    }
+    return [...lanes.values()];
+  }
+
   /** Whether a delivery of this lane is starting or running: the agent's own chat when `taskId` is null. */
   laneActive(agentId: string, taskId: string | null): boolean {
     return this.#state.deliveries.some(
@@ -1326,6 +1472,30 @@ export class MailboxStore {
         (delivery.status === "starting" || delivery.status === "running") &&
         this.#laneOf(delivery) === taskId,
     );
+  }
+
+  /** The deliveries of the turn that this lane starts or runs. Empty for a turn that has none. */
+  laneTurnDeliveryIds(agentId: string, taskId: string | null): string[] {
+    return this.#state.deliveries
+      .filter(
+        (delivery) =>
+          delivery.recipientAgentId === agentId &&
+          (delivery.status === "starting" || delivery.status === "running") &&
+          this.#laneOf(delivery) === taskId,
+      )
+      .map((delivery) => delivery.id);
+  }
+
+  /** The queued deliveries of this lane that can start and whose sender is a user, in queue order. */
+  startableUserDeliveries(agentId: string, taskId: string | null): Array<{ id: string; createdAt: string }> {
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return [];
+    const messages = this.#messagesById();
+    return queued.flatMap((delivery) => {
+      if (this.#laneOf(delivery, messages) !== taskId || !this.#mayStart(delivery)) return [];
+      const message = this.#requireMessage(delivery.messageId, messages);
+      return message.sender.kind === "user" ? [{ id: delivery.id, createdAt: message.createdAt }] : [];
+    });
   }
 
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
@@ -1342,6 +1512,13 @@ export class MailboxStore {
       (delivery) =>
         delivery.recipientAgentId === agentId && isActiveDelivery(delivery) && this.#taskIdOf(delivery) === taskId,
     );
+  }
+
+  /** The side threads with a message that waits or runs. One pass, for a caller that asks about many threads. */
+  busyTaskIds(): Set<string> {
+    const active = new Set(this.#state.deliveries.filter(isActiveDelivery).map((delivery) => delivery.messageId));
+    if (active.size === 0) return active;
+    return new Set(this.#state.messages.flatMap(({ id, taskId }) => (taskId && active.has(id) ? [taskId] : [])));
   }
 
   /** Whether a message of the agent outside its side threads has started: its turn starts or runs. */
@@ -2063,8 +2240,11 @@ export class MailboxStore {
    */
   nextQueued(agentId: string, taskId: string | null = null): DeliveryContext | null {
     if (this.laneActive(agentId, taskId)) return null;
+    // The scheduler asks for each lane of each agent, and most have no queue: skip the message index.
+    const queued = this.#queuedFor(agentId);
+    if (queued.length === 0) return null;
     const messages = this.#messagesById();
-    const delivery = this.#queuedFor(agentId).find(
+    const delivery = queued.find(
       (candidate) => this.#laneOf(candidate, messages) === taskId && !this.#isHeldReply(candidate),
     );
     return delivery && this.#mayStart(delivery) ? this.#context(delivery, undefined, messages) : null;
@@ -2329,6 +2509,22 @@ export class MailboxStore {
     );
   }
 
+  /** The time of the newest result or reply that the sender of this request got for it, or null. */
+  lastResultAt({ delivery }: DeliveryContext): string | null {
+    const first = launchResultId(delivery.id);
+    const messages = this.#state.messages.filter(
+      (message) =>
+        message.replyToMessageId === delivery.messageId &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId === delivery.recipientAgentId,
+    );
+    const results = this.#state.deliveries.filter(({ id }) => id === first || id.startsWith(`${first}:`));
+    return [...messages, ...results].reduce<string | null>(
+      (newest, { createdAt }) => (newest !== null && newest >= createdAt ? newest : createdAt),
+      null,
+    );
+  }
+
   /** The original brief of a launched task, even after its delivery ends. */
   launchedTaskDelivery(taskId: string): DeliveryContext | null {
     const request = this.#state.messages.find((message) => message.taskId === taskId && message.agentTaskRequest);
@@ -2337,16 +2533,91 @@ export class MailboxStore {
   }
 
   /**
-   * The agent and the thread that launched each worker, by task id. The launch stays on the brief of the
-   * worker for as long as the worker exists, so this link needs no row of its own.
+   * Who sent the first message of each side thread that an agent opened, by task id, to settle the threads
+   * from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
+   * chat in `threadId`; for another message `taskId` is the side thread that it came from.
    */
-  launchOrigins(): Map<string, { agentId: string; threadId: string }> {
-    const origins = new Map<string, { agentId: string; threadId: string }>();
-    for (const { taskId, agentTaskRequest, sender } of this.#state.messages) {
-      if (taskId && agentTaskRequest && sender.kind === "agent" && !origins.has(taskId))
-        origins.set(taskId, { agentId: sender.agentId, threadId: agentTaskRequest.threadId });
+  delegationOrigins(): Map<
+    string,
+    {
+      agentId: string;
+      launched: boolean;
+      /** Whether its result goes back to the chat that asked. */
+      answers: boolean;
+      threadId: string | null;
+      taskId: string | null;
+      messageId: string;
+    }
+  > {
+    const origins: ReturnType<MailboxStore["delegationOrigins"]> = new Map();
+    const seen = new Set<string>();
+    for (const message of this.#state.messages) {
+      const { id, taskId, agentTaskRequest, sender, senderTaskId, channelId, messagingReturn } = message;
+      if (!taskId || seen.has(taskId)) continue;
+      seen.add(taskId);
+      // No agent chat can show the work of a channel or an external conversation.
+      if (sender.kind !== "agent" || channelId || messagingReturn) continue;
+      origins.set(taskId, {
+        agentId: sender.agentId,
+        launched: agentTaskRequest !== undefined,
+        answers: agentTaskRequest !== undefined || message.expectsReply !== false,
+        threadId: agentTaskRequest?.threadId ?? null,
+        taskId: senderTaskId ?? null,
+        messageId: agentTaskRequest?.messageId ?? id,
+      });
     }
     return origins;
+  }
+
+  /**
+   * The messages that this chat of an agent got, oldest first: its own chat (`taskId` null) or a side
+   * thread. No channel work, external message or hidden setup message. For host checks of who asked for what.
+   */
+  chatMessages(agentId: string, taskId: string | null): MailboxChatMessage[] {
+    const messages = this.#messagesById();
+    return this.#state.deliveries
+      .flatMap((delivery) => {
+        const message = delivery.recipientAgentId === agentId ? messages.get(delivery.messageId) : undefined;
+        if (!message || message.channelId || message.messaging || message.welcome || message.agentSetup) return [];
+        if (this.#taskIdOf(delivery, messages) !== taskId) return [];
+        return [
+          {
+            deliveryId: delivery.id,
+            status: delivery.status,
+            sender: message.sender.kind,
+            ...(message.senderMember ? { memberId: message.senderMember.id } : {}),
+            ...(message.scripted ? { scripted: message.scripted } : {}),
+            text: message.text,
+            createdAt: Date.parse(message.createdAt) || 0,
+          },
+        ];
+      })
+      .sort((left, right) => left.createdAt - right.createdAt);
+  }
+
+  /**
+   * The chats that the host itself wrote to as `hostSenderId`, by `threadSettlementKey`, each with the time
+   * of the last message of a person there. Such a chat has a host message with the author of a person.
+   */
+  personTimesBeside(hostSenderId: string): Map<string, number> {
+    const times = new Map<string, number>();
+    const messages = this.#messagesById();
+    const written: StoredDelivery[] = [];
+    const chats = new Set<string>();
+    for (const delivery of this.#state.deliveries) {
+      const message = messages.get(delivery.messageId);
+      if (message?.sender.kind !== "user") continue;
+      if (message.senderMember?.id !== hostSenderId) written.push(delivery);
+      else chats.add(threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main"));
+    }
+    if (chats.size === 0) return times;
+    for (const key of chats) times.set(key, 0);
+    for (const delivery of written) {
+      const key = threadSettlementKey(delivery.recipientAgentId, this.#taskIdOf(delivery, messages) ?? "main");
+      const known = times.get(key);
+      if (known !== undefined) times.set(key, Math.max(known, Date.parse(delivery.createdAt) || 0));
+    }
+    return times;
   }
 
   /** Includes detached tasks without giving them a return address or cancellation rights. */
@@ -2380,7 +2651,11 @@ export class MailboxStore {
   taskBriefRequesters(taskId: string): readonly string[] {
     const brief = this.#state.messages.find(
       (message) =>
-        message.taskId === taskId && !message.agentTaskResult && (message.agentTaskRequest || message.taskRequesterIds),
+        message.taskId === taskId &&
+        // A wake of the host for coding work carries requesters of its own, and it is no brief.
+        message.sender.kind !== "user" &&
+        !message.agentTaskResult &&
+        (message.agentTaskRequest || message.taskRequesterIds),
     );
     return brief?.agentTaskRequest?.requesterIds ?? brief?.taskRequesterIds ?? [];
   }
@@ -2516,6 +2791,13 @@ export class MailboxStore {
           delivery.turnId === turnId &&
           (delivery.status === "starting" || delivery.status === "running"),
       ),
+    );
+  }
+
+  /** The deliveries of this agent whose last turn was `turnId`, in any status. */
+  allDeliveriesOfTurn(agentId: string, turnId: string): DeliveryContext[] {
+    return this.#contexts(
+      this.#state.deliveries.filter((delivery) => delivery.recipientAgentId === agentId && delivery.turnId === turnId),
     );
   }
 
@@ -4188,6 +4470,8 @@ export class MailboxStore {
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
+      ...(message.senderMember ? { senderMember: message.senderMember } : {}),
+      ...(message.scripted ? { scripted: message.scripted } : {}),
       // A start_task brief is a message from the agent to itself. A later message to another
       // session of the same agent is not, so the prompt must not treat every self-message as a brief.
       ...(message.sender.kind === "agent" &&
@@ -4647,6 +4931,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.expectsReply === undefined || value.expectsReply === false) &&
     (value.welcome === undefined || value.welcome === true) &&
     (value.agentSetup === undefined || value.agentSetup === true) &&
+    (value.scripted === undefined || value.scripted === true) &&
     isString(value.createdAt)
   );
 }

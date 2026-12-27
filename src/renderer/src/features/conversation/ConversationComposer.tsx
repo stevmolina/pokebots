@@ -543,10 +543,9 @@ export function ConversationComposer() {
       backgroundWorkerItems({
         agent: props.agent,
         messages: props.messages,
-        tasks: channel ? [] : (props.lineage?.workersOf(null) ?? []),
-        ended: channel ? undefined : props.lineage?.of(null).previous,
+        taskId: channel ? undefined : null,
+        lineage: props.lineage,
         onOpenSubagent: toggleSubagentPanel,
-        onOpenTask: props.lineage?.open,
       }),
       awaitingReplies(),
     ),
@@ -925,6 +924,7 @@ export function ConversationComposer() {
               onAttach={channel?.attachmentsHidden?.() ? undefined : openAttachmentPicker}
               // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
               onChoosePhotos={channel?.attachmentsHidden?.() ? undefined : surface.menu().onChoosePhotos}
+              onPointAndChat={surface.menu().onPointAndChat}
               onPickSkill={pickSkill()}
               onTeach={surface.menu().onTeach}
               onSideQuestion={askSideQuestion()}

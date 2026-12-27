@@ -14,7 +14,10 @@ export type ComposerEditorAdapter = Pick<
 >;
 
 /** The "+" menu items that every message box has, beyond files, skills and the side question. */
-export type ComposerMenuAdapter = Pick<ComposerAddMenuProps, "onChoosePhotos" | "onTeach" | "onVoice" | "onNewThread">;
+export type ComposerMenuAdapter = Pick<
+  ComposerAddMenuProps,
+  "onChoosePhotos" | "onPointAndChat" | "onTeach" | "onVoice" | "onNewThread"
+>;
 
 /** The files of a message box that still upload, with the actions of their chips. */
 export interface ComposerUploadsAdapter {

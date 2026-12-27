@@ -15,6 +15,7 @@ export interface AgentTasksPort
     | "deleteTask"
     | "listTasks"
     | "markTaskRead"
+    | "promoteTask"
     | "readTask"
     | "renameTask"
     | "reopenTask"
@@ -94,6 +95,7 @@ export function agentTasksPort(server: string): AgentTasksPort {
     closeTask: (input, serverId) => agent.closeTask(input, serverId ?? server),
     reopenTask: (input, serverId) => agent.reopenTask(input, serverId ?? server),
     renameTask: (input) => agent.renameTask(input, server),
+    promoteTask: (input) => agent.promoteTask(input, server),
     updateTaskRuntime: (input) => agent.updateTaskRuntime(input, server),
     // A joined server answers with only its home when it has no runners, so the menu stays hidden.
     placement: {

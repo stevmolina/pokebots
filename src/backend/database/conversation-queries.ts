@@ -62,6 +62,10 @@ const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
 const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
              AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
 
+/** Work that an agent does inside another chat has no row, so its messages stay out too. */
+const INTERNAL_THREAD_EXCLUSION = `AND message.thread_id NOT IN (
+               SELECT thread_id FROM projection_agent_threads WHERE purpose = 'internal')`;
+
 /** A thread for the owner of the server only. The query leaves it out, so that the total does not count it. */
 const OWNER_THREAD_EXCLUSION = `AND message.thread_id NOT LIKE '${OWNER_THREAD_PREFIX}%'`;
 
@@ -160,6 +164,25 @@ export class ConversationQueries {
         .get(threadId, agentId),
     );
     return row ? optionalStringColumn(row, "active_turn_id") : null;
+  }
+
+  /** The turn of one thread that started last, through the index of its thread. */
+  readLastTurn(threadId: string): { turnId: string; startedAt: string; running: boolean } | null {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare(
+          `SELECT turn_id, started_at, status FROM projection_turns WHERE thread_id = ?
+           ORDER BY started_at DESC, last_event_sequence DESC LIMIT 1`,
+        )
+        .get(threadId),
+    );
+    return row
+      ? {
+          turnId: requiredStringColumn(row, "turn_id"),
+          startedAt: requiredStringColumn(row, "started_at"),
+          running: requiredStringColumn(row, "status") === "running",
+        }
+      : null;
   }
 
   /**
@@ -516,7 +539,12 @@ export class ConversationQueries {
                AND COALESCE(message.item_type, '') NOT LIKE '${MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX}%'
                AND COALESCE(message.item_type, '') NOT LIKE '${SETTING_LINK_ITEM_TYPE_PREFIX}%'
                AND json_extract(message.message_json, '$.routine') IS NULL
-               ${includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
+               ${
+                 includeSideThreads
+                   ? `${ARCHIVED_SIDE_THREAD_EXCLUSION}
+               ${INTERNAL_THREAD_EXCLUSION}`
+                   : SIDE_THREAD_EXCLUSION
+}
                ${ownerThreads ? "" : OWNER_THREAD_EXCLUSION}
                ${filter}
            )

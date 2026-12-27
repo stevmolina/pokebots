@@ -574,7 +574,9 @@ The optional `rooms-listening-v1` capability (Pokebots) adds `POST /v1/admin/hos
 (empty request) and `POST /v1/admin/host/rooms-listening/update` (`agentId`, `listening`). The answer
 lists each agent of the host with `listening` and `roomsConnected` (the agent has the Rooms app). On,
 the host keeps the Rooms `wait` tool open for that agent with the host's Rooms sign-in and starts a
-turn in the agent's chat for new messages (`src/main/rooms-listener.ts`). Only owners and admins can
+turn in the agent's chat for new messages (`src/main/rooms-listener.ts`). Rooms moves its read position
+when `wait` answers, so the host sends a batch whose turn could not start again, with the same key and a
+wait of 5 seconds up to 5 minutes, before it calls `wait` again. A stop or a crash in that time loses the batch. Only owners and admins can
 use the routes (else 403). They carry agent ids, names and flags, never room content.
 `src/main/team-api/route-rooms-listening.ts` owns them. Without the capability a client hides the
 section for that host.
@@ -651,6 +653,33 @@ and `chat` on it (else 403). The host leaves out a parent agent that is hidden, 
 `chat` for the member. `agent-tasks-changed` has no parent, so a client keeps the parent it read.
 `src/main/team-api/route-agent-thread-lineage.ts` owns it. Without the capability a client shows no
 Lineage and no "From" bar; the rows of the running workers stay.
+
+The optional `agent-thread-purpose-v1` capability (protocol 10 only) adds
+`POST /v1/agent-thread-purpose/list` (`agentId`) and `POST /v1/agent-thread-purpose/promote` (`agentId`,
+`taskId`). The list gives what an agent made each side thread for. The host decides it when the thread
+starts, and stores it with the parent chat (`projection_agent_threads`, migration 70). Each thread that an
+agent starts is `internal`: `start_agent_task`, `start_task`, and `send_message` with `newThread`, also when
+no reply comes back, when the agent works for itself, and when no chat asked. `independent` is a chat of its
+own, and only a person makes one: they promote the work, write in it, or approve it from a shared room. The
+event `agent-thread.own-chat` records it. Where the reply goes has no effect on the purpose. Clients show internal work above the message box of its parent chat, and in no list, count or
+notification of its own. The parent chat is in `backgroundWork` of the runtime snapshot while such work
+runs. `promote` makes internal work a chat of its own, and so does a message from a person in it. A
+member needs a visible agent (else 404) and `chat` on it (else 403). For a peer without
+`agent-thread-home-v1`, the host leaves out internal work whose parent chat is gone, or that the member
+cannot open, so it stays in the chat list there, with no notification and no search result.
+`agent-tasks-changed` has no purpose, so a client reads the list again for a new thread that an agent
+started. `src/main/team-api/route-agent-thread-purpose.ts` owns it. Without the capability each side
+thread stays a visible chat, as before.
+
+The optional `agent-thread-home-v1` capability (protocol 10 only) has no route. With it, the list above
+also gives that orphan work, and names the own chat of the agent that does the work as its parent. The
+clients then show it in that chat, as all other internal work. `agent-thread-lineage-v1` does not list it.
+
+At each start, before the host continues stopped turns, `AgentTasks.repairOwnership` settles the threads
+of earlier builds that have no recorded purpose, or an `independent` one with no `agent-thread.own-chat`
+event. A thread with a message, a title or an approval of a person becomes a chat of its own. All other
+threads become internal. It also gives the routine back as the sender of the routine messages that were
+stored as messages of the user. It deletes nothing, and a second run changes nothing.
 
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,

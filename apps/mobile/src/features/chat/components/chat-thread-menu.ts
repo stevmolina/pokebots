@@ -1,3 +1,4 @@
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { router } from "expo-router";
 import { useThemeColor } from "heroui-native/hooks";
 import { useMemo } from "react";
@@ -48,7 +49,7 @@ export function useChatThreadMenu(
         params: { serverId: agent.serverId, agentId: agent.id, activeId },
       });
     };
-    const attention = tasks.filter((task) => task.id !== activeId && unread(task.id)).length;
+    const attention = tasks.filter((task) => !isInternalTask(task) && unread(task.id)).length;
     return { open, attention, color: accent };
   }, [supported, tasks, reads, accent, activeId, agent.id, agent.serverId]);
 }

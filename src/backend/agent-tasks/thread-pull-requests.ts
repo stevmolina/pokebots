@@ -3,6 +3,11 @@ import { type DynamicRecord, isDynamicRecord } from "@pokebots/contracts/runtime
 import type { Effect } from "effect";
 
 export type PullRequestClosure = NonNullable<ConversationTurnTrace["closedPullRequests"]>[number];
+/** What a scan of a thread also fills, and the first message time that it reads. */
+export interface PullRequestTextOptions {
+  closed?: Map<string, PullRequestClosure>;
+  from?: string;
+}
 /** One GitHub pull request that a thread names. */
 export interface PullRequestRef {
   owner: string;

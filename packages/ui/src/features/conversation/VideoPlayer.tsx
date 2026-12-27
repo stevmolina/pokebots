@@ -1,6 +1,6 @@
 import { Button, Maximize2, Minimize2, Pause, Play, SeekSlider, Spinner, Volume2, VolumeX } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createStore, onCleanup, Show } from "solid-js";
+import { createEffect, createStore, onCleanup, Show } from "solid-js";
 import { useText } from "../../text";
 
 /** How far an arrow key moves the position, in seconds. */
@@ -10,6 +10,8 @@ export interface VideoPlayerProps {
   /** The address of the file. Without one, Play calls `onLoad`. */
   src: string | undefined;
   label: string;
+  /** The address of a picture that shows until the first frame of the video does. */
+  poster?: string | undefined;
   /** The length to show until the video gives its own. */
   durationSeconds?: number | undefined;
   autoplay?: boolean | undefined;
@@ -44,6 +46,8 @@ interface VideoPlayerState {
   fullScreen: boolean;
   /** True while the video has no data to show at its position: it plays, but the picture stays. */
   buffering: boolean;
+  /** True from the first frame of the video that shows. */
+  shown: boolean;
 }
 
 /** A video with a play button over the frame, and a bar with the position and the actions at the bottom. */
@@ -57,6 +61,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
     muted: false,
     fullScreen: false,
     buffering: false,
+    shown: false,
   });
   let video: HTMLVideoElement | undefined;
   let frame: HTMLDivElement | undefined;
@@ -76,6 +81,20 @@ export function VideoPlayer(props: VideoPlayerProps) {
     setPlayer((state) => {
       state.buffering = buffering;
     });
+  const showFrame = () =>
+    setPlayer((state) => {
+      state.shown = true;
+    });
+  // Another file starts with its own poster.
+  createEffect(
+    () => props.src,
+    () => {
+      setPlayer((state) => {
+        state.shown = false;
+      });
+    },
+    { defer: true },
+  );
   // A video from a joined server arrives as a whole file, so Play can wait for many seconds. Without
   // a sign, the player looks frozen.
   const waiting = () => player.playing && player.buffering;
@@ -104,7 +123,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
     event.preventDefault();
     frame?.hidePopover();
   };
-  onCleanup(() => window.removeEventListener("keydown", onEscape));
+  onCleanup(() => {
+    window.removeEventListener("keydown", onEscape);
+    // A removed element keeps its file open until the browser frees it, and a stream goes on until then.
+    if (!video) return;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  });
 
   return (
     <div
@@ -141,7 +167,11 @@ export function VideoPlayer(props: VideoPlayerProps) {
             onPause={() => setPlaying(false)}
             onEnded={() => setPlaying(false)}
             onWaiting={() => setBuffering(true)}
-            onPlaying={() => setBuffering(false)}
+            onPlaying={() => {
+              setBuffering(false);
+              showFrame();
+            }}
+            onSeeked={showFrame}
             onCanPlay={() => setBuffering(false)}
             onVolumeChange={(event) => {
               const { muted } = event.currentTarget;
@@ -171,6 +201,9 @@ export function VideoPlayer(props: VideoPlayerProps) {
             <track kind="captions" />
           </video>
         )}
+      </Show>
+      <Show when={!player.shown && props.poster}>
+        {(poster) => <img class="media-generation-poster" src={poster()} alt="" draggable={false} />}
       </Show>
       <Show when={!player.playing}>
         <Button

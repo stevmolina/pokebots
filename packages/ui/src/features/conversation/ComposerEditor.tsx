@@ -7,6 +7,7 @@ import {
 } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import { quotePreviewText } from "@pokebots/contracts/screen-context";
 import { matchesRoomRecipient } from "@pokebots/contracts/shared-rooms";
 import { AppWindow, Badge, Blocks, Listbox, Puzzle, Split, UsersRound } from "@pokebots/ui";
 import { usesTouchLayout } from "@pokebots/ui/utils";
@@ -39,6 +40,7 @@ import {
   automaticMentionSpaceAtCaretBoundary,
   type ComposerPasteResult,
   type ComposerSelection,
+  caretLineRect,
   editorText,
   editorTextOffset,
   insertLineBreak,
@@ -750,14 +752,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (!editor || editor.ownerDocument.activeElement !== editor) return;
       const selection = readEditorSelection(editor);
       if (!selection) return;
-      const range = rangeFromTextOffsets(editor, selection.focus, selection.focus);
-      if (!range) return;
-      const text = editorText(editor);
-      const trailingLine =
-        selection.focus === text.length && text.endsWith("\n") && editor.lastChild instanceof HTMLBRElement
-          ? editor.lastChild
-          : null;
-      const rect = trailingLine?.getBoundingClientRect() ?? range.getClientRects?.()[0];
+      const rect = caretLineRect(editor, selection.focus);
       if (!rect?.height || !editor.offsetHeight) return;
       const box = editor.getBoundingClientRect();
       const scale = box.height / editor.offsetHeight;
@@ -1474,7 +1469,9 @@ export function ComposerEditor(props: ComposerEditorProps) {
 /** A thread message as one line of plain text, as the search dialog shows it. */
 function threadMessagePreview(body: string): string {
   return expandAttachmentReferences(
-    expandChatTagReferences(body, (reference) => (reference.kind === "quote" ? `“${reference.name}”` : undefined)),
+    expandChatTagReferences(body, (reference) =>
+      reference.kind === "quote" ? quotePreviewText(reference) : undefined,
+    ),
   )
     .trim()
     .replace(/\s+/g, " ");

@@ -28,6 +28,7 @@ import type {
   AgentNotificationLevelsSnapshot,
   AgentPlanCardSettings,
   AgentProviderId,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentSessionPlacements,
   AgentSessionSettings,
@@ -212,6 +213,7 @@ import type {
   WebhookSecret,
 } from "@pokebots/contracts/ipc-events";
 import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
+import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
@@ -1237,6 +1239,8 @@ export interface MobileWorkspaceContextValue {
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
   /** True when the host advertises `agent-threads-v1`: a member who can message an agent can rename and delete its threads. */
   canEditThreads: (serverId: string) => boolean;
+  /** True when the host advertises `agent-thread-purpose-v1`: internal work of an agent can become a chat of its own. */
+  canPromoteThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-reads-v1`: the host keeps the person's read mark of each thread. */
   canReadThreads: (serverId: string) => boolean;
   /** True when the host advertises `agent-thread-files-v1`: a message in a thread can carry files. */
@@ -1348,11 +1352,15 @@ export interface MobileWorkspaceContextValue {
   updateSessionPlacement: (input: UpdateSessionPlacementInput, serverId: string) => Promise<SessionPlacementResult>;
   /** Deletes a thread, its conversation, its files and its queued messages for good. */
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
+  /** Makes the internal work of an agent a chat of its own. */
+  promoteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   /**
    * Copies the agent's chat (`taskId` null) or a thread through the turn of `messageId` into a new
    * thread. No turn starts. A retry with the same `requestId` answers the same thread.
    */
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
+  /** The messages of a server that wait for their turn. `live` is false when the host sends no change event. */
+  loadQueueWaits: (serverId: string) => Promise<{ waits: AgentQueueWait[]; live: boolean }>;
   /** The person's read mark of each open thread of the agent. The member's devices share it. */
   loadAgentThreadReads: (agentId: string, serverId: string) => Promise<AgentTaskReadState[]>;
   /** Moves the person's read mark of a thread to a message that they see. */
@@ -1397,6 +1405,8 @@ export interface MobileWorkspaceContextValue {
     /** Hears the fraction of the file sent so far, from 0 to 1. */
     onProgress?: (fraction: number) => void,
   ) => Promise<DraftAttachment>;
+  /** The host's small picture of a video (`attachment-poster-v1`). Null for a host without it. */
+  attachmentPoster: (serverId: string, attachmentId: string) => Promise<AttachmentPoster | null>;
   /** `largeDownload` lets a file larger than the attachment limit answer, for a file the user asked for. */
   downloadAttachment: (
     serverId: string,
@@ -1483,6 +1493,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseTasks"
   | "canRunQueuedMessageAsTask"
   | "canEditThreads"
+  | "canPromoteThreads"
   | "canReadThreads"
   | "canAttachThreadFiles"
   | "canPinMessages"

@@ -39,6 +39,10 @@ table, IPC channel or product string, or when a term in the code disagrees with 
     A click or a read never moves a chat. **Settle** is the verb.
   - **Lineage**: the workers that a chat started, in the details pane of that chat ("From {chat}" in
     the worker). A worker is never a sidebar row.
+  - **purpose** of a side thread that an agent started: **internal** (work for the chat that asked, shown
+    above the message box of that chat) or **independent** (a chat of its own). It always starts internal.
+    Only a person can **promote** it to a chat of its own: with "Show as chat", or with a message in it.
+    Internal work whose chat is gone shows in the own chat of the agent that does it.
   - Keys: ⌘N (Ctrl+N) starts a new chat with the open agent, or opens the agent picker when no agent is
     open; ⌘⇧N (Ctrl+Shift+N) makes a new agent.
 - **channel**: the shared multi-agent chat (`ChannelStore`, `ChannelSummary`, `projection_channels`,

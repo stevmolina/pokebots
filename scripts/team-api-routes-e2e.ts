@@ -187,6 +187,7 @@ import {
   AGENT_THREAD_FILES_CAPABILITY,
   AGENT_THREAD_FILES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import {
   AGENT_THREAD_LINEAGE_CAPABILITY,
   AGENT_THREAD_LINEAGE_ROUTES,
@@ -201,6 +202,10 @@ import {
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_PURPOSE_CAPABILITY,
+  AGENT_THREAD_PURPOSE_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -231,7 +236,16 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import {
+  ATTACHMENT_POSTER_CAPABILITY,
+  decodeAttachmentPoster,
+} from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
+import {
+  ATTACHMENT_RANGE_BYTES,
+  ATTACHMENT_RANGES_CAPABILITY,
+  decodeAttachmentRangeName,
+} from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
   BACKGROUND_PROCESSES_CAPABILITY,
@@ -550,6 +564,7 @@ import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
+import { isBulkRpcPath } from "@pokebots/team-client/rpc-lanes";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
@@ -635,6 +650,7 @@ import type {
   TeamApiAgentAccess,
   TeamApiAgents,
   TeamApiAgentTasks,
+  TeamApiAttachmentPosters,
   TeamApiAttachmentPreviews,
   TeamApiBrowser,
   TeamApiConnectors,
@@ -872,6 +888,10 @@ writeFileSync(workspacePath, "# workspace notes\n");
 // A picture and its small copy, for `attachment-preview-v1`. The fake copy service does not decode it.
 const pictureAttachmentPath = join(files, "picture.png");
 writeFileSync(pictureAttachmentPath, "the whole picture\n");
+const videoAttachmentPath = join(files, "clip.mp4");
+writeFileSync(videoAttachmentPath, "the whole video\n");
+/** The poster of each video, for `attachment-poster-v1`. The fake poster service does not decode the file. */
+const videoPoster = { width: 360, height: 640, durationMs: 15_170, data: "/9j/4AAQ" };
 const picturePreviewPath = join(files, "picture-preview.jpg");
 const picturePreviewBytes = "the small copy of the picture\n";
 writeFileSync(picturePreviewPath, picturePreviewBytes);
@@ -1372,6 +1392,7 @@ const fakeAgents: TeamApiAgents = {
     record("listQueue", agentId);
     return queueSnapshot(agentId);
   },
+  listQueueWaits: () => [],
   listActiveQueues: (agentIds) => {
     record("listActiveQueues", agentIds);
     return agentIds.map(activeQueue);
@@ -1850,6 +1871,10 @@ let workerThread = false;
 let activityThread = false;
 /** The agent whose own chat started the idle thread, as a worker that ended. */
 let lineageParent: string | null = null;
+/** What the agent made the idle thread for. */
+let threadPurpose: "internal" | "independent" | null = null;
+/** The chat that asked for `task-idle` is gone, so the host names the own chat of its agent. */
+let threadOrphaned = false;
 /** A turn of a side thread whose background subagent still works, after the turn ended. */
 function sideThreadSubagentMessages(): ConversationMessage[] {
   return [
@@ -1888,6 +1913,8 @@ function sideThreadSubagentMessages(): ConversationMessage[] {
 }
 const fakeAgentTasks: TeamApiAgentTasks = {
   listAgents: () => agents,
+  launchedTaskIds: () => new Set(threadPurpose === null ? ["task-idle"] : []),
+  orphanTaskIds: () => new Set(threadOrphaned ? ["task-idle"] : []),
   listTasks: (agentId) => {
     record("listTasks", agentId);
     const task = (id: string, queue: QueueDelivery[]): AgentTask => ({
@@ -1971,6 +1998,7 @@ const fakeAgentTasks: TeamApiAgentTasks = {
           : lineageParent
             ? {
                 ...asking,
+                ...(threadPurpose ? { purpose: threadPurpose } : {}),
                 parent: {
                   parentAgentId: lineageParent,
                   parentTaskId: null,
@@ -2125,6 +2153,9 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     return Effect.fail(new AgentLifecycleFailed({ operation: "restore task", cause: new AgentThreadLimitError() }));
   },
   renameTask: unused("renameTask"),
+  promoteTask: (input) => {
+    record("promoteTask", input);
+  },
   listSessionPlacements: (agentId) => ({ agentId, chat: null, threads: [] }),
   updateSessionPlacement: (input) => {
     record("updateSessionPlacement", input);
@@ -2163,8 +2194,29 @@ const mailbox: TeamApiMailbox = {
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
-            : null,
+            : id.startsWith("att-video")
+              ? { path: videoAttachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
+              : null,
     ),
+  locateAttachment: (id) =>
+    id.startsWith("att-video-kept")
+      ? { path: videoAttachmentPath, mimeType: "video/mp4", deleted: id === "att-video-kept-deleted" }
+      : null,
+};
+
+/** The poster service of `attachment-poster-v1`: it records the file that the route gives it. */
+const attachmentPosters: TeamApiAttachmentPosters = {
+  poster: (attachmentId, source) =>
+    Effect.suspend(() => {
+      record("attachmentPoster", attachmentId, source);
+      if (attachmentId === "att-video-busy") return Effect.fail(new Error("The computer is busy."));
+      return Effect.succeed(attachmentId === "att-video-broken" ? null : videoPoster);
+    }),
+  kept: (attachmentId) =>
+    Effect.sync(() => {
+      record("keptAttachmentPoster", attachmentId);
+      return attachmentId.startsWith("att-video-kept") ? videoPoster : undefined;
+    }),
 };
 
 /** The copy service of `attachment-preview-v1`: it records the file that the route gives it. */
@@ -3061,6 +3113,7 @@ async function runRouteChecks() {
     agentAccess,
     mailbox,
     attachmentPreviews,
+    attachmentPosters,
     browser,
     chat: new TeamChatStore(database),
     skills: chatSkills,
@@ -10286,6 +10339,7 @@ async function runRouteChecks() {
             ? Effect.succeed({ path: roomFile, mimeType: "text/plain", name: "plan.txt" })
             : mailbox.resolveAttachment(id),
       },
+      attachmentPosters,
       browser,
       channels: pictures,
       // channel-bridge-v1 over the real bridge, with a Rooms account that is not connected.
@@ -10652,6 +10706,22 @@ async function runRouteChecks() {
           copy.status === 404 &&
           deletedFiles.length === 0,
         [summary(ownerUsage), summary(adminUsage), ...removed.map(summary), summary(copy)],
+      );
+      // The owner gets to the poster service, which refuses a text file. Each other member does not.
+      const roomPart = TEAM_API_ROUTES.attachmentRange("shared-room-file", 0, 3);
+      const parts = [await call("GET", roomPart, as(owner.sessionToken)), await call("GET", roomPart, as(adaToken))];
+      const roomPoster = TEAM_API_ROUTES.attachmentPoster("shared-room-file");
+      const posters = [
+        await call("GET", roomPoster, as(owner.sessionToken)),
+        await call("GET", roomPoster, as(adaToken)),
+      ];
+      check(
+        "shared-rooms-v1: only the owner reads the poster and the parts of a file of a shared room",
+        isDeepStrictEqual(
+          [...posters, ...parts].map((reply) => reply.status),
+          [415, 404, 200, 404],
+        ),
+        [...posters, ...parts].map(summary),
       );
 
       const answers = callsOf("respondToApproval").length;
@@ -14524,6 +14594,101 @@ async function runRouteChecks() {
         refuses(() => encodeTeamProtocolV9WebRtcHttpRequest("GET", previewPath, undefined)),
     );
 
+    // attachment-poster-v1: a small picture of a video, with the access of the file itself.
+    check(
+      "the host advertises attachment-poster-v1",
+      decodeTeamProtocolSupportExpanded(previewV10.body).capabilities.includes(ATTACHMENT_POSTER_CAPABILITY),
+      summary(previewV10),
+    );
+    const poster = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video"), { token: bobToken });
+    check(
+      "a video poster gives the picture with the size and the length of the video",
+      poster.status === 200 &&
+        isDeepStrictEqual(decodeAttachmentPoster(poster.body), videoPoster) &&
+        isDeepStrictEqual(callsOf("attachmentPoster"), [
+          ["att-video", { path: videoAttachmentPath, mimeType: "video/mp4" }],
+        ]),
+      { answer: summary(poster), calls: callsOf("attachmentPoster") },
+    );
+    const posterKept = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept"), { token: bobToken });
+    await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-kept-deleted"), { token: bobToken });
+    check(
+      "a kept poster is sent with no read of the video, and a kept poster of a deleted file is not used",
+      isDeepStrictEqual(decodeAttachmentPoster(posterKept.body), videoPoster) &&
+        !callsOf("attachmentPoster").some(([id]) => id === "att-video-kept") &&
+        !callsOf("keptAttachmentPoster").some(([id]) => id === "att-video-kept-deleted"),
+      { answer: summary(posterKept), calls: [callsOf("attachmentPoster"), callsOf("keptAttachmentPoster")] },
+    );
+    const posterOfPicture = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-picture"), { token: bobToken });
+    const posterBroken = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-broken"), { token: bobToken });
+    const posterBusy = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video-busy"), { token: bobToken });
+    const posterMissing = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-missing"), { token: bobToken });
+    const posterNoToken = await call("GET", TEAM_API_ROUTES.attachmentPoster("att-video"));
+    check(
+      "a poster of a picture or of a video that does not decode gets 415, of a busy host 503, of a missing file 404, and without a session 401",
+      posterOfPicture.status === 415 &&
+        posterBroken.status === 415 &&
+        posterBusy.status === 503 &&
+        errorIs(posterMissing, 404, sourceText("error.team.attachmentNotFound")) &&
+        posterNoToken.status === 401 &&
+        callsOf("attachmentPoster").length === 4,
+      [posterOfPicture, posterBroken, posterBusy, posterMissing, posterNoToken].map(summary),
+    );
+    // attachment-ranges-v1: a part of a file, with the access of the file itself.
+    const videoText = readFileSync(videoAttachmentPath, "utf8");
+    const part = (id: string, start: number | string, length: number, token: string | null = bobToken) =>
+      call("GET", `/v1/attachments/${id}/bytes?start=${start}&length=${length}`, token === null ? {} : { token });
+    const middle = await part("att-video", 2, 3);
+    const tail = await part("att-video", 2, 1024);
+    check(
+      "a part of a file gives its bytes with the type and the size of the whole file, and fewer bytes at the end",
+      decodeTeamProtocolSupportExpanded(previewV10.body).capabilities.includes(ATTACHMENT_RANGES_CAPABILITY) &&
+        middle.status === 200 &&
+        middle.text === videoText.slice(2, 5) &&
+        middle.headers.get("content-type") === "video/mp4" &&
+        middle.headers.get("content-disposition") === `attachment; filename*=UTF-8''${videoText.length}.part` &&
+        decodeAttachmentRangeName(`${videoText.length}.part`) === videoText.length &&
+        tail.text === videoText.slice(2),
+      { middle: middle.text, tail: tail.text, headers: Object.fromEntries(middle.headers) },
+    );
+    const refusedParts = [
+      await part("att-video", videoText.length, 1),
+      await part("att-video", 0, 0),
+      await part("att-video", 0, ATTACHMENT_RANGE_BYTES + 1),
+      await part("att-video", "-1", 1),
+      await part("att-missing", 0, 1),
+      await part("att-video", 0, 1, null),
+    ];
+    const partCodec = teamSideRouteCodec(TEAM_API_ROUTES.attachmentRange("att-video", 0, 1));
+    check(
+      "a part after the end gets 416, a wrong part 400, a missing file 404, no session 401, and a JSON answer is refused",
+      isDeepStrictEqual(
+        refusedParts.map((reply) => reply.status),
+        [416, 400, 400, 400, 404, 401],
+      ) &&
+        partCodec !== null &&
+        partCodec.request("", undefined) === null &&
+        refuses(() => partCodec.response("", 200, {})) &&
+        refuses(() => decodeAttachmentRangeName("clip.mp4")) &&
+        isBulkRpcPath(TEAM_API_ROUTES.attachmentRange("att-video", 0, 1)),
+      refusedParts.map(summary),
+    );
+    const posterPath = TEAM_API_ROUTES.attachmentPoster("att-video");
+    const posterCodec = teamSideRouteCodec(posterPath);
+    check(
+      "the WebRTC frame of a video poster has no body, and only a JPEG with the size of the video is accepted",
+      posterCodec !== null &&
+        posterCodec.request(posterPath, undefined) === null &&
+        posterCodec.request(posterPath, {}) === null &&
+        refuses(() => posterCodec.request(posterPath, { width: 100 })) &&
+        isDeepStrictEqual(posterCodec.response(posterPath, 200, videoPoster), videoPoster) &&
+        refuses(() => posterCodec.response(posterPath, 200, { ...videoPoster, durationMs: "15" })) &&
+        refuses(() => decodeAttachmentPoster({ ...videoPoster, width: 0 })) &&
+        refuses(() => decodeAttachmentPoster({ ...videoPoster, data: "PHN2Zz4=" })) &&
+        isBulkRpcPath(posterPath),
+      posterCodec !== null,
+    );
+
     const cancelCalls = callsOf("cancelQueuedMessage").length;
     const largeJson = new TextEncoder().encode(JSON.stringify({ deliveryId: "delivery-1", padding: "p".repeat(MIB) }));
     const tooLarge = await rawCall(
@@ -15732,6 +15897,118 @@ async function runRouteChecks() {
         viewedParent.status === 200 &&
         isDeepStrictEqual(viewedParent.body, { ...json, parents: [] }),
       [summary(missing), summary(result), summary(viewedParent)],
+    );
+  }
+  // ---- What an agent made a side thread for (agent-thread-purpose-v1) ----
+  {
+    const { list, promote } = AGENT_THREAD_PURPOSE_ROUTES;
+    const v10 = { capabilities: [AGENT_THREAD_PURPOSE_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const json = { agentId: "agent-ada" };
+    const thread = { ...json, taskId: "task-idle" };
+    const entry = (parentAgentId: string | null, purpose: string) => ({
+      ...json,
+      threads: [
+        {
+          taskId: "task-idle",
+          purpose,
+          parent: parentAgentId && {
+            parentAgentId,
+            parentTaskId: null,
+            parentThreadId: "parent",
+            parentTitle: null,
+          },
+        },
+      ],
+    });
+    const levelsBefore = accessLevels;
+    lineageParent = "agent-ada";
+    threadPurpose = "internal";
+    const missing = await call("POST", list, { token: bobToken, json });
+    const internal = await call("POST", list, { token: bobToken, json, ...v10 });
+    const released = await call("POST", AGENT_TASKS_ROUTES.list, {
+      token: bobToken,
+      json,
+      capabilities: [AGENT_TASKS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    // `agent-thread-lineage-v1` names the workers of `start_agent_task` only.
+    const lineage = await call("POST", AGENT_THREAD_LINEAGE_ROUTES.list, {
+      token: bobToken,
+      json,
+      capabilities: [AGENT_THREAD_LINEAGE_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    accessLevels = { ...levelsBefore, everyone: { "agent-pi": "view" } };
+    lineageParent = "agent-pi";
+    const hiddenParent = await call("POST", list, { token: bobToken, json, ...v10 });
+    const withHome = {
+      ...v10,
+      capabilities: [AGENT_THREAD_PURPOSE_CAPABILITY, AGENT_THREAD_HOME_CAPABILITY],
+    };
+    const hiddenHome = await call("POST", list, { token: bobToken, json, ...withHome });
+    threadPurpose = "independent";
+    const linked = await call("POST", list, { token: bobToken, json, ...v10 });
+    check(
+      "only a negotiated purpose list names internal work, and it stays a visible chat when the member cannot open its parent",
+      missing.status === 400 &&
+        isDeepStrictEqual(internal.body, entry("agent-ada", "internal")) &&
+        released.status === 200 &&
+        !JSON.stringify(released.body).includes("purpose") &&
+        isDeepStrictEqual(lineage.body, { ...json, parents: [] }) &&
+        isDeepStrictEqual(hiddenParent.body, { ...json, threads: [] }) &&
+        isDeepStrictEqual(linked.body, entry(null, "independent")),
+      [
+        summary(missing),
+        summary(internal),
+        summary(released),
+        summary(lineage),
+        summary(hiddenParent),
+        summary(linked),
+      ],
+    );
+    accessLevels = levelsBefore;
+    lineageParent = "agent-ada";
+    threadPurpose = "internal";
+    threadOrphaned = true;
+    const orphan = await call("POST", list, { token: bobToken, json, ...v10 });
+    const orphanHome = await call("POST", list, { token: bobToken, json, ...withHome });
+    threadOrphaned = false;
+    const home = entry("agent-ada", "internal");
+    const ownThread = agents.find((agent) => agent.id === "agent-ada")?.threadId ?? "agent-ada";
+    const atHome = {
+      ...home,
+      threads: home.threads.map((thread) => ({ ...thread, parent: { ...thread.parent, parentThreadId: ownThread } })),
+    };
+    check(
+      "internal work with no chat that the member can open shows in the own chat of its agent, only for a client that knows it",
+      isDeepStrictEqual(orphan.body, { ...json, threads: [] }) &&
+        isDeepStrictEqual(orphanHome.body, atHome) &&
+        isDeepStrictEqual(hiddenHome.body, atHome) &&
+        !JSON.stringify(hiddenHome.body).includes("agent-pi"),
+      [summary(orphan), summary(orphanHome), summary(hiddenHome)],
+    );
+    lineageParent = "agent-ada";
+    accessLevels = { ...levelsBefore, everyone: { "agent-ada": "view" } };
+    const viewer = await call("POST", promote, { token: bobToken, json: thread, ...v10 });
+    accessLevels = levelsBefore;
+    const unknown = await call("POST", promote, { token: bobToken, json: { ...thread, taskId: "task-none" }, ...v10 });
+    const hiddenAgent = await call("POST", promote, {
+      token: bobToken,
+      json: { ...thread, agentId: "agent-none" },
+      ...v10,
+    });
+    const before = calls.length;
+    const promoted = await call("POST", promote, { token: bobToken, json: thread, ...v10 });
+    lineageParent = null;
+    threadPurpose = null;
+    check(
+      "a member who can message the agent makes internal work a chat, and nobody else does",
+      viewer.status === 403 &&
+        unknown.status === 404 &&
+        hiddenAgent.status === 404 &&
+        promoted.status === 200 &&
+        calls.slice(before).some(({ method, args }) => method === "promoteTask" && isDeepStrictEqual(args[0], thread)),
+      [summary(viewer), summary(unknown), summary(hiddenAgent), summary(promoted)],
     );
   }
   // ---- The requests of a side thread to other agents (agent-thread-requests-v1) ----

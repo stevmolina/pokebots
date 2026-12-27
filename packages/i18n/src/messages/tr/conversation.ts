@@ -139,6 +139,7 @@ export const messages = {
   "conversation.threads.error.archive": "Sohbet kapatılamadı.",
   "conversation.threads.error.restore": "Sohbet geri yüklenemedi.",
   "conversation.threads.error.rename": "Sohbet yeniden adlandırılamadı.",
+  "conversation.threads.error.promote": "Bu iş sohbet olarak gösterilemedi.",
   "conversation.threads.error.runtime": "Bu sohbetin modeli değiştirilemedi.",
   "conversation.threads.runtimeNote": "Yalnızca bu sohbeti değiştirir. Ajan ve diğer sohbetleri kendi modelini korur.",
   "conversation.threads.error.delete": "Sohbet silinemedi.",

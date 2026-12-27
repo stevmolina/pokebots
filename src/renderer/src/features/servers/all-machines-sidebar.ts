@@ -1,6 +1,9 @@
 import {
   type AgentApproval,
+  type AgentQueueWait,
   type AgentRuntimeSnapshot,
+  agentsWaitingForTurn,
+  chatQueueWait,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutAction,
@@ -8,6 +11,7 @@ import {
   sidebarFolderParents,
   sidebarFolderTreeOrder,
 } from "@pokebots/contracts/ipc";
+import { isInternalTask, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import type { AvatarMood } from "@pokebots/ui/bloub-avatar";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { computeAgentAvatarMoods } from "@pokebots/ui/features/agents/agent-avatar-mood";
@@ -22,7 +26,7 @@ import type {
   SidebarMachineAttention,
 } from "@pokebots/ui/features/sidebar/sidebar-types";
 import type { AgentTaskLists } from "../agent-tasks/agent-tasks-state";
-import { taskWaitsFor } from "../agent-threads/conversation-threads";
+import { raisedTaskWaits, taskWaitsFor, withRaisedWait } from "../agent-threads/conversation-threads";
 import { sidebarTaskActivity } from "../agent-threads/sidebar-agent-threads";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { mainMessageTime } from "../sidebar/main-message-times";
@@ -94,6 +98,8 @@ export function machineAgentActivity(input: {
   unreadReplies: Readonly<Record<string, number>>;
   backgroundWork?: AgentRuntimeSnapshot["backgroundWork"];
   lists: AgentTaskLists | undefined;
+  /** The messages of this server that wait for their turn. */
+  queueWaits?: readonly AgentQueueWait[] | undefined;
   /** The server, so that the message times that the window remembers count too. */
   serverId?: string | undefined;
 }) {
@@ -115,17 +121,20 @@ export function machineAgentActivity(input: {
       (item): item is AgentApproval => item !== undefined,
     ),
   };
+  const raised = raisedTaskWaits(Object.values(input.lists?.snapshots ?? {}), waits);
   for (const { id } of input.agents) {
     const threads = [];
 
     for (const task of input.lists?.snapshots[id]?.tasks ?? []) {
       if (task.state === "closed") continue;
+      if (isInternalTask(task)) continue;
       if (task.state === "running") activeTurns[id] ??= task.activeTurnId ?? task.id;
       const unread = input.lists?.unread[id]?.[task.id] ?? 0;
       unreadThreadReplies[id] = (unreadThreadReplies[id] ?? 0) + unread;
       threads.push(
         sidebarTaskActivity(task, {
-          waiting: taskWaitsFor(task, waits),
+          waiting: taskWaitsFor(task, waits) ?? raised.get(shownChatKey({ agentId: id, taskId: task.id })),
+          wait: chatQueueWait(input.queueWaits, id, task.id),
           backgroundWorkSince: backgroundWork.get(backgroundWorkKey(id, task.id)),
           unread,
         }),
@@ -141,6 +150,7 @@ export function machineAgentActivity(input: {
     pendingPrompts: activity?.pendingPrompts ?? {},
     pendingApprovals: activity?.pendingApprovals ?? {},
     recentReplies: {},
+    waitingForTurn: agentsWaitingForTurn(input.queueWaits),
   };
   const mainQueues = activity?.mainQueues ?? {};
   const mainStates = computeSidebarAgentStates({
@@ -163,7 +173,7 @@ export function machineAgentActivity(input: {
     input.agents.map((agent) => [
       agent.id,
       sidebarMainThreadActivity({
-        state: mainStates[agent.id],
+        state: withRaisedWait(mainStates[agent.id], raised.get(shownChatKey({ agentId: agent.id, taskId: null }))),
         updatedAt: agent.updatedAt,
         workId: activity?.activeTurns[agent.id] ?? undefined,
         backgroundWorkSince: backgroundWork.get(backgroundWorkKey(agent.id, null)),
@@ -174,6 +184,7 @@ export function machineAgentActivity(input: {
         messages: [],
         userAuthor: "user",
         queue: mainQueues[agent.id]?.deliveries ?? [],
+        wait: chatQueueWait(input.queueWaits, agent.id),
         unread: (input.unreadReplies[agent.id] ?? 0) > 0,
       }),
     ]),

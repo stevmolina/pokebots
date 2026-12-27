@@ -11,7 +11,7 @@ import {
   parseConversationPlanText,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isOneOf, isString } from "@pokebots/contracts/runtime-values";
-import { type PullRequestClosure, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
+import { type PullRequestTextOptions, reportedPullRequests } from "../agent-tasks/thread-pull-requests";
 import { UNREAD_FILTER } from "../conversation-read-store";
 import { ORDER_KEY_DESC } from "../database/conversation-queries";
 import { deleteAggregateHistory, deleteThreadAttachments } from "../database/database-core";
@@ -50,11 +50,36 @@ import { newThreadId, OWNER_THREAD_PREFIX } from "./owner-thread";
 // `provider`, `model` and `reasoning_effort` (migration 66) are the runtime that the thread picked for itself. All
 // three are null for a thread that follows its agent, or all three are set; this store keeps that rule. The agent's
 // own chat has no row, so it always runs on the agent's runtime.
+//
+// `purpose` (migration 70) says whether a thread that an agent started is a chat of its own. Each one starts as
+// `internal`: work that shows only inside another chat, whatever the agent asked for and whether or not it answers. Only
+// an action of a person makes it `independent`, and the event `agent-thread.own-chat` records that action. Null is a
+// thread of a person or a routine. A thread from an earlier build can have null or an `independent` with no such event:
+// the start of the host settles it (`AgentTasks.repairOwnership`).
+// `parent_agent_id` and `parent_thread_id` name the chat that asked. The thread id is null for the own chat of that
+// agent, so a new own chat keeps its work. They have no foreign key: the thread outlives its parent. Both are null when
+// no agent chat asked, such as for work from a channel. Work with no parent shows in the own chat of its agent.
 const AGENT_THREAD_ORIGINS = ["user", "agent"] as const;
 export type AgentThreadOrigin = (typeof AGENT_THREAD_ORIGINS)[number];
 
 const AGENT_THREAD_TITLE_SOURCES = ["auto", "agent", "user"] as const;
 type AgentThreadTitleSource = (typeof AGENT_THREAD_TITLE_SOURCES)[number];
+
+const AGENT_THREAD_PURPOSES = ["internal", "independent"] as const;
+type AgentThreadPurpose = (typeof AGENT_THREAD_PURPOSES)[number];
+
+/** The chat that asked for a thread. `threadId` is null for the own chat of the agent. */
+export interface AgentThreadParent {
+  agentId: string;
+  threadId: string | null;
+}
+
+/** What an agent made a thread for, and the chat that asked. */
+export interface AgentThreadLink {
+  purpose: AgentThreadPurpose;
+  /** Null when no agent chat asked, such as for work from a channel or an external conversation. */
+  parent: AgentThreadParent | null;
+}
 
 /** A side thread in the list of `recent`, as its sort keys: the next page starts after it. */
 export interface ThreadListPosition {
@@ -93,6 +118,10 @@ export interface AgentThreadRecord {
   pendingRuntime: AgentTaskRuntime | null | undefined;
   /** The runner that runs this thread's agent process (migration 67), or null for this server. */
   runOn: string | null;
+  /** Null for a thread of a person or a routine. */
+  purpose: AgentThreadPurpose | null;
+  /** The chat that asked for this thread. Null when nothing recorded one. */
+  parent: AgentThreadParent | null;
 }
 
 /** The `branch_*` columns: all three are set, or the thread is not a branch. */
@@ -126,7 +155,19 @@ export interface AgentThreadInput {
   routineId?: string;
   /** Only the owner of the server reads the thread (`isOwnerThread`). */
   ownerOnly?: boolean;
+  /** Set for a thread that an agent starts for a chat. */
+  link?: AgentThreadLink | undefined;
 }
+
+/** A person made a thread that an agent started a chat of its own, or approved it as one. */
+const OWN_CHAT_EVENT = "agent-thread.own-chat";
+
+const ownChatEvent = (threadId: string) => ({
+  aggregateType: "agent-thread" as const,
+  aggregateId: threadId,
+  eventType: OWN_CHAT_EVENT,
+  payload: {},
+});
 
 const SELECT_THREAD = "SELECT *, COALESCE(legacy_task_id, thread_id) AS task_id FROM projection_agent_threads";
 
@@ -290,16 +331,20 @@ export class AgentThreadStore {
    * address, oldest first. Tool output is left out: a listing of many pull requests does not belong to
    * the thread.
    */
-  pullRequestTexts(threadId: string, opened?: Map<string, number>, closed?: Map<string, PullRequestClosure>): string[] {
+  pullRequestTexts(
+    threadId: string,
+    opened?: Map<string, number>,
+    { closed, from = "" }: PullRequestTextOptions = {},
+  ): string[] {
     return databaseRows(
       this.#database.connection
         .prepare(
           `SELECT message_json FROM projection_thread_messages
            WHERE thread_id = ? AND author IN ('user', 'assistant', 'agent')
-             AND message_json LIKE '%github.com/%/pull/%'
+             AND created_at >= ? AND message_json LIKE '%github.com/%/pull/%'
            ORDER BY created_at, ordinal`,
         )
-        .all(threadId),
+        .all(threadId, from),
     ).flatMap((row) => {
       try {
         const message = decodeConversationMessageJson(requiredStringColumn(row, "message_json"));
@@ -316,8 +361,9 @@ export class AgentThreadStore {
                 : [],
             ),
           ];
-          for (const link of links)
-            opened.set(link.toLowerCase(), Date.parse(message.trace?.startedAt ?? message.createdAt));
+          // A close comes before the last message of its turn, so with closes a turn counts from its start.
+          const openedAt = Date.parse((closed && message.trace?.startedAt) ?? message.createdAt);
+          for (const link of links) opened.set(link.toLowerCase(), openedAt);
           const actions = message.trace?.closedPullRequests ?? [];
           for (const action of actions) closed?.set(action.url.toLowerCase(), action);
           return [text, ...links, ...actions.map((a) => a.url)];
@@ -328,6 +374,25 @@ export class AgentThreadStore {
         return [];
       }
     });
+  }
+
+  /** The end of a thread, for a caller that needs no times. It reads two rows. Null for an empty thread. */
+  lastReply(threadId: string): { replyStatus: string | null; userLast: boolean } | null {
+    const row = databaseRow(
+      cachedStatement(
+        this.#database.connection,
+        `SELECT
+           (SELECT status FROM projection_thread_messages
+            WHERE thread_id = ?1 AND author IN ('assistant', 'agent')
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS reply_status,
+           (SELECT author FROM projection_thread_messages WHERE thread_id = ?1
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS last_author`,
+      ).get(threadId),
+    );
+    const lastAuthor = row && optionalStringColumn(row, "last_author");
+    return row && lastAuthor
+      ? { replyStatus: optionalStringColumn(row, "reply_status"), userLast: lastAuthor === "user" }
+      : null;
   }
 
   /**
@@ -607,6 +672,7 @@ export class AgentThreadStore {
           eventType: "agent-thread.created",
           payload: { agentId: input.agentId, origin: input.origin },
         },
+        ...(input.link?.purpose === "independent" ? [ownChatEvent(threadId)] : []),
       ],
       (db, sequences) => {
         const now = new Date().toISOString();
@@ -622,8 +688,8 @@ export class AgentThreadStore {
         db.prepare(
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
-              updated_at, archived_at, last_event_sequence, routine_id)
-           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?, ?)`,
+              updated_at, archived_at, last_event_sequence, routine_id, purpose, parent_agent_id, parent_thread_id)
+           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?)`,
         ).run(
           threadId,
           input.agentId,
@@ -634,6 +700,9 @@ export class AgentThreadStore {
           now,
           sequence,
           input.routineId ?? null,
+          input.link?.purpose ?? null,
+          input.link?.parent?.agentId ?? null,
+          input.link?.parent?.threadId ?? null,
         );
         return null;
       },
@@ -685,6 +754,98 @@ export class AgentThreadStore {
     this.#database.connection
       .prepare(`UPDATE projection_agent_threads SET provider = ?, model = ?, reasoning_effort = ? WHERE thread_id = ?`)
       .run(runtime?.provider ?? null, runtime?.model ?? null, runtime?.reasoningEffort ?? null, threadId);
+  }
+
+  /**
+   * The threads that an agent started in an earlier build and that no person made a chat of its own, as far as
+   * this database says. `AgentTasks.repairOwnership` settles each one once.
+   */
+  unsettledOwnership(): AgentThreadRecord[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `${SELECT_THREAD} AS thread WHERE origin = 'agent' AND routine_id IS NULL
+           AND (purpose IS NULL OR (purpose = 'independent' AND NOT EXISTS (
+             SELECT 1 FROM orchestration_events AS event
+             WHERE event.aggregate_type = 'agent-thread' AND event.aggregate_id = thread.thread_id
+               AND event.event_type = '${OWN_CHAT_EVENT}')))`,
+        )
+        .all(),
+    ).map(decodeThread);
+  }
+
+  /** The messages of this thread that are stored as a message of a user, not of a routine. */
+  userMessages(threadId: string): ConversationMessage[] {
+    return databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT message_json FROM projection_thread_messages WHERE thread_id = ? AND author = 'user'
+           AND COALESCE(json_extract(message_json, '$.source'), 'user') = 'user'`,
+        )
+        .all(threadId),
+    ).map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+  }
+
+  /** Stores messages of this thread with the sender that the mailbox has for them. */
+  restoreSenders(thread: AgentThreadRecord, changedMessages: readonly ConversationMessage[]): void {
+    this.#database.persistConversationChanges({
+      agentId: thread.agentId,
+      threadId: thread.threadId,
+      activeTurnId: this.#database.readActiveTurnId(thread.agentId, thread.threadId),
+      changedMessages,
+      eventType: "thread.senders-restored",
+    });
+  }
+
+  /** The open threads that are internal work of another chat, the oldest first. */
+  openInternal(): AgentThreadRecord[] {
+    return databaseRows(
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE purpose = 'internal' AND archived_at IS NULL ORDER BY created_at, thread_id`,
+      ).all(),
+    ).map(decodeThread);
+  }
+
+  /** The agents that do internal work for the side thread, or for any chat of the agent. */
+  internalWorkerAgents(parent: { threadId: string } | { agentId: string }): string[] {
+    const [column, id] =
+      "threadId" in parent ? ["parent_thread_id", parent.threadId] : ["parent_agent_id", parent.agentId];
+    return databaseRows(
+      this.#database.connection
+        .prepare(`SELECT DISTINCT agent_id FROM projection_agent_threads WHERE ${column} = ? AND purpose = 'internal'`)
+        .all(id),
+    ).flatMap(({ agent_id: agentId }) => (typeof agentId === "string" ? [agentId] : []));
+  }
+
+  /** Records what a thread of an earlier build is. The thread keeps its place in the lists. */
+  settleOwnership(threadId: string, { purpose, parent }: AgentThreadLink): void {
+    if (purpose === "independent") this.#makeOwnChat(threadId, parent, false);
+    else
+      this.#database.connection
+        .prepare(
+          `UPDATE projection_agent_threads SET purpose = 'internal', parent_agent_id = ?, parent_thread_id = ?
+           WHERE thread_id = ?`,
+        )
+        .run(parent?.agentId ?? null, parent?.threadId ?? null, threadId);
+  }
+
+  /** A person makes an internal thread a chat of its own. Its parent link stays. False when it was not internal. */
+  promote(threadId: string): boolean {
+    const thread = this.taskForThread(threadId);
+    if (thread?.purpose !== "internal") return false;
+    this.#makeOwnChat(threadId, thread.parent, true);
+    return true;
+  }
+
+  #makeOwnChat(threadId: string, parent: AgentThreadParent | null, touch: boolean): void {
+    this.#database.dispatch(`agent-thread-own-chat:${threadId}:${randomUUID()}`, [ownChatEvent(threadId)], (db) => {
+      db.prepare(
+        `UPDATE projection_agent_threads SET purpose = 'independent', parent_agent_id = ?, parent_thread_id = ?,
+           updated_at = COALESCE(?, updated_at) WHERE thread_id = ?`,
+      ).run(parent?.agentId ?? null, parent?.threadId ?? null, touch ? new Date().toISOString() : null, threadId);
+      return null;
+    });
   }
 
   /** Records the end of the thread's last turn. */
@@ -832,6 +993,8 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
   const origin = requiredStringColumn(row, "origin");
   const titleSource = requiredStringColumn(row, "title_source");
   const outcome = optionalStringColumn(row, "outcome");
+  const purpose = optionalStringColumn(row, "purpose");
+  const parentAgentId = optionalStringColumn(row, "parent_agent_id");
   const sourceThreadId = optionalStringColumn(row, "branch_source_thread_id");
   const sourceMessageId = optionalStringColumn(row, "branch_source_message_id");
   const throughMessageId = optionalStringColumn(row, "branch_through_message_id");
@@ -860,6 +1023,9 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
     runtime: decodeRuntime(row),
     pendingRuntime: decodePendingRuntime(optionalStringColumn(row, "pending_runtime")),
     runOn: optionalStringColumn(row, "run_on") || null,
+    // A purpose that this build does not know reads as none, so the thread stays a visible chat.
+    purpose: isOneOf(AGENT_THREAD_PURPOSES, purpose) ? purpose : null,
+    parent: parentAgentId ? { agentId: parentAgentId, threadId: optionalStringColumn(row, "parent_thread_id") } : null,
   };
 }
 

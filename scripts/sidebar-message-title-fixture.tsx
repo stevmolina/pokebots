@@ -1,6 +1,7 @@
 // One bot for each kind of last user message. The real Sidebar shows its main chat title.
 import { serializeAttachmentReference } from "@pokebots/contracts/attachment-references";
 import { serializeChatTagReference } from "@pokebots/contracts/chat-tag-references";
+import { CODING_SENDER_ID } from "@pokebots/contracts/ipc";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { render } from "@solidjs/web";
@@ -17,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   Mention: `${serializeChatTagReference("agent", "Chief", "chief")} please review`,
   Attachment: serializeAttachmentReference("report.pdf", "attachment-1"),
   Plain: "1. Fix the **login** bug\nthen ship",
+  Woken: "Add dark mode and ship it",
   Long: `${"x".repeat(90)} ${serializeChatTagReference("quote", "Front desk", quoteId)}`,
 };
 
@@ -44,6 +46,17 @@ function main(id: string) {
     updatedAt: new Date(now).toISOString(),
     messages: [
       { author: "you", body: MESSAGES[id], createdAt: new Date(now - 2000).toISOString() },
+      // The host woke this chat for open coding work. The title stays the request of the person.
+      ...(id === "Woken"
+        ? [
+            {
+              author: "you",
+              body: "The host still holds your coding request open.",
+              senderMember: { id: CODING_SENDER_ID },
+              createdAt: new Date(now - 1500).toISOString(),
+            },
+          ]
+        : []),
       { author: "assistant", body: "Done", status: "completed", createdAt: new Date(now - 1000).toISOString() },
     ],
     userAuthor: "you",

@@ -1,19 +1,10 @@
 import { randomUUID } from "node:crypto";
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 
 import type { AgentService } from "../backend/agent-service";
 import type { PullRequestRef } from "../backend/agent-tasks/thread-pull-requests";
+import { writeJsonFileDurablySync } from "../backend/durable-json-file";
 import type { PullRequestDetails } from "./thread-auto-archive";
 
 type ReleaseFact = {
@@ -135,28 +126,11 @@ export class VerifiedWork {
     for (const job of next.jobs.slice(this.data.jobs.length))
       required.set(`${job.ownerAgent}:${job.ownerTask}`, job.run);
     if ([...required].some(([key, value]) => this.required.get(key) !== value)) {
-      this.persist(`${this.file}.required`, Object.fromEntries(required));
+      writeJsonFileDurablySync(`${this.file}.required`, Object.fromEntries(required));
       this.required = required;
     }
-    this.persist(this.file, next);
+    writeJsonFileDurablySync(this.file, next);
     this.snapshot = next;
-  }
-  private persist(file: string, next: unknown): void {
-    const temporary = `${file}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, JSON.stringify(next), { mode: 0o600, flag: "wx" });
-    const descriptor = openSync(temporary, "r");
-    try {
-      fsyncSync(descriptor);
-    } finally {
-      closeSync(descriptor);
-    }
-    renameSync(temporary, file);
-    const directory = openSync(dirname(this.file), "r");
-    try {
-      fsyncSync(directory);
-    } finally {
-      closeSync(directory);
-    }
   }
   settlementFact<T extends { agentId: string; threadId: string }>(fact: T) {
     return { ...fact, verification: this.status(fact.agentId, fact.threadId) };

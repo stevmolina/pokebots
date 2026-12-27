@@ -16,11 +16,12 @@ import type {
 import { AGENT_DOCK_LIMITS, AGENT_DOCK_SIZE_LIMITS, IPC_ENDPOINTS } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, type Logger, toLogValue } from "@pokebots/logging";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Effect, Schema, Semaphore } from "effect";
 import type { BrowserWindow, Display, Rectangle, Screen } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
 import { letPointerThrough, type PointerForwardingGate } from "./pointer-forwarding-gate";
 import { sendToRenderer } from "./renderer-ipc";
+import { SendOnce } from "./send-once";
 import type { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 
 const logger = createOpenBotLogger("agent-dock-window");
@@ -92,7 +93,7 @@ export class AgentDockWindowController {
    */
   #chatOwner: number | null = null;
   /** One send per draft, shared by the retries that send it again. */
-  readonly #sends = new Map<string, Deferred.Deferred<void, AgentDockFailed>>();
+  readonly #sends = new SendOnce<AgentDockFailed>();
   readonly #reconciliation = Semaphore.makeUnsafe(1);
   /** The saved position of the dock on each display, from the presentation and the current drag. */
   #offsets = new Map<number, number>();
@@ -337,16 +338,9 @@ export class AgentDockWindowController {
   }
 
   #send(action: AgentDockSendAction): Effect.Effect<void, AgentDockFailed> {
-    const key = [action.serverId, action.seat.kind, action.seat.id, action.clientMessageId].join("\u0000");
-    const existing = this.#sends.get(key);
-    if (existing) return Deferred.await(existing);
-    const done = Deferred.makeUnsafe<void, AgentDockFailed>();
-    this.#sends.set(key, done);
-    return this.#options.sendMessage(action).pipe(
-      Effect.onExit((exit) => {
-        if (this.#sends.get(key) === done) this.#sends.delete(key);
-        return Deferred.done(done, exit);
-      }),
+    return this.#sends.run(
+      [action.serverId, action.seat.kind, action.seat.id, action.clientMessageId],
+      this.#options.sendMessage(action),
     );
   }
 

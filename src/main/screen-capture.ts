@@ -42,7 +42,7 @@ export interface CaptureImage {
 }
 
 /** The part of a `DesktopCapturerSource` that a capture uses. */
-interface CaptureSource {
+export interface CaptureSource {
   id: string;
   name: string;
   /** The `Display.id` of a screen source, as a string. Empty for a window, and on some Linux desktops. */
@@ -51,7 +51,7 @@ interface CaptureSource {
 }
 
 /** The part of an Electron `Display` that a capture uses. */
-interface CaptureDisplay {
+export interface CaptureDisplay {
   id: number;
   label: string;
   bounds: ScreenCaptureRectangle;
@@ -82,7 +82,7 @@ function captureFailed(operation: string) {
   };
 }
 
-function nativeSize(display: CaptureDisplay) {
+export function nativeSize(display: Pick<CaptureDisplay, "bounds" | "scaleFactor">) {
   return {
     width: Math.max(1, Math.round(display.bounds.width * display.scaleFactor)),
     height: Math.max(1, Math.round(display.bounds.height * display.scaleFactor)),
@@ -99,8 +99,8 @@ function contains(outer: ScreenCaptureRectangle, inner: ScreenCaptureRectangle):
 }
 
 /** The region in the pixels of the display capture. The scale is read from the image, not assumed. */
-function regionPixels(
-  display: CaptureDisplay,
+export function regionPixels(
+  display: Pick<CaptureDisplay, "bounds">,
   image: { width: number; height: number },
   region: ScreenCaptureRectangle,
 ): ScreenCaptureRectangle {

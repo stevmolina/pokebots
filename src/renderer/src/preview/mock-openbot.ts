@@ -31,6 +31,7 @@ import {
   type AgentMemorySelection,
   type AgentMemorySelectionState,
   type AgentProviderId,
+  type AgentQueueWait,
   type AgentRuntimeSnapshot,
   type AgentStatus,
   type AgentSubmission,
@@ -173,6 +174,7 @@ import {
   type QueueDelivery,
   type QueuedMessageReceipt,
   type QueueSnapshot,
+  type QuickChatSettings,
   type RemoteComputerServer,
   type RemoteDesktopSession,
   type RemoteNetworkRouteState,
@@ -330,6 +332,8 @@ export interface MockOpenBotOptions
    * whose message is its request.
    */
   waits?: Record<string, AgentWait[]>;
+  /** The messages that wait for their turn (`listQueueWaits`). */
+  queueWaits?: AgentQueueWait[];
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   tables?: SharedTable[];
@@ -655,6 +659,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
+  let quickChatSettings: QuickChatSettings = {
+    preference: { enabled: false, shortcut: "Alt+Shift+Space", pointOnOpen: true },
+    shortcutState: "off",
+    supported: true,
+    picker: "unsupported",
+  };
+  const quickChatListeners = new Set<(settings: QuickChatSettings) => void>();
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
   const changeProviderAccounts = (
@@ -1578,6 +1589,46 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listDisplays: async () => [{ id: 1, label: "Built-in Retina Display", primary: true, internal: true }],
       drag: async () => undefined,
       onMoved: () => () => undefined,
+    },
+    screenPicker: {
+      input: async () => undefined,
+      getView: async () => null,
+      onView: () => () => undefined,
+    },
+    quickChat: {
+      publishPresentation: async () => undefined,
+      getPresentation: async () => null,
+      onPresentation: () => () => undefined,
+      getState: async () => ({
+        open: false,
+        openCount: 0,
+        picking: false,
+        picker: "unsupported",
+        permissions: { screen: false, accessibility: false },
+        picks: [],
+        pickError: null,
+      }),
+      onState: () => () => undefined,
+      performAction: async () => undefined,
+      onAction: () => () => undefined,
+      setInteractive: async () => undefined,
+      setInputRegion: async () => undefined,
+      getSettings: async () => clone(quickChatSettings),
+      setPreference: async (preference) => {
+        quickChatSettings = {
+          ...quickChatSettings,
+          preference: { ...preference },
+          shortcutState: preference.enabled && preference.shortcut ? "active" : "off",
+        };
+        for (const listener of quickChatListeners) listener(clone(quickChatSettings));
+        return clone(quickChatSettings);
+      },
+      onSettings: (listener) => {
+        quickChatListeners.add(listener);
+        return () => quickChatListeners.delete(listener);
+      },
+      open: async () => undefined,
+      onShown: () => () => undefined,
     },
     dynamicIsland: {
       getPreference: async () => clone(dynamicIslandPreference),
@@ -3557,6 +3608,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         }),
         omitted: [],
       }),
+      listQueueWaits: async () => ({
+        waits: structuredClone(options.queueWaits ?? []),
+        now: new Date().toISOString(),
+        live: true,
+      }),
       listWaits: async (agentId) => ({ agentId, waits: structuredClone(options.waits?.[agentId] ?? []) }),
       cancelWait: async () => undefined,
       listTasks: async (agentId) => taskList(agentId),
@@ -3687,6 +3743,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       renameTask: async (input) => {
         const task = findTask(input.agentId, input.taskId);
         Object.assign(task, { title: input.title, updatedAt: new Date().toISOString() });
+        emitTasks(input.agentId);
+      },
+      promoteTask: async (input) => {
+        Object.assign(findTask(input.agentId, input.taskId), { purpose: "independent" });
         emitTasks(input.agentId);
       },
       // The preview shows this server, one computer that is on, and one that is off.

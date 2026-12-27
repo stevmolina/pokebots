@@ -1,6 +1,7 @@
 import { limitedQuoteText } from "@pokebots/contracts/chat-tag-references";
 import type {
   AgentApproval,
+  AgentQueueWait,
   AgentTask,
   AgentTaskHold,
   AttachmentSummary,
@@ -11,6 +12,7 @@ import type {
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { isAgentTaskActive } from "@pokebots/team-client/agent-tasks";
+import { taskQueueStatus } from "@pokebots/team-client/chat-state";
 import { Button, Check, CopyButton, DropdownMenu, LoaderCircle, MessageSquareText, Square, toast } from "@pokebots/ui";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import type {
@@ -89,6 +91,7 @@ import type { JSX } from "@solidjs/web";
 import { children, createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { type BackgroundWorker, BackgroundWorkers } from "../BackgroundWorkers";
 import { createComposerRowsResize } from "../createComposerRowsResize";
+import { QueueWaitStatus } from "../QueueWaitStatus";
 import {
   scrollToUnreadBoundary,
   UnreadMessagesBanner,
@@ -212,6 +215,8 @@ export interface ChannelThread {
 const AGENT_NAME_MARKER = "\u0000";
 
 export interface AgentThreadViewProps {
+  /** What the host says about the message of this thread that waits for its turn. */
+  queueWait?: AgentQueueWait | undefined;
   /** Null for a new thread: its first message starts it. */
   task: AgentTask | null;
   /** The new thread, after its first message left and before the host has it. `task` is null then. */
@@ -1046,6 +1051,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   // As in the agent's chat: a live turn hides the row, also while it waits for an approval or an answer.
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
   const hold = () => (props.task ? agentThreadHoldText(props.task, props.limit, t) : null);
+  const queueStatus = () => {
+    const status = props.task && !running() ? taskQueueStatus(props.task, props.queueWait) : null;
+    // The hold line under the thread gives the reason already.
+    return status && hold() ? { ...status, reason: null } : status;
+  };
   /** Under a thread-limit hold, the threads that hold it, so the person can stop one. */
   const busyRows = () => {
     const rows = props.busyThreads?.filter((thread) => thread.id !== props.task?.id) ?? [];
@@ -1440,6 +1450,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </Show>
           {/* One row for the start and the turn after it, so it does not draw again when the host answers. */}
+          <Show when={queueStatus()}>
+            {(status) => (
+              <div class="virtual-chat-row virtual-chat-row-activity">
+                <QueueWaitStatus status={status()} />
+              </div>
+            )}
+          </Show>
           <Show when={running() !== undefined || starting()}>
             <div class="virtual-chat-row virtual-chat-row-activity">
               <AgentActivityIndicator

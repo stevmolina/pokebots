@@ -1,15 +1,17 @@
 // The optional side protocols that every Team API version shares: channels, MCP servers, storage,
-// attachment previews and the admin routes in `optional-routes.ts`.
+// attachment previews, posters and parts, and the admin routes in `optional-routes.ts`.
 // Each has its own frozen codec, and a route that belongs to one of them never reaches the adapter of
 // the negotiated protocol. Every transport, HTTP and WebRTC, client and host, asks here, so a new side
 // protocol cannot be added to one of them and left out of another.
 //
-// The route sets compare `url.pathname` for equality, or with one pattern (attachment previews), and
+// The route sets compare `url.pathname` for equality, or with one pattern (attachment previews, posters and parts), and
 // share no path, so the order of the checks below does not change which codec a route gets.
 import { withAgentTaskActivity } from "./agent-task-activity-v1";
 import { withAgentTaskSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
+import { ATTACHMENT_POSTER_CODEC, isAttachmentPosterRoute } from "./attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment-preview-v1";
+import { ATTACHMENT_RANGES_CODEC, isAttachmentRangeRoute } from "./attachment-ranges-v1";
 import { isChannelAttentionRoute, withChannelAttention } from "./channel-attention-v1";
 import { withChannelBridge } from "./channel-bridge-v1";
 import { withChannelBrowser, withChannelDraftBrowser } from "./channel-browser-v1";
@@ -143,6 +145,16 @@ const ATTACHMENT_PREVIEW_SIDE_CODEC: TeamSideRouteCodec = {
   request: (_path, value) => ATTACHMENT_PREVIEW_CODEC.request(value),
   response: (_path, status, value) => ATTACHMENT_PREVIEW_CODEC.response(status, value),
 };
+/** attachment-poster-v1: a `GET` with no body, whose answer is a small picture and the shape of a video. */
+const ATTACHMENT_POSTER_SIDE_CODEC: TeamSideRouteCodec = {
+  request: (_path, value) => ATTACHMENT_POSTER_CODEC.request(value),
+  response: (_path, status, value) => ATTACHMENT_POSTER_CODEC.response(status, value),
+};
+/** attachment-ranges-v1: a `GET` with no body, whose answer is a file. */
+const ATTACHMENT_RANGES_SIDE_CODEC: TeamSideRouteCodec = {
+  request: (_path, value) => ATTACHMENT_RANGES_CODEC.request(value),
+  response: (_path, status, value) => ATTACHMENT_RANGES_CODEC.response(status, value),
+};
 
 /** The side-protocol codec that owns `path`, or `null` when the negotiated protocol's adapter does. */
 export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
@@ -151,6 +163,8 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
   if (isMcpRoute(path)) return MCP_CODEC;
   if (isStorageRoute(path)) return STORAGE_CODEC;
   if (isAttachmentPreviewRoute(path)) return ATTACHMENT_PREVIEW_SIDE_CODEC;
+  if (isAttachmentPosterRoute(path)) return ATTACHMENT_POSTER_SIDE_CODEC;
+  if (isAttachmentRangeRoute(path)) return ATTACHMENT_RANGES_SIDE_CODEC;
   const admin = optionalRouteCodec(path);
   return admin
     ? {

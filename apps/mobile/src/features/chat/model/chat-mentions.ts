@@ -3,6 +3,7 @@ import {
   chatTagReferences,
   serializeChatTagReference,
 } from "@pokebots/contracts/chat-tag-references";
+import { quoteTagName } from "@pokebots/contracts/screen-context";
 
 export function mentionDraft(source: string) {
   let cursor = 0;
@@ -22,7 +23,7 @@ export function mentionDraft(source: string) {
 }
 
 function mentionText(reference: ChatTagReference): string {
-  if (reference.kind === "quote") return `“${reference.name}”`;
+  if (reference.kind === "quote") return `“${quoteTagName(reference)}”`;
   return reference.kind === "tab" || reference.kind === "thread" ? reference.name : `@${reference.name}`;
 }
 

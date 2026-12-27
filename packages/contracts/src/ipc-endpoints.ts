@@ -566,6 +566,18 @@ import type {
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { AgentQueueWaits } from "./ipc-queue-waits";
+import type {
+  QuickChatAction,
+  QuickChatOpenInput,
+  QuickChatPreference,
+  QuickChatPresentation,
+  QuickChatSettings,
+  QuickChatState,
+  QuickChatVisibility,
+  ScreenPickerInput,
+  ScreenPickerView,
+} from "./ipc-quick-chat";
 import type {
   RemoteDesktopSetupAction,
   RemoteDesktopSetupStatus,
@@ -1216,6 +1228,36 @@ export const IPC_ENDPOINTS = {
     drag: request<AgentDockDragPhase, void>()("agent-dock:drag"),
     /** The position where a drag left the dock, for the main renderer to save. */
     moved: event<AgentDockOffset>()("agent-dock:moved"),
+  },
+  /** The overlays of the screen picker. Main holds the pictures and the text of the picks. */
+  screenPicker: {
+    /** Resolves for a region after the screen was read, so the overlay can draw again. */
+    input: request<ScreenPickerInput, void>()("screen-picker:input"),
+    getView: request<undefined, ScreenPickerView | null>()("screen-picker:get-view"),
+    view: event<ScreenPickerView>()("screen-picker:view"),
+  },
+  /**
+   * Quick Chat: a chat bar above the other apps. The main renderer publishes the chat and does the
+   * actions; the bar's window shows it. Main owns the settings, the window state and the send.
+   */
+  quickChat: {
+    /** Null: there is no chat to show, such as before a server is ready. */
+    publishPresentation: request<QuickChatPresentation | null, void>()("quick-chat:publish-presentation"),
+    getPresentation: request<undefined, QuickChatPresentation | null>()("quick-chat:get-presentation"),
+    presentation: event<QuickChatPresentation | null>()("quick-chat:presentation"),
+    getState: request<undefined, QuickChatState>()("quick-chat:get-state"),
+    state: event<QuickChatState>()("quick-chat:state"),
+    performAction: request<QuickChatAction, void>()("quick-chat:perform-action"),
+    action: event<QuickChatAction>()("quick-chat:action"),
+    setInteractive: request<SetAgentDockInteractiveInput, void>()("quick-chat:set-interactive"),
+    /** Linux: the parts of the window that take the pointer and show. */
+    setInputRegion: request<AgentDockInputRect[], void>()("quick-chat:set-input-region"),
+    getSettings: request<undefined, QuickChatSettings>()("quick-chat:get-settings"),
+    setPreference: request<QuickChatPreference, QuickChatSettings>()("quick-chat:set-preference"),
+    settings: event<QuickChatSettings>()("quick-chat:settings"),
+    open: request<QuickChatOpenInput, void>()("quick-chat:open"),
+    /** What shows of the bar, for the main renderer. It gets no picks. */
+    shown: event<QuickChatVisibility>()("quick-chat:shown"),
   },
   computerUse: {
     getState: request<undefined, ComputerUseState>()("computer-use:get-state"),
@@ -2128,6 +2170,7 @@ export const IPC_ENDPOINTS = {
     // The open work of the queues of many agents, for the agent rows. A joined server takes it through
     // `agent-active-queues-v1`; null when the host does not have it, and the caller reads each queue.
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
+    listQueueWaits: scopedQuery<AgentQueueWaits>()("agent:list-queue-waits"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
     // The pins of all chats of an agent. A joined server takes both through `message-pins-v1`.
@@ -2149,6 +2192,8 @@ export const IPC_ENDPOINTS = {
     reopenTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:reopen"),
     // A joined server takes these through `agent-threads-v1`.
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
+    // Makes internal work a chat of its own. A joined server takes this through `agent-thread-purpose-v1`.
+    promoteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:promote"),
     updateTaskRuntime: scopedRequest<UpdateAgentTaskRuntimeInput, void>()("agent:tasks:update-runtime"),
     // Where each session of an agent runs: the home server or a member's own computer. A joined server
     // takes these through `agent-thread-placement-v1`; the menu is hidden on a server without it.
@@ -2772,6 +2817,8 @@ export const IPC_GROUP_PATHS = {
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
   agentDock: "agentDock",
+  screenPicker: "screenPicker",
+  quickChat: "quickChat",
   computerUse: "computerUse",
   macAutomation: "macAutomation",
   backgroundProcesses: "backgroundProcesses",

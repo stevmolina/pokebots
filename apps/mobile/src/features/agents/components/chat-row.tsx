@@ -1,3 +1,4 @@
+import type { ChatQueueStatus } from "@pokebots/team-client/chat-state";
 import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import Check from "lucide-react-native/icons/check";
@@ -13,6 +14,7 @@ import { ChatActivityMark } from "@/features/chat/components/chat-activity-mark"
 import { previewSize, previewType } from "@/features/design-preview/model/preview-tokens";
 import { chatStatus } from "@/features/servers/model/agent-task-text";
 import { unsnoozeChat } from "@/features/settings/model/chat-list-view";
+import { useQueueStatusText } from "@/features/workspace/components/queue-wait-line";
 import { useSettleChat } from "@/features/workspace/components/use-settle-chat";
 import { type AgentChat, settleAction } from "@/features/workspace/model/chats";
 import { useCalmColors } from "@/shared/lib/calm-colors";
@@ -63,6 +65,9 @@ function sameChat(previous: AgentChat, next: AgentChat): boolean {
     previous.place === next.place &&
     previous.wait === next.wait &&
     previous.activity === next.activity &&
+    previous.queue?.state === next.queue?.state &&
+    previous.queue?.reason === next.queue?.reason &&
+    previous.queue?.since === next.queue?.since &&
     previous.changedAt === next.changedAt &&
     previous.snoozedUntil === next.snoozedUntil &&
     previous.live === next.live
@@ -209,7 +214,7 @@ function ChatRowBody({
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: previewSize.rowTrailingGap }}>
               <Typography numberOfLines={1} style={[previewType.rowPreview, { flex: 1, color: colors.preview }]}>
-                {agent.name}
+                {chat.queue && !settled ? <QueueRowText queue={chat.queue} agent={agent.name} /> : agent.name}
               </Typography>
             </View>
           </View>
@@ -217,6 +222,13 @@ function ChatRowBody({
       )}
     </ChatLinkPressable>
   );
+}
+
+/** The second line of a row whose message waits, with the time and the reason. */
+function QueueRowText({ queue, agent }: { queue: ChatQueueStatus; agent: string }) {
+  const { t } = useText();
+  const state = useQueueStatusText(queue);
+  return t("mobile.agent.list.chatMeta", { agent, state });
 }
 
 /** Adds the next page of the Settled section. */

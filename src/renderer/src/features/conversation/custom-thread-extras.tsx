@@ -23,10 +23,9 @@ export function useCustomThreadExtras(input: {
     return backgroundWorkerItems({
       agent: props.agent,
       messages: input.messages,
-      tasks: id ? (props.lineage?.workersOf(id) ?? []) : [],
-      ended: id ? props.lineage?.of(id).previous : undefined,
+      taskId: id,
+      lineage: props.lineage,
       onOpenSubagent: toggleSubagentPanel,
-      onOpenTask: props.lineage?.open,
     });
   });
   return {

@@ -25,7 +25,7 @@ import { type DynamicRecord, isBoolean } from "@pokebots/contracts/runtime-value
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { collapseMissedOccurrences, RoutineInputError } from "@pokebots/team-client/routine-schedule";
-import { Effect, Schema } from "effect";
+import { Deferred, Effect, Schema } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import type { AgentWaits } from "../agent-waits/agent-waits";
@@ -50,6 +50,7 @@ import {
 } from "./conversation-runtime";
 import { failedRunReason, routineStatusForDelivery } from "./delivery-content";
 import { quietRoutineRun } from "./routine-quiet-runs";
+import { RoutineRunKeyReused, scriptEventDigest, scriptRunId } from "./routine-run-key";
 import {
   localTimezone,
   type OpenBotToolResponse,
@@ -129,6 +130,21 @@ export interface RoutineHooks {
 
 const logger = createOpenBotLogger("routine-scheduler");
 
+/** The waits that a run wakes: the one it names, or each wait that it matches. Null wakes no wait. */
+type RunWake = { waitId: string | null } | null;
+const MATCHING_WAITS: RunWake = { waitId: null };
+
+/** A run of a local script. */
+export interface ScriptRunInput extends TestRoutineInput {
+  payload: string;
+  /** The open wait the event continues. Absent: the run wakes every wait it matches. */
+  waitId?: string;
+  /** Names one event. A repeat with the same key gets the first run. */
+  idempotencyKey?: string;
+  /** Called before a new run is made, never for a repeat. An error stops the run. */
+  admit?: () => void;
+}
+
 /** Enough for every message a busy host queues between restarts; each entry is a few bytes. */
 const DELIVERY_TIMEZONE_LIMIT = 10_000;
 
@@ -181,6 +197,8 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #timezone: () => string;
   readonly #webhookRoutines: (() => WebhookRoutineWriter) | undefined;
   readonly #heartbeatSources: HeartbeatSourceStore;
+  /** The runs whose delivery is being made now, so a repeat or the recovery does not make a second one. */
+  readonly #runDeliveries = new Map<string, Deferred.Deferred<RoutineRun, RoutineOperationFailed>>();
 
   /**
    * The timezone a member's client sent with a message, by delivery. A routine the agent creates in
@@ -590,13 +608,27 @@ export class RoutineScheduler implements RoutineDueSource {
   /** Store the event in the run instruction so recovery retains it. */
   readonly runWithPayload = Effect.fn("RoutineScheduler.runWithPayload")(function* (
     this: RoutineScheduler,
-    input: TestRoutineInput & { payload: string; source: "test" | "script"; waitId?: string },
+    input: ScriptRunInput & { source: "test" | "script" },
   ) {
+    const waitId = input.waitId ?? null;
+    const runId = input.idempotencyKey && scriptRunId(input.agentId, input.routineId, input.idempotencyKey);
+    const digest = runId ? scriptEventDigest(input.payload.trim(), waitId) : null;
     const run = yield* routineStep(() => {
+      const first = runId ? this.#routines.getRun(runId) : null;
+      if (first) {
+        const request = this.#routines.scriptRunRequest(first.id);
+        if (request?.digest && request.digest !== digest) throw new RoutineRunKeyReused();
+        // Only a run with no delivery has work left: a crash or an error stopped it before its delivery.
+        const unsent = first.deliveryId === null && (first.status === "queued" || first.status === "failed");
+        if (!unsent || this.#runDeliveries.has(first.id)) return first;
+      }
       if (!this.mayDrain(input.agentId)) throw new RoutineInputError(sourceText("error.backend.routineWaitForAgent"));
       this.#conversation.requireKnownAgent(input.agentId);
       const routine = this.#routines.getRecord(input.agentId, input.routineId);
       if (!routine) throw new RoutineInputError(sourceText("error.backend.routineGone"));
+      if (first?.status === "queued") return first;
+      input.admit?.();
+      if (first) return this.#routines.updateRunStatus(first.id, "queued");
       const payload = input.payload.trim();
       const instruction = payload
         ? [
@@ -613,9 +645,10 @@ export class RoutineScheduler implements RoutineDueSource {
         null,
         input.source,
         new Date().toISOString(),
+        input.source === "script" ? { runId: runId || randomUUID(), waitId, digest } : undefined,
       );
     });
-    const queued = yield* this.#enqueueRunEffect(run, input.waitId ?? null);
+    const queued = yield* this.#deliverRun(run, { waitId });
     yield* routineStep(() => this.stateChanged(input.agentId));
     return queued;
   }, Effect.uninterruptible);
@@ -924,11 +957,46 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly resumePendingRuns = Effect.fn("RoutineScheduler.resumePendingRuns")(function* (this: RoutineScheduler) {
     const pending = yield* routineStep(() => this.#routines.pendingRuns());
     for (const run of pending)
-      yield* this.#enqueueRunEffect(run).pipe(
+      yield* routineStep(() => this.#recoveredWake(run)).pipe(
+        Effect.flatMap((wake) => this.#deliverRun(run, wake)),
         Effect.catch((failure) =>
           Effect.sync(() => this.#hooks.emitError("routine_delivery_recovery_failed", failure.cause, run.agentId)),
         ),
       );
+  });
+
+  /**
+   * A script run names its wait only in its request. A run that an older version made has no stored
+   * request: it wakes no wait, because the wait it named is not known.
+   */
+  #recoveredWake(run: RoutineRun): RunWake {
+    if (run.source !== "script") return MATCHING_WAITS;
+    const request = this.#routines.scriptRunRequest(run.id);
+    return request && { waitId: request.waitId };
+  }
+
+  /** Makes the delivery of a queued run once, also when a repeat and the recovery ask at the same time. */
+  readonly #deliverRun = Effect.fn("RoutineScheduler.deliverRun")(function* (
+    this: RoutineScheduler,
+    run: RoutineRun,
+    wake: RunWake,
+  ): Effect.fn.Return<RoutineRun, RoutineOperationFailed> {
+    // One synchronous step, so no other request can come between the check and the claim.
+    const claim = yield* routineStep(() => {
+      const pending = this.#runDeliveries.get(run.id);
+      if (pending) return { pending };
+      const current = this.#routines.getRun(run.id) ?? run;
+      if (current.deliveryId !== null || current.status !== "queued") return { current };
+      const delivery = Deferred.makeUnsafe<RoutineRun, RoutineOperationFailed>();
+      this.#runDeliveries.set(run.id, delivery);
+      return { delivery };
+    });
+    if (claim.pending) return yield* Deferred.await(claim.pending);
+    if (claim.current) return claim.current;
+    return yield* this.#enqueueRunEffect(run, wake).pipe(
+      Effect.onExit((exit) => Deferred.done(claim.delivery, exit)),
+      Effect.ensuring(Effect.sync(() => this.#runDeliveries.delete(run.id))),
+    );
   });
 
   /**
@@ -1125,11 +1193,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return deliveryId;
   }, Effect.uninterruptible);
 
-  /** `waitId` is the one open wait a script event names; null wakes every wait the run matches. */
   readonly #enqueueRunEffect = Effect.fn("RoutineScheduler.enqueueRun")(function* (
     this: RoutineScheduler,
     run: RoutineRun,
-    waitId: string | null = null,
+    wake: RunWake = MATCHING_WAITS,
   ) {
     // A test or a script run that arrives while a spent plan holds the agent would wait for the
     // reset, and a routine set to skip has no use for a late result.
@@ -1162,7 +1229,7 @@ export class RoutineScheduler implements RoutineDueSource {
       // A run that continues the open wait of a side thread runs in that thread: the user asked there, so
       // the answer comes there, and the thread does not wait for work that ended in another chat.
       const waitingTaskId =
-        record?.runIn === "thread" ? null : yield* routineStep(() => this.#waits.taskForRun(run, waitId));
+        record?.runIn === "thread" || !wake ? null : yield* routineStep(() => this.#waits.taskForRun(run, wake.waitId));
       const thread =
         record?.runIn === "thread"
           ? yield* this.#hooks.routineThread(agent.id, run.routineId, run.routineName)
@@ -1198,7 +1265,12 @@ export class RoutineScheduler implements RoutineDueSource {
           return this.#routines.listRuns(run.agentId, run.routineId).find((entry) => entry.id === run.id) ?? null;
         }
         try {
-          return this.#routines.attachDelivery(run.id, deliveryId);
+          // One transaction: after a crash, a run that has its delivery also has its woken wait.
+          return withDatabaseTransaction(this.#store.database, () => {
+            const attached = this.#routines.attachDelivery(run.id, deliveryId);
+            if (wake) this.#waits.wakeForRun(run, deliveryId, wake.waitId);
+            return attached;
+          });
         } catch (error) {
           // The routine was deleted while the delivery was created: cancel it with its run.
           if (this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued")
@@ -1212,7 +1284,6 @@ export class RoutineScheduler implements RoutineDueSource {
         yield* routineStep(() => this.#hooks.emitQueue(agent.id));
         return queued ?? { ...run, status: "cancelled" as const };
       }
-      yield* routineStep(() => this.#waits.wakeForRun(run, deliveryId, waitId));
       // A run in the routine's thread shows in that thread's queue, and the chat keeps its preview.
       if (thread) {
         yield* routineStep(() => {

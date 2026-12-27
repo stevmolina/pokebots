@@ -4,8 +4,9 @@ import { mkdir, open, readdir, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
-import { isTurnContextBlock } from "./agent/developer-instructions";
+import { isTurnContextBlock, withoutTurnContext } from "./agent/developer-instructions";
 import { claudeBridgedToolName } from "./agent/tool-catalog";
 import {
   isClaudeCompactionSummary,
@@ -1075,9 +1076,9 @@ function sanitizeProjectPath(path: string): string {
 
 function messageText(message: unknown): string {
   if (!isRecord(message)) return "";
-  if (typeof message.content === "string") return message.content;
+  if (typeof message.content === "string") return userText(message, message.content);
   if (!Array.isArray(message.content)) return "";
-  return message.content
+  const text = message.content
     .filter(isRecord)
     .filter(
       (block) =>
@@ -1088,6 +1089,12 @@ function messageText(message: unknown): string {
     )
     .map((block) => String(block.text))
     .join("\n");
+  return userText(message, text);
+}
+
+/** Claude gets one text for all input items, so a turn context block can stand before the user's text in it. */
+function userText(message: DynamicRecord, text: string): string {
+  return message.role === "user" ? withoutTurnContext(text) : text;
 }
 
 function textBeforeThinking(message: unknown): string {

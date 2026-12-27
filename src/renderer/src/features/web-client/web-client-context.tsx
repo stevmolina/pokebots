@@ -4,6 +4,7 @@ import type {
   AgentColorEntry,
   AgentContextState,
   AgentEvent,
+  AgentQueueWait,
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AgentStatus,
@@ -32,12 +33,19 @@ import type {
   TeamPresenceSnapshot,
   TeamRealtimeEvent,
 } from "@pokebots/contracts/ipc";
-import { canAdministerServer, openExchangesOutside, withModelSources } from "@pokebots/contracts/ipc";
+import {
+  canAdministerServer,
+  localQueueWaits,
+  openExchangesOutside,
+  queueWaitsFromQueues,
+  withModelSources,
+} from "@pokebots/contracts/ipc";
 import {
   AGENT_ACTIVE_QUEUES_CAPABILITY,
   AGENT_ACTIVE_QUEUES_LIMIT,
   type AgentActiveQueues,
 } from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
+import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import {
   AGENT_COLORS_CAPABILITY,
   AGENT_HIDDEN_CAPABILITY,
@@ -237,6 +245,8 @@ interface WebWorkspaceState {
   lastMainMessageAt: Record<string, string>;
   /** The queues read from the host, by agent. Each agent's queue is read on connect and on each change. */
   queues: Record<string, QueueSnapshot>;
+  /** The waiting messages that a host with `agent-queue-waits-v1` gave. */
+  queueWaits: AgentQueueWait[];
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
   prompts: Array<Extract<AgentEvent, { type: "prompt" }>>;
   /** The latest progress detail of each agent's running turn. */
@@ -356,6 +366,7 @@ export function createWebWorkspace(
     conversations: {},
     lastMainMessageAt: {},
     queues: {},
+    queueWaits: [],
     approvals: [],
     prompts: [],
     progress: {},
@@ -435,6 +446,8 @@ export function createWebWorkspace(
   const partialQueues = new Set<string>();
   /** The agents that wait for the next list read, and the generation of the list read in flight. */
   const queueListPending = new Set<string>();
+  let queueWaitsRunning: number | null = null;
+  let queueWaitsAgain = false;
   let queueListRunning: number | null = null;
   const readWrites = new Map<string, Promise<void>>();
   /** The conversation reads in flight by agent, and the deltas that wait for them to finish. */
@@ -749,6 +762,7 @@ export function createWebWorkspace(
         if (event.type === "host-appearance") setHostAppearance(id, event.appearance);
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
+          loadQueueWaits();
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
             draft.lastMainMessageAt = Object.fromEntries(
@@ -884,6 +898,7 @@ export function createWebWorkspace(
           reconcileAgents(event.agents);
           loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
         }
+        if (event.type === "queue-waits-changed") loadQueueWaits();
         if (event.type === "queue-changed") {
           const { snapshot } = event;
           queueRevisions.set(snapshot.agentId, (queueRevisions.get(snapshot.agentId) ?? 0) + 1);
@@ -1117,6 +1132,12 @@ export function createWebWorkspace(
     }),
   );
   const selected = createMemo(() => profiles().find((agent) => agent.id === state.selectedId));
+  /** The host's waits, or what the queues show on a host without them. */
+  const queueWaits = createMemo(() =>
+    state.capabilities.includes(AGENT_QUEUE_WAITS_CAPABILITY)
+      ? state.queueWaits
+      : queueWaitsFromQueues(Object.values(state.queues)),
+  );
   const conversation = createMemo(() => (state.selectedId ? state.conversations[state.selectedId] : undefined));
 
   function report(error: unknown) {
@@ -1269,6 +1290,7 @@ export function createWebWorkspace(
             draft.conversations = {};
             draft.lastMainMessageAt = {};
             draft.queues = {};
+            draft.queueWaits = [];
             draft.approvals = [];
             draft.contextStates = {};
             draft.backgroundWork = {};
@@ -1412,6 +1434,7 @@ export function createWebWorkspace(
       draft.conversations = {};
       draft.lastMainMessageAt = {};
       draft.queues = {};
+      draft.queueWaits = [];
       draft.selectedId = null;
       draft.approvals = [];
       draft.contextStates = {};
@@ -1615,6 +1638,7 @@ export function createWebWorkspace(
           };
         }
         draft.queues = cached.queues;
+        draft.queueWaits = [];
         draft.hiddenIds = cached.hiddenIds;
         draft.sidebarLayout = cached.sidebarLayout;
         draft.userHiddenAgents = cached.userHiddenAgents;
@@ -1646,6 +1670,7 @@ export function createWebWorkspace(
         if (!sameHost) {
           draft.conversations = {};
           draft.queues = {};
+          draft.queueWaits = [];
           draft.hiddenIds = [];
         }
         if (!keepWorkspace) {
@@ -1883,6 +1908,7 @@ export function createWebWorkspace(
       );
       // The other queues only give the sidebar its marks.
       loadQueues(agents.flatMap((agent) => (agent.id === first?.id ? [] : [agent.id])));
+      loadQueueWaits();
     } catch (error) {
       releaseFirstScreen();
       if (disposed || current !== generation) return;
@@ -2278,6 +2304,32 @@ export function createWebWorkspace(
       }
     })();
   }
+  /** Reads the waiting messages. A call during a read waits for one more read. */
+  function loadQueueWaits(): void {
+    if (!state.capabilities.includes(AGENT_QUEUE_WAITS_CAPABILITY)) return;
+    if (queueWaitsRunning === generation) {
+      queueWaitsAgain = true;
+      return;
+    }
+    const current = generation;
+    queueWaitsRunning = current;
+    void (async () => {
+      try {
+        do {
+          queueWaitsAgain = false;
+          const read = await runtime.queueWaits();
+          if (disposed || current !== generation) return;
+          setState((draft) => {
+            draft.queueWaits = localQueueWaits(read);
+          });
+        } while (queueWaitsAgain);
+      } catch {
+        // The next event or connect reads them again; the queues still show what waits.
+      } finally {
+        if (queueWaitsRunning === current) queueWaitsRunning = null;
+      }
+    })();
+  }
   /** Sends one queue change for the selected agent. The host then sends the new queue as an event. */
   function changeQueue(change: (agentId: string) => Promise<void>) {
     const id = selectedId;
@@ -2469,6 +2521,7 @@ export function createWebWorkspace(
       });
       receiveChatColors(chatColors);
       loadQueues(agents.map((agent) => agent.id));
+      loadQueueWaits();
       loadReads();
       if (!selectedId && agents[0]) await select(agents[0].id);
       await refresh();
@@ -2743,6 +2796,7 @@ export function createWebWorkspace(
   });
   return {
     state,
+    queueWaits,
     stepLines,
     hostViews,
     shownAgents,

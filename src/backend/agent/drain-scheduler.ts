@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
-  AGENT_EXCHANGE_ITEM_TYPE,
   AGENT_PROVIDERS,
   AGENT_WELCOME_ITEM_TYPE,
   type AgentModelOption,
+  type AgentQueueWait,
+  type AgentQueueWaitReason,
   type AgentSummary,
   CHANNEL_RESUME_ITEM_TYPE,
+  type QueueDelivery,
 } from "@pokebots/contracts/ipc";
 import { isFixedSourceText, matchingSourceKeys, sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -21,7 +23,8 @@ import {
 import type { AgentStore } from "../agent-store";
 import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { ChannelService } from "../channel-service";
-import { incomingAgentExchange } from "../conversation-snapshots";
+import type { CodingTurnBlock } from "../coding-completion/coding-chats";
+import { deliverySender } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
 import type { MessagingThreads } from "../messaging/messaging-threads";
@@ -103,6 +106,8 @@ const PROVIDER_SESSION_BUSY_RETRY_MS = 15_000;
 const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 /** How many times in a row a session that did not open in time tries again before its message fails. */
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
+/** A background start that takes longer than this no longer holds the next one: its provider can hang. */
+const STAGGERED_START_MS = 15_000;
 
 /**
  * The retries of an agent whose provider could not open a session: the busy refusals in a row, whether
@@ -196,6 +201,10 @@ export interface DrainHooks {
    * Never fails, and waits at most a few seconds. Optional: without it, no turn gets brain context.
    */
   brainStartContext?: BrainStartContextSource;
+  /** A message is about to reach a provider: coding work stores a request that it did not read yet. */
+  requestStarts?(context: DeliveryContext): void;
+  /** The criteria of open coding work for this chat, when its provider session does not have them. */
+  codingBlock?(agentId: string, taskId: string | null, providerThreadId: string): CodingTurnBlock | null;
 }
 
 /** The tasks of the agents, as the drain reads them. */
@@ -298,6 +307,8 @@ export class DrainScheduler {
   /** Lanes that a full set of turn slots held back. A drain that may free a slot tries them again. */
   readonly #slotWaiters = new Set<string>();
   #wakingSlotWaiters = false;
+  /** When the drain of each lane that starts a turn now began, by lane key. */
+  readonly #laneStarts = new Map<string, number>();
   readonly #hooks: DrainHooks;
   readonly #channels: ChannelService | undefined;
   readonly #messaging: MessagingThreads | undefined;
@@ -366,7 +377,22 @@ export class DrainScheduler {
     this.#channels = options.channels;
     this.#messaging = options.messaging;
     this.#slots = new TurnSlots({
-      limit: () => this.#memory.turnLimit(),
+      budget: () => this.#memory.turnBudget(),
+      agentId: (key) => laneOf(key).agentId,
+      runsForPerson: (key) => {
+        const { agentId, taskId } = laneOf(key);
+        const ids = this.#mailbox.laneTurnDeliveryIds(agentId, taskId);
+        // A drain that has not marked its delivery yet starts the head of the queue.
+        if (ids.length === 0 && this.#drainingLanes.has(key)) {
+          const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
+          return head !== undefined && this.#fromPerson(head, taskId);
+        }
+        return ids.some((id) => {
+          const delivery = this.#mailbox.getDelivery(id)?.delivery;
+          return delivery !== undefined && this.#fromPerson(delivery, taskId);
+        });
+      },
+      isStarting: (key) => Date.now() - (this.#laneStarts.get(key) ?? 0) < STAGGERED_START_MS,
       lanes: () =>
         this.#store
           .list()
@@ -389,7 +415,26 @@ export class DrainScheduler {
         const lane = laneOf(key);
         return this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery ?? null;
       },
+      personWaitsSince: (key) => {
+        const { agentId, taskId } = laneOf(key);
+        return this.#mailbox
+          .startableUserDeliveries(agentId, taskId)
+          .filter(({ id }) => !this.#isBackgroundChannelWork(id, taskId))
+          .reduce<string | null>(
+            (oldest, { createdAt }) => (oldest === null || createdAt < oldest ? createdAt : oldest),
+            null,
+          );
+      },
     });
+  }
+
+  #fromPerson(delivery: QueueDelivery, lane: string | null): boolean {
+    return delivery.sender.kind === "user" && !this.#isBackgroundChannelWork(delivery.id, lane);
+  }
+
+  /** Channel work always has a user as its sender, also when a routine or an agent asked for it. */
+  #isBackgroundChannelWork(deliveryId: string, lane: string | null): boolean {
+    return laneChannelId(lane) !== null && this.#channels?.isBackgroundDelivery(deliveryId) === true;
   }
 
   /** The clauses of this agent's own state. `#heldByMachine` adds the memory and the turn slots. */
@@ -617,6 +662,64 @@ export class DrainScheduler {
   }
 
   /**
+   * Each chat (own chat or side thread) with a message that waits for its turn or starts, and why. It
+   * names the oldest message of a person, else the head of the queue. A read with no side effects:
+   * `#heldByMachine` is not called here, because it records the lane as waiting.
+   */
+  queueWaits(): AgentQueueWait[] {
+    return this.#slots.round(() => this.#readQueueWaits());
+  }
+
+  #readQueueWaits(): AgentQueueWait[] {
+    const waits: AgentQueueWait[] = [];
+    const agentIds = new Set(this.#store.list().map((agent) => agent.id));
+    for (const lane of this.#mailbox.openChatLanes()) {
+      const { agentId, taskId, deliveries } = lane;
+      if (!agentIds.has(agentId) || this.#hooks.isDeleting(agentId)) continue;
+      if (taskId !== null && this.#tasks.threadId(taskId) === null) continue;
+      if (deliveries.some((delivery) => delivery.status === "running") || this.#laneTurnActive(lane)) continue;
+      const starting = deliveries.filter((delivery) => delivery.status === "starting");
+      const pool = starting.length > 0 ? starting : deliveries;
+      const first = pool.find((delivery) => delivery.fromPerson) ?? pool[0];
+      if (!first) continue;
+      waits.push({
+        agentId,
+        taskId,
+        deliveryId: first.id,
+        state: starting.length > 0 ? "starting" : "queued",
+        reason: starting.length > 0 ? null : this.#waitReason(lane),
+        since: first.createdAt,
+      });
+    }
+    return waits;
+  }
+
+  /** The hold of a queued lane, in the order of the drain, as a reason that a person reads. */
+  #waitReason(lane: Lane): AgentQueueWaitReason | null {
+    const hold = this.#heldBy(lane) ?? this.#providerHold(lane.agentId, laneTaskId(lane));
+    switch (hold) {
+      case null:
+        if (!this.#memory.mayDrain(lane.agentId)) return "low-memory";
+        if (!this.#slotWaiters.has(laneKey(lane))) return null;
+        return this.#slots.agentShareFull(laneKey(lane)) ? "agent-busy" : "server-full";
+      case "usage-limit":
+      case "sign-in":
+        return hold;
+      case "providers-not-ready":
+      case "provider-cli-replaced":
+      case "provider-start":
+      case "agent-client-changing":
+        return "provider-starting";
+      case "deleting":
+      case "task-closed":
+      case "runner-away":
+        return "other";
+      default:
+        return "agent-busy";
+    }
+  }
+
+  /**
    * The provider checks of the drain: the providers have started, and no CLI of the agent's
    * deliveries is replaced. The drain and `taskHold` both read this, so a thread names the hold
    * that keeps it from starting (#8915).
@@ -823,6 +926,7 @@ export class DrainScheduler {
       for (const key of [...keys]) if (ofAgent(key)) keys.delete(key);
     for (const key of [...this.#reportedHolds.keys()]) if (ofAgent(key)) this.#reportedHolds.delete(key);
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
+    for (const key of [...this.#laneStarts.keys()]) if (ofAgent(key)) this.#laneStarts.delete(key);
     this.#requeuedAtLimit.delete(agentId);
     this.#drainCalls.delete(agentId);
     this.#startRetry.forgetAgent(agentId);
@@ -836,6 +940,7 @@ export class DrainScheduler {
     this.#unconfirmedStarts.clear();
     this.#busyRetries.clear();
     this.#drainingLanes.clear();
+    this.#laneStarts.clear();
     this.#scheduledDrains.clear();
     this.#slotWaiters.clear();
     this.#reportedHolds.clear();
@@ -894,6 +999,7 @@ export class DrainScheduler {
     }
     this.#reportedHolds.delete(key);
     this.#drainingLanes.add(key);
+    this.#laneStarts.set(key, Date.now());
     yield* Effect.gen({ self: this }, function* () {
       if (this.#laneTurnActive(lane)) return;
       const context = this.#mailbox.nextQueued(agentId, taskId);
@@ -972,6 +1078,7 @@ export class DrainScheduler {
       Effect.ensuring(
         Effect.sync(() => {
           this.#drainingLanes.delete(key);
+          this.#laneStarts.delete(key);
           if (this.#requeuedAtLimit.delete(agentId) || this.#mailbox.nextQueued(agentId))
             this.#scheduleLane(mainLane(agentId));
           // Every task and channel too: this lane can have held another one for the task limit or
@@ -1083,6 +1190,7 @@ export class DrainScheduler {
     let failsAtLimit = false;
     const pickedAt = Date.now();
     yield* Effect.gen({ self: this }, function* () {
+      for (const item of batch) this.#hooks.requestStarts?.(item);
       for (const item of batch) yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
@@ -1320,7 +1428,25 @@ export class DrainScheduler {
       const deltaInput = delta ? promptInput(delta.text) : null;
       // The handoff that each start sent: the cleanup after the turn removes only that part.
       const sentHandoffs = new Map<string, string>();
+      const codingBlocks = new Map<string, CodingTurnBlock>();
       const inputForThread = (providerThreadId: string) => {
+        const input = chatInputForThread(providerThreadId);
+        codingBlocks.delete(providerThreadId);
+        // A slash command must stay at the start of the input.
+        const block =
+          channelDelivery ||
+          messagingDelivery ||
+          ownSession ||
+          delivery.sender.kind === "routine" ||
+          delivery.text.trimStart().startsWith("/")
+            ? null
+            : this.#hooks.codingBlock?.(agent.id, taskId, providerThreadId);
+        if (!block) return input;
+        codingBlocks.set(providerThreadId, block);
+        // A block of its own, as the other turn context blocks are, so history readers remove it.
+        return [{ type: "text" as const, text: block.text }, ...input];
+      };
+      const chatInputForThread = (providerThreadId: string) => {
         const handoff = this.#threads.consumePendingHandoff(providerThreadId);
         const chosen =
           deltaInput && shortened?.sendsDelta(delivery.id, providerThreadId)
@@ -1345,27 +1471,22 @@ export class DrainScheduler {
         );
       };
 
-      for (const { delivery: item, senderTaskId, agentTaskResult } of batch) {
-        if (agentTaskResult) continue;
+      for (const context of batch) {
+        const { delivery: item } = context;
+        if (context.agentTaskResult) continue;
         if (snapshot.messages.some((message) => message.id === item.id)) continue;
         snapshot.messages.push({
           id: item.id,
-          author: item.sender.kind === "agent" ? "agent" : "user",
-          source: item.sender.kind === "user" ? "user" : item.sender.kind,
-          ...(item.sender.kind === "agent" ? { senderAgentId: item.sender.agentId } : {}),
+          ...deliverySender(context),
           replyToMessageId: item.replyToMessageId,
           attachments: item.attachments,
           delivery: { id: item.id, status: "starting", position: null },
           text: item.text,
           createdAt: item.createdAt,
           status: "completed",
-          // Marked as the mailbox marks it, so no client shows the setup message, and a message
-          // between agents does not make a side thread unread (#5794) and shows as one (#5812).
+          // Marked as the mailbox marks it, so no client shows the setup message.
           ...(item.sender.kind === "agent"
-            ? {
-                itemType: AGENT_EXCHANGE_ITEM_TYPE,
-                exchange: incomingAgentExchange(item, item.sender.agentId, senderTaskId),
-              }
+            ? {}
             : this.#mailbox.isWelcomeDelivery(item.id)
               ? { itemType: AGENT_WELCOME_ITEM_TYPE }
               : // The continuation of a channel request is not a new message from the person (#8812).
@@ -1470,6 +1591,7 @@ export class DrainScheduler {
       // event would end it, and it would hold every message of this agent.
       if (!this.#hooks.turnEnded(response.turn.id)) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
+      codingBlocks.get(threadId)?.sent();
       this.#busyRetries.delete(agent.id);
       this.#turnModels.set(laneKey({ agentId: agent.id, taskId: laneId }), {
         turnId: response.turn.id,

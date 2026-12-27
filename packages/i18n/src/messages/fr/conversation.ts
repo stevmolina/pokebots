@@ -140,6 +140,7 @@ export const messages = {
   "conversation.threads.error.archive": "Impossible de clore la discussion.",
   "conversation.threads.error.restore": "Impossible de restaurer la discussion.",
   "conversation.threads.error.rename": "Impossible de renommer la discussion.",
+  "conversation.threads.error.promote": "Impossible d’afficher ce travail comme discussion.",
   "conversation.threads.error.runtime": "Impossible de changer le modèle de cette discussion.",
   "conversation.threads.runtimeNote":
     "Ne change que cette discussion. L'agent et ses autres discussions gardent leur modèle.",

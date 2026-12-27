@@ -30,3 +30,5 @@ Proof is mandatory. Store `<user-data>/verified-work-v1.json.<proof-id>.json` as
 For a safe retry, first record `failed`, inspect the cause, then use `retry safe=yes`. The limit is three across all handoffs. Waiting, approval, and canceled work never retries or sends a stall notice. An unresolved failure goes to the root owner once, including after a restart.
 
 To roll back, set the policy to `enabled=no` and remove `OPENBOT_VERIFIED_TARGET`, then restart. Existing records stay in the user-data folder for audit. They no longer gate ordinary work.
+
+[Coding completion](coding-completion.md) is a different policy: it is on by default and holds each coding request open until its pull requests are merged.

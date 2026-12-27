@@ -25,6 +25,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "יציאה מ-Pokebots עוצרת את הסוכנים. אפשר להשאיר אותו פועל כדי שיסיימו. כדי להציג שוב את החלון, יש לפתוח את Pokebots.",
   "menu.closeKeepRunning": "להמשיך לפעול",
+  "menu.trayQuickChat": "צ'אט מהיר",
   "menu.trayOpen": "פתיחת Pokebots",
   "menu.trayQuit": "יציאה מ-Pokebots",
   "menu.trayTooltip": "Pokebots",

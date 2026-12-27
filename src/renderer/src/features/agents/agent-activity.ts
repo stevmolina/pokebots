@@ -1,3 +1,4 @@
+import { agentsWaitingForTurn } from "@pokebots/contracts/ipc";
 import { computeAgentAvatarMoods } from "@pokebots/ui/features/agents/agent-avatar-mood";
 import { computeSidebarAgentStates } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@pokebots/ui/features/sidebar/sidebar-types";
@@ -20,6 +21,7 @@ export function createAgentActivity() {
     sendingTurns,
     subagentTurns,
     queues,
+    queueWaits,
     failedTurns,
     usageLimits,
     pendingPrompts,
@@ -63,6 +65,7 @@ export function createAgentActivity() {
         ...agentThreadAttention({ agents: agentList(), pendingPrompts: pendingPrompts(), approvals: approvals() }),
         failedTurns: failedTurns(),
         usageLimits: usageLimits(),
+        waitingForTurn: agentsWaitingForTurn(queueWaits()),
       }),
     ),
   );

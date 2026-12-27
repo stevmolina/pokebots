@@ -1,5 +1,6 @@
 import { type ChatTagKind, chatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary } from "@pokebots/contracts/ipc";
+import { isScreenQuoteId, screenChip } from "@pokebots/contracts/screen-context";
 import type { AppTextKey } from "@pokebots/i18n";
 import { AppWindow, Blocks, Button, Puzzle, Split, TextQuote } from "@pokebots/ui";
 import { ReferenceChip } from "@pokebots/ui/reference-chip";
@@ -198,6 +199,20 @@ export function RichMessageText(props: RichMessageTextProps) {
           }
           if (part.mcpName) {
             return <ReferenceChip class="message-reference-chip" kind="mcp" name={part.mcpName} icon={<Blocks />} />;
+          }
+          if (part.quote && isScreenQuoteId(part.quote.messageId)) {
+            // A part of the screen is in no message, so its chip opens nothing.
+            const screen = screenChip(part.quote.text);
+            return (
+              <ReferenceChip
+                kind="quote"
+                kindLabel="chat.reference.kind.screen"
+                name={screen.label}
+                title={screen.title}
+                class="message-reference-chip message-quote-tag"
+                icon={<AppWindow />}
+              />
+            );
           }
           if (part.quote) {
             const quote = part.quote;

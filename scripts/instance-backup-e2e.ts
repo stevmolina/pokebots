@@ -189,7 +189,7 @@ async function autoUpdate(): Promise<void> {
   await waitForStart();
   const [, startsBefore] = state();
 
-  publish("0.41.0", "online", "69-1");
+  publish("0.41.0", "online", "70-1");
   const fullBackups = completeBackups().join();
   let result = instance("auto-update", "main");
   await waitForStart();
@@ -255,7 +255,7 @@ async function autoUpdate(): Promise<void> {
   // The same database format: no copy, also when the new version fails. rsync is still broken here.
   must(`echo later >>${data}/.config/OpenBot/openbot.db`);
   const latest = hash();
-  publish("0.43.0", "offline", "69-1");
+  publish("0.43.0", "offline", "70-1");
   result = shell(`OPENBOT_UPDATE_HEALTH_TIMEOUT=5 ${script} auto-update main`);
   await waitForStart();
   check(
@@ -267,7 +267,7 @@ async function autoUpdate(): Promise<void> {
       stateCopies().length === 2,
     `${state()[0]}, database ${hash() === latest ? "same" : "changed"}, ${summary(result)}`,
   );
-  publish("0.44.0", "online", "69-1");
+  publish("0.44.0", "online", "70-1");
   result = instance("auto-update", "main");
   await waitForStart();
   must("rm /usr/local/bin/rsync");
@@ -285,7 +285,7 @@ async function autoUpdate(): Promise<void> {
  */
 async function updateFromApp(): Promise<void> {
   const image = "localhost:5000/pokebots";
-  const publish = (revision: string, created: string, server = "online", schema = "69-1") =>
+  const publish = (revision: string, created: string, server = "online", schema = "70-1") =>
     must(
       `before=$(docker image inspect --format '{{.Id}}' ${image}:latest)
        docker build --quiet --build-arg STATE_SCHEMA=${schema} --build-arg VERSION=0.73.0 --build-arg SERVER=${server} --build-arg REVISION=${revision} --build-arg CREATED=${created} --tag ${image}:latest /stand-in >/dev/null

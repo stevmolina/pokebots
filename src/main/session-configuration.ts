@@ -84,6 +84,11 @@ function asksForPreview(url: URL): boolean {
   return url.searchParams.get("preview") === "1";
 }
 
+/** True when the address asks for the poster of a video: `?poster=1`. */
+function asksForPoster(url: URL): boolean {
+  return url.searchParams.get("poster") === "1";
+}
+
 export function configureAttachmentProtocol({
   mailbox,
   agents,
@@ -127,6 +132,33 @@ export function configureAttachmentProtocol({
       const serverId = decodeURIComponent(url.hostname);
       const attachmentId = decodeURIComponent(url.pathname.split("/").filter(Boolean)[0] ?? "");
       if (!serverId || !attachmentId) return new Response("Not found", { status: 404 });
+      if (asksForPoster(url)) {
+        // An older host and a video with no poster are usual, so a failure is not a warning.
+        const poster = await runCauseEffect(remoteServers.downloadAttachmentPoster(attachmentId, serverId)).catch(
+          () => null,
+        );
+        if (!poster) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+        return bytesResponse(poster.bytes, {
+          "Content-Type": poster.mimeType,
+          "Cache-Control": "no-store",
+          ...attachmentCorsHeaders(request.headers.get("Origin")),
+          "X-Content-Type-Options": "nosniff",
+        });
+      }
+      const range = request.headers.get("Range");
+      if (range !== null && !asksForPreview(url)) {
+        // Only a player asks for a range. It starts with the first part, not after the whole file.
+        const streamed = await runCauseEffect(
+          remoteServers.streamAttachment(attachmentId, serverId, range, (mimeType) => ({
+            // The parts are kept in the main process, which drops them with their server.
+            "Cache-Control": "no-store",
+            ...attachmentCorsHeaders(request.headers.get("Origin")),
+            ...attachmentDocumentHeaders(mimeType),
+            "X-Content-Type-Options": "nosniff",
+          })),
+        );
+        if (streamed) return streamed;
+      }
       const attachment = await runCauseEffect(
         asksForPreview(url)
           ? remoteServers.downloadAttachmentPreview(attachmentId, serverId)
@@ -142,7 +174,7 @@ export function configureAttachmentProtocol({
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": inlineContentDisposition(attachment.name),
         },
-        canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
+        canAnswerRemoteRanges(attachment) ? range : undefined,
       );
     } catch (error) {
       // The image shows only a download icon, so the log is the only record of why it failed.

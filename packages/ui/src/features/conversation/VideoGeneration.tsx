@@ -1,5 +1,5 @@
 import type { AttachmentSummary, ImageGenerationAspectRatio } from "@pokebots/contracts/ipc";
-import { createEffect, createStore, Show, untrack } from "solid-js";
+import { createEffect, createSignal, createStore, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import type { AttachmentMediaSource } from "./AttachmentCards";
 import {
@@ -13,6 +13,7 @@ import {
 import { rememberedMediaSize, rememberMediaSize } from "./media-size-memory";
 import { VideoPlayer } from "./VideoPlayer";
 import { VideoStage, type VideoStageMenu } from "./VideoStage";
+import { createVideoPoster, isRemoteVideoUrl, videoPosterLoader } from "./video-poster";
 
 export interface VideoGenerationProps {
   status: MediaGenerationStatus;
@@ -54,6 +55,20 @@ export function VideoGeneration(props: VideoGenerationProps) {
     failed: false,
   });
   let video: HTMLVideoElement | undefined;
+  const [stage, setStage] = createSignal<HTMLElement>();
+  const poster = createVideoPoster(stage, () =>
+    props.status === "completed" && props.attachment
+      ? videoPosterLoader(props.attachment, props.mediaSource)
+      : undefined,
+  );
+  createEffect(poster, (known) => {
+    if (!known) return;
+    setPlayer((state) => {
+      state.width = known.width;
+      state.height = known.height;
+      if (known.durationSeconds !== null) state.duration = known.durationSeconds;
+    });
+  });
 
   const sourceUrl = () => {
     const attachment = props.attachment;
@@ -135,13 +150,17 @@ export function VideoGeneration(props: VideoGenerationProps) {
   };
 
   /** The web client loads the file on Play, then the video plays at once. */
-  const load = async () => {
+  const load = async (whole = false) => {
     const attachment = props.attachment;
-    if (!attachment || !props.mediaSource || !canLoad() || player.loading) return;
+    const source = props.mediaSource;
+    if (!attachment || !source || !canLoad() || player.loading) return;
     setPlayer((state) => {
       state.loading = true;
     });
-    const loaded = await props.mediaSource.load(attachment).catch(() => false);
+    const loaded = await Promise.resolve(whole ? source.loadWhole?.(attachment) : source.load(attachment)).then(
+      (value) => value === true,
+      () => false,
+    );
     setPlayer((state) => {
       state.loading = false;
       state.playOnLoad = loaded;
@@ -158,7 +177,7 @@ export function VideoGeneration(props: VideoGenerationProps) {
       aria-live={generating() ? "polite" : undefined}
       aria-busy={generating() ? "true" : undefined}
     >
-      <VideoStage ratio={stageRatio()} menu={menu()}>
+      <VideoStage ref={setStage} ratio={stageRatio()} menu={menu()}>
         <Show when={generating()}>
           <MediaGenerationCanvas />
           <MediaGenerationSpecs class="media-generation-chip" values={[lengthText(), props.resolution]} />
@@ -170,7 +189,10 @@ export function VideoGeneration(props: VideoGenerationProps) {
           <VideoPlayer
             src={sourceUrl()}
             label={props.prompt ?? t("chat.video.generated")}
-            durationSeconds={props.durationSeconds}
+            durationSeconds={player.duration || props.durationSeconds}
+            poster={poster()?.url}
+            // The file of a joined server is not read before Play.
+            preload={isRemoteVideoUrl(sourceUrl()) ? "none" : "metadata"}
             autoplay={player.playOnLoad}
             loading={player.loading}
             onLoad={() => void load()}
@@ -184,11 +206,13 @@ export function VideoGeneration(props: VideoGenerationProps) {
               const id = props.attachment?.id;
               if (id) rememberMediaSize(id, { width: videoWidth, height: videoHeight });
             }}
-            onError={() =>
-              setPlayer((state) => {
-                state.failed = true;
-              })
-            }
+            onError={() => {
+              if (props.mediaSource?.loadWhole && canLoad()) void load(true);
+              else
+                setPlayer((state) => {
+                  state.failed = true;
+                });
+            }}
             ref={(element) => {
               video = element;
             }}

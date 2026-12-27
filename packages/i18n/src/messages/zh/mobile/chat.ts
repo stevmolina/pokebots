@@ -637,6 +637,7 @@ export const messages = {
   "mobile.chat.threads.unsupported": "此主机无法重命名或删除对话。请在主机上更新 Pokebots。",
   "mobile.chat.threads.error.rename": "无法重命名对话。",
   "mobile.chat.threads.error.delete": "无法删除对话。",
+  "mobile.chat.threads.error.promote": "无法将此工作显示为对话。",
   "mobile.chat.channelWork.working": "正在 {channel} 中工作",
   "mobile.chat.channelWork.waiting": "在 {channel} 中等你处理",
   "mobile.chat.channelWork.open": "{label}。打开该频道。",

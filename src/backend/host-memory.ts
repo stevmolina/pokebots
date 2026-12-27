@@ -11,6 +11,11 @@ export interface HostMemory {
   /** The most agent turns that run at the same time on this machine. */
   turnLimit(): number;
   /**
+   * The most turns with no person's message that the CPU and memory pressure allow now, or null for
+   * no such limit. It falls under pressure and comes back one turn at a time. Absent: never limited.
+   */
+  backgroundTurnLimit?(): number | null;
+  /**
    * Counts the memory of a turn that starts now, before its processes grow. Returns the release, for
    * a start that ends with no turn.
    */

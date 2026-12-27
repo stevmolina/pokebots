@@ -90,7 +90,16 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
+import {
+  ATTACHMENT_POSTER_CAPABILITY,
+  type AttachmentPoster,
+  decodeAttachmentPoster,
+} from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
+import {
+  ATTACHMENT_RANGES_CAPABILITY,
+  decodeAttachmentRangeName,
+} from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_PROXIES_ROUTES } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { decodeBrowserViewSessionResponse } from "@pokebots/contracts/team-protocol/browser-view-v1";
@@ -175,6 +184,7 @@ import {
 } from "./remote-agent-decoding";
 import {
   AttachmentDownloadStopped,
+  REMOTE_ATTACHMENT_POSTER_LIMITS,
   REMOTE_ATTACHMENT_PREVIEW_LIMITS,
   type RemoteAttachment,
   RemoteAttachmentCache,
@@ -210,6 +220,7 @@ import {
 import { decodeRemoteDesktopSetupFromHost, decodeRemoteDesktopTestFromHost } from "./remote-desktop-setup-decoding";
 import { decodeRemoteDesktopSession } from "./remote-device-decoding";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
+import { type RemoteMediaPart, RemoteMediaStreams } from "./remote-media-stream";
 import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
 import { RemoteServerConnections } from "./remote-server-connections";
@@ -413,6 +424,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #attachments = new RemoteAttachmentCache();
   /** The small copies of pictures (`attachment-preview-v1`), apart so a large file does not push them out. */
   readonly #attachmentPreviews = new RemoteAttachmentCache(Date.now, REMOTE_ATTACHMENT_PREVIEW_LIMITS);
+  /** The parts of the videos and audio files that play (`attachment-ranges-v1`). */
+  readonly #media = new RemoteMediaStreams({
+    read: (serverId, attachmentId, start, length) => this.#readAttachmentPart(serverId, attachmentId, start, length),
+    afterChat: (serverId) => this.#client.afterChat(serverId),
+  });
+  readonly #attachmentPosters = new RemoteAttachmentCache(Date.now, REMOTE_ATTACHMENT_POSTER_LIMITS);
   /** The agent and channel pictures of joined servers, on disk, so they show while a host is offline. */
   readonly #pictures: RemotePictureCache;
   /** The newest page of each chat of joined servers that this computer read. */
@@ -1332,6 +1349,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   forgetCachedAttachments(serverId: string): void {
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
+    this.#attachmentPosters.forget(serverId);
+    this.#media.forget(serverId);
   }
 
   readonly syncRemoteHosts = Effect.fn("RemoteManager.syncRemoteHosts")(
@@ -2311,6 +2330,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#presence.forget(serverId);
     this.#attachments.forget(serverId);
     this.#attachmentPreviews.forget(serverId);
+    this.#attachmentPosters.forget(serverId);
+    this.#media.forget(serverId);
   }
 
   /**
@@ -3484,6 +3505,86 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  /**
+   * The small picture of a video on a joined server, with its size and its length. It fails when the host
+   * has no `attachment-poster-v1` or no poster. It never reads the whole file.
+   */
+  readonly downloadAttachmentPoster = Effect.fn("RemoteManager.downloadAttachmentPoster")(
+    function* (
+      this: RemoteServerManager,
+      attachmentId: string,
+      serverId: string,
+    ): Effect.fn.Return<RemoteAttachment, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      return yield* this.#attachmentPosters.get(
+        server.id,
+        attachmentId,
+        () =>
+          this.#owned(
+            Effect.gen({ self: this }, function* () {
+              if (!this.supportsCapability(server.id, ATTACHMENT_POSTER_CAPABILITY))
+                return yield* new RemoteWorkflowError({ cause: new Error("The server has no video posters.") });
+              yield* this.#media.whenFed(server.id);
+              const poster = yield* this.#client.request(
+                server.id,
+                TEAM_API_ROUTES.attachmentPoster(attachmentId),
+                decodeAttachmentPoster,
+              );
+              return {
+                bytes: Buffer.from(JSON.stringify(poster satisfies AttachmentPoster)),
+                name: attachmentId,
+                mimeType: "application/json",
+              };
+            }),
+          ),
+        true,
+      );
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  /**
+   * Answers a player of a video or an audio file of a joined server while the file arrives. Null when the
+   * host has no `attachment-ranges-v1`, when this computer already has the file, or when no player plays it:
+   * the caller then uses `downloadAttachment`.
+   */
+  readonly streamAttachment = Effect.fn("RemoteManager.streamAttachment")(function* (
+    this: RemoteServerManager,
+    attachmentId: string,
+    serverId: string,
+    range: string,
+    headers: (mimeType: string) => Record<string, string>,
+  ): Effect.fn.Return<Response | null, RemoteWorkflowError> {
+    const server = yield* remoteDecode(() => this.#store.require(serverId));
+    if (!this.supportsCapability(server.id, ATTACHMENT_RANGES_CAPABILITY)) return null;
+    if (this.#attachments.peek(server.id, attachmentId)) return null;
+    return yield* this.#media.response(server.id, attachmentId, range, headers);
+  }).bind(this);
+
+  readonly #readAttachmentPart = Effect.fn("RemoteManager.readAttachmentPart")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      attachmentId: string,
+      start: number,
+      length: number,
+    ): Effect.fn.Return<RemoteMediaPart, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const response = yield* this.#client.fetch(
+        server,
+        new URL(TEAM_API_ROUTES.attachmentRange(attachmentId, start, length), server.apiUrl),
+      );
+      const bytes = yield* remoteCall(() => response.arrayBuffer().then((buffer) => new Uint8Array(buffer)));
+      const name = contentDispositionFileName(response.headers.get("content-disposition"), "");
+      return {
+        size: yield* remoteDecode(() => decodeAttachmentRangeName(name)),
+        mimeType: response.headers.get("content-type") ?? "application/octet-stream",
+        bytes,
+      };
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   /** Ends a download that an open or a save started. The open or the save answers without a file. */
   stopAttachmentDownload(attachmentId: string, serverId: string): void {
     const stop = this.#attachmentStops.get(JSON.stringify([serverId, attachmentId]));
@@ -3592,6 +3693,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#client.clear();
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
+      this.#attachmentPosters.clear();
+      this.#media.clear();
       if (this.#remoteViewerProxy) yield* this.#remoteViewerProxy.stop().pipe(Effect.catch(() => Effect.void));
       if (this.#webrtcTransport) yield* this.#webrtcTransport.stop().pipe(Effect.catch(() => Effect.void));
       yield* Scope.close(this.#scope, Exit.void);
@@ -3633,6 +3736,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       // A copy skips the host's check of the account, so the next account must not see it.
       this.#attachments.clear();
       this.#attachmentPreviews.clear();
+      this.#attachmentPosters.clear();
+      this.#media.clear();
       yield* this.forgetSavedCopies();
       if (!transport) return;
       yield* Effect.gen({ self: this }, function* () {
@@ -3644,7 +3749,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           { concurrency: "unbounded", discard: true },
         );
         // Again, because until here a host could still answer a read that started after the first time.
-      }).pipe(Effect.ensuring(this.forgetSavedCopies()));
+        // A player that asked again in this time must not leave its parts behind either.
+      }).pipe(Effect.ensuring(Effect.sync(() => this.#media.clear())), Effect.ensuring(this.forgetSavedCopies()));
     },
     (operation) => this.#owned(operation),
   ).bind(this);

@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { FeedbackPhone } from "@pokebots/contracts/feedback";
+import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type {
   AgentApproval,
   AgentApprovalKind,
@@ -10,6 +11,7 @@ import type {
   BrowserTab,
   BrowserTakeoverRequest,
   BrowserVaultSkipReason,
+  ConversationMessage,
   ConversationMessageSender,
   LocalBrowserSecretResponse,
   RespondToApprovalInput,
@@ -119,7 +121,8 @@ import { isDynamicToolCall } from "./thread-items";
 const logger = createOpenBotLogger("attention-registry");
 
 interface PendingPrompt {
-  client: AgentClient;
+  /** Null for a question of the host itself: it is detached from the start, and no provider waits for it. */
+  client: AgentClient | null;
   id: RequestId;
   responseKind: "dynamic-tool" | "mcp-elicitation" | "user-input" | "ui-block";
   params: unknown;
@@ -153,6 +156,19 @@ interface PendingPrompt {
    * and so do a Stop, a failure or a lost process.
    */
   subagent?: true;
+  /** Set for a question of the host (`askHostQuestion`): one card shows for each key. */
+  hostKey?: string;
+}
+
+/** A question that the host itself asks in a chat, such as for coding work that only a person can continue. */
+export interface HostQuestion {
+  agentId: string;
+  publicThreadId: string;
+  /** The same key shows one card while it is open. */
+  key: string;
+  header: string;
+  explanation: string;
+  options: readonly string[];
 }
 
 /** A detached question, or a subagent's question: the normal end of its turn keeps the card. */
@@ -229,9 +245,10 @@ class RequestMap<Request> extends Map<RequestId, Request> {
   // Made at the first request: a field initializer runs too late for a `set` of the Map constructor.
   #times: Map<RequestId, number> | undefined;
 
-  override set(id: RequestId, request: Request): this {
+  /** `askedAt` is the time of a request that the person got before, such as before a restart. */
+  override set(id: RequestId, request: Request, askedAt = Date.now()): this {
     this.#times ??= new Map();
-    if (!this.has(id)) this.#times.set(id, Date.now());
+    if (!this.has(id)) this.#times.set(id, askedAt);
     return super.set(id, request);
   }
 
@@ -615,6 +632,10 @@ export interface AttentionRegistryOptions {
     text: string,
     sender: ConversationMessageSender | undefined,
   ): void;
+  /** A person closed a question of the host with Skip, so no answer comes. */
+  hostQuestionSkipped?(agentId: string, target: LateAnswerTarget): void;
+  /** A message of the chat from the database, for a card that the loaded page of the chat does not have. */
+  storedMessage?(agentId: string, publicThreadId: string, messageId: string): ConversationMessage | undefined;
 }
 
 export interface CodexSubagentParent {
@@ -666,6 +687,8 @@ export class AttentionRegistry {
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
+  readonly #storedMessage: NonNullable<AttentionRegistryOptions["storedMessage"]>;
+  readonly #hostQuestionSkipped: NonNullable<AttentionRegistryOptions["hostQuestionSkipped"]>;
   readonly #prompts = new RequestMap<PendingPrompt>();
   readonly #approvals = new RequestMap<PendingApproval>();
   readonly #takeovers = new RequestMap<PendingBrowserTakeover>();
@@ -693,6 +716,8 @@ export class AttentionRegistry {
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
+    this.#storedMessage = options.storedMessage ?? (() => undefined);
+    this.#hostQuestionSkipped = options.hostQuestionSkipped ?? (() => undefined);
     this.#codexSubagentParent = options.codexSubagentParent ?? (() => undefined);
   }
 
@@ -929,7 +954,7 @@ export class AttentionRegistry {
                     ),
                   };
       // A detached question has no call to answer: its answer goes to the chat as a message, below.
-      if (!pending.detached) pending.client.respond(pending.id, result);
+      if (!pending.detached) pending.client?.respond(pending.id, result);
       this.#prompts.delete(input.requestId);
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
@@ -974,6 +999,8 @@ export class AttentionRegistry {
           : lateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
+      else if (pending.detached && pending.hostKey !== undefined)
+        this.#hostQuestionSkipped(pending.agentId, pending.detached);
       this.#emitRuntimeSnapshot();
     });
   }).bind(this);
@@ -2223,6 +2250,96 @@ export class AttentionRegistry {
     });
   }
 
+  /**
+   * Shows a question of the host in a chat, with no provider call behind it. It is a detached question:
+   * it outlives each turn, the answer goes to the chat as a message of the person, and a message of the
+   * person closes it. A chat shows one question, so it waits while the agent's own request is open there:
+   * the result is false, and the caller asks again later. The key gives the card its id: when the same
+   * question comes back after a restart, or after a question of the agent, the first card opens again with
+   * its first time, and nobody is notified a second time.
+   */
+  askHostQuestion({ agentId, publicThreadId, key, header, explanation, options }: HostQuestion): boolean {
+    if (this.hasHostQuestion(agentId, publicThreadId, key)) return true;
+    const target = this.#lateAnswerTarget(agentId, publicThreadId);
+    if (!target) return false;
+    const open = [...this.#prompts.values()].filter(
+      (pending) => pending.agentId === agentId && pending.publicThreadId === publicThreadId,
+    );
+    if (open.some((pending) => pending.hostKey === undefined)) return false;
+    const questions: AgentPromptQuestion[] = [
+      {
+        id: "answer",
+        header: header.slice(0, INPUT_LIMITS.promptHeader),
+        question: explanation.slice(0, INPUT_LIMITS.promptQuestion),
+        isSecret: false,
+        options:
+          options.length === 0
+            ? null
+            : options.slice(0, INPUT_LIMITS.promptOptions).map((label) => ({
+                label: label.slice(0, INPUT_LIMITS.promptOptionLabel),
+                description: "",
+              })),
+      },
+    ];
+    if (!validPromptQuestions(questions)) return false;
+    const id = `host-question:${createHash("sha256").update(key).digest("hex").slice(0, 32)}`;
+    const turnId = id;
+    const reopened = this.#reopenQuestionPrompt(agentId, publicThreadId, turnId, id, questions);
+    const askedAt = reopened?.askedAt ?? Date.now();
+    const messageId =
+      reopened?.messageId ??
+      this.#persistQuestionPrompt(agentId, publicThreadId, turnId, id, questions, undefined, askedAt);
+    this.#expireDetachedInChat(agentId, publicThreadId);
+    this.#prompts.set(
+      id,
+      {
+        client: null,
+        id,
+        responseKind: "dynamic-tool",
+        params: {},
+        agentId,
+        publicThreadId,
+        turnId,
+        messageId,
+        questions,
+        detached: target,
+        hostKey: key,
+      },
+      askedAt,
+    );
+    if (!reopened)
+      this.#emit({
+        type: "prompt",
+        requestId: id,
+        agentId,
+        threadId: publicThreadId,
+        turnId,
+        detached: true,
+        questions,
+      });
+    this.#emitRuntimeSnapshot();
+    return true;
+  }
+
+  hasHostQuestion(agentId: string, publicThreadId: string, key?: string): boolean {
+    return [...this.#prompts.values()].some(
+      (pending) =>
+        pending.agentId === agentId &&
+        pending.publicThreadId === publicThreadId &&
+        pending.hostKey !== undefined &&
+        (key === undefined || pending.hostKey === key),
+    );
+  }
+
+  /** Closes the question of this key when the host no longer needs the answer. */
+  closeHostQuestion(key: string): void {
+    for (const [requestId, pending] of this.#prompts) {
+      if (pending.hostKey !== key) continue;
+      this.#expirePrompt(requestId, pending);
+      this.#emitRuntimeSnapshot();
+    }
+  }
+
   /** Nobody answered the block before its time, so the host presses its auto answer action. */
   #answerAutomatically(requestId: RequestId): void {
     const pending = this.#prompts.get(requestId);
@@ -2426,12 +2543,14 @@ export class AttentionRegistry {
    * waits there. The user moved on, and the card would still ask for an answer that the message can
    * hold (#12449). It closes as `releaseForUserMessage` closes a question, of any turn and also with no
    * running turn. Its call has its answer already, so the agent reads only the message. A form whose
-   * key or item is being saved finishes on its own.
+   * key or item is being saved finishes on its own. `keepHostQuestions` is for a message that no person
+   * wrote: it does not answer what the host asks the person.
    */
-  closeDetachedForUserMessage(agentId: string, publicThreadId: string): void {
+  closeDetachedForUserMessage(agentId: string, publicThreadId: string, keepHostQuestions = false): void {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving) continue;
+      if (keepHostQuestions && pending.hostKey !== undefined) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       if (this.#closeForUserMessage(requestId, pending)) changed = true;
     }
@@ -2451,7 +2570,7 @@ export class AttentionRegistry {
     this.#closePrompt(
       requestId,
       pending,
-      userMessagePromptResult(pending.responseKind, pending.uiBlock?.blockId, pending.client.userInputNote),
+      userMessagePromptResult(pending.responseKind, pending.uiBlock?.blockId, pending.client?.userInputNote),
       { status: "cancelled" },
       uiBlockState,
     );
@@ -2568,7 +2687,7 @@ export class AttentionRegistry {
     delete pending.detach;
     pending.detached = target;
     this.#routines.markRunningForTurn(pending.turnId);
-    if (pending.client.running) {
+    if (pending.client?.running) {
       try {
         pending.client.respond(pending.id, detachedPromptResult());
       } catch (error) {
@@ -2611,7 +2730,7 @@ export class AttentionRegistry {
     clearTimeout(pending.autoAnswer?.timer);
     clearTimeout(pending.detach?.timer);
     this.#emitInputResolved("prompt", requestId, pending.agentId);
-    if (pending.client.running && !pending.detached) {
+    if (pending.client?.running && !pending.detached) {
       try {
         pending.client.respond(pending.id, result);
       } catch (error) {
@@ -2907,9 +3026,10 @@ export class AttentionRegistry {
     requestId: RequestId,
     questions: AgentPromptQuestion[],
     uiBlock?: ConversationUiBlock,
+    askedAt = Date.now(),
   ): string {
     const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
-    const messageId = `question-prompt:${turnId}:${String(requestId)}`;
+    const messageId = questionPromptMessageId(turnId, requestId);
     const existing = snapshot.messages.find((message) => message.id === messageId);
     if (!existing) {
       snapshot.messages.push({
@@ -2918,7 +3038,7 @@ export class AttentionRegistry {
         author: "assistant",
         source: "assistant",
         text: questionPromptText(questions, null),
-        createdAt: new Date().toISOString(),
+        createdAt: new Date(askedAt).toISOString(),
         status: "completed",
         itemType: "question_prompt",
         questionPrompt: {
@@ -2931,6 +3051,29 @@ export class AttentionRegistry {
       this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId, requestId });
     }
     return messageId;
+  }
+
+  /** Opens the card of a question again that this chat already has. Null when the chat has no such card. */
+  #reopenQuestionPrompt(
+    agentId: string,
+    publicThreadId: string,
+    turnId: string,
+    requestId: RequestId,
+    questions: AgentPromptQuestion[],
+  ): { messageId: string; askedAt: number } | null {
+    const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
+    const messageId = questionPromptMessageId(turnId, requestId);
+    let message = snapshot.messages.find((candidate) => candidate.id === messageId);
+    if (!message) {
+      // A long chat has only its newest messages in memory.
+      message = this.#storedMessage(agentId, publicThreadId, messageId);
+      if (!message) return null;
+      snapshot.messages.push(message);
+    }
+    message.text = questionPromptText(questions, null);
+    message.questionPrompt = { requestId, questions: structuredClone(questions), resolution: null };
+    this.#conversation.emitConversation(snapshot, "prompt.requested", { turnId, requestId });
+    return { messageId, askedAt: Date.parse(message.createdAt) || Date.now() };
   }
 
   /**
@@ -3024,6 +3167,10 @@ function answeredUiBlockState(
   if (responder?.sender) state.respondedBy = structuredClone(responder.sender);
   state.respondedAt = new Date().toISOString();
   return state;
+}
+
+function questionPromptMessageId(turnId: string, requestId: RequestId): string {
+  return `question-prompt:${turnId}:${String(requestId)}`;
 }
 
 class AttentionOperationFailed extends Schema.TaggedError<AttentionOperationFailed>()("AttentionOperationFailed", {

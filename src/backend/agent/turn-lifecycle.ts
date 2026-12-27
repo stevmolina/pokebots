@@ -5,6 +5,7 @@ import {
   type AgentEvent,
   type AgentStepActivity,
   type AgentSummary,
+  type AgentTurnCompletedEvent,
   agentProviderDescriptor,
   type BrowserControlState,
   type BrowserTab,
@@ -318,7 +319,8 @@ export interface TurnHooks {
   taskOpen(taskId: string): boolean;
   /** The error of a task turn. It shows in the task's panel, not in the agent's own chat. */
   taskFailed(taskId: string, message: string): void;
-  postAgentTaskResult(delivery: DeliveryContext, text: string): void;
+  /** `laterTurnId` is a turn that finished the work after the turn that took the request. */
+  postAgentTaskResult(delivery: DeliveryContext, text: string, laterTurnId?: string): void;
   interruptStoppedLaunch(delivery: DeliveryContext, threadId: string, turnId: string): Effect.Effect<void>;
   /**
    * A turn of the agent's own chat (`sideThreadId` null) or of its side thread ended. `counts` is true
@@ -333,6 +335,24 @@ export interface TurnHooks {
   ): Effect.Effect<void>;
   /** Whether the user stopped this turn, in the agent's own chat (`taskId` null) or in a task. */
   turnStopped(agentId: string, taskId: string | null, turnId: string): boolean;
+  /** Whether a turn with these deliveries brings back the last internal work of the chat (`AgentTasks`). */
+  endsDelegation(agentId: string, taskId: string | null, deliveries: readonly DeliveryContext[]): boolean;
+  /**
+   * Whether the host started this turn for coding work that goes on after it. The person asked for no such
+   * turn, so its end is no news.
+   */
+  endsQuietly(
+    deliveries: readonly DeliveryContext[],
+    turn: Pick<AgentTurnCompletedEvent, "agentId" | "threadId" | "turnId" | "status">,
+  ): boolean;
+  /** The request that an internal thread still answers with a turn after the one that took it (`AgentTasks`). */
+  requestToAnswer(
+    taskId: string,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+  ): { request: DeliveryContext; awaited: boolean } | null;
+  /** Whether the thread is work that another chat asked for. */
+  isInternalThread(threadId: string): boolean;
   /** Whether the agent has an open wait for one of these deliveries. */
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
   /**
@@ -2315,7 +2335,7 @@ export class TurnLifecycle {
   /**
    * Only a turn that runs nothing but quiet routine runs, teammate updates and answered teammate
    * requests, in the agent's own chat or in a routine's side thread: not in a channel, a messaging
-   * thread or another task. After a call to the no-update tool (`noUpdateCalled`), a teammate's
+   * thread or another task. In an internal thread only routine runs count. After a call to the no-update tool (`noUpdateCalled`), a teammate's
    * answer to a quiet routine run counts too (`#continuesQuietRun`). A teammate request counts also
    * when `answered` accepts it: before its reply, or when the turn end sends its result (#8021).
    */
@@ -2327,6 +2347,13 @@ export class TurnLifecycle {
     answered: (delivery: QueueDelivery) => boolean = () => false,
   ): boolean {
     const publicThreadId = threadId === null ? null : this.#conversation.publicThreadId(agentId, threadId);
+    if (publicThreadId !== null && this.#hooks.isInternalThread(publicThreadId))
+      return (
+        deliveries.length > 0 &&
+        deliveries.every(
+          ({ delivery }) => delivery.sender.kind === "routine" && this.#hooks.quietRoutineDelivery(delivery.id),
+        )
+      );
     return (
       deliveries.length > 0 &&
       (!this.#conversation.isExecutionThread(publicThreadId) ||
@@ -2931,6 +2958,7 @@ export class TurnLifecycle {
           else this.#lastResults.delete(resultsKey);
         }
       }
+      let launchReported = false;
       if (launchThreadId && running?.unprompted && deliveries.length === 0) {
         const launch = this.#backgroundLaunches.get(launchThreadId);
         if (launch && !launch.stopping && [...running.reports.values()].some((earlier) => launch.turns.has(earlier))) {
@@ -2944,8 +2972,39 @@ export class TurnLifecycle {
           if (terminal !== "completed" || (!startedBackgroundWork && !stillWorking)) {
             this.#backgroundLaunches.delete(launchThreadId);
             this.#hooks.postAgentTaskResult(launch.delivery, launchResult);
+            launchReported = true;
           }
         }
+      }
+      // An internal thread can answer its request before the work ends, such as with "I wait for the build".
+      // A later turn of any origin then has the real answer, so the chat above gets it too. Background
+      // work that still runs brings its own turn.
+      const owed =
+        continuation ||
+        launchReported ||
+        laneTaskId === null ||
+        this.#backgroundLaunches.has(launchThreadId ?? "") ||
+        (terminal === "completed" && (startedBackgroundWork || worksInBackground))
+          ? null
+          : this.#hooks.requestToAnswer(laneTaskId, turnId, deliveries);
+      if (owed) {
+        const answered =
+          reportedFailure !== undefined ||
+          (latestAssistant !== undefined &&
+            !quiet &&
+            !isNoUpdateAnswer(latestAssistant.text) &&
+            !(running?.unprompted && noUpdateCalled));
+        const reports =
+          terminal === "interrupted"
+            ? owed.awaited && !this.#hooks.turnStopped(agentId, laneTaskId, turnId)
+            : terminal === "failed" || owed.awaited || answered;
+        if (reports)
+          yield* this.sendWorkerResult(
+            owed.request,
+            turnId,
+            terminal === "completed" ? (latestAssistant?.text ?? reportedFailure ?? launchResult) : launchResult,
+            true,
+          );
       }
       if (latestAssistant && !markerAnswer && !this.#conversation.isExecutionThread(snapshot.threadId)) {
         yield* this.#store.updatePreview(agentId, latestAssistant.text).pipe(toTurnOperationFailed);
@@ -3023,15 +3082,20 @@ export class TurnLifecycle {
           this.#mailboxSync.retryDeliveryReconciliation(agentId);
         }
       }
+      const ended = { agentId, threadId: publicThreadId, turnId, status: outcome };
+      const goesOn = !continuation && this.#hooks.endsQuietly(deliveries, ended);
       this.#hooks.emit({
         type: "turn-completed",
-        agentId,
-        threadId: publicThreadId,
-        turnId,
-        status: outcome,
-        origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
+        ...ended,
+        // Clients keep a turn with the origin "agent" quiet. The turn that brings back the last internal
+        // work of this chat is the news that the person waits for, so it does not say "agent".
+        origin: goesOn
+          ? "agent"
+          : this.#hooks.endsDelegation(agentId, this.#taskForThread(agentId, threadId), deliveries)
+            ? "unknown"
+            : (deliveries[0]?.delivery.sender.kind ?? "unknown"),
         ...(quiet ? { quiet: true as const } : {}),
-        ...(continuation ? { continues: true as const } : {}),
+        ...(continuation || goesOn ? { continues: true as const } : {}),
       });
       if (!channelTurn && !routineSession) {
         // An automatic continuation is part of the turn that the person started, so it counts once.
@@ -3172,13 +3236,13 @@ export class TurnLifecycle {
       // Clear the cached turn before queue listeners can read or change the agent.
       this.#conversation.setSnapshot(agentId, closed);
       this.#conversation.publishConversation(closed);
+      const ended = { agentId, threadId: publicThreadId, turnId, status: terminal };
+      const goesOn = this.#hooks.endsQuietly(deliveries, ended);
       this.#hooks.emit({
         type: "turn-completed",
-        agentId,
-        threadId: publicThreadId,
-        turnId,
-        status: terminal,
-        origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
+        ...ended,
+        origin: goesOn ? "agent" : (deliveries[0]?.delivery.sender.kind ?? "unknown"),
+        ...(goesOn ? { continues: true as const } : {}),
       });
     }).pipe(Effect.catchCause(report));
     for (const [itemId, itemTurnId] of this.#itemTurns) if (itemTurnId === turnId) this.#itemTurns.delete(itemId);
@@ -3477,6 +3541,23 @@ export class TurnLifecycle {
     if (this.#mailbox.hasAgentMessageFromTurnTo(agentId, turnId, delivery.sender.agentId, new Set())) return false;
     yield* this.#sendResult(agentId, turnId, delivery, text);
     return true;
+  });
+
+  /**
+   * Gives the result of an internal thread to the chat that asked for the work. `later` is a turn after the
+   * first result. The turn end and the check for missed results (`WorkerReports`) send the same ids.
+   */
+  readonly sendWorkerResult = Effect.fn("TurnLifecycle.sendWorkerResult")(function* (
+    this: TurnLifecycle,
+    request: DeliveryContext,
+    turnId: string,
+    text: string,
+    later: boolean,
+  ) {
+    const { delivery } = request;
+    if (request.agentTaskRequest) this.#hooks.postAgentTaskResult(request, text, later ? turnId : undefined);
+    else if (delivery.sender.kind === "agent" && this.#store.has(delivery.sender.agentId))
+      yield* this.#sendResult(delivery.recipientAgentId, turnId, delivery, text);
   });
 
   readonly #sendResult = Effect.fn("TurnLifecycle.sendResult")(function* (

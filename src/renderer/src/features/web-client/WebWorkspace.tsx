@@ -13,11 +13,13 @@ import {
   type AppInfo,
   type AvatarColor,
   agentFastModeSettings,
+  agentsWaitingForTurn,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
   type ChannelSummary,
   type ClientAgentModelOption,
   canAdministerServer,
+  chatQueueWait,
   decodeAgentBackupModelSettings,
   decodeAgentDefaultsOverview,
   decodeAgentFastModeSettings,
@@ -55,6 +57,7 @@ import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-waits-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import { BRAIN_CONTEXT_ROUTES, decodeBrainContextResponse } from "@pokebots/contracts/team-protocol/brain-context-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
@@ -150,6 +153,7 @@ import { WORKFLOWS_CAPABILITY } from "@pokebots/contracts/team-protocol/workflow
 import { runTeamEffect } from "@pokebots/team-client";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
 import { channelForThread } from "@pokebots/team-client/channel-notifications";
+import { shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { markRemoteSync } from "@pokebots/team-client/sync-marks";
 import {
   cancelHostUpdate,
@@ -318,7 +322,9 @@ import {
   conversationThreads,
   createChatVisits,
   type MainChatActivity,
+  raisedTaskWaits,
   taskWaitsFor,
+  withRaisedWait,
 } from "../agent-threads/conversation-threads";
 import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { type NewAgentDraft, newAgentInput } from "../agents/agent-create-input";
@@ -1402,7 +1408,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const task = tasks?.snapshot(agentId)?.tasks.find((entry) => entry.id === sessionId);
     if (!tasks || !task) return undefined;
     const { approvals, prompts, takeovers } = workspace.state;
-    if (taskWaitsFor(task, { approvals, prompts, takeovers })) return "waiting";
+    // A thread also waits when the internal work that it asked for waits.
+    if (
+      taskWaitsFor(task, { approvals, prompts, takeovers }) ||
+      raisedByWork().has(shownChatKey({ agentId, taskId: task.id }))
+    )
+      return "waiting";
     if (task.state === "running") return "working";
     return tasks.unreadCount(task) > 0 ? "unread" : undefined;
   }
@@ -2516,6 +2527,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookTestsEnabled,
     webhookSenderSecretEnabled,
     routinesOnceEnabled,
+    () => workspace.state.capabilities.includes(ATTACHMENT_RANGES_CAPABILITY),
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&
@@ -2960,6 +2972,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ),
       recentReplies: {},
       failedTurns: {},
+      waitingForTurn: agentsWaitingForTurn(workspace.queueWaits()),
       // One wait per agent: a question replaces a browser takeover for the same agent.
       pendingPrompts: Object.fromEntries([
         ...workspace.state.takeovers
@@ -3356,31 +3369,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     receiveThreadSettlement(shelfScope(id), snapshot),
   );
   if (stopSettlement) onCleanup(stopSettlement);
+  /** A host that this tab did not open is online and said what it can do. */
+  const backgroundAnswers = (hostId: string) =>
+    hostMachineState(hostId) === "online" && Boolean(backgroundHosts?.capabilities(hostId));
   // The host keeps the shelves of the open host for all devices of the user (`thread-settlement-v1`).
   const shelfServer = createServerThreadSettlement({
     supported: (serverId) =>
       shelfScope(serverId) === openHostScope() &&
       workspace.runtime.threadSettlement !== undefined &&
       workspace.state.capabilities.includes(THREAD_SETTLEMENT_CAPABILITY),
+    unanswered: (serverId) =>
+      serverId === undefined || shelfScope(serverId) === openHostScope()
+        ? workspace.state.status !== "online"
+        : !backgroundAnswers(serverId),
     server: shelfScope,
     servers: () => [undefined],
     background: () => {
       const read = backgroundHosts?.readThreadSettlement;
       const update = backgroundHosts?.updateThreadSettlement;
-      if (!allMachinesOn() || !read) return [];
+      if (!allMachinesOn() || !read || !update) return [];
       return servers()
-        .filter(
-          ({ id }) =>
-            id !== workspace.state.host?.hostId &&
-            (hostMachineState(id) !== "online" ||
-              backgroundHosts?.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)),
-        )
-        .map(({ id }) => ({
-          id,
-          connection: undefined,
-          update: hostMachineState(id) === "online" && update ? (input) => update(id, input) : undefined,
-          read: hostMachineState(id) === "online" ? () => read(id) : undefined,
-        }));
+        .filter(({ id }) => id !== workspace.state.host?.hostId)
+        .flatMap(({ id }) => {
+          const answers = backgroundAnswers(id);
+          if (answers && !backgroundHosts.capabilities(id)?.includes(THREAD_SETTLEMENT_CAPABILITY)) return [];
+          return [
+            {
+              id,
+              connection: undefined,
+              host: answers ? { read: () => read(id), update: (input) => update(id, input) } : undefined,
+            },
+          ];
+        });
     },
     connection: () => (workspace.state.status === "online" ? workspace.state.host?.hostId : null),
     scope: shelfScope,
@@ -3394,13 +3414,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return settlement;
   }
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
+  const threadWaits = createMemo(() => ({
+    approvals: workspace.state.approvals,
+    prompts: workspace.state.prompts,
+    takeovers: workspace.state.takeovers,
+  }));
+  /** What the internal work of each chat waits for: the chat that asked for it shows the wait. */
+  const raisedByWork = createMemo(() =>
+    raisedTaskWaits(
+      workspace.profiles().map((agent) => agentThreads()?.tasks.snapshot(agent.id)),
+      threadWaits(),
+    ),
+  );
   const mainThreadActivity = createMemo(() => {
     const activity = sidebarActivity();
     return new Map(
       workspace.profiles().map((agent) => [
         agent.id,
         sidebarMainThreadActivity({
-          state: sidebarAgentStates()[agent.id],
+          state: withRaisedWait(
+            sidebarAgentStates()[agent.id],
+            raisedByWork().get(shownChatKey({ agentId: agent.id, taskId: null })),
+          ),
           updatedAt: agent.updatedAt,
           workId: activity.activeTurns[agent.id] ?? undefined,
           backgroundWorkSince: workspace.state.backgroundWork[backgroundWorkKey(agent.id, null)],
@@ -3409,6 +3444,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
           messages: workspace.state.conversations[agent.id]?.page?.messages ?? [],
           queue: activity.queues[agent.id]?.deliveries ?? [],
+          wait: chatQueueWait(workspace.queueWaits(), agent.id),
           userAuthor: "user",
           unread: (activity.unreadReplies[agent.id] ?? 0) > 0,
         }),
@@ -3446,12 +3482,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks: current.tasks,
       tabs: current.tabs,
       activeAgentId: () => (tasksOpen() || channelOpen() ? "" : (workspace.state.selectedId ?? "")),
-      waits: () => ({
-        approvals: workspace.state.approvals,
-        prompts: workspace.state.prompts,
-        takeovers: workspace.state.takeovers,
-      }),
+      waits: threadWaits,
+      raisedWaits: raisedByWork,
       backgroundWorkSince: (agentId, taskId) => workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)],
+      queueWaits: () => workspace.queueWaits(),
       // The tab is written first, so the chat opens on it.
       openThread: (agentId, threadId) => {
         current.tabs.open(agentId, threadId);
@@ -3465,7 +3499,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** The agent's own chat for its Chats tab and header switcher, with the same phase as its sidebar row. */
   const selectedMainChat = (agentId: string): MainChatActivity => {
-    const state = sidebarAgentStates()[agentId];
+    const state = withRaisedWait(
+      sidebarAgentStates()[agentId],
+      raisedByWork().get(shownChatKey({ agentId, taskId: null })),
+    );
     const activity = mainThreadActivity().get(agentId);
     const phase = activity?.phase ?? "idle";
     return {
@@ -3500,6 +3537,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       approvals: workspace.state.approvals,
       prompts: workspace.state.prompts,
       takeovers: workspace.state.takeovers,
+      raisedWaits: raisedByWork,
       newThreadTitle: t("conversation.chats.new"),
       mainTitle: t("conversation.sessions.main"),
       mainChat: () => selectedMainChat(agent.id),
@@ -3538,6 +3576,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       agents: workspace.profiles,
       tasks: current.tasks,
       tabs: current.tabs,
+      waits: threadWaits,
+      offline: () => workspace.state.workspaceLoaded && workspace.state.status !== "online",
       selectAgent: (agentId) => {
         setMobilePane("conversation");
         void select(agentId);
@@ -5543,6 +5583,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   settingsRequest={settingsRequest()}
                   messageFocusRequest={messageFocusRequest()}
                   queue={workspace.state.selectedId ? workspace.state.queues[workspace.state.selectedId] : undefined}
+                  queueWaits={workspace.queueWaits()}
                   browserRuntime={workspace.runtime.browser}
                   browserTabs={workspace.state.browserTabs}
                   activeBrowserTabId={workspace.state.activeBrowserTabId}

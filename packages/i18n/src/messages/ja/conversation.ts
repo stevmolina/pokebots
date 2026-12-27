@@ -137,6 +137,7 @@ export const messages = {
   "conversation.threads.error.archive": "チャットを片付けられませんでした。",
   "conversation.threads.error.restore": "チャットを復元できませんでした。",
   "conversation.threads.error.rename": "チャットの名前を変更できませんでした。",
+  "conversation.threads.error.promote": "この作業をチャットとして表示できませんでした。",
   "conversation.threads.error.runtime": "このチャットのモデルを変更できませんでした。",
   "conversation.threads.runtimeNote":
     "このチャットだけを変更します。エージェントと他のチャットのモデルはそのままです。",

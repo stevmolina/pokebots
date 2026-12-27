@@ -187,14 +187,18 @@ export interface GeneratedAttachmentSource {
 export interface AttachmentFilesOptions {
   userDataPath: string;
   sharedRoot: string;
+  /** A file of a message or of an agent has its place. Its record is saved after this. */
+  onStored?: (attachment: { id: string; mimeType: string }) => void;
 }
 
 /** Owns managed attachment files, verification, sidecars, and cleanup. Never imports MailboxStore or writes mailbox state. */
 export class AttachmentFiles {
   readonly #draftsRoot: string;
   readonly #transfersRoot: string;
+  readonly #onStored: AttachmentFilesOptions["onStored"];
 
   constructor(options: AttachmentFilesOptions) {
+    this.#onStored = options.onStored;
     this.#draftsRoot = join(options.userDataPath, "attachment-drafts");
     this.#transfersRoot = join(options.sharedRoot, "Transfers");
   }
@@ -498,6 +502,7 @@ export class AttachmentFiles {
           }
         }
         completed = true;
+        for (const attachment of attachments) this.#onStored?.(attachment);
         return attachments;
       } catch (error) {
         return yield* attachmentFailure(error);
@@ -580,6 +585,7 @@ export class AttachmentFiles {
           attachments.push(attachment);
         }
         completed = true;
+        for (const attachment of attachments) this.#onStored?.(attachment);
         return attachments;
       } catch (error) {
         return yield* attachmentFailure(error);
@@ -651,6 +657,7 @@ export class AttachmentFiles {
         };
         yield* writeGeneratedManifestEffect(generatedAttachment);
         completed = true;
+        this.#onStored?.(generatedAttachment);
         return generatedAttachment;
       } catch (error) {
         return yield* attachmentFailure(error);

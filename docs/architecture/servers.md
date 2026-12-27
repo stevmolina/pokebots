@@ -677,6 +677,57 @@ one page share a wire budget, newest first. Channel messages and the task conver
 `agent-tasks-v1` do not carry it. The WebRTC host peer encodes the local response and the events
 again with the same option.
 
+### Video posters
+
+`attachment-poster-v1` gives a client one small picture of a video attachment, with the size and the
+length of the video (`GET /v1/attachments/<id>/poster`, `team-protocol/attachment-poster-v1.ts`). A
+file of a joined server costs a download, so without the poster its player stays empty until Play.
+
+- `src/main/video-posters.ts` makes the poster on the host. No ffmpeg ships with the app, so a
+  sandboxed window that is never shown decodes one frame. The window has its own session, which can
+  load only the file that it decodes. It closes after 15 seconds with no work.
+- A poster is made once: soon after the video is stored, or at the first request for an older one. One
+  decode runs at a time. A request goes before a prepared poster, and prepared posters wait while the
+  server is under load (`ServerMemory`).
+- A poster is a JPEG of at most 480 pixels, typically under 30 KB. The files are in `video-posters` in
+  the user data folder, at most 64 MB and 30 days. The route reads the attachment first, so the poster
+  of a deleted attachment is not sent.
+- The answer is JSON on the `rpc-bulk` lane: one round trip, and no place in the file channel. 415
+  means that there is no poster, 503 that the host is busy.
+- The desktop reads it at `openbot-remote-attachment://<server>/<id>?poster=1` and keeps it in memory
+  with the other small copies (`RemoteAttachmentCache`). The web client keeps it in the page. Both ask
+  only for a video near the screen (`packages/ui/src/features/conversation/video-poster.ts`), and
+  neither reads the whole file when the host has no poster.
+- The mobile app downloads a video above 2 MB with a poster only when the user taps Play. Its posters
+  are in memory only (`apps/mobile/src/features/chat/model/host-video-posters.ts`).
+
+### Playback of a file that arrives
+
+`attachment-ranges-v1` gives a client one part of an attachment, at most 1 MiB
+(`GET /v1/attachments/<id>/bytes?start=<n>&length=<n>`, `team-protocol/attachment-ranges-v1.ts`). Without
+it, a player waited for the whole file, and a long file on a slow connection delayed the chat too.
+
+- The answer is a file in the file channel, as for a preview. Its name, `<size>.part`, holds the size of
+  the whole attachment. The access is that of the attachment.
+- `src/main/remote-media-stream.ts` answers each `Range` request of a player with a stream over parts of
+  128 KB. It reads two parts ahead, and up to eight while the parts come in less than half a second. A
+  player that stops reading, or that leaves the page, starts no more parts.
+- The order is chat, playback, posters: a part waits at most one second for the chat reads that are out
+  (`RemoteReadGate.afterChat`), and a poster waits at most two seconds for a player that waits.
+- The parts stay in memory only, at most 64 MB and one hour, and go with sign-out and the end of access.
+- A player uses the whole file when this computer already has it. An older host still sends the whole file.
+- The web client does the same in the page (`web-media-stream.ts`). Its player gets an address with a random
+  token, `/app/__media/<token>`. The service worker (`app-sw.js`) answers it with 206 and asks the page that
+  made the request for the bytes, so the worker keeps no state and a token means nothing in another page. An
+  answer can be shorter than the range that the player asked for. The page has two parts on their way, and
+  up to four while a part takes less than half a second. It keeps at most 32 MB, and drops the parts on a
+  host switch and on sign-out.
+- Without the capability, without a worker, or with an older worker that does not answer a ping, the web
+  client reads the whole file on Play, up to 10 MB. A file that streams has no such limit. After an error of a player that streams, the web
+  client also reads the whole file, with that limit.
+- Safari asks for a closed range up to the end of the file and accepts the shorter answers. Checked on
+  iOS 18.6 and 27.2 with `scripts/web-media-stream-e2e.ts --serve=<port>`.
+
 ### Prompt multi-select
 
 `prompt-multi-select-v1` carries `multiSelect: true` on an agent question that takes more than one
@@ -765,6 +816,15 @@ open deliveries, are in `omitted`, and the client reads them on the released rou
 connect, resync, agent changes and `queue-invalidated`, and read the full queue of an agent when the
 user opens its chat. A host without the capability gets the released per-agent reads.
 `scripts/team-api-routes-e2e.ts` checks the route.
+
+### Messages that wait for a turn
+
+`agent-queue-waits-v1` adds `GET /v1/agent-queue-waits` and the event `queue-waits-changed`, which has
+no data. The answer is `{ waits, now }` for the agents that the member can see: the agent, the side
+thread, the delivery, `queued` or `starting`, the reason and the time of the message. It has no message
+text. A client moves `since` to its own clock with `now`, and reads again after the event and after each
+connect. With a host without the capability, a client shows Queued with no reason from the released
+queue data (`agent-active-queues-v1`, agent's own chat only) and from the side thread state.
 
 ### Browser control and page state
 
@@ -1867,8 +1927,8 @@ a Unix socket in the 0700 runtime directory of the service user. Main publishes 
 sign-in. See [self-hosted servers](../self-hosted-server.md).
 
 A self-hosted or hosted server keeps its main window, because the agent browser and the services
-attach to it, but the window loads no app page, and the server starts no Dynamic Island or agent
-dock (`rendererlessServer` in `src/main/index.ts`). A server on this computer already worked this way.
+attach to it, but the window loads no app page, and the server starts no Dynamic Island, agent
+dock or Quick Chat (`rendererlessServer` in `src/main/index.ts`). A server on this computer already worked this way.
 `sendToRenderer` drops events for a window that never loaded a page. The WebRTC bridge window still
 loads. `scripts/headless-server-e2e.ts` starts a dev stack with `OPENBOT_DEV_HEADLESS_SERVER=1`, which
 gives the dev host the same start, joins it from the test client, runs one agent turn that opens a page

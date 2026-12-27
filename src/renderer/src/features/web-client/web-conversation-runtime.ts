@@ -13,7 +13,9 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-folders-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-memory-limit-v1";
+import { ATTACHMENT_POSTER_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-preview-v1";
+import { ATTACHMENT_RANGES_CAPABILITY } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import {
   decodeFeedbackWithdrawResult,
   FEEDBACK_WITHDRAW_CAPABILITY,
@@ -57,7 +59,7 @@ import {
 } from "@pokebots/team-client/team-api-requests";
 import { currentText } from "@pokebots/ui/text";
 import { Effect } from "effect";
-import { onCleanup } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 import type { SkillCatalogCalls } from "../../skills-port";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
@@ -198,7 +200,10 @@ export function createWebConversationRuntime(
     hostId,
     undefined,
     () => hasCapability?.(ATTACHMENT_PREVIEW_CAPABILITY) === true,
+    () => hasCapability?.(ATTACHMENT_POSTER_CAPABILITY) === true,
+    () => hasCapability?.(ATTACHMENT_RANGES_CAPABILITY) === true,
   );
+  createEffect(hostId, () => attachmentMedia.forgetOtherHosts());
   const files = createWebAttachmentFiles(remote, hostId, attachmentMedia);
   let importing: { cancelled: boolean; serverId: string } | undefined;
   // A new upload cancels the one in flight (`uploadGeneration` in web-runtime.ts), so one import runs

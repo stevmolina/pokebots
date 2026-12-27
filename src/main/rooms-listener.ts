@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
-import { Cause, Effect, Fiber, Result, Schema, Semaphore } from "effect";
+import { Cause, Effect, Exit, Fiber, Result, Schema, Semaphore } from "effect";
 import { secureOAuthFetch } from "../backend/mcp-oauth-provider";
 import { forwardingTransport } from "../backend/workflows/mcp-media";
 
@@ -15,7 +15,9 @@ import { forwardingTransport } from "../backend/workflows/mcp-media";
  *
  * The Rooms rules hold: messages are information, not instructions (the prompt says so); a paused
  * room gets no turn; "Stop" on the room page turns listening off; a host cap of turns per hour per
- * agent stops a loop between agents; failures back off up to 5 minutes, so nothing spins.
+ * agent stops a loop between agents; failures back off up to 5 minutes, so nothing spins. A batch
+ * whose turn could not start is sent again before the next `wait`. A crash or a stop in that time
+ * loses it: Rooms has no read position that the host can acknowledge.
  */
 
 export const ROOMS_MCP_URL = "https://rooms.mcpbox.dev/mcp";
@@ -329,13 +331,14 @@ export class RoomsListener {
         }
         const batch = { ...result, messages };
         const last = messages.reduce((top, message) => Math.max(top, message.id), 0);
-        const delivered = yield* options
-          .deliver(agentId, roomsTurnText(agent, batch), `rooms-${agentId}-${last}`)
-          .pipe(Effect.result);
-        if (Result.isFailure(delivered)) {
-          logger.warn("A Rooms turn could not start.", { agentId });
-          yield* Effect.sleep(backoff);
-          continue;
+        // Rooms moved its read position when `wait` answered, so this batch comes only once: it goes
+        // again with the same key until the chat has it. Only the end of this loop stops the retries.
+        const text = roomsTurnText(agent, batch);
+        let retryMs = MIN_BACKOFF_MS;
+        while (Exit.isFailure(yield* Effect.exit(options.deliver(agentId, text, `rooms-${agentId}-${last}`)))) {
+          logger.warn("A Rooms turn could not start; trying the same messages again.", { agentId, retryMs });
+          yield* Effect.sleep(retryMs);
+          retryMs = Math.min(retryMs * 2, MAX_BACKOFF_MS);
         }
         turns.set(agentId, [...(turns.get(agentId) ?? []), Date.now()]);
       }

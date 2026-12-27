@@ -1,6 +1,3 @@
-import { execFile } from "node:child_process";
-import { access, constants } from "node:fs/promises";
-import { delimiter, join } from "node:path";
 import {
   DEFAULT_THREAD_AUTO_ARCHIVE,
   parseThreadAutoArchiveSetting,
@@ -15,6 +12,7 @@ import {
   type PullRequestStates,
   pullRequestKey,
 } from "../backend/agent-tasks/thread-pull-requests";
+import { GitHubApi, type GitHubApiOptions } from "./github-api";
 import { PreferenceStore } from "./preference-file";
 
 const logger = createOpenBotLogger("thread-auto-archive");
@@ -32,9 +30,6 @@ const ANONYMOUS_BUDGET = 4;
 /** An open pull request is read again after this time; one that could not be read, after the longer one. */
 const OPEN_RECHECK_MS = 10 * 60_000;
 const UNKNOWN_RECHECK_MS = 60 * 60_000;
-/** The `gh` command is not tried again for this time after it failed. */
-const GH_RETRY_MS = 60 * 60_000;
-const GITHUB_TIMEOUT_MS = 15_000;
 const CACHE_LIMIT = 5_000;
 
 /** A development override in milliseconds from the environment, or null when it is not set or not valid. */
@@ -82,14 +77,7 @@ export interface PullRequestDetails {
   closedAt?: number | null;
 }
 
-export interface GitHubPullRequestStatesOptions {
-  /** The token of the host's GitHub connection, or null when it has none. Never logged. */
-  connectionToken: () => Effect.Effect<string | null>;
-  fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-  /** The `gh` command, or null to look for it on `PATH`. */
-  ghPath?: string | null;
-  now?: () => number;
-}
+export type GitHubPullRequestStatesOptions = Pick<GitHubApiOptions, "connectionToken" | "fetch" | "ghPath" | "now">;
 
 /**
  * Reads the state of GitHub pull requests for the automatic archive. It uses the host's GitHub
@@ -100,21 +88,20 @@ export interface GitHubPullRequestStatesOptions {
  */
 export class GitHubPullRequestStates {
   readonly #options: GitHubPullRequestStatesOptions;
+  readonly #api: GitHubApi;
   readonly #cache = new Map<string, CachedState>();
-  #budget = 0;
-  #anonymousBudget = 0;
-  #ghPath: string | null | undefined;
-  #ghFailedAt: number | null = null;
 
   constructor(options: GitHubPullRequestStatesOptions) {
     this.#options = options;
-    this.#ghPath = options.ghPath === undefined ? undefined : options.ghPath;
+    this.#api = new GitHubApi({
+      ...options,
+      onError: (error) => logger.debug("Could not read a pull request from GitHub.", { error }),
+    });
   }
 
   /** Starts the budget of one sweep. */
   beginSweep(): void {
-    this.#budget = SIGNED_IN_BUDGET;
-    this.#anonymousBudget = ANONYMOUS_BUDGET;
+    this.#api.beginSweep(SIGNED_IN_BUDGET, ANONYMOUS_BUDGET);
   }
 
   readonly state: PullRequestStates = (ref) => this.details(ref).pipe(Effect.map((details) => details.state));
@@ -134,9 +121,9 @@ export class GitHubPullRequestStates {
         mergedAt: cached.mergedAt,
         closedAt: cached.closedAt ?? null,
       };
-    if (this.#budget <= 0)
+    if (this.#api.signedInBudget <= 0)
       return { state: cached?.state === "open" ? ("open" as const) : ("unknown" as const), mergedAt: null };
-    this.#budget -= 1;
+    this.#api.signedInBudget -= 1;
     const details = yield* this.#read(ref);
     this.#cache.delete(key);
     this.#cache.set(key, { ...details, checkedAt: now });
@@ -151,83 +138,12 @@ export class GitHubPullRequestStates {
     this: GitHubPullRequestStates,
     ref: PullRequestRef,
   ) {
-    const token = yield* this.#options.connectionToken();
-    if (token) return yield* this.#rest(ref, token);
-    const gh = yield* this.#gh(ref);
-    if (gh !== null) return gh;
-    if (this.#anonymousBudget <= 0) return UNKNOWN;
-    this.#anonymousBudget -= 1;
-    return yield* this.#rest(ref, null);
-  });
-
-  #rest(ref: PullRequestRef, token: string | null): Effect.Effect<PullRequestDetails> {
-    const fetcher = this.#options.fetch ?? fetch;
-    const url = `https://api.github.com/repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}`;
-    return Effect.tryPromise({
-      try: async (signal) => {
-        const response = await fetcher(url, {
-          headers: {
-            Accept: "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          signal: AbortSignal.any([signal, AbortSignal.timeout(GITHUB_TIMEOUT_MS)]),
-        });
-        if (response.status === 403 || response.status === 429) {
-          // Rate limited: no more calls in this sweep.
-          if (token) this.#budget = 0;
-          else this.#anonymousBudget = 0;
-          return UNKNOWN;
-        }
-        if (!response.ok) return UNKNOWN;
-        return pullRequestDetails(await response.json());
-      },
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.catch((cause) =>
-        Effect.sync(() => {
-          logger.debug("Could not read a pull request from GitHub.", { error: errorName(cause) });
-          return UNKNOWN;
-        }),
-      ),
-    );
-  }
-
-  /** The state from the `gh` command, or null when `gh` is not installed or not signed in. */
-  #gh(ref: PullRequestRef): Effect.Effect<PullRequestDetails | null> {
-    return Effect.gen({ self: this }, function* () {
-      if (this.#ghFailedAt !== null && this.#now() - this.#ghFailedAt < GH_RETRY_MS) return null;
-      if (this.#ghPath === undefined) this.#ghPath = yield* findGh();
-      const ghPath = this.#ghPath;
-      if (!ghPath) return null;
-      const output = yield* Effect.callback<string | null>((resume) => {
-        const child = execFile(
-          ghPath,
-          [
-            "api",
-            `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`,
-            "--jq",
-            "{state: .state, merged: .merged, merged_at: .merged_at, closed_at: .closed_at, merge_commit_sha: .merge_commit_sha}",
-          ],
-          { timeout: GITHUB_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 },
-          (error, stdout) => resume(Effect.succeed(error ? null : String(stdout))),
-        );
-        return Effect.sync(() => {
-          child.kill();
-        });
-      });
-      if (output === null) {
-        this.#ghFailedAt = this.#now();
-        return null;
-      }
-      this.#ghFailedAt = null;
-      try {
-        return pullRequestDetails(JSON.parse(output));
-      } catch {
-        return UNKNOWN;
-      }
+    const path = `repos/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.repo)}/pulls/${ref.number}`;
+    const answer = yield* this.#api.get(path, {
+      jq: "{state: .state, merged: .merged, merged_at: .merged_at, closed_at: .closed_at, merge_commit_sha: .merge_commit_sha}",
     });
-  }
+    return answer.ok ? pullRequestDetails(answer.body) : UNKNOWN;
+  });
 
   #now(): number {
     return this.#options.now?.() ?? Date.now();
@@ -269,33 +185,6 @@ function pullRequestState(value: unknown): PullRequestState {
   if (value.state === "closed") return "closed";
   if (value.state === "open") return "open";
   return "unknown";
-}
-
-function errorName(cause: unknown): string {
-  return cause instanceof Error ? cause.name : "unknown";
-}
-
-function findGh(): Effect.Effect<string | null> {
-  return Effect.promise(async () => {
-    const name = process.platform === "win32" ? "gh.exe" : "gh";
-    const directories = [
-      ...(process.env.PATH ?? "").split(delimiter),
-      "/opt/homebrew/bin",
-      "/usr/local/bin",
-      "/usr/bin",
-    ];
-    for (const directory of directories) {
-      if (!directory) continue;
-      const candidate = join(directory, name);
-      try {
-        await access(candidate, constants.X_OK);
-        return candidate;
-      } catch {
-        // Not in this directory.
-      }
-    }
-    return null;
-  });
 }
 
 export interface ThreadAutoArchiveSchedulerOptions {

@@ -73,6 +73,11 @@ import {
   listWaitsToolSchema,
 } from "./agent-waits/agent-waits";
 import { CHANNEL_TOOL_DEFINITIONS } from "./channel-tools";
+import {
+  CODING_COMPLETION_ON,
+  CODING_WORK_TOOL,
+  CODING_WORK_TOOL_DEFINITION,
+} from "./coding-completion/coding-completion-tool";
 import { MESSAGING_TOOL_DEFINITIONS } from "./messaging/messaging-tools";
 import { ROUTINE_FLOW_TOOL_DEFINITIONS } from "./routine-flows/routine-flow-tools";
 import {
@@ -504,6 +509,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       "Move local agents to one browser profile when the user asks. A profile holds sign-ins and cookies, which its agents share. The owner approves each change on a card. Moved agents lose their open tabs.",
     shape: setBrowserProfileToolSchema.shape,
   },
+  CODING_WORK_TOOL_DEFINITION,
   {
     name: "set_commit_co_author",
     description:
@@ -654,13 +660,13 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Default for a new session. Start long independent work in a side tab with its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a thread in this chat if the user asks for a thread, chat or session. It has its own context, progress, stop and results. Give a title and full brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startTaskToolSchema.shape,
   },
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start a fresh side thread on this host (omit agentId for yourself). Give a complete brief without relying on chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a sub-agent that works inside this chat (omit agentId for yourself). Give a complete brief: it has no chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
@@ -881,7 +887,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_message",
     description:
-      "Queue an asynchronous message and optional local files for one or more OpenBot agents. On a reply, pass the original message id as replyToMessageId.",
+      "Queue an asynchronous message and optional local files for one or more agents. On a reply, pass the original message id as replyToMessageId.",
     shape: {
       recipientAgentIds: z.array(z.string()).min(1).max(32),
       text: z.string().min(1).max(100_000),
@@ -890,27 +896,17 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       expectsReply: z
         .boolean()
         .describe(
-          "True (default for teammates) returns the result; false (default for self-session) sends info or a reply without expecting an answer.",
+          "True (default for teammates) returns the result; false (default for self-session) expects no answer.",
         )
         .optional(),
       newThread: z
         .boolean()
         .describe(
-          "Open a new side thread per recipient, not the main chat; returns each taskId. Not with taskId or replyToMessageId.",
+          "Open a side thread in this chat per recipient; returns each taskId. Not with taskId or replyToMessageId.",
         )
         .optional(),
-      threadTitle: z
-        .string()
-        .trim()
-        .min(1)
-        .max(INPUT_LIMITS.agentTaskTitle)
-        .describe("Title of a new side thread; implies newThread.")
-        .optional(),
-      taskId: z
-        .string()
-        .nullable()
-        .describe('Open side thread id to continue, or "main" for main chat. Not with newThread.')
-        .optional(),
+      threadTitle: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle).describe("Implies newThread.").optional(),
+      taskId: z.string().nullable().describe('Open side thread to continue, or "main".').optional(),
     },
   },
 ];
@@ -923,12 +919,13 @@ export const OPENBOT_DYNAMIC_TOOLS = {
   name: "openbot",
   description:
     "Attach files to the current response, keep structured data in the shared SQLite database, and work with persistent OpenBot teammates.",
-  tools: OPENBOT_TOOL_DEFINITIONS.filter((definition) => AGENT_FEEDBACK_ON || definition.name !== "send_feedback").map(
-    (definition) => ({
-      type: "function" as const,
-      name: definition.name,
-      description: definition.description,
-      inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
-    }),
-  ),
+  tools: OPENBOT_TOOL_DEFINITIONS.filter(
+    ({ name }) =>
+      (AGENT_FEEDBACK_ON || name !== "send_feedback") && (CODING_COMPLETION_ON || name !== CODING_WORK_TOOL),
+  ).map((definition) => ({
+    type: "function" as const,
+    name: definition.name,
+    description: definition.description,
+    inputSchema: advertisedJsonSchema(z.strictObject(definition.shape)),
+  })),
 } as const;

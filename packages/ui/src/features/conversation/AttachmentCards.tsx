@@ -22,6 +22,7 @@ import { attachmentThumbnailUrl } from "./attachment-preview-url";
 import { CodePreview } from "./CodePreview";
 import { MediaFilePreview } from "./MediaFilePreview";
 import type { VideoStageMenu } from "./VideoStage";
+import { isRemoteVideoUrl, type VideoPoster, videoPosterLoader } from "./video-poster";
 
 /**
  * Reads attachments that have no `previewUrl`: the browser client gets none. Absent (desktop), a card
@@ -37,11 +38,18 @@ export interface AttachmentMediaSource {
    */
   load(attachment: AttachmentSummary, limit?: "thumbnail" | "generated"): Promise<boolean>;
   /**
+   * After an error of a player whose file plays while it arrives: loads the whole file. Resolves false when
+   * the player already had the whole file, or when the file is too large.
+   */
+  loadWhole?(attachment: AttachmentSummary): Promise<boolean>;
+  /**
    * Reads the UTF-8 HTML source of an HTML attachment for isolated static inline preview (`srcdoc`
    * with no scripts or network loads), without creating a same-origin blob URL. Resolves null when
    * the file cannot be read or exceeds the inline preview limit.
    */
   readHtml?(attachment: AttachmentSummary): Promise<string | null>;
+  /** The small picture of a video, with its shape and length. Null when the host gives none. */
+  loadPoster?(attachment: AttachmentSummary): Promise<VideoPoster | null>;
   /** An image up to this size loads when its card shows. */
   thumbnailLimit: number;
   /** A generated image up to this size loads when its message shows. */
@@ -102,9 +110,6 @@ export interface AttachmentDownloads {
   /** Repeats the action of the failed download. */
   retry(attachment: AttachmentSummary): void;
 }
-
-/** The address of a file on a joined server. The desktop gets such a file whole, not in ranges. */
-const REMOTE_PREVIEW_URL = /^openbot-remote-attachment:/;
 
 export function AttachmentCards(props: {
   attachments: AttachmentSummary[];
@@ -245,16 +250,20 @@ export function AttachmentCards(props: {
   // Sound keeps its old rule. A video shows its first frame, but not from a joined server: that file
   // arrives whole, so the player gets nothing before Play.
   const mediaPreload = (attachment: AttachmentSummary) => {
-    if (mediaKind(attachment) === "video")
-      return REMOTE_PREVIEW_URL.test(attachment.previewUrl ?? "") ? "none" : "metadata";
+    if (mediaKind(attachment) === "video") return isRemoteVideoUrl(attachment.previewUrl) ? "none" : "metadata";
     return attachment.previewUrl ? "none" : "metadata";
   };
-  const loadMedia = async (attachment: AttachmentSummary) => {
+  const loadMedia = async (attachment: AttachmentSummary, whole = false) => {
     const source = props.mediaSource;
-    if (!source || loadingMedia().has(attachment.id)) return;
+    if (loadingMedia().has(attachment.id)) return;
+    if (!source || (whole && !source.loadWhole)) {
+      if (whole) markUnplayable(attachment);
+      return;
+    }
     setLoadingMedia((current) => new Set(current).add(attachment.id));
     try {
-      if (await source.load(attachment)) setPlayRequested((current) => new Set(current).add(attachment.id));
+      if (await (whole ? source.loadWhole?.(attachment) : source.load(attachment)))
+        setPlayRequested((current) => new Set(current).add(attachment.id));
       else markUnplayable(attachment);
     } finally {
       setLoadingMedia((current) => {
@@ -308,8 +317,9 @@ export function AttachmentCards(props: {
               loading={loadingMedia().has(attachment.id)}
               onLoad={() => void loadMedia(attachment)}
               onPlay={() => started(attachment)}
-              onError={() => markUnplayable(attachment)}
+              onError={() => void loadMedia(attachment, true)}
               menu={videoMenu()}
+              loadPoster={videoPosterLoader(attachment, props.mediaSource)}
             />
           );
           return (

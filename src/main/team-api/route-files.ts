@@ -16,18 +16,24 @@
 // hold 1 GB in main. An upload must be in memory, because `prepareImportedAttachments` takes bytes,
 // so `attachmentUploads` lets only a small number of them read a body at the same time.
 
-import { open } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import type { OutgoingHttpHeaders, ServerResponse } from "node:http";
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { canAdministerServer } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { attachmentRangeName, decodeAttachmentRange } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
-import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
+import type {
+  TeamApiAgents,
+  TeamApiAttachmentPosters,
+  TeamApiAttachmentPreviews,
+  TeamApiMailbox,
+} from "./dependencies";
 import { HttpError } from "./http-error";
 import { stampHttpResponseTiming } from "./http-timing";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -92,11 +98,13 @@ export interface FileRouteDependencies {
   mailbox: TeamApiMailbox;
   /** `attachment-preview-v1`: absent, the preview route is not served. */
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
+  /** `attachment-poster-v1`: absent, the poster route is not served. */
+  attachmentPosters?: TeamApiAttachmentPosters | undefined;
 }
 
 export async function routeFiles(
   context: TeamApiRequestContext,
-  { agents, mailbox, attachmentPreviews }: FileRouteDependencies,
+  { agents, mailbox, attachmentPreviews, attachmentPosters }: FileRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, response, member, json, empty } = context;
 
@@ -168,6 +176,53 @@ export async function routeFiles(
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(preview.path))}`,
       "X-Content-Type-Options": "nosniff",
     }));
+  }
+  // `attachment-ranges-v1`: a part of a file, with the access of the file itself.
+  const rangeMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/bytes$/);
+  if (rangeMatch && method === "GET") {
+    const attachmentId = pathIdentifier(rangeMatch[1], "attachmentId");
+    const range = decodeAttachmentRange(url.searchParams);
+    if (!range) throw new HttpError(400, "A valid part of the attachment is required.");
+    const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
+    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    const { size } = await stat(attachment.path);
+    // The player of the client reads the size first, so no user sees this text.
+    if (range.start >= size) throw new HttpError(416, "The attachment has no such part.");
+    return sendFile(
+      response,
+      attachment.path,
+      null,
+      (length) => ({
+        "Content-Type": attachment.mimeType || "application/octet-stream",
+        "Content-Length": String(length),
+        "Content-Disposition": `attachment; filename*=UTF-8''${attachmentRangeName(size)}`,
+        "X-Content-Type-Options": "nosniff",
+      }),
+      range,
+    );
+  }
+  // `attachment-poster-v1`: a small picture of a video, with the access of the file itself.
+  const posterMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/poster$/);
+  if (posterMatch && method === "GET" && attachmentPosters) {
+    const attachmentId = pathIdentifier(posterMatch[1], "attachmentId");
+    // A kept poster needs no read of the video, whose check of its content reads the whole file.
+    const located = mailbox.locateAttachment?.(attachmentId) ?? null;
+    if (located && !located.deleted && located.mimeType.startsWith("video/")) {
+      const kept = await runCauseEffect(attachmentPosters.kept(attachmentId));
+      if (kept) return json(200, kept);
+    }
+    const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
+    if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
+    // The client shows its usual card instead, so no user sees these texts.
+    if (!attachment.mimeType.startsWith("video/")) throw new HttpError(415, "The attachment is not a video.");
+    const poster = await runCauseEffect(
+      attachmentPosters
+        .poster(attachmentId, { path: attachment.path, mimeType: attachment.mimeType })
+        .pipe(Effect.catch(() => Effect.succeed("busy" as const))),
+    );
+    if (poster === "busy") throw new HttpError(503, "The host cannot make the poster now.");
+    if (!poster) throw new HttpError(415, "The attachment has no poster.");
+    return json(200, poster);
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.sharedFiles) {
     const sharedPath = url.searchParams.get("path");

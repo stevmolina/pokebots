@@ -85,7 +85,7 @@ function call(threadId: string, callId = "start-1"): DynamicToolCallParams {
 }
 
 it.each(["own-chat", "task-thread", "channel-thread", "messaging-thread"])(
-  "starts a visible independent task from %s",
+  "starts an internal task from %s",
   async (threadId) => {
     const { tasks, mailbox, conversation, queued } = await fixture();
     const caller = { agentId: "chief", inExecutionThread: threadId !== "own-chat" };
@@ -262,20 +262,22 @@ it.each(["queued", "starting"] as const)(
 
 it("links only the live launch turn to the exact calling thread and reports its real plan", async () => {
   const { tasks, mailbox, conversation } = await fixture();
-  const request = { threadId: "parent-side", turnId: "parent-turn", messageId: "request", requesterIds: [] };
+  const side = await runCauseEffect(tasks.create("chief", "Parent", "user"));
+  const request = { threadId: side.threadId, turnId: "parent-turn", messageId: "request", requesterIds: [] };
   await runCauseEffect(tasks.launch(call(request.threadId), "chief", { brief: "Check the links" }, request));
-  const task = tasks.snapshot("chief").tasks[0];
+  const launched = () => tasks.snapshot("chief").tasks.find((entry) => entry.id !== side.taskId);
+  const task = launched();
   if (!task) throw new Error("Missing launched task");
   expect(task.worker).toBeNull();
-  expect(task.parent).toMatchObject({ parentAgentId: "chief", parentThreadId: "parent-side" });
+  expect(task.parent).toMatchObject({ parentAgentId: "chief", parentThreadId: side.threadId });
   const delivery = mailbox.launchedTaskDelivery(task.id)?.delivery;
   if (!delivery) throw new Error("Missing launch delivery");
   await runCauseEffect(mailbox.markStarting(delivery.id));
   await runCauseEffect(mailbox.markRunning(delivery.id, "child"));
   const live = conversation.ensureSnapshot("chief", task.threadId);
   live.activeTurnId = "child";
-  const worker = () => tasks.snapshot("chief").tasks[0]?.worker;
-  expect(worker()).toEqual({ parentAgentId: "chief", parentThreadId: "parent-side", step: 0, total: 0 });
+  const worker = () => launched()?.worker;
+  expect(worker()).toEqual({ parentAgentId: "chief", parentThreadId: side.threadId, step: 0, total: 0 });
   live.messages.push({
     id: "plan",
     author: "assistant",
@@ -296,7 +298,7 @@ it("links only the live launch turn to the exact calling thread and reports its 
   live.activeTurnId = null;
   expect(worker()).toBeNull();
   // The link to the chat that started the worker stays after the turn.
-  expect(tasks.snapshot("chief").tasks[0]?.parent).toEqual(task.parent);
+  expect(launched()?.parent).toEqual(task.parent);
   live.activeTurnId = "later-user-turn";
   expect(worker()).toBeNull();
 });

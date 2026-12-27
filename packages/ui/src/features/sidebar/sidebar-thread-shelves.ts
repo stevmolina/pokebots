@@ -1,4 +1,10 @@
-import { type ChatActivity, type ChatPhase, chatSettledBy, chatState } from "@pokebots/team-client/chat-state";
+import {
+  type ChatActivity,
+  type ChatPhase,
+  type ChatQueueStatus,
+  chatSettledBy,
+  chatState,
+} from "@pokebots/team-client/chat-state";
 
 /** What an agent waits for: an answer to its question, an approval, or the user in the browser. */
 export type SidebarWaitReason = "question" | "approval" | "takeover";
@@ -10,6 +16,8 @@ export type SidebarThreadPhase = ChatPhase;
 export interface SidebarThreadActivity {
   phase: SidebarThreadPhase;
   step?: ChatActivity | undefined;
+  /** Set for a `working` chat whose message is queued or starts. */
+  queue?: ChatQueueStatus | null | undefined;
   waitReason?: SidebarWaitReason | undefined;
   title?: string | undefined;
   eventAt: number;

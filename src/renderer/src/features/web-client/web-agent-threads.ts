@@ -23,6 +23,7 @@ import {
   AGENT_THREAD_AUTO_CAPABILITY,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -67,9 +68,11 @@ import {
   listSessionMachinesV2,
   listSessionPlacements,
   markAgentThreadRead,
+  promoteAgentThread,
   readAgentTask,
   readAgentThreadAround,
   readAgentThreadPage,
+  readAgentThreadPurposes,
   readPendingThreadRuntimes,
   renameAgentThread,
   runQueuedMessageAsAgentTask,
@@ -88,10 +91,10 @@ import {
   type AgentTaskLists,
   createAgentTasks,
   isAgentTaskEvent,
-  mergeTaskList,
   taskUnreadKey,
 } from "../agent-tasks/agent-tasks-state";
 import { createBackgroundReads } from "../agent-tasks/background-reads";
+import { createBackgroundTaskEvents } from "../agent-tasks/background-task-events";
 import { createAgentThreadTabs } from "../agent-threads/agent-thread-tabs";
 import type { WebWorkspace } from "./web-client-context";
 import type { WebHostConnections } from "./web-host-connections";
@@ -135,6 +138,7 @@ function webAgentTasksPort(
   placeable: () => boolean,
   autoPlaceable: () => boolean,
   runnerV2: () => boolean,
+  purposed: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(call(request()).pipe(Effect.mapError((error) => error.cause)));
@@ -159,8 +163,10 @@ function webAgentTasksPort(
   };
   return {
     listTasks: async (agentId) => {
-      const withPending = (snapshot: AgentTasksSnapshot) =>
-        untrack(runtimeQueueable) ? run((host) => readPendingThreadRuntimes(host, snapshot)) : snapshot;
+      const withPending = async (listed: AgentTasksSnapshot) => {
+        const snapshot = untrack(purposed) ? await run((host) => readAgentThreadPurposes(host, listed)) : listed;
+        return untrack(runtimeQueueable) ? run((host) => readPendingThreadRuntimes(host, snapshot)) : snapshot;
+      };
       // An effect callback can ask for the list: the capabilities are input here, not dependencies.
       if (untrack(summarySupported)) {
         const summary = await request()("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId });
@@ -231,6 +237,7 @@ function webAgentTasksPort(
     closeTask: (input) => run((host) => agentTaskControl(host, "close", input)),
     reopenTask: (input) => run((host) => agentTaskControl(host, "reopen", input)),
     renameTask: (input) => run((host) => renameAgentThread(host, input)),
+    promoteTask: (input) => run((host) => promoteAgentThread(host, input)),
     updateTaskRuntime: (input) => run((host) => updateAgentThreadRuntime(host, input, untrack(runtimeQueueable))),
     deleteTask: (input) => run((host) => deleteAgentThread(host, input)),
     markTaskRead: (input) => run((host) => markAgentThreadRead(host, input)),
@@ -265,6 +272,7 @@ export function createWebAgentThreads(options: {
   const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
   const autoPlaceable = () => workspace.state.capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY);
   const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
+  const purposed = () => workspace.state.capabilities.includes(AGENT_THREAD_PURPOSE_CAPABILITY);
   const port = webAgentTasksPort(
     options.request,
     summarySupported,
@@ -279,6 +287,7 @@ export function createWebAgentThreads(options: {
     placeable,
     autoPlaceable,
     runnerV2,
+    purposed,
   );
   const tasks = createAgentTasks({
     port: () => port,
@@ -295,6 +304,7 @@ export function createWebAgentThreads(options: {
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
     runtimeSettable,
     refreshPendingRuntime: runtimeQueueable,
+    purposed,
     placeable,
     autoPlaceable,
     // A reconnect sends a runtime snapshot, which reads the threads again.
@@ -326,6 +336,18 @@ export function createWebBackgroundThreadLists(
   const [lists, setLists] = createStore<Record<string, AgentTaskLists>>({});
   const reads = createBackgroundReads(3);
   let targets = new Map<string, ReadonlySet<string>>();
+  const applyTaskList = createBackgroundTaskEvents({
+    snapshots: (hostId) => lists[hostId]?.snapshots,
+    store: (hostId, snapshot) =>
+      setLists((draft) => {
+        draft[hostId] ??= { snapshots: {}, unread: {} };
+        draft[hostId].snapshots[snapshot.agentId] = snapshot;
+      }),
+    read: async (hostId, agentId) => {
+      const snapshot = await hosts?.listTasks?.(hostId, agentId);
+      return targets.get(hostId)?.has(agentId) ? snapshot : undefined;
+    },
+  });
   const updateUnread = async (hostId: string, agentId: string) => {
     const snapshot = lists[hostId]?.snapshots[agentId];
     if (!snapshot) return;
@@ -347,11 +369,7 @@ export function createWebBackgroundThreadLists(
       const { agentId } = snapshot;
       if (!targets.get(hostId)?.has(agentId)) return;
       const previous = lists[hostId]?.snapshots[agentId];
-      const { tasks } = mergeTaskList(snapshot, previous);
-      setLists((draft) => {
-        draft[hostId] ??= { snapshots: {}, unread: {} };
-        draft[hostId].snapshots[agentId] = { ...snapshot, tasks };
-      });
+      applyTaskList(hostId, snapshot, hosts.purposed?.(hostId) ?? false);
       if (!previous || taskUnreadKey(previous) !== taskUnreadKey(snapshot)) {
         void updateUnread(hostId, agentId).catch(() => undefined);
       }

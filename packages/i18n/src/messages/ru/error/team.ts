@@ -83,6 +83,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported":
     "Это подключение не может показать, почему регулярная задача приостановлена.",
   "error.team.activeQueuesUnsupported": "Это подключение не может показать очереди всех агентов.",
+  "error.team.queueWaitsUnsupported": "Это подключение не может показать ожидающие сообщения.",
   "error.team.routinesOnceUnsupported": "Это подключение не может сохранить однократные регулярные задачи.",
   "error.team.routineRunCommandUnsupported": "Это подключение не может выдать команду запуска регулярной задачи.",
   "error.team.threadQueueUnsupported": "Это подключение не может показать очередь побочной ветки.",

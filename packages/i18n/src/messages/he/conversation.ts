@@ -140,6 +140,7 @@ export const messages = {
   "conversation.threads.error.archive": "לא ניתן לסגור את הצ'אט.",
   "conversation.threads.error.restore": "לא ניתן לשחזר את הצ'אט.",
   "conversation.threads.error.rename": "לא ניתן לשנות את שם הצ'אט.",
+  "conversation.threads.error.promote": "לא ניתן להציג את העבודה הזו כצ'אט.",
   "conversation.threads.error.runtime": "לא ניתן לשנות את המודל של הצ'אט הזה.",
   "conversation.threads.runtimeNote": "משנה רק את הצ'אט הזה. הסוכן והצ'אטים האחרים שלו שומרים על המודל שלהם.",
   "conversation.threads.error.delete": "לא ניתן למחוק את הצ'אט.",

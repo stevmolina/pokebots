@@ -22,6 +22,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentRuntimeSnapshot,
   AgentSessionPlacements,
@@ -35,6 +36,7 @@ import type {
   AgentTaskRuntime,
   AgentTasksSnapshot,
   AgentTaskWindow,
+  AgentTurnCompletedEvent,
   AgentWaitsSnapshot,
   AskSideQuestionInput,
   AttachmentDataInput,
@@ -151,6 +153,7 @@ import {
   agentNewChatAllowed,
   agentTaskLimit,
   type BusyMessageMode,
+  CODING_SENDER_ID,
   CONTEXT_RESET_ITEM_TYPE,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -202,6 +205,7 @@ import {
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
 import type { BrainStartContextSource } from "./agent/brain-start-context";
@@ -277,8 +281,14 @@ import type { ProviderAccountStore } from "./agent/provider-account-store";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from "./agent/provider-diagnostics";
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
+import { QueueWaitTracker } from "./agent/queue-waits";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
-import { type RoutineMutationOptions, RoutineScheduler, toRoutineOperationFailed } from "./agent/routine-scheduler";
+import {
+  type RoutineMutationOptions,
+  RoutineScheduler,
+  type ScriptRunInput,
+  toRoutineOperationFailed,
+} from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
 import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
@@ -353,6 +363,7 @@ import {
   sessionPlacementOf,
   threadRuntime,
 } from "./agent-tasks/thread-runtime";
+import { WorkerReports } from "./agent-tasks/worker-reports";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import {
   migrateNativeConversation,
@@ -375,6 +386,8 @@ import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
 import { ChannelService } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
+import { CodingChats, type CodingCompletionSetup, isCodingSender } from "./coding-completion/coding-chats";
+import type { CodingChat, CodingHost } from "./coding-completion/types";
 import type { ConversationMarkerExclusions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
 import { HistoryReferenceUnavailable } from "./database/agent-history-queries";
@@ -386,7 +399,7 @@ import type { HostMemory } from "./host-memory";
 import type { IntegrationCredential } from "./integration-credential";
 import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
-import { type DeliveryContext, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
+import { type DeliveryContext, interruptedByRestart, type MailboxStore, MESSAGING_LANE } from "./mailbox-store";
 import { toMcpOperationError } from "./mcp-effects";
 import type { McpSignInOpener } from "./mcp-oauth-provider";
 import type { McpServerAudience } from "./mcp-provider-shapes";
@@ -759,6 +772,13 @@ export type AgentUpdate = UpdateAgentInput & {
   excludedFolders?: string[];
 };
 
+/** One chat as the settle rules see it, with the thread that keeps its messages. */
+type ChatFacts = ThreadSettlementFacts & {
+  storageThreadId: string;
+  parentStorageId?: string | undefined;
+  launchedAt?: number | undefined;
+};
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -789,6 +809,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #waits: AgentWaits;
   /** The side threads with an unfinished plan that the last snapshot named, by agent. */
   readonly #planWaits = new Map<string, string>();
+  /** The chats with internal work at the last sent snapshot, as `#planWaitsChanged` compares them. */
+  #delegating = "";
   readonly #tasks: AgentTasks;
   readonly #history: AgentHistoryTransfer;
   readonly #messageDeletion: MessageDeletion;
@@ -813,6 +835,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
+  readonly #coding: CodingChats;
   /** The pull requests that each side thread links, by thread id, with the activity time that they were read at. */
   readonly #pullRequestScans = new Map<string, { updatedAt: string; refs: PullRequestRef[] | null }>();
   /** The settle state of each person, on a host that settles side threads instead of archiving them. */
@@ -823,6 +846,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
+  readonly #queueWaits = new QueueWaitTracker({
+    read: () => this.#drain.queueWaits(),
+    changed: () => this.#emit({ type: "queue-waits-changed" }),
+  });
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #queue: QueueControls;
@@ -832,6 +859,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #boot: BootRecovery;
   readonly #deltas: DeltaBuffer;
   readonly #turn: TurnLifecycle;
+  readonly #workerReports: WorkerReports;
   readonly #compaction: ContextCompaction;
   readonly #duplication: DuplicationGate;
   readonly #removal: AgentRemoval;
@@ -999,6 +1027,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               cause instanceof AgentSettingsRefused ? cause.message : sourceText("error.backend.taskStartFailed"),
             ),
           ),
+        showsMessage: (agentId, threadId, messageId) =>
+          this.#store.database.readConversationMessages(agentId, threadId, [messageId]).length > 0,
         applyRuntime: (task, runtime) =>
           this.#applyTaskRuntime(task, runtime, true).pipe(
             Effect.mapError(({ cause, operation }) =>
@@ -1023,7 +1053,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             origin &&
             origin.delivery.recipientAgentId === agentId &&
             origin.delivery.status !== "cancelled" &&
-            origin.delivery.status !== "interrupted" &&
+            // A restart also ends the turn that launched the work. Only a person's Stop ends the request.
+            (origin.delivery.status !== "interrupted" || interruptedByRestart(origin.delivery)) &&
             this.#stoppedTurn(agentId, taskId) !== turnId &&
             (taskId
               ? this.#tasks.threadId(taskId) === threadId
@@ -1058,15 +1089,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Read late: the attention registry is built further down this constructor.
         waitsForPerson: (agentId, threadId) => this.#attention.hasAttentionForThread(agentId, threadId),
         neededForUserOrRoutine: ({ agentId, threadId, routineId }) => {
-          if (this.#reader.hasUnreadOutput(threadId) || store.database.pinnedThreadMessageCount(threadId) > 0)
-            return true;
+          // Nobody opens internal work to read it: it shows in the chat that asked for it.
+          const unread = !this.#tasks.isInternalThread(threadId) && this.#reader.hasUnreadOutput(threadId);
+          if (unread || store.database.pinnedThreadMessageCount(threadId) > 0) return true;
           if (routineId === null) return false;
           const routine = this.#routines.getRecord(agentId, routineId);
           return routine?.active === true && routine.runIn === "thread" && routine.trigger.kind === "schedule";
         },
         backgroundWorkTracked: ({ agentId, taskId, threadId }) =>
           this.#turn.threadHasTrackedBackgroundWork(agentId, threadId) ||
-          this.#waits.waitingChats().some((chat) => chat.agentId === agentId && chat.taskId === taskId),
+          [...this.#waits.waitingChats(), ...this.#coding.heldChats()].some(
+            (chat) => chat.agentId === agentId && chat.taskId === taskId,
+          ),
         backgroundWorkRunning: (threadId) => this.#threads.threadRunsBackgroundWork(threadId),
         agentActivityChanged: () => this.#emit({ type: "agents-changed", agents: this.listAgents() }),
         threadSettlement: () => this.#threadSettlement,
@@ -1191,7 +1225,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         interrupt: (agentId, turnId) => {
           const threadId = this.#conversation.snapshotWithTurn(agentId, turnId)?.threadId ?? null;
           const taskThreadId = threadId !== null && this.#conversation.isTaskThread(threadId) ? threadId : undefined;
-          return this.interrupt(agentId, turnId, taskThreadId).pipe(toRoutineOperationFailed);
+          return this.#stopTurn(agentId, turnId, taskThreadId).pipe(toRoutineOperationFailed);
         },
         awaitDrain: (agentId) => this.#drain.taskFor(agentId)?.pipe(toRoutineOperationFailed),
         syncMailboxMessages: (snapshot) => this.#mailboxSync.syncMailboxMessages(snapshot),
@@ -1309,12 +1343,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
                 ),
               );
+            // Before the drains: a result that the last run of the host did not send goes first.
+            yield* this.#workerReports.check();
             yield* this.channels.recover();
             this.#channelRoutines.reconcileAll();
             // One after the other, so the two background passes do not compete with the start. A failed
             // backfill (a typed error or a defect) must not stop the compaction at each start.
             yield* this.#boot.backfillProviderHistory().pipe(
               Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : Effect.void)),
+              Effect.tap(() => this.#workerReports.historyRead()),
               Effect.andThen(this.#boot.compactThreadEvents()),
               Effect.forkIn(this.#scope),
             );
@@ -1530,6 +1567,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       compacted: (threadId) => {
         this.channels.contextCompacted(threadId);
         this.messaging.contextCompacted(threadId);
+        this.#coding.contextCompacted(threadId);
       },
     });
     this.#attention = new AttentionRegistry({
@@ -1568,11 +1606,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       sendLateAnswer: (agentId, target, text, sender) =>
         Effect.runFork(
-          this.sendMessage({ agentId, text, ...target }, sender).pipe(
+          this.sendMessage({ agentId, text, ...target }, sender, undefined, true).pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
           ),
         ),
+      storedMessage: (agentId, threadId, messageId) =>
+        store.database.readConversationMessages(agentId, threadId, [messageId])[0],
+      hostQuestionSkipped: (agentId, target) => this.#coding.questionSkipped(agentId, target.taskId ?? null),
+    });
+    this.#coding = new CodingChats({
+      store,
+      database: store.database,
+      mailbox,
+      attention: () => this.#attention,
+      turnState: (agentId, taskId) => this.#turnState(agentId, taskId),
+      pullRequestTexts: (threadId, opened, from) => this.#tasks.pullRequestTextsOf(threadId, opened, { from }),
+      send: ({ agentId, taskId, text, key, name, requesterIds }) =>
+        this.#sendUserMessage(
+          { agentId, text, queueOnly: true, ...(taskId === null ? {} : { taskId }) },
+          { id: CODING_SENDER_ID, name },
+          undefined,
+          key,
+          false,
+          false,
+          false,
+          requesterIds,
+        ),
+      changed: () => this.#codingChanged(),
+      completed: (taskId, ended) => this.#codingCompleted(taskId, { type: "turn-completed", ...ended, origin: "user" }),
     });
     this.#duplication = new DuplicationGate({
       store,
@@ -2155,13 +2217,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         redactMcp: (text) => this.#mcp.redact(text),
+        requestStarts: (context) => this.#coding.requestStarts(context),
+        codingBlock: (agentId, taskId, session) => this.#coding.turnBlock(agentId, taskId, session),
         mayRunAgentTask: ({ delivery, agentTaskRequest, agentTaskResult, taskRequesterIds }) => {
           if (delivery.sender.kind !== "agent") return false;
           if (agentTaskResult) {
             const origin = delivery.replyToMessageId && this.#mailbox.getDelivery(delivery.replyToMessageId);
             return (
               !!origin &&
-              origin.delivery.status !== "interrupted" &&
+              (origin.delivery.status !== "interrupted" || interruptedByRestart(origin.delivery)) &&
               origin.delivery.status !== "cancelled" &&
               this.#tasks.canReceiveResult(delivery.recipientAgentId, delivery.sender.agentId, taskRequesterIds ?? [])
             );
@@ -2299,6 +2363,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return this.#tasks.threadForDelivery(deliveryId);
         },
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
+        requestStarts: (context) => this.#coding.requestStarts(context),
+        codingBlock: (agentId, taskId, session) => this.#coding.turnBlock(agentId, taskId, session),
       },
     });
     this.#turn = new TurnLifecycle({
@@ -2342,6 +2408,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId || (taskId === null && this.#requestedNewChats.has(agentId)),
+        endsDelegation: (agentId, taskId, deliveries) => this.#tasks.endsDelegation(agentId, taskId, deliveries),
+        endsQuietly: (deliveries, turn) => this.#coding.endsQuietly(deliveries, turn),
+        requestToAnswer: (taskId, turnId, deliveries) => this.#tasks.requestToAnswer(taskId, turnId, deliveries),
+        isInternalThread: (threadId) => this.#tasks.isInternalThread(threadId),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits.list(agentId).waits.some((wait) => deliveryIds.includes(wait.requestMessageId)),
         routineAnswered: (agentId, deliveryId, answer) => {
@@ -2373,10 +2443,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
         taskFailed: (taskId, message) => this.#tasks.failed(taskId, this.#mcp.redact(message)),
-        postAgentTaskResult: (delivery, text) => this.#postAgentTaskResult(delivery, text),
+        postAgentTaskResult: (delivery, text, laterTurnId) => this.#postAgentTaskResult(delivery, text, laterTurnId),
         interruptStoppedLaunch: (delivery, threadId, turnId) =>
           this.#interruptStoppedLaunch(delivery, threadId, turnId),
       },
+    });
+    this.#workerReports = new WorkerReports({
+      database: store.database,
+      mailbox,
+      tasks: this.#tasks,
+      worksInBackground: (agentId, threadId) => this.#turn.threadHasTrackedBackgroundWork(agentId, threadId),
+      send: (request, turnId, text, later) => this.#turn.sendWorkerResult(request, turnId, text, later),
     });
     this.#removal = new AgentRemoval({
       store,
@@ -2407,6 +2484,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             for (const threadId of threadIds) yield* this.#forgetExecutionThread(threadId);
             yield* lifecycleStep("delete agent tasks", () => this.#tasks.deleteForAgent(agentId));
           }).pipe(Effect.mapError((failure) => new AgentRemovalFailed({ cause: failure.cause }))),
+        parentAgentDeleted: (agentId) => this.#tasks.parentAgentDeleted(agentId),
         cancelMemoryReview: (agentId) => this.#memoryReview.cancel(agentId),
         stopAgentProcess: (agentId) =>
           Effect.gen({ self: this }, function* () {
@@ -2462,6 +2540,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       routines: this.#routines,
       memories: this.#memories,
       waits: this.#waits,
+      coding: this.#coding,
       tasks: this.#tasks,
       messagePins: this.#messagePins,
       drain: this.#drain,
@@ -2762,24 +2841,48 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
-   * The chats that are not done and that nothing runs for now: an open wait (`await_event`), or a last turn
-   * that ended with open steps in its plan. Clients show them in Working with `backgroundWork`.
+   * The chats that are not done and that nothing runs for now: an open wait (`await_event`), a last turn
+   * that ended with open steps in its plan, work that another agent or thread still does for the chat, or a
+   * coding request that is not merged yet. Clients show them in Working with `backgroundWork`.
    */
   #waitingChats(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
     const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
     return [
       ...this.#waits.waitingChats().filter(({ agentId }) => agentIds.has(agentId)),
+      ...this.#tasks.chatsWithOpenWork().filter(({ agentId }) => agentIds.has(agentId)),
       ...this.#tasks.unfinishedPlans(agentIds, plansSince),
+      ...this.#coding.heldChats().filter(({ agentId }) => agentIds.has(agentId)),
     ];
   }
 
-  /** Sends the snapshot when a turn left or closed the open plan of a side thread. */
+  #codingChanged(): void {
+    if (this.#initialized && !this.#stopping) this.#emitRuntimeSnapshot();
+  }
+
+  /**
+   * The last turn of finished coding work ended with no notification, so its end goes out once more, and
+   * only to the listeners that tell the person: the turn itself is over.
+   */
+  #codingCompleted(taskId: string | null, turn: AgentTurnCompletedEvent): void {
+    if (!this.#initialized || this.#stopping || this.#tasks.isInternalThread(turn.threadId)) return;
+    this.emit("event", taskId === null ? turn : { type: "thread-turn-completed", taskId, routine: false, turn });
+  }
+
+  /** Sends the snapshot when a turn left or closed the open plan of a side thread, or a chat got or ended internal work. */
   #planWaitsChanged(agentId: string): void {
     if (!this.#initialized || this.#stopping) return;
     const plansSince = new Date(Date.now() - UNFINISHED_PLAN_WAIT_MS).toISOString();
     const plans = this.#tasks.unfinishedPlans(new Set([agentId]), plansSince);
     const key = plans.map(({ taskId, since }) => `${taskId}@${since}`).join(",");
-    if ((this.#planWaits.get(agentId) ?? "") === key) return;
+    // The chat can belong to another agent than the worker that changed.
+    const delegating = this.#tasks
+      .chatsWithOpenWork()
+      .map((chat) => `${chat.agentId}/${chat.taskId ?? ""}@${chat.since}`)
+      .join(",");
+    if ((this.#planWaits.get(agentId) ?? "") === key && this.#delegating === delegating) return;
+    // The last internal work of a worker can end with no more turn of that worker.
+    if (this.#delegating !== delegating) this.#workerReports.checkSoon();
+    this.#delegating = delegating;
     if (key) this.#planWaits.set(agentId, key);
     else this.#planWaits.delete(agentId);
     this.#emitRuntimeSnapshot();
@@ -3062,7 +3165,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** A run that a local script starts through the automation server. Only for agents that allow it. */
   readonly runRoutineFromAutomation = Effect.fn("AgentService.runRoutineFromAutomation")(function* (
     this: AgentService,
-    input: TestRoutineInput & { payload: string; waitId?: string },
+    input: ScriptRunInput,
   ) {
     yield* lifecycleStep("validate automation run", () => {
       this.#requireAutomationAllowed(input.agentId);
@@ -5433,9 +5536,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
-  #postAgentTaskResult(context: DeliveryContext, text: string): boolean {
+  #postAgentTaskResult(context: DeliveryContext, text: string, laterTurnId?: string): boolean {
     const mark = readSharedRoomLaunchMark(context.agentTaskRequest?.messageId);
     if (mark) {
+      // The channel closes the action once.
+      if (laterTurnId) return true;
       const status = this.#mailbox.getDelivery(context.delivery.id)?.delivery.status;
       this.channels.shared.actionEnded(mark, context.delivery.recipientAgentId, {
         completed: status === "completed",
@@ -5448,7 +5553,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const attempts = this.#mailbox.agentTaskStopRequested(context.delivery.id) ? 1 : 2;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        this.#tasks.postLaunchResult(context, this.#mcp.redact(text));
+        this.#tasks.postLaunchResult(context, this.#mcp.redact(text), laterTurnId);
         return true;
       } catch (error) {
         if (attempt === attempts) this.#emitError("agent_task_result_failed", error, context.delivery.recipientAgentId);
@@ -6116,6 +6221,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("recover agent state", () => {
+      // Before the recovery loads a chat, so no loaded copy has the old senders.
+      this.#repairThreadOwnership();
       this.#boot.recoverPersistedTurns(options.continueTurns);
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
@@ -6799,6 +6906,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.catch((failure) =>
           Effect.sync(() => this.#emitError("delivery_reconcile_failed", failure.cause, agentId)),
         ),
+        Effect.andThen(this.#workerReports.check()),
         Effect.ensuring(
           Effect.sync(() => {
             this.#drain.scheduleDrain(agentId);
@@ -6841,6 +6949,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#compaction.dispose();
     this.#deltas.dispose();
     this.#codingJobs.dispose();
+    this.#workerReports.dispose();
     this.#conversation.dispose();
     this.#threads.dispose();
     this.#codexIdleSessions.dispose();
@@ -6858,6 +6967,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     yield* this.#turn.dispose();
     yield* this.#usageLimits.dispose();
+    yield* this.#queueWaits.dispose();
     this.#drain.dispose();
     this.#queue.dispose();
     this.#planContinuation.dispose();
@@ -7242,6 +7352,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((queue) => this.#mailboxSync.withHold(queue));
   }
 
+  /**
+   * The chats with a message that waits for its turn or starts, with the reason: each agent's own chat
+   * and its side threads (`agent-queue-waits-v1`).
+   */
+  listQueueWaits(): AgentQueueWait[] {
+    return this.#initialized ? this.#drain.queueWaits() : [];
+  }
+
   listWaits(agentId: string): AgentWaitsSnapshot {
     return this.#waits.list(agentId);
   }
@@ -7249,6 +7367,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /** The user cancels an open wait. */
   cancelWait(agentId: string, waitId: string): void {
     this.#waits.cancel(agentId, waitId);
+  }
+
+  /** The workers that `agent-thread-lineage-v1` names. It has no thread that `start_task` or `send_message` made. */
+  launchedTaskIds(): ReadonlySet<string> {
+    return this.#mailbox.launchedTaskIds();
+  }
+
+  /** The internal work of this agent that shows in the agent's own chat, because no chat that asked exists. */
+  orphanTaskIds(agentId: string): ReadonlySet<string> {
+    return this.#tasks.orphanTaskIds(agentId);
   }
 
   listTasks(agentId: string): AgentTasksSnapshot {
@@ -7595,6 +7723,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("stop waiting for workers", () =>
       this.#mailbox.stopWaitingForLaunches(task.agentId, task.threadId),
     );
+    yield* lifecycleStep("pause coding work", () => this.#coding.personStopped(task.agentId, task.taskId));
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     // A teammate's answer stays in the open thread, so it runs with the other answers to the same request.
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
@@ -7756,6 +7885,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /**
+   * Connects the coding completion engine (`docs/coding-completion.md`). Called before the start, so no
+   * message reaches a provider before its request is stored. Null, or no call, keeps each turn as it is.
+   */
+  useCodingCompletion(setup: CodingCompletionSetup | null): void {
+    this.#coding.connect(setup);
+  }
+
+  /** What the coding completion engine reads and does in the chats of this host. */
+  get codingHost(): CodingHost {
+    return this.#coding;
+  }
+
+  /** Starts coding work for the chats that opened a pull request without a coding request. */
+  enrollOpenedPullRequests(): void {
+    if (this.#initialized && !this.#stopping) this.#coding.enrollOpened();
+  }
+
+  /**
    * The archived side threads of the agents, or of some agents. On a host that settles side threads, each
    * one reads as settled (`thread-settlement-archived-v1`). `archivedAt` is the time of the archive.
    */
@@ -7870,13 +8017,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * settle of the sidebar (`thread-settlement-v1`). `agentIds` limits it to some agents.
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
-  threadSettlementFacts(agentIds?: ReadonlySet<string>): Array<
-    ThreadSettlementFacts & {
-      storageThreadId: string;
-      parentStorageId?: string | undefined;
-      launchedAt?: number | undefined;
-    }
-  > {
+  threadSettlementFacts(agentIds?: ReadonlySet<string>): ChatFacts[] {
     const deleting = this.#removal.deleting();
     const agents = this.#store
       .list()
@@ -7888,47 +8029,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       snapshots.flatMap(({ tasks }) => tasks.flatMap((task) => (task.worker ? [task.worker.parentThreadId] : []))),
     );
     const waiting = new Set(
-      this.#waits.waitingChats().map(({ agentId, taskId }) => threadSettlementKey(agentId, taskId ?? "main")),
+      [...this.#waits.waitingChats(), ...this.#tasks.chatsWithOpenWork(), ...this.#coding.heldChats()].map(
+        ({ agentId, taskId }) => threadSettlementKey(agentId, taskId ?? "main"),
+      ),
     );
+    // The last message with the author of a person can be a wake of the host, which no person wrote.
+    const personTimes = this.#mailbox.personTimesBeside(CODING_SENDER_ID);
+    const userAt = (agentId: string, threadId: string, at: number) =>
+      Math.min(at, personTimes.get(threadSettlementKey(agentId, threadId)) ?? at);
     const time = (value: string | null | undefined) => (value ? Date.parse(value) || 0 : 0);
     const origins = this.#mailbox.settlementOrigins();
-    const facts: Array<
-      ThreadSettlementFacts & {
-        storageThreadId: string;
-        parentStorageId?: string | undefined;
-        launchedAt?: number | undefined;
-      }
-    > = [];
+    const facts: ChatFacts[] = [];
     for (const { agent, tasks } of snapshots) {
-      const limited = !this.#usageLimits.mayDrain(agent.id);
       if (agent.threadId) {
         const threadId = agent.threadId;
         const { times, unfinishedPlan } = this.#tasks.settlementThread(threadId);
-        const busy =
-          this.#store.database.readActiveTurnId(agent.id, threadId) !== null ||
-          this.#mailbox.laneActive(agent.id, null) ||
-          this.#mailbox.laneQueuedIds(agent.id, null).length > 0 ||
-          this.#turn.threadHasTrackedBackgroundWork(agent.id, threadId) ||
-          workingParents.has(threadId) ||
-          waiting.has(threadSettlementKey(agent.id, "main")) ||
-          unfinishedPlan;
+        const works =
+          workingParents.has(threadId) || waiting.has(threadSettlementKey(agent.id, "main")) || unfinishedPlan;
         // Only output that the person reads counts: a quiet routine answer or an exchange between agents
         // after the read neither keeps the chat unread nor wakes it.
         const completedAt = times ? Math.max(time(times.shownReplyAt), time(times.shownReplyEndedAt)) : 0;
-        const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, threadId)
-          ? "needs-user"
-          : busy
-            ? "busy"
-            : limited
-              ? "limited"
-              : times?.replyStatus === "failed"
-                ? "failed"
-                : times?.replyStatus === "interrupted"
-                  ? "interrupted"
-                  : // A person's message after the last reply is not answered yet, also when no turn started.
-                    times?.replyStatus === "completed" && !times.userLast
-                    ? "completed"
-                    : "other";
+        const status = this.#ownChatStatus(agent.id, threadId, times, works);
         if (times)
           facts.push({
             agentId: agent.id,
@@ -7937,34 +8058,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             status,
             activityAt: Math.max(time(times.userAt), time(times.outputAt), completedAt),
             completedAt: status === "completed" ? completedAt : null,
-            userAt: time(times.userAt),
+            userAt: userAt(agent.id, "main", time(times.userAt)),
             askedAt: this.#attention.latestAttentionAt(agent.id, threadId),
           });
       }
       for (const task of tasks) {
         if (task.state === "closed") continue;
         const { times, unfinishedPlan } = this.#tasks.settlementThread(task.threadId);
-        const busy =
-          task.state === "running" ||
-          task.state === "queued" ||
-          (task.awaitedReplies?.length ?? 0) > 0 ||
-          this.#turn.threadHasTrackedBackgroundWork(agent.id, task.threadId) ||
-          workingParents.has(task.threadId) ||
-          waiting.has(threadSettlementKey(agent.id, task.id)) ||
-          unfinishedPlan;
-        const status: ThreadSettlementFacts["status"] = this.#attention.hasAttentionForThread(agent.id, task.threadId)
-          ? "needs-user"
-          : busy
-            ? "busy"
-            : task.hold === "usage-limit"
-              ? "limited"
-              : task.outcome === "failed"
-                ? "failed"
-                : task.outcome === "interrupted"
-                  ? "interrupted"
-                  : task.outcome === "completed" && !times?.userLast
-                    ? "completed"
-                    : "other";
+        const works =
+          workingParents.has(task.threadId) || waiting.has(threadSettlementKey(agent.id, task.id)) || unfinishedPlan;
+        const status = this.#sideThreadStatus(agent.id, task, times?.userLast ?? false, works);
         const updatedAt = time(task.updatedAt);
         // A worker that the agent started again, for a chat that failed or was interrupted.
         const replacedAt =
@@ -7980,9 +8083,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           activityAt: updatedAt,
           completedAt: status === "completed" ? updatedAt : null,
           // A queued report of another agent or a queued routine run is not a message of a person.
-          userAt: Math.max(
-            time(times?.userAt),
-            ...(task.queue ?? []).flatMap(({ sender, createdAt }) => (sender.kind === "user" ? [time(createdAt)] : [])),
+          userAt: userAt(
+            agent.id,
+            task.id,
+            Math.max(
+              time(times?.userAt),
+              ...(task.queue ?? []).flatMap(({ sender, createdAt }) =>
+                sender.kind === "user" ? [time(createdAt)] : [],
+              ),
+            ),
           ),
           askedAt: this.#attention.latestAttentionAt(agent.id, task.threadId),
           replacedAt: replacedAt === null ? null : time(replacedAt),
@@ -7990,6 +8099,74 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
     }
     return facts;
+  }
+
+  /** `works` says that something outside the turns of this chat still works for it. */
+  #ownChatStatus(
+    agentId: string,
+    threadId: string,
+    reply: { replyStatus: string | null; userLast: boolean } | null,
+    works: boolean,
+  ): ThreadSettlementFacts["status"] {
+    if (this.#attention.hasAttentionForThread(agentId, threadId)) return "needs-user";
+    if (
+      works ||
+      this.#store.database.readActiveTurnId(agentId, threadId) !== null ||
+      this.#mailbox.laneActive(agentId, null) ||
+      this.#mailbox.laneQueuedIds(agentId, null).length > 0 ||
+      this.#turn.threadHasTrackedBackgroundWork(agentId, threadId)
+    )
+      return "busy";
+    if (!this.#usageLimits.mayDrain(agentId)) return "limited";
+    if (reply?.replyStatus === "failed" || reply?.replyStatus === "interrupted") return reply.replyStatus;
+    // A person's message after the last reply is not answered yet, also when no turn started.
+    return reply?.replyStatus === "completed" && !reply.userLast ? "completed" : "other";
+  }
+
+  /** As `#ownChatStatus`, for an open side thread. */
+  #sideThreadStatus(
+    agentId: string,
+    task: AgentTask,
+    userLast: boolean,
+    works: boolean,
+  ): ThreadSettlementFacts["status"] {
+    if (this.#attention.hasAttentionForThread(agentId, task.threadId)) return "needs-user";
+    if (
+      works ||
+      task.state === "running" ||
+      task.state === "queued" ||
+      (task.awaitedReplies?.length ?? 0) > 0 ||
+      this.#turn.threadHasTrackedBackgroundWork(agentId, task.threadId)
+    )
+      return "busy";
+    if (task.hold === "usage-limit") return "limited";
+    if (task.outcome === "failed" || task.outcome === "interrupted") return task.outcome;
+    return task.outcome === "completed" && !userLast ? "completed" : "other";
+  }
+
+  /**
+   * The state of one chat for the coding completion engine, read without the other chats of the agent. It
+   * is the state of the turn alone: without the hold of the engine itself, and a last turn that left steps
+   * open in its plan has ended, so the engine can wake it. Null before the first message.
+   */
+  #turnState(agentId: string, taskId: string | null): { threadId: string; status: CodingChat["status"] } | null {
+    if (this.#removal.deleting().has(agentId)) return null;
+    const task = taskId === null ? null : this.#tasks.openTask(agentId, taskId);
+    const threadId = taskId === null ? this.#store.get(agentId)?.threadId : task?.threadId;
+    if (!threadId) return null;
+    const reply = this.#tasks.lastReply(threadId);
+    if (!task && !reply) return null;
+    const works =
+      this.#tasks.parentsOfRunningWorkers(agentId).has(threadId) ||
+      [...this.#waits.waitingChats(), ...this.#tasks.chatsWithOpenWork()].some(
+        (chat) => chat.agentId === agentId && chat.taskId === taskId,
+      );
+    return {
+      threadId,
+      status: task
+        ? this.#sideThreadStatus(agentId, task, reply?.userLast ?? false, works)
+        : this.#ownChatStatus(agentId, threadId, reply, works),
+    };
   }
 
   /** The read marks of a thread for the automatic settle. It creates no mark. */
@@ -8005,7 +8182,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (cached?.updatedAt === stamp) return cached.refs;
     const opened = new Map<string, number>();
     const closed = new Map<string, PullRequestClosure>();
-    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened, closed));
+    const refs = threadPullRequests(this.#tasks.pullRequestTextsOf(storageThreadId, opened, { closed }));
     for (const ref of refs ?? []) {
       const url = `https://github.com/${ref.owner.toLowerCase()}/${ref.repo.toLowerCase()}/pull/${ref.number}`;
       const at = opened.get(url);
@@ -8031,6 +8208,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   renameTask(input: AgentTaskInput, title: string): void {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
+  }
+
+  /** A failed repair leaves the older threads as they are, and the next start tries again. */
+  #repairThreadOwnership(): void {
+    try {
+      this.#tasks.repairOwnership();
+    } catch (error) {
+      logger.warn("Could not settle which past threads of agents are chats of their own.", { error });
+    }
+  }
+
+  /** Makes internal work of another chat a chat of its own. */
+  promoteTask(input: AgentTaskInput): void {
+    this.#tasks.promote(this.#tasks.require(input.agentId, input.taskId));
   }
 
   #taskRuntimeBusy(task: AgentThreadRecord): boolean {
@@ -8595,13 +8786,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   cancelQueuedMessage(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue
-      .cancel(agentId, deliveryId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    // The request never ran, so nothing holds the chat for it.
+    const canceled = Effect.sync(() => this.#coding.requestCanceled(this.#mailbox.getDelivery(deliveryId)));
+    return this.#queue.cancel(agentId, deliveryId).pipe(
+      Effect.tap(() => canceled),
+      Effect.mapError(
+        (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
+      ),
+    );
   }
 
   /**
@@ -8657,26 +8849,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: QueueEditRequest,
     sender?: ConversationMessageSender,
   ): Effect.Effect<QueueSnapshot, AgentLifecycleFailed> {
-    return this.#queue
-      .edit(agentId, input, sender)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.edit(agentId, input, sender).pipe(
+      Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause })),
+    );
   }
 
   updateQueuedMessage(
     input: UpdateQueuedMessageInput,
     sender?: ConversationMessageSender,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue
-      .update(input, sender)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "updateQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.update(input, sender).pipe(
+      Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
+      Effect.mapError(
+        (failure) => new AgentLifecycleFailed({ operation: "updateQueuedMessage", cause: failure.cause }),
+      ),
+    );
   }
 
   reorderQueue(input: ReorderQueueInput): Effect.Effect<void, AgentLifecycleFailed> {
@@ -8700,7 +8888,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /**
    * `sender` is the person the host saw send it. It is not part of `SendMessageInput`: the caller of
    * that input, a renderer or a Team API body, never names who it is. `timezone` is the zone of a
-   * Team API member's client, when it sent one.
+   * Team API member's client, when it sent one. `answersCard`: the text is a late answer to a question of the
+   * agent, so internal work stays internal, as with an answer in time.
    *
    * A `clientMessageId` the same sender used for this agent within a day returns the first receipt. The
    * key is a hash, so it fits the identifier bound whatever the ids are, and has no `:`-separated
@@ -8711,11 +8900,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: SendMessageInput,
     sender?: ConversationMessageSender,
     timezone?: string,
+    answersCard = false,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
     yield* lifecycleStep("check chat owner", () =>
       requireNativeWriter(this.#store.database, input.agentId, input.taskId ?? null),
     );
-    if (!input.clientMessageId) return yield* this.#sendUserMessage(input, sender, timezone);
+    if (!input.clientMessageId)
+      return yield* this.#sendUserMessage(input, sender, timezone, undefined, false, false, answersCard);
     const idempotencyKey = userSendKey(sender, input.agentId, input.clientMessageId);
     // Every user message adds a key, and the map is persisted whole, so keys older than the window go.
     this.#mailbox.forgetIdempotencyKeys("user-send:", new Date(Date.now() - USER_SEND_RETRY_WINDOW_MS));
@@ -8739,6 +8930,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     idempotencyKey?: string,
     welcome = false,
     agentSetup = false,
+    answersCard = false,
+    // The people whose request a message of the host continues. Only for `CODING_SENDER_ID`.
+    requesterIds?: string[],
   ) {
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
@@ -8771,8 +8965,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           .ensureOpen(agent.id, taskId)
           .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "find message task", cause })))
       : null;
+    const requester = isCodingSender(sender) ? (requesterIds?.length === 1 ? requesterIds[0] : undefined) : sender?.id;
     if (task)
-      yield* this.#codingJobs.resumePaused(agent.id, agent.workspacePath, task.taskId, sender?.id).pipe(
+      yield* this.#codingJobs.resumePaused(agent.id, agent.workspacePath, task.taskId, requester).pipe(
         Effect.mapError(
           () =>
             new AgentLifecycleFailed({
@@ -8781,8 +8976,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             }),
         ),
       );
+    // A person who writes in internal work talks to it directly, so it becomes a chat of its own. A message
+    // that the host writes itself does not. This comes before the message is stored: a host that stops between
+    // the two leaves no message of a person in a hidden thread.
+    if (task && !answersCard && !isAutomaticSender(sender)) this.#tasks.promote(task);
     const marked = readArtifactRequest(input.text);
     const createArtifact = input.createArtifact === true || marked.createArtifact;
+    const scripted = input.clientMessageId?.startsWith("automation:") === true;
     const receipt = yield* this.#mailbox
       .enqueue({
         sender: { kind: "user" },
@@ -8798,6 +8998,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(idempotencyKey ? { idempotencyKey } : {}),
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
+        ...(scripted ? { scripted } : {}),
+        ...(requesterIds ? { taskRequesterIds: requesterIds } : {}),
       })
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
@@ -8809,6 +9011,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    // Durable before the drain below can start the message.
+    this.#coding.readRequest(delivery);
+    const fromCodingHost = isCodingSender(sender);
     // The task can close while the message is stored, and a closed task shows no queue to cancel it.
     if (task && this.#tasks.threadId(task.taskId) === null) {
       yield* this.cancelQueuedMessage(agent.id, delivery.delivery.id);
@@ -8825,7 +9030,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // A task message shows in the task's row until its turn starts, not in the agent's own chat.
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
     // The setup message is hidden, so the agent's welcome is the first preview.
-    if (!task && !welcome)
+    if (!task && !welcome && !fromCodingHost)
       yield* this.#store
         .updatePreview(
           agent.id,
@@ -8849,8 +9054,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // setup message, which the person did not write (#12449).
     const waitingTurnId = snapshot.activeTurnId;
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId) return;
-      if (!welcome && !agentSetup) this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId);
+      if (!targetThreadId || fromCodingHost) return;
+      if (!welcome && !agentSetup)
+        this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, scripted || isAutomaticSender(sender));
       if (waitingTurnId && waitingTurnId !== this.#stoppedTurn(agent.id, task?.taskId ?? null))
         this.#attention.releaseForUserMessage(agent.id, targetThreadId, waitingTurnId);
     });
@@ -8878,9 +9084,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#conversation.emitConversation(snapshot);
     }
     this.#mailboxSync.emitQueue(agent.id);
-    this.#usageLimits.retry(agent.id);
+    if (!fromCodingHost) this.#usageLimits.retry(agent.id);
     // A message to a thread with its own model lets one turn try that model's limit, as the agent path does.
-    if (task) this.#usageLimits.retryRuntime(turnAgent);
+    if (task && !fromCodingHost) this.#usageLimits.retryRuntime(turnAgent);
     this.#drain.scheduleDrain(agent.id);
     return receipt;
   }, Effect.uninterruptible).bind(this);
@@ -9179,6 +9385,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   interrupt(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
+    return Effect.suspend(() => {
+      const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
+      // A channel or an external chat has an execution thread and no task, and holds no coding work.
+      if (!executionThreadId || taskId !== null) this.#coding.personStopped(agentId, taskId);
+      return this.#stopTurn(agentId, turnId, executionThreadId);
+    });
+  }
+
+  #stopTurn(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
       if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
@@ -9480,8 +9695,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<void, AgentHistoryTransferFailed> {
     const { threadId, lastMessageId } = yield* this.#history.importThread(input);
     if (lastMessageId) this.#reader.markThreadRead(readerId, threadId, lastMessageId);
-    if (!input.thread.main) this.#tasks.changed(input.agentId);
-    else if (input.thread.preview) {
+    if (!input.thread.main) {
+      // The parent chat has another id here, so only the messages say whose thread this is.
+      if (input.thread.origin === "agent") this.#repairThreadOwnership();
+      this.#tasks.changed(input.agentId);
+    } else if (input.thread.preview) {
       // The sidebar shows the last message that the other computer showed.
       yield* this.#store
         .updatePreview(input.agentId, input.thread.preview)
@@ -9498,8 +9716,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emit(event: AgentEvent, memberId?: string): void {
     recordAgentRestartActivity(event);
     if (event.type === "turn-started" || event.type === "turn-completed") this.#observeTurn(event);
+    if (
+      event.type === "queue-changed" ||
+      event.type === "turn-started" ||
+      event.type === "turn-completed" ||
+      event.type === "agent-tasks-changed"
+    )
+      this.#queueWaits.touch();
     // The account in use is not saved: a new reading, as at start, sets it again.
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+    // A question to another agent's own chat starts and ends in a queue, and has no task event.
+    if (event.type === "queue-changed") this.#planWaitsChanged(event.snapshot.agentId);
+    // The end of a turn or of a wait can be what a worker's result waited for.
+    if ((event.type === "turn-completed" || event.type === "waits-changed") && !this.#stopping)
+      this.#workerReports?.checkSoon();
     this.#liveVoice?.observe(event);
     if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);

@@ -21,7 +21,7 @@ import {
   workspaceAccessEnforced,
 } from "@pokebots/contracts/ipc";
 import { redactSecrets, redactText } from "@pokebots/logging";
-import { automationRunCommand } from "../automation-command";
+import { automationWakeCommand } from "../automation-command";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
@@ -460,6 +460,10 @@ export function steerNote(sender: "user" | "teammate"): string {
 
 const BACKGROUND_WAKE_START = "<openbot_background_wake>";
 
+/** Around the criteria of open coding work (`coding-chats.ts`). */
+export const CODING_WORK_BLOCK_START = "<openbot_coding_work>";
+export const CODING_WORK_BLOCK_END = "</openbot_coding_work>";
+
 /**
  * The prompt that connects an agent's wake-up for a finished background command to its open turn
  * (`AcpFlavor.wakesAfterPromptEnds`). The model reads it; the chat does not show it.
@@ -483,7 +487,7 @@ export const SELF_WAKE_NOTE = [
 
 /**
  * Whether a user text block is one that `memoryContextUpdate`, `sectionTeammatesUpdate`,
- * `instructionsFileUpdate`, the turn style reminder, `steerNote` or a background wake note wrote,
+ * `instructionsFileUpdate`, the turn style reminder, `steerNote`, a background wake note or open coding work wrote,
  * not text that a person wrote.
  */
 export function isTurnContextBlock(text: string): boolean {
@@ -496,6 +500,7 @@ export function isTurnContextBlock(text: string): boolean {
     TURN_STYLE_START,
     STEER_NOTE_START,
     BACKGROUND_WAKE_START,
+    CODING_WORK_BLOCK_START,
   ].some((start) => text.startsWith(`${start}\n`));
 }
 
@@ -507,7 +512,7 @@ export function isTurnContextBlock(text: string): boolean {
  */
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_turn_style|openbot_steer|openbot_background_wake)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_turn_style|openbot_steer|openbot_background_wake|openbot_coding_work)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
@@ -769,15 +774,8 @@ function longJobStart() {
 
 /** Only the file paths go into the prompt. The token stays in its file, because a provider receives this text. */
 function automationInstructions(agentId: string, root: string): string {
-  const command = automationRunCommand({
-    root,
-    agentId,
-    routineId: "<routineId>",
-    payload: "<what happened>",
-    waitId: "<waitId>",
-    platform: process.platform,
-  });
-  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. Start the long command in its own process group, as for any long job, so that it continues after your turn, and run this command after it in the same detached process, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. OpenBot runs the routine and adds the payload to its task. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
+  const command = automationWakeCommand({ root, agentId, platform: process.platform });
+  return `The user lets local scripts wake you through one of your routines. Use this instead of polling when a command must run after your turn ends, such as a long build, a download, or a worker CLI. Create a paused routine (active false) with openbot.create_routine whose instruction says what to do with the result, or reuse one that list_routines shows. Start the long command in its own process group, as for any long job, so that it continues after your turn, and run this command after it in the same detached process, also when the long command fails (join them with ";", not "&&"), with a short payload such as the exit status and the log path: ${command} Before you end your turn, open a wait with openbot.await_event and put its waitId in the command, so that the run continues the user's request; leave out waitId when no request waits for the result. Then end your turn. Pokebots runs the routine and adds the payload to its task. Give each event one stable key, such as build-<commit>: a repeat with that key never starts a second run. The command retries by itself and then confirms the start: exit code 0 means started, and 4 means only queued, as a 202 answer does. In your own scripts, use this command and not curl, and record an event as sent only after exit code 0 or 4. The command reads a secret token from a file: never print, copy, or send the token, and do not use this for work that ends within your turn.`;
 }
 
 const MAX_HOME_SKILLS_IN_INSTRUCTIONS = 100;

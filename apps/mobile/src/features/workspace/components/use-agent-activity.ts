@@ -1,3 +1,4 @@
+import { isInternalTask, ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -18,6 +19,7 @@ import { agentThreadWaitReason } from "@/features/workspace/model/thread-waits";
 import type { TurnStepLines } from "@/features/workspace/model/turn-step-lines";
 import { threadWorking } from "../../workspace/model/thread-work";
 import { selectLiveState, useAgentUnread, useAgentUnreadCount } from "./use-live-workspace";
+import { useRaisedWaits } from "./use-raised-waits";
 
 /** The server that holds an agent: `serverId`, or else the active one, and whether it is online. */
 function useAgentServer(serverId?: string) {
@@ -41,36 +43,68 @@ export function useAgentActivity(agentId: string, agentServerId?: string) {
   return useSyncExternalStore(liveState.subscribe, select);
 }
 
-/** What the side threads of this agent wait on from the user, or undefined. */
-function useAgentThreadWaitReason(agentId: string, agentServerId?: string) {
+/**
+ * What the side threads of this agent wait on from the user, or undefined. A thread that works for another
+ * chat counts there: this agent has the waits of the work that its own chats gave to others.
+ */
+function useAgentThreadWaitReason(agentId: string, internal: readonly string[], agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
   const { serverId, online } = useAgentServer(agentServerId);
+  const raised = useRaisedWaits([serverId])[serverId];
   const select = useCallback(
-    () => (online ? agentThreadWaitReason(liveState.get().threadWaitsByServer[serverId] ?? [], agentId) : undefined),
-    [liveState, online, serverId, agentId],
+    () =>
+      online
+        ? agentThreadWaitReason(liveState.get().threadWaitsByServer[serverId] ?? [], agentId, internal)
+        : undefined,
+    [liveState, online, serverId, agentId, internal],
   );
-  return useSyncExternalStore(liveState.subscribe, select);
+  const own = useSyncExternalStore(liveState.subscribe, select);
+  if (own || !online || !raised) return own;
+  // The own chat of the agent has an empty thread id in its key, so the prefix gives all its chats.
+  const prefix = shownChatKey({ agentId, taskId: null });
+  return Object.entries(raised).find(([chat]) => chat.startsWith(prefix))?.[1];
 }
 
+const NO_THREADS: readonly string[] = [];
+
 /**
- * True while a side thread of this agent runs a turn, as the task list that the phone holds says.
+ * The side threads of this agent, as the task list that the phone holds says: if one of its own chats runs a
+ * turn, and the threads that work for another chat.
  * It reads the cached list only: the task events keep it current, and the home list reads the lists
  * of running threads again after the server was away.
  */
-function useAgentThreadRunning(agentId: string, agentServerId?: string) {
+function useAgentThreadWork(agentId: string, agentServerId?: string) {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
   const { serverId, online } = useAgentServer(agentServerId);
   // Disabled with the real query function, not `skipToken`: each observer writes its options into
   // the shared query, and the thread list's later invalidation of the key fetches with them.
-  const running = useQuery({
+  const work = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
     enabled: false,
     retry: false,
     queryFn: () => workspace().loadAgentTasks(agentId, serverId),
-    select: (snapshot) => snapshot.tasks.some(threadWorking),
+    select: (snapshot) => ({
+      running: ownChats(snapshot.tasks).some(threadWorking),
+      internal: snapshot.tasks.filter(isInternalTask).map((task) => task.threadId),
+    }),
   }).data;
-  return online && running === true;
+  return { running: online && work?.running === true, internal: work?.internal ?? NO_THREADS };
+}
+
+/** True while work that a chat of this agent gave to others runs. The host reports it with the background work. */
+function useAgentDelegating(agentId: string, agentServerId?: string) {
+  const liveState = useMobileWorkspaceSelector(selectLiveState);
+  const { serverId, online } = useAgentServer(agentServerId);
+  const purposed = useMobileWorkspaceSelector((workspace) => workspace.canPromoteThreads(serverId));
+  const select = useCallback(
+    () =>
+      online &&
+      purposed &&
+      (liveState.get().backgroundWorkByServer[serverId] ?? []).some((chat) => chat.startsWith(`${agentId}\n`)),
+    [liveState, online, purposed, serverId, agentId],
+  );
+  return useSyncExternalStore(liveState.subscribe, select);
 }
 
 /**
@@ -79,14 +113,15 @@ function useAgentThreadRunning(agentId: string, agentServerId?: string) {
  */
 export function useAgentListActivity(agentId: string, serverId?: string): MobileAgentActivity | undefined {
   const own = useAgentActivity(agentId, serverId);
-  const threadWait = useAgentThreadWaitReason(agentId, serverId);
-  const threadRunning = useAgentThreadRunning(agentId, serverId);
+  const { running, internal } = useAgentThreadWork(agentId, serverId);
+  const threadWait = useAgentThreadWaitReason(agentId, internal, serverId);
+  const delegating = useAgentDelegating(agentId, serverId);
   return useMemo((): MobileAgentActivity | undefined => {
     if (own?.phase === "waiting") return own;
     if (threadWait) return { turnId: null, phase: "waiting", detail: null, reason: threadWait };
     if (own) return own;
-    return threadRunning ? { turnId: null, phase: "working", detail: null } : undefined;
-  }, [own, threadWait, threadRunning]);
+    return running || delegating ? { turnId: null, phase: "working", detail: null } : undefined;
+  }, [own, threadWait, running, delegating]);
 }
 
 /**

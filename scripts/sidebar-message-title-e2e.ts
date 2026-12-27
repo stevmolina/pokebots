@@ -15,6 +15,7 @@ const EXPECTED: Record<string, string> = {
   Mention: "@Chief please review",
   Attachment: "report.pdf",
   Plain: "1. Fix the **login** bug then ship",
+  Woken: "Add dark mode and ship it",
   Long: `${"x".repeat(90)} “Front de`,
 };
 

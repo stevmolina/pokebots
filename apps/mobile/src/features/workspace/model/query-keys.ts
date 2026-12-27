@@ -266,9 +266,12 @@ export const queryKeys = {
   ],
   /** The tasks of a server. The task events write the lists and the conversations under this prefix. */
   serverTasks: (scope: QueryScope, serverId: string) => ["server-tasks", ...scope, serverId],
+  /** The task lists of all agents of a server. */
+  agentTaskLists: (scope: QueryScope, serverId: string) => [...queryKeys.serverTasks(scope, serverId), "agent"],
+  /** The messages of a server that wait for their turn. */
+  queueWaits: (scope: QueryScope, serverId: string) => ["queue-waits", ...scope, serverId],
   agentTasks: (scope: QueryScope, serverId: string, agentId: string) => [
-    ...queryKeys.serverTasks(scope, serverId),
-    "agent",
+    ...queryKeys.agentTaskLists(scope, serverId),
     agentId,
   ],
   /** The machines that can run a session of one agent, from `agent-thread-placement-v1`. */

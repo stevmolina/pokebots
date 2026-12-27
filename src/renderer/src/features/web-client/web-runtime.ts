@@ -10,6 +10,7 @@ import type {
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentQueueWait,
   AgentRuntimeSnapshot,
   AgentStatus,
   AgentWaitsSnapshot,
@@ -122,6 +123,10 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
   pendingRuntimeUpdateBody,
 } from "@pokebots/contracts/team-protocol/agent-pending-runtime-v1";
+import {
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -136,6 +141,8 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import { type AttachmentPoster, decodeAttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
+import { decodeAttachmentRangeName } from "@pokebots/contracts/team-protocol/attachment-ranges-v1";
 import {
   BROWSER_COLOR_SCHEME_CAPABILITY,
   BROWSER_COLOR_SCHEME_ROUTES,
@@ -251,7 +258,7 @@ import {
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
-import { bytesToBase64 } from "@pokebots/team-client/base64";
+import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import {
@@ -342,6 +349,7 @@ import {
   type WebHostState,
   type WebHostTabMessage,
 } from "./web-host-lock";
+import type { WebMediaPart } from "./web-media-stream";
 import { closeWebChatNotifications } from "./web-notifications";
 
 /**
@@ -509,6 +517,8 @@ export interface WebWorkspaceRuntime {
   queue(agentId: string): Promise<QueueSnapshot>;
   /** The open work of the queues of these agents, on a host with `agent-active-queues-v1`. */
   activeQueues(agentIds: string[]): Promise<AgentActiveQueues>;
+  /** The messages that wait for their turn, on a host with `agent-queue-waits-v1`. */
+  queueWaits(): Promise<{ waits: AgentQueueWait[]; now: string }>;
   editQueue(input: EditQueuedMessageInput): Promise<QueueSnapshot>;
   cancelQueued(input: CancelQueuedMessageInput): Promise<void>;
   steerQueued(input: SteerQueuedMessageInput): Promise<void>;
@@ -522,6 +532,10 @@ export interface WebWorkspaceRuntime {
   download(attachmentId: string): Promise<WebFile>;
   /** A small copy of an image attachment (`attachment-preview-v1`), or the file when the host makes none. */
   downloadPreview(attachmentId: string): Promise<WebFile>;
+  /** The small picture of a video attachment (`attachment-poster-v1`). */
+  attachmentPoster(attachmentId: string): Promise<AttachmentPoster>;
+  /** One part of an attachment (`attachment-ranges-v1`). */
+  attachmentPart(attachmentId: string, start: number, length: number): Promise<WebMediaPart>;
   /** A file under the host's shared folder. */
   sharedFile(path: string): Promise<WebFile>;
   /** A file in one agent's workspace on the host. */
@@ -1969,6 +1983,7 @@ export function createWebWorkspaceRuntime(
       Effect.runPromise(interruptAgentTurn(teamApi, id, turnId).pipe(Effect.mapError((error) => error.cause))),
     queue: (id) => teamApi("GET", TEAM_API_ROUTES.agent.queue(id), (value) => queueSnapshot(id, value)),
     activeQueues: (agentIds) => teamApi("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, { agentIds }),
+    queueWaits: () => teamApi("GET", AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
     editQueue: ({ agentId, ...edit }) =>
       teamApi("POST", TEAM_API_ROUTES.agent.queueEdit(agentId), (value) => queueSnapshot(agentId, value), edit),
     cancelQueued: (input) =>
@@ -2042,6 +2057,15 @@ export function createWebWorkspaceRuntime(
       return decodeWebFile(
         await request("GET", TEAM_API_ROUTES.attachmentPreview(id), {}, undefined, WEB_FILE_DOWNLOAD),
       );
+    },
+    async attachmentPoster(id) {
+      return decodeAttachmentPoster(await request("GET", TEAM_API_ROUTES.attachmentPoster(id)));
+    },
+    async attachmentPart(id, start, length) {
+      const file = decodeWebFile(
+        await request("GET", TEAM_API_ROUTES.attachmentRange(id, start, length), {}, undefined, WEB_FILE_DOWNLOAD),
+      );
+      return { size: decodeAttachmentRangeName(file.name), bytes: base64ToBytes(file.base64) };
     },
     async sharedFile(path) {
       const query = new URLSearchParams({ path });

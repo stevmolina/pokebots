@@ -136,6 +136,7 @@ export const messages = {
   "conversation.threads.error.archive": "无法将对话归入已处理。",
   "conversation.threads.error.restore": "无法恢复对话。",
   "conversation.threads.error.rename": "无法重命名对话。",
+  "conversation.threads.error.promote": "无法将此工作显示为对话。",
   "conversation.threads.error.runtime": "无法更改此对话的模型。",
   "conversation.threads.runtimeNote": "仅更改此对话。智能体及其他对话保持原有模型。",
   "conversation.threads.error.delete": "无法删除对话。",

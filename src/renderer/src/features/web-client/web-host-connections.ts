@@ -19,6 +19,7 @@ import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/server-safe-mode-v1";
 import {
@@ -38,7 +39,12 @@ import {
   setOwnServerNotificationLevel,
   updateThreadSettlement,
 } from "@pokebots/team-client/team-admin-requests";
-import { listAgentTasks, listAgentThreadReads, type TeamApiRequest } from "@pokebots/team-client/team-api-requests";
+import {
+  listAgentTasks,
+  listAgentThreadReads,
+  readAgentThreadPurposes,
+  type TeamApiRequest,
+} from "@pokebots/team-client/team-api-requests";
 import { currentText } from "@pokebots/ui/text";
 import { referenceFrom } from "@pokebots/user-errors";
 import { Effect } from "effect";
@@ -140,6 +146,8 @@ export interface WebHostConnections {
   returnHandover(hostId: string, handover: WebHostHandover, agents?: readonly ClientAgentSummary[]): boolean;
   /** Latest known agent summaries for every background host. */
   agentsByHost(): Record<string, ClientAgentSummary[]>;
+  /** The host says what an agent made each thread for: the `agent-thread-purpose-v1` routes. */
+  purposed?(hostId: string): boolean;
   listTasks?(hostId: string, agentId: string): Promise<AgentTasksSnapshot | undefined>;
   listTaskReads?(hostId: string, agentId: string): Promise<readonly AgentTaskReadState[]>;
   updateThreadSettlement?(hostId: string, input: UpdateThreadSettlementInput): Promise<ThreadSettlementSnapshot>;
@@ -637,10 +645,17 @@ export function createWebHostConnections(options: {
       }
       return result;
     },
+    purposed: (hostId) => entries.get(hostId)?.capabilities?.includes(AGENT_THREAD_PURPOSE_CAPABILITY) ?? false,
     async listTasks(hostId, agentId) {
       const { entry, request } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_TASKS_CAPABILITY)) return undefined;
-      return runTeamEffect(listAgentTasks(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+      const purposed = entry.capabilities.includes(AGENT_THREAD_PURPOSE_CAPABILITY);
+      return runTeamEffect(
+        listAgentTasks(request, agentId).pipe(
+          Effect.flatMap((tasks) => (purposed ? readAgentThreadPurposes(request, tasks) : Effect.succeed(tasks))),
+          Effect.mapError((error) => error.cause),
+        ),
+      );
     },
     async listTaskReads(hostId, agentId) {
       const { entry, request } = hostRequest(hostId);

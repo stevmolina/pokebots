@@ -1,5 +1,6 @@
 import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import type { MobileTextKey } from "@pokebots/i18n/mobile";
+import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import type { ChatState } from "@pokebots/team-client/chat-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -19,7 +20,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
 
 type ControlAction = "stop" | "close" | "reopen";
-export type ThreadAction = ControlAction | "rename" | "delete";
+export type ThreadAction = ControlAction | "promote" | "rename" | "delete";
 
 const CONTROL_TEXT = {
   stop: { label: "mobile.server.threads.stop", icon: "stop.circle" },
@@ -40,7 +41,7 @@ function controlAction(task: AgentTask, settled: boolean): ControlAction {
 }
 
 const isThreadAction = (id: string): id is ThreadAction =>
-  id === "stop" || id === "close" || id === "reopen" || id === "rename" || id === "delete";
+  id === "stop" || id === "close" || id === "reopen" || id === "promote" || id === "rename" || id === "delete";
 
 /**
  * The actions of a thread, for its ⋯ menu and the long press on its row: stop, archive or restore,
@@ -55,9 +56,10 @@ export function useThreadActions(
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   // Only what the menu needs, so a change elsewhere in the workspace does not render the thread list again.
-  const { controlAgentTask, deleteAgentThread } = useMobileWorkspaceActions();
+  const { controlAgentTask, deleteAgentThread, promoteAgentThread } = useMobileWorkspaceActions();
   const [acting, setActing] = useState<ReadonlySet<string>>(() => new Set());
   const canEditThreads = useMobileWorkspaceSelector((workspace) => workspace.canEditThreads);
+  const canPromoteThreads = useMobileWorkspaceSelector((workspace) => workspace.canPromoteThreads);
   const settledBy = useThreadSettled();
   const { settle, restore } = useSettleChat();
   const resolveServer = useCallback(
@@ -109,6 +111,19 @@ export function useThreadActions(
     [track, deleteAgentThread, resolveServer, queryClient, queryScope, onDeleted],
   );
 
+  const promote = useCallback(
+    async (task: AgentTask) => {
+      const taskServer = resolveServer(task);
+      const promoted = await track(task, "mobile.chat.threads.error.promote", () =>
+        promoteAgentThread({ agentId: task.agentId, taskId: task.id }, taskServer),
+      );
+      if (!promoted) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.agentTasks(queryScope, taskServer, task.agentId) });
+      void haptics.notification("success");
+    },
+    [track, promoteAgentThread, resolveServer, queryClient, queryScope],
+  );
+
   const settled = (task: AgentTask) => settledBy(resolveServer(task), task.agentId, task.id) !== undefined;
 
   /** `state` is the state of the shared rule, when the caller has it: the row then offers the same action. */
@@ -123,6 +138,16 @@ export function useThreadActions(
         image: CONTROL_TEXT[control].icon,
         attributes: { disabled: busy, destructive: control === "stop" },
       },
+      ...(isInternalTask(task) && canPromoteThreads(resolveServer(task))
+        ? [
+            {
+              id: "promote",
+              title: t("common.delegated.promote"),
+              image: "bubble.left.and.bubble.right",
+              attributes: { disabled: busy },
+            } satisfies MenuAction,
+          ]
+        : []),
       ...(editable
         ? [
             {
@@ -160,6 +185,10 @@ export function useThreadActions(
       return;
     }
     void haptics.impact("light");
+    if (id === "promote") {
+      void promote(task);
+      return;
+    }
     if (id === "close" || id === "reopen") {
       const chat = {
         id: task.id,

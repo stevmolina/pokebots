@@ -54,9 +54,23 @@ function UploadRow({ pending }: { pending: QueuedUpload }) {
 }
 
 export function QueuedMessagesScreen() {
-  const params = useLocalSearchParams<{ chat: string; agentId?: string; serverId?: string; taskId?: string }>();
+  const params = useLocalSearchParams<{
+    chat: string;
+    agentId?: string;
+    serverId?: string;
+    taskId?: string;
+    /** `1` shows all internal work of the chat, not only the work since the last message. */
+    all?: string;
+  }>();
   if (params.agentId && params.serverId)
-    return <DelegatedWorkDetails agentId={params.agentId} serverId={params.serverId} taskId={params.taskId} />;
+    return (
+      <DelegatedWorkDetails
+        agentId={params.agentId}
+        serverId={params.serverId}
+        taskId={params.taskId}
+        all={params.all === "1"}
+      />
+    );
   return <QueueContents chat={params.chat} />;
 }
 

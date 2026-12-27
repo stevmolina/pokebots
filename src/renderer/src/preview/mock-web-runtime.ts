@@ -104,6 +104,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     stop: (agentId, turnId) => agent.interrupt({ agentId, turnId }),
     setTyping: () => {},
     queue: (agentId) => agent.listQueue(agentId),
+    queueWaits: async () => ({ waits: (await agent.listQueueWaits()).waits, now: new Date().toISOString() }),
     activeQueues: async (agentIds) => (await agent.listActiveQueues(agentIds)) ?? { queues: [], omitted: agentIds },
     editQueue: (input) => agent.editQueuedMessage(input),
     cancelQueued: (input) => agent.cancelQueuedMessage(input),
@@ -123,6 +124,12 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
       mimeType: "text/plain",
       base64: btoa("OpenBot file preview"),
     }),
+    attachmentPoster: async () => {
+      throw new Error("The preview has no video.");
+    },
+    attachmentPart: async () => {
+      throw new Error("The preview has no video.");
+    },
     sharedFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceDirectory: (agentId, path) => agent.listWorkspaceDirectory({ agentId, path }),

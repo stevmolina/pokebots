@@ -42,6 +42,11 @@ export const TEAM_API_ROUTES = {
   attachment: (attachmentId: string) => `/v1/attachments/${segment(attachmentId)}`,
   /** `attachment-preview-v1`: a small copy of an image attachment. */
   attachmentPreview: (attachmentId: string) => `/v1/attachments/${segment(attachmentId)}/preview`,
+  /** `attachment-poster-v1`: a small picture of a video attachment, with its size and length. */
+  attachmentPoster: (attachmentId: string) => `/v1/attachments/${segment(attachmentId)}/poster`,
+  /** `attachment-ranges-v1`: a part of an attachment, for a player that does not wait for the whole file. */
+  attachmentRange: (attachmentId: string, start: number, length: number) =>
+    `/v1/attachments/${segment(attachmentId)}/bytes?start=${start}&length=${length}`,
   sharedFiles: "/v1/shared-files",
   workspaceFiles: "/v1/workspace-files",
   // The WebSocket upgrade path, not a JSON endpoint.

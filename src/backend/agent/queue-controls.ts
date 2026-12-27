@@ -14,9 +14,10 @@ import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { agentForThread } from "../agent-tasks/thread-runtime";
 import type { ChannelAssignment } from "../channel-store";
+import type { CodingTurnBlock } from "../coding-completion/coding-chats";
 import { promptMessage } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
-import { type MailboxStore, QUEUE_EDIT_HOLD_MS } from "../mailbox-store";
+import { type DeliveryContext, type MailboxStore, QUEUE_EDIT_HOLD_MS } from "../mailbox-store";
 import { decodeRecordResponse } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { CustomEndpoints } from "./custom-endpoints";
@@ -39,6 +40,10 @@ export interface QueueControlsHooks {
   /** The tabs and threads of this agent, as the tags of a steered message name them. */
   /** `threadId` is the public thread that gets the prompt. */
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
+  /** A message is about to reach a provider: coding work stores a request that it did not read yet. */
+  requestStarts?(context: DeliveryContext): void;
+  /** The criteria of open coding work for the chat of this delivery, when its session does not have them. */
+  codingBlock?(agentId: string, taskId: string | null, providerThreadId: string): CodingTurnBlock | null;
 }
 
 export interface QueueControlsOptions {
@@ -326,6 +331,11 @@ export class QueueControls {
     yield* this.#mailbox.markSteering(input.deliveryId, turnId).pipe(toQueueOperationFailed);
     this.#mailboxSync.emitQueue(agent.id);
     const note = steerNoteFor(providerForAgent(agent), context.delivery.sender, context.delivery.text);
+    yield* queueStep(() => this.#hooks.requestStarts?.(context));
+    const codingBlock =
+      context.delivery.sender.kind === "routine" || context.delivery.text.trimStart().startsWith("/")
+        ? null
+        : this.#hooks.codingBlock?.(agent.id, this.#mailbox.taskIdForDelivery(input.deliveryId), session);
     yield* client
       .request(
         "turn/steer",
@@ -333,7 +343,7 @@ export class QueueControls {
           threadId: session,
           expectedTurnId: turnId,
           clientUserMessageId: input.deliveryId,
-          input: [
+          input: withCodingBlock(providerForAgent(agent), codingBlock?.text, [
             // A block of its own, as the turn context blocks are, so history readers remove it.
             ...(note ? [{ type: "text" as const, text: note }] : []),
             ...deliveryPromptInput(context, {
@@ -352,7 +362,7 @@ export class QueueControls {
               tags: this.#hooks.tagReferences(agent.id, publicThreadId),
               steerFramedAsUser: providerForAgent(agent) === "claude",
             }),
-          ],
+          ]),
         },
         decodeRecordResponse,
       )
@@ -373,6 +383,7 @@ export class QueueControls {
           ),
         ),
       );
+    codingBlock?.sent();
     yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
     yield* queueStep(() => {
       // A side thread reads no mailbox copies, so the steered message joins it here, as its provider
@@ -407,6 +418,19 @@ export function steerNoteFor(provider: AgentProvider, sender: QueueDelivery["sen
   if (PROVIDERS_THAT_FRAME_STEERS.has(provider)) return null;
   if (sender.kind === "user") return text.startsWith("/") ? null : steerNote("user");
   return sender.kind === "agent" ? steerNote("teammate") : null;
+}
+
+/** Puts the block in front of a steer. Grok reads only the first text of a steer, so its block joins that text. */
+function withCodingBlock<Item extends { type: string }>(
+  provider: AgentProvider,
+  block: string | undefined,
+  input: readonly (Item | { type: "text"; text: string })[],
+): (Item | { type: "text"; text: string })[] {
+  if (!block) return [...input];
+  const [first, ...rest] = input;
+  return provider === "grok" && first && "text" in first
+    ? [{ type: "text", text: `${block}\n\n${first.text}` }, ...rest]
+    : [{ type: "text", text: block }, ...input];
 }
 
 /** The message cannot steer the running turn, so it stays queued. A refusal, not a failure. */

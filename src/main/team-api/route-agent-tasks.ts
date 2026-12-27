@@ -12,7 +12,6 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
-import { AGENT_THREAD_LINEAGE_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_QUEUE_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
 import { AGENT_THREAD_REQUESTS_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-requests-v1";
 import { AGENT_THREAD_RUNTIME_LIMIT } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
@@ -41,6 +40,7 @@ import {
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
+import { threadLineage } from "./route-agent-thread-lineage";
 
 /**
  * The frozen `agent-tasks-v1` snapshot carries a limit of 1 to 4. A higher host default goes out as 4:
@@ -157,17 +157,7 @@ export async function routeAgentTasks(
           })
           .slice(0, 50)
       : [];
-    const lineage = canChat
-      ? full.tasks
-          .flatMap(({ id, parent }) =>
-            parent &&
-            !hiddenAgentIds.has(parent.parentAgentId) &&
-            agentAccessRank(context.agentLevel(parent.parentAgentId)) >= agentAccessRank("chat")
-              ? [{ taskId: id, ...parent }]
-              : [],
-          )
-          .slice(0, AGENT_THREAD_LINEAGE_LIMIT)
-      : [];
+    const lineage = canChat ? threadLineage(context, tasks, full, hiddenAgentIds) : [];
     const reads = canChat ? tasks.listTaskReads(agentId, member.id, markerExclusionsForCapabilities(capabilities)) : [];
     const rawQueues = canChat
       ? full.tasks

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AgentQueueWaits } from "@pokebots/contracts/ipc";
 import { AGENT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -94,6 +95,7 @@ import {
   parseSetAgentSessionSetting,
   parseSetSidebarPinsInput,
   parseUpdateThreadSettlementInput,
+  queueWaitsFromQueues,
   remoteBrowserSecretResponse,
   type SessionMachines,
   type SessionPlacementResult,
@@ -118,6 +120,11 @@ import {
   AGENT_QUEUE_TASK_CAPABILITY,
   AGENT_QUEUE_TASK_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_QUEUE_WAITS_CAPABILITY,
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -153,6 +160,11 @@ import {
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_PURPOSE_CAPABILITY,
+  AGENT_THREAD_PURPOSE_ROUTES,
+  withAgentThreadPurposes,
+} from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -1508,6 +1520,29 @@ export function agentIpcHandlers({
           );
         },
       }),
+      // An older host has no waits route: its queue data shows what waits, with no reason.
+      listQueueWaits: scopedQueryHandler({
+        local: (): AgentQueueWaits => ({ waits: service.listQueueWaits(), now: new Date().toISOString(), live: true }),
+        remote: async (serverId): Promise<AgentQueueWaits> => {
+          if (remoteServers.supportsCapability(serverId, AGENT_QUEUE_WAITS_CAPABILITY)) {
+            const read = await runCauseEffect(
+              remoteServers.request(serverId, AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
+            );
+            return { ...read, live: true };
+          }
+          const queues = remoteServers.supportsCapability(serverId, AGENT_ACTIVE_QUEUES_CAPABILITY)
+            ? (
+                await runCauseEffect(
+                  remoteServers.request(serverId, AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {
+                    method: "POST",
+                    body: {},
+                  }),
+                )
+              ).queues
+            : [];
+          return { waits: queueWaitsFromQueues(queues), now: new Date().toISOString(), live: false };
+        },
+      }),
       // A joined server has open waits through `agent-waits-v1`. An older host has no route for them, so
       // the composer shows none there and keeps working.
       listWaits: scopedHandler(parseAgentId, {
@@ -1588,6 +1623,22 @@ export function agentIpcHandlers({
                   init,
                 )
               : Effect.succeed(snapshot);
+          // Only a thread that an agent started has a purpose, so another list needs no read.
+          const withPurposes = (snapshot: import("@pokebots/contracts/ipc").AgentTasksSnapshot) =>
+            remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY) &&
+            snapshot.tasks.some((task) => task.origin === "agent")
+              ? remoteServers
+                  .request(
+                    serverId,
+                    AGENT_THREAD_PURPOSE_ROUTES.list,
+                    (value) => withAgentThreadPurposes(snapshot, value),
+                    init,
+                  )
+                  .pipe(
+                    // The threads show as chats until the next read. Without this, the agent had no thread list.
+                    Effect.catch(() => Effect.succeed(snapshot)),
+                  )
+              : Effect.succeed(snapshot);
           if (remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY)) {
             return runCauseEffect(
               remoteServers
@@ -1598,6 +1649,7 @@ export function agentIpcHandlers({
                     summaryTaskReads.set(taskReadsKey(serverId, agentId), { reads, fetchedAt: Date.now() });
                     return snapshot;
                   }),
+                  Effect.flatMap(withPurposes),
                   Effect.flatMap(withPending),
                 ),
             );
@@ -1675,6 +1727,7 @@ export function agentIpcHandlers({
               if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
               // A thread that picked its own model shows it; one that follows its agent shows none.
               if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
+              snapshot = yield* withPurposes(snapshot);
               return yield* withPending(queues ? withAgentThreadQueues(snapshot, queues) : snapshot);
             }),
           );
@@ -1839,6 +1892,19 @@ export function agentIpcHandlers({
             taskId: parsed.taskId,
             title: parsed.title,
           }),
+      }),
+      // The action is hidden on a host without `agent-thread-purpose-v1`, which names no internal thread.
+      promoteTask: scopedHandler(parseAgentTask, {
+        local: (parsed) => service.promoteTask(parsed),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_PURPOSE_ROUTES.promote, acceptEmpty, {
+              method: "POST",
+              body: agentTaskBody(parsed),
+            }),
+          );
+        },
       }),
       // A joined server changes the model of one thread through `agent-thread-runtime-v1`. The picker
       // of a thread is hidden on a host without it, so an older host never gets this call.
