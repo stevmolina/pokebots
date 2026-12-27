@@ -142,25 +142,19 @@ export function codingWakeText(work: CodingWork, blockers: readonly CodingBlocke
           : "GitHub confirms that the pull request of your coding request is open and ready for the person:",
       ...work.pullRequests.map((pull) => {
         const sha = pull.status?.state === "merged" ? pull.status.mergeSha : null;
-        return `- ${pullRequestUrl(pull)}${sha ? ` (merge commit ${sha})` : merged ? ` (${pull.status?.state})` : ""}`;
+        return `- ${pullRequestUrl(pull)}${sha ? ` (merge commit ${sha.slice(0, 12)})` : merged ? ` (${pull.status?.state})` : ""}`;
       }),
       ...(work.criteria.deployment ? ["The deployment is confirmed too."] : []),
+      "",
       "Follow the after-merge rules of the repository, then report the final result to the person. Name each pull request and its state.",
     ].join("\n");
   }
+  // The person sees this message too. The rest of the criteria, the tool and the ship skill are in the hidden block.
   return [
-    "The host still holds your coding request open. It is complete only when:",
-    ...criteriaLines(work).map((line) => `- ${line}`),
-    "",
-    "Missing now:",
+    "The host still holds your coding request open. Missing now:",
     ...blockers.map((blocker) => missingLine(work, blocker)),
-    ...(work.pullRequests.length > 0 ? ["", "Pull requests of this work:", ...pullRequestLines(work)] : []),
     "",
-    "Load the ship skill. Continue the work yourself or with a worker. First look at what exists: the branch, the worktree, the pull requests and the workers. Do not start duplicate work.",
-    "If a pull request of this work is not in the list, call `openbot.coding_work` with `add_pull_request`.",
-    "If only a person can decide, call `openbot.coding_work` with `needs_user` and one precise question.",
-    ...(work.pullRequests.length === 0 && !work.explicit
-      ? ["If the request needs no code change, call `openbot.coding_work` with `release`."]
-      : []),
+    `It is complete when: ${criteriaLines(work).slice(0, -1).join(" ")}`,
+    "Follow the ship skill until then. Look first at the branch, the pull requests and the workers that exist. If only a person can decide, use `needs_user`.",
   ].join("\n");
 }

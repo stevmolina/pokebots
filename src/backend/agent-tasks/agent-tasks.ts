@@ -22,6 +22,7 @@ import {
   agentComputerUseEnabled,
   agentTaskLimit,
   type BranchAgentTaskInput,
+  CODING_SENDER_ID,
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentTaskActivity,
@@ -33,7 +34,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
-import { CODING_SENDER_ID, isAutomaticSender } from "../agent/automatic-senders";
+import { isAutomaticSender } from "../agent/automatic-senders";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import type { TaskLanes } from "../agent/drain-scheduler";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";

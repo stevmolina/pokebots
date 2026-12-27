@@ -153,6 +153,7 @@ import {
   agentNewChatAllowed,
   agentTaskLimit,
   type BusyMessageMode,
+  CODING_SENDER_ID,
   CONTEXT_RESET_ITEM_TYPE,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -204,7 +205,7 @@ import {
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
-import { CODING_SENDER_ID, isAutomaticSender } from "./agent/automatic-senders";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
 import type { BrainStartContextSource } from "./agent/brain-start-context";

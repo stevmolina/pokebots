@@ -58,6 +58,7 @@ import {
   agentNewChatAllowed,
   agentPermissionLevel,
   agentQuickAcknowledgementEnabled,
+  CODING_SENDER_ID,
   COMPUTER_USE_MCP_SERVER_ID,
   channelAllowsBrowser,
   channelBrowserAgent,
@@ -164,7 +165,6 @@ import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
-import { CODING_SENDER_ID } from "./automatic-senders";
 import { loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,

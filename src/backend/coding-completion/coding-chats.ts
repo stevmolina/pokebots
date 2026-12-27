@@ -1,10 +1,10 @@
 import type { AgentTurnCompletedEvent, ConversationMessageSender } from "@pokebots/contracts/ipc";
-import { SIGNED_OUT_CHANNEL_MEMBER_ID } from "@pokebots/contracts/ipc";
+import { CODING_SENDER_ID, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@pokebots/contracts/ipc";
 import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AttentionRegistry } from "../agent/attention-registry";
-import { CODING_SENDER_ID, isAutomaticSender } from "../agent/automatic-senders";
+import { isAutomaticSender } from "../agent/automatic-senders";
 import { CODING_WORK_BLOCK_END, CODING_WORK_BLOCK_START } from "../agent/developer-instructions";
 import type { AgentStore } from "../agent-store";
 import { type PullRequestRef, pullRequestKey, threadPullRequests } from "../agent-tasks/thread-pull-requests";

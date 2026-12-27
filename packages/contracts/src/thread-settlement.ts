@@ -163,6 +163,9 @@ export function parseUpdateThreadSettlementInput(value: unknown): UpdateThreadSe
   };
 }
 
+/** The sender id of a host message that wakes a chat for open coding work. No person wrote such a message. */
+export const CODING_SENDER_ID = "coding-completion";
+
 /** The key of one chat in a member's state. */
 export function threadSettlementKey(agentId: string, threadId: string): string {
   return JSON.stringify([agentId, threadId]);
