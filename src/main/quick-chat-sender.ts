@@ -19,7 +19,7 @@ interface Failure {
   readonly cause: unknown;
 }
 
-export interface QuickChatMessage {
+interface QuickChatMessage {
   serverId: string;
   agentId: string;
   text: string;

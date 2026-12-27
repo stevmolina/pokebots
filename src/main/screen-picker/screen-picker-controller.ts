@@ -63,7 +63,7 @@ export interface ScreenPick {
 }
 
 /** A window that stays above the overlays, such as the Quick Chat bar. */
-export interface ScreenPickerAboveWindow {
+interface ScreenPickerAboveWindow {
   window: BrowserWindow;
   /** The parts that the user sees and clicks, in DIP in the desktop. Missing: the whole window. */
   rects?: Rectangle[];

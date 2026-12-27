@@ -587,12 +587,20 @@ It uses the window kind, the pointer rules and the chat log of the agent dock.
 - `src/main/quick-chat-settings.ts` applies the saved choice (`pokebots-quick-chat-v1.json`) to the
   window, the global shortcut and the menu bar item. Quick Chat is off until the user turns it on. A
   shortcut that another app holds stays the choice of the user, and Settings shows that it is taken.
-- The screen picker connects through `src/main/screen-picker/screen-picker-port.ts`. The page gets only
-  the chips of the picks. Main adds the pictures and the text to the message.
+- `src/main/screen-picker/screen-picker-controller.ts` is Point and Chat. While it runs, one transparent
+  overlay on each display takes the pointer. A target finder for each system (macOS, Windows, X11) reads
+  the windows and items under it. A picture is made only after a click or a drag, and it stays in memory
+  until the message goes out. The page of the bar gets only the chips of the picks.
+- `src/main/quick-chat-sender.ts` sends the picks: each picture is a PNG attachment, and its app name,
+  window title, page and selected text are a `quote` tag with the id `screen:<n>`
+  (`packages/contracts/src/screen-context.ts`). Each server in the support window takes both, so there is
+  no capability for it. A retry uses the pictures that already arrived.
 - A server and native Wayland have no window above the apps, so Settings says that Quick Chat does not
   work there. The browser client and the phone have no Quick Chat for the same reason.
 
 `bun scripts/linux-quick-chat-e2e.ts` runs it on an X11 desktop after `bun run build`.
+`bun scripts/linux-point-and-chat-e2e.ts` picks from other apps and reads what the agent of this computer,
+of a joined server and of an older server got.
 
 ## Agent chat colours
 

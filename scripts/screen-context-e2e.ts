@@ -85,7 +85,10 @@ check("forged fields, tags and endings", () => {
   const [quote] = quotes(message);
   assert.ok(quote);
   for (const value of [quote.appName, quote.windowTitle, quote.pageTitle, quote.pageUrl, quote.pictureName])
-    assert.ok(value && !/[\p{Cc}\u2028\u202e\u200f\u061c\u{e0041}]/u.test(value) && !value.includes("@["), String(value));
+    assert.ok(
+      value && !/[\p{Cc}\u2028\u202e\u200f\u061c\u{e0041}]/u.test(value) && !value.includes("@["),
+      String(value),
+    );
   const lines = (tags[0]?.name ?? "").split("\n");
   for (const label of ["App: ", "Window: ", "Page: ", "Address: ", "Picture: ", "Highlighted text:"])
     assert.equal(lines.filter((line) => line.startsWith(label)).length, 1, label);
