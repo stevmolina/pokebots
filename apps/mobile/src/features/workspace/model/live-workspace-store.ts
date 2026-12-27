@@ -11,6 +11,8 @@ export interface LiveWorkspaceState {
   activityByServer: Record<string, MobileAgentActivities>;
   /** The chats that wait for work after their turn ended, by server: the agent id and the task id, or `main`. */
   backgroundWorkByServer: Record<string, readonly string[]>;
+  /** The agents whose last turn in their own chat failed, by server, from the host's last runtime snapshot. */
+  failedChatsByServer: Record<string, readonly string[]>;
   /** The last reply time of each own chat, by server and agent id, from the host's last runtime snapshot. */
   mainMessageAtByServer: Record<string, Readonly<Record<string, number>>>;
   /** How full each chat's context is, by server, from the host's last runtime snapshot. */
@@ -38,6 +40,7 @@ export class LiveWorkspaceStore {
   #state: LiveWorkspaceState = {
     activityByServer: {},
     backgroundWorkByServer: {},
+    failedChatsByServer: {},
     mainMessageAtByServer: {},
     contextByServer: {},
     threadWaitsByServer: {},

@@ -19,6 +19,7 @@ import { type AgentTaskLists, taskUnreadKey } from "../agent-tasks/agent-tasks-s
 import { createBackgroundReads } from "../agent-tasks/background-reads";
 import { createBackgroundTaskEvents } from "../agent-tasks/background-task-events";
 import { useDynamicIsland } from "../dynamic-island/dynamic-island-context";
+import { createQueueWaits } from "../queue-waits/queue-waits";
 import { createMachineRooms } from "../shared-rooms/all-machines-rooms-store";
 import { receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { createAllMachinesSectionOrder } from "./all-machines-section-order";
@@ -194,6 +195,7 @@ const AllMachines = createSimpleContext({
       }),
     );
     const activity = createMachineActivity({ coordinator: dynamicIslandCoordinator, enabled: active, activeServerId });
+    const queueWaits = createQueueWaits();
     /** The chosen machine. One that the app no longer lists shows all of them. */
     const filter = createMemo(() => {
       const serverId = chosenFilter();
@@ -318,6 +320,7 @@ const AllMachines = createSimpleContext({
           unreadReplies,
           lists,
           serverId,
+          queueWaits: queueWaits.waits(serverId),
         });
         const state = machineState(server);
         const reconnecting =

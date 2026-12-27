@@ -4,6 +4,8 @@ import {
   AGENT_PROVIDERS,
   AGENT_WELCOME_ITEM_TYPE,
   type AgentModelOption,
+  type AgentQueueWait,
+  type AgentQueueWaitReason,
   type AgentSummary,
   CHANNEL_RESUME_ITEM_TYPE,
   type QueueDelivery,
@@ -653,6 +655,64 @@ export class DrainScheduler {
     // In the order of the drain. `#heldByMachine` is not called here: it records the lane as waiting.
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
     return this.#heldBy(lane) ?? this.#providerHold(agentId, taskId) ?? (heldByMachine ? "machine" : null);
+  }
+
+  /**
+   * Each chat (own chat or side thread) with a message that waits for its turn or starts, and why. It
+   * names the oldest message of a person, else the head of the queue. A read with no side effects:
+   * `#heldByMachine` is not called here, because it records the lane as waiting.
+   */
+  queueWaits(): AgentQueueWait[] {
+    return this.#slots.round(() => this.#readQueueWaits());
+  }
+
+  #readQueueWaits(): AgentQueueWait[] {
+    const waits: AgentQueueWait[] = [];
+    const agentIds = new Set(this.#store.list().map((agent) => agent.id));
+    for (const lane of this.#mailbox.openChatLanes()) {
+      const { agentId, taskId, deliveries } = lane;
+      if (!agentIds.has(agentId) || this.#hooks.isDeleting(agentId)) continue;
+      if (taskId !== null && this.#tasks.threadId(taskId) === null) continue;
+      if (deliveries.some((delivery) => delivery.status === "running") || this.#laneTurnActive(lane)) continue;
+      const starting = deliveries.filter((delivery) => delivery.status === "starting");
+      const pool = starting.length > 0 ? starting : deliveries;
+      const first = pool.find((delivery) => delivery.fromPerson) ?? pool[0];
+      if (!first) continue;
+      waits.push({
+        agentId,
+        taskId,
+        deliveryId: first.id,
+        state: starting.length > 0 ? "starting" : "queued",
+        reason: starting.length > 0 ? null : this.#waitReason(lane),
+        since: first.createdAt,
+      });
+    }
+    return waits;
+  }
+
+  /** The hold of a queued lane, in the order of the drain, as a reason that a person reads. */
+  #waitReason(lane: Lane): AgentQueueWaitReason | null {
+    const hold = this.#heldBy(lane) ?? this.#providerHold(lane.agentId, laneTaskId(lane));
+    switch (hold) {
+      case null:
+        if (!this.#memory.mayDrain(lane.agentId)) return "low-memory";
+        if (!this.#slotWaiters.has(laneKey(lane))) return null;
+        return this.#slots.agentShareFull(laneKey(lane)) ? "agent-busy" : "server-full";
+      case "usage-limit":
+      case "sign-in":
+        return hold;
+      case "providers-not-ready":
+      case "provider-cli-replaced":
+      case "provider-start":
+      case "agent-client-changing":
+        return "provider-starting";
+      case "deleting":
+      case "task-closed":
+      case "runner-away":
+        return "other";
+      default:
+        return "agent-busy";
+    }
   }
 
   /**

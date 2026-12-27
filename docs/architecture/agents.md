@@ -672,6 +672,16 @@ memory value of a server (2, 8 or 16), else no limit on a desktop computer. Low 
 reads and sets both host values on `host-turn-limits-v1` (owner or admin), and a save drains the
 queues again, so a higher limit starts waiting turns at once.
 
+A message that waits is shown, never read as finished. `DrainScheduler.queueWaits` gives one
+`AgentQueueWait` for each chat (the agent's own chat and each side thread) that has no turn and has an
+open message: `queued` or `starting`, when the host accepted the message, and for `queued` a reason
+(`server-full`, `low-memory`, `agent-busy`, `usage-limit`, `sign-in`, `provider-starting` or `other`).
+The read changes nothing. `QueueWaitTracker` sends `queue-waits-changed` only when a wait appears,
+changes or ends, and checks again every 5 seconds only while a wait exists. Desktop, web and phone
+derive the chat state with `chatRun` and `taskQueueStatus` (`packages/team-client/src/chat-state.ts`):
+needs the user, usage limit, working, starting, queued, failed, done. A queued chat stays in Working.
+`scripts/queue-wait-status-e2e.ts` checks it.
+
 A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
 an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
 background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message

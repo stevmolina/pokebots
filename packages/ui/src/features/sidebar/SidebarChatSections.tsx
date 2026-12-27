@@ -11,6 +11,7 @@ import { Button, buttonVariants, Check, ContextMenu, RotateCcw, Square, toast } 
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { QueueWaitText, queueStatusLabel } from "../conversation/QueueWaitStatus";
 import { ChatListLoadMore } from "../conversation/threads/AgentSessions";
 import { ChatActivityMark, chatActivityLabel } from "../conversation/threads/ChatActivityMark";
 import { chatAttentionLabel } from "../conversation/threads/chat-groups";
@@ -257,6 +258,7 @@ function SidebarChatSectionRow(cardProps: {
   const restoreLabel = () =>
     cardProps.group === "snoozed" ? t("conversation.chats.bringBack") : t("sidebar.thread.unsettle");
   const step = () => row().activity.step ?? "working";
+  const queued = () => (working() && !row().activity.reconnecting ? (row().activity.queue ?? undefined) : undefined);
   const attention = () =>
     (cardProps.group === "needsYou" || cardProps.group === "working") && state() === "needsYou"
       ? chatAttentionLabel(row().phase, row().activity.waitReason, t)
@@ -265,13 +267,19 @@ function SidebarChatSectionRow(cardProps: {
   // A chat that the member read stays in Done without the unread mark.
   const unread = () => cardProps.group === "done" && state() === "doneUnread";
   const hasAction = () => Boolean(stop() || cardProps.onSettle || cardProps.onRestore);
+  const workLabel = () => {
+    const status = queued();
+    if (status) return queueStatusLabel(status, t);
+    return working() && !row().activity.reconnecting ? chatActivityLabel(step(), t) : undefined;
+  };
   const label = () =>
     [
       row().title,
       row().chat.agent.name,
       row().activity.reconnecting ? t("sidebar.thread.reconnecting") : undefined,
       attention(),
-      working() && !row().activity.reconnecting ? chatActivityLabel(step(), t) : undefined,
+      // The time is not part of the label, so a screen reader does not say it again each second.
+      workLabel(),
       unread() ? t("sidebar.chat.unread") : undefined,
     ]
       .filter(Boolean)
@@ -304,10 +312,18 @@ function SidebarChatSectionRow(cardProps: {
             </span>
             <span class="sidebar-work-meta" dir="auto">
               {row().chat.agent.name}
+              <Show when={queued()}>
+                {(status) => (
+                  <>
+                    {" · "}
+                    <QueueWaitText status={status()} />
+                  </>
+                )}
+              </Show>
             </span>
           </span>
           <span class="sidebar-work-end" aria-hidden="true">
-            <Show when={working()}>
+            <Show when={working() && !queued()}>
               <ChatActivityMark
                 activity={step()}
                 reconnecting={row().activity.reconnecting}

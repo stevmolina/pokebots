@@ -306,6 +306,13 @@ export interface MailboxStoredFile {
   createdAt: string | null;
 }
 
+export interface OpenChatLane {
+  agentId: string;
+  /** The side thread, or null for the agent's own chat. */
+  taskId: string | null;
+  deliveries: Array<{ id: string; status: QueueDeliveryStatus; fromPerson: boolean; createdAt: string }>;
+}
+
 export interface DeliveryContext {
   agentTaskResult?: true;
   delivery: QueueDelivery;
@@ -1363,6 +1370,38 @@ export class MailboxStore {
     return deliveries.map((delivery) =>
       this.#publicDelivery(delivery, positions, this.#requireMessage(delivery.messageId, messages)),
     );
+  }
+
+  /**
+   * The open deliveries of each agent's own chat and side threads, in queue order, in one pass over the
+   * mailbox: what the waits of the chats read. Channel and external conversation work is left out.
+   */
+  openChatLanes(): OpenChatLane[] {
+    const open = this.#state.deliveries.filter(
+      (delivery) =>
+        isActiveDelivery(delivery) && !waitsForPlanContinuation(delivery) && !delivery.agentTaskStopRequested,
+    );
+    if (open.length === 0) return [];
+    const messages = this.#messagesById();
+    const lanes = new Map<string, OpenChatLane>();
+    for (const delivery of open.sort(compareQueueOrder)) {
+      const laneId = this.#laneOf(delivery, messages);
+      if (laneId !== null && (laneId === MESSAGING_LANE || laneChannelId(laneId) !== null)) continue;
+      const key = `${delivery.recipientAgentId}\u0000${laneId ?? ""}`;
+      let lane = lanes.get(key);
+      if (!lane) {
+        lane = { agentId: delivery.recipientAgentId, taskId: laneId, deliveries: [] };
+        lanes.set(key, lane);
+      }
+      const message = this.#requireMessage(delivery.messageId, messages);
+      lane.deliveries.push({
+        id: delivery.id,
+        status: delivery.status,
+        fromPerson: message.sender.kind === "user",
+        createdAt: message.createdAt,
+      });
+    }
+    return [...lanes.values()];
   }
 
   /** Whether a delivery of this lane is starting or running: the agent's own chat when `taskId` is null. */

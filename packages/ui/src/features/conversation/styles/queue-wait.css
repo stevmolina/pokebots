@@ -1,0 +1,21 @@
+.queue-wait-line {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+  padding-block: var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: 18px;
+}
+
+.queue-wait-line svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-block-start: 2px;
+}
+
+.queue-wait-time {
+  font-variant-numeric: tabular-nums;
+}

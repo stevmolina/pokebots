@@ -6,6 +6,7 @@ import type {
   AgentEvent,
   AgentModelChoice,
   AgentProviderId,
+  AgentQueueWait,
   AgentStatus,
   AgentTask,
   AgentTaskRuntime,
@@ -183,6 +184,8 @@ export interface ConversationChannelSettingsPaneProps {
 }
 
 export interface ConversationProps {
+  /** The messages of this server that wait for their turn, of each chat. */
+  queueWaits?: AgentQueueWait[] | undefined;
   /** A channel, in place of an agent. Read once, when the view opens. */
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;

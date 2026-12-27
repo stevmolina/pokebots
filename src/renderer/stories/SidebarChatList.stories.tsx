@@ -13,7 +13,11 @@ import { accountUsageProviderRows } from "@pokebots/ui/features/account/account-
 import type { ThreadItem, ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { Machine } from "@pokebots/ui/features/servers/MachinesPage";
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
-import type { SidebarThreadPhase, SidebarThreadPreference } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
+import type {
+  SidebarThreadActivity,
+  SidebarThreadPhase,
+  SidebarThreadPreference,
+} from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type {
   SidebarActiveThreads,
   SidebarAgentState,
@@ -378,6 +382,39 @@ const workingChats = {
 /** Live chats in Working and Done, Settled closed, then the bots as rows. */
 export const WorkingChats: Story = { args: workingChats };
 export const WorkingChatsOnPhone: Story = { args: { ...workingChats, largeTitle: true } };
+
+type ActivityRow = ReturnType<NonNullable<SidebarAgentThreads["activity"]>>[number];
+
+/** `workingChats` with two chats whose message waits: one for a free turn, one that starts. */
+function waitingChats(waiting: boolean): Story["args"] {
+  const since = new Date(Date.now() - 72_000).toISOString();
+  const queues: Record<string, NonNullable<SidebarThreadActivity["queue"]>> = {
+    "b-video": { state: "queued", reason: "server-full", since },
+    "s-old": { state: "starting", reason: null, since },
+  };
+  return {
+    ...workingChats,
+    agentThreads: {
+      ...workingChats.agentThreads,
+      activity: (agentId: string) =>
+        workingChats.agentThreads.activity(agentId).map((item: ActivityRow) => {
+          const queue = queues[item.id];
+          if (!queue) return item;
+          // Before: without the state of the host the chat read as finished.
+          return {
+            ...item,
+            activity: { ...item.activity, phase: waiting ? "working" : "done", queue: waiting ? queue : null },
+          };
+        }),
+    },
+  };
+}
+
+/** Messages that wait for a turn stay in Working, with the time and the reason. */
+export const QueuedAndStarting: Story = { args: waitingChats(true) };
+export const QueuedAndStartingOnPhone: Story = { args: { ...waitingChats(true), largeTitle: true } };
+/** The same chats as a client without the state showed them: in Done. */
+export const QueuedShownAsDone: Story = { args: waitingChats(false) };
 
 /** Settled open: the settled chats with their time. Hover shows Unsettle. */
 export const SettledOpen: Story = {

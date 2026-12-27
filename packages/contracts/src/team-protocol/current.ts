@@ -29,6 +29,7 @@ import { AGENT_PENDING_RUNTIME_CAPABILITY } from "./agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
+import { AGENT_QUEUE_WAITS_CAPABILITY } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
@@ -391,6 +392,7 @@ export {
   AGENT_PLAN_CARD_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_QUEUE_TASK_CAPABILITY,
+  AGENT_QUEUE_WAITS_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -936,6 +938,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ROOM_THREADS_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_AUTO_CAPABILITY, POKEBOTS],
   [AGENT_THREAD_PURPOSE_CAPABILITY, V10],
+  [AGENT_QUEUE_WAITS_CAPABILITY, POKEBOTS],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

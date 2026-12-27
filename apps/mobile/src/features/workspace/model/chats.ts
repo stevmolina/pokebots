@@ -1,5 +1,7 @@
+import type { AgentQueueWait } from "@pokebots/contracts/ipc";
 import { type AgentTask, THREAD_SETTLEMENT_MAIN_THREAD_ID } from "@pokebots/contracts/ipc";
 import { isInternalTask, raisedWaits, shownChatKey } from "@pokebots/team-client/chat-lineage";
+import type { ChatQueueStatus } from "@pokebots/team-client/chat-state";
 import {
   type ChatActivity,
   type ChatPhase,
@@ -10,8 +12,10 @@ import {
   type ChatVisits,
   chatActivity,
   chatPlaceState,
+  chatRun,
   chatState,
   taskChatPhase,
+  taskQueueStatus,
   visitedChat,
 } from "@pokebots/team-client/chat-state";
 import type { MobileAgentWaitReason } from "./agent-activity";
@@ -19,6 +23,8 @@ import type { MobileAgent } from "./workspace-types";
 
 /** One chat of an agent: its own chat, or a side thread. */
 export interface AgentChat extends ChatSectionItem {
+  /** Its message waits for its turn or starts. */
+  queue?: ChatQueueStatus | undefined;
   /** The thread id of the host: `main` for the agent's own chat, else the task id. */
   id: string;
   agent: MobileAgent;
@@ -71,7 +77,11 @@ export interface ChatFacts {
   raisedWait?: (agent: MobileAgent, taskId: string | null) => MobileAgentWaitReason | undefined;
   /** The chat (`main` or a task id) waits for work after its turn ended: a command, a routine run or an open plan. */
   background: (agent: MobileAgent, chatId: string) => boolean;
+  /** The last turn in the agent's own chat failed. A side thread has its own outcome. */
+  failed?: (agent: MobileAgent) => boolean;
   unread: (agent: MobileAgent, chatId: string) => boolean;
+  /** What the host says about the message of this chat (`main` or a task id) that waits for its turn. */
+  queueWait?: (agent: MobileAgent, chatId: string) => AgentQueueWait | undefined;
   /** `changedAt` is the last change of the chat: a settle of this phone that is older than it no longer counts. */
   settledBy: (serverId: string, agentId: string, chatId: string, changedAt: number) => ChatSettledBy | undefined;
   /** When the user brought the chat back from Settled, in milliseconds. */
@@ -139,6 +149,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
     changedAt: number,
     activity?: string,
     undated = false,
+    queue: ChatQueueStatus | null = null,
   ) => {
     const id = task?.id ?? THREAD_SETTLEMENT_MAIN_THREAD_ID;
     const input = {
@@ -157,6 +168,7 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       changedAt: Math.max(changedAt, facts.reopenedAt(agent.serverId, agent.id, id) ?? 0),
       state: chatState(input),
       activity: phase === "working" ? chatActivity(activity) : undefined,
+      queue: queue ?? undefined,
       snoozedUntil: facts.snoozedUntil(agent, id, phase),
       undated,
       live: facts.live(agent.serverId),
@@ -169,18 +181,21 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
     // `agent.updatedAt` also moves for side threads and settings, so it is not the time of this chat.
     const messageAt = facts.mainMessageAt(agent);
     const ownWait = own?.wait ?? raisedWait(agent, null);
+    const run = chatRun({
+      needsUser: Boolean(ownWait),
+      working: Boolean(own?.working || (live && facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID))),
+      wait: live ? facts.queueWait?.(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID) : undefined,
+      failed: live && facts.failed?.(agent),
+    });
     add(
       agent,
       null,
-      ownWait
-        ? "waiting"
-        : own?.working || (live && facts.background(agent, THREAD_SETTLEMENT_MAIN_THREAD_ID))
-          ? "working"
-          : "idle",
+      run.phase,
       ownWait,
       messageAt ?? time(agent.updatedAt),
       own?.activity,
       messageAt === undefined,
+      run.queue,
     );
     for (const task of facts.tasks(agent)) {
       if (isInternalTask(task)) continue;
@@ -189,10 +204,16 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
       const wait = live ? (facts.taskWait(agent, task) ?? raisedWait(agent, task.id)) : undefined;
       // On an older host, a worker that waits for the user shows, so that the wait does not go unseen.
       if (task.worker && task.purpose === undefined && wait === undefined) continue;
-      const phase = taskChatPhase(live ? task : restingTask(task), {
+      const taskPhase = taskChatPhase(live ? task : restingTask(task), {
         waiting: wait !== undefined,
         busy: live && facts.background(agent, task.id),
       });
+      // The host knows of a waiting message before the task list is read again.
+      const queue =
+        live && taskPhase !== "waiting" && taskPhase !== "limited"
+          ? taskQueueStatus(task, facts.queueWait?.(agent, task.id))
+          : null;
+      const phase = queue ? "working" : taskPhase;
       add(
         agent,
         task,
@@ -200,6 +221,8 @@ export function agentChats(agents: readonly MobileAgent[], facts: ChatFacts): Pl
         wait,
         time(task.closedAt ?? task.updatedAt),
         live && task.state === "running" && task.activeTurnId ? task.activity : undefined,
+        false,
+        queue,
       );
     }
   }

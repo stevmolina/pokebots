@@ -744,6 +744,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("backgroundWorkByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("failedChatsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("mainMessageAtByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
@@ -1975,6 +1976,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         liveState.update("backgroundWorkByServer", (current) =>
           (current[serverId] ?? []).join("\0") === work.join("\0") ? current : { ...current, [serverId]: work },
         );
+        const failed = event.snapshot.failedTurns.map((turn) => turn.agentId);
+        liveState.update("failedChatsByServer", (current) => {
+          const next = replaceEqualDeep(current[serverId], failed);
+          return next === current[serverId] ? current : { ...current, [serverId]: next };
+        });
         const times = mainMessageTimes(event.snapshot.latestMessages);
         liveState.update("mainMessageAtByServer", (current) => {
           const next = replaceEqualDeep(current[serverId], times);

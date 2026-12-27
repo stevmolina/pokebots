@@ -1,4 +1,5 @@
 import type { ChatWindowTarget, SidebarLayoutAction } from "@pokebots/contracts/ipc";
+import { chatQueueWait } from "@pokebots/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
@@ -139,6 +140,7 @@ export function WorkspaceSidebar(props: {
     turnProgress,
     sendingTurns,
     queues,
+    queueWaits,
     failedTurns,
     subagentTurns,
     backgroundWork,
@@ -251,6 +253,7 @@ export function WorkspaceSidebar(props: {
             lastMessageAt: mainMessageTime(activeServerId(), agent.id),
             messages: conversations[agent.id]?.messages ?? [],
             queue: queues()[agent.id]?.deliveries ?? [],
+            wait: chatQueueWait(queueWaits(), agent.id),
             userAuthor: "you",
             unread: (unreadReplies()[agent.id] ?? 0) > 0,
           }),
@@ -357,6 +360,7 @@ export function WorkspaceSidebar(props: {
           waits,
           raisedWaits: raisedByWork,
           backgroundWorkSince: (agentId, taskId) => backgroundWork()[backgroundWorkKey(agentId, taskId)],
+          queueWaits,
           reconnecting: activeServerReloading,
           openThread: (agentId, threadId) => void selectAgent(agentId, threadId),
           onNew: newAgentThread(),

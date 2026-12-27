@@ -566,6 +566,7 @@ import type {
   SteerQueuedMessageInput,
   UpdateQueuedMessageInput,
 } from "./ipc-queue";
+import type { AgentQueueWaits } from "./ipc-queue-waits";
 import type {
   RemoteDesktopSetupAction,
   RemoteDesktopSetupStatus,
@@ -2128,6 +2129,7 @@ export const IPC_ENDPOINTS = {
     // The open work of the queues of many agents, for the agent rows. A joined server takes it through
     // `agent-active-queues-v1`; null when the host does not have it, and the caller reads each queue.
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
+    listQueueWaits: scopedQuery<AgentQueueWaits>()("agent:list-queue-waits"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
     // The pins of all chats of an agent. A joined server takes both through `message-pins-v1`.

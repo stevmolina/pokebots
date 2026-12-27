@@ -1,4 +1,5 @@
 import type { AgentTask } from "@pokebots/contracts/ipc";
+import { agentsWaitingForTurn, chatQueueWait } from "@pokebots/contracts/ipc";
 import { isInternalTask, shownChatKey } from "@pokebots/team-client/chat-lineage";
 import { MAIN_THREAD_ID, type ThreadStatus } from "@pokebots/ui/features/conversation/threads/thread-types";
 import {
@@ -48,6 +49,7 @@ export function createThreadActivity() {
       }),
       failedTurns: turns.failedTurns(),
       usageLimits: turns.usageLimits(),
+      waitingForTurn: agentsWaitingForTurn(turns.queueWaits()),
     }),
   );
 
@@ -75,6 +77,8 @@ export function createThreadActivity() {
     if (state?.kind === "waiting") return state;
     // A background subagent that runs on after its turn keeps the agent's own chat at work.
     if (turns.sendingTurns()[agentId] !== undefined || turns.subagentTurns()[agentId]) return { kind: "working" };
+    // A message that waits for its turn is work to do, so the chat is not at rest.
+    if (chatQueueWait(turns.queueWaits(), agentId)) return { kind: "working" };
     return isAgentWorking(agentId, turns.activeTurns(), turns.queues()) ? { kind: "working" } : null;
   }
 
@@ -96,6 +100,8 @@ export function createThreadActivity() {
       threadId === MAIN_THREAD_ID ? undefined : tasks.snapshot(agentId)?.tasks.find((entry) => entry.id === threadId);
     const state = threadId === MAIN_THREAD_ID ? mainState(agentId) : task ? sideState(task) : null;
     if (state?.kind === "waiting") return { kind: "waiting", reason: state.reason };
+    if (threadId === MAIN_THREAD_ID && chatQueueWait(turns.queueWaits(), agentId)?.state === "queued")
+      return { kind: "queued" };
     if (state?.kind === "working") return { kind: "working" };
     if (task?.state === "queued") return { kind: "queued" };
     if (task?.outcome === "failed") return { kind: "failed" };
@@ -117,6 +123,7 @@ export function createThreadActivity() {
       limited: turns.usageLimits()[agentId] !== undefined,
       messages: conversations[agentId]?.messages ?? [],
       queue: turns.queues()[agentId]?.deliveries ?? [],
+      wait: chatQueueWait(turns.queueWaits(), agentId),
       userAuthor: "you",
       unread: unread > 0,
     });

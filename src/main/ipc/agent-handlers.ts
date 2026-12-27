@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AgentQueueWaits } from "@pokebots/contracts/ipc";
 import { AGENT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -94,6 +95,7 @@ import {
   parseSetAgentSessionSetting,
   parseSetSidebarPinsInput,
   parseUpdateThreadSettlementInput,
+  queueWaitsFromQueues,
   remoteBrowserSecretResponse,
   type SessionMachines,
   type SessionPlacementResult,
@@ -118,6 +120,11 @@ import {
   AGENT_QUEUE_TASK_CAPABILITY,
   AGENT_QUEUE_TASK_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_QUEUE_WAITS_CAPABILITY,
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -1511,6 +1518,29 @@ export function agentIpcHandlers({
               body: { agentIds },
             }),
           );
+        },
+      }),
+      // An older host has no waits route: its queue data shows what waits, with no reason.
+      listQueueWaits: scopedQueryHandler({
+        local: (): AgentQueueWaits => ({ waits: service.listQueueWaits(), now: new Date().toISOString(), live: true }),
+        remote: async (serverId): Promise<AgentQueueWaits> => {
+          if (remoteServers.supportsCapability(serverId, AGENT_QUEUE_WAITS_CAPABILITY)) {
+            const read = await runCauseEffect(
+              remoteServers.request(serverId, AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
+            );
+            return { ...read, live: true };
+          }
+          const queues = remoteServers.supportsCapability(serverId, AGENT_ACTIVE_QUEUES_CAPABILITY)
+            ? (
+                await runCauseEffect(
+                  remoteServers.request(serverId, AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {
+                    method: "POST",
+                    body: {},
+                  }),
+                )
+              ).queues
+            : [];
+          return { waits: queueWaitsFromQueues(queues), now: new Date().toISOString(), live: false };
         },
       }),
       // A joined server has open waits through `agent-waits-v1`. An older host has no route for them, so

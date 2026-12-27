@@ -3,9 +3,13 @@
 // agent tasks (`AgentTask`) and the settlement of the host (`ThreadSettlementState`).
 
 import {
+  type AgentQueueWait,
+  type AgentQueueWaitReason,
+  type AgentQueueWaitState,
   type AgentTask,
   type AgentTaskActivity,
   isAgentTaskActivity,
+  type QueueDelivery,
   THREAD_VISIT_HOLD_MS,
   type ThreadSettledBy,
 } from "@pokebots/contracts/ipc";
@@ -36,6 +40,112 @@ export const chatListText = {
   search: "common.chatActivity.search",
   newChat: "common.chatActivity.newChat",
 } as const satisfies Record<string, AppTextKey>;
+
+/** A chat with a message that waits for its turn: it counts as work, and its row shows this. */
+export interface ChatQueueStatus {
+  state: AgentQueueWaitState;
+  /** Null while it starts, and when the host does not say why it waits. */
+  reason: AgentQueueWaitReason | null;
+  /** When the host accepted the message, on the clock of this device. Null when not known. */
+  since: string | null;
+}
+
+export const queueStateText = {
+  queued: "common.chatActivity.queued",
+  starting: "common.chatActivity.starting",
+} as const satisfies Record<AgentQueueWaitState, AppTextKey>;
+
+export const queueWaitReasonText = {
+  "server-full": "common.queueWait.serverFull",
+  "low-memory": "common.queueWait.lowMemory",
+  "agent-busy": "common.queueWait.agentBusy",
+  "usage-limit": "common.queueWait.usageLimit",
+  "sign-in": "common.queueWait.signIn",
+  "provider-starting": "common.queueWait.providerStarting",
+  other: "common.queueWait.other",
+} as const satisfies Record<AgentQueueWaitReason, AppTextKey>;
+
+/** The time that a message waited, as `m:ss` or `h:mm:ss`. Never negative. */
+export function queueElapsed(since: string, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - (Date.parse(since) || now)) / 1000));
+  const two = (value: number) => String(value).padStart(2, "0");
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60
+    ? `${minutes}:${two(seconds % 60)}`
+    : `${Math.floor(minutes / 60)}:${two(minutes % 60)}:${two(seconds % 60)}`;
+}
+
+export interface ChatRunInput {
+  /** The chat waits for an approval, an answer or a takeover. */
+  needsUser?: boolean | undefined;
+  /** A provider usage limit holds the chat. */
+  limited?: boolean | undefined;
+  /** A turn runs, or other live work of the chat: background work or a routine run. */
+  working?: boolean | undefined;
+  /** The queue of this chat, as far as the client has it. */
+  deliveries?: readonly Pick<QueueDelivery, "status" | "createdAt">[] | undefined;
+  /** The wait that the host reports for this chat. */
+  wait?: AgentQueueWait | null | undefined;
+  /** The last turn failed. */
+  failed?: boolean | undefined;
+  /** The chat has finished work. */
+  done?: boolean | undefined;
+}
+
+export interface ChatRun {
+  phase: ChatPhase;
+  /** Set only for a `working` chat whose message is queued or starts. */
+  queue: ChatQueueStatus | null;
+}
+
+/**
+ * The one rule for what the work of a chat does now, for the sidebar, the chat and the phone:
+ * needs the member, usage limit, working, starting, queued, failed, done. Pending work is never done.
+ */
+export function chatRun(input: ChatRunInput): ChatRun {
+  const without = (phase: ChatPhase): ChatRun => ({ phase, queue: null });
+  if (input.needsUser) return without("waiting");
+  if (input.limited) return without("limited");
+  if (input.working || input.deliveries?.some((delivery) => delivery.status === "running")) return without("working");
+  const queue = queueStatus(input);
+  if (queue) return { phase: "working", queue };
+  if (input.failed) return without("failed");
+  return without(input.done ? "done" : "idle");
+}
+
+function queueStatus({ wait, deliveries }: ChatRunInput): ChatQueueStatus | null {
+  const starting = deliveries?.find((delivery) => delivery.status === "starting");
+  if (wait?.state === "starting") return { state: "starting", reason: wait.reason, since: wait.since };
+  // The queue can be newer than the wait: a start ends the queued state.
+  if (starting) return { state: "starting", reason: null, since: wait?.since ?? starting.createdAt };
+  if (wait) return { state: "queued", reason: wait.reason, since: wait.since };
+  const queued = deliveries?.find((delivery) => delivery.status === "queued");
+  return queued ? { state: "queued", reason: null, since: queued.createdAt } : null;
+}
+
+const TASK_HOLD_REASONS = {
+  "task-limit": "agent-busy",
+  "agent-restarting": "provider-starting",
+  "usage-limit": "usage-limit",
+  "server-busy": "server-full",
+  "agent-busy": "agent-busy",
+  "one-turn": "agent-busy",
+} as const satisfies Record<NonNullable<AgentTask["hold"]>, AgentQueueWaitReason>;
+
+/** The queued state of a side thread: from the wait of the host, else from the task itself. */
+export function taskQueueStatus(
+  task: Pick<AgentTask, "state" | "hold" | "queuedMessages">,
+  wait?: AgentQueueWait | null,
+): ChatQueueStatus | null {
+  if (task.state === "running" || task.state === "closed") return null;
+  if (wait) return { state: wait.state, reason: wait.reason, since: wait.since };
+  if (task.state !== "queued") return null;
+  return {
+    state: "queued",
+    reason: task.hold ? TASK_HOLD_REASONS[task.hold] : null,
+    since: task.queuedMessages[0]?.createdAt ?? null,
+  };
+}
 
 /** Read only a structured activity field. Progress text can contain a user or provider description. */
 export function chatActivity(activity: string | null | undefined): ChatActivity {
