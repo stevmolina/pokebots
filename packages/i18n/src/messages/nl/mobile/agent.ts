@@ -772,6 +772,10 @@ export const messages = {
   "mobile.agent.instructionsFile.unsupported":
     "Deze host kan het instructiebestand niet bewerken vanaf een extern apparaat.",
   "mobile.agent.runOn.title": "Uitvoeren op",
+  "mobile.agent.runOn.auto": "Auto",
+  "mobile.agent.runOn.autoDescription": "Kiest een computer wanneer je het eerste bericht verstuurt.",
+  "mobile.agent.runOn.autoMachine": "Auto · {machine}",
+  "mobile.agent.runOn.autoPinned": "Deze chat blijft op deze computer totdat je de chat verplaatst.",
   "mobile.agent.runOn.home": "Deze server (thuis)",
   "mobile.agent.runOn.offline": "Offline",
   "mobile.agent.runOn.note":
@@ -782,5 +786,6 @@ export const messages = {
   "mobile.agent.runOn.workMoved": "Het werk is verplaatst naar branch {branch}.",
   "mobile.agent.runOn.workNotGit": "De werkmap is geen git-repository, dus de bestanden blijven op de oude computer.",
   "mobile.agent.runOn.workNoRemote": "De git-repository heeft geen remote, dus het werk blijft op de oude computer.",
+  "mobile.agent.runOn.workStayed": "De werkbestanden zijn op de oude computer gebleven.",
   "mobile.agent.runOn.workFailed": "De nieuwe computer kon branch {branch} niet ophalen. Haal hem zelf op.",
 } as const satisfies PartialTranslation<typeof source>;

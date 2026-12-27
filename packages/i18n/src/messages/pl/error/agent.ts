@@ -200,6 +200,8 @@ export const messages = {
     "Ten komputer nie może uruchamiać sesji tego bota. Wybrać go może tylko członek, do którego należy komputer, na serwerze, gdzie ten członek jest jedynym członkiem.",
   "error.agent.runnerNeedsFullAccess":
     "Bot z dostępem „Tylko obszar roboczy” działa tylko na swoim serwerze. Najpierw wybierz „Pełny dostęp” w ustawieniach bota.",
+  "error.agent.autoUnavailable":
+    "Brak dostępnych urządzeń do automatycznego wyboru. Wybierz urządzenie lub spróbuj później. Pliki lokalne pozostają na pierwotnym urządzeniu.",
   "error.agent.runnerUnknown": "Ten serwer nie zna tej maszyny.",
   "error.agent.runnerNoProvider": "{machine} nie może uruchomić {provider}. Wybierz inny model lub inną maszynę.",
   "error.agent.runnerRefused": "Komputer nie uruchomił tej sesji: {reason}",

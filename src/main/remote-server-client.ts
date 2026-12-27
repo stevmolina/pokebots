@@ -47,7 +47,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Deferred, Effect, Option, Result } from "effect";
 import { decodeRemoteDesktopCapabilities } from "./remote-device-decoding";
 import type { ResponseDecoder } from "./remote-host-decoding";
-import { RemoteReadGate, remoteReadPriority } from "./remote-read-gate";
+import { BACKGROUND_READ_POST_PATHS, RemoteReadGate, remoteReadPriority } from "./remote-read-gate";
 import {
   assumedCompatibility,
   LOCAL_TEAM_PROTOCOL,
@@ -773,30 +773,13 @@ export class RemoteServerClient {
   }
 }
 
-// Each background POST of `remote-read-gate.ts` must be here too.
 const DEDUP_READ_POST_PATHS: ReadonlySet<string> = new Set([
+  ...BACKGROUND_READ_POST_PATHS,
   "/v1/workspace/bootstrap",
-  "/v1/storage/usage",
-  "/v1/storage/channel-files",
-  "/v1/storage/disk",
-  "/v1/storage/user-files",
-  "/v1/agent-tasks/list",
-  "/v1/agent-tasks/summary",
-  "/v1/agent-threads/branches",
-  "/v1/agent-thread-requests/list",
-  "/v1/agent-thread-runtime/list",
-  "/v1/agent-thread-queue/list",
-  "/v1/agent-workers/list",
-  "/v1/agent-thread-lineage/list",
-  "/v1/agent-thread-placement/machines",
-  "/v1/agent-thread-placement/machines-v2",
-  "/v1/agent-thread-placement/list",
-  "/v1/routine-run-places",
-  "/v1/routine-pause-reasons",
-  "/v1/routines-once/list",
   "/v1/admin/browser-profiles",
   "/v1/admin/agents/browser-profile",
   "/v1/admin/browser-proxies",
+  "/v1/browser/tab-profiles",
   "/v1/admin/skills",
 ]);
 

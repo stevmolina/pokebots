@@ -327,8 +327,12 @@ export const ChannelListRow = memo(function ChannelListRow({
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
   const previewLine = useMemo(
-    () => (channel.lastMessage ? markdownPreviewText(channel.lastMessage.text) : t("mobile.channel.list.noMessages")),
-    [channel.lastMessage, t],
+    () =>
+      channel.lastMessage
+        ? (channel.room && channel.lastMessage.authorName ? `${channel.lastMessage.authorName}: ` : "") +
+          markdownPreviewText(channel.lastMessage.text)
+        : t("mobile.channel.list.noMessages"),
+    [channel.lastMessage, channel.room, t],
   );
   const title = channel.title.trim();
   const unread = channel.unreadCount > 0;

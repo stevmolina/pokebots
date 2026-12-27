@@ -46,6 +46,7 @@ export const messages = {
   "sharedRooms.moreAndYou": { one: "{count} más", other: "{count} más" },
   "sharedRooms.shared": "Sala compartida",
   "sharedRooms.badge": "Sala",
+  "sharedRooms.everyoneCount": { one: "{count} bot", other: "{count} bots" },
   "sharedRooms.everyoneDescription": "Responden todos los bots de la sala",
   "sharedRooms.settings": "Ajustes de la sala",
   "sharedRooms.addPeople": "Invitar personas",
@@ -90,4 +91,12 @@ export const messages = {
   "sharedRooms.leaveMember": "El chat pasa a Canales eliminados.",
   "sharedRooms.leaveOwner": "Otra persona pasa a ser propietaria. El chat pasa a Canales eliminados.",
   "sharedRooms.leaveLast": "No queda nadie más en esta sala, así que se elimina. El chat pasa a Canales eliminados.",
+  "sharedRooms.joinHistory": "Al unirte, tendrás acceso a los mensajes anteriores y a los archivos disponibles.",
+  "sharedRooms.joinWithoutBots": "Unirse sin bots",
+  "sharedRooms.inviteToRoom": "Invitar a {name}",
+  "sharedRooms.linkDisclosure":
+    "Cualquiera con el enlace puede unirse a la sala y ver sus mensajes anteriores y archivos disponibles. El enlace admite hasta 25 ingresos en 7 días. Cada propietario decide qué pueden pedir los invitados a sus bots.",
+  "sharedRooms.stopLinksConfirmation":
+    "Quienes tengan un enlace de invitación ya no podrán usarlo para unirse. Quienes ya se unieron conservan su acceso.",
+  "sharedRooms.savedHistory": "Los mensajes guardados se pueden seguir leyendo.",
 } as const satisfies PartialTranslation<typeof source>;

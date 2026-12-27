@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
+  AUTO_MACHINE_ID,
   HOME_MACHINE_ID,
   isAgentTaskRuntime,
   isSafeIndependentServerUrl,
@@ -7,6 +8,8 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
 import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
@@ -55,11 +58,13 @@ export async function routeAgentThreadPlacement(
   const isPlacement =
     method === "POST" && Object.values(AGENT_THREAD_PLACEMENT_ROUTES).some((path) => path === url.pathname);
   const isMachinesV2 = method === "POST" && url.pathname === SESSION_RUNNER_V2_ROUTES.machinesV2;
-  if (!isPlacement && !isMachinesV2) return "unmatched";
+  const auto = method === "POST" && Object.values(AGENT_THREAD_AUTO_ROUTES).some((path) => path === url.pathname);
+  if (!isPlacement && !isMachinesV2 && !auto) return "unmatched";
   if (
     !tasks ||
     !runners ||
     !capabilities.has(AGENT_THREAD_PLACEMENT_CAPABILITY) ||
+    (auto && !capabilities.has(AGENT_THREAD_AUTO_CAPABILITY)) ||
     (isMachinesV2 && !capabilities.has(SESSION_RUNNER_V2_CAPABILITY))
   )
     throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
@@ -83,13 +88,17 @@ export async function routeAgentThreadPlacement(
       .map(({ id, name, kind, online }) => ({ id, name, kind, online }));
     return json(200, { agentId, machines });
   }
-  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.list) return json(200, tasks.listSessionPlacements(agentId));
+  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.list || url.pathname === AGENT_THREAD_AUTO_ROUTES.list) {
+    const { chat, threads, autoTaskIds = [] } = tasks.listSessionPlacements(agentId);
+    return json(200, { agentId, chat, threads, ...(auto ? { autoTaskIds } : {}) });
+  }
   const runOn = body.runOn === null ? null : stringField(body, "runOn");
   // A runner that this member may not choose for this agent is refused here, before anything moves.
-  if (runOn !== null && !runners.machines(member.id, agentId).some((machine) => machine.id === runOn))
+  if (auto !== (runOn === AUTO_MACHINE_ID)) throw new HttpError(400, sourceText("error.agent.runnerUnknown"));
+  if (!auto && runOn !== null && !runners.machines(member.id, agentId).some((machine) => machine.id === runOn))
     throw new HttpError(409, sourceText("error.agent.runnerNotAllowed"));
   if (runOn === HOME_MACHINE_ID) throw new HttpError(400, sourceText("error.agent.runnerUnknown"));
-  if (url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.start) {
+  if (auto || url.pathname === AGENT_THREAD_PLACEMENT_ROUTES.start) {
     const runtime =
       body.provider === undefined
         ? undefined
@@ -115,7 +124,11 @@ async function settle<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof AgentSettingsRefused) throw new HttpError(409, redactText(error.message));
+    if (error instanceof AgentSettingsRefused) {
+      if (error.message === sourceText("error.agent.autoUnavailable"))
+        throw new HttpError(409, error.message, "auto_unavailable");
+      throw new HttpError(409, redactText(error.message));
+    }
     if (error instanceof Error && error.message === sourceText("error.backend.threadStillRunning"))
       throw new HttpError(409, error.message);
     throw error;

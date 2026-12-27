@@ -9,6 +9,7 @@ export const messages = {
   "mobile.workspace.status.reconnecting": "Ponowne łączenie",
   "mobile.workspace.status.attempt": "Próba {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "Ponowna próba za {seconds} s",
+  "mobile.workspace.section.rooms": "Pokoje",
   "mobile.workspace.section.agents": "Agenci",
   "mobile.workspace.error.directoryUnavailable": "Katalog serwerów jest niedostępny.",
   "mobile.workspace.error.sectionsLoadFailed": "Nie udało się wczytać folderów. Spróbuj ponownie.",

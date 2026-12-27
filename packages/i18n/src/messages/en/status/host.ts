@@ -76,6 +76,7 @@ export const messages = defineMessages("status.host", {
   "status.host.peer.TurnFailed": "The local provider could not finish this turn. Check its installation and sign-in.",
   "status.host.peer.Interrupted": "The server restarted during this turn. Check the workspace before you retry.",
   "status.host.peer.SaveFailed": "Save failed.",
+  "status.host.sharedRoomChooseRecipient": "More than one bot matches. Choose the bot from the @ list and send again.",
   "status.host.sharedRoomStopped": "The bots stopped at the limit. Send a message to let them continue.",
   "status.host.sharedRoomNoToolFree":
     "I cannot answer here yet. My owner can change this: in Settings, open Providers and connect Claude, ChatGPT, DeepSeek or OpenRouter.",

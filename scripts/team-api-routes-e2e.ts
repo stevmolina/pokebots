@@ -196,6 +196,8 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
   AGENT_THREAD_PLACEMENT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
@@ -2044,6 +2046,15 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     };
   },
   startTask: (input, sender) => {
+    if (input.runOn === ":auto:") {
+      record("autoStart", input, sender);
+      return Effect.fail(
+        new AgentLifecycleFailed({
+          operation: "choose session machine",
+          cause: new AgentSettingsRefused(sourceText("error.agent.autoUnavailable")),
+        }),
+      );
+    }
     if (input.runtime) {
       record("startTask", input, sender);
       return Effect.succeed({
@@ -3909,6 +3920,38 @@ async function runRouteChecks() {
       ...use,
       json: placement,
     });
+    const autoRequest = {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, [
+        AGENT_THREAD_PLACEMENT_CAPABILITY,
+        AGENT_THREAD_AUTO_CAPABILITY,
+      ]),
+    };
+    const first = { ...placement, text: "First", attachmentDraftIds: [], clientMessageId: "auto-1", runOn: ":auto:" };
+    const autoList = await call("POST", AGENT_THREAD_AUTO_ROUTES.list, { ...autoRequest, json: placement });
+    const unsupportedAuto = await call("POST", AGENT_THREAD_AUTO_ROUTES.start, {
+      token: adaToken,
+      ...use,
+      json: first,
+    });
+    const invalidAuto = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.start, { ...autoRequest, json: first });
+    const noCapacity = await call("POST", AGENT_THREAD_AUTO_ROUTES.start, { ...autoRequest, json: first });
+    const autoInput = callsOf("autoStart")[0]?.[0];
+    check(
+      "Auto needs its own capability and start route, and a refusal is safe to retry",
+      autoList.status === 200 &&
+        isDeepStrictEqual(field(autoList.body, "autoTaskIds"), []) &&
+        field(listReply.body, "autoTaskIds") === undefined &&
+        unsupportedAuto.status !== 200 &&
+        invalidAuto.status !== 200 &&
+        noCapacity.status === 409 &&
+        field(noCapacity.body, "code") === "auto_unavailable" &&
+        callsOf("autoStart").length === 1 &&
+        isDynamicRecord(autoInput) &&
+        autoInput.clientMessageId === "auto-1",
+      [summary(autoList), summary(unsupportedAuto), summary(invalidAuto), summary(noCapacity)],
+    );
     const move = { ...placement, taskId: null, runOn: "fixture-runner" };
     const otherMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: bobToken, ...use, json: move });
     const ownMove = await call("POST", AGENT_THREAD_PLACEMENT_ROUTES.update, { token: adaToken, ...use, json: move });

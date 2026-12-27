@@ -272,6 +272,10 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
       ["POST", "/v1/instance-transfer/export"],
       ["POST", "/v1/instance-transfer-chunks/export/begin"],
       ["POST", "/v1/workspace-directory"],
+      ["POST", "/v1/admin/browser-profiles"],
+      ["POST", "/v1/admin/agents/browser-profile"],
+      ["POST", "/v1/browser/tab-profiles"],
+      ["POST", "/v1/admin/browser-proxies"],
     ];
     for (const [method, path] of bulkRoutes) {
       expect(isBulkRpcPath(path, method), `${method} ${path}`).toBe(true);
@@ -325,6 +329,17 @@ describe("RPC lane routing and remote-peer rpc-bulk lifecycle", () => {
       ["POST", "/v1/attachments"],
       ["DELETE", "/v1/attachments/att-1"],
       ["POST", "/v1/sidebar-layout/actions"],
+      ["POST", "/v1/browser/open"],
+      ["POST", "/v1/browser/preview"],
+      ["GET", "/v1/browser/display"],
+      ["GET", "/v1/browser/tabs"],
+      ["GET", "/v1/browser/control"],
+      ["POST", "/v1/browser/activate"],
+      ["POST", "/v1/browser/navigate"],
+      ["POST", "/v1/browser/load"],
+      ["POST", "/v1/browser/reload"],
+      ["POST", "/v1/browser/close"],
+      ["POST", "/v1/browser/view/sessions"],
     ];
     for (const [method, path] of interactiveRoutes) {
       expect(isBulkRpcPath(path, method), `${method} ${path}`).toBe(false);

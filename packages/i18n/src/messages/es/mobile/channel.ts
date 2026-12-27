@@ -222,6 +222,7 @@ export const messages = {
   "mobile.channel.room.offline": "Sin conexión",
   "mobile.channel.room.removed": "Te quitaron de esta sala.",
   "mobile.channel.room.lineSignedOut": "Sin sesión en Rooms. Inicia sesión desde los ajustes de la sala.",
+  "mobile.channel.room.everyoneMention": { one: "Todos · {count} bot", other: "Todos · {count} bots" },
   "mobile.channel.room.lineOffline": "Los mensajes se envían cuando vuelva la conexión.",
   "mobile.channel.room.linePaused": "Los bots están en pausa en esta sala.",
   "mobile.channel.room.threadReply": "Responder en hilo",
@@ -256,4 +257,21 @@ export const messages = {
   "mobile.channel.room.chooseAlias": "Elegir un alias",
   "mobile.channel.room.alias": "Alias",
   "mobile.channel.room.openWithBots": "Abrir con mis bots",
+  "mobile.channel.room.joinHistory":
+    "Al unirte, tendrás acceso a los mensajes anteriores y a los archivos disponibles.",
+  "mobile.channel.room.joinWithoutBots": "Unirse sin bots",
+  "mobile.channel.room.searchBots": "Buscar bots",
+  "mobile.channel.room.noMatchingBots": "Ningún bot coincide con la búsqueda.",
+  "mobile.channel.room.botsLoading": "Cargando bots…",
+  "mobile.channel.room.botsDisconnected": "Este servidor está desconectado.",
+  "mobile.channel.room.linkDisclosure":
+    "Cualquiera con el enlace puede unirse a {name} y ver sus mensajes anteriores y archivos disponibles. El enlace admite hasta 25 ingresos en 7 días. Cada propietario decide qué pueden pedir los invitados a sus bots.",
+  "mobile.channel.room.stopLinksConfirmation":
+    "Quienes tengan un enlace de invitación ya no podrán usarlo para unirse. Quienes ya se unieron conservan su acceso.",
+  "mobile.channel.room.leaveOwnerKeepsHistory":
+    "Otro miembro pasa a ser propietario. El chat pasa a Canales eliminados.",
+  "mobile.channel.room.leaveLastKeepsHistory":
+    "La sala se cierra porque no quedan otros miembros. El chat pasa a Canales eliminados.",
+  "mobile.channel.room.openCreatedRoom": "Abrir sala",
+  "mobile.channel.room.savedHistory": "Los mensajes guardados se pueden seguir leyendo.",
 } as const satisfies PartialTranslation<typeof source>;

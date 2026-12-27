@@ -17,8 +17,12 @@ import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentSummary, AgentTask, ConversationPage } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_FAST_MODE_ROUTES } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { MESSAGE_DELETE_ROUTES } from "@pokebots/contracts/team-protocol/message-delete-v1";
+import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
+import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import solid from "@solidjs/vite-plugin";
@@ -68,7 +72,10 @@ const BREAKS = {
   "join-old-read": ["cache: a read after a delete does not join a read from before it"],
   "clear-once": ["cache: a read that starts while the sessions close saves nothing"],
   "plain-text": ["cache: the files on the disk hold no plain text"],
-  "no-gate": ["gate: a chat read is not delayed by 60 background reads"],
+  "no-gate": [
+    "gate: a chat read is not delayed by 60 background reads",
+    "gate: the chat page arrives before model discovery uses the link",
+  ],
   "hold-writes": ["gate: writes and sends are never held"],
   "no-cap": ["gate: a chat read that never ends does not starve the background reads"],
   "no-saved-ui": ["ui: a saved chat shows while the live page loads"],
@@ -868,7 +875,9 @@ const LINK_MS = 15;
 
 function openClient(gate: InstanceType<typeof RemoteReadGate>) {
   const startedAt = performance.now();
-  const sends: { path: string; at: number }[] = [];
+  const sends: { path: string; at: number; repliesAtSend: number }[] = [];
+  const firstSend = Promise.withResolvers<void>();
+  let replies = 0;
   const now = () => Math.round(performance.now() - startedAt);
   let link: Promise<void> = Promise.resolve();
   const never = new Set<string>();
@@ -899,11 +908,13 @@ function openClient(gate: InstanceType<typeof RemoteReadGate>) {
     transport: {
       request: (_hostId, path) =>
         Effect.promise(async () => {
-          sends.push({ path, at: now() });
+          sends.push({ path, at: now(), repliesAtSend: replies });
+          firstSend.resolve();
           if (never.has(path)) await new Promise(() => undefined);
           const turn = link.then(() => delay(LINK_MS));
           link = turn;
           await turn;
+          replies += 1;
           return {};
         }),
       requestResponse: unused,
@@ -919,7 +930,7 @@ function openClient(gate: InstanceType<typeof RemoteReadGate>) {
     const held = broken === "hold-writes" && remoteReadPriority(path, method, body) === "other";
     return ran(held ? gate.run(SERVER, "background", request) : request);
   };
-  return { call, sends, now, never };
+  return { call, sends, now, never, firstSend: firstSend.promise };
 }
 
 function testGate(): InstanceType<typeof RemoteReadGate> {
@@ -949,12 +960,31 @@ async function gateChecks(): Promise<void> {
     // 60 reads that wait already, then the click: only the reads that are out go before the chat.
     const busy = openClient(testGate());
     const queued = Array.from({ length: 60 }, (_, index) => busy.call(backgroundRead(index)));
-    await delay(1);
+    await busy.firstSend;
     const late = await timed(() => busy.call(chatPath));
     const ahead = busy.sends.findIndex(({ path }) => path === chatPath);
     await Promise.all(queued);
     assert.ok(ahead <= REMOTE_READ_GATE_LIMITS.concurrency, `${ahead} reads went before the chat read.`);
     return { aloneMs: alone.ms, withQueueMs: ms, behindBusyLinkMs: late.ms, readsAhead: ahead };
+  });
+
+  await check("gate: the chat page arrives before model discovery uses the link", async () => {
+    const results = [];
+    for (const speed of [AGENT_SPEED_ROUTES.models, AGENT_FAST_MODE_ROUTES.models]) {
+      const client = openClient(testGate());
+      const models = TEAM_API_ROUTES.agents.models;
+      const posts = [speed, MODEL_VISIBILITY_ROUTES.listing, MODEL_STEERING_ROUTES.list];
+      // Two windows ask for the picker first. The click follows in the same turn.
+      const discover = () => [client.call(models), ...posts.map((path) => client.call(path, {}))];
+      const requests = [...discover(), ...discover(), client.call(chatPath)];
+      await Promise.all(requests);
+      const beforeReply = client.sends.filter((send) => send.repliesAtSend === 0).map((send) => send.path);
+      assert.deepEqual(beforeReply, [chatPath]);
+      const afterPage = client.sends.slice(1).map((send) => send.path);
+      assert.deepEqual(afterPage.toSorted(), [models, ...posts].toSorted());
+      results.push({ beforeReply, afterPage });
+    }
+    return results;
   });
 
   await check("gate: a side-thread read goes first too", async () => {
@@ -976,6 +1006,7 @@ async function gateChecks(): Promise<void> {
     void Array.from({ length: 20 }, (_, index) => client.call(backgroundRead(index)));
     const writes: [string, unknown, string?][] = [
       [TEAM_API_ROUTES.agent.messages("agent-1"), { text: "Hi" }],
+      [MODEL_VISIBILITY_ROUTES.update, { provider: "fixture", shown: [] }],
       [AGENT_TASKS_ROUTES.start, { agentId: "agent-1", text: "Start" }],
       [AGENT_TASKS_ROUTES.stop, { agentId: "agent-1", taskId: "task-1" }],
       [TEAM_API_ROUTES.agent.conversationRead("agent-1"), { throughMessageId: "m1" }],
@@ -1094,10 +1125,107 @@ async function openFixture(): Promise<{ browser: Browser; open: (query?: string,
 const line = (page: Page, index: number) => page.getByText(`Line ${index} of the fixture chat.`).first();
 const agentRow = (page: Page) => page.getByRole("button", { name: /Three useful sources/u }).first();
 
-/** The place of a message in the pane. The newest one is in view only when the chat is at its end. */
-async function inView(page: Page, index: number): Promise<boolean> {
-  const box = await line(page, index).boundingBox();
-  return box !== null && box.y > 0 && box.y + box.height < 800;
+interface OpenTiming {
+  firstContentMs: number | null;
+  firstTargetMs: number | null;
+  firstAnchorMs: number | null;
+  liveReleaseMs: number | null;
+  releaseToAnchorMs: number | null;
+  framesAtStart: number;
+  settled: boolean;
+}
+
+/**
+ * Sample after layout, as in server-chat-open-e2e. A virtual row can be mounted outside the pane.
+ * Start at the click in the page, or at release for a live update. Record only times and counts.
+ */
+async function timeOpening(page: Page, phase: "cold" | "saved" | "update"): Promise<OpenTiming> {
+  const timing = await page.evaluateHandle((phase) => {
+    const result: OpenTiming = {
+      firstContentMs: null,
+      firstTargetMs: null,
+      firstAnchorMs: null,
+      liveReleaseMs: null,
+      releaseToAnchorMs: null,
+      framesAtStart: 0,
+      settled: false,
+    };
+    const start = () => {
+      const started = performance.now();
+      const elapsed = () => Math.round((performance.now() - started) * 10) / 10;
+      const release = () => {
+        result.liveReleaseMs = elapsed();
+        window.savedChats.release("live");
+      };
+      if (phase === "update") release();
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;left:-10px;top:-10px;width:1px;height:1px;pointer-events:none";
+      document.body.append(probe);
+      let anchored = false;
+      const observer = new ResizeObserver(() => {
+        const pane = document.querySelector(".conversation-scroll");
+        if (!pane) return;
+        const view = pane.getBoundingClientRect();
+        const visible = (row: Element | null, whole = false) => {
+          if (!row) return false;
+          const box = row.getBoundingClientRect();
+          if (!box.height || !box.width) return false;
+          if (whole) return box.top >= view.top && box.bottom <= view.bottom;
+          return box.bottom > view.top && box.top < view.bottom;
+        };
+        const message = (index: number) => pane.querySelector(`[data-chat-search-message="message-${index}"]`);
+        const target = message(phase === "saved" ? 29 : 31);
+        const now = elapsed();
+        if (result.firstContentMs === null) {
+          const content =
+            phase === "update"
+              ? [message(30), target]
+              : [...pane.querySelectorAll('[data-chat-search-message^="message-"]')];
+          if (content.some((row) => visible(row) && row?.textContent?.includes("of the fixture chat.")))
+            result.firstContentMs = now;
+        }
+        if (visible(message(0))) result.framesAtStart += 1;
+        const targetInView = visible(target, true) && target?.textContent?.includes("of the fixture chat.") === true;
+        if (targetInView) result.firstTargetMs ??= now;
+        const atAnchor = targetInView && (phase === "saved" || visible(pane.querySelector(".unread-messages-divider")));
+        if (atAnchor && result.firstAnchorMs === null) {
+          result.firstAnchorMs = now;
+          if (result.liveReleaseMs !== null)
+            result.releaseToAnchorMs = Math.round((now - result.liveReleaseMs) * 10) / 10;
+        }
+        // Check a second paint so a transient jump cannot pass.
+        result.settled = anchored && atAnchor;
+        anchored = atAnchor;
+        if (result.settled) {
+          observer.disconnect();
+          probe.remove();
+        }
+      });
+      observer.observe(probe);
+      const tick = () => {
+        if (!probe.isConnected) return;
+        if (phase === "cold" && result.liveReleaseMs === null && window.savedChats.liveReads() > 0) release();
+        probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (phase === "update") start();
+    else document.addEventListener("click", start, { capture: true, once: true });
+    return result;
+  }, phase);
+  if (phase !== "update") await agentRow(page).click();
+  await page
+    .waitForFunction((result) => result.settled, timing, { timeout: 3_000 })
+    .catch(async (error) => {
+      throw new Error(`The ${phase} chat did not reach its anchor. ${JSON.stringify(await timing.jsonValue())}`, {
+        cause: error,
+      });
+    });
+  const result = await timing.jsonValue();
+  await timing.dispose();
+  assert.ok(result.firstContentMs !== null, "The selected chat had no visible text.");
+  return result;
 }
 
 async function uiChecks(): Promise<void> {
@@ -1120,21 +1248,20 @@ async function uiChecks(): Promise<void> {
   const shot = (page: Page, name: string) =>
     page.screenshot({ path: join(OUT, `${broken ? `${broken}-` : ""}${name}.png`) });
   try {
+    await check("ui: a chat without a copy opens at its first unread message", () =>
+      onPage("no-copy", "cold", async (page) => {
+        const cold = await timeOpening(page, "cold");
+        await line(page, 31).waitFor();
+        await shot(page, "cold");
+        return cold;
+      }),
+    );
+
     await check("ui: a saved chat shows while the live page loads", () =>
       onPage("", "live", async (page) => {
-        await agentRow(page).waitFor();
-        const shown = await timed(async () => {
-          await agentRow(page).click();
-          await line(page, 29)
-            .waitFor({ timeout: 3_000 })
-            .catch(async (error) => {
-              await shot(page, "loading");
-              throw error;
-            });
-        });
+        const saved = await timeOpening(page, "saved");
         await page.waitForFunction(() => window.savedChats.liveReads() > 0);
         await shot(page, "saved");
-        assert.ok(await inView(page, 29), "The saved chat is not at its end.");
         assert.equal(await line(page, 31).count(), 0);
         assert.deepEqual(
           await page.evaluate(() => window.savedChats.readMarks()),
@@ -1150,15 +1277,57 @@ async function uiChecks(): Promise<void> {
         });
         const row = await line(page, 28).elementHandle();
         assert.ok(row);
-        await page.evaluate(() => window.savedChats.release("live"));
+        const update = await timeOpening(page, "update");
         await line(page, 31).waitFor();
         await page.getByText("First piece, second piece.").waitFor();
         assert.ok(await row.evaluate((node) => node.isConnected), "The live page made new rows.");
-        assert.ok(await inView(page, 31), "The live chat is not at its end.");
         await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
         await shot(page, "live");
         const marks = await page.evaluate(() => window.savedChats.readMarks());
-        return { clickToShownMs: shown.ms, marksAfterLivePage: marks };
+        return { clickToShownMs: saved.firstAnchorMs, saved, update, marksAfterLivePage: marks };
+      }),
+    );
+
+    await check("ui: reopening a saved chat still reaches the newest message while the host is slow", () =>
+      onPage("", "reopened", async (page) => {
+        const first = await timeOpening(page, "saved");
+        await page
+          .getByRole("button", { name: /I pulled together/u })
+          .first()
+          .click();
+        await line(page, 29).waitFor({ state: "detached" });
+        const reopened = await timeOpening(page, "saved");
+        assert.deepEqual(await page.evaluate(() => window.savedChats.readMarks()), []);
+        const update = await timeOpening(page, "update");
+        await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+        return { first, reopened, update };
+      }),
+    );
+
+    await check("ui: a reader who scrolls up in a saved chat stays there when the live page arrives", () =>
+      onPage("", "scrolled", async (page) => {
+        await timeOpening(page, "saved");
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await line(page, 29).hover();
+        await page.mouse.wheel(0, -10_000);
+        await page.waitForFunction(() => {
+          const pane = document.querySelector(".conversation-scroll");
+          return pane?.scrollTop === 0 && pane.querySelector('[data-chat-search-message="message-0"]');
+        });
+        await page.evaluate(() => window.savedChats.release("live"));
+        await page.waitForFunction(() => window.savedChats.readMarks().length > 0);
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        const atStart = await line(page, 0).evaluate((row) => {
+          const pane = row.closest(".conversation-scroll");
+          if (!pane) return false;
+          const box = row.getBoundingClientRect();
+          const view = pane.getBoundingClientRect();
+          return box.bottom > view.top && box.top < view.bottom;
+        });
+        assert.ok(atStart, "The live page moved the reader to the unread message.");
+        return { stayedAtStart: true };
       }),
     );
 

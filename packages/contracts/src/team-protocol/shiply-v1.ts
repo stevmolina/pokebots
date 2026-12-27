@@ -71,6 +71,8 @@ export type ShiplyLinkState = (typeof SHIPLY_LINK_STATES)[number];
  */
 export type ShiplyStatus = {
   state: ShiplyLinkState;
+  /** This host can request included devices with the member’s Pokebots account. */
+  included?: boolean;
   email: string | null;
   name: string | null;
   /** `linking` only: the person compares this code on the Shiply page. */
@@ -139,11 +141,21 @@ export type ShiplyPolicy = {
   spentMonthCents: number;
 };
 
-/** Without a link, the list has only the devices of the host computer and `policy` is null. */
+export type ShiplyIncludedUsage = {
+  remainingCents: number;
+  remainingStarts: number;
+  resetAt: number;
+  dailyResetAt: number;
+  maxMinutes: number;
+};
+
+/** A member without either personal or included access gets only the host computer’s devices. */
 export type ShiplyDeviceList = {
   devices: ShiplyDevice[];
   connections: ShiplyConnection[];
   policy: ShiplyPolicy | null;
+  usage?: ShiplyIncludedUsage;
+  includedIssue?: string;
 };
 
 export const SHIPLY_PLATFORMS = ["web", "ios", "ipados", "watchos", "android", "macos", "linux"] as const;
@@ -232,10 +244,11 @@ export type ShiplyRequest = {
   createdAt: number;
 };
 
-export type ShiplyStartResult =
+export type ShiplyStartResult = (
   | { state: "ready"; session: ShiplySession; reason: string }
   | { state: "approval_required"; request: ShiplyRequest }
-  | { state: "unavailable"; reason: string; action: string | null };
+  | { state: "unavailable"; reason: string; action: string | null; code?: string }
+) & { usage?: ShiplyIncludedUsage };
 
 export type ShiplyApproveInput = { requestId: string; maxCents: number };
 export type ShiplyRequestInput = { requestId: string };
@@ -325,6 +338,7 @@ export function decodeShiplyStatus(value: unknown): ShiplyStatus {
   const raw = object(value);
   return {
     state: choice(raw.state, SHIPLY_LINK_STATES),
+    ...(raw.included === undefined ? {} : { included: flag(raw.included) }),
     email: maybeText(raw.email, 320),
     name: maybeText(raw.name, 200),
     userCode: maybeText(raw.userCode, 32),
@@ -383,12 +397,25 @@ export function decodeShiplyPolicy(value: unknown): ShiplyPolicy {
   };
 }
 
+export function decodeShiplyIncludedUsage(value: unknown): ShiplyIncludedUsage {
+  const raw = object(value);
+  return {
+    remainingCents: amount(raw.remainingCents),
+    remainingStarts: amount(raw.remainingStarts),
+    resetAt: amount(raw.resetAt),
+    dailyResetAt: amount(raw.dailyResetAt),
+    maxMinutes: integer(raw.maxMinutes, 1, 120),
+  };
+}
+
 export function decodeShiplyDeviceList(value: unknown): ShiplyDeviceList {
   const raw = object(value);
   return {
     devices: array(raw.devices, SHIPLY_MAX_DEVICES, decodeShiplyDevice),
     connections: array(raw.connections, 32, decodeShiplyConnection),
     policy: maybe(raw.policy, decodeShiplyPolicy),
+    ...(raw.usage === undefined ? {} : { usage: decodeShiplyIncludedUsage(raw.usage) }),
+    ...(raw.includedIssue === undefined ? {} : { includedIssue: text(raw.includedIssue, 500) }),
   };
 }
 
@@ -510,13 +537,20 @@ export function decodeShiplyRequest(value: unknown): ShiplyRequest {
 
 export function decodeShiplyStartResult(value: unknown): ShiplyStartResult {
   const raw = object(value);
+  const usage = raw.usage === undefined ? {} : { usage: decodeShiplyIncludedUsage(raw.usage) };
   switch (raw.state) {
     case "ready":
-      return { state: "ready", session: decodeShiplySession(raw.session), reason: text(raw.reason, 500) };
+      return { state: "ready", session: decodeShiplySession(raw.session), reason: text(raw.reason, 500), ...usage };
     case "approval_required":
       return { state: "approval_required", request: decodeShiplyRequest(raw.request) };
     case "unavailable":
-      return { state: "unavailable", reason: text(raw.reason, 500), action: maybeText(raw.action, 500) };
+      return {
+        state: "unavailable",
+        reason: text(raw.reason, 500),
+        action: maybeText(raw.action, 500),
+        ...(raw.code === undefined ? {} : { code: id(raw.code, 64) }),
+        ...usage,
+      };
     default:
       return invalid();
   }

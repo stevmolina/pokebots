@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
+  AgentEvent,
   AgentTask,
   AgentTaskRuntime,
   AgentTasksSnapshot,
@@ -22,6 +23,11 @@ import type {
   DraftAttachment,
   UpdateAgentTaskRuntimeInput,
 } from "@pokebots/contracts/ipc";
+import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-runtime-v1";
 import { TEAM_MESSAGE_CLIENT_ID_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -103,16 +109,29 @@ interface ServerState {
 interface PendingStore {
   list(key: string): readonly { clientMessageId: string; state: string; text: string; error: string | null }[];
   syncServers(servers: readonly ServerState[]): void;
-  unsentTexts(): Record<string, string[]>;
+  pendingRows(): Record<string, unknown[]>;
+  retry(
+    key: string,
+    id: string,
+    delivery: (send: { text: string; clientMessageId: string }) => Promise<{ messageId: string }>,
+  ): void;
 }
 interface Tasks {
   loadTasks(agentId: string): Promise<boolean>;
   reload(): void;
   updateTaskRuntime(input: UpdateAgentTaskRuntimeInput): Promise<boolean>;
-  applyEvent(event: { type: "agent-tasks-changed"; snapshot: AgentTasksSnapshot }): void;
+  applyEvent(
+    event: Extract<
+      AgentEvent,
+      { type: "agent-tasks-changed" | "agent-task-conversation" | "agent-task-conversation-delta" }
+    >,
+  ): void;
+  openTask(agentId: string, taskId: string): void;
+  showConversations(taskIds: readonly string[]): void;
   conversation(taskId: string): ConversationSnapshot | undefined;
 }
 interface Tabs {
+  setDraftRunOn(agentId: string, value: string | null): void;
   activeId(agentId: string): string;
   startNew(agentId: string): void;
   open(agentId: string, id: string): void;
@@ -162,9 +181,13 @@ const { createThreadComposerActions }: { createThreadComposerActions(deps: objec
 );
 const {
   createPendingSendStore,
-}: { createPendingSendStore(options: { checkGraceMs: number; offlineWatchdogMs: number }): PendingStore } = await load(
-  "conversation/stores/pending-send-store.ts",
-);
+}: {
+  createPendingSendStore(options: {
+    checkGraceMs: number;
+    offlineWatchdogMs: number;
+    restored?: Record<string, unknown[]>;
+  }): PendingStore;
+} = await load("conversation/stores/pending-send-store.ts");
 const { createThreadPendingView }: { createThreadPendingView(options: object): View } = await load(
   "conversation/stores/thread-pending-sends.ts",
 );
@@ -172,7 +195,7 @@ const {
   readStoredComposerDrafts,
   writeComposerDraftsOnChange,
 }: {
-  readStoredComposerDrafts(): { threads: Drafts };
+  readStoredComposerDrafts(): { threads: Drafts; pending: Record<string, { text: string }[]> };
   writeComposerDraftsOnChange(owner: object): void;
 } = await load("conversation/composer-draft-storage.ts");
 
@@ -204,6 +227,7 @@ const refused = () => new HostError("This thread cannot start now.", "http/409/t
 const RUNTIME = (model: string): AgentTaskRuntime => ({ provider: "claude", model, reasoningEffort: "high" });
 
 interface StartInput {
+  runOn?: string;
   agentId: string;
   text: string;
   clientMessageId: string;
@@ -376,7 +400,8 @@ function createWindow(options: { capabilities?: string[] } = {}) {
         aroundReadable: never,
         runtimeSettable: always,
         refreshPendingRuntime: always,
-        placeable: never,
+        placeable: () => capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY),
+        autoPlaceable: () => capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY),
         reloadKey: connection,
       });
       const tabs = createAgentThreadTabs({ serverId: () => SERVER, activeAgentId: agentId, tasks });
@@ -450,7 +475,7 @@ function createWindow(options: { capabilities?: string[] } = {}) {
       editingServerId: nothing,
       editingDraftBackup: nothing,
       threadQueueEdit: nothing,
-      unsentTexts: pendingSends.unsentTexts,
+      pendingRows: pendingSends.pendingRows,
     });
     return { pendingSends, threads, composer, view, dispose };
   });
@@ -545,11 +570,51 @@ const last = <Value>(list: readonly Value[]): Value => {
   return value;
 };
 
+await scenario("chat switches read only the selected list and a reconnect checks running threads too", async (app) => {
+  await app.newThread("running");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  const before = app.host.listReads();
+  for (let i = 0; i < 12; i++) {
+    app.selectAgent(i % 2 === 0 ? OTHER_AGENT : "agent-3");
+    await frame();
+  }
+  const switched = app.host.listReads();
+  app.reconnect();
+  await frame();
+  assert.equal(app.host.listReads() - switched, 2, "the active and running lists need a refresh");
+  assert.equal(switched - before, 12, "every switch needs only the selected agent");
+});
+
+for (const choice of [undefined, null, "east"]) {
+  await scenario(
+    `first send with ${choice === undefined ? "Auto" : (choice ?? "explicit home")}`,
+    async (app) => {
+      await app.newThread("Write a list");
+      if (choice !== undefined) {
+        app.server().tabs.setDraftRunOn(AGENT, choice);
+        flush();
+      }
+      await app.send();
+      assert.equal(last(app.host.starts).input.runOn, choice === undefined ? AUTO_MACHINE_ID : (choice ?? undefined));
+    },
+    {
+      capabilities: [
+        TEAM_MESSAGE_CLIENT_ID_CAPABILITY,
+        AGENT_THREAD_PLACEMENT_CAPABILITY,
+        AGENT_THREAD_AUTO_CAPABILITY,
+      ],
+    },
+  );
+}
+
 await scenario("the thread shows in the first frame, before the host answers", async (app) => {
   await app.newThread("Fix the login page");
   await app.send();
   assert.equal(app.host.starts.length, 1);
   assert.deepEqual(app.rows(), ["Fix the login page"]);
+  assert.equal(last(app.host.starts).input.runOn, undefined, "older hosts get an ordinary start");
   assert.equal(app.composer.draft(app.key()).text, "", "the message box is empty");
   assert.equal(app.session()?.title, "Fix the login page", "the thread has its title");
   assert.equal(app.session()?.status.kind, "working", "the thread shows that it works");
@@ -811,8 +876,49 @@ await scenario("after a restart the text of a thread that did not start is in th
   await app.type("two");
   await frame();
   for (const hide of [...pageHide]) hide();
-  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "one\n\ntwo");
+  assert.equal(readStoredComposerDrafts().threads[draftKey("draft")]?.text, "two");
+  assert.equal(readStoredComposerDrafts().pending[draftKey("draft")]?.[0]?.text, "one");
   assert.deepEqual(Object.keys(readStoredComposerDrafts().threads), [draftKey("draft")]);
+});
+
+await scenario("reopening keeps a failed send separate from the next draft until manual retry", async (app) => {
+  await app.newThread("initial");
+  await app.send();
+  last(app.host.starts).answer();
+  await frame();
+  last(app.host.reads).answer();
+  await frame();
+  await app.type("Z9");
+  await app.send();
+  const failed = last(app.host.sends);
+  failed.refuse();
+  await frame();
+  await app.type("B2");
+  for (const hide of [...pageHide]) hide();
+  const saved = readStoredComposerDrafts();
+  const key = app.key();
+  assert.equal(saved.threads[key]?.text, "B2");
+  const restored = createPendingSendStore({ checkGraceMs: 0, offlineWatchdogMs: WATCHDOG_MS, restored: saved.pending });
+  restored.syncServers([{ id: SERVER, ready: false }]);
+  restored.syncServers([{ id: SERVER, ready: true }]);
+  await frame();
+  assert.deepEqual(
+    restored.list(key).map((row) => [row.state, row.text]),
+    [["failed", "Z9"]],
+  );
+  const attempts: string[] = [];
+  const retry = () =>
+    restored.retry(key, failed.input.clientMessageId, async (row) => {
+      attempts.push(row.text);
+      assert.equal(row.clientMessageId, failed.input.clientMessageId);
+      return { messageId: "accepted" };
+    });
+  retry();
+  retry();
+  await frame();
+  assert.deepEqual(attempts, ["Z9"]);
+  assert.equal(restored.list(key)[0]?.state, "sent");
+  assert.equal(saved.threads[key]?.text, "B2");
 });
 
 await scenario("many quick model changes send the first and the last", async (app) => {
@@ -866,6 +972,57 @@ await scenario("an undo takes the waiting model back, also behind a change on it
   assert.equal(app.threads().runtime?.pending, undefined);
   assert.equal(app.host.tasks()[0]?.pendingRuntime, undefined);
   assert.equal(app.host.runtimes.length, 3);
+});
+
+await scenario("a late read cannot replace a reopened thread or its streamed messages", async (app) => {
+  const { tasks } = app.server();
+  const show = (taskId: string) => {
+    tasks.showConversations([taskId]);
+    tasks.applyEvent({
+      type: "agent-task-conversation",
+      taskId,
+      snapshot: { agentId: AGENT, threadId: taskId, revision: 0, activeTurnId: "turn", messages: [] },
+    });
+  };
+  show("first");
+  tasks.openTask(AGENT, "first");
+  const delayed = last(app.host.reads);
+  for (let i = 0; i < 100; i++) {
+    await frame();
+    show(`next-${i}`);
+  }
+  await frame();
+  assert.equal(tasks.conversation("first"), undefined, "the first chat should be out of memory");
+  tasks.showConversations(["first"]);
+  tasks.openTask(AGENT, "first");
+  const current = last(app.host.reads);
+  delayed.answer();
+  await frame();
+  assert.equal(tasks.conversation("first"), undefined);
+  current.answer();
+  await frame();
+  const append = (messageId: string, delta: string, revision: number) =>
+    tasks.applyEvent({
+      type: "agent-task-conversation-delta",
+      taskId: "first",
+      agentId: AGENT,
+      threadId: "thread-first",
+      turnId: "turn-1",
+      messageId,
+      delta,
+      revision,
+      createdAt: "2026-12-26T00:00:00Z",
+    });
+  append("a", "one", 1);
+  append("b", "two", 2);
+  append("a", " more", 3);
+  append("b", " words", 4);
+  append("b", " words", 4);
+  await frame();
+  assert.deepEqual(
+    tasks.conversation("first")?.messages.map((message) => message.text),
+    ["one more", "two words"],
+  );
 });
 
 await scenario("the progress lines of a running thread do not read its list each time", async (app) => {

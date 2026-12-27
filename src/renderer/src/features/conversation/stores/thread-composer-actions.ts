@@ -31,7 +31,7 @@ import type {
 } from "../conversation-types";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
-import type { PendingSendStore } from "./pending-send-store";
+import type { DeliverPendingSend, PendingSendStore } from "./pending-send-store";
 
 // Each member reads the interface language when it is called.
 const { t, errorMessage } = currentText();
@@ -466,46 +466,11 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
         replyToMessageId,
         ...(createArtifact !== undefined ? { createArtifact } : {}),
       };
-      const deliverFn = threads.onDeliver;
-      const sendFn = threads.onSend;
       clearSentDraft();
       pendingSends.add(
         key,
         { draft: sentDraft, text, retrySafe, queued, serverId: target.serverId },
-        async (pending) => {
-          const attachmentIds = pending.draft.attachments.map((attachment) => attachment.id);
-          const result: ThreadSendResult = deliverFn
-            ? await deliverFn(
-                pending.text,
-                attachmentIds,
-                pending.draft.replyToMessageId,
-                pending.draft.createArtifact,
-                queueOnly,
-                steer,
-                pending.clientMessageId,
-              )
-            : (await sendFn(
-                  pending.text,
-                  attachmentIds,
-                  pending.draft.replyToMessageId,
-                  pending.draft.createArtifact,
-                  queueOnly,
-                  steer,
-                ))
-              ? { messageId: "" }
-              : { error: t("conversation.threads.error.send") };
-          if ("error" in result) {
-            playActionSound("error");
-            return {
-              error: result.error ?? "",
-              ...(result.reference != null ? { reference: result.reference } : {}),
-            };
-          }
-          if (result.startedTaskId) {
-            pendingSends.move(key, threadDraftKey(target, result.startedTaskId));
-          }
-          return { messageId: result.messageId };
-        },
+        threadDelivery(threads, key, target, pendingSends, queueOnly, steer),
       );
       return true;
     }
@@ -648,8 +613,61 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     moveDraft(key, threadDraftKey(target, DRAFT_THREAD_ID));
   }
 
-  function retryPendingSend(key: string, clientMessageId: string): void {
-    deps.pendingSends?.retry(key, clientMessageId);
+  function threadDelivery(
+    threads: Pick<ConversationThreads, "onSend" | "onDeliver">,
+    key: string,
+    target: ConversationTarget,
+    pendingSends: PendingSendStore,
+    queueOnly?: boolean,
+    steer?: boolean,
+  ): DeliverPendingSend {
+    const deliverFn = threads.onDeliver;
+    const sendFn = threads.onSend;
+    return async (pending) => {
+      const attachmentIds = pending.draft.attachments.map((attachment) => attachment.id);
+      const result: ThreadSendResult = deliverFn
+        ? await deliverFn(
+            pending.text,
+            attachmentIds,
+            pending.draft.replyToMessageId,
+            pending.draft.createArtifact,
+            queueOnly,
+            steer,
+            pending.clientMessageId,
+          )
+        : (await sendFn(
+              pending.text,
+              attachmentIds,
+              pending.draft.replyToMessageId,
+              pending.draft.createArtifact,
+              queueOnly,
+              steer,
+            ))
+          ? { messageId: "" }
+          : { error: t("conversation.threads.error.send") };
+      if ("error" in result) {
+        playActionSound("error");
+        return {
+          error: result.error ?? "",
+          ...(result.reference != null ? { reference: result.reference } : {}),
+        };
+      }
+      if (result.startedTaskId) {
+        pendingSends.move(key, threadDraftKey(target, result.startedTaskId));
+      }
+      return { messageId: result.messageId };
+    };
+  }
+
+  function retryPendingSend(
+    key: string,
+    clientMessageId: string,
+    threads?: Pick<ConversationThreads, "onSend" | "onDeliver">,
+  ): void {
+    const target = currentConversationTarget(deps.props);
+    const store = deps.pendingSends;
+    if (store)
+      store.retry(key, clientMessageId, threads && target ? threadDelivery(threads, key, target, store) : undefined);
   }
 
   /** Puts a failed side-thread send back in its composer. The composer must be empty, so nothing is lost. */

@@ -37,7 +37,7 @@ import { Effect } from "effect";
 import type { AgentDeviceAction, AgentDeviceOrigin } from "../backend/agent-devices/device-host";
 import type { DeviceSource } from "./device-service";
 import { type ShiplyAccounts, toShiplyFailed } from "./shiply-accounts";
-import { parseJson, type ShiplyFailed, shiplyFailure } from "./shiply-api";
+import { includedShiplyFailure, parseJson, type ShiplyFailed, shiplyFailure } from "./shiply-api";
 import {
   badAnswer,
   hostDeviceId,
@@ -48,6 +48,7 @@ import {
   shiplyApproval,
   shiplyConnections,
   shiplyDevices,
+  shiplyIncludedUsage,
   shiplyPolicy,
   shiplyRoute,
   shiplySession,
@@ -56,6 +57,11 @@ import {
 
 const REQUEST_TTL_MS = 30 * 60_000;
 const MAX_REQUESTS = 100;
+// This prefix only selects a credential for a saved chat card. Shiply always checks its owner.
+const INCLUDED_TASK = "included:";
+function upstreamTask(task: string) {
+  return task.startsWith(INCLUDED_TASK) ? task.slice(INCLUDED_TASK.length) : task;
+}
 const FRAME_WIDTHS = [900, 600, 400];
 
 interface PendingRequest {
@@ -131,6 +137,7 @@ export class ShiplyService {
   status(member: string, options: { owner: boolean }): ShiplyStatus {
     return {
       ...this.accounts.status(member),
+      ...(this.accounts.included(member) ? { included: true } : {}),
       hostOffer: options.owner
         ? {
             supported: this.#options.offerSupported,
@@ -178,18 +185,21 @@ export class ShiplyService {
     return this.#effect(async (): Promise<ShiplyDeviceList> => {
       this.#use(member);
       let remote: ShiplyDeviceList = { devices: [], connections: [], policy: null };
-      if (this.accounts.linked(member)) {
+      const included = this.accounts.included(member);
+      if (this.accounts.canUse(member)) {
         try {
           const answer = await this.#operation(member, "device_list", {});
           remote = {
             devices: shiplyDevices(this.#hostId, answer.devices),
             connections: shiplyConnections(answer.connections),
             policy: shiplyPolicy(answer.policy),
+            ...(included ? shiplyIncludedUsage(answer.usage) : {}),
           };
         } catch (error) {
           // The devices of this computer stay. The status says why the others are gone.
           const failure = toShiplyFailed(error);
           if (failure.code === "BAD_ANSWER" || failure.code === "INTERNAL") throw failure;
+          if (included) remote = { ...remote, includedIssue: failure.message };
         }
       }
       return {
@@ -202,7 +212,11 @@ export class ShiplyService {
   route(member: string, input: ShiplyRouteInput) {
     return this.#effect(async (): Promise<ShiplyRoute> => {
       this.#use(member);
-      return shiplyRoute(this.#hostId, await this.#operation(member, "device_route", this.#goal(input)));
+      const included = this.accounts.included(member);
+      const route = shiplyRoute(this.#hostId, await this.#operation(member, "device_route", this.#goal(input)));
+      if (included && route.approval)
+        throw shiplyFailure("INCLUDED_UNAVAILABLE", sourceText("error.shiply.includedUnavailable"), 409);
+      return route;
     });
   }
 
@@ -219,8 +233,27 @@ export class ShiplyService {
         const session = await this.#session(member, known.value.session);
         return { state: "ready", session, reason: session.reason };
       }
-      const answer = await this.#operation(member, "device_start", { ...this.#goal(input), key: input.key });
-      return this.#startResult(member, input, origin, answer);
+      const included = this.accounts.included(member);
+      try {
+        const answer = await this.#operation(member, "device_start", {
+          ...this.#goal(input),
+          key: input.key,
+        });
+        if (included && answer.state === "approval_required")
+          throw shiplyFailure("INCLUDED_UNAVAILABLE", sourceText("error.shiply.includedUnavailable"), 409);
+        const result = this.#startResult(member, input, origin, answer);
+        return included ? { ...result, ...shiplyIncludedUsage(answer.usage) } : result;
+      } catch (error) {
+        const failure = toShiplyFailed(error);
+        if (!included || !includedShiplyFailure(failure.code)) throw failure;
+        return {
+          state: "unavailable",
+          reason: failure.message,
+          code: failure.code,
+          action: null,
+          ...shiplyIncludedUsage(failure.usage),
+        };
+      }
     });
   }
 
@@ -282,7 +315,7 @@ export class ShiplyService {
         .filter((pending) => pending.member === member && pending.value.state === "pending")
         .map((pending) => pending.value)
         .slice(0, SHIPLY_MAX_SESSIONS);
-      if (!this.accounts.linked(member)) return { sessions: [], requests };
+      if (!this.accounts.canUse(member)) return { sessions: [], requests };
       const answer = await this.#operation(member, "session_list", { limit: input.limit ?? 30 });
       const sessions = list(answer.sessions)
         .slice(0, SHIPLY_MAX_SESSIONS)
@@ -381,13 +414,17 @@ export class ShiplyService {
         this.#replays.set(cacheKey, replay);
         if (this.#replays.size > 50) this.#replays.delete(this.#replays.keys().next().value ?? "");
       }
-      const response = await this.accounts.call(member, {
-        method: "GET",
-        path: `/api/v1/replays/${encodeURIComponent(replay.id)}`,
-        headers: { range: `bytes=${input.offset}-${input.offset + SHIPLY_REPLAY_CHUNK_BYTES - 1}` },
-        maxBytes: SHIPLY_MAX_REPLAY_BYTES,
-        timeoutMs: 120_000,
-      });
+      const response = await this.accounts.call(
+        member,
+        {
+          method: "GET",
+          path: `/api/v1/replays/${encodeURIComponent(replay.id)}`,
+          headers: { range: `bytes=${input.offset}-${input.offset + SHIPLY_REPLAY_CHUNK_BYTES - 1}` },
+          maxBytes: SHIPLY_MAX_REPLAY_BYTES,
+          timeoutMs: 120_000,
+        },
+        input.task.startsWith(INCLUDED_TASK),
+      );
       const partial = response.status === 206;
       const data = partial
         ? response.bytes.subarray(0, SHIPLY_REPLAY_CHUNK_BYTES)
@@ -406,12 +443,16 @@ export class ShiplyService {
   }
 
   #upstreamFrame(member: string, ref: ShiplySessionRef, etag?: string) {
-    return this.accounts.call(member, {
-      method: "GET",
-      path: `/api/v1/session/frame?${query(ref)}`,
-      maxBytes: 8 * 1024 * 1024,
-      ...(etag ? { headers: { "if-none-match": etag } } : {}),
-    });
+    return this.accounts.call(
+      member,
+      {
+        method: "GET",
+        path: `/api/v1/session/frame?${query(ref)}`,
+        maxBytes: 8 * 1024 * 1024,
+        ...(etag ? { headers: { "if-none-match": etag } } : {}),
+      },
+      ref.task.startsWith(INCLUDED_TASK),
+    );
   }
 
   #rememberSize(member: string, ref: ShiplySessionRef, bytes: Uint8Array) {
@@ -480,6 +521,9 @@ export class ShiplyService {
       return {
         state: "unavailable",
         reason: words(answer.reason),
+        ...(answer.code === "INCLUDED_UNSUPPORTED" || answer.code === "INCLUDED_UNAVAILABLE"
+          ? { code: answer.code }
+          : {}),
         action:
           typeof answer.action === "string"
             ? words(answer.action)
@@ -549,15 +593,32 @@ export class ShiplyService {
   }
 
   async #post(member: string, path: string, body: ShiplyRecord): Promise<ShiplyRecord> {
-    const response = await this.accounts.call(member, {
-      method: "POST",
-      path,
-      json: body,
-      // A start can wait for a provider.
-      timeoutMs: path.endsWith("device_start") || path.endsWith("device_next") ? 240_000 : 90_000,
-      maxBytes: 8 * 1024 * 1024,
-    });
-    return parseJson(response);
+    const task = typeof body.task === "string" ? body.task : null;
+    const existingIncluded = task?.startsWith(INCLUDED_TASK) ?? false;
+    const included = existingIncluded || (!task && this.accounts.included(member));
+    const response = await this.accounts.call(
+      member,
+      {
+        method: "POST",
+        path,
+        json: task ? { ...body, task: upstreamTask(task) } : body,
+        // A start can wait for a provider.
+        timeoutMs: path.endsWith("device_start") || path.endsWith("device_next") ? 240_000 : 90_000,
+        maxBytes: 8 * 1024 * 1024,
+      },
+      existingIncluded,
+    );
+    const answer = parseJson(response);
+    if (included) {
+      const tag = (item: unknown) => {
+        if (typeof item === "object" && item && "task" in item && typeof item.task === "string")
+          item.task = INCLUDED_TASK + item.task;
+      };
+      tag(answer);
+      tag(answer.session);
+      if (Array.isArray(answer.sessions)) for (const session of answer.sessions) tag(session);
+    }
+    return answer;
   }
 
   #ownRequest(member: string, requestId: string): PendingRequest {
@@ -611,7 +672,7 @@ export class ShiplyService {
 }
 
 function query(ref: ShiplySessionRef): string {
-  return new URLSearchParams({ task: ref.task, lease: ref.lease }).toString();
+  return new URLSearchParams({ task: upstreamTask(ref.task), lease: ref.lease }).toString();
 }
 
 function base64Length(bytes: Uint8Array): number {

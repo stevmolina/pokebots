@@ -39,7 +39,7 @@ import {
 } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { plugin } from "bun";
-import { Effect } from "effect";
+import { Effect, Redacted } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import {
   DEVICE_TOOL_DEFINITIONS,
@@ -759,6 +759,115 @@ try {
     assert.equal((await call(SHIPLY_ROUTES.unlink, ownerNext, decodeShiplyStatus)).state, "unlinked");
     assert.equal(fixture.counts.revoke, revoked + 1);
     assert.deepEqual(JSON.parse(await readFile(linkFile, "utf8")).links, {});
+  });
+
+  await step("Verified accounts use included devices, without a link or cross-member reads", async () => {
+    const proofs = new Map<string, string>();
+    const verifiedAccounts = new Set<string>();
+    const includedFixture = await startShiplyFixture({
+      verificationOrigin: "https://devices.mcpbox.dev",
+      verifyIncludedProof: async (proof) => {
+        const member = proofs.get(proof);
+        if (!member) return null;
+        proofs.delete(proof);
+        verifiedAccounts.add(member);
+        return member;
+      },
+    });
+    let signedIn = true;
+    const includedPath = join(root, "included-links.json");
+    const includedHost = await createShiplyHost({
+      path: includedPath,
+      cipher,
+      devices: null,
+      owner: () => "first",
+      frameSize: () => ({ width: 100, height: 100 }),
+      wait: (ms, signal) => waitFor(Math.min(ms, 20), signal),
+      included: (member) =>
+        signedIn && ["first", "second"].includes(member)
+          ? {
+              identity: member,
+              proof: Effect.sync(() => {
+                const proof = randomUUID();
+                proofs.set(proof, member);
+                return Redacted.make(proof);
+              }),
+            }
+          : null,
+      fetch: (input, init) => {
+        const url = new URL(input);
+        assert.equal(url.origin, "https://devices.mcpbox.dev");
+        assert.equal(init.redirect, "error");
+        return fetch(includedFixture.url + url.pathname + url.search, init);
+      },
+    });
+    try {
+      assert.equal(includedHost.service.status("first", { owner: true }).included, true);
+      assert.equal(includedHost.service.status("anonymous", { owner: false }).included, undefined);
+      const [listed, alsoListed] = await Promise.all([
+        Effect.runPromise(includedHost.service.devices("first")),
+        Effect.runPromise(includedHost.service.devices("first")),
+      ]);
+      assert.equal(listed.usage?.remainingStarts, 2);
+      assert.equal(alsoListed.usage?.maxMinutes, 5);
+      assert.equal(includedFixture.counts.included, 1);
+      const started = await Effect.runPromise(
+        includedHost.service.start("first", { key: "included", goal: "Check the website" }),
+      );
+      assert.equal(started.state, "ready");
+      assert.equal(started.usage?.remainingStarts, 1);
+      if (started.state !== "ready") throw new Error("Missing included session.");
+      await assert.rejects(Effect.runPromise(includedHost.service.session("second", started.session)), /NOT_FOUND/u);
+      const native = await Effect.runPromise(
+        includedHost.service.start("first", {
+          key: "native",
+          goal: "Check a native app",
+          platform: "ios",
+        }),
+      );
+      assert.equal(native.state, "unavailable");
+      assert.equal(native.state === "unavailable" && native.code, "INCLUDED_UNAVAILABLE");
+      const duration = await Effect.runPromise(
+        includedHost.service.start("first", {
+          key: "duration",
+          goal: "Check the website",
+          minutes: 6,
+        }),
+      );
+      assert.equal(duration.state === "unavailable" && duration.code, "INCLUDED_DURATION");
+      assert.equal(duration.usage?.remainingStarts, 1);
+      const unsupported = await Effect.runPromise(
+        includedHost.service.start("first", { key: "unsupported", goal: "Test a native Linux app", platform: "linux" }),
+      );
+      assert.equal(unsupported.state === "unavailable" && unsupported.code, "INCLUDED_UNSUPPORTED");
+      assert.equal(unsupported.usage?.remainingStarts, 1);
+      assert.deepEqual([...verifiedAccounts].sort(), ["first", "second"]);
+      signedIn = false;
+      assert.deepEqual((await Effect.runPromise(includedHost.service.devices("first"))).devices, []);
+      signedIn = true;
+      const linkStatus = await Effect.runPromise(includedHost.service.linkStart("first", { owner: true }));
+      assert.ok(linkStatus.userCode);
+      includedFixture.approve(linkStatus.userCode, "personal@example.com");
+      await until(() => includedHost.service.status("first", { owner: true }).state === "linked");
+      const personal = await Effect.runPromise(includedHost.service.devices("first"));
+      assert.equal(personal.usage, undefined);
+      assert.ok(personal.devices.some((device) => device.id === FIXTURE_PAID_DEVICE));
+      assert.equal(includedFixture.counts.included, 2);
+      assert.ok(started.session.task.startsWith("included:"));
+      const ref = { task: started.session.task, lease: started.session.lease };
+      const stopped = await Effect.runPromise(includedHost.service.stopSession("first", ref));
+      assert.equal(stopped.session.state, "ended");
+      const replay = await Effect.runPromise(includedHost.service.replay("first", { ...ref, offset: 0 }));
+      assert.ok(replay.data.length > 0);
+      const file = await readFile(includedPath, "utf8").catch(() => "");
+      for (const secret of includedFixture.secrets) {
+        assert.ok(!file.includes(secret), "An included credential was written to disk.");
+        assert.ok(!logged.join("\n").includes(secret), "An included credential was logged.");
+      }
+    } finally {
+      await Effect.runPromise(includedHost.stop());
+      await includedFixture.close();
+    }
   });
 
   await step("No token reaches a response, an event, a tool answer or a log", async () => {

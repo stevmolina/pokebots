@@ -7,6 +7,7 @@ import {
 } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { DraftAttachment } from "@pokebots/contracts/ipc";
+import { matchesRoomRecipient } from "@pokebots/contracts/shared-rooms";
 import { AppWindow, Badge, Blocks, Listbox, Puzzle, Split, UsersRound } from "@pokebots/ui";
 import { usesTouchLayout } from "@pokebots/ui/utils";
 import { Dynamic, type JSX, Portal } from "@solidjs/web";
@@ -57,6 +58,7 @@ import {
 import { shouldRestoreComposerFocus } from "./composer-focus";
 import {
   type ComposerGuest,
+  guestMentionAgent,
   measurePickerFrame,
   type PickerFrame,
   type PickerOption,
@@ -282,7 +284,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   });
   const matchingGuests = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
-    return (props.guests ?? []).filter((guest) => guest.name.toLocaleLowerCase().includes(query));
+    return (props.guests ?? []).filter((guest) => matchesRoomRecipient(guest, query));
   });
   const matchesEveryone = createMemo(() => {
     const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
@@ -431,8 +433,16 @@ export function ComposerEditor(props: ComposerEditorProps) {
         options: [
           ...matchingAgents().map((agent) => ({ type: "agent" as const, agent, mine: props.guests !== undefined })),
           ...matchingGuests().map((guest) => ({ type: "guest" as const, guest })),
-          ...(matchesEveryone() ? [{ type: "everyone" as const, room: props.guests !== undefined }] : []),
+          ...(matchesEveryone() && props.guests === undefined ? [{ type: "everyone" as const }] : []),
         ],
+      },
+      {
+        id: "everyone",
+        title: null,
+        options:
+          matchesEveryone() && props.guests !== undefined
+            ? [{ type: "everyone", roomCount: props.agents.length + props.guests.length }]
+            : [],
       },
       {
         id: "files",
@@ -552,7 +562,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       compositionRevision: compositionRevision(),
       agentId: props.agentId,
       value: props.value,
-      agents: props.agents,
+      agents: [...props.agents, ...(props.guests ?? []).map(guestMentionAgent)],
       skills: props.skills ?? [],
       mcpServers: props.mcpServers ?? [],
       attachments: props.attachments ?? [],
@@ -777,7 +787,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
   function tagSources(): EditorTagSources {
     return {
-      agents: props.agents,
+      agents: [...props.agents, ...(props.guests ?? []).map(guestMentionAgent)],
       skills: props.skills ?? [],
       mcpServers: props.mcpServers ?? [],
       attachments: props.attachments ?? [],
@@ -878,7 +888,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
         : option.type === "everyone"
           ? document.createTextNode(EVERYONE_MENTION)
           : option.type === "guest"
-            ? document.createTextNode(option.guest.mention)
+            ? createMentionToken(guestMentionAgent(option.guest))
             : option.type === "skill"
               ? createSkillToken(option.skill)
               : option.type === "mcp"

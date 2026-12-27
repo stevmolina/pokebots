@@ -45,7 +45,7 @@ export class ShiplyLive {
     options.service.onUsed((member) => this.#touch(member));
     options.service.onSessionSeen((member, session) => this.#session(member, session));
     options.service.accounts.onChanged((member) => {
-      if (!options.service.accounts.linked(member)) this.#end(member);
+      if (!options.service.accounts.canUse(member)) this.#end(member);
     });
   }
 
@@ -55,7 +55,7 @@ export class ShiplyLive {
   };
 
   #touch(member: string): Reader | null {
-    if (this.#stopped || !this.#options.service.accounts.linked(member)) return null;
+    if (this.#stopped || !this.#options.service.accounts.canUse(member)) return null;
     let reader = this.#readers.get(member);
     if (!reader) {
       reader = { abort: new AbortController(), usedAt: this.#now(), active: new Map(), since: null, digest: null };
@@ -103,7 +103,11 @@ export class ShiplyLive {
           failures = 0;
         });
       } catch (error) {
-        if (error instanceof ShiplyFailed && error.status === 401) break;
+        if (
+          error instanceof ShiplyFailed &&
+          (error.status === 401 || error.code === "INCLUDED_DISABLED" || error.code === "INCLUDED_ACCOUNT_AGE")
+        )
+          break;
         if (!attempt.signal.aborted) logger.info("The Shiply event stream stopped.");
       } finally {
         clearInterval(idle);

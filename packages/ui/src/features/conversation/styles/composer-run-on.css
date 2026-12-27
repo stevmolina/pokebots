@@ -15,6 +15,27 @@
   color: var(--openbot-text-muted);
 }
 
+.composer-run-on-choice {
+  display: none;
+}
+
+@container openbot-composer (min-width: 640px) {
+  .composer-run-on-trigger:has(.composer-run-on-choice) {
+    width: auto;
+    max-width: 11rem;
+    gap: var(--openbot-space-1);
+    padding-inline: var(--openbot-space-1-5);
+  }
+
+  .composer-run-on-choice {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--openbot-text-sm);
+  }
+}
+
 /* The machine is busy and the home suggests a quieter one. The menu holds the text and the move. */
 .composer-run-on-dot {
   flex: none;
@@ -66,6 +87,7 @@
 
 .composer-run-on-menu .composer-run-on-machine[aria-current="true"][role="menuitem"] {
   background: var(--ui-menu-item-hover);
+  opacity: 1;
 }
 
 .composer-run-on-menu .composer-run-on-machine[role="menuitem"]:focus-visible {
@@ -102,6 +124,7 @@
 }
 
 .composer-run-on-status,
+.composer-run-on-auto-description,
 .composer-run-on-detail,
 .composer-run-on-footer {
   color: var(--openbot-text-muted);
@@ -112,6 +135,10 @@
 .composer-run-on-status {
   max-width: 52%;
   text-align: end;
+}
+
+.composer-run-on-auto-description {
+  grid-column: 2;
 }
 
 .composer-run-on-status[data-warning] {

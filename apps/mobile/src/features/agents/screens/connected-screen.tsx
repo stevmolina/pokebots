@@ -306,6 +306,7 @@ const TransitioningChatRow = memo(function TransitioningChatRow({
 /** A section header, which takes a dropped chat into its section. */
 function SectionDropTarget({ sectionId, children }: { sectionId: string; children: ReactNode }) {
   const ref = useChatDropTarget(sectionDragKey(sectionId));
+  if (sectionId === "shared-rooms") return <>{children}</>;
   return (
     <View ref={ref} collapsable={false}>
       {children}
@@ -819,7 +820,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const toggleSection = useCallback(
     (sectionId: string) => {
       setCollapseLayout(sidebarLayout);
-      workspace().toggleSectionCollapsed(serverId, sectionId, sidebarLayout?.order ?? []);
+      workspace().toggleSectionCollapsed(serverId, sectionId, [...(sidebarLayout?.order ?? []), "shared-rooms"]);
     },
     [serverId, sidebarLayout, workspace],
   );

@@ -41,6 +41,7 @@ import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { activityCompaction } from "./activity-compaction";
 import { useAgentModelPicker } from "./agent-model-picker";
+import BrowserPreviewSidebar from "./BrowserPreviewSidebar";
 import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
 import { ConversationSideThread } from "./ConversationSideThread";
 import { isChatVisualAppShortcut } from "./chat-visual-shortcuts";
@@ -60,6 +61,7 @@ import { type VoiceConversationKind, type VoiceTarget, voiceTargetKey } from "./
 import { useChatPinnedMessages } from "./use-chat-pinned-messages";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
+const loadBrowserFullViewAdapter = () => import("./BrowserFullViewAdapter");
 
 import { type HostFolderPick, HostFolderPicker } from "@pokebots/ui/features/conversation/HostFolderPicker";
 import { Portal } from "@solidjs/web";
@@ -254,6 +256,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     browserSidebarOpen,
     browserExpandedOpen,
     browserTabs,
+    pendingBrowserTabs,
     closeShownSidePanelFile,
     closeBrowserTab,
     downloadSidebarFile,
@@ -657,6 +660,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     },
   );
   createEffect(browserSidebarOpen, (open, previous) => {
+    if (open) void loadBrowserFullViewAdapter();
     if (open && previous === false) onSettled(() => browserPreviewTrigger?.focus());
   });
   /**
@@ -971,6 +975,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
       <Show when={browserSidebarOpen() || browserExpandedOpen()}>
         <BrowserPreviewSidebar
           tabs={browserTabs()}
+          pendingTabs={pendingBrowserTabs()}
           busyTabIds={busyBrowserTabIds()}
           hidden={browserExpandedOpen()}
           suspended={props.browserVisibilitySuspended || props.globalOverlayOpen || props.remoteDesktopVisible}
@@ -988,10 +993,12 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         />
       </Show>
 
-      <Show when={browserSidebarOpen() || browserExpandedOpen()}>
+      <Show when={browserExpandedOpen()}>
         <Portal>
-          <div class="ui-dialog-overlay browser-expanded-backdrop" hidden={!browserExpandedOpen()} aria-hidden="true" />
-          <BrowserFullViewAdapter />
+          <div class="ui-dialog-overlay browser-expanded-backdrop" aria-hidden="true" />
+          <Loading>
+            <BrowserFullViewAdapter />
+          </Loading>
         </Portal>
       </Show>
 
@@ -1275,11 +1282,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
 }
 
 const AgentSettingsPanel = lazy(loadAgentSettingsPanel);
-const BrowserFullViewAdapter = lazy(() => import("./BrowserFullViewAdapter"));
+const BrowserFullViewAdapter = lazy(loadBrowserFullViewAdapter);
 const FilePreviewPanel = lazy(() => import("./FilePreviewPanel"));
 const ChatFilesPanel = lazy(() => import("../files/ChatFilesPanel"));
 const DevicePanel = lazy(() => import("../device/DevicePanel"));
 const ShiplyDevicePane = lazy(() => import("../shiply/ShiplyDevicePane"));
 const ShiplyPickerDialog = lazy(() => import("../shiply/ShiplyPickerDialog"));
-
-const BrowserPreviewSidebar = lazy(() => import("./BrowserPreviewSidebar"));

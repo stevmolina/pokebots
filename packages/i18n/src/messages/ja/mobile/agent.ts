@@ -766,6 +766,10 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "指示ファイルを読み込んでいます…",
   "mobile.agent.instructionsFile.unsupported": "このホストでは、リモートデバイスから指示ファイルを編集できません。",
   "mobile.agent.runOn.title": "実行場所",
+  "mobile.agent.runOn.auto": "自動",
+  "mobile.agent.runOn.autoDescription": "最初のメッセージを送信すると実行先を選びます。",
+  "mobile.agent.runOn.autoMachine": "自動 · {machine}",
+  "mobile.agent.runOn.autoPinned": "移動するまで、このチャットはこのマシンで実行されます。",
   "mobile.agent.runOn.home": "このサーバー（ホーム）",
   "mobile.agent.runOn.offline": "オフライン",
   "mobile.agent.runOn.note":
@@ -777,6 +781,7 @@ export const messages = {
   "mobile.agent.runOn.workNotGit":
     "作業フォルダーは git リポジトリではないため、ファイルは元のコンピューターに残ります。",
   "mobile.agent.runOn.workNoRemote": "git リポジトリにリモートがないため、作業は元のコンピューターに残ります。",
+  "mobile.agent.runOn.workStayed": "作業ファイルは元のマシンに残っています。",
   "mobile.agent.runOn.workFailed":
     "新しいコンピューターはブランチ {branch} を取得できませんでした。手動で取得してください。",
 } as const satisfies PartialTranslation<typeof source>;

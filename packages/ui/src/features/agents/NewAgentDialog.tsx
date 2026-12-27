@@ -7,6 +7,20 @@ import type { FirstAgentDraft } from "./FirstAgentSetup";
 import { instructionsTooLong } from "./InstructionsLimit";
 import { MascotPicker } from "./MascotPicker";
 
+// A fast save can replace the dialog with a chat between the clicks of a double-click.
+// The new target can start its own click count, so compare pointer positions instead.
+function guardCreateClick(event: MouseEvent): void {
+  if (!event.detail) return;
+  const { clientX, clientY } = event;
+  function guard(next: MouseEvent): void {
+    if (!next.detail || Math.hypot(next.clientX - clientX, next.clientY - clientY) > 12) return;
+    next.preventDefault();
+    next.stopImmediatePropagation();
+  }
+  window.addEventListener("click", guard, { capture: true, once: true });
+  window.setTimeout(() => window.removeEventListener("click", guard, true), 450);
+}
+
 export interface NewAgentDialogProps {
   value: FirstAgentDraft;
   submitting?: boolean;
@@ -95,6 +109,7 @@ export function NewAgentDialog(props: NewAgentDialogProps) {
               </Button>
               <Button
                 type="submit"
+                onClick={guardCreateClick}
                 variant="default"
                 disabled={!canSubmit()}
                 loading={props.submitting}

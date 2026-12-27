@@ -36,6 +36,7 @@ export interface AgentDeviceHost {
   /** The member key of a person. Null: the person at this computer, or the owner of the host. */
   memberKey(memberId: string | null): string;
   linked(member: string): boolean;
+  included(member: string): boolean;
   devices(member: string): Effect.Effect<ShiplyDeviceList, AgentDeviceFailure>;
   start(
     member: string,

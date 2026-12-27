@@ -19,7 +19,10 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
@@ -130,6 +133,7 @@ function webAgentTasksPort(
   runtimeSettable: () => boolean,
   runtimeQueueable: () => boolean,
   placeable: () => boolean,
+  autoPlaceable: () => boolean,
   runnerV2: () => boolean,
 ): AgentTasksPort {
   const run = async <A>(call: (request: TeamApiRequest) => Effect.Effect<A, TeamRequestError>) =>
@@ -141,7 +145,7 @@ function webAgentTasksPort(
     // shape answers, unchanged.
     listSessionMachines: (agentId) =>
       run((host) => (untrack(runnerV2) ? listSessionMachinesV2(host, agentId) : listSessionMachines(host, agentId))),
-    listSessionPlacements: (agentId) => run((host) => listSessionPlacements(host, agentId)),
+    listSessionPlacements: (agentId) => run((host) => listSessionPlacements(host, agentId, untrack(autoPlaceable))),
     updateSessionPlacement: (input) => run((host) => updateSessionPlacement(host, input)),
   };
   const queue: NonNullable<AgentTasksPort["queue"]> = {
@@ -259,6 +263,7 @@ export function createWebAgentThreads(options: {
   const runtimeQueueable = () => workspace.state.capabilities.includes(AGENT_THREAD_PENDING_RUNTIME_CAPABILITY);
   const runtimeSettable = () => workspace.state.capabilities.includes(AGENT_THREAD_RUNTIME_CAPABILITY);
   const placeable = () => workspace.state.capabilities.includes(AGENT_THREAD_PLACEMENT_CAPABILITY);
+  const autoPlaceable = () => workspace.state.capabilities.includes(AGENT_THREAD_AUTO_CAPABILITY);
   const runnerV2 = () => workspace.state.capabilities.includes(SESSION_RUNNER_V2_CAPABILITY);
   const port = webAgentTasksPort(
     options.request,
@@ -272,6 +277,7 @@ export function createWebAgentThreads(options: {
     runtimeSettable,
     runtimeQueueable,
     placeable,
+    autoPlaceable,
     runnerV2,
   );
   const tasks = createAgentTasks({
@@ -290,6 +296,7 @@ export function createWebAgentThreads(options: {
     runtimeSettable,
     refreshPendingRuntime: runtimeQueueable,
     placeable,
+    autoPlaceable,
     // A reconnect sends a runtime snapshot, which reads the threads again.
     reloadKey: () => null,
   });

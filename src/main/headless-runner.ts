@@ -27,6 +27,8 @@ import {
 } from "./headless-runner-transport";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
+import { machineExcludedFromAuto } from "./session-runner-metrics";
+
 const logger = createOpenBotLogger("headless-runner");
 
 /** The providers a headless runner offers: this machine's own sign-ins of Claude and Codex. */
@@ -144,6 +146,7 @@ function createRunnerProviders(dir: string, stopping: { current: boolean }): Run
  */
 export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promise<HeadlessRunner> {
   const dir = ensureRunnerDir(options.dir);
+  const manualOnly = await machineExcludedFromAuto();
   // Exact-match masking in every later log line: the token is random text that no rule can see.
   registerSecretValue(options.token);
   const homeUrl = resolveHomeUrl(options.homeUrl);
@@ -174,7 +177,8 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         homeUrl,
         options.token,
         RUNNER_V2_ROUTES.state,
-        { ...body, kind: options.kind },
+        // An excluded machine still supports explicit placement. It offers no capacity to Auto.
+        { ...body, kind: options.kind, ...(manualOnly ? { load: undefined } : {}) },
         { appVersion },
       );
     if (path === SESSION_RUNNER_ROUTES.out && "messages" in body)

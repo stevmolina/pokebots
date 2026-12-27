@@ -46,6 +46,11 @@ describe("session placement payloads from the renderer", () => {
 describe("starting a side thread with a machine", () => {
   const base = { agentId: "a1", text: "hello" };
 
+  it("accepts Auto only for the first message", () => {
+    expect(parseStartAgentTask({ ...base, runOn: ":auto:" }).runOn).toBe(":auto:");
+    expect(() => parseUpdateSessionPlacement({ agentId: "a1", taskId: "t", runOn: ":auto:" })).toThrow();
+  });
+
   it("keeps a valid runOn", () => {
     expect(parseStartAgentTask({ ...base, runOn: "runner-1" }).runOn).toBe("runner-1");
   });

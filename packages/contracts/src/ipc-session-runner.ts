@@ -8,6 +8,9 @@ import { isDynamicRecord, isNumber, isString } from "./runtime-values";
 /** The machine id of the home server itself. A stored placement of null means this machine. */
 export const HOME_MACHINE_ID = "home";
 
+/** Only a first-send request. The colons are outside the alphabet of a runner id. */
+export const AUTO_MACHINE_ID = ":auto:";
+
 /** Which programs a machine can run now: the agent runtimes and the git remote. */
 export interface SessionMachineReadiness {
   claude: boolean;
@@ -87,6 +90,8 @@ export interface AgentSessionPlacements {
   agentId: string;
   /** The runner of the agent's own chat, or null for the home. */
   chat: string | null;
+  /** Already pinned by Auto, including threads that run on the home. */
+  autoTaskIds?: string[];
   threads: Array<{ taskId: string; runOn: string }>;
 }
 
@@ -200,6 +205,7 @@ export function isAgentSessionPlacements(value: unknown): value is AgentSessionP
     isDynamicRecord(value) &&
     isString(value.agentId) &&
     (value.chat === null || isString(value.chat)) &&
+    (value.autoTaskIds === undefined || (Array.isArray(value.autoTaskIds) && value.autoTaskIds.every(isString))) &&
     Array.isArray(value.threads) &&
     value.threads.every((entry) => isDynamicRecord(entry) && isString(entry.taskId) && isString(entry.runOn))
   );

@@ -9,6 +9,7 @@ export const messages = {
   "mobile.workspace.status.reconnecting": "再接続中",
   "mobile.workspace.status.attempt": "試行 {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "{seconds} 秒後に再試行します",
+  "mobile.workspace.section.rooms": "ルーム",
   "mobile.workspace.section.agents": "エージェント",
   "mobile.workspace.error.directoryUnavailable": "サーバーディレクトリを利用できません。",
   "mobile.workspace.error.sectionsLoadFailed": "フォルダーを読み込めませんでした。もう一度お試しください。",

@@ -9,6 +9,7 @@ export const messages = {
   "mobile.workspace.status.reconnecting": "מתחבר מחדש",
   "mobile.workspace.status.attempt": "ניסיון {attempt}/{limit}",
   "mobile.workspace.status.retryIn": "ניסיון חוזר בעוד {seconds} שניות",
+  "mobile.workspace.section.rooms": "חדרים",
   "mobile.workspace.section.agents": "סוכנים",
   "mobile.workspace.error.directoryUnavailable": "ספריית השרתים אינה זמינה.",
   "mobile.workspace.error.sectionsLoadFailed": "לא ניתן לטעון את התיקיות. יש לנסות שוב.",

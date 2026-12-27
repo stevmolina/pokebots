@@ -1,10 +1,11 @@
-import type {
-  AgentApproval,
-  AgentContextState,
-  AgentEvent,
-  AgentTask,
-  ThreadSettlementPatch,
-  ThreadSettlementState,
+import {
+  type AgentApproval,
+  type AgentContextState,
+  type AgentEvent,
+  type AgentTask,
+  AUTO_MACHINE_ID,
+  type ThreadSettlementPatch,
+  type ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
 import { isAgentTaskActive, taskApproval } from "@pokebots/team-client/agent-tasks";
 import {
@@ -292,7 +293,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   const focus = tabs.messageFocus();
   /**
    * The Run on menu of a session. `taskId` is null for the agent's own chat. The draft, or the thread that
-   * starts, keeps its choice until the host has the thread. Missing while the host has no runner to choose.
+   * starts, keeps its choice until the host has the thread. Auto only picks a machine at the first send.
    */
   const placement = (taskId: string | null, busy: boolean, draft = false): ThreadPlacement | undefined => {
     const { placements } = tasks;
@@ -302,12 +303,20 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       if (starting) tabs.setStartRunOn(starting.id, runOn);
       else tabs.setDraftRunOn(agentId, runOn);
     };
+    const runOn = draft ? draftRunOn() : placements.runOn(agentId, taskId);
+    const auto: ThreadPlacement["auto"] =
+      draft && tasks.autoPlaceable()
+        ? { mode: "draft", selected: runOn === AUTO_MACHINE_ID, onChoose: () => setDraftRunOn(AUTO_MACHINE_ID) }
+        : !draft && taskId !== null && placements.autoPicked(agentId, taskId)
+          ? { mode: "pinned" }
+          : undefined;
     let checkedRunOn: string | null | undefined;
     return {
       machines: placements.machines(agentId),
       onOpenIndependent: (url) => input.onOpenIndependent(url, agentId, draft ? undefined : taskId),
       independentServers: placements.independentServers(agentId),
-      current: draft ? draftRunOn() : placements.runOn(agentId, taskId),
+      current: runOn === AUTO_MACHINE_ID ? null : runOn,
+      auto,
       busy,
       fresh: draft,
       // Opening the menu reads the machines now; the row's watch reads them once per agent.
@@ -323,10 +332,10 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
           ? undefined
           : {
               // Reads the machines again, so the question reflects the state at send time. A chat or
-              // thread on the home sends without a reload: there is no remote placement to re-check.
+              // thread on the home sends without a reload. Auto is a first-send choice, so the host checks it.
               check: async () => {
                 const before = draft ? draftRunOn() : placements.runOn(agentId, taskId);
-                if (before === null) return { ok: true as const };
+                if (before === null || before === AUTO_MACHINE_ID) return { ok: true as const };
                 // A host that does not answer must not hold Send. While the link is down, or when the read
                 // is slow, the last known list decides. The host itself refuses a send that it cannot run.
                 // The first message of a thread does not wait at all: its thread shows at once.
@@ -334,7 +343,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
                 if (read && draft) void read.catch(() => undefined);
                 else if (read) await waitUpTo(read, PLACEMENT_READ_WAIT_MS);
                 const runOn = draft ? draftRunOn() : placements.runOn(agentId, taskId);
-                if (runOn === null) return { ok: true as const };
+                if (runOn === null || runOn === AUTO_MACHINE_ID) return { ok: true as const };
                 checkedRunOn = runOn;
                 const known = placements.machines(agentId);
                 // The list is empty until its first read, so an empty list says nothing about this machine.

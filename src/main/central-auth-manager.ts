@@ -84,6 +84,7 @@ import {
 import { awaitCompanySignIn, type CompanySignInBrowser, CompanySignInBrowserError } from "./company-sign-in-browser";
 import { decodeIntegrationBearer, type IntegrationTokenRequest } from "./integration-credentials";
 import type { NotificationRelayRequest } from "./push-notifications";
+import { includedShiplyFailure } from "./shiply-api";
 
 interface CentralAuthEvents {
   changed: [state: CentralAuthState];
@@ -2447,6 +2448,14 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     return grant;
   }).bind(this);
 
+  /** Keep an included bearer bound to this sign-in even if the same person signs in again. */
+  shiplySessionIdentity(): string {
+    return createHash("sha256")
+      .update("shiply:cache:")
+      .update(this.#sessionToken ?? "")
+      .digest("base64url");
+  }
+
   readonly requestIntegrationBearer = Effect.fn("CentralAuth.requestIntegrationBearer")(function* (
     this: CentralAuthManager,
     userId: string,
@@ -2469,7 +2478,13 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         undefined,
         session,
       ),
-    ).pipe(Effect.mapError(unavailable));
+    ).pipe(
+      Effect.mapError(({ cause }) =>
+        audience === "shiply:included" && cause instanceof AuthApiError
+          ? (includedShiplyFailure(cause.code, cause.status) ?? unavailable())
+          : unavailable(),
+      ),
+    );
     if (this.#sessionToken !== session) return yield* Effect.fail(unavailable());
     return bearer;
   }).bind(this);

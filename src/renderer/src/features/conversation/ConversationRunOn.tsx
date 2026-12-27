@@ -4,7 +4,7 @@ import type { ThreadPlacement } from "./conversation-types";
 
 /**
  * The Run on row under a message box. While it shows an agent, it watches that agent's machines, so the
- * row appears once the host answers that it has a computer to choose. The row can be made again on each
+ * row appears where Auto is available or the host has a computer to choose. The row can be made again on each
  * change of its message box: the watch shares one read per agent, so that makes no new request.
  */
 export function ConversationRunOn(props: { agentId: string | undefined; placement: ThreadPlacement | undefined }) {
@@ -21,6 +21,7 @@ export function ConversationRunOn(props: { agentId: string | undefined; placemen
           independentServers={placement().independentServers}
           onOpenIndependent={placement().onOpenIndependent}
           current={placement().current}
+          auto={placement().auto}
           busy={placement().busy}
           fresh={placement().fresh}
           onRefresh={placement().onRefresh}

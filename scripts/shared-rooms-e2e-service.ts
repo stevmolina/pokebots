@@ -17,6 +17,7 @@ const PEOPLE = {
 export type Person = "ana" | "ben" | "cara" | "dan";
 
 export interface RoomsMessage {
+  botId?: string;
   id: number;
   kind: string;
   author: string;
@@ -30,6 +31,8 @@ export interface RoomsUnderTest {
   features: string[];
   /** Tokens whose requests fail, as when the computer has no network. */
   offline: Set<string>;
+  /** Tokens whose bot roster writes fail while other Rooms calls work. */
+  blockedBotWrites: Set<string>;
   /** The account of each person, as the service names it. */
   me: Record<Person, { id: string; code: string }>;
   /** One request of a person straight to the service, not through a host. */
@@ -87,7 +90,7 @@ function age(reply: string): string {
   });
 }
 
-function startProxy(origin: string, offline: ReadonlySet<string>) {
+function startProxy(origin: string, offline: ReadonlySet<string>, blockedBotWrites: ReadonlySet<string>) {
   const unavailable = () => Response.json({ error: { code: "unavailable" } }, { status: 503 });
   return Bun.serve({
     port: 0,
@@ -96,7 +99,7 @@ function startProxy(origin: string, offline: ReadonlySet<string>) {
     async fetch(request) {
       const url = new URL(request.url);
       const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer /u, "");
-      if (offline.has(token)) return unavailable();
+      if (offline.has(token) || (url.pathname.endsWith("/bots") && blockedBotWrites.has(token))) return unavailable();
       // A long wait that runs when the computer goes offline fails too.
       const gone = new AbortController();
       const watch = setInterval(() => {
@@ -127,7 +130,8 @@ export async function startRooms(options: { features: boolean; database: string 
   const real = realService();
   const backend = real ? await startPython(options.database) : startFixture(options.features);
   const offline = new Set<string>();
-  const proxy = startProxy(backend.origin, offline);
+  const blockedBotWrites = new Set<string>();
+  const proxy = startProxy(backend.origin, offline, blockedBotWrites);
   const url = `http://127.0.0.1:${proxy.port}/api/v1`;
   const api: RoomsUnderTest["api"] = async (person, path, body) => {
     const reply = await fetch(`${url}${path}`, {
@@ -160,6 +164,7 @@ export async function startRooms(options: { features: boolean; database: string 
     real,
     features,
     offline,
+    blockedBotWrites,
     me,
     api,
     messages: async (roomId) => {
@@ -180,6 +185,7 @@ export async function startRooms(options: { features: boolean; database: string 
           id: Number(item.id ?? 0),
           kind: String(item.kind ?? ""),
           author: String(item.author ?? ""),
+          ...(typeof item.bot_id === "string" ? { botId: item.bot_id } : {}),
           body: String(item.body ?? ""),
           files: Array.isArray(item.files)
             ? item.files.map((file: unknown) => ({ id: isDynamicRecord(file) ? String(file.id) : "" }))

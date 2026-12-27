@@ -47,6 +47,7 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.moreAndYou": { one: "{count} more", other: "{count} more" },
   "sharedRooms.shared": "Shared room",
   "sharedRooms.badge": "Room",
+  "sharedRooms.everyoneCount": { one: "{count} bot", other: "{count} bots" },
   "sharedRooms.everyoneDescription": "Every bot in this room answers",
   "sharedRooms.settings": "Room settings",
   "sharedRooms.addPeople": "Invite people",
@@ -91,4 +92,12 @@ export const messages = defineMessages("sharedRooms", {
   "sharedRooms.leaveMember": "The chat moves to Deleted channels.",
   "sharedRooms.leaveOwner": "Another person becomes the owner. The chat moves to Deleted channels.",
   "sharedRooms.leaveLast": "No one else is in this room, so it is deleted. The chat moves to Deleted channels.",
+  "sharedRooms.joinHistory": "Joining gives you access to earlier room messages and available files.",
+  "sharedRooms.joinWithoutBots": "Join without bots",
+  "sharedRooms.inviteToRoom": "Invite to {name}",
+  "sharedRooms.linkDisclosure":
+    "Anyone with this link can join the room and see its earlier messages and available files. The link allows up to 25 joins over 7 days. Each bot owner controls what guests can ask their bots to do.",
+  "sharedRooms.stopLinksConfirmation":
+    "Anyone who has an invite link will lose the ability to join with it. People who already joined keep their access.",
+  "sharedRooms.savedHistory": "Previously saved messages can still be read.",
 });

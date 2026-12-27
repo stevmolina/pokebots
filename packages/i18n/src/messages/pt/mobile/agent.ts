@@ -781,6 +781,10 @@ export const messages = {
   "mobile.agent.instructionsFile.unsupported":
     "Este host não pode editar o arquivo de instruções a partir de um dispositivo remoto.",
   "mobile.agent.runOn.title": "Executar em",
+  "mobile.agent.runOn.auto": "Auto",
+  "mobile.agent.runOn.autoDescription": "Escolhe um computador quando você envia a primeira mensagem.",
+  "mobile.agent.runOn.autoMachine": "Auto · {machine}",
+  "mobile.agent.runOn.autoPinned": "Este chat fica neste computador até você movê-lo.",
   "mobile.agent.runOn.home": "Este servidor (principal)",
   "mobile.agent.runOn.offline": "Offline",
   "mobile.agent.runOn.note":
@@ -792,5 +796,6 @@ export const messages = {
   "mobile.agent.runOn.workNotGit":
     "A pasta de trabalho não é um repositório git, então os arquivos ficam na máquina antiga.",
   "mobile.agent.runOn.workNoRemote": "O repositório git não tem remote, então o trabalho fica na máquina antiga.",
+  "mobile.agent.runOn.workStayed": "Os arquivos de trabalho ficaram no computador anterior.",
   "mobile.agent.runOn.workFailed": "A nova máquina não conseguiu buscar o branch {branch}. Busque-o manualmente.",
 } as const satisfies PartialTranslation<typeof source>;

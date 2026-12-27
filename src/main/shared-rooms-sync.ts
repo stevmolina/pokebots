@@ -17,15 +17,22 @@ import {
   roomsAgentName,
   storedBridge,
 } from "@pokebots/contracts/channel-bridge";
-import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
+import {
+  chatTagReferences,
+  expandChatTagReferences,
+  serializeChatTagReference,
+} from "@pokebots/contracts/chat-tag-references";
 import type { AttachmentSummary, Channel, ChannelMessage } from "@pokebots/contracts/ipc";
 import type { AvatarColor, AvatarHue } from "@pokebots/contracts/ipc-agent-identity";
 import {
+  readRoomRecipientAddress,
+  roomRecipientAddress,
   SHARED_ROOM_AGENT_LIMIT,
   SHARED_ROOM_FILE_BYTES,
   SHARED_ROOM_LOOK_LIMIT,
   SHARED_ROOM_PEOPLE_LIMIT,
   type SharedRoomPerson,
+  sharedThumbnail,
 } from "@pokebots/contracts/shared-rooms";
 import { type StoredSharedRoom, storedSharedRoom } from "@pokebots/contracts/shared-rooms-stored";
 import { sourceText } from "@pokebots/i18n/source";
@@ -126,6 +133,39 @@ export function outgoingSharedText(value: string, privateRoots: readonly string[
     .join("");
 }
 
+/**
+ * Keep a picked recipient on the wire. The enclosing parentheses stop older hosts from taking
+ * the label as a plain mention. A tag still tells those hosts this was an addressed message.
+ */
+export function outgoingRoomRecipients(
+  text: string,
+  privateRoots: readonly string[],
+  localRecipient?: (id: string) => string | undefined,
+): string {
+  let cursor = 0;
+  let result = "";
+  for (const tag of chatTagReferences(text)) {
+    if (tag.kind !== "agent") continue;
+    const target = readRoomRecipientAddress(tag.id) ? tag.id : localRecipient?.(tag.id);
+    if (!target) continue;
+    result += outgoingSharedText(text.slice(cursor, tag.start), privateRoots);
+    result += serializeChatTagReference("agent", `(${outgoingSharedText(tag.name, privateRoots)})`, target);
+    cursor = tag.end;
+  }
+  return result + outgoingSharedText(text.slice(cursor), privateRoots);
+}
+
+function incomingRoomRecipients(text: string): string {
+  for (const tag of chatTagReferences(text).reverse()) {
+    if (tag.kind === "agent" && readRoomRecipientAddress(tag.id) && tag.name.startsWith("(") && tag.name.endsWith(")"))
+      text =
+        text.slice(0, tag.start) +
+        serializeChatTagReference("agent", tag.name.slice(1, -1), tag.id) +
+        text.slice(tag.end);
+  }
+  return text;
+}
+
 export class SharedRoomsSync implements SharedRoomTransport {
   /** What runs after the channel of a shared room changes, such as the list of my agents. */
   onChanged: (channelId: string) => void = () => {};
@@ -190,6 +230,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
     return detail.members.slice(0, SHARED_ROOM_PEOPLE_LIMIT).map((member) => {
       const you = member.id === room.me.id;
       return {
+        ...sharedThumbnail(member.avatar),
         id: member.id.slice(0, 128),
         name: member.name.slice(0, 120),
         tag: (member.tag ?? labelTag(member.label)).slice(0, 16),
@@ -199,6 +240,8 @@ export class SharedRoomsSync implements SharedRoomTransport {
         // Without the list from the service, the agents seen writing stay.
         agents: bots
           ? (member.bots ?? []).slice(0, SHARED_ROOM_AGENT_LIMIT).map((bot) => ({
+              ...sharedThumbnail(bot.avatarUrl),
+              ...(bot.id && bot.id.length <= 128 ? { id: bot.id } : {}),
               name: bot.name.slice(0, 80),
               open: bot.open === true,
               // Untrusted and only for the picture: a long one is dropped, the reader checks the rest.
@@ -221,7 +264,8 @@ export class SharedRoomsSync implements SharedRoomTransport {
     const paused = reply.room?.paused === true;
     const name = reply.room?.name.slice(0, 100) ?? found.bridge.roomName;
     const renamed = name !== found.bridge.roomName;
-    if (found.room.connection !== "ok" || paused !== found.bridge.paused || renamed) {
+    const reconnected = found.room.connection !== "ok";
+    if (reconnected || paused !== found.bridge.paused || renamed) {
       yield* this.patch(channelId, (bridge, room) => ({
         ...bridge,
         roomName: name,
@@ -230,7 +274,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
       }));
     }
     const messages = reply.messages.filter((message) => message.id > since).sort((a, b) => a.id - b.id);
-    if (messages.some((message) => message.kind === "system")) yield* this.refreshPeople(channelId);
+    if (reconnected || messages.some((message) => message.kind === "system")) yield* this.refreshPeople(channelId);
     let through = since;
     for (const message of messages) {
       found = this.#read(channelId);
@@ -290,11 +334,18 @@ export class SharedRoomsSync implements SharedRoomTransport {
       sender: `${verified.agent ?? ""}|${message.author_id ?? verified.tag}|${verified.name}`,
     });
     // Without system events from the service, a new person shows when they first write.
-    if (!room.people.some((person) => person.tag === verified.tag && person.name === verified.name))
-      yield* this.refreshPeople(channel.id).pipe(Effect.ignore);
+    const isWriter = (person: SharedRoomPerson) =>
+      message.author_id
+        ? person.id === message.author_id
+        : person.tag === verified.tag && person.name === verified.name;
+    if (!room.people.some(isWriter)) yield* this.refreshPeople(channel.id).pipe(Effect.ignore);
     const current = this.#read(channel.id)?.room ?? room;
-    const writer = current.people.find((person) => person.tag === verified.tag && person.name === verified.name);
-    const look = you ? undefined : writer?.agents.find((agent) => agent.name === verified.agent)?.look;
+    const writer = current.people.find(isWriter);
+    const look =
+      you || !verified.agent
+        ? undefined
+        : writer?.agents.find((agent) => (message.bot_id ? agent.id === message.bot_id : agent.name === verified.agent))
+            ?.look;
     // A person can take the name of another one: then the chat shows the tag of their account too.
     const personName = (you ? verified.name : sharedPersonName(verified, current)).slice(0, 120);
     const author = {
@@ -309,7 +360,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
         ...(look ? { look } : {}),
       },
     } as const;
-    const text = footer ? parsed.text : message.body.trim();
+    const text = incomingRoomRecipients(footer ? parsed.text : message.body.trim());
     if (verified.agent && !room.features.includes("bots")) yield* this.#seen(channel.id, verified);
     const messageId = randomUUID();
     const files = yield* this.#download(channel.id, messageId, bridge.roomId, message.files ?? []);
@@ -411,7 +462,7 @@ export class SharedRoomsSync implements SharedRoomTransport {
   ) {
     const found = this.#read(channelId);
     if (!found) return null;
-    const { bridge, room } = found;
+    const { channel, bridge, room } = found;
     // A reply waits until the room has the message of its thread. In the main chat it would stand alone.
     const thread = entry.threadRootId
       ? roomMessageIdOf(this.host.channels.store, channelId, entry.threadRootId)
@@ -446,17 +497,32 @@ export class SharedRoomsSync implements SharedRoomTransport {
       files.push(fileId);
       names.push(attachment.name);
     }
-    const out = outgoingSharedText(text, this.host.privateRoots()).trim() || names.join(", ");
+    const localAgents = channel.members.map((member) => member.agentId);
+    const out =
+      outgoingRoomRecipients(text, this.host.privateRoots(), (id) =>
+        kind === "p" && localAgents.includes(id)
+          ? roomRecipientAddress(room.me.id, { id, name: "", open: true })
+          : undefined,
+      ).trim() || names.join(", ");
     if (!out) return null;
+    // Rooms accepts the ID only with its owner's current, exact bot name.
+    const agent = kind === "a" ? roomsAgentName(sender) : undefined;
+    const botId =
+      agent && room.features.includes("bots") && localAgents.includes(entry.author.id)
+        ? room.people
+            .find((person) => person.id === room.me.id)
+            ?.agents.find((bot) => bot.id === entry.author.id && bot.name === agent)?.id
+        : undefined;
     return {
       path: `${root}/messages`,
       body: {
         body: bridgedBody(kind, bridge.key, sender, room.me.name, out),
+        ...(botId ? { bot_id: botId } : {}),
         ...(files.length ? { files } : {}),
         ...(thread ? { thread } : {}),
       },
       ...(room.features.includes("once") ? { once: `${bridge.key}:${entry.id}`.slice(-80) } : {}),
-      ...(kind === "a" ? { agent: roomsAgentName(sender) } : {}),
+      ...(agent ? { agent } : {}),
     } satisfies RoomsCallInput;
   });
 }

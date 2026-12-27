@@ -125,33 +125,43 @@ export function browserIpcHandlers({
   };
   // The frozen tab list has no field for a person's control or the history state, so a host that
   // can tell answers on its own routes, and its list marks the tabs here.
-  const withUserControl = async (serverId: string, tabs: BrowserTab[]): Promise<BrowserTab[]> => {
-    if (!remoteServers.supportsCapability(serverId, BROWSER_USER_CONTROL_CAPABILITY)) return tabs;
+  const readUserControlTabIds = async (serverId: string): Promise<ReadonlySet<string> | null> => {
+    if (!remoteServers.supportsCapability(serverId, BROWSER_USER_CONTROL_CAPABILITY)) return null;
     const { tabIds } = await runCauseEffect(
       remoteServers.request(serverId, BROWSER_USER_CONTROL_ROUTES.state, decodeBrowserUserControlSnapshot, {
         method: "POST",
         body: {},
       }),
     );
-    const held = new Set(tabIds);
-    return tabs.map((tab) => (held.has(tab.id) ? { ...tab, userControl: true } : tab));
+    return new Set(tabIds);
   };
-  const withPageState = async (serverId: string, tabs: BrowserTab[]): Promise<BrowserTab[]> => {
-    if (!remoteServers.supportsCapability(serverId, BROWSER_PAGE_STATE_CAPABILITY)) return tabs;
+  const readPageStates = async (
+    serverId: string,
+  ): Promise<ReadonlyMap<string, { canGoBack: boolean; canGoForward: boolean }> | null> => {
+    if (!remoteServers.supportsCapability(serverId, BROWSER_PAGE_STATE_CAPABILITY)) return null;
     const snapshot = await runCauseEffect(
       remoteServers.request(serverId, BROWSER_PAGE_STATE_ROUTES.state, decodeBrowserPageStateSnapshot, {
         method: "POST",
         body: {},
       }),
     );
-    const states = new Map(snapshot.tabs.map((state) => [state.tabId, state]));
+    return new Map(snapshot.tabs.map((state) => [state.tabId, state]));
+  };
+  const withTabState = async (serverId: string, tabs: BrowserTab[]): Promise<BrowserTab[]> => {
+    if (tabs.length === 0) return tabs;
+    const [held, states] = await Promise.all([readUserControlTabIds(serverId), readPageStates(serverId)]);
+    if (!held && !states) return tabs;
     return tabs.map((tab) => {
-      const state = states.get(tab.id);
-      return state ? { ...tab, canGoBack: state.canGoBack, canGoForward: state.canGoForward } : tab;
+      const state = states?.get(tab.id);
+      const userControl = held?.has(tab.id) === true;
+      if (!state && !userControl) return tab;
+      return {
+        ...tab,
+        ...(userControl ? { userControl: true as const } : {}),
+        ...(state ? { canGoBack: state.canGoBack, canGoForward: state.canGoForward } : {}),
+      };
     });
   };
-  const withTabState = async (serverId: string, tabs: BrowserTab[]): Promise<BrowserTab[]> =>
-    withPageState(serverId, await withUserControl(serverId, tabs));
   const userControlRequest = async (serverId: string, route: string, tabId: string): Promise<void> => {
     if (!remoteServers.supportsCapability(serverId, BROWSER_USER_CONTROL_CAPABILITY))
       throw new Error(sourceText("error.backend.browserUserControlUnsupported"));

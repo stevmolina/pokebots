@@ -209,6 +209,8 @@ export const messages = defineMessages("error.agent", {
     "This computer cannot run sessions of this bot. Only the member who owns the computer can choose it, on a server where that member is the only member.",
   "error.agent.runnerNeedsFullAccess":
     "A bot with Workspace only access runs only on its server. Choose Full access in the bot settings first.",
+  "error.agent.autoUnavailable":
+    "No machine is ready for Auto. Choose a machine or try again later. Local files stay on their original machine.",
   "error.agent.runnerUnknown": "This server does not know that machine.",
   "error.agent.runnerNoProvider": "{machine} cannot run {provider}. Choose another model or another machine.",
   "error.agent.runnerRefused": "The computer did not run this session: {reason}",

@@ -35,23 +35,29 @@ const randomKey = () => createTeamRequestId((size) => crypto.getRandomValues(new
 
 /** The choice of a device for the chat: the sessions that run, one goal line, and the devices. */
 export default function ShiplyPicker(props: ShiplyPickerProps) {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const calls = props.target.calls;
   const status = createShiplyRead(calls, () => calls.status());
   const list = createShiplyRead(calls, () => calls.devices());
   const sessions = createShiplyRead(calls, async () =>
-    (await calls.status()).state === "linked" ? calls.sessions() : { sessions: [], requests: [] },
+    calls
+      .status()
+      .then((value) =>
+        value.state === "linked" || value.included ? calls.sessions() : { sessions: [], requests: [] },
+      ),
   );
   const [goal, setGoal] = createSignal("");
   const [selected, setSelected] = createSignal(AUTO);
   const [cloudOpen, setCloudOpen] = createSignal(false);
+  const [personalLink, setPersonalLink] = createSignal(false);
   const [route, setRoute] = createSignal<ShiplyRoute | undefined>(undefined);
   const [busy, setBusy] = createSignal(false);
   const [problem, setProblem] = createSignal<string | undefined>(undefined);
   const [request, setRequest] = createSignal<ShiplyRequest | undefined>(undefined);
   const money = (cents: number) => format.currencyUsd(cents / 100);
 
-  const linked = () => status.value()?.state === "linked";
+  const included = () => status.value()?.state === "unlinked" && status.value()?.included === true;
+  const usable = () => status.value()?.state === "linked" || (included() && !personalLink());
   const devices = () => list.value()?.devices ?? [];
   const freeDevices = () => devices().filter((device) => device.where !== "cloud");
   const cloudDevices = () => devices().filter((device) => device.where === "cloud");
@@ -60,7 +66,7 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
   const waiting = () => (sessions.value()?.requests ?? []).filter((item) => item.state === "pending");
 
   createEffect(
-    () => ({ text: goal().trim(), linked: linked() }),
+    () => ({ text: goal().trim(), linked: usable() }),
     ({ text, linked: isLinked }) => {
       setRoute(undefined);
       if (!text || !isLinked) return;
@@ -104,7 +110,11 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
       const result = await work();
       if (result.state === "ready") props.onOpenSession(result.session);
       else if (result.state === "approval_required") setRequest(result.request);
-      else setProblem(result.action ? `${result.reason} ${result.action}` : result.reason);
+      else {
+        const reason = sourceText(result.reason);
+        setProblem(result.action ? `${reason} ${result.action}` : reason);
+        if (included()) void list.reload();
+      }
     } catch (error) {
       setProblem(errorMessage(error, t("shiply.picker.startFailed")));
     } finally {
@@ -171,16 +181,24 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
       >
         {(value) => (
           <Show
-            when={linked()}
+            when={usable()}
             fallback={
               <>
                 <ShiplyLink
                   calls={calls}
                   status={value()}
-                  onStatus={status.accept}
+                  onStatus={(next) => {
+                    status.accept(next);
+                    if (next.state !== "linking") setPersonalLink(false);
+                  }}
                   onReload={() => void list.reload().then(status.reload)}
                   openUrl={props.openUrl}
                 />
+                <Show when={included() && personalLink()}>
+                  <Button type="button" variant="ghost" class="shiply-action" onClick={() => setPersonalLink(false)}>
+                    {t("common.cancel")}
+                  </Button>
+                </Show>
                 <Show when={localDevices().length > 0}>
                   <div class="shiply-list">
                     <For each={localDevices()} keyed={(device) => device.id}>
@@ -294,6 +312,35 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
                   </Show>
                 </Show>
               </div>
+              <Show when={list.value()?.usage}>
+                {(usage) => (
+                  <div class="shiply-muted">
+                    <p>
+                      {t("shiply.included.allowance", { minutes: usage().maxMinutes, starts: usage().remainingStarts })}
+                    </p>
+                    <p>
+                      {t("shiply.included.balance", {
+                        amount: money(usage().remainingCents),
+                        date: format.date(usage().resetAt, { month: "short", day: "numeric" }),
+                      })}
+                    </p>
+                    <Show when={usage().remainingStarts === 0}>
+                      <p>
+                        {t("shiply.included.dailyReset", {
+                          date: format.date(usage().dailyResetAt, { month: "short", day: "numeric", hour: "numeric" }),
+                        })}
+                      </p>
+                    </Show>
+                  </div>
+                )}
+              </Show>
+              <Show when={list.value()?.includedIssue}>
+                {(message) => (
+                  <p class="shiply-error" role="alert">
+                    {sourceText(message())}
+                  </p>
+                )}
+              </Show>
               <Show when={list.failed()}>
                 <p class="shiply-error" role="alert">
                   {t("shiply.picker.listFailed")}
@@ -302,6 +349,11 @@ export default function ShiplyPicker(props: ShiplyPickerProps) {
               <Button type="button" class="shiply-action shiply-start" disabled={busy()} onClick={start}>
                 {busy() ? t("shiply.state.starting") : t("shiply.picker.start")}
               </Button>
+              <Show when={included()}>
+                <Button type="button" variant="ghost" class="shiply-action" onClick={() => setPersonalLink(true)}>
+                  {t("shiply.included.connect")}
+                </Button>
+              </Show>
             </Show>
             <Show when={problem()}>
               {(text) => (

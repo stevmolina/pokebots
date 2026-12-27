@@ -785,6 +785,10 @@ export const messages = {
   "mobile.agent.instructionsFile.unsupported":
     "Cet hôte ne peut pas modifier le fichier d’instructions depuis un appareil distant.",
   "mobile.agent.runOn.title": "Exécuter sur",
+  "mobile.agent.runOn.auto": "Auto",
+  "mobile.agent.runOn.autoDescription": "Choisit une machine quand vous envoyez le premier message.",
+  "mobile.agent.runOn.autoMachine": "Auto · {machine}",
+  "mobile.agent.runOn.autoPinned": "Cette discussion reste sur cette machine jusqu’à ce que vous la déplaciez.",
   "mobile.agent.runOn.home": "Ce serveur (principal)",
   "mobile.agent.runOn.offline": "Hors ligne",
   "mobile.agent.runOn.note":
@@ -796,6 +800,7 @@ export const messages = {
   "mobile.agent.runOn.workNotGit":
     "Le dossier de travail n’est pas un dépôt git, donc ses fichiers restent sur l’ancienne machine.",
   "mobile.agent.runOn.workNoRemote": "Le dépôt git n’a pas de distant, donc son travail reste sur l’ancienne machine.",
+  "mobile.agent.runOn.workStayed": "Les fichiers de travail sont restés sur l’ancienne machine.",
   "mobile.agent.runOn.workFailed":
     "La nouvelle machine n’a pas pu récupérer la branche {branch}. Récupérez-la à la main.",
 } as const satisfies PartialTranslation<typeof source>;

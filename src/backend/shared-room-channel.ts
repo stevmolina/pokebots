@@ -15,6 +15,7 @@ import {
   type ChannelSharedAuthor,
   type ChannelTask,
 } from "@pokebots/contracts/ipc";
+import { roomRecipientOwner } from "@pokebots/contracts/shared-rooms";
 import {
   isSharedSpeech,
   SHARED_ROOM_GUEST_PREFIX,
@@ -133,6 +134,7 @@ interface SharedRoomPlan {
   stopped: boolean;
   busy: boolean;
   open: boolean;
+  ambiguous?: boolean;
 }
 
 export class SharedRoomChannel {
@@ -192,7 +194,14 @@ export class SharedRoomChannel {
     const mine = this.#mine(channel);
     const theirs = room.people
       .filter((person) => !person.you)
-      .flatMap((person) => person.agents.map((bot) => ({ owner: person.name, name: bot.name })));
+      .flatMap((person) =>
+        person.agents.map((bot) => ({
+          owner: person.name,
+          ownerLabel: roomRecipientOwner(person, room.people),
+          name: bot.name,
+        })),
+      );
+    const me = room.people.find((person) => person.you);
     const own = entry.author.kind === "agent" ? entry.author.id : null;
     return sharedRoomStarts({
       text,
@@ -202,6 +211,8 @@ export class SharedRoomChannel {
         isMe: author.you === true,
       },
       me: room.me.name,
+      myAccountId: room.me.id,
+      myOwnerLabel: me ? roomRecipientOwner(me, room.people) : room.me.name,
       mine: mine.filter((agent) => agent.id !== own).map((agent) => ({ id: agent.id, name: agent.name })),
       theirs,
       settings: room.settings,
@@ -297,7 +308,14 @@ export class SharedRoomChannel {
       used += 1;
       this.#queue(channel.id).refused = false;
     }
-    return { tasks, guests, stopped: starts.stopped, busy, open: starts.open && !starts.starts.length };
+    return {
+      tasks,
+      guests,
+      stopped: starts.stopped,
+      busy,
+      open: starts.open && !starts.starts.length,
+      ...(starts.ambiguous && !starts.guest ? { ambiguous: true } : {}),
+    };
   }
 
   readonly after = Effect.fn("SharedRoomChannel.after")(function* (
@@ -310,6 +328,8 @@ export class SharedRoomChannel {
     if (plan.stopped)
       this.#note(channelId, SHARED_ROOM_STOP_PREFIX, sourceText("status.host.sharedRoomStopped"), thread);
     if (plan.busy) this.#busy(channelId, thread);
+    if (plan.ambiguous)
+      this.#note(channelId, "shared-recipient:", sourceText("status.host.sharedRoomChooseRecipient"), thread);
     for (const agentId of plan.guests) this.#ask({ channelId, agentId, requestId });
     if (plan.tasks.length) yield* this.port.wake(channelId);
     if (plan.open) this.#consider(channelId, requestId);

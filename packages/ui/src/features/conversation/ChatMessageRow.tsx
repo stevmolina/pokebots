@@ -36,6 +36,7 @@ import { conversationBubbleVariant, MessageBody } from "./MessageRendering";
  * whether it is an agent of this chat or a member of a channel.
  */
 export interface ChatMessageAuthor {
+  avatarUrl?: string | null | undefined;
   kind: "you" | "agent" | "member";
   name: string;
   /** Missing for an author the agent list no longer holds, and for the reader's own messages. */
@@ -342,12 +343,19 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     <>
       <Show when={props.showAuthor && atStart()}>
         <MessageAvatar class="message-author-avatar">
-          <UserAvatar class="shared-avatar" user={{ name: props.author.name, email: "", avatarUrl: null }} decorative />
+          <UserAvatar
+            class="shared-avatar"
+            user={{ name: props.author.name, email: "", avatarUrl: props.author.avatarUrl ?? null }}
+            decorative
+          />
         </MessageAvatar>
       </Show>
       <Show when={props.showAuthor && !person()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} hue={hue()} color={color()} />}>
+          <Show
+            when={props.author.agent}
+            fallback={<AgentAvatar url={props.author.avatarUrl} seed={seed()} hue={hue()} color={color()} />}
+          >
             {(agent) => (
               <Button
                 variant="ghost"

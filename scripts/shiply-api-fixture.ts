@@ -32,6 +32,7 @@ interface Link {
   /** The refresh token before this one stays valid for a lost answer. */
   previous: string | null;
   revoked: boolean;
+  included?: boolean;
 }
 
 interface Pending {
@@ -56,7 +57,9 @@ export interface HostCommand {
   task?: string;
 }
 
-export async function startShiplyFixture() {
+export async function startShiplyFixture(
+  options: { verifyIncludedProof?: (proof: string) => Promise<string | null>; verificationOrigin?: string } = {},
+) {
   const pending: Pending[] = [];
   const links: Link[] = [];
   const sessions: Session[] = [];
@@ -70,7 +73,7 @@ export async function startShiplyFixture() {
   const hostReplays: { query: string; bytes: Buffer }[] = [];
   const hostCommands: HostCommand[] = [];
   const hostLeases: { lease: string; device: string; until: number; task: string }[] = [];
-  const counts = { refresh: 0, revoke: 0, replayRanges: 0, approve: 0 };
+  const counts = { refresh: 0, revoke: 0, replayRanges: 0, approve: 0, included: 0 };
   let offline = false;
   let loseRefreshAnswer = false;
   let sequence = 0;
@@ -189,14 +192,31 @@ export async function startShiplyFixture() {
       spentTodayCents: 0,
       spentMonthCents: 0,
     };
+    const usage = link.included
+      ? {
+          usage: {
+            remainingCents: 30,
+            remainingStarts: Math.max(0, 2 - sessions.filter((entry) => entry.owner === owner).length),
+            resetAt: Date.now() + 2_592_000_000,
+            dailyResetAt: Date.now() + 86_400_000,
+            maxMinutes: 5,
+          },
+        }
+      : {};
     if (name === "device_list")
-      return send(response, 200, {
-        devices: [device(FIXTURE_FREE_DEVICE), device(FIXTURE_PAID_DEVICE), ...offered(owner).map(device)],
-        connections: [
-          { provider: "namespace", name: "Namespace", state: "connected", message: null, url: `${base}/x` },
-        ],
-        policy,
-      });
+      return send(
+        response,
+        200,
+        link.included
+          ? { devices: [device(FIXTURE_FREE_DEVICE)], ...usage }
+          : {
+              devices: [device(FIXTURE_FREE_DEVICE), device(FIXTURE_PAID_DEVICE), ...offered(owner).map(device)],
+              connections: [
+                { provider: "namespace", name: "Namespace", state: "connected", message: null, url: `${base}/x` },
+              ],
+              policy,
+            },
+      );
     if (name === "device_route")
       return send(response, 200, {
         needs: { platforms: ["web"], native: false, why: "The goal needs a web page only." },
@@ -207,6 +227,17 @@ export async function startShiplyFixture() {
         approval: null,
       });
     if (name === "device_start") {
+      if (link.included && Number(body.minutes) > 5)
+        return send(response, 400, { error: "INCLUDED_DURATION", ...usage });
+      if (link.included && body.platform === "linux" && body.goal === "Test a native Linux app")
+        return send(response, 400, { error: "INCLUDED_UNSUPPORTED", ...usage });
+      if (link.included && body.platform === "ios")
+        return send(response, 200, {
+          state: "unavailable",
+          code: "INCLUDED_UNAVAILABLE",
+          reason: "No included iOS provider is available.",
+          ...usage,
+        });
       const id = typeof body.device === "string" ? body.device : FIXTURE_FREE_DEVICE;
       const known = sessions.find((entry) => entry.owner === owner && entry.key === body.key);
       if (known) return send(response, 200, { state: "ready", session: known.value, reason: "Same key.", attempts: 1 });
@@ -230,7 +261,7 @@ export async function startShiplyFixture() {
         state: "ready",
         reason: "Ready.",
         startedAt: Date.now(),
-        until: Date.now() + 600_000,
+        until: Date.now() + (link.included ? 300_000 : 600_000),
         endedAt: null,
         free: free(id),
         estimatedCents: free(id) ? 0 : 40,
@@ -244,7 +275,15 @@ export async function startShiplyFixture() {
       };
       sessions.push({ owner, key: String(body.key), value });
       emit(owner);
-      return send(response, 200, { state: "ready", session: value, reason: "Ready.", attempts: 1 });
+      return send(response, 200, {
+        state: "ready",
+        session: value,
+        reason: "Ready.",
+        attempts: 1,
+        ...(usage.usage
+          ? { usage: { ...usage.usage, remainingStarts: Math.max(0, usage.usage.remainingStarts - 1) } }
+          : {}),
+      });
     }
     if (name === "session_list")
       return send(response, 200, {
@@ -299,11 +338,30 @@ export async function startShiplyFixture() {
       return send(response, 200, {
         device_code: flow.deviceCode,
         user_code: flow.userCode,
-        verification_uri: `${base}/dashboard`,
-        verification_uri_complete: `${base}/dashboard?link=${flow.userCode}`,
+        verification_uri: `${options.verificationOrigin ?? base}/dashboard`,
+        verification_uri_complete: `${options.verificationOrigin ?? base}/dashboard?link=${flow.userCode}`,
         expires_in: 600,
         interval: 1,
       });
+    }
+    if (url.pathname === "/link/included") {
+      const { proof } = body();
+      const email = typeof proof === "string" ? await options.verifyIncludedProof?.(proof) : null;
+      if (!email || typeof proof !== "string") return send(response, 401, { error: { code: "INVALID_PROOF" } });
+      counts.included += 1;
+      secrets.push(proof);
+      const access = secret("shi_");
+      links.push({
+        id: `included-${counts.included}`,
+        email,
+        scopes: ["devices", "control", "replays"],
+        access: new Map([[access, Date.now() + 300_000]]),
+        refresh: "",
+        previous: null,
+        revoked: false,
+        included: true,
+      });
+      return send(response, 200, { access_token: access, expires_in: 300, token_type: "Bearer" });
     }
     if (url.pathname === "/link/token") return linkToken(response, body());
     if (url.pathname === "/link/revoke") {

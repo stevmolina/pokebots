@@ -15,6 +15,7 @@ import { createEffect, createMemo, createSignal, flush, onCleanup } from "solid-
 import { desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
+import { invalidateSoleServerOwner } from "../conversation/link-panel-handlers";
 import type { ServerSettingsSection } from "./ServerSettingsModal";
 import {
   serverCanAdminister,
@@ -350,6 +351,7 @@ const ServerSettings = createSimpleContext({
           email_bound: Boolean(input.email),
         });
         operationSucceeded = true;
+        invalidateSoleServerOwner(server.id);
         await refreshServerSettings(server.id);
         return invite;
       } catch (error) {
@@ -376,6 +378,7 @@ const ServerSettings = createSimpleContext({
         await serverAdminPort(server).updateMember(input);
         analytics.track("team_action", { action: "member_updated", result: "succeeded", server_kind: server.kind });
         operationSucceeded = true;
+        invalidateSoleServerOwner(server.id);
         await refreshServerSettings(server.id);
       } catch (error) {
         if (!operationSucceeded) {
@@ -399,6 +402,7 @@ const ServerSettings = createSimpleContext({
         await serverAdminPort(server).removeMember(memberId);
         analytics.track("team_action", { action: "member_removed", result: "succeeded", server_kind: server.kind });
         operationSucceeded = true;
+        invalidateSoleServerOwner(server.id);
         await refreshServerSettings(server.id);
       } catch (error) {
         if (!operationSucceeded) {

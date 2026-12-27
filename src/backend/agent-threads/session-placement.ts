@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 
@@ -23,12 +24,40 @@ export function sessionRunOn(database: OpenBotDatabase, agentId: string, threadI
   return runnerOrNull(row?.run_on);
 }
 
-/** Sets the runner of one side thread (by its public thread id). null = home. */
-export function setThreadRunOn(database: OpenBotDatabase, threadId: string, runOn: string | null): void {
-  cachedStatement(database.connection, "UPDATE projection_agent_threads SET run_on = ? WHERE thread_id = ?").run(
-    runOn,
-    threadId,
+/**
+ * Save the concrete pin and how it was picked together. The existing thread history is
+ * indexed by aggregate and deleted with its thread. Old clients still see a normal pin.
+ */
+export function setThreadRunOn(database: OpenBotDatabase, threadId: string, runOn: string | null, auto = false): void {
+  database.dispatch(
+    `agent-thread-placement:${threadId}:${randomUUID()}`,
+    [
+      {
+        aggregateType: "agent-thread",
+        aggregateId: threadId,
+        eventType: auto ? "agent-thread.auto-placed" : "agent-thread.manually-placed",
+        payload: {},
+      },
+    ],
+    (db) => {
+      cachedStatement(db, "UPDATE projection_agent_threads SET run_on = ? WHERE thread_id = ?").run(runOn, threadId);
+    },
   );
+}
+
+/** Read the latest placement event only for the bounded list of visible threads. */
+export function autoPlacedThreads(database: OpenBotDatabase, threadIds: readonly string[]): Set<string> {
+  const rows = cachedStatement(
+    database.connection,
+    `
+    SELECT value AS thread_id FROM json_each(?)
+    WHERE (SELECT event_type FROM orchestration_events
+           WHERE aggregate_type = 'agent-thread' AND aggregate_id = json_each.value
+             AND event_type IN ('agent-thread.auto-placed', 'agent-thread.manually-placed')
+           ORDER BY sequence DESC LIMIT 1) = 'agent-thread.auto-placed'
+  `,
+  ).all(JSON.stringify(threadIds));
+  return new Set(rows.flatMap((row) => (typeof row.thread_id === "string" ? [row.thread_id] : [])));
 }
 
 /** Sets the runner of the agent's own chat. null = home. */

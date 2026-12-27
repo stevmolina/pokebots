@@ -1,12 +1,23 @@
 import { homedir } from "node:os";
+import { chatTagReferences, serializeChatTagReference } from "@pokebots/contracts/chat-tag-references";
+import { roomRecipientAddress } from "@pokebots/contracts/shared-rooms";
 import { describe, expect, it } from "vitest";
-import { outgoingSharedText } from "./shared-rooms-sync";
+import { outgoingRoomRecipients, outgoingSharedText } from "./shared-rooms-sync";
 
 describe("the text that leaves this computer for a shared room", () => {
   const roots = ["/srv/pokebots-data"];
 
   it("sends a chat tag as words", () => {
     expect(outgoingSharedText("Ask @[Writer](agent:agent-1) now", roots)).toBe("Ask @Writer now");
+  });
+
+  it("keeps the picked account and bot while removing private paths", () => {
+    const target = roomRecipientAddress("ben", { id: "ben-designer", name: "Designer", open: true });
+    const text = serializeChatTagReference("agent", "Designer (Ben)", target);
+    const sent = outgoingRoomRecipients(`${text} see /srv/pokebots-data/plan.txt`, roots);
+    expect(chatTagReferences(sent)).toMatchObject([{ id: target, name: "(Designer (Ben))" }]);
+    expect(sent).toContain("see plan.txt");
+    expect(sent).not.toContain("/srv");
   });
 
   it("does not send a path of this computer", () => {

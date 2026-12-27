@@ -769,6 +769,10 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.openIndependent": "Open {name} chats",
   "mobile.agent.runOn.independentNote": "Sign in to each server separately to use independent chats.",
   "mobile.agent.runOn.title": "Run on",
+  "mobile.agent.runOn.auto": "Auto",
+  "mobile.agent.runOn.autoDescription": "Picks a machine when you send the first message.",
+  "mobile.agent.runOn.autoMachine": "Auto · {machine}",
+  "mobile.agent.runOn.autoPinned": "This chat stays on this machine until you move it.",
   "mobile.agent.runOn.home": "This server (home)",
   "mobile.agent.runOn.offline": "Offline",
   "mobile.agent.runOn.note":
@@ -779,6 +783,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.workMoved": "The work moved on branch {branch}.",
   "mobile.agent.runOn.workNotGit": "The work folder is not a git repository, so its files stay on the old machine.",
   "mobile.agent.runOn.workNoRemote": "The git repository has no remote, so its work stays on the old machine.",
+  "mobile.agent.runOn.workStayed": "Work files stayed on the old machine.",
   "mobile.agent.runOn.workFailed": "The new machine could not fetch branch {branch}. Fetch it by hand.",
   "mobile.agent.independent.tools": "Only local tools are available.",
   "mobile.agent.independent.disconnect": "Disconnect",

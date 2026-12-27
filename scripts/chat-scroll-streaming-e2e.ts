@@ -156,24 +156,36 @@ async function waitForGrowth(page: Page, story: StoryCase): Promise<void> {
  * own follow queued before the input can arrive first.
  */
 async function scrollWith(page: Page, up: boolean, input: () => Promise<void>): Promise<void> {
-  const scrolled = page.evaluate(
+  // The renderer can still be busy with a reply. Wait until it has installed the listener
+  // before sending the input, or the scroll can finish before the test starts watching.
+  const ready = await page.evaluateHandle(
     ({ scrollSelector, towardTop }) => {
       const scroll = document.querySelector<HTMLElement>(scrollSelector);
       if (!scroll) throw new Error("The conversation is missing.");
       const from = scroll.scrollTop;
-      return new Promise((done) => {
+      const scrolled = new Promise<void>((resolve, reject) => {
+        const abort = setTimeout(() => {
+          scroll.removeEventListener("scroll", onScroll);
+          reject(new Error(`No scroll from ${from}. Position is ${scroll.scrollTop}.`));
+        }, 15_000);
         const onScroll = () => {
           if (towardTop ? scroll.scrollTop >= from : scroll.scrollTop <= from) return;
           scroll.removeEventListener("scroll", onScroll);
-          done(undefined);
+          clearTimeout(abort);
+          resolve();
         };
         scroll.addEventListener("scroll", onScroll);
       });
+      return { scrolled };
     },
     { scrollSelector: SCROLL, towardTop: up },
   );
-  await input();
-  await scrolled;
+  try {
+    await input();
+    await ready.evaluate(({ scrolled }) => scrolled);
+  } finally {
+    await ready.dispose();
+  }
 }
 
 function wheel(page: Page, deltaY: number): Promise<void> {

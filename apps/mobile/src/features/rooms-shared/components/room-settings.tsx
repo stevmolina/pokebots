@@ -90,11 +90,16 @@ export function RoomSettings({
             ? () =>
                 confirm(
                   t("mobile.channel.room.removeTitle", { name: person.name }),
-                  t("mobile.channel.room.removeBody"),
+                  [t("mobile.channel.room.removeBody"), t("mobile.channel.room.savedHistory")].join(" "),
                   t("common.remove"),
                   async () => {
-                    await channelStore.sharedRooms(serverId, { kind: "remove", channelId, personId: person.id });
-                    await invited.refresh();
+                    const result = await channelStore.sharedRooms(serverId, {
+                      kind: "remove",
+                      channelId,
+                      personId: person.id,
+                    });
+                    if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+                    void invited.refresh();
                   },
                 )
             : undefined
@@ -231,18 +236,29 @@ export function RoomLeave({
   function leave() {
     void haptics.notification("warning");
     const text = currentText();
-    Alert.alert(text.t("mobile.channel.room.leaveTitle"), text.t("mobile.channel.room.leaveBody"), [
-      { text: text.t("common.cancel"), style: "cancel" },
-      {
-        text: text.t("mobile.channel.room.leave"),
-        style: "destructive",
-        onPress: () =>
-          void run(async () => {
-            await channelStore.sharedRooms(serverId, { kind: "leave", channelId });
-            router.back();
-          }),
-      },
-    ]);
+    const body =
+      room.role === "owner" && room.connection !== "removed"
+        ? room.people.some((member) => !member.you)
+          ? "mobile.channel.room.leaveOwnerKeepsHistory"
+          : "mobile.channel.room.leaveLastKeepsHistory"
+        : "mobile.channel.room.leaveBody";
+    Alert.alert(
+      text.t("mobile.channel.room.leaveTitle"),
+      [text.t(body), text.t("mobile.channel.room.savedHistory")].join(" "),
+      [
+        { text: text.t("common.cancel"), style: "cancel" },
+        {
+          text: text.t("mobile.channel.room.leave"),
+          style: "destructive",
+          onPress: () =>
+            void run(async () => {
+              const result = await channelStore.sharedRooms(serverId, { kind: "leave", channelId });
+              if (!result.connected) throw new Error(t("mobile.channel.room.failed"));
+              router.back();
+            }),
+        },
+      ],
+    );
   }
 
   return (

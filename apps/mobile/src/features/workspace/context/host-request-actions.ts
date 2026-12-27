@@ -1,6 +1,7 @@
 import { isAvatarMimeType } from "@pokebots/contracts/avatar-images";
 import { BRAIN_CAPABILITY, BRAIN_ROUTE, decodeBrainResponse } from "@pokebots/contracts/brain";
 import {
+  AUTO_MACHINE_ID,
   type AvatarColor,
   agentSpeed,
   assertStorageUsageScope,
@@ -109,7 +110,10 @@ import {
   withAgentThreadLineage,
 } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
-import { AGENT_THREAD_PLACEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
+import {
+  AGENT_THREAD_AUTO_CAPABILITY,
+  AGENT_THREAD_PLACEMENT_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/agent-thread-placement-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -827,6 +831,8 @@ export function createHostRequestChecks(
     canBranchThreads: (serverId) => has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY),
     canSetThreadRuntime: (serverId) => has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY),
     canChooseSessionMachine: (serverId) => has(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY),
+    canAutoPlaceSession: (serverId) =>
+      has(serverId, AGENT_THREAD_PLACEMENT_CAPABILITY) && has(serverId, AGENT_THREAD_AUTO_CAPABILITY),
     canUseWorkflows: (serverId) => has(serverId, WORKFLOWS_CAPABILITY),
     canUseWorkflowGitHub: (serverId) =>
       has(serverId, WORKFLOWS_CAPABILITY) && has(serverId, WORKFLOWS_GITHUB_CAPABILITY),
@@ -1600,14 +1606,20 @@ export function createHostRequestActions({
         : withRuntime;
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
-    startAgentTask: async (input, serverId) =>
-      runTeamRequest(
+    startAgentTask: async (input, serverId) => {
+      const task = await runTeamRequest(
         input.runOn
           ? startAgentTask(threadPlacementApi(serverId), input)
           : input.runtime
             ? startAgentTask(threadRuntimeApi(serverId), input)
             : startAgentTask(threadMessageApi(serverId, input.attachmentDraftIds), input),
-      ),
+      );
+      if (input.runOn === AUTO_MACHINE_ID)
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.sessionPlacements(queryScope, serverId, input.agentId),
+        });
+      return task;
+    },
     updateAgentTaskRuntime: async (input, serverId) =>
       runTeamRequest(
         updateAgentThreadRuntime(
@@ -1625,9 +1637,16 @@ export function createHostRequestActions({
           : listSessionMachines(threadPlacementApi(serverId), agentId),
       ),
     loadSessionPlacements: async (agentId, serverId) =>
-      runTeamRequest(listSessionPlacements(threadPlacementApi(serverId), agentId)),
-    updateSessionPlacement: async (input, serverId) =>
-      runTeamRequest(updateSessionPlacement(threadPlacementApi(serverId), input)),
+      runTeamRequest(
+        listSessionPlacements(threadPlacementApi(serverId), agentId, has(serverId, AGENT_THREAD_AUTO_CAPABILITY)),
+      ),
+    updateSessionPlacement: async (input, serverId) => {
+      const outcome = await runTeamRequest(updateSessionPlacement(threadPlacementApi(serverId), input));
+      await queryClient.invalidateQueries({
+        queryKey: queryKeys.sessionPlacements(queryScope, serverId, input.agentId),
+      });
+      return outcome;
+    },
     runQueuedMessageAsTask: async (input, serverId) =>
       runTeamRequest(runQueuedMessageAsAgentTask(queueTaskApi(serverId), input)),
     sendAgentTaskMessage: async ({ queueOnly, ...input }, serverId) =>

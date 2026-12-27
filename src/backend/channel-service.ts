@@ -682,6 +682,8 @@ export class ChannelService {
     const named = command.recipientAgentId;
     if (
       named &&
+      !starts.ambiguous &&
+      current.members.some((member) => member.agentId === named) &&
       !starts.starts.some((start) => start.agentId === named) &&
       !room.settings.paused &&
       !current.bridge?.paused

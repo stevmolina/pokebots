@@ -63,7 +63,13 @@ import type {
   SidePanelPane,
 } from "./conversation-types";
 import { lastAgentReply, lastCodeBlock } from "./last-reply";
-import { onOpenLinkInPanel, soleServerOwner } from "./link-panel-handlers";
+import {
+  invalidateSoleServerOwner,
+  onOpenLinkInPanel,
+  openUrlInBrowserPanel,
+  prefetchSoleServerOwner,
+  soleServerOwner,
+} from "./link-panel-handlers";
 import { openSettingsModelPicker } from "./open-model-picker";
 import { isPhoneWeb } from "./phone-web";
 import {
@@ -621,6 +627,7 @@ export function createConversationViewScope(props: ConversationProps) {
     screenOpen,
     allBrowserTabs,
     browserTabs,
+    pendingBrowserTabs,
     activeBrowserTab,
     browserTakeoverTab,
     browserTakeoverPreview,
@@ -1575,7 +1582,10 @@ export function createConversationViewScope(props: ConversationProps) {
         chatGlideFrame = undefined;
         return;
       }
-      element.scrollTop = current + left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
+      // Chromium can round away a fractional step and keep this callback running forever.
+      // Move at least one CSS pixel on the last frames. The scroller clamps at the bottom.
+      const stepSize = left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
+      element.scrollTop = current + Math.max(1, stepSize);
       chatGlideFrame = requestAnimationFrame(step);
     };
     chatGlideFrame = requestAnimationFrame(step);
@@ -2221,6 +2231,9 @@ export function createConversationViewScope(props: ConversationProps) {
     return true;
   }
 
+  // The virtualizer publishes its first range and height after the page arrives. Follow when the
+  // list has a height to scroll, without running the opening effects for each row measurement.
+  const listReady = createMemo(() => messageVirtualizer.getTotalSize() > 0);
   createEffect(
     () => {
       const lastMessage = props.messages[props.messages.length - 1];
@@ -2238,9 +2251,10 @@ export function createConversationViewScope(props: ConversationProps) {
         loaded: props.loaded ? (props.savedCopy ? ("saved" as const) : ("live" as const)) : ("none" as const),
         prompt: props.prompt,
         unreadCount: props.unreadCount,
+        ready: listReady(),
       };
     },
-    ({ agentId, serverId, unreadCount, loaded }) => {
+    ({ agentId, serverId, unreadCount, loaded, ready }) => {
       currentUnreadCount = unreadCount;
       const conversationIdentity = `${serverId}:${agentId ?? ""}`;
       if (conversationIdentity !== lastConversationIdentity) {
@@ -2259,7 +2273,7 @@ export function createConversationViewScope(props: ConversationProps) {
       // A follow that would jump goes before the paint. Otherwise a chat whose rows arrive paints a
       // frame at the top of its first rows, and the follow in the next frame comes after that paint. A
       // chat with unread messages opens at the divider.
-      if (followLatest && unreadCount === 0 && scrollElement && followJumps(scrollElement)) {
+      if (ready && followLatest && unreadCount === 0 && scrollElement && followJumps(scrollElement)) {
         updateVirtualScrollMargin();
         followConversationBottom(scrollElement);
       }
@@ -2312,9 +2326,10 @@ export function createConversationViewScope(props: ConversationProps) {
         loaded: props.loaded && (!props.savedCopy || boundaryIndex !== undefined),
         boundaryId,
         boundaryIndex,
+        ready: listReady(),
       };
     },
-    ({ identity, loaded, boundaryId, boundaryIndex }) => {
+    ({ identity, loaded, boundaryId, boundaryIndex, ready }) => {
       if (identity !== unreadOpening.identity) {
         unreadOpening = { identity, pending: true, boundaryId: undefined, holding: false, settled: false };
       }
@@ -2326,7 +2341,7 @@ export function createConversationViewScope(props: ConversationProps) {
         unreadOpening.pending = false;
         return;
       }
-      if (boundaryIndex === undefined) return;
+      if (boundaryIndex === undefined || !ready) return;
       unreadOpening.pending = false;
       unreadOpening.holding = true;
       stickToLatest = false;
@@ -2340,10 +2355,15 @@ export function createConversationViewScope(props: ConversationProps) {
       const openAtDivider = (settle: boolean) =>
         requestAnimationFrame(() => {
           // A scroll by the reader or a jump ends the hold, so it also cancels these frames.
-          if (unreadOpening !== opening || !opening.holding || !scrollElement) return;
+          if (unreadOpening !== opening || !opening.holding || !scrollElement || !viewIsMounted()) return;
           // A scroll event that an earlier follow queued can land at the bottom before this frame.
           stickToLatest = false;
-          scrollToUnreadDivider(scrollElement);
+          // The first jump can still meet the previous page's height. Use the existing opening
+          // frames to bring an unmounted divider into range. An older page can change its index.
+          if (!unreadMessagesDivider?.isConnected) {
+            const index = timelineIndexById().get(boundaryId);
+            if (index !== undefined) messageVirtualizer.scrollToIndex(index);
+          } else scrollToUnreadDivider(scrollElement);
           updateScrollFade(scrollElement);
           updateUnreadDividerVisibility();
           if (settle) opening.settled = true;
@@ -2629,15 +2649,49 @@ export function createConversationViewScope(props: ConversationProps) {
   }
 
   /**
-   * Opens the link in a new tab of the built-in browser and shows the browser panel. False when no tab
-   * opened. A joined server runs the tab on the host. Other members with access can see it.
+   * Opens the link in a new tab of the built-in browser and shows the browser panel immediately so
+   * clicks do not wait behind remote roundtrips. False when no tab opened. A joined server runs the
+   * tab on the host. Other members with access can see it.
    */
   async function openInBuiltInBrowser(url: string): Promise<boolean> {
-    if (!canOpenInBuiltInBrowser(url)) return false;
-    if (!(await openBrowserAddress(url, true))) return false;
-    setActiveRightPanel("browser");
-    return true;
+    return openUrlInBrowserPanel(url, {
+      canOpen: canOpenInBuiltInBrowser,
+      activePanel: activeRightPanel,
+      hasBrowserPane: () => sidePanel().panes.includes("browser"),
+      hasBrowserTabs: () => browserTabs().length > 0,
+      hasPendingOpens: () => pendingBrowserTabs().length > 0,
+      openAddress: (targetUrl) => openBrowserAddress(targetUrl, true),
+      openBrowserPanel: () => setActiveRightPanel("browser"),
+      restorePanel: (mode) => setActiveRightPanel(mode),
+      removeBrowserPane: () => {
+        removeSidePanelPane("browser");
+      },
+      hideBrowserPanel,
+    });
   }
+
+  // Warm the sole-owner check while the remote server is online so chat link clicks do not block
+  // on a directory roundtrip, and clear cached status immediately when offline or role changes.
+  createEffect(
+    () => {
+      const server = props.server;
+      if (!props.openLinksInBrowser || server?.kind !== "remote") return undefined;
+      return {
+        id: server.id,
+        role: server.role,
+        state: server.state,
+        connectionSequence: server.connectionSequence,
+      };
+    },
+    (server) => {
+      if (!server) return;
+      if (server.role !== "owner" || server.state !== "online") {
+        invalidateSoleServerOwner(server.id);
+        return;
+      }
+      prefetchSoleServerOwner(server, serverAdminPort({ id: server.id, kind: "remote" }).listMembers);
+    },
+  );
 
   // The native menu of a link can open it in this chat's side panel. The person chose it, so it opens
   // on a joined server too, where the tab runs on the host.
@@ -3024,6 +3078,7 @@ export function createConversationViewScope(props: ConversationProps) {
     actingBrowserControl,
     activeBrowserTab,
     allBrowserTabs,
+    pendingBrowserTabs,
     browserTakeoverPreview,
     browserTakeoverResolution,
     browserTakeoverTab,

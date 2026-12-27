@@ -132,11 +132,11 @@ const syncTarget = Effect.fn("ManagedSkill.syncTarget")(function* (
 ): Effect.fn.Return<"synced" | "collision", ManagedSkillFailure> {
   const ownershipContent = `${JSON.stringify({ managedBy: "openbot", slug, version: 1 })}\n`;
   const parent = dirname(target);
-  yield* ensureSafeDirectory(workspaceRoot, parent);
+  yield* verifySafeDirectory(workspaceRoot, parent, { create: true });
   const marker = join(parent, OWNERSHIP_MARKER);
-  yield* rejectSymlink(target);
+  const exists = yield* rejectSymlink(target);
   yield* rejectSymlink(marker);
-  if (yield* fileExists(target)) {
+  if (exists) {
     if ((yield* optionalText(marker)) !== ownershipContent) return "collision";
     // Every start comes here for each agent. A write of the same text is a file that an antivirus
     // scans and a provider's file watcher reports, for no change.
@@ -179,30 +179,29 @@ const atomicWrite = Effect.fn("ManagedSkill.atomicWrite")(function* (
   );
 });
 
-const ensureSafeDirectory = Effect.fn("ManagedSkill.ensureDirectory")(function* (
-  workspaceRoot: string,
-  directory: string,
-) {
-  const path = yield* managedSync(() => containedRelativePath(workspaceRoot, directory));
-  let current = workspaceRoot;
-  for (const segment of path.split(sep).filter(Boolean)) {
-    current = join(current, segment);
-    const created = yield* Effect.result(managedIO(() => mkdir(current, { mode: 0o700 })));
-    if (Result.isFailure(created) && !isFileExistsError(created.failure.cause)) return yield* created.failure;
-    yield* requireRealDirectory(current);
-  }
-  yield* verifySafeDirectory(workspaceRoot, directory);
-});
-
 const verifySafeDirectory = Effect.fn("ManagedSkill.verifyDirectory")(function* (
   workspaceRoot: string,
   directory: string,
+  options?: { create: boolean },
 ) {
   const path = yield* managedSync(() => containedRelativePath(workspaceRoot, directory));
   yield* requireRealDirectory(workspaceRoot);
   let current = workspaceRoot;
+  let creating = false;
   for (const segment of path.split(sep).filter(Boolean)) {
     current = join(current, segment);
+    // Do not try to create each existing directory at every start. Only a missing path can
+    // enter the creation branch. Check each new directory before going on to its children.
+    if (options?.create && !creating) {
+      const checked = yield* Effect.result(requireRealDirectory(current));
+      if (Result.isSuccess(checked)) continue;
+      if (!isMissingFileError(checked.failure.cause)) return yield* checked.failure;
+      creating = true;
+    }
+    if (creating) {
+      const created = yield* Effect.result(managedIO(() => mkdir(current, { mode: 0o700 })));
+      if (Result.isFailure(created) && !isFileExistsError(created.failure.cause)) return yield* created.failure;
+    }
     yield* requireRealDirectory(current);
   }
   const resolvedDirectory = yield* managedIO(() => realpath(directory));
@@ -227,18 +226,13 @@ const requireRealDirectory = Effect.fn("ManagedSkill.requireDirectory")(function
 const rejectSymlink = Effect.fn("ManagedSkill.rejectSymlink")(function* (path: string) {
   const result = yield* Effect.result(managedIO(() => lstat(path)));
   if (Result.isFailure(result)) {
-    if (isMissingFileError(result.failure.cause)) return;
+    if (isMissingFileError(result.failure.cause)) return false;
     return yield* result.failure;
   }
   if (result.success.isSymbolicLink())
     return yield* new ManagedSkillFailure({ cause: new Error(`Managed skill path cannot be a symlink: ${path}`) });
+  return true;
 });
-const fileExists = Effect.fn("ManagedSkill.fileExists")((path: string) =>
-  managedIO(() => lstat(path)).pipe(
-    Effect.as(true),
-    Effect.catch((error) => (isMissingFileError(error.cause) ? Effect.succeed(false) : Effect.fail(error))),
-  ),
-);
 const optionalText = Effect.fn("ManagedSkill.optionalText")((path: string) =>
   managedIO(() => readFile(path, "utf8")).pipe(
     Effect.catch((error) => (isMissingFileError(error.cause) ? Effect.succeed(null) : Effect.fail(error))),

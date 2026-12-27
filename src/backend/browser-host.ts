@@ -1201,8 +1201,9 @@ export class BrowserHost {
     ownerThreadId: string | null = null,
     ownerAgentId: string | null = null,
     focus = false,
+    options?: { waitForLoad?: boolean },
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
-    return yield* this.#open(url, ownerThreadId, ownerAgentId, focus, false);
+    return yield* this.#open(url, ownerThreadId, ownerAgentId, focus, false, undefined, options?.waitForLoad ?? false);
   }).bind(this);
 
   /**
@@ -1216,14 +1217,16 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     const privateSession = session.fromPartition(`openbot-private-${randomUUID()}`, { cache: false });
     this.#configureSession(privateSession);
-    return yield* this.#open(url, null, null, false, true, privateSession);
+    return yield* this.#open(url, null, null, false, true, privateSession, true);
   }).bind(this);
 
   /**
    * With `closeOnFailure` false, a tab whose first page does not load stays open on that address, as
    * a tab does when a later page does not load, so the person sees where it failed and can try again.
-   * The open tool of an agent closes its tab, so that failed attempts do not fill the tab limit, and
-   * a private sign-in page closes its tab, as its callers expect.
+   * For user-initiated opens (`waitForLoad` false), the tab is returned immediately while navigation
+   * continues in the host's scope so clicking a link does not stall on full page load.
+   * The open tool of an agent closes its tab and waits for navigation, so failed attempts do not fill
+   * the tab limit, and a private sign-in page waits and closes on failure as its callers expect.
    */
   readonly #open = Effect.fn("BrowserHost.openTab")(function* (
     this: BrowserHost,
@@ -1233,6 +1236,7 @@ export class BrowserHost {
     focus: boolean,
     closeOnFailure: boolean,
     privateSession?: Session,
+    waitForLoad = closeOnFailure,
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
       return yield* browserFailure(
@@ -1264,57 +1268,76 @@ export class BrowserHost {
     tab.focusOnCommit = focus;
     this.#syncAttachedView();
     if (!focus) restoreWebContentsFocus(previouslyFocused, tab.contents);
+
+    const loadGeneration = tab.loadGeneration;
+    const loadTab = Effect.gen({ self: this }, function* () {
+      // The first load of a new tab has no deadline, as with `loadURL` alone. The idle unload must not
+      // close the page while this wait runs: the open would fail as a closed tab (#11475).
+      tab.opening = true;
+      yield* navigateAndWait(tab.contents, () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()), null).pipe(
+        Effect.ensuring(Effect.sync(() => (tab.opening = false))),
+      );
+      if (this.#tabs.get(tab.id) !== tab || tab.loadGeneration !== loadGeneration) return;
+      if (focus) {
+        this.#focusTab(tab);
+        setImmediate(() => this.#focusTab(tab));
+      } else restoreWebContentsFocus(previouslyFocused, tab.contents);
+      if (!waitForLoad) this.#emitChanged();
+    }).pipe(
+      Effect.catch((operationFailure) =>
+        Effect.gen({ self: this }, function* () {
+          const error = operationFailure.cause;
+          // The user entered an address before the first page loaded: that load is the tab's page now.
+          if (this.#tabs.get(tab.id) === tab && tab.loadGeneration !== loadGeneration) return;
+          if (this.#tabs.get(tab.id) === tab && (closeOnFailure || tab.contents.isDestroyed())) {
+            this.#unmountView(tab.view);
+            this.#tabs.delete(tab.id);
+            this.#userControlTabIds.delete(tab.id);
+            this.#teachRecordings.delete(tab.id);
+            this.#completeUserControlWaiters(tab.id);
+            yield* tab.engine.destroy();
+            tab.contents.close();
+            if (this.#activeTabId === tab.id) {
+              this.#activeTabId = this.#tabs.keys().next().value ?? null;
+            }
+            this.#syncAttachedView();
+          }
+          this.#emitChanged();
+          if (waitForLoad) {
+            yield* this.#persistState();
+          } else {
+            yield* this.#persistState().pipe(Effect.ignore);
+            logger.warn("Background browser tab load failed.", {
+              tabId: tab.id,
+              host: logUrlHost(normalizedUrl),
+              error: toLogValue(error),
+            });
+            return;
+          }
+          const proxyFailure = this.#proxyLoadFailure(tab, operationFailure);
+          if (proxyFailure !== operationFailure) return yield* proxyFailure;
+          // An agent keeps the Chromium reason, which tells it which certificate check failed.
+          const certificateFailure = closeOnFailure ? operationFailure : certificateLoadFailure(operationFailure);
+          if (certificateFailure !== operationFailure) return yield* certificateFailure;
+          return yield* browserFailure(
+            new Error(sourceText("error.backend.browserOpenFailed", { url: normalizedUrl, reason: String(error) })),
+          );
+        }),
+      ),
+    );
+
+    if (!waitForLoad) {
+      tab.opening = true;
+      this.#emitChanged();
+      yield* this.#persistState().pipe(Effect.onInterrupt(() => this.close(tab.id).pipe(Effect.ignore)));
+      yield* Effect.forkIn(loadTab, this.#scope, { startImmediately: true });
+      return toPublicTab(tab);
+    }
+
     this.#emitChanged();
     return yield* Effect.gen({ self: this }, function* () {
       yield* this.#persistState();
-
-      const loadGeneration = tab.loadGeneration;
-      yield* Effect.gen({ self: this }, function* () {
-        // The first load of a new tab has no deadline, as with `loadURL` alone. The idle unload must not
-        // close the page while this wait runs: the open would fail as a closed tab (#11475).
-        tab.opening = true;
-        yield* navigateAndWait(
-          tab.contents,
-          () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()),
-          null,
-        ).pipe(Effect.ensuring(Effect.sync(() => (tab.opening = false))));
-        if (focus) {
-          this.#focusTab(tab);
-          setImmediate(() => this.#focusTab(tab));
-        } else restoreWebContentsFocus(previouslyFocused, tab.contents);
-      }).pipe(
-        Effect.catch((operationFailure) =>
-          Effect.gen({ self: this }, function* () {
-            const error = operationFailure.cause;
-            // The user entered an address before the first page loaded: that load is the tab's page now.
-            if (this.#tabs.get(tab.id) === tab && tab.loadGeneration !== loadGeneration) return;
-            if (this.#tabs.get(tab.id) === tab && (closeOnFailure || tab.contents.isDestroyed())) {
-              this.#unmountView(tab.view);
-              this.#tabs.delete(tab.id);
-              this.#userControlTabIds.delete(tab.id);
-              this.#teachRecordings.delete(tab.id);
-              this.#completeUserControlWaiters(tab.id);
-              yield* tab.engine.destroy();
-              tab.contents.close();
-              if (this.#activeTabId === tab.id) {
-                this.#activeTabId = this.#tabs.keys().next().value ?? null;
-              }
-              this.#syncAttachedView();
-            }
-            this.#emitChanged();
-            yield* this.#persistState();
-            const proxyFailure = this.#proxyLoadFailure(tab, operationFailure);
-            if (proxyFailure !== operationFailure) return yield* proxyFailure;
-            // An agent keeps the Chromium reason, which tells it which certificate check failed.
-            const certificateFailure = closeOnFailure ? operationFailure : certificateLoadFailure(operationFailure);
-            if (certificateFailure !== operationFailure) return yield* certificateFailure;
-            return yield* browserFailure(
-              new Error(sourceText("error.backend.browserOpenFailed", { url: normalizedUrl, reason: String(error) })),
-            );
-          }),
-        ),
-      );
-
+      yield* loadTab;
       return toPublicTab(tab);
     }).pipe(Effect.onInterrupt(() => this.close(tab.id).pipe(Effect.ignore)));
   }).bind(this);
@@ -2726,7 +2749,15 @@ export class BrowserHost {
   readonly #toolHandlers: BrowserToolHandlers = {
     open: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
-        const tab = yield* this.#open(args.url, params.threadId, params.ownerAgentId ?? null, false, true);
+        const tab = yield* this.#open(
+          args.url,
+          params.threadId,
+          params.ownerAgentId ?? null,
+          false,
+          true,
+          undefined,
+          true,
+        );
         this.#controls.updateTab(params, tab.id);
         // The agent reads a page that it opens, so the first snapshot comes with the tab and saves a call.
         let read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
