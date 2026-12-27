@@ -1,25 +1,29 @@
 import type { AttachmentSummary } from "@pokebots/contracts/ipc";
+import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { Image } from "expo-image";
+import { useFocusEffect } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { createVideoPlayer, type VideoThumbnail } from "expo-video";
 import { Button, Skeleton, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import Play from "lucide-react-native/icons/play";
 import VideoOff from "lucide-react-native/icons/video-off";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { type CSSTransitionProperties, cubicBezier } from "react-native-reanimated";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { supportLog } from "@/features/support/model/support-log";
+import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { type MobileText, useText } from "@/shared/lib/text";
 import { attachmentFrame, FILL, FRAME_RADIUS, MAX_FRAME_WIDTH } from "../model/attachment-frame";
+import { knownHostPoster, loadHostPoster } from "../model/host-video-posters";
 import { playbackTime } from "../model/playback-time";
 import { shareTypeOptions } from "../model/share-file-type";
 import { knownImageDimensions, rememberImageDimensions } from "./attachment-preview";
 import { useListSettled } from "./use-list-settled";
-import { useMediaDownloadedBytes, useMediaFile } from "./use-media-file";
+import { mediaFile, useMediaDownloadedBytes, useMediaFile } from "./use-media-file";
 import { VideoDownloadRing } from "./video-download-ring";
 import { VideoViewer } from "./video-viewer";
 
@@ -42,6 +46,8 @@ const MAX_POSTERS = 24;
 const POSTER_PIXELS = 720;
 // How long the poster waits for the player to load the file.
 const POSTER_WAIT_MS = 8000;
+// A larger video with a poster from the host downloads when the user taps Play.
+const AUTO_DOWNLOAD_BYTES = 2 * 1024 * 1024;
 
 interface VideoPoster {
   thumbnail: VideoThumbnail;
@@ -152,6 +158,31 @@ function useVideoPoster(key: string, uri: string | null) {
   return { poster, missing };
 }
 
+/** The host's poster. `done` is true once the host answered, also when it has no poster. */
+function useHostPoster(serverId: string, attachmentId: string, enabled: boolean) {
+  const { attachmentPoster } = useMobileWorkspaceActions();
+  const [answer, setAnswer] = useState<{ poster: AttachmentPoster | null; done: boolean }>(() => {
+    const known = knownHostPoster(serverId, attachmentId);
+    return { poster: known ?? null, done: known !== undefined };
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    void loadHostPoster(
+      serverId,
+      attachmentId,
+      () => attachmentPoster(serverId, attachmentId),
+      () => active,
+    ).then((poster) => {
+      if (active) setAnswer({ poster, done: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [serverId, attachmentId, enabled, attachmentPoster]);
+  return answer;
+}
+
 export async function runFileAction(action: () => Promise<void>, title: string, text: MobileText): Promise<boolean> {
   try {
     await action();
@@ -189,7 +220,21 @@ export function ChatVideoAttachment({
   const muted = useThemeColor("muted");
   const { width } = useWindowDimensions();
   const settled = useListSettled();
-  const query = useMediaFile(serverId, attachment, settled);
+  const host = useHostPoster(serverId, attachment.id, settled);
+  // True after a tap on Play or Retry, for a video that waits for the user.
+  const [asked, setAsked] = useState(false);
+  const large = attachment.size > AUTO_DOWNLOAD_BYTES;
+  // A large video that is already on the phone costs no download.
+  const onPhone = useMemo(() => {
+    if (!large) return false;
+    const file = mediaFile(serverId, attachment);
+    return file.exists && file.size === attachment.size;
+  }, [large, serverId, attachment]);
+  const query = useMediaFile(
+    serverId,
+    attachment,
+    settled && (!large || asked || onPhone || (host.done && !host.poster)),
+  );
   const uri = query.data ?? null;
   const { poster, missing } = useVideoPoster(`${serverId}:${attachment.id}`, settled ? uri : null);
   const [posterLoaded, setPosterLoaded] = useState(false);
@@ -198,13 +243,24 @@ export function ChatVideoAttachment({
   const maxWidth = Math.min(MAX_FRAME_WIDTH, width - 80);
   // The phone keeps the shape of a video that it showed before, as it does for an image. The frame
   // then has its final size before the video downloads, also in a later launch.
-  const posterWidth = poster?.thumbnail.width;
-  const posterHeight = poster?.thumbnail.height;
+  const posterWidth = poster?.thumbnail.width ?? host.poster?.width;
+  const posterHeight = poster?.thumbnail.height ?? host.poster?.height;
   useEffect(() => {
     if (posterWidth && posterHeight)
       rememberImageDimensions(attachment.id, { width: posterWidth, height: posterHeight });
   }, [attachment.id, posterWidth, posterHeight]);
-  const frame = attachmentFrame(poster?.thumbnail ?? knownImageDimensions(attachment.id), maxWidth, unknownRatio);
+  const frame = attachmentFrame(
+    poster?.thumbnail ?? host.poster ?? knownImageDimensions(attachment.id),
+    maxWidth,
+    unknownRatio,
+  );
+  const hostPicture = useMemo(
+    () => (host.poster ? { uri: `data:image/jpeg;base64,${host.poster.data}` } : null),
+    [host.poster],
+  );
+  const picture = poster?.thumbnail ?? hostPicture;
+  // In seconds, from the host until the file on the phone gives its own.
+  const duration = poster?.duration ?? (host.poster?.durationMs ? host.poster.durationMs / 1000 : null);
   const failed = Boolean(query.error);
   const reducedMotion = useReducedMotion();
   const live = useMediaDownloadedBytes(serverId, attachment.id);
@@ -216,7 +272,13 @@ export function ChatVideoAttachment({
   // The download view shows only once the host sends the file: a file already on the phone, or one
   // that waits for another download, shows the play button.
   const downloads = lastReceived !== null;
-  const loading = !uri && !failed && received !== null;
+  // The tap shows at once, also while the download waits for its turn.
+  const starting = large && asked && !uri && !failed && received === null;
+  const loading = !uri && !failed && (received !== null || starting);
+  // Play is the request for the file: the phone does not have it and waits for the user.
+  const held = large && !asked && !uri && host.poster !== null;
+  // A player that the user asked for does not open over another screen after a slow download.
+  useFocusEffect(useCallback(() => () => setViewing(false), []));
   const progress = uri ? 1 : received !== null && attachment.size > 0 ? Math.min(1, received / attachment.size) : 0;
   const percent = Math.floor(progress * 100);
   // Every byte is on the phone; the file is still handed over and written. A spinner, not a frozen 100%.
@@ -278,14 +340,16 @@ export function ChatVideoAttachment({
           accessibilityValue={
             loading
               ? { min: 0, max: 100, now: percent }
-              : poster?.duration
-                ? { text: playbackTime(poster.duration, format) }
+              : duration
+                ? { text: playbackTime(duration, format) }
                 : undefined
           }
-          accessibilityState={{ disabled: !uri, busy: query.isFetching }}
-          disabled={!uri}
+          accessibilityState={{ disabled: !uri && !held, busy: query.isFetching }}
+          disabled={!uri && !held}
           onPress={() => {
             void haptics.impact("soft");
+            // The player opens when the file is here.
+            if (!uri) setAsked(true);
             setViewing(true);
           }}
           style={FILL}
@@ -305,9 +369,11 @@ export function ChatVideoAttachment({
                 className="rounded-none"
                 style={FILL}
               />
-              {poster ? (
+              {picture ? (
                 <Image
-                  source={poster.thumbnail}
+                  source={picture}
+                  // The host's picture stays in memory: the phone writes no new file for it.
+                  cachePolicy="memory"
                   contentFit="contain"
                   transition={220}
                   accessible={false}
@@ -324,7 +390,7 @@ export function ChatVideoAttachment({
                   className="absolute size-14 items-center justify-center rounded-full bg-black/50"
                   style={{ opacity: loading ? 1 : 0, transform: [{ scale: swapScale(loading) }], ...SWAP_OUT }}
                 >
-                  {finishing ? (
+                  {finishing || starting ? (
                     <ActivityIndicator color="white" />
                   ) : (
                     <Typography.Paragraph type="body-sm" className="font-semibold text-white" style={TABULAR}>
@@ -350,10 +416,10 @@ export function ChatVideoAttachment({
                     })}
                   </Typography.Paragraph>
                 </View>
-              ) : poster?.duration ? (
+              ) : duration ? (
                 <View pointerEvents="none" className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 py-0.5">
                   <Typography.Paragraph type="body-xs" className="font-semibold text-white">
-                    {playbackTime(poster.duration, format)}
+                    {playbackTime(duration, format)}
                   </Typography.Paragraph>
                 </View>
               ) : null}
@@ -362,7 +428,14 @@ export function ChatVideoAttachment({
         </Pressable>
       </View>
       {failed ? (
-        <Button variant="ghost" size="sm" onPress={() => void query.refetch()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onPress={() => {
+            setAsked(true);
+            void query.refetch();
+          }}
+        >
           <Button.Label>{t("mobile.chat.video.retry")}</Button.Label>
         </Button>
       ) : null}

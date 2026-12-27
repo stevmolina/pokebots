@@ -41,6 +41,10 @@ import {
   ARTIFACT_REQUEST_CAPABILITY,
   ARTIFACT_REQUEST_ROUTE,
 } from "@pokebots/contracts/team-protocol/artifact-request-v1";
+import {
+  ATTACHMENT_POSTER_CAPABILITY,
+  decodeAttachmentPoster,
+} from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@pokebots/contracts/team-protocol/background-processes-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/bitwarden-connector-v1";
 import { BRAIN_CONTEXT_CAPABILITY } from "@pokebots/contracts/team-protocol/brain-context-v1";
@@ -192,6 +196,7 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { decodeMobileBrowserTabs } from "@/features/browser/model/browser-tabs";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
+import { forgetHostPosters } from "@/features/chat/model/host-video-posters";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
@@ -417,6 +422,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { session, sessionScope } = useMobileSession();
   const queryClient = useQueryClient();
   useEffect(() => () => queryClient.removeQueries({ queryKey: queryKeys.chatQueue() }), [queryClient]);
+  useEffect(() => () => forgetHostPosters(), []);
   // The shared room reads have no account in their keys, so they go with the account.
   useEffect(() => () => queryClient.removeQueries({ queryKey: ["shared-rooms"] }), [queryClient]);
   const presenceSignatures = useRef(new Map<string, string>());
@@ -734,6 +740,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       forgetDrawerSnapshots(serverIds);
       forgetAgentBackdrops(serverIds);
+      forgetHostPosters(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
       hostColors.current = withoutKeys(hostColors.current, serverIds);
@@ -2212,6 +2219,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ...workflows,
       openBrowserView: browser.openBrowserView,
       remoteDesktopConnection: (serverId) => connections.current.get(serverId)?.client ?? null,
+      attachmentPoster: async (serverId, attachmentId) => {
+        // At a start the chat shows before the server connects, so the last connection's answer counts.
+        // The request then waits for the connection.
+        const capabilities = serverCapabilities.current.get(serverId) ?? keptCapabilities.current.get(serverId);
+        if (!capabilities?.includes(ATTACHMENT_POSTER_CAPABILITY)) return null;
+        return request(
+          "GET",
+          TEAM_API_ROUTES.attachmentPoster(attachmentId),
+          decodeAttachmentPoster,
+          undefined,
+          serverId,
+        );
+      },
       controlBrowserTab: browser.controlBrowserTab,
       mutateSidebarLayout: async (serverId, action) => {
         requireCapability(

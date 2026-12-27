@@ -213,6 +213,7 @@ import type {
   WebhookSecret,
 } from "@pokebots/contracts/ipc-events";
 import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
+import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachment-poster-v1";
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
@@ -1404,6 +1405,8 @@ export interface MobileWorkspaceContextValue {
     /** Hears the fraction of the file sent so far, from 0 to 1. */
     onProgress?: (fraction: number) => void,
   ) => Promise<DraftAttachment>;
+  /** The host's small picture of a video (`attachment-poster-v1`). Null for a host without it. */
+  attachmentPoster: (serverId: string, attachmentId: string) => Promise<AttachmentPoster | null>;
   /** `largeDownload` lets a file larger than the attachment limit answer, for a file the user asked for. */
   downloadAttachment: (
     serverId: string,
