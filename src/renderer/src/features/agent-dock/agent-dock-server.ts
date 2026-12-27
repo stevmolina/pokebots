@@ -67,10 +67,11 @@ export function createServerDock(
   serverId: string,
   options: {
     readWhenHidden: boolean;
-    /** False while the open chat is not on screen, as in a closed Quick Chat. Missing: it always is. */
-    openChatShows?: () => boolean;
-    /** Only the open chat is loaded again after a lost connection. Another dock then loads the seats. */
-    reloadsOpenChatOnly?: boolean;
+    /**
+     * One chat with no seats and no finished work, as in Quick Chat. `shows` is false while the user does
+     * not see its messages. After a lost connection, only the open chat is loaded again.
+     */
+    chatOnly?: { shows: () => boolean };
   },
 ) {
   const { activeAgentId, agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } =
@@ -152,7 +153,7 @@ export function createServerDock(
      message or waits for the user, and while its chat is open. A seat that came first stays first. */
   const temporaryRefs = createMemo(
     (previous: readonly AgentDockSeatRef[] = []): AgentDockSeatRef[] => {
-      if (!preference().activeSeats) return [];
+      if (options.chatOnly || !preference().activeSeats) return [];
       const open = openSeat();
       const savedKeys = new Set(seatRefs().map(agentDockSeatKey));
       const shows = (seat: AgentDockSeatRef, state: SidebarAgentState | undefined) =>
@@ -184,6 +185,7 @@ export function createServerDock(
     { equals: sameAgentDockSeats },
   );
   const seats = createMemo((): AgentDockUiSeat[] => {
+    if (options.chatOnly) return [];
     const agents = new Map(shownAgents().map((agent) => [agent.id, agent]));
     const channelById = new Map(shownChannels().map((channel) => [channel.id, channel]));
     const seat = (ref: AgentDockSeatRef, temporary: boolean): AgentDockUiSeat[] => {
@@ -441,11 +443,11 @@ export function createServerDock(
     };
   };
 
-  const chat = (seat: AgentDockSeatRef): AgentDockChatModel => {
+  /** The chat without its messages, which change with each streamed word. */
+  const status = (seat: AgentDockSeatRef): Omit<AgentDockChatModel, "messages"> => {
     if (seat.kind === "channel") {
       const summary = shownChannels().find((channel) => channel.id === seat.id);
       return {
-        messages: shownChannelId() === seat.id ? channelMessages() : [],
         working: (summary?.activeTasks ?? 0) > 0,
         wait: channelWaits()[seat.id]?.reason ?? null,
         approval: approvalOf(seat),
@@ -456,7 +458,6 @@ export function createServerDock(
     }
     const state = agentStates()[seat.id];
     return {
-      messages: agentMessages(seat.id),
       working: Boolean(workingTurns()[seat.id]),
       wait: state?.kind === "waiting" ? state.reason : null,
       approval: approvalOf(seat),
@@ -465,13 +466,17 @@ export function createServerDock(
       usageLimit: usageLimitOf(seat),
     };
   };
+  const chat = (seat: AgentDockSeatRef): AgentDockChatModel => {
+    if (seat.kind === "agent") return { ...status(seat), messages: agentMessages(seat.id) };
+    return { ...status(seat), messages: shownChannelId() === seat.id ? channelMessages() : [] };
+  };
 
   /* The open chat is on screen, so its new answers are read, as in the main window. The dock window is
      on screen when the main window is not, so there the visibility of this page does not count. */
   const readable = () => options.readWhenHidden || document.visibilityState === "visible";
   createEffect(
     () => {
-      const seat = options.openChatShows?.() === false ? null : openSeat();
+      const seat = options.chatOnly?.shows() === false ? null : openSeat();
       return seat?.kind === "agent"
         ? { agentId: seat.id, latest: latestVisibleAgentMessageId(conversations[seat.id]?.messages) }
         : null;
@@ -499,7 +504,7 @@ export function createServerDock(
       if (!reconnected) return;
       const loaded = untrack(() => {
         const open = openSeat();
-        const shown = options.reloadsOpenChatOnly
+        const shown = options.chatOnly
           ? open?.kind === "agent"
             ? [open.id]
             : []
@@ -514,7 +519,7 @@ export function createServerDock(
   const channelReadThrough = new Map<string, number>();
   createEffect(
     () => {
-      const channelId = options.openChatShows?.() === false ? null : openChannelId();
+      const channelId = options.chatOnly?.shows() === false ? null : openChannelId();
       if (!channelId) return null;
       const unread = shownChannels().find((channel) => channel.id === channelId)?.unreadCount ?? 0;
       const page = channelPage(channelId);
@@ -540,7 +545,7 @@ export function createServerDock(
      after some time; the seat keeps its unread badge. Channels have no results. */
   let firstSeen = new Map<string, number>();
   const results = createMemo((): AgentDockResult[] => {
-    if (!preference().results) return [];
+    if (options.chatOnly || !preference().results) return [];
     /* An answer with no time keeps the time when the dock first saw it, so the presentation stays the same. */
     const seen = new Map<string, number>();
     const seenAt = (id: string) => {
@@ -569,6 +574,7 @@ export function createServerDock(
     available,
     availableChannels,
     results,
+    status,
     chat,
     channelMessages,
     agentMessages,

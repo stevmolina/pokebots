@@ -101,6 +101,9 @@ const sent: { agentId: string; text: string; pickIds: string[] }[] = [];
 const actions: string[] = [];
 const regions: { at: number; rects: AgentDockInputRect[] }[] = [];
 const rendererErrors: string[] = [];
+/** What the main renderer heard about the bar. */
+const visibility: unknown[] = [];
+let signedIn = true;
 const unhandled = new Set<string>();
 
 /** Serves the built renderer as the development server does, so the trusted-origin check applies. */
@@ -132,6 +135,10 @@ function quickChatWindow(): BrowserWindow | undefined {
 }
 
 function publish(): void {
+  if (!signedIn) {
+    controller.publish(null);
+    return;
+  }
   const presentation: QuickChatPresentation = {
     serverId: "local",
     agents: AGENTS,
@@ -231,7 +238,8 @@ const PICKS: QuickChatPick[] = [
 
 const CommandSchema = Schema.Union([
   Schema.Struct({ id: Schema.Number, op: Schema.Literal("window") }),
-  Schema.Struct({ id: Schema.Number, op: Schema.Literal("stats") }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literals(["stats", "close-window", "sign-in"]) }),
+  Schema.Struct({ id: Schema.Number, op: Schema.Literal("sign-out") }),
   Schema.Struct({
     id: Schema.Number,
     op: Schema.Literal("prefer"),
@@ -300,8 +308,22 @@ async function run(command: Command): Promise<void> {
         pickError: command.show === "permission-screen" ? "permission-screen" : null,
       });
       return answer(command.id, null);
+    case "close-window":
+      // What Alt+F4 does.
+      quickChatWindow()?.close();
+      return answer(command.id, null);
+    case "sign-out":
+      signedIn = false;
+      publish();
+      return answer(command.id, null);
+    case "sign-in":
+      signedIn = true;
+      publish();
+      return answer(command.id, null);
     case "stats":
       return answer(command.id, {
+        visibility,
+        published: controller.presentation !== null,
         open: controller.state.open,
         openCount: controller.state.openCount,
         agentId,
@@ -334,6 +356,14 @@ async function start(): Promise<void> {
   // report lists them.
   ipcMain.handle(IPC_ENDPOINTS.app.getAppLanguagePreference.channel, () => ({ language: "en" }));
   await openMainWindow();
+  const contents = mainWindow?.webContents;
+  if (contents) {
+    const deliver = contents.send.bind(contents);
+    contents.send = (channel, ...args: unknown[]) => {
+      if (channel === IPC_ENDPOINTS.quickChat.shown.channel && args[0] !== visibility.at(-1)) visibility.push(args[0]);
+      deliver(channel, ...args);
+    };
+  }
 
   controller = new QuickChatWindowController({
     windowKind: aboveAppsWindowKind(OTHER_APP),

@@ -27,6 +27,7 @@ export const messages = {
     many: "Puoi scegliere fino a {count} di parti del tuo schermo.",
     other: "Puoi scegliere fino a {count} parti del tuo schermo.",
   },
+  "quickChat.sendFailed": "Il tuo messaggio a {name} non è stato inviato.",
   "quickChat.permission.screen": "Pokebots ha bisogno di Registrazione schermo per acquisire ciò che scegli.",
   "quickChat.permission.accessibility":
     "Attiva Accessibilità per scegliere un pulsante, un’immagine o un testo. Senza, scegli finestre intere.",

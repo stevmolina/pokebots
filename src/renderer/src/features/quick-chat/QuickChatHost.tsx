@@ -1,7 +1,8 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import type { QuickChatPresentation } from "@pokebots/contracts/ipc";
+import type { AgentDockSeatRef, QuickChatPresentation, QuickChatVisibility } from "@pokebots/contracts/ipc";
+import type { AgentDockChatModel } from "@pokebots/ui/features/agent-dock/AgentDockChatLog";
 import { sidebarAgentOrder } from "@pokebots/ui/features/sidebar/sidebar-agent-order";
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
 import { createPresentationPublisher, dockAgent, openChats } from "../agent-dock/agent-dock-publish";
@@ -22,23 +23,26 @@ import { createQuickChatSettings } from "./quick-chat-settings";
 export function QuickChatHost() {
   const { activeServerId } = useServers();
   const settings = createQuickChatSettings();
-  const [shown, setShown] = createSignal(false);
+  const [shown, setShown] = createSignal<QuickChatVisibility>("closed");
   onSettled(() => quickChatPort().onShown(setShown));
   const on = createMemo(() => {
     const current = settings();
     return current?.supported === true && current.preference.enabled;
   });
 
-  /* The bar shows no chat while no server is active. Main drops the chat itself when the feature goes off. */
+  /* The bar shows no chat while no server is active, and after a sign-out, which removes this component.
+     Main drops the chat itself when the feature goes off. */
+  const publishNothing = () =>
+    void quickChatPort()
+      .publishPresentation(null)
+      .catch(() => undefined);
   createEffect(
     () => on() && !activeServerId(),
     (empty) => {
-      if (empty)
-        void quickChatPort()
-          .publishPresentation(null)
-          .catch(() => undefined);
+      if (empty) publishNothing();
     },
   );
+  onCleanup(publishNothing);
 
   return (
     <Show when={on() ? activeServerId() : null} keyed>
@@ -47,7 +51,7 @@ export function QuickChatHost() {
   );
 }
 
-function ServerQuickChat(props: { serverId: string; shown: boolean }) {
+function ServerQuickChat(props: { serverId: string; shown: QuickChatVisibility }) {
   const { activeAgentId, agentList, userHiddenAgentIds } = useAgents();
   const { sidebarLayout, pinnedSidebarItems } = useSidebar();
   const { selectAgent } = useNavigation();
@@ -55,8 +59,8 @@ function ServerQuickChat(props: { serverId: string; shown: boolean }) {
   // The agent dock keeps its own open chat, so the two can show different agents.
   const dock = createServerDock(props.serverId, {
     readWhenHidden: true,
-    openChatShows: () => props.shown,
-    reloadsOpenChatOnly: true,
+    // One row shows no message, so nothing in it is read yet.
+    chatOnly: { shows: () => props.shown === "chat" },
   });
   const [lastUsed, setLastUsed] = createSignal(untrack(() => readQuickChatAgent(props.serverId)));
 
@@ -74,11 +78,16 @@ function ServerQuickChat(props: { serverId: string; shown: boolean }) {
   });
   createEffect(agentId, (id) => dock.openChat(id ? { kind: "agent", id } : null));
 
+  /* A closed bar gets no messages, so a streamed answer costs nothing. It gets the requests of the agent,
+     because they decide whether the bar opens as a chat. */
+  const closed = createMemo(() => props.shown === "closed");
+  const chatOf = (seat: AgentDockSeatRef): AgentDockChatModel =>
+    closed() ? { ...dock.status(seat), messages: [] } : dock.chat(seat);
   const buildPresentation = (): QuickChatPresentation => ({
     serverId: props.serverId,
     agents: agents().slice(0, INPUT_LIMITS.agents).map(dockAgent),
     agentId: agentId(),
-    chat: openChats(dock.openSeat(), dock.chat, (seat) => dock.agentMessages(seat.id))[0] ?? null,
+    chat: openChats(dock.openSeat(), chatOf, (seat) => (closed() ? [] : dock.agentMessages(seat.id)))[0] ?? null,
   });
   const publisher = createPresentationPublisher(buildPresentation, (value) =>
     quickChatPort().publishPresentation(value),
@@ -86,7 +95,7 @@ function ServerQuickChat(props: { serverId: string; shown: boolean }) {
   createEffect(
     () => {
       const seat = dock.openSeat();
-      return [props.serverId, agents(), agentId(), seat, seat ? dock.chat(seat) : null] as const;
+      return [props.serverId, agents(), agentId(), seat, seat ? chatOf(seat) : null] as const;
     },
     () => publisher.schedule(),
   );

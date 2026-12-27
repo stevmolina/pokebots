@@ -371,6 +371,7 @@ import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import {
   aboveAppsWindowKind,
+  onXWayland,
   ozonePlatformArguments,
   setAboveAppsXWayland,
   usesX11Windows,
@@ -464,8 +465,8 @@ import { startAccountLog, startAgentLog, startProviderLog } from "./provider-log
 import { toProviderRuntimeFailure } from "./provider-runtime-effects";
 import { ProviderRuntimeManager, providerRuntimeRoot, runtimeTarget } from "./provider-runtime-manager";
 import { ProviderUseSettingsStore } from "./provider-use-settings-store";
-import { QUICK_CHAT_PREFERENCE_FILE, QuickChatPreferenceStore } from "./quick-chat-preference";
 import { quickChatDrafts } from "./quick-chat-drafts";
+import { QUICK_CHAT_PREFERENCE_FILE, QuickChatPreferenceStore } from "./quick-chat-preference";
 import { QuickChatSender } from "./quick-chat-sender";
 import { QuickChatSettingsService } from "./quick-chat-settings";
 import { QuickChatShortcut } from "./quick-chat-shortcut";
@@ -1503,7 +1504,7 @@ export async function createApplicationServices({
   const quickChatSettings = new QuickChatSettingsService({
     store: quickChatPreference,
     window: quickChat,
-    shortcut: new QuickChatShortcut(globalShortcut, () => quickChat.toggle()),
+    shortcut: new QuickChatShortcut(globalShortcut, () => quickChat.toggle(), onXWayland()),
     picker: screenPicker,
   });
   teardown.push(TEARDOWN_ORDER.quickChat, "Quick Chat", () => quickChatSettings.destroy());

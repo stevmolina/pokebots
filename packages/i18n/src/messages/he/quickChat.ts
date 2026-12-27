@@ -27,6 +27,7 @@ export const messages = {
     two: "אפשר לבחור עד שני חלקים מהמסך.",
     other: "אפשר לבחור עד {count} חלקים מהמסך.",
   },
+  "quickChat.sendFailed": "ההודעה אל {name} לא נשלחה.",
   "quickChat.permission.screen": "Pokebots זקוק להרשאת הקלטת מסך כדי לצלם את מה שנבחר.",
   "quickChat.permission.accessibility":
     "יש להפעיל נגישות כדי לבחור כפתור, תמונה או טקסט בודד. בלעדיה בוחרים חלונות שלמים.",

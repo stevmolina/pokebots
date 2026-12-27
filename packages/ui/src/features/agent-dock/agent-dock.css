@@ -565,6 +565,28 @@
   color: var(--openbot-danger-text);
 }
 
+/* Under a message that did not go out: why, and what the user can do. */
+.agent-dock-failed {
+  display: flex;
+  max-width: 85%;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-end;
+  justify-content: flex-end;
+  color: var(--openbot-danger-text);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.agent-dock-failed > p {
+  margin: 0 var(--openbot-space-1) 0 0;
+}
+
+.agent-dock-failed > .ui-button {
+  font-size: var(--openbot-text-sm);
+}
+
 /* A request that the agent waits for, as in the chat, at the full width of the panel. */
 .agent-dock-card {
   flex: none;

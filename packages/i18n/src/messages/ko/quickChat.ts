@@ -23,6 +23,7 @@ export const messages = {
   "quickChat.picks.selectedText": "선택한 텍스트",
   "quickChat.pickError.failed": "화면에서 선택하지 못했습니다. 다시 시도하세요.",
   "quickChat.pickError.limit": { other: "화면에서 최대 {count}곳까지 선택할 수 있습니다." },
+  "quickChat.sendFailed": "{name}에게 보낸 메시지가 전송되지 않았습니다.",
   "quickChat.permission.screen": "선택한 부분의 사진을 찍으려면 Pokebots에 화면 기록 권한이 필요합니다.",
   "quickChat.permission.accessibility":
     "버튼, 이미지, 텍스트를 하나씩 선택하려면 손쉬운 사용을 켜세요. 켜지 않으면 윈도우 전체를 선택합니다.",

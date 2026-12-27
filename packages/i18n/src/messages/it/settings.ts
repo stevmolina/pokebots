@@ -326,6 +326,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Scorciatoia",
   "settings.quickChat.shortcut.description": "Apre e chiude la chat rapida da qualsiasi app.",
   "settings.quickChat.shortcut.taken": "Usata da un’altra app. Scegli un’altra scorciatoia.",
+  "settings.quickChat.shortcut.limited":
+    "In questo desktop Wayland la scorciatoia funziona solo in alcune app. Puoi aprire la chat rapida anche dall’icona nella barra di sistema.",
   "settings.quickChat.point.title": "Inizia a indicare quando si apre la chat rapida",
   "settings.quickChat.point.description": "Scegli prima una parte dello schermo, poi scrivi il messaggio.",
   "settings.quickChat.open.title": "Provala",

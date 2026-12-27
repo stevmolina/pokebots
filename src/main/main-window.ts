@@ -1285,10 +1285,7 @@ export function loadScreenPickerRenderer(window: BrowserWindow): Promise<void> {
  * as the agent dock. It takes key input at once, because the user opens it to type.
  */
 export function createQuickChatWindow(bounds: Rectangle): BrowserWindow {
-  const window = createAgentDockWindow(bounds);
-  // The bar must show on the frame that the shortcut opens it, so its hidden page keeps running.
-  window.webContents.setBackgroundThrottling(false);
-  return window;
+  return createAgentDockWindow(bounds);
 }
 
 export function loadQuickChatRenderer(window: BrowserWindow): Promise<void> {

@@ -11,6 +11,7 @@ import {
   type QuickChatOpenInput,
   type QuickChatPresentation,
   type QuickChatState,
+  type QuickChatVisibility,
   type SetAgentDockInteractiveInput,
 } from "@pokebots/contracts/ipc";
 import { sourceText } from "@pokebots/i18n/source";
@@ -46,7 +47,7 @@ export type QuickChatSendAction = Extract<QuickChatAction, { type: "send" }>;
 /** An action that the main renderer does. Main does the others itself. */
 type ForwardedAction = Exclude<
   QuickChatAction,
-  { type: "send" | "close" | "start-pick" | "stop-pick" | "remove-pick" | "open-permission" }
+  { type: "send" | "close" | "set-expanded" | "start-pick" | "stop-pick" | "remove-pick" | "open-permission" }
 >;
 
 /** A Quick Chat operation that failed. The cause is what the bar reads. */
@@ -67,7 +68,7 @@ export interface QuickChatWindowControllerOptions
     | "pointerForwarding"
     | "topmost"
   > {
-  screen: Pick<Screen, "getCursorScreenPoint" | "getDisplayNearestPoint">;
+  screen: Pick<Screen, "getCursorScreenPoint" | "getDisplayNearestPoint" | "getDisplayMatching">;
   /** Makes the main window when there is none, without showing it. */
   ensureMainWindow: () => Promise<BrowserWindow>;
   /** Null: this build or this computer has no picker. */
@@ -89,6 +90,8 @@ export class QuickChatWindowController {
   #destroyed = false;
   #presentation: QuickChatPresentation | null = null;
   #open = false;
+  /** The page shows the chat, and not only one row. */
+  #expanded = false;
   #openCount = 0;
   #window: BrowserWindow | null = null;
   /** The page read its state, so it can show the opening. */
@@ -154,6 +157,11 @@ export class QuickChatWindowController {
     };
   }
 
+  get #visibility(): QuickChatVisibility {
+    if (!this.#open) return "closed";
+    return this.#expanded ? "chat" : "bar";
+  }
+
   get mainRendererIds(): ReadonlySet<number> {
     const window = this.#options.getMainWindow();
     return new Set(window && !window.isDestroyed() ? [window.webContents.id] : []);
@@ -183,21 +191,30 @@ export class QuickChatWindowController {
     }, this.#options.prewarmDelayMs ?? PREWARM_DELAY_MS);
   }
 
-  /** Null: there is no chat to show, such as while no server is active. */
+  /** Null: there is no chat to show, such as while no server is active or after a sign-out. */
   publish(presentation: QuickChatPresentation | null): void {
     const main = this.#options.getMainWindow();
     if (main && !main.isDestroyed() && this.#host !== main) {
       this.#host = main;
       this.#followHost(main);
       // A new page does not know whether the bar is open, and can have missed an action.
-      sendToRenderer(main, IPC_ENDPOINTS.quickChat.shown, this.#open);
+      sendToRenderer(main, IPC_ENDPOINTS.quickChat.shown, this.#visibility);
       for (const action of this.#waiting.splice(0)) sendToRenderer(main, IPC_ENDPOINTS.quickChat.action, action);
     }
     if (isDeepStrictEqual(this.#presentation, presentation)) return;
     this.#presentation = presentation;
+    // The parts of the screen of a user who signed out must not wait for the next one.
+    if (!presentation) this.#forgetPicks();
     if (presentation?.agentId === this.#chosenAgentId) this.#chosenAgentId = null;
     sendToRenderer(this.#liveWindow(), IPC_ENDPOINTS.quickChat.presentation, presentation);
     this.#updatePickColor();
+  }
+
+  #forgetPicks(): void {
+    const { picker } = this.#options;
+    if (!picker) return;
+    picker.stop();
+    for (const { id } of picker.picks) picker.remove(id);
   }
 
   #followHost(main: BrowserWindow): void {
@@ -236,6 +253,7 @@ export class QuickChatWindowController {
       return;
     }
     this.#open = true;
+    this.#expanded = false;
     this.#openCount += 1;
     if (this.#ready) this.#show(window);
     this.#announce();
@@ -256,6 +274,7 @@ export class QuickChatWindowController {
   close(): void {
     if (!this.#open) return;
     this.#open = false;
+    this.#expanded = false;
     this.#pointWhenShown = null;
     this.#options.picker?.stop();
     this.#options.picker?.clearError();
@@ -271,12 +290,18 @@ export class QuickChatWindowController {
       // A hidden panel gives the key focus back to the app that the user works in.
       window.hide();
       window.setFocusable(false);
+      // The hidden page has nothing to draw. The next opening wakes it before it shows.
+      window.webContents.setBackgroundThrottling(true);
     }, HIDE_DELAY_MS);
   }
 
   #announce(): void {
     this.#sendState();
-    sendToRenderer(this.#options.getMainWindow(), IPC_ENDPOINTS.quickChat.shown, this.#open);
+    this.#sendVisibility();
+  }
+
+  #sendVisibility(): void {
+    sendToRenderer(this.#options.getMainWindow(), IPC_ENDPOINTS.quickChat.shown, this.#visibility);
   }
 
   #sendState(): void {
@@ -327,9 +352,19 @@ export class QuickChatWindowController {
       const { picker } = this.#options;
       switch (action.type) {
         case "send":
+          // The chat that the user saw is gone, such as after a sign-out.
+          if (action.serverId !== this.#presentation?.serverId) {
+            return Effect.fail(new QuickChatFailed({ cause: new Error(sourceText("error.app.notReady")) }));
+          }
           return this.#send(action);
         case "close":
           this.close();
+          return Effect.void;
+        case "set-expanded":
+          if (this.#open && this.#expanded !== action.expanded) {
+            this.#expanded = action.expanded;
+            this.#sendVisibility();
+          }
           return Effect.void;
         case "start-pick":
           this.#point();
@@ -370,6 +405,8 @@ export class QuickChatWindowController {
 
   #forward(action: ForwardedAction): Effect.Effect<void, QuickChatFailed> {
     return Effect.gen({ self: this }, function* () {
+      // Without a chat there is no agent to act on, and nobody may be signed in.
+      if (!this.#presentation && action.type !== "open-settings") return;
       const window = yield* Effect.tryPromise({
         try: () => this.#options.ensureMainWindow(),
         catch: (cause) => new QuickChatFailed({ cause }),
@@ -437,8 +474,17 @@ export class QuickChatWindowController {
     return this.#options.logger ?? logger;
   }
 
+  /** A display went away or changed its size while the bar is open. A closed bar gets its place when it opens. */
+  reconcileDisplays(): void {
+    const window = this.#liveWindow();
+    if (!window || !this.#open) return;
+    const next = quickChatWindowBounds(this.#options.screen.getDisplayMatching(window.getBounds()));
+    if (!isDeepStrictEqual(next, window.getBounds())) window.setBounds(next, false);
+  }
+
   #show(window: BrowserWindow): void {
     const { screen, windowKind } = this.#options;
+    window.webContents.setBackgroundThrottling(false);
     window.setBounds(quickChatWindowBounds(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())), false);
     // X11 shows a new window black until its first frame. The page sends its shape again after that frame.
     if (windowKind === "x11") window.setShape(NO_SHAPE);
@@ -501,7 +547,11 @@ export class QuickChatWindowController {
         if (this.#mayReopen()) this.#ensureWindow();
       });
       window.on("closed", () => {
-        if (this.#window === window) this.#window = null;
+        if (this.#window !== window) return;
+        this.#window = null;
+        this.#ready = false;
+        // Alt+F4 closes the window without the bar knowing.
+        this.close();
       });
       void this.#options.loadWindow(window).catch((error: unknown) => {
         this.#logger.error("Unable to load Quick Chat:", toLogValue(error));

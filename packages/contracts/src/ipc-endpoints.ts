@@ -574,6 +574,7 @@ import type {
   QuickChatPresentation,
   QuickChatSettings,
   QuickChatState,
+  QuickChatVisibility,
   ScreenPickerInput,
   ScreenPickerView,
 } from "./ipc-quick-chat";
@@ -1255,8 +1256,8 @@ export const IPC_ENDPOINTS = {
     setPreference: request<QuickChatPreference, QuickChatSettings>()("quick-chat:set-preference"),
     settings: event<QuickChatSettings>()("quick-chat:settings"),
     open: request<QuickChatOpenInput, void>()("quick-chat:open"),
-    /** Whether the bar is open. The main renderer then counts its chat as read. It gets no picks. */
-    shown: event<boolean>()("quick-chat:shown"),
+    /** What shows of the bar, for the main renderer. It gets no picks. */
+    shown: event<QuickChatVisibility>()("quick-chat:shown"),
   },
   computerUse: {
     getState: request<undefined, ComputerUseState>()("computer-use:get-state"),

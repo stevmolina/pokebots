@@ -38,8 +38,17 @@ export interface QuickChatPreference {
   pointOnOpen: boolean;
 }
 
-/** Whether the system gave the shortcut to this app. "taken": another app has it, so it does nothing. */
-export type QuickChatShortcutState = "active" | "taken" | "off";
+/**
+ * Whether the system gave the shortcut to this app. "taken": another app has it, so it does nothing.
+ * "limited": XWayland, where Wayland apps do not pass their keys on.
+ */
+export type QuickChatShortcutState = "active" | "limited" | "taken" | "off";
+
+/**
+ * What the user sees of the bar. The main renderer publishes no messages for a closed bar, and counts
+ * them as read only in the chat: one row shows none.
+ */
+export type QuickChatVisibility = "closed" | "bar" | "chat";
 
 /** Why the picker cannot run here. "unsupported": native Wayland, or a server. */
 export type ScreenPickerSupport = "ready" | "unsupported";
@@ -129,6 +138,8 @@ export type QuickChatAction =
   /** Opens the system pane of a missing permission. */
   | { type: "open-permission"; permission: keyof ScreenPickerPermissions }
   | { type: "close" }
+  /** The bar grew into the chat, or is one row again. */
+  | { type: "set-expanded"; expanded: boolean }
   | Answer;
 
 /** A rectangle in the px of one overlay window, which covers one display. */
@@ -189,10 +200,14 @@ export function isQuickChatSettings(value: unknown): value is QuickChatSettings 
   return (
     isDynamicRecord(value) &&
     isQuickChatPreference(value.preference) &&
-    isOneOf(["active", "taken", "off"] as const, value.shortcutState) &&
+    isOneOf(["active", "limited", "taken", "off"] as const, value.shortcutState) &&
     isBoolean(value.supported) &&
     isPickerSupport(value.picker)
   );
+}
+
+export function isQuickChatVisibility(value: unknown): value is QuickChatVisibility {
+  return isOneOf(["closed", "bar", "chat"] as const, value);
 }
 
 export function isQuickChatOpenInput(value: unknown): value is QuickChatOpenInput {
@@ -241,6 +256,8 @@ export function isQuickChatAction(value: unknown): value is QuickChatAction {
     case "stop-pick":
     case "close":
       return true;
+    case "set-expanded":
+      return isBoolean(value.expanded);
     case "remove-pick":
       return isIdentifier(value.pickId);
     case "open-permission":

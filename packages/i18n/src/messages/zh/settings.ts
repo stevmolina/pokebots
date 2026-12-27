@@ -306,6 +306,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "快捷键",
   "settings.quickChat.shortcut.description": "在任何应用中打开和关闭快速聊天。",
   "settings.quickChat.shortcut.taken": "已被其他应用使用。请选择其他快捷键。",
+  "settings.quickChat.shortcut.limited":
+    "在此 Wayland 桌面上，快捷键只在部分应用中有效。你也可以从托盘图标打开快速聊天。",
   "settings.quickChat.point.title": "打开快速聊天时开始指向",
   "settings.quickChat.point.description": "先选取屏幕的一部分，再写消息。",
   "settings.quickChat.open.title": "试一试",

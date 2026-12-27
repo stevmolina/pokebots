@@ -70,7 +70,15 @@ export function QuickChatSurface() {
       },
     };
   });
-  const voice = createAgentDockVoice(() => serverId() ?? "local");
+  const voice = createAgentDockVoice(
+    () => serverId() ?? "local",
+    () => state().open,
+  );
+  /* Main takes the chat away when the user signs out. */
+  const resetCount = createMemo((previous: { shown: boolean; count: number } = { shown: false, count: 0 }) => {
+    const shown = presentation() !== null;
+    return { shown, count: previous.count + (previous.shown && !shown ? 1 : 0) };
+  });
   const answers = createMemo(() => dockChatAnswers(serverId() ?? "", perform));
 
   let bar: AgentDockShapeRect | null = null;
@@ -205,14 +213,12 @@ export function QuickChatSurface() {
 
   const [windowsOnlyDismissed, setWindowsOnlyDismissed] = createSignal(readWindowsOnlyDismissed());
 
-  /** A retry of a failed message keeps its id, so the agent gets the message once. */
-  let failed: { message: string; clientMessageId: string } | null = null;
-
   return (
     <QuickChat
       open={state().open}
       openCount={state().openCount}
       blurRequest={blurRequest()}
+      resetCount={resetCount().count}
       agents={presentation()?.agents ?? []}
       agentId={presentation()?.agentId ?? null}
       chat={(agentId) => {
@@ -239,22 +245,19 @@ export function QuickChatSurface() {
         const server = serverId();
         if (server) send({ type: "select-agent", serverId: server, agentId });
       }}
-      onSend={async ({ agentId, text, pickIds }) => {
+      onSend={async ({ agentId, text, pickIds, messageId }) => {
         const server = serverId();
         if (!server) return { error: t("chat.errorStatus.send") };
-        const message = JSON.stringify([server, agentId, text, pickIds]);
-        const clientMessageId = failed?.message === message ? failed.clientMessageId : crypto.randomUUID();
         // The agent of the last message is the last used agent, also when the user did not choose it here.
         send({ type: "select-agent", serverId: server, agentId });
         try {
-          await perform({ type: "send", serverId: server, agentId, text, clientMessageId, pickIds });
-          failed = null;
-          return { messageId: clientMessageId };
+          await perform({ type: "send", serverId: server, agentId, text, clientMessageId: messageId, pickIds });
+          return undefined;
         } catch (error) {
-          failed = { message, clientMessageId };
           return { error: errorMessage(error, t("chat.errorStatus.send")) };
         }
       }}
+      onExpandedChange={(expanded) => send({ type: "set-expanded", expanded })}
       onStartPick={() => send({ type: "start-pick" })}
       onStopPick={() => send({ type: "stop-pick" })}
       onRemovePick={(pickId) => send({ type: "remove-pick", pickId })}

@@ -320,6 +320,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "الاختصار",
   "settings.quickChat.shortcut.description": "يفتح الدردشة السريعة ويغلقها من أي تطبيق.",
   "settings.quickChat.shortcut.taken": "يستخدمه تطبيق آخر. اختر اختصارًا آخر.",
+  "settings.quickChat.shortcut.limited":
+    "على سطح مكتب Wayland هذا، يعمل الاختصار في بعض التطبيقات فقط. يمكنك أيضًا فتح الدردشة السريعة من أيقونة شريط النظام.",
   "settings.quickChat.point.title": "بدء التأشير عند فتح الدردشة السريعة",
   "settings.quickChat.point.description": "اختر جزءًا من شاشتك أولًا، ثم اكتب رسالتك.",
   "settings.quickChat.open.title": "جرّبها",

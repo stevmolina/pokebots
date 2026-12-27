@@ -6,10 +6,12 @@ import {
   isQuickChatPresentation,
   isQuickChatSettings,
   isQuickChatState,
+  isQuickChatVisibility,
   type QuickChatAction,
   type QuickChatPresentation,
   type QuickChatSettings,
   type QuickChatState,
+  type QuickChatVisibility,
 } from "@pokebots/contracts/ipc";
 
 /** Null: there is no chat to show. */
@@ -33,7 +35,7 @@ export function decodeQuickChatSettings(value: unknown): QuickChatSettings {
   throw new Error("Invalid Quick Chat settings.");
 }
 
-export function decodeQuickChatShown(value: unknown): boolean {
-  if (typeof value === "boolean") return value;
+export function decodeQuickChatShown(value: unknown): QuickChatVisibility {
+  if (isQuickChatVisibility(value)) return value;
   throw new Error("Invalid Quick Chat window state.");
 }

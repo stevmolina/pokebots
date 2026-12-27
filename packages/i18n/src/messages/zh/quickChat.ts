@@ -23,6 +23,7 @@ export const messages = {
   "quickChat.picks.selectedText": "选中的文本",
   "quickChat.pickError.failed": "无法从屏幕选取。请重试。",
   "quickChat.pickError.limit": { other: "最多可以选取屏幕上的 {count} 处。" },
+  "quickChat.sendFailed": "发给 {name} 的消息未发送。",
   "quickChat.permission.screen": "Pokebots 需要“屏幕录制”权限才能截取你选取的内容。",
   "quickChat.permission.accessibility": "开启“辅助功能”即可选取单个按钮、图片或文字。未开启时只能选取整个窗口。",
   "quickChat.permission.restart": "如果开启后仍无法使用，请重新启动 Pokebots。",

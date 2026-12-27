@@ -335,6 +335,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Raccourci",
   "settings.quickChat.shortcut.description": "Ouvre et ferme le chat rapide depuis n’importe quelle app.",
   "settings.quickChat.shortcut.taken": "Utilisé par une autre app. Choisissez un autre raccourci.",
+  "settings.quickChat.shortcut.limited":
+    "Sur ce bureau Wayland, le raccourci ne fonctionne que dans certaines apps. Vous pouvez aussi ouvrir le chat rapide depuis l’icône de la zone de notification.",
   "settings.quickChat.point.title": "Commencer à pointer à l’ouverture du chat rapide",
   "settings.quickChat.point.description": "Choisissez d’abord une partie de votre écran, puis écrivez votre message.",
   "settings.quickChat.open.title": "Essayer",

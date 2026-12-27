@@ -60,6 +60,8 @@ import { SIDEBAR_WAIT_TITLE } from "../sidebar/sidebar-filtering";
 
 /** The bar grows into the chat, and follows its content, on this move. */
 const RESIZE_MS = 260;
+/** The page fades the bar out in 120 ms, and main hides its window after 140 ms. */
+const COLLAPSE_DELAY_MS = 200;
 const RESIZE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** There is one recording at a time. The draft goes along when the user changes the agent. */
 const VOICE_KEY = "quick-chat";
@@ -72,6 +74,8 @@ export interface QuickChatProps {
   openCount: number;
   /** Changes when the window loses the focus. A bar that the user did not use yet closes. */
   blurRequest?: number | undefined;
+  /** Changes when the user signed out: the text and the messages of that user go. */
+  resetCount?: number | undefined;
   agents: ComposerAgent[];
   /** The last used agent. */
   agentId: string | null;
@@ -89,12 +93,15 @@ export interface QuickChatProps {
   voice?: AgentDockVoice | undefined;
   answers?: AgentDockChatAnswers | undefined;
   onSelectAgent: (agentId: string) => void;
-  /** Sends the message with the picks. The error is text for the user. */
+  /** Sends the message with the picks. A retry has the same `messageId`. The error is text for the user. */
   onSend: (message: {
     agentId: string;
     text: string;
     pickIds: string[];
-  }) => Promise<{ messageId: string } | { error: string }>;
+    messageId: string;
+  }) => Promise<{ error: string } | undefined>;
+  /** The bar grew into the chat, or is one row again. */
+  onExpandedChange?: ((expanded: boolean) => void) | undefined;
   onStartPick: () => void;
   onStopPick: () => void;
   onRemovePick: (pickId: string) => void;
@@ -106,17 +113,24 @@ export interface QuickChatProps {
   onShapeChange?: ((shape: AgentDockShapeRect) => void) | undefined;
 }
 
+/** A message of this bar. A failed one stays with its agent and its picks until the user sends or changes it. */
+interface QuickChatPendingMessage extends AgentDockPendingMessage {
+  messageId: string;
+  pickIds: string[];
+  /** The host has it. */
+  sent: boolean;
+}
+
 interface QuickChatStore {
   draft: string;
   /** The agent that the user chose here, until its owner has it too, so the new name shows at once. */
   chosen: string | null;
   /** The bar is a chat. It stays one until the next opening. */
   expanded: boolean;
-  pending: Record<string, AgentDockPendingMessage[]>;
+  pending: Record<string, QuickChatPendingMessage[]>;
   sending: boolean;
+  /** Why a recording failed. */
   error: string | null;
-  /** The error is of a message that did not go out, and not of a recording. */
-  sendFailed: boolean;
   focus: number;
 }
 
@@ -131,16 +145,10 @@ export function QuickChat(props: QuickChatProps) {
     pending: {},
     sending: false,
     error: null,
-    sendFailed: false,
     focus: 0,
   });
   /** The user sent a message in this opening, so the chat stays when another app takes the focus. */
   let sentHere = false;
-  /**
-   * The last message that failed, and the message that was the newest then. The host can have it, when only
-   * its answer was lost. Its copy is then older than the retry.
-   */
-  let failed: { message: string; after: string | null } | null = null;
 
   const agent = createMemo(() => {
     const byId = (id: string | null) => (id ? props.agents.find((item) => item.id === id) : undefined);
@@ -154,10 +162,25 @@ export function QuickChat(props: QuickChatProps) {
   const chat = () => loadedChat() ?? EMPTY_CHAT;
   const pending = () => state.pending[agentId() ?? ""] ?? [];
   const name = () => agent()?.name ?? "";
+  /** The picks of no message yet. The picks of a message that goes out, or that failed, show in the chat. */
+  const chips = createMemo(() => {
+    const held = new Set(
+      Object.values(state.pending).flatMap((messages) => messages.flatMap(({ pickIds }) => pickIds)),
+    );
+    return props.picks.filter((pick) => !held.has(pick.id));
+  });
+  /** An agent that is not on screen and did not get its message. */
+  const failedElsewhere = createMemo(() =>
+    props.agents.find(
+      ({ id }) => id !== agentId() && state.pending[id]?.some((message) => message.failed !== undefined),
+    ),
+  );
   const busy = () => {
     const current = chat();
-    return Boolean(
-      current.working || current.wait || current.approval || current.prompt || current.takeover || current.usageLimit,
+    return (
+      Boolean(
+        current.working || current.wait || current.approval || current.prompt || current.takeover || current.usageLimit,
+      ) || pending().some((message) => message.failed !== undefined)
     );
   };
   const focusComposer = () =>
@@ -207,7 +230,7 @@ export function QuickChat(props: QuickChatProps) {
           () =>
             props.open &&
             !props.picking &&
-            props.picks.length === 0 &&
+            chips().length === 0 &&
             state.draft.trim() === "" &&
             (props.voice?.phase ?? "idle") === "idle",
         ),
@@ -217,9 +240,39 @@ export function QuickChat(props: QuickChatProps) {
       if (request > 0 && unused && !sentHere) props.onClose();
     },
   );
-  // The words of a recording go into the draft, which stays for the next opening.
+  /* One row again after the fade, so a hidden chat draws nothing. */
   createEffect(
-    () => !props.open && untrack(() => props.voice?.phase) === "recording",
+    () => props.open,
+    (open) => {
+      if (open) return;
+      const timer = setTimeout(
+        () =>
+          setState((draft) => {
+            draft.expanded = false;
+          }),
+        COLLAPSE_DELAY_MS,
+      );
+      return () => clearTimeout(timer);
+    },
+  );
+  createEffect(
+    () => props.open && state.expanded,
+    (expanded) => props.onExpandedChange?.(expanded),
+  );
+  const resetCount = createMemo(() => props.resetCount ?? 0);
+  createEffect(resetCount, (count) => {
+    if (count === 0) return;
+    setState((draft) => {
+      draft.draft = "";
+      draft.chosen = null;
+      draft.pending = {};
+      draft.error = null;
+    });
+  });
+  /* The words of a recording go into the draft, which stays for the next opening. The phase counts too: a
+     microphone can open just after the bar closed. */
+  createEffect(
+    () => !props.open && props.voice?.phase === "recording",
     (stop) => {
       if (stop) props.voice?.onFinish();
     },
@@ -237,10 +290,11 @@ export function QuickChat(props: QuickChatProps) {
   async function send(value = state.draft): Promise<void> {
     const id = agentId();
     const text = value.trim();
-    const pickIds = props.picks.map((pick) => pick.id);
+    const picks = chips();
+    if (!id || state.sending || (!text && picks.length === 0)) return;
     // Only what the chips show. Main has the rest, and the copy of the host brings it.
     const screen = serializeScreenContext(
-      props.picks.map(({ appName, title }) => ({
+      picks.map(({ appName, title }) => ({
         appName,
         windowTitle: title,
         pageTitle: null,
@@ -248,53 +302,82 @@ export function QuickChat(props: QuickChatProps) {
         selectedText: null,
       })),
     );
-    if (!id || state.sending || (!text && pickIds.length === 0)) return;
-    const key = ++pendingKey;
-    const message = JSON.stringify([id, text, pickIds]);
-    const after = failed?.message === message ? failed.after : (chat().messages.at(-1)?.id ?? null);
-    sentHere = true;
+    const message: QuickChatPendingMessage = {
+      key: ++pendingKey,
+      text,
+      messageId: crypto.randomUUID(),
+      after: chat().messages.at(-1)?.id ?? null,
+      screen: screen || undefined,
+      pickIds: picks.map((pick) => pick.id),
+      sent: false,
+    };
     setState((draft) => {
       draft.draft = "";
       draft.error = null;
-      draft.sending = true;
       draft.expanded = true;
-      draft.pending[id] = [
-        ...(draft.pending[id] ?? []),
-        { key, text, messageId: null, after, screen: screen || undefined },
-      ];
+      draft.pending[id] = [...(draft.pending[id] ?? []), message];
     });
-    const result = await props.onSend({ agentId: id, text, pickIds });
-    failed = "error" in result ? { message, after } : null;
+    await deliver(id, message);
+  }
+
+  /** Sends a message, or sends a failed one again. */
+  async function deliver(id: string, { key, text, pickIds, messageId }: QuickChatPendingMessage): Promise<void> {
+    sentHere = true;
+    const update = (change: (message: QuickChatPendingMessage) => void) => (draft: QuickChatStore) => {
+      const message = draft.pending[id]?.find((item) => item.key === key);
+      if (message) change(message);
+    };
+    setState((draft) => {
+      draft.sending = true;
+      update((message) => {
+        message.failed = undefined;
+      })(draft);
+    });
+    const result = await props.onSend({ agentId: id, text, pickIds: [...pickIds], messageId });
     setState((draft) => {
       draft.sending = false;
-      const messages = draft.pending[id] ?? [];
-      const sent = messages.find((message) => message.key === key);
-      if (!("error" in result)) {
-        if (sent) sent.messageId = result.messageId;
-        return;
-      }
-      draft.pending[id] = messages.filter((message) => message.key !== key);
-      draft.error = result.error;
-      draft.sendFailed = true;
-      // The text goes back to the composer, so the user can send it again.
-      if (!draft.draft) draft.draft = value;
+      update((message) => {
+        if (result) message.failed = result.error;
+        else message.sent = true;
+      })(draft);
+    });
+  }
+
+  /** The words and the picks of a failed message go back to the input. */
+  function edit(id: string, key: number): void {
+    const message = state.pending[id]?.find((item) => item.key === key);
+    if (!message) return;
+    setState((draft) => {
+      draft.pending[id] = (draft.pending[id] ?? []).filter((item) => item.key !== key);
+      draft.draft = [message.text, draft.draft].filter(Boolean).join("\n");
       draft.focus += 1;
     });
   }
 
-  /* A message leaves `pending` when its copy from the host is in the chat. */
+  /* A message leaves `pending` when its copy from the host is in the chat. The host can also have a failed
+     one, when only its answer was lost. A chat that does not show has no messages here, so what the host
+     took leaves at once: its copy can be too old for the next page of the chat. */
   createEffect(
     () => {
+      const shown = props.open ? agentId() : null;
       const messages = chat().messages;
-      return pending()
-        .filter((message) => message.messageId !== null && pendingMessageDelivered(message, messages))
-        .map((message) => message.key);
+      return Object.entries(state.pending).flatMap(([id, items]) =>
+        items
+          .filter((item) =>
+            id === shown
+              ? (item.sent || item.failed !== undefined) && pendingMessageDelivered(item, messages)
+              : item.sent,
+          )
+          .map((item) => ({ key: item.key, unusedPicks: item.sent ? [] : [...item.pickIds] })),
+      );
     },
     (delivered) => {
       if (delivered.length === 0) return;
+      const keys = new Set(delivered.map(({ key }) => key));
+      for (const pickId of delivered.flatMap(({ unusedPicks }) => unusedPicks)) props.onRemovePick(pickId);
       setState((draft) => {
-        for (const [id, messages] of Object.entries(draft.pending))
-          draft.pending[id] = messages.filter((message) => !delivered.includes(message.key));
+        for (const [id, items] of Object.entries(draft.pending))
+          draft.pending[id] = items.filter((item) => !keys.has(item.key));
       });
     },
   );
@@ -303,6 +386,8 @@ export function QuickChat(props: QuickChatProps) {
   const recording = () => voicePhase() === "recording";
   const transcribing = () => voicePhase() === "transcribing";
   function submit(): void {
+    // Return in the fade of a bar that closes.
+    if (!props.open) return;
     if (recording()) props.voice?.onSend();
     else if (!transcribing()) void send();
   }
@@ -318,7 +403,6 @@ export function QuickChat(props: QuickChatProps) {
       showError: (message) =>
         setState((draft) => {
           draft.error = message;
-          draft.sendFailed = false;
         }),
       focus: focusComposer,
     });
@@ -424,8 +508,7 @@ export function QuickChat(props: QuickChatProps) {
         aria-label={label()}
         title={label()}
         disabled={
-          !recording() &&
-          (state.sending || transcribing() || !agent() || (!state.draft.trim() && props.picks.length === 0))
+          !recording() && (state.sending || transcribing() || !agent() || (!state.draft.trim() && chips().length === 0))
         }
       >
         <ArrowUp aria-hidden="true" />
@@ -457,6 +540,7 @@ export function QuickChat(props: QuickChatProps) {
                   : shown().title
               : undefined
           }
+          shown={props.open}
           onSelect={choose}
           onClose={focusComposer}
         />
@@ -508,6 +592,12 @@ export function QuickChat(props: QuickChatProps) {
                   agent={agent()}
                   chat={chat()}
                   pending={pending()}
+                  onRetryPending={(key) => {
+                    const message = pending().find((item) => item.key === key);
+                    if (message && !state.sending) void deliver(id, message);
+                    focusComposer();
+                  }}
+                  onEditPending={(key) => edit(id, key)}
                   agents={props.agents}
                   onSelectAgent={(mentioned) => props.onOpenInApp(mentioned)}
                   onOpenLink={(url) => props.onOpenLink(url)}
@@ -521,10 +611,9 @@ export function QuickChat(props: QuickChatProps) {
       </Show>
 
       <div class="quick-chat-foot" ref={(element) => sizes.observe(element)}>
-        {/* While they go out, the message in the chat shows them. */}
-        <Show when={props.picks.length > 0 && !state.sending}>
+        <Show when={chips().length > 0}>
           <ul class="quick-chat-picks" aria-label={t("quickChat.picks.label")}>
-            <For each={props.picks}>
+            <For each={chips()}>
               {(pick) => (
                 <QuickChatPickChip
                   pick={pick}
@@ -587,18 +676,16 @@ export function QuickChat(props: QuickChatProps) {
           {(error) => (
             <div class="quick-chat-error" role="alert">
               <p>{error()}</p>
-              <Show when={state.sendFailed}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    void send();
-                    focusComposer();
-                  }}
-                >
-                  {t("common.retry")}
-                </Button>
-              </Show>
+            </div>
+          )}
+        </Show>
+        <Show when={failedElsewhere()}>
+          {(other) => (
+            <div class="quick-chat-error" role="alert">
+              <p>{t("quickChat.sendFailed", { name: other().name })}</p>
+              <Button variant="ghost" size="sm" onClick={() => choose(other().id)}>
+                {t("common.open")}
+              </Button>
             </div>
           )}
         </Show>
@@ -681,10 +768,19 @@ function QuickChatAgentMenu(props: {
   agents: ComposerAgent[];
   /** The second line under the name, in the chat. */
   status: string | undefined;
+  /** The bar is open. Its menu closes with it. */
+  shown: boolean;
   onSelect: (agentId: string) => void;
   onClose: () => void;
 }) {
   const { t } = useText();
+  const [open, setOpen] = createSignal(false);
+  createEffect(
+    () => props.shown,
+    (shown) => {
+      if (!shown) setOpen(false);
+    },
+  );
   const [query, setQuery] = createSignal("");
   const matches = createMemo(() => {
     const text = query().trim().toLocaleLowerCase();
@@ -701,9 +797,10 @@ function QuickChatAgentMenu(props: {
     <DropdownMenu.Root
       placement="bottom-start"
       gutter={props.status === undefined ? 16 : 8}
-      onOpenChange={(open) => {
-        if (open) setQuery("");
-        else props.onClose();
+      open={open()}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setQuery("");
       }}
     >
       <DropdownMenu.Trigger
@@ -723,6 +820,11 @@ function QuickChatAgentMenu(props: {
           class="agent-dock-add-menu agent-dock-add-menu-search quick-chat-agent-menu"
           onOpenAutoFocus={search.onOpenAutoFocus}
           onFocusIn={search.onFocusIn}
+          onCloseAutoFocus={(event: Event) => {
+            // The input gets the focus, and not the button of the menu.
+            event.preventDefault();
+            props.onClose();
+          }}
         >
           <div class="ui-search-select-search agent-dock-add-search">
             <Search aria-hidden="true" />

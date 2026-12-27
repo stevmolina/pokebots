@@ -322,6 +322,8 @@ export const messages = defineMessages("settings", {
   "settings.quickChat.shortcut.title": "Shortcut",
   "settings.quickChat.shortcut.description": "Opens and closes Quick Chat from any app.",
   "settings.quickChat.shortcut.taken": "Used by another app. Choose another shortcut.",
+  "settings.quickChat.shortcut.limited":
+    "On this Wayland desktop, the shortcut works only in some apps. You can also open Quick Chat from the tray icon.",
   "settings.quickChat.point.title": "Start pointing when Quick Chat opens",
   "settings.quickChat.point.description": "Choose a part of your screen first, then write your message.",
   "settings.quickChat.open.title": "Try it",

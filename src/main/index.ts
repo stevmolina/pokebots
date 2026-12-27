@@ -2332,6 +2332,9 @@ if (!hasSingleInstanceLock) {
         screen.on("display-removed", reconcileAgentDock);
         screen.on("display-metrics-changed", reconcileAgentDock);
         powerMonitor.on("resume", reconcileAgentDock);
+        const reconcileQuickChat = () => quickChat.reconcileDisplays();
+        screen.on("display-removed", reconcileQuickChat);
+        screen.on("display-metrics-changed", reconcileQuickChat);
         quickChatSettings.start();
       }
       // Sleep fails the remote reads in flight and holds reconnects through the dark wakes. "resume" comes

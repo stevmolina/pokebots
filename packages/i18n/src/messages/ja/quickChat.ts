@@ -23,6 +23,7 @@ export const messages = {
   "quickChat.picks.selectedText": "選択したテキスト",
   "quickChat.pickError.failed": "画面から選択できませんでした。もう一度お試しください。",
   "quickChat.pickError.limit": { other: "画面の選択は {count} か所までです。" },
+  "quickChat.sendFailed": "{name} へのメッセージは送信されませんでした。",
   "quickChat.permission.screen": "選択した部分を撮影するには、Pokebots に画面収録の許可が必要です。",
   "quickChat.permission.accessibility":
     "アクセシビリティをオンにすると、ボタン、画像、テキストを個別に選択できます。オフの場合はウインドウ全体を選択します。",

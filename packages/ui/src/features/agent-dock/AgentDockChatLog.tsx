@@ -80,6 +80,8 @@ export interface AgentDockPendingMessage {
   after: string | null;
   /** The screen tags of the picked parts, for their chips. The copy of the host has more text in them. */
   screen?: string | undefined;
+  /** Why the message did not go out. The user can send it again or change it. */
+  failed?: string | undefined;
 }
 
 /** The messages that the panel shows: the text of the people and of the agents. */
@@ -117,6 +119,9 @@ export function AgentDockChatLog(props: {
   onSelectAgent?: ((agentId: string) => void) | undefined;
   onOpenLink?: ((url: string) => void) | undefined;
   onOpenInMain: () => void;
+  onRetryPending?: ((key: number) => void) | undefined;
+  /** Takes a failed message back to the input. */
+  onEditPending?: ((key: number) => void) | undefined;
   /** Answers the requests. Without it, the chat shows the wait bar, which opens the main window. */
   answers?: AgentDockChatAnswers | undefined;
 }) {
@@ -336,22 +341,42 @@ export function AgentDockChatLog(props: {
               </For>
               <For each={pending()}>
                 {(message) => (
-                  <Bubble align="end" variant="secondary" class="agent-dock-bubble" data-pending="">
-                    <BubbleContent>
-                      <Show when={message.screen} fallback={<p class="agent-dock-text">{message.text}</p>}>
-                        {(screen) => (
-                          <div class="agent-dock-markdown message-markdown">
-                            <MarkdownMessageText
-                              body={`${screen()}${message.text}`}
-                              agents={props.agents}
-                              onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
-                              onOpenLink={(url) => props.onOpenLink?.(url)}
-                            />
-                          </div>
-                        )}
-                      </Show>
-                    </BubbleContent>
-                  </Bubble>
+                  <>
+                    <Bubble
+                      align="end"
+                      variant="secondary"
+                      class="agent-dock-bubble"
+                      data-pending={message.failed === undefined ? "" : undefined}
+                    >
+                      <BubbleContent>
+                        <Show when={message.screen} fallback={<p class="agent-dock-text">{message.text}</p>}>
+                          {(screen) => (
+                            <div class="agent-dock-markdown message-markdown">
+                              <MarkdownMessageText
+                                body={`${screen()}${message.text}`}
+                                agents={props.agents}
+                                onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                                onOpenLink={(url) => props.onOpenLink?.(url)}
+                              />
+                            </div>
+                          )}
+                        </Show>
+                      </BubbleContent>
+                    </Bubble>
+                    <Show when={message.failed}>
+                      {(error) => (
+                        <div class="agent-dock-failed" role="alert">
+                          <p>{error()}</p>
+                          <Button variant="ghost" size="sm" onClick={() => props.onEditPending?.(message.key)}>
+                            {t("common.edit")}
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => props.onRetryPending?.(message.key)}>
+                            {t("common.retry")}
+                          </Button>
+                        </div>
+                      )}
+                    </Show>
+                  </>
                 )}
               </For>
             </Show>

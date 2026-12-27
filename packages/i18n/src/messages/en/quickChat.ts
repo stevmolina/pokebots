@@ -26,6 +26,7 @@ export const messages = defineMessages("quickChat", {
     one: "You can pick {count} part of your screen.",
     other: "You can pick up to {count} parts of your screen.",
   },
+  "quickChat.sendFailed": "Your message to {name} was not sent.",
   "quickChat.permission.screen": "Pokebots needs Screen Recording to take a picture of what you pick.",
   "quickChat.permission.accessibility":
     "Turn on Accessibility to pick a single button, picture or text. Without it, you pick whole windows.",

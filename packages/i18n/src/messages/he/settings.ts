@@ -310,6 +310,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "קיצור מקשים",
   "settings.quickChat.shortcut.description": "פותח וסוגר את הצ'אט המהיר מכל אפליקציה.",
   "settings.quickChat.shortcut.taken": "בשימוש של אפליקציה אחרת. יש לבחור קיצור אחר.",
+  "settings.quickChat.shortcut.limited":
+    "בשולחן העבודה הזה של Wayland הקיצור פועל רק בחלק מהאפליקציות. אפשר לפתוח את הצ'אט המהיר גם מהסמל במגש המערכת.",
   "settings.quickChat.point.title": "התחלת הצבעה בפתיחת הצ'אט המהיר",
   "settings.quickChat.point.description": "קודם בוחרים חלק מהמסך, ואז כותבים את ההודעה.",
   "settings.quickChat.open.title": "לנסות עכשיו",

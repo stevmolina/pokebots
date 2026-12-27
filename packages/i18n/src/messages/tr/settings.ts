@@ -320,6 +320,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Kısayol",
   "settings.quickChat.shortcut.description": "Hızlı sohbeti herhangi bir uygulamadan açar ve kapatır.",
   "settings.quickChat.shortcut.taken": "Başka bir uygulama kullanıyor. Başka bir kısayol seç.",
+  "settings.quickChat.shortcut.limited":
+    "Bu Wayland masaüstünde kısayol yalnızca bazı uygulamalarda çalışır. Hızlı sohbeti tepsi simgesinden de açabilirsin.",
   "settings.quickChat.point.title": "Hızlı sohbet açılınca göstermeye başla",
   "settings.quickChat.point.description": "Önce ekranının bir bölümünü seç, sonra mesajını yaz.",
   "settings.quickChat.open.title": "Dene",

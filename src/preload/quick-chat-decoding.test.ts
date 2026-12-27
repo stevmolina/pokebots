@@ -173,8 +173,8 @@ describe("Quick Chat decoding", () => {
     }
   });
 
-  it("accepts only a boolean for the window state", () => {
-    expect(decodeQuickChatShown(true)).toBe(true);
-    expect(() => decodeQuickChatShown("yes")).toThrow("Invalid Quick Chat window state.");
+  it("accepts only a known visibility", () => {
+    expect(decodeQuickChatShown("chat")).toBe("chat");
+    expect(() => decodeQuickChatShown(true)).toThrow("Invalid Quick Chat window state.");
   });
 });

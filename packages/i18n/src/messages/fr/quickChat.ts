@@ -27,6 +27,7 @@ export const messages = {
     many: "Vous pouvez choisir jusqu’à {count} de parties de votre écran.",
     other: "Vous pouvez choisir jusqu’à {count} parties de votre écran.",
   },
+  "quickChat.sendFailed": "Votre message à {name} n’a pas été envoyé.",
   "quickChat.permission.screen":
     "Pokebots a besoin de l’enregistrement de l’écran pour prendre une image de ce que vous choisissez.",
   "quickChat.permission.accessibility":

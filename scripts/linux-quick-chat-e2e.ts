@@ -10,8 +10,11 @@
 //    takes the focus back.
 // 8. The shortcut takes the focus back to an open chat, and closes a chat that has it.
 // 9. Escape closes the bar, and the next keys go to the other app.
-// 10. Picks show as chips, and a failed send gives the text back.
-// 11. A server opens no bar.
+// 10. Picks show as chips. A failed message stays in the chat of its agent with its picks: the user sees it
+//     from the chat of another agent and in the next opening, changes it, and sends it again.
+// 11. A closed bar takes its menu along. A window that the system closes opens again. A sign-out takes the
+//     draft, the picks and the chat away.
+// 12. A server opens no bar.
 //
 // Build the app first (`bun run build`), then run on Linux: bun scripts/linux-quick-chat-e2e.ts
 // `scripts/linux-above-apps-e2e.ts` starts the desktop and records the video (see there).
@@ -67,6 +70,8 @@ const SettingsSchema = Schema.Struct({
 });
 const StatsSchema = Schema.Struct({
   open: Schema.Boolean,
+  visibility: Schema.Array(Schema.String),
+  published: Schema.Boolean,
   openCount: Schema.Number,
   agentId: Schema.String,
   sent: Schema.Array(
@@ -87,7 +92,7 @@ const nothing = () => undefined;
 
 type Command =
   | { op: "window" }
-  | { op: "stats" }
+  | { op: "stats" | "close-window" | "sign-in" | "sign-out" }
   | { op: "prefer"; enabled: boolean; shortcut: string | null }
   | { op: "take-shortcut"; shortcut: string }
   | { op: "theme"; theme: "light" | "dark" }
@@ -154,7 +159,14 @@ try {
     return { ...box, x: box.x + bounds.x, y: box.y + bounds.y };
   };
   const clickOn = async (selector: string) => {
-    const box = await boxOf(selector);
+    // The bar and its parts move at an opening and with each message.
+    let last = "";
+    const box = await until(async () => {
+      const next = await boxOf(selector).catch(nothing);
+      const same = JSON.stringify(next) === last;
+      last = JSON.stringify(next);
+      return same && next !== undefined && next;
+    }, `a still ${selector}`);
     desktop.move(box.x + box.width / 2, box.y + box.height / 2);
     desktop.click();
   };
@@ -329,13 +341,37 @@ try {
   screenshot(session, "11-picks-dark");
   await app.send({ op: "fail-sends", on: true }, nothing);
   desktop.key("Return");
-  await until(() => barHas(".quick-chat-error"), "the error");
-  assert.equal(await editorText(), "What is wrong here?", "the text comes back");
-  assert.equal(await barHas(".quick-chat-pick"), true, "the picks stay");
+  await until(() => barHas(".agent-dock-failed"), "the failed message");
+  assert.equal(await editorText(), "", "the message is in the chat");
+  assert.equal(await barHas(".quick-chat-pick"), false, "its picks are on the message");
   await settle();
   screenshot(session, "12-failed-dark");
-  await app.send({ op: "fail-sends", on: false }, nothing);
+  // Another agent does not get it, and says that it failed.
+  await clickOn(".quick-chat-agent");
+  await until(() => barHas(".quick-chat-agent-menu"), "the agent menu");
+  await desktop.type("ada");
   desktop.key("Return");
+  await until(async () => (await read()).agentId === "agent-1", "the other agent");
+  await until(() => barHas(".quick-chat-error"), "the note about the failed message");
+  assert.equal(await barHas(".agent-dock-failed"), false);
+  await settle();
+  screenshot(session, "13-failed-elsewhere-dark");
+  await clickOn(".quick-chat-error button");
+  await until(() => barHas(".agent-dock-failed"), "the failed message of the first agent");
+  desktop.key("Escape");
+  await untilHidden();
+  press(CHOSEN.keys);
+  await untilOpen();
+  await until(() => barHas(".agent-dock-failed"), "the failed message in the next opening");
+  // Edit takes it back to the input, with its picks.
+  await clickOn(".agent-dock-failed button:nth-of-type(1)");
+  await until(async () => (await editorText()) === "What is wrong here?", "the words in the input");
+  await until(() => barHas(".quick-chat-pick:nth-child(2)"), "the picks on the input");
+  await typed();
+  desktop.key("Return");
+  await until(() => barHas(".agent-dock-failed"), "the second failure");
+  await app.send({ op: "fail-sends", on: false }, nothing);
+  await clickOn(".agent-dock-failed button:nth-of-type(2)");
   await until(async () => (await read()).sent.length === 2, "the second message");
   assert.deepEqual((await read()).sent[1], {
     agentId: "agent-2",
@@ -344,7 +380,7 @@ try {
   });
   await until(async () => !(await barHas(".quick-chat-pick")), "no picks after the send");
   await sleep(4_000);
-  screenshot(session, "13-streaming-dark");
+  screenshot(session, "14-streaming-dark");
   await until(
     () =>
       bar(
@@ -356,10 +392,47 @@ try {
   await settle();
   const largest = await boxOf(".quick-chat");
   assert.ok(largest.height <= 560, `the chat has a largest height: ${largest.height}px`);
-  screenshot(session, "14-answer-dark");
+  screenshot(session, "15-answer-dark");
   desktop.key("Escape");
   await untilHidden();
   steps.push({ step: "picks, permission, failed send and retry", detail: { largest: largest.height } });
+
+  // 11. The menu, the system and a sign-out.
+  assert.deepEqual((await read()).visibility.slice(-2), ["chat", "closed"], "main hears of the chat and of its end");
+  press(CHOSEN.keys);
+  await untilOpen();
+  await typed();
+  await settle();
+  await clickOn(".quick-chat-agent");
+  await until(() => barHas(".quick-chat-agent-menu"), "the agent menu");
+  press(CHOSEN.keys);
+  await untilHidden();
+  press(CHOSEN.keys);
+  await untilOpen();
+  await settle();
+  assert.equal(await barHas(".quick-chat-agent-menu"), false, "the menu closed with the bar");
+  assert.equal((await read()).visibility.at(-1), "bar", "one row is no chat");
+  await app.send({ op: "close-window" }, nothing);
+  await until(async () => !(await read()).open, "the closed state");
+  press(CHOSEN.keys);
+  await until(() => app.send({ op: "window" }, decodeWindow), "a new window");
+  await untilOpen();
+  await typed();
+  await desktop.type("Private words");
+  await app.send({ op: "picks", show: "examples" }, nothing);
+  await until(() => barHas(".quick-chat-pick"), "the picks");
+  await app.send({ op: "sign-out" }, nothing);
+  await until(async () => !(await barHas(EDITOR)), "no agent after the sign-out");
+  assert.equal(await barHas(".quick-chat-pick"), false, "no picks after the sign-out");
+  assert.equal((await read()).published, false);
+  await settle();
+  screenshot(session, "16-signed-out-dark");
+  await app.send({ op: "sign-in" }, nothing);
+  await until(() => barHas(EDITOR), "the agents of the next user");
+  assert.equal(await editorText(), "", "no words of the user who signed out");
+  desktop.key("Escape");
+  await untilHidden();
+  steps.push({ step: "the menu closes with the bar, a closed window opens again, a sign-out leaves nothing" });
 
   // Off: the shortcut and the window go away.
   current = await app.send({ op: "prefer", enabled: false, shortcut: CHOSEN.accelerator }, decodeSettings);
@@ -367,7 +440,7 @@ try {
   assert.equal(await app.send({ op: "window" }, decodeWindow), null, "no window while it is off");
   steps.push({ step: "off" });
 
-  // 11. A server.
+  // 12. A server.
   current = await other.send({ op: "prefer", enabled: true, shortcut: CHOSEN.accelerator }, decodeSettings);
   assert.equal(current.supported, false);
   assert.equal(current.shortcutState, "off");

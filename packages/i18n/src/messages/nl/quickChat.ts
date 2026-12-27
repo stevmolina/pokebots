@@ -26,6 +26,7 @@ export const messages = {
     one: "Je kunt {count} deel van je scherm kiezen.",
     other: "Je kunt maximaal {count} delen van je scherm kiezen.",
   },
+  "quickChat.sendFailed": "Je bericht aan {name} is niet verzonden.",
   "quickChat.permission.screen": "Pokebots heeft Schermopname nodig om een afbeelding te maken van wat je kiest.",
   "quickChat.permission.accessibility":
     "Zet Toegankelijkheid aan om één knop, afbeelding of tekst te kiezen. Zonder kies je hele vensters.",

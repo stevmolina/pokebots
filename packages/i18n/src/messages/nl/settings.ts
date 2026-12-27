@@ -324,6 +324,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Sneltoets",
   "settings.quickChat.shortcut.description": "Opent en sluit Snelle chat vanuit elke app.",
   "settings.quickChat.shortcut.taken": "Wordt gebruikt door een andere app. Kies een andere sneltoets.",
+  "settings.quickChat.shortcut.limited":
+    "Op dit Wayland-bureaublad werkt de sneltoets alleen in sommige apps. Je kunt Snelle chat ook openen via het systeemvakpictogram.",
   "settings.quickChat.point.title": "Beginnen met aanwijzen als Snelle chat opent",
   "settings.quickChat.point.description": "Kies eerst een deel van je scherm en schrijf dan je bericht.",
   "settings.quickChat.open.title": "Probeer het",

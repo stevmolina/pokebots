@@ -319,6 +319,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "ショートカット",
   "settings.quickChat.shortcut.description": "どのアプリからでもクイックチャットを開閉します。",
   "settings.quickChat.shortcut.taken": "別のアプリが使用しています。別のショートカットを選んでください。",
+  "settings.quickChat.shortcut.limited":
+    "この Wayland デスクトップでは、ショートカットは一部のアプリでのみ動作します。クイックチャットはトレイアイコンからも開けます。",
   "settings.quickChat.point.title": "クイックチャットを開いたら指し始める",
   "settings.quickChat.point.description": "先に画面の一部を選び、それからメッセージを書きます。",
   "settings.quickChat.open.title": "試してみる",

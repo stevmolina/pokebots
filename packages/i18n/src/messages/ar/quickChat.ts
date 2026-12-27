@@ -30,6 +30,7 @@ export const messages = {
     many: "يمكنك تحديد {count} جزءًا من شاشتك كحد أقصى.",
     other: "يمكنك تحديد {count} جزء من شاشتك كحد أقصى.",
   },
+  "quickChat.sendFailed": "لم تُرسل رسالتك إلى {name}.",
   "quickChat.permission.screen": "يحتاج Pokebots إلى إذن تسجيل الشاشة لالتقاط صورة لما تحدده.",
   "quickChat.permission.accessibility":
     "فعّل تسهيلات الاستخدام لتحديد زر أو صورة أو نص بمفرده. بدونها تحدد نوافذ كاملة.",

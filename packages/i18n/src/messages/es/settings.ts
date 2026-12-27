@@ -326,6 +326,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Atajo",
   "settings.quickChat.shortcut.description": "Abre y cierra el chat rápido desde cualquier app.",
   "settings.quickChat.shortcut.taken": "Lo usa otra app. Elige otro atajo.",
+  "settings.quickChat.shortcut.limited":
+    "En este escritorio Wayland, el atajo solo funciona en algunas apps. También puedes abrir el chat rápido desde el icono de la bandeja.",
   "settings.quickChat.point.title": "Empezar a señalar al abrir el chat rápido",
   "settings.quickChat.point.description": "Elige primero una parte de tu pantalla y luego escribe tu mensaje.",
   "settings.quickChat.open.title": "Pruébalo",

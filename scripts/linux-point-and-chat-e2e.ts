@@ -12,9 +12,9 @@
 // 4. Esc stops the picker, then closes the bar. A click on the desktop and the shortcut close it too, and
 //    the picks stay. The button of the bar starts and stops the picker.
 // 5. A pick goes with no words.
-// 6. A joined server refuses a picture: the picks and the words stay, and Retry sends one message. When only
-//    the answer of the server is lost, Retry gives no second message and no second upload. A closed bar
-//    takes the pictures of a failed message off the server.
+// 6. A joined server refuses a picture: the message stays with its picks, and Retry sends it once. When only
+//    the answer of the server is lost, the message counts as sent. A closed bar takes the pictures of a
+//    failed message off the server.
 // 7. The older server gets the same.
 //
 // Build the app first (`bun run build`), then run on Linux: bun scripts/linux-point-and-chat-e2e.ts
@@ -394,14 +394,13 @@ try {
   screenshot(session, "07-joined-picks-dark");
   await current.break("upload");
   desktop.key("Return");
-  await until(() => barHas(".quick-chat-error"), "the error");
+  await until(() => barHas(".agent-dock-failed"), "the failed message");
   await settle();
   screenshot(session, "08-failed-dark");
-  assert.equal(await count(".quick-chat-pick"), 2, "the picks stay");
-  assert.equal(await barText(EDITOR), "Compare them", "the words stay");
+  assert.equal((await read()).picks.length, 2, "the picks stay with the message");
   let state = await current.state();
   assert.deepEqual([state.uploads, state.sends], [1, 0], "one picture arrived and no message");
-  await clickOn(".quick-chat-error button");
+  await clickOn(".agent-dock-failed button:nth-of-type(2)");
   const joinedTurn = await turnWith(current.provider, "Compare them");
   await answered();
   await settle();
@@ -431,21 +430,20 @@ try {
   await desktop.type("Only once");
   await current.break("answer");
   desktop.key("Return");
-  await until(() => barHas(".quick-chat-error"), "the error of the lost answer");
-  // The message shows, because the server has it.
+  await until(async () => (await current.state()).sends === 2, "the send with the lost answer");
+  // The message is in the chat, because the server has it. Nothing is left to send.
   await answered();
+  await until(async () => (await read()).picks.length === 0, "no picks of a message that arrived");
+  assert.equal(await barHas(".agent-dock-failed"), false);
   await settle();
   screenshot(session, "10-lost-answer-dark");
-  await clickOn(".quick-chat-error button");
-  await until(async () => (await current.state()).sends === 3, "the second send");
-  await until(async () => (await count(".quick-chat-pick")) === 0, "the sent message");
   state = await current.state();
   assert.equal(state.uploads, 3, "the picture went once");
   assert.equal(state.messages.filter(({ text }) => text.includes("Only once")).length, 1, "one message");
   await answered();
   assert.equal(turns(current.provider).filter((turn) => textOf(turn).includes("Only once")).length, 1, "one turn");
   steps.push({
-    step: "a lost answer, then Retry: one message",
+    step: "a lost answer: one message, and nothing to send again",
     detail: { uploads: state.uploads, sends: state.sends },
   });
 
@@ -456,17 +454,22 @@ try {
   await pickWindow(green.frame, 2);
   await current.break("upload");
   desktop.key("Return");
-  await until(() => barHas(".quick-chat-error"), "the error");
+  await until(() => barHas(".agent-dock-failed"), "the failed message");
   assert.equal((await current.state()).uploads, 4);
   press("Escape");
   await closed();
-  await until(async () => (await current.state()).discards === 1, "the picture off the server");
+  // The first one is of the lost answer. The server used that picture, so it keeps it.
+  await until(async () => (await current.state()).discards === 2, "the picture off the server");
   steps.push({ step: "a closed bar takes the picture of a failed message off the server" });
 
   // 7. The older server. The picks of the closed bar are still there.
   await app.send({ op: "server", serverId: "older" }, nothing);
   await open();
-  assert.equal(await count(".quick-chat-pick"), 2);
+  assert.equal(await count(".quick-chat-pick"), 0, "the picks of the failed message stay with its agent");
+  await clickOn(".quick-chat-point");
+  await picking();
+  await pickWindow(blue.frame, 3);
+  await pickWindow(green.frame, 4);
   await desktop.type("Read both");
   desktop.key("Return");
   const olderTurn = await turnWith(older.provider, "Read both");

@@ -71,7 +71,6 @@ function QuickChatStory(props: {
     }, delay);
     timers.add(timer);
   };
-  let nextId = 0;
   const chat = (id: string): AgentDockChatModel => ({
     messages: state.chats[id] ?? [],
     working: state.working,
@@ -90,9 +89,8 @@ function QuickChatStory(props: {
         picks={state.picks}
         pickError={props.pickError ?? null}
         onSelectAgent={setAgentId}
-        onSend={async ({ agentId: id, text }) => {
+        onSend={async ({ agentId: id, text, messageId }) => {
           if (props.failSends) return { error: "The message was not sent. Try again." };
-          const messageId = `sent-${++nextId}`;
           setState((draft) => {
             draft.chats[id] = [...(draft.chats[id] ?? []), message(messageId, "you", text)];
             draft.working = true;
@@ -107,7 +105,7 @@ function QuickChatStory(props: {
               draft.working = false;
             });
           }, 1_200);
-          return { messageId };
+          return undefined;
         }}
         onStartPick={() => setPicking(true)}
         onStopPick={() => setPicking(false)}
@@ -151,5 +149,5 @@ export const Picks: Story = { render: () => <QuickChatStory picks={PICKS} /> };
 /** A macOS permission is missing, so the picker cannot take a picture. */
 export const MissingPermission: Story = { render: () => <QuickChatStory pickError="permission-screen" /> };
 
-/** A failed send puts the text back in the input. */
+/** A failed message stays in the chat. The user sends it again or changes it. */
 export const FailedSend: Story = { render: () => <QuickChatStory failSends /> };

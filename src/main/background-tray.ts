@@ -7,7 +7,7 @@ interface TrayQuickChat {
 }
 
 export interface BackgroundTray {
-  /** Shows the icon when OpenBot keeps running after its window closes, and removes it otherwise. */
+  /** Shows the icon when OpenBot keeps running after its window closes. Quick Chat also needs it. */
   sync: (keepRunningInBackground: boolean) => void;
   /** Builds the menu again: a native label cannot be changed in place. */
   relabel: () => void;
@@ -108,10 +108,10 @@ export function createBackgroundTray(options: {
 
   /**
    * The icon shows while OpenBot runs in the background, while its window is hidden for agents that
-   * work, or while a member controls this computer.
+   * work, while a member controls this computer, or while Quick Chat is on: the icon opens it.
    */
   function update(): void {
-    if (!keepRunningInBackground && !hiddenWhileWorking && remoteControl.length === 0) {
+    if (!keepRunningInBackground && !hiddenWhileWorking && !quickChat && remoteControl.length === 0) {
       destroy();
       return;
     }
@@ -130,7 +130,7 @@ export function createBackgroundTray(options: {
     relabel,
     setQuickChat: (next) => {
       quickChat = next;
-      relabel();
+      update();
     },
     setIcon: (next) => {
       icon = next;

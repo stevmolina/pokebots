@@ -55,11 +55,15 @@ export function SettingsQuickChatTab(props: { platform: AppInfo["platform"] | un
                   <ItemContent>
                     <ItemTitle>{i18n.t("settings.quickChat.shortcut.title")}</ItemTitle>
                     <Show
-                      when={current().shortcutState === "taken"}
+                      when={current().shortcutState === "taken" || current().shortcutState === "limited"}
                       fallback={<ItemDescription>{i18n.t("settings.quickChat.shortcut.description")}</ItemDescription>}
                     >
                       <ItemDescription class="settings-quick-chat-taken" role="status">
-                        {i18n.t("settings.quickChat.shortcut.taken")}
+                        {i18n.t(
+                          current().shortcutState === "taken"
+                            ? "settings.quickChat.shortcut.taken"
+                            : "settings.quickChat.shortcut.limited",
+                        )}
                       </ItemDescription>
                     </Show>
                   </ItemContent>

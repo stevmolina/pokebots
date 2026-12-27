@@ -26,6 +26,7 @@ export const messages = {
     one: "Du kannst {count} Teil deines Bildschirms auswählen.",
     other: "Du kannst bis zu {count} Teile deines Bildschirms auswählen.",
   },
+  "quickChat.sendFailed": "Deine Nachricht an {name} wurde nicht gesendet.",
   "quickChat.permission.screen": "Pokebots braucht die Bildschirmaufnahme, um ein Bild deiner Auswahl zu machen.",
   "quickChat.permission.accessibility":
     "Aktiviere die Bedienungshilfen, um einzelne Tasten, Bilder oder Texte zu wählen. Ohne sie wählst du ganze Fenster.",

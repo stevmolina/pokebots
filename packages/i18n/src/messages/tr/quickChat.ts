@@ -26,6 +26,7 @@ export const messages = {
     one: "Ekranından {count} bölüm seçebilirsin.",
     other: "Ekranından en fazla {count} bölüm seçebilirsin.",
   },
+  "quickChat.sendFailed": "{name} için mesajın gönderilmedi.",
   "quickChat.permission.screen": "Pokebots’un seçtiğin yerin görüntüsünü alması için Ekran Kaydı izni gerekir.",
   "quickChat.permission.accessibility":
     "Tek bir düğme, resim veya metin seçmek için Erişilebilirlik’i aç. Bu izin olmadan pencerenin tamamını seçersin.",

@@ -327,6 +327,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Tastenkürzel",
   "settings.quickChat.shortcut.description": "Öffnet und schließt den Schnellchat aus jeder App.",
   "settings.quickChat.shortcut.taken": "Wird von einer anderen App verwendet. Wähle ein anderes Tastenkürzel.",
+  "settings.quickChat.shortcut.limited":
+    "Auf diesem Wayland-Desktop funktioniert das Tastenkürzel nur in manchen Apps. Du kannst den Schnellchat auch über das Symbol im Infobereich öffnen.",
   "settings.quickChat.point.title": "Beim Öffnen des Schnellchats mit dem Zeigen beginnen",
   "settings.quickChat.point.description": "Wähle zuerst einen Teil deines Bildschirms, dann schreibe deine Nachricht.",
   "settings.quickChat.open.title": "Ausprobieren",

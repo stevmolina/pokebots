@@ -8,12 +8,19 @@ const logger = createOpenBotLogger("quick-chat-shortcut");
 export class QuickChatShortcut {
   readonly #globalShortcut: Pick<GlobalShortcut, "register" | "unregister">;
   readonly #onPress: () => void;
+  readonly #registered: "active" | "limited";
   #accelerator: string | null = null;
   #state: QuickChatShortcutState = "off";
 
-  constructor(globalShortcut: Pick<GlobalShortcut, "register" | "unregister">, onPress: () => void) {
+  /** `onXWayland`: a Wayland desktop gives the key to this app only while an X11 app has the focus. */
+  constructor(
+    globalShortcut: Pick<GlobalShortcut, "register" | "unregister">,
+    onPress: () => void,
+    onXWayland = false,
+  ) {
     this.#globalShortcut = globalShortcut;
     this.#onPress = onPress;
+    this.#registered = onXWayland ? "limited" : "active";
   }
 
   get state(): QuickChatShortcutState {
@@ -25,11 +32,11 @@ export class QuickChatShortcut {
    * have given it back.
    */
   set(accelerator: string | null): void {
-    if (accelerator === this.#accelerator && this.#state === "active") return;
+    if (accelerator === this.#accelerator && this.#state === this.#registered) return;
     this.release();
     if (accelerator === null) return;
     this.#accelerator = accelerator;
-    this.#state = this.#register(accelerator) ? "active" : "taken";
+    this.#state = this.#register(accelerator) ? this.#registered : "taken";
   }
 
   /** Electron throws for a key that this keyboard does not have. */
@@ -43,7 +50,8 @@ export class QuickChatShortcut {
   }
 
   release(): void {
-    if (this.#accelerator !== null && this.#state === "active") this.#globalShortcut.unregister(this.#accelerator);
+    if (this.#accelerator !== null && this.#state === this.#registered)
+      this.#globalShortcut.unregister(this.#accelerator);
     this.#accelerator = null;
     this.#state = "off";
   }

@@ -325,6 +325,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Сочетание клавиш",
   "settings.quickChat.shortcut.description": "Открывает и закрывает быстрый чат из любого приложения.",
   "settings.quickChat.shortcut.taken": "Занято другим приложением. Выберите другое сочетание.",
+  "settings.quickChat.shortcut.limited":
+    "На этом рабочем столе Wayland сочетание работает только в некоторых приложениях. Быстрый чат можно открыть и через значок в области уведомлений.",
   "settings.quickChat.point.title": "Начинать выбор при открытии быстрого чата",
   "settings.quickChat.point.description": "Сначала выберите часть экрана, затем напишите сообщение.",
   "settings.quickChat.open.title": "Попробовать",

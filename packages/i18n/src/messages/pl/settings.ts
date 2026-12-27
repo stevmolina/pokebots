@@ -325,6 +325,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "Skrót",
   "settings.quickChat.shortcut.description": "Otwiera i zamyka szybki czat z dowolnej aplikacji.",
   "settings.quickChat.shortcut.taken": "Używany przez inną aplikację. Wybierz inny skrót.",
+  "settings.quickChat.shortcut.limited":
+    "Na tym pulpicie Wayland skrót działa tylko w niektórych aplikacjach. Szybki czat możesz też otworzyć z ikony w zasobniku.",
   "settings.quickChat.point.title": "Zacznij wskazywać po otwarciu szybkiego czatu",
   "settings.quickChat.point.description": "Najpierw wybierz część ekranu, potem napisz wiadomość.",
   "settings.quickChat.open.title": "Wypróbuj",

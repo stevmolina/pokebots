@@ -317,6 +317,8 @@ export const messages = {
   "settings.quickChat.shortcut.title": "단축키",
   "settings.quickChat.shortcut.description": "어느 앱에서나 빠른 채팅을 열고 닫습니다.",
   "settings.quickChat.shortcut.taken": "다른 앱에서 사용 중입니다. 다른 단축키를 선택하세요.",
+  "settings.quickChat.shortcut.limited":
+    "이 Wayland 데스크톱에서는 단축키가 일부 앱에서만 작동합니다. 트레이 아이콘에서도 빠른 채팅을 열 수 있습니다.",
   "settings.quickChat.point.title": "빠른 채팅을 열 때 가리키기 시작",
   "settings.quickChat.point.description": "먼저 화면의 일부를 선택한 다음 메시지를 작성합니다.",
   "settings.quickChat.open.title": "사용해 보기",

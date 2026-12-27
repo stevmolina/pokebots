@@ -28,6 +28,7 @@ export const messages = {
     many: "Можно выбрать до {count} частей экрана.",
     other: "Можно выбрать до {count} части экрана.",
   },
+  "quickChat.sendFailed": "Сообщение для {name} не отправлено.",
   "quickChat.permission.screen": "Pokebots нужен доступ к записи экрана, чтобы сделать снимок выбранного.",
   "quickChat.permission.accessibility":
     "Включите универсальный доступ, чтобы выбирать отдельные кнопки, картинки или текст. Без него выбираются целые окна.",
