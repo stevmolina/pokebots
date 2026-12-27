@@ -120,6 +120,11 @@ for example with `apt-get`, goes away. Install tools as the user `openbot` into 
 example, `curl -LsSf https://astral.sh/uv/install.sh | sh`, then `~/.local/bin/uv python install`,
 gives agents a Python that stays after updates.
 
+Do not let another program open `openbot.db` while Pokebots is stopped or starts, also not to read
+it only. The open leaves a write-ahead log (`openbot.db-wal`), and the next start then checks the
+whole file, which is slow on a large one. A script that reads the database while Pokebots runs must
+open it only when `openbot.db-wal` exists.
+
 Keep `/data` as one unit. The encrypted data cannot open without the keyring, and the keyring cannot
 open without its password file. Use one volume for one container at a time.
 
