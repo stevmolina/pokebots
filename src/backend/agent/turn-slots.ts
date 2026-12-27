@@ -93,6 +93,14 @@ export class TurnSlots {
     }
   }
 
+  /** Whether the background share of its agent, and not the server, holds this lane back. */
+  agentShareFull(lane: string): boolean {
+    const budget = this.#options.budget();
+    if (budget === null || this.#options.personWaitsSince(lane) !== null) return false;
+    const used = this.#running().backgroundOfAgent.get(this.#options.agentId(lane)) ?? 0;
+    return used >= budget.backgroundPerAgent;
+  }
+
   mayStart(lane: string): boolean {
     const budget = this.#options.budget();
     if (budget === null) return true;

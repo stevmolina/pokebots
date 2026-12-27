@@ -1,6 +1,9 @@
 import {
   type AgentApproval,
+  type AgentQueueWait,
   type AgentRuntimeSnapshot,
+  agentsWaitingForTurn,
+  chatQueueWait,
   SIDEBAR_PEOPLE_SECTION_ID,
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutAction,
@@ -95,6 +98,8 @@ export function machineAgentActivity(input: {
   unreadReplies: Readonly<Record<string, number>>;
   backgroundWork?: AgentRuntimeSnapshot["backgroundWork"];
   lists: AgentTaskLists | undefined;
+  /** The messages of this server that wait for their turn. */
+  queueWaits?: readonly AgentQueueWait[] | undefined;
   /** The server, so that the message times that the window remembers count too. */
   serverId?: string | undefined;
 }) {
@@ -129,6 +134,7 @@ export function machineAgentActivity(input: {
       threads.push(
         sidebarTaskActivity(task, {
           waiting: taskWaitsFor(task, waits) ?? raised.get(shownChatKey({ agentId: id, taskId: task.id })),
+          wait: chatQueueWait(input.queueWaits, id, task.id),
           backgroundWorkSince: backgroundWork.get(backgroundWorkKey(id, task.id)),
           unread,
         }),
@@ -144,6 +150,7 @@ export function machineAgentActivity(input: {
     pendingPrompts: activity?.pendingPrompts ?? {},
     pendingApprovals: activity?.pendingApprovals ?? {},
     recentReplies: {},
+    waitingForTurn: agentsWaitingForTurn(input.queueWaits),
   };
   const mainQueues = activity?.mainQueues ?? {};
   const mainStates = computeSidebarAgentStates({
@@ -177,6 +184,7 @@ export function machineAgentActivity(input: {
         messages: [],
         userAuthor: "user",
         queue: mainQueues[agent.id]?.deliveries ?? [],
+        wait: chatQueueWait(input.queueWaits, agent.id),
         unread: (input.unreadReplies[agent.id] ?? 0) > 0,
       }),
     ]),

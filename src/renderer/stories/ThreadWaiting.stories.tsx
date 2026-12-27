@@ -1,4 +1,4 @@
-import type { AgentTask, QueueDelivery } from "@pokebots/contracts/ipc";
+import type { AgentQueueWait, AgentTask, QueueDelivery } from "@pokebots/contracts/ipc";
 import { AgentThreadView } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT } from "../src/preview/fixtures";
@@ -48,11 +48,21 @@ function waitingTask(rows: "queue" | "preview" | "none"): AgentTask {
  * `preview` a joined server that sends only the start of each message, and `none` a host that sent
  * no queued rows at all.
  */
-function WaitingStage(props: { rows: "queue" | "preview" | "none" }) {
+function WaitingStage(props: { rows: "queue" | "preview" | "none"; wait?: "queued" | "starting" }) {
+  const wait = (): AgentQueueWait | undefined =>
+    props.wait && {
+      agentId: STORY_AGENT.id,
+      taskId: "task-1",
+      deliveryId: delivery.id,
+      state: props.wait,
+      reason: props.wait === "queued" ? "server-full" : null,
+      since: new Date(Date.now() - 72_000).toISOString(),
+    };
   const task = () => waitingTask(props.rows);
   return (
     <AgentThreadView
-      task={task()}
+      task={props.wait ? { ...task(), hold: null } : task()}
+      queueWait={wait()}
       limit={4}
       agent={STORY_AGENT}
       agents={[STORY_AGENT]}
@@ -97,3 +107,6 @@ type Story = StoryObj<typeof meta>;
 export const ThisComputer: Story = { args: { rows: "queue" } };
 export const JoinedServer: Story = { args: { rows: "preview" } };
 export const NoQueuedRows: Story = { args: { rows: "none" } };
+/** The message waits for a free turn of the server. */
+export const QueuedServerFull: Story = { args: { rows: "queue", wait: "queued" } };
+export const Starting: Story = { args: { rows: "queue", wait: "starting" } };

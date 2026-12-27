@@ -22,6 +22,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentPendingRuntime,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentRuntimeSnapshot,
   AgentSessionPlacements,
@@ -277,6 +278,7 @@ import type { ProviderAccountStore } from "./agent/provider-account-store";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from "./agent/provider-diagnostics";
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
+import { QueueWaitTracker } from "./agent/queue-waits";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
 import {
   type RoutineMutationOptions,
@@ -825,6 +827,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #drain: DrainScheduler;
+  readonly #queueWaits = new QueueWaitTracker({
+    read: () => this.#drain.queueWaits(),
+    changed: () => this.#emit({ type: "queue-waits-changed" }),
+  });
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #queue: QueueControls;
@@ -6874,6 +6880,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     yield* this.#turn.dispose();
     yield* this.#usageLimits.dispose();
+    yield* this.#queueWaits.dispose();
     this.#drain.dispose();
     this.#queue.dispose();
     this.#planContinuation.dispose();
@@ -7256,6 +7263,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#mailbox
       .listActiveQueues(agentIds, this.#turn.failedTurns())
       .map((queue) => this.#mailboxSync.withHold(queue));
+  }
+
+  /**
+   * The chats with a message that waits for its turn or starts, with the reason: each agent's own chat
+   * and its side threads (`agent-queue-waits-v1`).
+   */
+  listQueueWaits(): AgentQueueWait[] {
+    return this.#initialized ? this.#drain.queueWaits() : [];
   }
 
   listWaits(agentId: string): AgentWaitsSnapshot {
@@ -9535,6 +9550,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emit(event: AgentEvent, memberId?: string): void {
     recordAgentRestartActivity(event);
     if (event.type === "turn-started" || event.type === "turn-completed") this.#observeTurn(event);
+    if (
+      event.type === "queue-changed" ||
+      event.type === "turn-started" ||
+      event.type === "turn-completed" ||
+      event.type === "agent-tasks-changed"
+    )
+      this.#queueWaits.touch();
     // The account in use is not saved: a new reading, as at start, sets it again.
     if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
     // A question to another agent's own chat starts and ends in a queue, and has no task event.

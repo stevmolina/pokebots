@@ -13,11 +13,13 @@ import {
   type AppInfo,
   type AvatarColor,
   agentFastModeSettings,
+  agentsWaitingForTurn,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
   type ChannelSummary,
   type ClientAgentModelOption,
   canAdministerServer,
+  chatQueueWait,
   decodeAgentBackupModelSettings,
   decodeAgentDefaultsOverview,
   decodeAgentFastModeSettings,
@@ -2968,6 +2970,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ),
       recentReplies: {},
       failedTurns: {},
+      waitingForTurn: agentsWaitingForTurn(workspace.queueWaits()),
       // One wait per agent: a question replaces a browser takeover for the same agent.
       pendingPrompts: Object.fromEntries([
         ...workspace.state.takeovers
@@ -3432,6 +3435,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           lastMessageAt: workspace.state.lastMainMessageAt[agent.id],
           messages: workspace.state.conversations[agent.id]?.page?.messages ?? [],
           queue: activity.queues[agent.id]?.deliveries ?? [],
+          wait: chatQueueWait(workspace.queueWaits(), agent.id),
           userAuthor: "user",
           unread: (activity.unreadReplies[agent.id] ?? 0) > 0,
         }),
@@ -3472,6 +3476,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       waits: threadWaits,
       raisedWaits: raisedByWork,
       backgroundWorkSince: (agentId, taskId) => workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)],
+      queueWaits: () => workspace.queueWaits(),
       // The tab is written first, so the chat opens on it.
       openThread: (agentId, threadId) => {
         current.tabs.open(agentId, threadId);
@@ -5569,6 +5574,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   settingsRequest={settingsRequest()}
                   messageFocusRequest={messageFocusRequest()}
                   queue={workspace.state.selectedId ? workspace.state.queues[workspace.state.selectedId] : undefined}
+                  queueWaits={workspace.queueWaits()}
                   browserRuntime={workspace.runtime.browser}
                   browserTabs={workspace.state.browserTabs}
                   activeBrowserTabId={workspace.state.activeBrowserTabId}

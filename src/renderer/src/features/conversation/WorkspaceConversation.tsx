@@ -191,6 +191,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
     setWaitedUsageLimits,
     failedModels,
     queues,
+    queueWaits,
   } = useTurns();
   const {
     activeMessages,
@@ -801,6 +802,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser; o
         loadingOlder={activeAgent() ? conversations[activeAgent()?.id ?? ""]?.olderLoading === true : false}
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}
         queue={activeQueue()}
+        queueWaits={queueWaits()}
         browserTabs={browserTabs()}
         activeBrowserTabId={activeBrowserTabId()}
         browserVisibilitySuspended={browserVisibilitySuspended()}

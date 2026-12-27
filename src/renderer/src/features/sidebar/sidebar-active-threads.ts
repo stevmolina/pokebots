@@ -1,6 +1,7 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import {
+  type AgentQueueWait,
   type ConversationSubagent,
   type ConversationTurnTrace,
   type QueueDelivery,
@@ -9,7 +10,7 @@ import {
   type ThreadSettlementState,
   threadSettlementKey,
 } from "@pokebots/contracts/ipc";
-import { chatActivity } from "@pokebots/team-client/chat-state";
+import { chatActivity, chatRun } from "@pokebots/team-client/chat-state";
 import {
   type SidebarThreadActivity,
   type SidebarThreadPreference,
@@ -248,6 +249,8 @@ export function sidebarMainThreadActivity(input: {
   messages: readonly ShelfMessage[];
   userAuthor: "you" | "user";
   queue: readonly QueueDelivery[];
+  /** The message of this chat that the host reports as waiting for its turn. */
+  wait?: AgentQueueWait | undefined;
   unread: boolean;
 }): SidebarThreadActivity {
   const { state, queue } = input;
@@ -269,16 +272,22 @@ export function sidebarMainThreadActivity(input: {
   // A chat that has a message time of its own has history. The preview text is not a signal: a new
   // chat shows "No messages yet", and a saved frame shows no preview at all for every chat.
   const hasHistory = threadAt > 0;
-  const phase = (() => {
-    if (state?.kind === "waiting") return "waiting";
-    if (input.limited || state?.kind === "limited") return "limited";
-    if (workId || input.backgroundWorkSince !== undefined || (state?.kind === "routine" && state.phase !== "failed"))
-      return "working";
-    if ((input.failed ?? messageActivity.failed) || (state?.kind === "routine" && state.phase === "failed"))
-      return "failed";
-    if (messageActivity.completed || hasHistory || input.unread || state?.kind === "responded") return "done";
-    return "idle";
-  })();
+  // A send that the host did not answer yet is work, until the queue shows that it waits.
+  const sending = input.workId === "sending" && !input.wait && !queue.some((item) => item.status === "queued");
+  const run = chatRun({
+    needsUser: state?.kind === "waiting",
+    limited: input.limited || state?.kind === "limited",
+    working:
+      sending ||
+      (input.workId !== undefined && input.workId !== "sending") ||
+      input.backgroundWorkSince !== undefined ||
+      (state?.kind === "routine" && state.phase === "running"),
+    deliveries: queue,
+    wait: input.wait,
+    failed: (input.failed ?? messageActivity.failed) || (state?.kind === "routine" && state.phase === "failed"),
+    done: messageActivity.completed || hasHistory || input.unread || state?.kind === "responded",
+  });
+  const { phase } = run;
   const progress = input.progress?.turnId === input.workId ? input.progress : undefined;
   const last = input.messages.at(-1);
   // Only provider reasoning items have these ids. Ordinary commentary can describe any step.
@@ -291,8 +300,9 @@ export function sidebarMainThreadActivity(input: {
   return {
     ...messageActivity,
     phase,
+    queue: run.queue,
     step:
-      phase === "working"
+      phase === "working" && !run.queue
         ? reasoning && !progress?.running
           ? "thinking"
           : chatActivity(progress?.activity)

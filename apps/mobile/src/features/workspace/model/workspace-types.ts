@@ -28,6 +28,7 @@ import type {
   AgentNotificationLevelsSnapshot,
   AgentPlanCardSettings,
   AgentProviderId,
+  AgentQueueWait,
   AgentReasoningEffort,
   AgentSessionPlacements,
   AgentSessionSettings,
@@ -1357,6 +1358,8 @@ export interface MobileWorkspaceContextValue {
    * thread. No turn starts. A retry with the same `requestId` answers the same thread.
    */
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
+  /** The messages of a server that wait for their turn. `live` is false when the host sends no change event. */
+  loadQueueWaits: (serverId: string) => Promise<{ waits: AgentQueueWait[]; live: boolean }>;
   /** The person's read mark of each open thread of the agent. The member's devices share it. */
   loadAgentThreadReads: (agentId: string, serverId: string) => Promise<AgentTaskReadState[]>;
   /** Moves the person's read mark of a thread to a message that they see. */

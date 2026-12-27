@@ -31,6 +31,7 @@ import {
   type AgentMemorySelection,
   type AgentMemorySelectionState,
   type AgentProviderId,
+  type AgentQueueWait,
   type AgentRuntimeSnapshot,
   type AgentStatus,
   type AgentSubmission,
@@ -330,6 +331,8 @@ export interface MockOpenBotOptions
    * whose message is its request.
    */
   waits?: Record<string, AgentWait[]>;
+  /** The messages that wait for their turn (`listQueueWaits`). */
+  queueWaits?: AgentQueueWait[];
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   tables?: SharedTable[];
@@ -3556,6 +3559,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           };
         }),
         omitted: [],
+      }),
+      listQueueWaits: async () => ({
+        waits: structuredClone(options.queueWaits ?? []),
+        now: new Date().toISOString(),
+        live: true,
       }),
       listWaits: async (agentId) => ({ agentId, waits: structuredClone(options.waits?.[agentId] ?? []) }),
       cancelWait: async () => undefined,

@@ -1,5 +1,5 @@
 import { agentSteersTurns } from "@pokebots/contracts/agent-providers";
-import { canPreviewAttachment } from "@pokebots/contracts/ipc";
+import { canPreviewAttachment, chatQueueWait } from "@pokebots/contracts/ipc";
 import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/artifact-request-v1";
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
@@ -423,6 +423,11 @@ export function ConversationThread() {
             }
             task={current().threads.open ?? null}
             starting={current().threads.starting}
+            queueWait={
+              current().threads.open
+                ? chatQueueWait(props.queueWaits, current().agent.id, current().threads.open?.id)
+                : undefined
+            }
             viewId={current().threads.viewId}
             limit={current().threads.limit}
             busyThreads={current()

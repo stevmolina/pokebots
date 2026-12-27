@@ -6,6 +6,7 @@
 
 import {
   type AgentApproval,
+  type AgentQueueWaits,
   type AgentTask,
   type AgentTaskPage,
   type AgentTaskReadState,
@@ -24,6 +25,7 @@ import {
   type DraftAttachment,
   type FilePreview,
   isAgentApproval,
+  isAgentQueueWaits,
   isAgentTask,
   isAgentTaskPage,
   isAgentTaskReadState,
@@ -284,6 +286,11 @@ export function decodeTaskWindow(value: unknown): AgentTaskWindow {
   if (!isAgentTaskWindow(value)) {
     throw new Error("Invalid task part response.");
   }
+  return value;
+}
+
+export function decodeQueueWaits(value: unknown): AgentQueueWaits {
+  if (!isAgentQueueWaits(value)) throw new Error("Invalid agent queue waits.");
   return value;
 }
 

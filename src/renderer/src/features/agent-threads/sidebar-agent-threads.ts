@@ -1,6 +1,6 @@
-import type { AgentTask } from "@pokebots/contracts/ipc";
+import type { AgentQueueWait, AgentTask } from "@pokebots/contracts/ipc";
 import { ownChats, shownChatKey } from "@pokebots/team-client/chat-lineage";
-import { chatActivity, taskChatPhase } from "@pokebots/team-client/chat-state";
+import { chatActivity, taskChatPhase, taskQueueStatus } from "@pokebots/team-client/chat-state";
 import { compareThreadItems, sideThreadItem } from "@pokebots/ui/features/conversation/threads/thread-items";
 import { MAIN_THREAD_ID, type ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarEventTime } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
@@ -39,6 +39,8 @@ export interface SidebarAgentThreadsInput {
   /** What the internal work of each chat waits for (`raisedWaits`). */
   raisedWaits?: (() => ReadonlyMap<string, SidebarWaitReason>) | undefined;
   backgroundWorkSince?: (agentId: string, taskId: string) => number | undefined;
+  /** The messages that wait for their turn on the open server. */
+  queueWaits?: (() => readonly AgentQueueWait[]) | undefined;
   /** Opens the agent's chat at the thread. */
   openThread: (agentId: string, threadId: string) => void;
   reconnecting?: (() => boolean) | undefined;
@@ -78,6 +80,7 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
             unread: tasks.unreadCount(task),
             sending: tasks.sendingToTask(task.id),
             reconnecting: input.reconnecting?.(),
+            wait: input.queueWaits?.().find((wait) => wait.agentId === agentId && wait.taskId === task.id),
           }),
         );
     },
@@ -117,6 +120,8 @@ export function sidebarTaskActivity(
     sending?: boolean | undefined;
     backgroundWorkSince?: number | undefined;
     reconnecting?: boolean | undefined;
+    /** The message of this thread that the host reports as waiting for its turn. */
+    wait?: AgentQueueWait | undefined;
   },
 ): ReturnType<NonNullable<SidebarAgentThreads["activity"]>>[number] {
   const workId = task.activeTurnId ?? task.queuedMessages[0]?.deliveryId;
@@ -128,6 +133,7 @@ export function sidebarTaskActivity(
     });
     return now === "idle" && activity.completed ? "done" : now;
   })();
+  const queue = phase === "working" ? taskQueueStatus(task, options.wait) : null;
   return {
     id: task.id,
     title: task.title,
@@ -135,6 +141,7 @@ export function sidebarTaskActivity(
     activity: {
       ...activity,
       phase,
+      queue,
       step: task.state === "running" && task.activeTurnId ? chatActivity(task.activity) : undefined,
       waitReason: options.waiting,
       workId,

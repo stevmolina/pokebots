@@ -7,6 +7,7 @@ import {
 } from "@pokebots/contracts/chat-tag-references";
 import { isNarrationItemId } from "@pokebots/contracts/conversation-narration";
 import {
+  chatQueueWait,
   customProviderOfModel,
   isCustomProviderHarness,
   type McpSignInRelayPage,
@@ -525,6 +526,9 @@ export function createConversationViewScope(props: ConversationProps) {
   // queued delivery is found by its text.
   const startingDeliveryIds = createMemo(() => {
     const ids = new Set<string>();
+    // The host says why it waits: it does not start soon, so the message shows as queued.
+    const wait = props.agent && chatQueueWait(props.queueWaits, props.agent.id);
+    if (wait?.state === "queued" && wait.reason) return ids;
     const unanswered: string[] = [];
     for (const send of currentPendingSends()) {
       if (send.starting && send.messageId) ids.add(send.messageId);

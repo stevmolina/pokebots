@@ -37,7 +37,9 @@ import {
   isRoutine,
   isRoutineRun,
   LEGACY_RESPONSE_STYLE,
+  localQueueWaits,
   MCP_SERVERS_CAPABILITY,
+  queueWaitsFromQueues,
   type RoutineCalendarOwner,
   type RoutineFields,
   type SetAgentHiddenInput,
@@ -54,6 +56,11 @@ import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_ACCESS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-access-v1";
+import {
+  AGENT_ACTIVE_QUEUES_CAPABILITY,
+  AGENT_ACTIVE_QUEUES_ROUTES,
+  decodeAgentActiveQueues,
+} from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@pokebots/contracts/team-protocol/agent-admin-v1";
 import {
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -94,6 +101,11 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import {
+  AGENT_QUEUE_WAITS_CAPABILITY,
+  AGENT_QUEUE_WAITS_ROUTES,
+  decodeAgentQueueWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
@@ -539,6 +551,7 @@ type HostRequestActions = Pick<
   | "searchMessages"
   | "searchFiles"
   | "loadAgentTasks"
+  | "loadQueueWaits"
   | "loadAgentTaskConversation"
   | "startAgentTask"
   | "runQueuedMessageAsTask"
@@ -1578,6 +1591,22 @@ export function createHostRequestActions({
     // Async, so a host without the capability rejects the promise and does not throw at the call.
     // A host with `agent-thread-branches-v1` also gives the branch links, read after the tasks so that
     // each listed branch has its link, as on desktop.
+    loadQueueWaits: async (serverId) => {
+      if (has(serverId, AGENT_QUEUE_WAITS_CAPABILITY)) {
+        const read = await request(
+          "GET",
+          AGENT_QUEUE_WAITS_ROUTES.read,
+          decodeAgentQueueWaitsResponse,
+          undefined,
+          serverId,
+        );
+        return { waits: localQueueWaits(read), live: true };
+      }
+      // An older host: its queues show what waits, with no reason.
+      if (!has(serverId, AGENT_ACTIVE_QUEUES_CAPABILITY)) return { waits: [], live: false };
+      const { queues } = await request("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {}, serverId);
+      return { waits: queueWaitsFromQueues(queues), live: false };
+    },
     loadAgentTasks: async (agentId, serverId) => {
       const tasks = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
       // Only a running thread that an agent started can be a worker of another chat.
