@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, statSync } from "node:fs";
+import { appendFileSync, statSync } from "node:fs";
 import { chmod, copyFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import {
   assertQuickCheckResult,
@@ -13,6 +14,8 @@ import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
+
+const logger = createOpenBotLogger("database");
 
 export interface OrchestrationEventInput {
   aggregateType: string;
@@ -86,8 +89,16 @@ export class DatabaseCore {
   initialize = Effect.fn("DatabaseCore.initialize")(function* (this: DatabaseCore) {
     if (this.#db) return;
     yield* storedIO(() => mkdir(dirname(this.path), { recursive: true, mode: 0o700 }));
-    // Read before the open: the first statement makes a new write-ahead log.
-    const closedCleanly = yield* storedSync(() => !existsSync(`${this.path}-wal`));
+    // Read before the open: the first statement makes a new write-ahead log. Another program that
+    // opens the file while OpenBot is stopped, also read-only, leaves one too.
+    const walBytes = yield* storedSync(() => statSync(`${this.path}-wal`, { throwIfNoEntry: false })?.size);
+    const closedCleanly = walBytes === undefined;
+    // The check can take minutes on a large file. Without these lines a slow start gives no reason.
+    const checkStartedAt = performance.now();
+    if (!closedCleanly)
+      logger.warn("The database has a write-ahead log, so it was not closed cleanly. Checking the whole file.", {
+        walBytes,
+      });
     const db = yield* storedSync(() => new DatabaseSync(this.path));
     const configured = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
@@ -118,6 +129,8 @@ export class DatabaseCore {
           // A file that passed the check here does not need it again, unless a migration runs.
           this.#migrate(closedCleanly || problems !== null);
         });
+        if (!closedCleanly)
+          logger.info("The database check passed.", { ms: Math.round(performance.now() - checkStartedAt) });
         yield* storedIO(() => chmod(this.path, 0o600));
         yield* storedSync(() => this.#startWalCheckpoints());
       }),
