@@ -1,4 +1,4 @@
-import { type AgentTask, agentAccessRank } from "@pokebots/contracts/ipc";
+import { type AgentTasksSnapshot, agentAccessRank } from "@pokebots/contracts/ipc";
 import {
   AGENT_THREAD_LINEAGE_CAPABILITY,
   AGENT_THREAD_LINEAGE_LIMIT,
@@ -29,7 +29,7 @@ export async function routeAgentThreadLineage(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  return json(200, { agentId, parents: threadLineage(context, tasks, tasks.listTasks(agentId).tasks, hiddenAgentIds) });
+  return json(200, { agentId, parents: threadLineage(context, tasks, tasks.listTasks(agentId), hiddenAgentIds) });
 }
 
 /**
@@ -38,15 +38,18 @@ export async function routeAgentThreadLineage(
  */
 export function threadLineage(
   context: TeamApiRequestContext,
-  source: Pick<TeamApiAgentTasks, "launchedTaskIds">,
-  tasks: readonly AgentTask[],
+  source: Pick<TeamApiAgentTasks, "launchedTaskIds" | "orphanTaskIds">,
+  { agentId, tasks }: Pick<AgentTasksSnapshot, "agentId" | "tasks">,
   hiddenAgentIds: ReadonlySet<string>,
 ) {
   const launched = source.launchedTaskIds();
+  // Such work shows in the own chat of its agent, and that chat did not start it.
+  const orphans = source.orphanTaskIds(agentId);
   return tasks
     .flatMap(({ id, parent }) =>
       parent &&
       launched.has(id) &&
+      !orphans.has(id) &&
       !hiddenAgentIds.has(parent.parentAgentId) &&
       agentAccessRank(context.agentLevel(parent.parentAgentId)) >= agentAccessRank("chat")
         ? [{ taskId: id, ...parent }]

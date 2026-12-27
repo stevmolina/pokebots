@@ -70,6 +70,7 @@ import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
+import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import { AGENT_THREAD_LINEAGE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
@@ -3617,7 +3618,8 @@ export class TeamApiServer {
         if (capability === AGENT_TASK_SUBAGENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_THREAD_PURPOSE_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_THREAD_PURPOSE_CAPABILITY || capability === AGENT_THREAD_HOME_CAPABILITY)
+          return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_RUNTIME_CAPABILITY || capability === AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
           return this.#options.agentTasks !== undefined;
         if (capability === ARTIFACT_REQUEST_CAPABILITY) return this.#options.agentTasks !== undefined;

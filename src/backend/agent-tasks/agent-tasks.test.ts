@@ -85,7 +85,7 @@ function call(threadId: string, callId = "start-1"): DynamicToolCallParams {
 }
 
 it.each(["own-chat", "task-thread", "channel-thread", "messaging-thread"])(
-  "starts a visible independent task from %s",
+  "starts an internal task from %s",
   async (threadId) => {
     const { tasks, mailbox, conversation, queued } = await fixture();
     const caller = { agentId: "chief", inExecutionThread: threadId !== "own-chat" };

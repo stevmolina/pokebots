@@ -16,6 +16,7 @@ export function memberAgentTasks(tasks: TeamApiAgentTasks, hidden: Hidden): Team
   return {
     listTasks: (agentId) => withoutOwnerTasks(tasks.listTasks(agentId), hidden),
     launchedTaskIds: () => tasks.launchedTaskIds(),
+    orphanTaskIds: (agentId) => tasks.orphanTaskIds(agentId),
     listTaskReads: (...input) => tasks.listTaskReads(...input).filter((read) => !hidden(read.taskId)),
     listSessionPlacements: (agentId) => {
       const placements = tasks.listSessionPlacements(agentId);

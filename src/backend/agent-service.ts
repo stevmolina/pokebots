@@ -203,6 +203,7 @@ import {
   type LocalAttentionResponse,
   type PromptResponder,
 } from "./agent/attention-registry";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { backgroundModel, withBackgroundEffort } from "./agent/background-model";
 import { BootRecovery } from "./agent/boot-recovery";
 import type { BrainStartContextSource } from "./agent/brain-start-context";
@@ -1066,7 +1067,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Read late: the attention registry is built further down this constructor.
         waitsForPerson: (agentId, threadId) => this.#attention.hasAttentionForThread(agentId, threadId),
         neededForUserOrRoutine: ({ agentId, threadId, routineId }) => {
-          // Nobody opens internal work to read it: the chat that asked for it has the result.
+          // Nobody opens internal work to read it: it shows in the chat that asked for it.
           const unread = !this.#tasks.isInternalThread(threadId) && this.#reader.hasUnreadOutput(threadId);
           if (unread || store.database.pinnedThreadMessageCount(threadId) > 0) return true;
           if (routineId === null) return false;
@@ -1577,7 +1578,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       sendLateAnswer: (agentId, target, text, sender) =>
         Effect.runFork(
-          this.sendMessage({ agentId, text, ...target }, sender).pipe(
+          this.sendMessage({ agentId, text, ...target }, sender, undefined, true).pipe(
             Effect.catch((failure) => Effect.sync(() => this.#emitError("late_answer_failed", failure.cause, agentId))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
           ),
@@ -2418,6 +2419,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             for (const threadId of threadIds) yield* this.#forgetExecutionThread(threadId);
             yield* lifecycleStep("delete agent tasks", () => this.#tasks.deleteForAgent(agentId));
           }).pipe(Effect.mapError((failure) => new AgentRemovalFailed({ cause: failure.cause }))),
+        parentAgentDeleted: (agentId) => this.#tasks.parentAgentDeleted(agentId),
         cancelMemoryReview: (agentId) => this.#memoryReview.cancel(agentId),
         stopAgentProcess: (agentId) =>
           Effect.gen({ self: this }, function* () {
@@ -6137,6 +6139,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* lifecycleStep("recover agent state", () => {
+      // Before the recovery loads a chat, so no loaded copy has the old senders.
+      this.#repairThreadOwnership();
       this.#boot.recoverPersistedTurns(options.continueTurns);
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
@@ -6145,7 +6149,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
       this.#routines.skipMissed(new Date(), options.heldRoutines);
       this.#channelRoutines.skipMissed(new Date(), options.heldRoutines);
-      this.#linkPastDelegations();
       this.#initialized = true;
       this.#memoryHold.start();
     });
@@ -7287,6 +7290,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#mailbox.launchedTaskIds();
   }
 
+  /** The internal work of this agent that shows in the agent's own chat, because no chat that asked exists. */
+  orphanTaskIds(agentId: string): ReadonlySet<string> {
+    return this.#tasks.orphanTaskIds(agentId);
+  }
+
   listTasks(agentId: string): AgentTasksSnapshot {
     return this.#tasks.snapshot(agentId);
   }
@@ -8069,12 +8077,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
   }
 
-  /** A failed link leaves the older threads visible, as before, so it must not stop the start. */
-  #linkPastDelegations(): void {
+  /** A failed repair leaves the older threads as they are, and the next start tries again. */
+  #repairThreadOwnership(): void {
     try {
-      this.#tasks.linkPastDelegations();
+      this.#tasks.repairOwnership();
     } catch (error) {
-      logger.warn("Could not link past agent work to the chats that asked for it.", { error });
+      logger.warn("Could not settle which past threads of agents are chats of their own.", { error });
     }
   }
 
@@ -8750,7 +8758,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   /**
    * `sender` is the person the host saw send it. It is not part of `SendMessageInput`: the caller of
    * that input, a renderer or a Team API body, never names who it is. `timezone` is the zone of a
-   * Team API member's client, when it sent one.
+   * Team API member's client, when it sent one. `answersCard`: the text is a late answer to a question of the
+   * agent, so internal work stays internal, as with an answer in time.
    *
    * A `clientMessageId` the same sender used for this agent within a day returns the first receipt. The
    * key is a hash, so it fits the identifier bound whatever the ids are, and has no `:`-separated
@@ -8761,11 +8770,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: SendMessageInput,
     sender?: ConversationMessageSender,
     timezone?: string,
+    answersCard = false,
   ): Effect.fn.Return<QueuedMessageReceipt, AgentLifecycleFailed> {
     yield* lifecycleStep("check chat owner", () =>
       requireNativeWriter(this.#store.database, input.agentId, input.taskId ?? null),
     );
-    if (!input.clientMessageId) return yield* this.#sendUserMessage(input, sender, timezone);
+    if (!input.clientMessageId)
+      return yield* this.#sendUserMessage(input, sender, timezone, undefined, false, false, answersCard);
     const idempotencyKey = userSendKey(sender, input.agentId, input.clientMessageId);
     // Every user message adds a key, and the map is persisted whole, so keys older than the window go.
     this.#mailbox.forgetIdempotencyKeys("user-send:", new Date(Date.now() - USER_SEND_RETRY_WINDOW_MS));
@@ -8789,6 +8800,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     idempotencyKey?: string,
     welcome = false,
     agentSetup = false,
+    answersCard = false,
   ) {
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
@@ -8831,6 +8843,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             }),
         ),
       );
+    // A person who writes in internal work talks to it directly, so it becomes a chat of its own. A message
+    // that the host writes itself does not. This comes before the message is stored: a host that stops between
+    // the two leaves no message of a person in a hidden thread.
+    if (task && !answersCard && !isAutomaticSender(sender)) this.#tasks.promote(task);
     const marked = readArtifactRequest(input.text);
     const createArtifact = input.createArtifact === true || marked.createArtifact;
     const receipt = yield* this.#mailbox
@@ -8869,8 +8885,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         cause: new Error(sourceText("error.backend.threadArchived")),
       });
     }
-    // A person who writes in internal work talks to it directly, so it becomes a chat of its own.
-    if (task) this.#tasks.promote(task);
     if (timezone !== undefined) this.#routines.noteDeliveryTimezone(delivery.delivery.id, timezone);
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
@@ -9532,8 +9546,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<void, AgentHistoryTransferFailed> {
     const { threadId, lastMessageId } = yield* this.#history.importThread(input);
     if (lastMessageId) this.#reader.markThreadRead(readerId, threadId, lastMessageId);
-    if (!input.thread.main) this.#tasks.changed(input.agentId);
-    else if (input.thread.preview) {
+    if (!input.thread.main) {
+      // The parent chat has another id here, so only the messages say whose thread this is.
+      if (input.thread.origin === "agent") this.#repairThreadOwnership();
+      this.#tasks.changed(input.agentId);
+    } else if (input.thread.preview) {
       // The sidebar shows the last message that the other computer showed.
       yield* this.#store
         .updatePreview(input.agentId, input.thread.preview)

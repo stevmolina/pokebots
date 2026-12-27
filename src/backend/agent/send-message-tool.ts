@@ -121,7 +121,8 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
     if (independent !== undefined && typeof independent !== "boolean") {
       throw new Error("independent must be a boolean.");
     }
-    // The person follows an independent chat there, so this chat does not wait for its result either.
+    // An earlier version of this tool had `independent`, and an open provider session can still send it. It
+    // asks for no result. It does not make the work a chat of its own: only a person does that.
     const resolvedExpectsReply = expectsReply ?? (onlySelf || independent ? false : undefined);
     const newThread = params.arguments.newThread;
     if (newThread !== undefined && typeof newThread !== "boolean") {
@@ -254,13 +255,9 @@ export const handleSendMessageTool = Effect.fn("SendMessageTool.handle")(
             })
             .pipe(toToolOperationFailed),
         ownerOnly,
-        // This chat follows the work whose result comes back to it. Nobody would see the end of other work here,
-        // and the host sends no result to another session of the same agent, so that work is a chat of its own.
-        host.tasks.linkFrom(
-          senderAgentId,
-          senderThreadId,
-          independent || onlySelf || resolvedExpectsReply === false ? "independent" : "internal",
-        ),
+        // Whether the result comes back here says nothing about where the work shows: only a person makes it
+        // a chat of its own.
+        host.tasks.linkFrom(senderAgentId, senderThreadId),
       );
       if (!opened.ok) return openBotToolFailure(opened.error);
       const deliveries = yield* Effect.forEach(

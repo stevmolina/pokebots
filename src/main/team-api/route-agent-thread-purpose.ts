@@ -1,4 +1,5 @@
 import { agentAccessRank } from "@pokebots/contracts/ipc";
+import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import {
   AGENT_THREAD_PURPOSE_CAPABILITY,
   AGENT_THREAD_PURPOSE_LIMIT,
@@ -13,8 +14,9 @@ import { readJson, requireAgentLevel, requireListedAgent, stringField } from "./
 
 /**
  * What an agent made each side thread for, and the action that makes internal work a chat of its own,
- * from a joined server. Internal work of a chat that this member cannot open is left out, so the member
- * still finds the thread in the chat list. Frozen by `agent-thread-purpose-v1`.
+ * from a joined server. Internal work of a chat that is gone, or that this member cannot open, shows in the
+ * own chat of its agent (`agent-thread-home-v1`). For a client without that capability it is left out, so the
+ * member still finds the thread in the chat list, as `agent-thread-purpose-v1` freezes it.
  */
 export async function routeAgentThreadPurpose(
   context: TeamApiRequestContext,
@@ -39,17 +41,27 @@ export async function routeAgentThreadPurpose(
     tasks.promoteTask({ agentId, taskId });
     return json(200, {});
   }
+  const orphans = tasks.orphanTaskIds(agentId);
+  const homed = capabilities.has(AGENT_THREAD_HOME_CAPABILITY);
+  const home = {
+    parentAgentId: agentId,
+    parentTaskId: null,
+    parentThreadId: tasks.listAgents().find((agent) => agent.id === agentId)?.threadId ?? agentId,
+    parentTitle: null,
+  };
   const threads = tasks
     .listTasks(agentId)
     .tasks.flatMap(({ id, purpose, parent }): AgentThreadPurposeEntry[] => {
       if (!purpose) return [];
       const shown =
         parent &&
+        !orphans.has(id) &&
         !hiddenAgentIds.has(parent.parentAgentId) &&
         agentAccessRank(context.agentLevel(parent.parentAgentId)) >= agentAccessRank("chat")
           ? parent
           : null;
-      return purpose === "internal" && !shown ? [] : [{ taskId: id, purpose, parent: shown }];
+      if (purpose !== "internal" || shown) return [{ taskId: id, purpose, parent: shown }];
+      return homed ? [{ taskId: id, purpose, parent: home }] : [];
     })
     .slice(0, AGENT_THREAD_PURPOSE_LIMIT);
   return json(200, { agentId, threads });

@@ -27,6 +27,8 @@ export interface HistoryThread {
   archived: boolean;
   /** The routine whose runs the side thread takes, as an id of the computer that made it. */
   routineId: string | null;
+  /** A thread that an agent started, and that a person made a chat of its own. */
+  ownChat?: boolean;
   messages: ConversationMessage[];
   /** The main chat only: the last message that the sidebar shows for the agent. */
   preview?: string;
@@ -138,6 +140,10 @@ export class AgentHistoryTransfer {
         title: thread.title,
         titleSource: thread.titleSource === "user" ? "agent" : thread.titleSource,
         ...(routineId ? { routineId } : {}),
+        // The chat of a routine that the import did not make is not work of an agent, so it stays a chat.
+        ...(thread.ownChat || (thread.routineId && !routineId)
+          ? { link: { purpose: "independent", parent: null } }
+          : {}),
       });
       if (thread.titleSource === "user") options.threads.rename(record.threadId, thread.title);
       if (thread.archived) options.threads.close(record.taskId);
@@ -195,6 +201,7 @@ function sideThread(record: AgentThreadRecord, messages: ConversationMessage[]):
     origin: record.origin,
     archived: record.closedAt !== null,
     routineId: record.routineId,
+    ...(record.purpose === "independent" ? { ownChat: true } : {}),
     messages,
   };
 }
