@@ -9,10 +9,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@pokebots/contracts/ipc";
+import {
+  AGENT_PROVIDERS,
+  type AgentAccessLevel,
+  type AgentEvent,
+  type ConversationMessageSender,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
+} from "@pokebots/contracts/ipc";
 import { translateFor } from "@pokebots/i18n";
 import { Effect } from "effect";
 import { z } from "zod";
+import { ROOMS_SENDER, VERIFIED_WORK_SENDER } from "../src/backend/agent/automatic-senders";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { pullRequestKey } from "../src/backend/agent-tasks/thread-pull-requests";
 import type { CodingGitHub, CodingPullRequestStatus, CodingWork } from "../src/backend/coding-completion/types";
@@ -23,6 +30,7 @@ const BLOCK = "<openbot_coding_work>";
 const READER = "local-user:e2e";
 /** The automatic settle waits a while after a person read a chat, so its sweep runs at a later time. */
 const HOUR_MS = 60 * 60_000;
+const MIA: ConversationMessageSender = { id: "member-mia", name: "Mia" };
 const ORDINARY = "What is the capital of France?";
 
 const resultSchema = z.object({
@@ -40,9 +48,18 @@ interface ToolArguments {
   recipientAgentIds?: string[];
   text?: string;
   newThread?: boolean;
+  agentId?: string;
+  brief?: string;
+  question?: string;
+  options?: string[];
+  questions?: { id: string; question: string }[];
 }
 /** What the fake agent does in one turn, in this order. */
-type Step = { opens: string } | { tool: string; args: ToolArguments; tag: string } | { text: string };
+type Step =
+  | { compacts: true }
+  | { opens: string }
+  | { tool: string; args: ToolArguments; tag: string }
+  | { text: string };
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { createInterface } = require("node:readline");
@@ -61,7 +78,9 @@ async function run(threadId, turnId, params) {
   for (const step of steps) {
     if (!live.has(turnId)) return;
     const id = "item-" + process.pid + "-" + ++count;
-    if (step.opens) write({ method: "item/completed", params: { threadId, turnId, item: { type: "commandExecution", id,
+    if (step.compacts) for (const method of ["item/started", "item/completed"])
+      write({ method, params: { threadId, turnId, item: { type: "contextCompaction", id } } });
+    else if (step.opens) write({ method: "item/completed", params: { threadId, turnId, item: { type: "commandExecution", id,
       command: "gh pr create --fill", status: "completed", exitCode: 0, aggregatedOutput: step.opens + "\\n" } } });
     else if (step.tool) {
       const result = await new Promise((done) => {
@@ -132,7 +151,7 @@ async function main(): Promise<void> {
         },
         stdout: "inherit",
         stderr: "inherit",
-        timeout: 90_000,
+        timeout: 120_000,
       });
       assert.equal(await process_.exited, 0, `The host with the policy ${policy} failed.`);
       return resultSchema.parse(JSON.parse(readFileSync(join(root, "result.json"), "utf8")));
@@ -221,6 +240,10 @@ async function child(root: string, policy: boolean): Promise<void> {
   const tools = new Map<string, z.infer<typeof toolResult>>();
   const workspaces = new Map<string, string>();
   const stored = (): CodingWork[] => (existsSync(workFile) ? JSON.parse(readFileSync(workFile, "utf8")).works : []);
+  /** The access of each member of this server to each agent, as the host keeps it. */
+  const access = new Map<string, Map<string, AgentAccessLevel>>();
+  const remotePerson = (id: string) => id !== SIGNED_OUT_CHANNEL_MEMBER_ID && id !== READER;
+  const events: AgentEvent[] = [];
   const driver = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -276,7 +299,13 @@ async function child(root: string, policy: boolean): Promise<void> {
       preferredProvider: "codex",
       offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
       memoryReviewInterval: () => 0,
+      // The rules of `HostService`: an id that is no member has no access.
+      channelRemotePerson: remotePerson,
+      channelPersonAgentLevel: (personId, agentId) =>
+        remotePerson(personId) ? (access.get(personId)?.get(agentId) ?? "none") : "manage",
+      personCanAdminister: (personId) => !remotePerson(personId),
     });
+    service.on("event", (event) => events.push(event));
     const coding = new CodingCompletionHost({
       service,
       userData,
@@ -349,8 +378,21 @@ async function child(root: string, policy: boolean): Promise<void> {
     runCauseEffect(host.service.sendMessage({ agentId, text, queueOnly }));
   const work = (agentId: string) => stored().findLast((candidate) => candidate.agentId === agentId);
   const turns = (agentId: string) => inputs.get(agentId) ?? [];
-  const wakes = (agentId: string) =>
-    host.mailbox.chatMessages(agentId, null).filter(({ memberId }) => memberId === "coding-completion");
+  const wakes = (agentId: string, taskId: string | null = null) =>
+    host.mailbox.chatMessages(agentId, taskId).filter(({ memberId }) => memberId === "coding-completion");
+  /** The ends of the wake turns of a chat, in order: loud when a client notifies the person about it. */
+  const wakeEnds = (agentId: string, taskId: string | null = null) => {
+    const woken = new Set(
+      wakes(agentId, taskId).map(({ deliveryId }) => host.mailbox.getDelivery(deliveryId)?.delivery.turnId),
+    );
+    return events.flatMap((event) => {
+      const turn = event.type === "thread-turn-completed" ? event.turn : event;
+      if (turn.type !== "turn-completed" || turn.agentId !== agentId || !woken.has(turn.turnId)) return [];
+      const loud = turn.origin !== "agent" && !turn.quiet && !turn.continues;
+      return [`${loud ? "loud" : "quiet"} ${turn.status}`];
+    });
+  };
+  const prompts = (agentId: string) => events.filter((event) => event.type === "prompt" && event.agentId === agentId);
   const inWorking = (agentId: string) =>
     host.service.getRuntimeSnapshot().backgroundWork?.some((chat) => chat.agentId === agentId && !chat.taskId) === true;
   const fact = (agentId: string) =>
@@ -362,6 +404,15 @@ async function child(root: string, policy: boolean): Promise<void> {
       `turn ${count} of ${agentNames.get(agentId)}`,
       () => turns(agentId).length >= count && !host.service.isAgentWorking(agentId),
     );
+  const answer = (card: ReturnType<typeof cards>[number], option: number) => {
+    const [question] = card.questions;
+    return runCauseEffect(
+      host.service.respondToPrompt({
+        requestId: card.requestId,
+        answers: { [question?.id ?? ""]: [question?.options?.[option]?.label ?? "Yes"] },
+      }),
+    );
+  };
   /** Several sweeps with short wake delays: a wake that should not come would come in this time. */
   const settle = () => Bun.sleep(700);
 
@@ -461,6 +512,11 @@ async function child(root: string, policy: boolean): Promise<void> {
       turns: turns(owner).length,
     });
     check(
+      "a wake turn that leaves the work open is quiet, and the report is loud",
+      wakeEnds(owner).join() === "quiet completed,loud completed",
+      wakeEnds(owner),
+    );
+    check(
       "the block goes to the owner once",
       turns(owner).filter(({ text }) => text.includes(BLOCK)).length === 1,
       turns(owner).length,
@@ -497,6 +553,11 @@ async function child(root: string, policy: boolean): Promise<void> {
         card.detached === true &&
         card.questions[0]?.question.includes("there is no pull request") === true,
       card.questions,
+    );
+    check(
+      "the wakes without progress are quiet, and the question notifies once",
+      wakeEnds(stalled).join() === "quiet completed,quiet completed,quiet completed" && prompts(stalled).length === 1,
+      { ends: wakeEnds(stalled), prompts: prompts(stalled).length },
     );
     check(
       "the question is in Needs You and not in Working",
@@ -615,14 +676,48 @@ async function child(root: string, policy: boolean): Promise<void> {
       ? [{ text: `Merged ${link(11)}.` }]
       : [{ opens: link(11) }, { text: "The checks run." }],
   );
+  const scripted = await agent("Scripted", async (_turn, index) => {
+    if (index === 0) await new Promise(() => undefined);
+    return [{ text: "Ready." }];
+  });
+  let orphanedNow = false;
+  const orphaned = await agent("Orphaned", () =>
+    orphanedNow && !tools.has("orphaned")
+      ? [{ tool: "start_agent_task", args: { brief: "Check the export." }, tag: "orphaned" }, { text: "Ready." }]
+      : [{ opens: link(18) }, { text: "The checks run." }],
+  );
   async function restarts(): Promise<void> {
+    set(18, { checks: "pending" });
+    await say(orphaned, "Implement light mode in the settings page");
+    await idle(orphaned, 1);
+    await until("the pull request of the orphan", () => work(orphaned)?.pullRequests.length === 1);
     set(11, { checks: "pending" });
     await say(restarted, "Implement dark mode in the settings page");
     await idle(restarted, 1);
     await until("the pull request of the restart", () => work(restarted)?.pullRequests.length === 1);
     await settle();
     check("running checks need no wake", wakes(restarted).length === 0 && inWorking(restarted));
+    const [asked] = cards(stalled);
+    const askedAt = fact(stalled)?.askedAt;
+    await say(scripted, "Tell me a joke");
+    await until("the held turn of the scripted chat", () => turns(scripted).length > 0);
+    await runCauseEffect(
+      host.service.sendMessage({
+        agentId: scripted,
+        text: "Implement dark mode in the settings page",
+        clientMessageId: "automation:nightly",
+        queueOnly: true,
+      }),
+    );
     await host.stop();
+    const before = events.length;
+    // Work whose message is gone, and that no memory and no earlier wake can tie to a person.
+    const file = JSON.parse(readFileSync(workFile, "utf8"));
+    for (const item of file.works)
+      if (item.agentId === orphaned) Object.assign(item, { messages: ["gone"], wakesAtMessage: item.wakes });
+    writeFileSync(workFile, JSON.stringify(file));
+    orphanedNow = true;
+    set(18, { checks: "failed" });
     host = await start();
     check("after a restart the chat is still in Working", inWorking(restarted));
     await until("the question after the restart", () => cards(stalled).length > 0);
@@ -631,6 +726,33 @@ async function child(root: string, policy: boolean): Promise<void> {
       "a restart shows the question once and wakes nobody again",
       cards(stalled).length === 1 && wakes(stalled).length === 3 && wakes(restarted).length === 0,
       { cards: cards(stalled).length, wakes: wakes(stalled).length },
+    );
+    check(
+      "it is the same card with its first time, and it does not notify again",
+      cards(stalled)[0]?.requestId === asked?.requestId &&
+        askedAt !== undefined &&
+        fact(stalled)?.askedAt === askedAt &&
+        !events.slice(before).some((event) => event.type === "prompt" && event.agentId === stalled),
+      { before: askedAt, after: fact(stalled)?.askedAt },
+    );
+    const { messages } = await runCauseEffect(host.service.readConversation(stalled));
+    check(
+      "the chat has the question once",
+      messages.filter(({ itemType }) => itemType === "question_prompt").length === 1,
+      messages.map(({ itemType }) => itemType),
+    );
+    await until("the scripted message", () => turns(scripted).some(({ text }) => text.includes("Implement dark mode")));
+    await settle();
+    check(
+      "a message of a script is no request of a person, also after a restart",
+      !work(scripted) && wakes(scripted).length === 0,
+      work(scripted),
+    );
+    await until("the wake with no known person", () => tools.has("orphaned"));
+    check(
+      "a wake for a person that nobody knows has no rights",
+      tools.get("orphaned")?.success === false,
+      tools.get("orphaned"),
     );
     merge(11);
     await until("the end after the restart", () => work(restarted)?.state === "done");
@@ -650,10 +772,251 @@ async function child(root: string, policy: boolean): Promise<void> {
     check("the answer continues the work to its end", cards(stalled).length === 0, { option });
   }
 
+  /** The rights of a wake are the rights of the person who asked for the work, at the time of the turn. */
+  async function rights(): Promise<void> {
+    const helper = await agent("Helper", () => [{ text: "Helped." }]);
+    const secret = await agent("Secret", () => [{ text: "Never." }]);
+    const start_ = (tag: string, agentId?: string): Step => ({
+      tool: "start_agent_task",
+      args: { brief: `Check the export (${tag}).`, ...(agentId ? { agentId } : {}) },
+      tag,
+    });
+    let demoted = false;
+    const lead = await agent("Lead", ({ text }, index) => {
+      if (index === 0) return [{ text: "Done." }];
+      if (text.includes("GitHub confirms")) return [{ text: `Merged ${link(12)}.` }];
+      if (!tools.has("member-secret"))
+        return [
+          start_("member-self"),
+          start_("member-helper", helper),
+          start_("member-secret", secret),
+          { text: "Workers run." },
+        ];
+      if (!demoted || tools.has("member-demoted")) return [{ text: "Ready." }];
+      return [start_("member-demoted", helper), { text: "No worker." }];
+    });
+    access.set(
+      MIA.id,
+      new Map([
+        [lead, "chat"],
+        [helper, "chat"],
+      ]),
+    );
+    await runCauseEffect(
+      host.service.sendMessage({ agentId: lead, text: "Add an export button to the settings page and ship it." }, MIA),
+    );
+    await until("the workers of the wake", () => tools.has("member-secret"));
+    check(
+      "a wake for a member starts workers of the agents that the member can use, and of no other agent",
+      tools.get("member-self")?.success === true &&
+        tools.get("member-helper")?.success === true &&
+        tools.get("member-secret")?.success === false &&
+        turns(secret).length === 0,
+      ["member-self", "member-helper", "member-secret"].map((tag) => tools.get(tag)),
+    );
+    access.get(MIA.id)?.set(helper, "none");
+    demoted = true;
+    // The person can answer a question that came meanwhile. The chat then gets wakes again.
+    await until("the wake after the change of access", () => {
+      if (tools.has("member-demoted")) return true;
+      const [card] = cards(lead);
+      if (card && !host.service.isAgentWorking(lead)) void answer(card, 0);
+      return false;
+    });
+    check(
+      "a wake has no right that the member lost after the request",
+      tools.get("member-demoted")?.success === false,
+      tools.get("member-demoted"),
+    );
+    const local = await agent("Local", ({ text }, index) => {
+      if (index === 0) return [{ text: "Done." }];
+      if (text.includes("GitHub confirms")) return [{ text: `Merged ${link(13)}.` }];
+      return tools.has("local-helper") ? [{ text: "Ready." }] : [start_("local-helper", helper), { text: "It runs." }];
+    });
+    await say(local, "Fix the login bug");
+    await until("the worker of the local wake", () => tools.has("local-helper"));
+    check("a wake for the person at this computer starts a worker", tools.get("local-helper")?.success === true);
+    for (const id of [lead, local]) await say(id, "Cancel this work");
+  }
+  /** "Send now" puts a waiting message first and interrupts the turn before it. */
+  async function sendsNow(): Promise<void> {
+    const hurried = await agent("Hurried", async (_turn, index) => {
+      if (index === 0) await new Promise(() => undefined);
+      return [{ text: "Continuing." }];
+    });
+    await say(hurried, "Add a logout button to the settings page");
+    await until("the held turn", () => turns(hurried).length > 0);
+    const waiting = await say(hurried, "Also add a test for it", true);
+    const id = waiting.deliveries[0]?.id ?? "";
+    const active = await until("the turn", () =>
+      host.service.getRuntimeSnapshot().activeTurns.find(({ agentId }) => agentId === hurried),
+    );
+    await runCauseEffect(host.service.reorderQueue({ agentId: hurried, deliveryIds: [id] }));
+    await runCauseEffect(host.service.interrupt(hurried, active.turnId));
+    await idle(hurried, 2);
+    await until("a wake after send now", () => wakes(hurried).length > 0);
+    check("a message that goes now keeps the work open", work(hurried)?.state === "open", work(hurried)?.state);
+    await say(hurried, "Cancel this work");
+  }
+
+  /** The agent asks the person. Other messages of the host and a question of the agent do not lose the card. */
+  async function asks(): Promise<void> {
+    const reason = "The store needs your approval in App Store Connect. Did you give it?";
+    let answered = false;
+    const asker = await agent("Asker", ({ text }, index) => {
+      if (index === 0)
+        return [
+          {
+            tool: "coding_work",
+            args: { action: "needs_user", question: reason, options: ["Yes", "No"] },
+            tag: "needs",
+          },
+          { text: "I wait for you." },
+        ];
+      if (text.includes("Nightly question"))
+        return [
+          { tool: "ask_user", args: { questions: [{ id: "color", question: "Which color?" }] }, tag: "color" },
+          { text: "Thanks." },
+        ];
+      if (!answered) return [{ text: "Noted." }];
+      merge(14);
+      return [{ opens: link(14) }, { text: `Merged ${link(14)}.` }];
+    });
+    await say(asker, "Implement the store page and ship it.");
+    const card = await until("the question of the agent for the person", () => cards(asker)[0]);
+    check(
+      "needs_user shows its question with the options in Needs You",
+      card.questions[0]?.question === reason &&
+        card.questions[0].options?.map(({ label }) => label).join() === "Yes,No" &&
+        work(asker)?.state === "needs-user",
+      card.questions,
+    );
+    await idle(asker, 1);
+    const askedAt = fact(asker)?.askedAt;
+    await runCauseEffect(
+      host.service.sendMessage({ agentId: asker, text: "Someone wrote in the room." }, ROOMS_SENDER),
+    );
+    await idle(asker, 2);
+    await runCauseEffect(host.service.sendMessage({ agentId: asker, text: "Check it." }, VERIFIED_WORK_SENDER));
+    await idle(asker, 3);
+    await runCauseEffect(
+      host.service.sendMessage({ agentId: asker, text: "Nightly note.", clientMessageId: "automation:note" }),
+    );
+    await idle(asker, 4);
+    check(
+      "messages that no person wrote keep the card",
+      cards(asker).length === 1 && cards(asker)[0]?.requestId === card.requestId && prompts(asker).length === 1,
+      cards(asker),
+    );
+    await runCauseEffect(
+      host.service.sendMessage({ agentId: asker, text: "Nightly question.", clientMessageId: "automation:question" }),
+    );
+    const color = await until("the question of the agent", () =>
+      cards(asker).find(({ questions }) => questions[0]?.question === "Which color?"),
+    );
+    check("a question of the agent takes the place of the card", cards(asker).length === 1, cards(asker).length);
+    await answer(color, 0);
+    await until("the card again", () => cards(asker).some(({ requestId }) => requestId === card.requestId));
+    check(
+      "after its answer the first card is back, with its first time and no second notification",
+      cards(asker).length === 1 && fact(asker)?.askedAt === askedAt && prompts(asker).length === 2,
+      { askedAt, now: fact(asker)?.askedAt, prompts: prompts(asker).length },
+    );
+    await idle(asker, 5);
+    answered = true;
+    await answer(card, 0);
+    await until("the end after the answer", () => work(asker)?.state === "done");
+    check("the answer to needs_user continues the work to its end", cards(asker).length === 0);
+  }
+
+  /** The person's own words can change where the work ends. */
+  async function rescopes(): Promise<void> {
+    const quote = "I press the merge button myself tomorrow morning";
+    const scoped = await agent("Scoped", (_turn, index) =>
+      index === 0
+        ? [
+            { tool: "coding_work", args: { action: "status" }, tag: "scope-before" },
+            { tool: "coding_work", args: { action: "rescope", finish: "pull-request", quote }, tag: "scope" },
+            { opens: link(15) },
+            { text: `Opened PR ${link(15)}` },
+          ]
+        : [{ text: `Opened PR ${link(15)}` }],
+    );
+    set(15, {});
+    await say(scoped, `Fix the crash in the importer. ${quote}.`);
+    await until("the end of the rescoped work", () => work(scoped)?.state === "done");
+    check(
+      "a rescope that the person's message supports is accepted",
+      tools.get("scope-before")?.contentItems[0]?.text.includes('"finish":"merged"') === true &&
+        tools.get("scope")?.success === true &&
+        work(scoped)?.criteria.finish === "pull-request" &&
+        pulls.get("acme/app#15")?.state === "open",
+      { before: tools.get("scope-before"), result: tools.get("scope") },
+    );
+  }
+
+  /** A side chat owns its work, and the agent's own chat stays free. */
+  async function side(): Promise<void> {
+    const sider = await agent("Sider", ({ text }) => {
+      if (text.includes("GitHub confirms")) return [{ text: `Merged ${link(16)}. The filter is in main.` }];
+      if (!text.includes("The host still holds your coding request open")) return [{ text: "Started." }];
+      merge(16);
+      return [{ opens: link(16) }, { text: "I merge it now." }];
+    });
+    const { id: taskId } = await runCauseEffect(
+      host.service.startTask({ agentId: sider, text: "Add a filter to the search page and ship it." }),
+    );
+    await until("the end of the work of the side chat", () => work(sider)?.state === "done");
+    check(
+      "a side chat owns its work, gets the wakes and reports once",
+      work(sider)?.taskId === taskId &&
+        wakes(sider).length === 0 &&
+        !inWorking(sider) &&
+        wakeEnds(sider, taskId).filter((end) => end.startsWith("loud")).length === 1 &&
+        wakeEnds(sider, taskId).at(-1) === "loud completed",
+      { wakes: wakes(sider, taskId).length, ends: wakeEnds(sider, taskId) },
+    );
+  }
+
+  /** One wake turn merges and reports. Its end is quiet, because only GitHub can prove the merge. */
+  async function reportsEarly(): Promise<void> {
+    const quick = await agent("Quick", (_turn, index) => {
+      if (index === 0) return [{ text: "Done." }];
+      merge(17);
+      return [{ opens: link(17) }, { text: `Merged ${link(17)}. The logout button is in main.` }];
+    });
+    await say(quick, "Add a logout button to the settings page");
+    await until("the end of the quick work", () => work(quick)?.state === "done");
+    await settle();
+    check(
+      "a report in the turn that merged is loud once, after GitHub has the merge",
+      wakes(quick).length === 1 && wakeEnds(quick).join() === "quiet completed,loud completed",
+      { wakes: wakes(quick).length, ends: wakeEnds(quick) },
+    );
+  }
+
+  /** The provider compacts its session in place, so the criteria are gone from it. */
+  async function compacts(): Promise<void> {
+    const packed = await agent("Packed", (_turn, index) =>
+      index === 1 ? [{ compacts: true }, { text: "Done." }] : [{ text: "Done." }],
+    );
+    await say(packed, "Fix the login bug");
+    await idle(packed, 4);
+    check(
+      "after a compaction the next turn has the criteria and the skill again, once",
+      turns(packed)
+        .map(({ text }) => text.includes(BLOCK) && text.includes(SHIP_MARKER))
+        .join() === "true,false,true,false",
+      turns(packed).map(({ text }) => text.includes(BLOCK)),
+    );
+    await say(packed, "Cancel this work");
+  }
+
   if (!policy) await off();
   else {
     await say(ordinary, ORDINARY);
     await Promise.all([lands(), stalls(), stops(), review(), queued(), evidence(), idle(ordinary, 1)]);
+    await Promise.all([rights(), sendsNow(), asks(), rescopes(), side(), reportsEarly(), compacts()]);
     check(
       "an ordinary chat has no record, block or wake",
       !work(ordinary) && wakes(ordinary).length === 0 && !turns(ordinary)[0]?.text.includes(BLOCK),
