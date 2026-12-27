@@ -53,8 +53,6 @@ export const messages = defineMessages("computerUse", {
   "computerUse.remote.offline": "Not connected",
   "computerUse.remote.unsupported": "This server needs an update first",
   "computerUse.remote.error": "Pokebots could not change this setting.",
-  "computerUse.remote.indicatorLabel": "Agents on your servers are using this computer",
-  "computerUse.remote.stopServer": "Stop {server}",
   // Commands and file copies for those agents. A second switch, off until the user turns it on.
   "computerUse.remote.terminalLabel": "Also let them run commands and copy files here",
   "computerUse.remote.terminalSwitchLabel": "Let agents on {server} run commands and copy files on this computer",
@@ -68,7 +66,13 @@ export const messages = defineMessages("computerUse", {
   "computerUse.runner.unsupported": "This server needs an update first",
   "computerUse.runner.offline": "Not connected",
   "computerUse.runner.error": "Pokebots could not change this setting.",
-  "computerUse.runner.indicatorLabel": "A bot on {server} is running a chat here",
   "computerUse.runner.stopServer": "Stop {server}",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  // The joined servers that act on this computer now, at the foot of the sidebar.
+  "computerUse.activity.usingMac": "Using this Mac",
+  "computerUse.activity.usingComputer": "Using this computer",
+  "computerUse.activity.runningChat": "Running a chat here",
+  "computerUse.activity.stop": "Stop",
+  "computerUse.activity.stopped": "{server} can no longer use this computer. You can turn it on again in Settings.",
+  "computerUse.activity.stopFailed": "Could not stop {server}.",
 });

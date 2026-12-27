@@ -440,46 +440,76 @@
   gap: var(--openbot-space-2);
 }
 
-/* An agent on a joined server uses this computer now. It floats over every page until it stops. */
-/* A small pulsing dot to the left of the header's buttons while an agent on a server acts here. */
-.remote-computer-indicator {
-  position: fixed;
-  top: var(--openbot-space-2);
-  right: calc(var(--openbot-space-8) + var(--openbot-space-6));
-  z-index: var(--openbot-layer-toast);
+/* The joined servers that act on this computer, at the foot of the sidebar. The rows are in the
+ * sidebar's own column, so they never cover another control. */
+.computer-activity-rows {
+  display: grid;
+  gap: var(--openbot-space-1);
+  padding: var(--openbot-space-1) var(--openbot-space-3);
 }
 
-/* Beside the remote computer dot, so both can show together. */
-.session-runner-indicator {
-  right: calc(var(--openbot-space-8) + var(--openbot-space-6) + var(--openbot-space-8));
+.computer-activity-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2) 0;
 }
 
-.remote-computer-indicator-dot {
-  width: var(--openbot-space-2);
-  height: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-warning);
-  animation: remote-computer-indicator-pulse 1.6s var(--openbot-ease-out) infinite;
+.computer-activity-row > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: none;
 }
 
-.remote-computer-indicator-heading {
+.computer-activity-row > .ui-button {
+  flex: none;
+  font-size: var(--openbot-text-sm);
+}
+
+/* The icon has the warning colour while the server acts, and is quiet between two steps. */
+.computer-activity-row > svg,
+.computer-activity-button > svg {
+  color: var(--openbot-text-muted);
+  transition: color var(--openbot-duration-hover) ease;
+}
+
+.computer-activity-row[data-busy] > svg,
+.computer-activity-button[data-busy] > svg {
+  color: var(--openbot-warning);
+}
+
+.computer-activity-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.computer-activity-server,
+.computer-activity-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.computer-activity-server {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.computer-activity-what {
+  color: var(--openbot-text-muted);
+}
+
+.computer-activity-button {
+  flex: none;
+}
+
+.computer-activity-menu-heading {
   margin: 0;
   padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-1);
   color: var(--openbot-text-secondary);
   font-size: var(--openbot-text-sm);
-}
-
-@keyframes remote-computer-indicator-pulse {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--openbot-warning) 55%, var(--openbot-transparent));
-  }
-  100% {
-    box-shadow: 0 0 0 6px var(--openbot-transparent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .remote-computer-indicator-dot {
-    animation: none;
-  }
 }

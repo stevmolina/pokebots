@@ -51,7 +51,12 @@ export const messages = {
   "computerUse.runner.unsupported": "이 서버는 먼저 업데이트가 필요해요",
   "computerUse.runner.offline": "연결 안 됨",
   "computerUse.runner.error": "Pokebots가 이 설정을 바꾸지 못했어요.",
-  "computerUse.runner.indicatorLabel": "{server}의 봇이 여기서 채팅을 실행 중이에요",
   "computerUse.runner.stopServer": "{server} 중지",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "이 Mac 사용 중",
+  "computerUse.activity.usingComputer": "이 컴퓨터 사용 중",
+  "computerUse.activity.runningChat": "여기서 채팅 실행 중",
+  "computerUse.activity.stop": "중지",
+  "computerUse.activity.stopped": "{server}에서 더 이상 이 컴퓨터를 사용할 수 없어요. 설정에서 다시 켤 수 있어요.",
+  "computerUse.activity.stopFailed": "{server}을(를) 중지하지 못했어요.",
 } as const satisfies PartialTranslation<typeof source>;

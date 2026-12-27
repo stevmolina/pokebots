@@ -362,9 +362,9 @@ flowchart LR
   runner shows as offline after a restart. Whether a runner is online is kept in memory. A runner that sends no
   `state` for 90 seconds, or whose event connections close, goes offline: the waiting calls fail and the sessions
   on it end with a clear error.
-- **Indicator and Stop.** While a session of a server runs on this computer, the window shows a dot with "A bot on
-  <server> is running a session here" (`SessionRunnerIndicator.tsx`) and the agent cursor and rim of Computer Use
-  count it as a running turn. Its menu lists each server with Stop. Stop ends the sessions of that server at once
+- **Indicator and Stop.** While a session of a server runs on this computer, the foot of the sidebar shows a row with
+  the server, "Running a chat here" and Stop (`ComputerActivity.tsx`), and the agent cursor and rim of Computer Use
+  count it as a running turn. With the sidebar closed, an icon in the header has the same Stop in its menu. Stop ends the sessions of that server at once
   and turns its switch off. Settings shows the same Stop.
   When the first session of a server starts here, the desktop app also shows a system notification.
 

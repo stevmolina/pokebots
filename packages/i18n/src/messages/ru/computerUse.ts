@@ -50,7 +50,13 @@ export const messages = {
   "computerUse.runner.unsupported": "Сначала этому серверу нужно обновление",
   "computerUse.runner.offline": "Не подключено",
   "computerUse.runner.error": "Pokebots не удалось изменить эту настройку.",
-  "computerUse.runner.indicatorLabel": "Бот на {server} запускает здесь чат",
   "computerUse.runner.stopServer": "Остановить {server}",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "Использует этот Mac",
+  "computerUse.activity.usingComputer": "Использует этот компьютер",
+  "computerUse.activity.runningChat": "Запускает здесь чат",
+  "computerUse.activity.stop": "Остановить",
+  "computerUse.activity.stopped":
+    "{server} больше не может использовать этот компьютер. Включить снова можно в настройках.",
+  "computerUse.activity.stopFailed": "Не удалось остановить {server}.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -52,8 +52,6 @@ export const messages = {
   "computerUse.remote.offline": "לא מחובר",
   "computerUse.remote.unsupported": "השרת הזה צריך קודם עדכון",
   "computerUse.remote.error": "Pokebots לא הצליח לשנות את ההגדרה הזו.",
-  "computerUse.remote.indicatorLabel": "סוכנים מהשרתים שלך משתמשים במחשב הזה",
-  "computerUse.remote.stopServer": "עצירת {server}",
   "computerUse.remote.terminalLabel": "לאפשר להם גם להריץ פקודות ולהעתיק קבצים לכאן",
   "computerUse.remote.terminalSwitchLabel": "לאפשר לסוכנים ב-{server} להריץ פקודות ולהעתיק קבצים במחשב הזה",
   "computerUse.remote.terminalHint":
@@ -66,7 +64,12 @@ export const messages = {
   "computerUse.runner.unsupported": "השרת הזה צריך עדכון קודם",
   "computerUse.runner.offline": "לא מחובר",
   "computerUse.runner.error": "Pokebots לא הצליח לשנות את ההגדרה הזו.",
-  "computerUse.runner.indicatorLabel": "בוט ב-{server} מריץ צ'אט כאן",
   "computerUse.runner.stopServer": "עצירת {server}",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "משתמש ב-Mac הזה",
+  "computerUse.activity.usingComputer": "משתמש במחשב הזה",
+  "computerUse.activity.runningChat": "מריץ צ'אט כאן",
+  "computerUse.activity.stop": "עצירה",
+  "computerUse.activity.stopped": "{server} כבר לא יכול להשתמש במחשב הזה. אפשר להפעיל אותו שוב בהגדרות.",
+  "computerUse.activity.stopFailed": "לא ניתן היה לעצור את {server}.",
 } as const satisfies PartialTranslation<typeof source>;

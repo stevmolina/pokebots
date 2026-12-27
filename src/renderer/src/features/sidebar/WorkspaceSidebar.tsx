@@ -30,6 +30,8 @@ import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { ComputerActivityRows } from "../computer-use/ComputerActivity";
+import type { ComputerActivity } from "../computer-use/computer-activity";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
@@ -76,6 +78,8 @@ import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "./sidebar-top-orders"
  * answers disagree for a frame.
  */
 export function WorkspaceSidebar(props: {
+  /** The joined servers that act on this computer. */
+  computerActivity: ComputerActivity;
   peopleEnabled: boolean;
   /** Servers reconnecting on their own. Empty hides the toolbar count. */
   reconnect: readonly { id: string; name: string }[];
@@ -774,12 +778,15 @@ export function WorkspaceSidebar(props: {
           /* One alert card at a time: a machine over its alert level comes first, then a disk that is
            * almost full. Updates live beside Connect apps in the footer; mobile app and community
            * links live in the profile menu. */
-          <SidebarAlertCards
-            cards={alertCards}
-            serverName={activeServer()?.name ?? ""}
-            members={teamPresence().members}
-            onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
-          />
+          <>
+            <SidebarAlertCards
+              cards={alertCards}
+              serverName={activeServer()?.name ?? ""}
+              members={teamPresence().members}
+              onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
+            />
+            <ComputerActivityRows activity={props.computerActivity} />
+          </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting() && !allMachinesSidebar()?.agents.length}

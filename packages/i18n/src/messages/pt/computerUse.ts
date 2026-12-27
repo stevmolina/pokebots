@@ -50,7 +50,13 @@ export const messages = {
   "computerUse.runner.unsupported": "Este servidor precisa de uma atualização primeiro",
   "computerUse.runner.offline": "Não conectado",
   "computerUse.runner.error": "O Pokebots não conseguiu alterar esta configuração.",
-  "computerUse.runner.indicatorLabel": "Um bot em {server} está executando um chat aqui",
   "computerUse.runner.stopServer": "Parar {server}",
   "computerUse.runner.sessionLine": "{agent}: {title}",
+  "computerUse.activity.usingMac": "Usando este Mac",
+  "computerUse.activity.usingComputer": "Usando este computador",
+  "computerUse.activity.runningChat": "Executando um chat aqui",
+  "computerUse.activity.stop": "Parar",
+  "computerUse.activity.stopped":
+    "{server} não pode mais usar este computador. Você pode ativar de novo nas configurações.",
+  "computerUse.activity.stopFailed": "Não foi possível parar {server}.",
 } as const satisfies PartialTranslation<typeof source>;
