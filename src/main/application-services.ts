@@ -164,6 +164,7 @@ import {
   BrowserWindow,
   clipboard,
   desktopCapturer,
+  globalShortcut,
   Menu,
   Notification,
   nativeImage,
@@ -216,7 +217,12 @@ import {
   type AgentDefaultsPreferenceStore,
   createAgentDefaultsPreferenceStore,
 } from "./agent-defaults-preference-store";
-import { AgentDockFailed, AgentDockWindowController, toAgentDockFailed } from "./agent-dock-window";
+import {
+  AgentDockFailed,
+  type AgentDockSendAction,
+  AgentDockWindowController,
+  toAgentDockFailed,
+} from "./agent-dock-window";
 import { AgentImportService } from "./agent-import-service";
 import { AgentInitializationGate } from "./agent-initialization";
 import { AgentMarketplaceService } from "./agent-marketplace-service";
@@ -365,6 +371,7 @@ import { LinkAccountStore } from "./link-account-store";
 import { relaunchApp } from "./linux-appimage-relaunch";
 import {
   aboveAppsWindowKind,
+  onXWayland,
   ozonePlatformArguments,
   setAboveAppsXWayland,
   usesX11Windows,
@@ -395,11 +402,13 @@ import {
   createComputerUseHighlightWindow,
   createComputerUsePermissionHelpWindow,
   createDynamicIslandWindow,
+  createQuickChatWindow,
   loadAgentDockRenderer,
   loadBrowserDockRenderer,
   loadComputerUseHighlightRenderer,
   loadComputerUsePermissionHelpRenderer,
   loadDynamicIslandRenderer,
+  loadQuickChatRenderer,
   type MainWindowController,
   sendComputerUseHighlightPlacement,
   showMainWindow,
@@ -456,6 +465,12 @@ import { startAccountLog, startAgentLog, startProviderLog } from "./provider-log
 import { toProviderRuntimeFailure } from "./provider-runtime-effects";
 import { ProviderRuntimeManager, providerRuntimeRoot, runtimeTarget } from "./provider-runtime-manager";
 import { ProviderUseSettingsStore } from "./provider-use-settings-store";
+import { quickChatDrafts } from "./quick-chat-drafts";
+import { QUICK_CHAT_PREFERENCE_FILE, QuickChatPreferenceStore } from "./quick-chat-preference";
+import { QuickChatSender } from "./quick-chat-sender";
+import { QuickChatSettingsService } from "./quick-chat-settings";
+import { QuickChatShortcut } from "./quick-chat-shortcut";
+import { QuickChatWindowController } from "./quick-chat-window";
 import { RelayedMessagingInstalls } from "./relayed-messaging-installs";
 import { decodeQueuedMessageReceipt } from "./remote-agent-decoding";
 import { RemoteComputerClient } from "./remote-computer-client";
@@ -494,6 +509,8 @@ import { RoutineFeedServer } from "./routine-feed-server";
 import { clearRoutineHold, ROUTINE_HOLD_FILE, takeRoutineHold, writeRoutineHold } from "./routine-hold-file";
 import type { UncleanExitProperties } from "./run-marker";
 import { ScreenCapturer } from "./screen-capture";
+import { createScreenPicker } from "./screen-picker/create-screen-picker";
+import type { ScreenPickerController } from "./screen-picker/screen-picker-controller";
 import { keyringOnlyCipher, type SecretStorageCipher } from "./secret-storage-cipher";
 import { SERVER_AUDIT_FILE, ServerAuditStore, serverAuditNames } from "./server-audit-store";
 import { AGENT_PROCESS_VARIABLE, agentProcessEnvironment, ServerMemory } from "./server-memory";
@@ -707,6 +724,9 @@ const TEARDOWN_ORDER = {
   computerUsePermissionHelp: 19,
   dynamicIsland: 20,
   agentDock: 20.5,
+  // It stops the picker, so it goes first.
+  quickChat: 20.6,
+  screenPicker: 20.7,
   machineAlerts: 21,
   themePalettes: 22,
   // Before the browser, so no sign-in opens a tab while it stops.
@@ -999,6 +1019,9 @@ export interface ApplicationServices {
   voiceServer: VoiceServerService;
   dynamicIsland: DynamicIslandWindowController;
   agentDock: AgentDockWindowController;
+  screenPicker: ScreenPickerController;
+  quickChat: QuickChatWindowController;
+  quickChatSettings: QuickChatSettingsService;
   cuaDriver: CuaDriverRuntime;
   computerUseHighlight: ComputerUseHighlightController;
   computerUsePermissionHelp: ComputerUsePermissionHelpWindowController;
@@ -1391,6 +1414,48 @@ export async function createApplicationServices({
       }),
   });
   teardown.push(TEARDOWN_ORDER.dynamicIsland, "the Dynamic Island", () => dynamicIsland.destroy());
+  // The same send as a reply from the Dynamic Island: main sends it to the local or the remote agent.
+  // A channel message is the same send command as in the channel view of the main window.
+  const sendSeatMessage = (action: Omit<AgentDockSendAction, "type"> & { attachmentDraftIds?: string[] }) =>
+    Effect.suspend(() => {
+      if (!criticalActionTargets) {
+        return Effect.fail(new AgentDockFailed({ cause: new Error(sourceText("error.app.notReady")) }));
+      }
+      const { agents, host, remoteServers } = criticalActionTargets;
+      if (action.seat.kind === "channel") {
+        const command: ChannelCommand = {
+          type: "send",
+          operationId: action.clientMessageId,
+          channelId: action.seat.id,
+          text: action.text,
+          // A message that opens with a member is addressed to that member.
+          recipientAgentId: leadingAddress(action.text).mentions[0]?.id ?? null,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        };
+        const sent =
+          action.serverId === LOCAL_SERVER_ID
+            ? agents.channels.command(command, host.channelActor()).pipe(Effect.asVoid)
+            : remoteServers
+                .request(action.serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body: command })
+                .pipe(Effect.asVoid);
+        return sent.pipe(toAgentDockFailed);
+      }
+      return performDynamicIslandCriticalAction(
+        {
+          type: "send-message",
+          serverId: action.serverId,
+          agentId: action.seat.id,
+          text: action.text,
+          clientMessageId: action.clientMessageId,
+          attachmentDraftIds: action.attachmentDraftIds ?? [],
+        },
+        agents,
+        remoteServers,
+        { decodeVoid, decodeQueuedMessageReceipt },
+        () => host.conversationSender(),
+      ).pipe(toAgentDockFailed);
+    });
   const agentDock = new AgentDockWindowController({
     windowKind,
     createWindow: createAgentDockWindow,
@@ -1401,49 +1466,48 @@ export async function createApplicationServices({
     presentMainWindow: showMainWindow,
     pointerForwarding,
     topmost,
-    // The same send as a reply from the Dynamic Island: main sends it to the local or the remote agent.
-    // A channel message is the same send command as in the channel view of the main window.
-    sendMessage: (action) =>
-      Effect.suspend(() => {
-        if (!criticalActionTargets) {
-          return Effect.fail(new AgentDockFailed({ cause: new Error(sourceText("error.app.notReady")) }));
-        }
-        const { agents, host, remoteServers } = criticalActionTargets;
-        if (action.seat.kind === "channel") {
-          const command: ChannelCommand = {
-            type: "send",
-            operationId: action.clientMessageId,
-            channelId: action.seat.id,
-            text: action.text,
-            // A message that opens with a member is addressed to that member.
-            recipientAgentId: leadingAddress(action.text).mentions[0]?.id ?? null,
-            replyToMessageId: null,
-            attachmentDraftIds: [],
-          };
-          const sent =
-            action.serverId === LOCAL_SERVER_ID
-              ? agents.channels.command(command, host.channelActor()).pipe(Effect.asVoid)
-              : remoteServers
-                  .request(action.serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body: command })
-                  .pipe(Effect.asVoid);
-          return sent.pipe(toAgentDockFailed);
-        }
-        return performDynamicIslandCriticalAction(
-          {
-            type: "send-message",
-            serverId: action.serverId,
-            agentId: action.seat.id,
-            text: action.text,
-            clientMessageId: action.clientMessageId,
-          },
-          agents,
-          remoteServers,
-          { decodeVoid, decodeQueuedMessageReceipt },
-          () => host.conversationSender(),
-        ).pipe(toAgentDockFailed);
-      }),
+    sendMessage: sendSeatMessage,
   });
   teardown.push(TEARDOWN_ORDER.agentDock, "the agent dock", () => agentDock.destroy());
+  const screenPicker = createScreenPicker({
+    windowKind,
+    ownTargetWindows: () => [...windows.getFullWindows(), ...windows.getChatWindows()],
+    screenName: () => language.translate("screenPicker.screen"),
+  });
+  teardown.push(TEARDOWN_ORDER.screenPicker, "the screen picker", () => screenPicker.destroy());
+  const quickChatPreference = new QuickChatPreferenceStore(
+    join(app.getPath("userData"), QUICK_CHAT_PREFERENCE_FILE),
+    process.platform,
+    // A dev build must not take the shortcut from the installed app. The island is off there too.
+    process.env.ELECTRON_RENDERER_URL ? { enabled: false } : {},
+  );
+  const quickChatSender = new QuickChatSender({
+    takePicks: (pickIds) => screenPicker.takePicks(pickIds),
+    ...quickChatDrafts(() => criticalActionTargets),
+    send: ({ agentId, ...message }) => sendSeatMessage({ ...message, seat: { kind: "agent", id: agentId } }),
+  });
+  const quickChat = new QuickChatWindowController({
+    windowKind,
+    createWindow: createQuickChatWindow,
+    loadWindow: loadQuickChatRenderer,
+    screen,
+    getMainWindow: windows.getMainWindow,
+    ensureMainWindow: () => windows.ensureMainWindow({ hidden: true }),
+    presentMainWindow: showMainWindow,
+    pointerForwarding,
+    topmost,
+    picker: screenPicker,
+    pointOnOpen: () => quickChatPreference.get().pointOnOpen,
+    sendMessage: quickChatSender.send,
+    onClose: () => quickChatSender.giveUp(),
+  });
+  const quickChatSettings = new QuickChatSettingsService({
+    store: quickChatPreference,
+    window: quickChat,
+    shortcut: new QuickChatShortcut(globalShortcut, () => quickChat.toggle(), onXWayland()),
+    picker: screenPicker,
+  });
+  teardown.push(TEARDOWN_ORDER.quickChat, "Quick Chat", () => quickChatSettings.destroy());
   const centralAuth = createCentralAuthManager({
     // The system browser, where the user is signed in to the company. The language loads below.
     companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
@@ -1889,6 +1953,7 @@ export async function createApplicationServices({
       remoteNetworkRoute.load(),
       remoteControlPolicy.load(),
       appBehavior.load(),
+      quickChatSettings.load(),
     ],
     { concurrency: "unbounded", discard: true },
   );
@@ -6016,6 +6081,9 @@ export async function createApplicationServices({
     voiceServer,
     dynamicIsland,
     agentDock,
+    screenPicker,
+    quickChat,
+    quickChatSettings,
     cuaDriver,
     computerUseHighlight,
     computerUsePermissionHelp,

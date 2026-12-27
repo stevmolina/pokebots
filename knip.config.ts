@@ -49,6 +49,8 @@ const config: KnipConfig = {
     "cloudflared",
     // Copies a profile database read-only for the agent threads upgrade E2E script.
     "sqlite3",
+    // ImageMagick reads the colors of the pictures that Point and Chat sends, in its Linux E2E script.
+    "convert",
     // Extracts the signed `.app` from a release ZIP, with its links and signature, in the release upgrade E2E script.
     "ditto",
     // Speaks the English samples of the macOS dictation smoke test.

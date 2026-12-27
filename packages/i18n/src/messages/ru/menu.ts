@@ -26,6 +26,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "Если выйти из Pokebots, агенты остановятся. Оставьте Pokebots работать, чтобы они закончили. Чтобы снова показать окно, откройте Pokebots.",
   "menu.closeKeepRunning": "Не выходить",
+  "menu.trayQuickChat": "Быстрый чат",
   "menu.trayOpen": "Открыть Pokebots",
   "menu.trayQuit": "Выйти из Pokebots",
   "menu.trayTooltip": "Pokebots",

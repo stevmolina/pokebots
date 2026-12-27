@@ -162,6 +162,14 @@ When a user selects "Teach a task" and saves the recording, OpenBot sends the ag
 message with the steps in an attached text file: the host, path and title of each page, and the role and name of each control
 that the user clicked. The steps have no query, no typed text and no field value. A discarded
 recording is sent to nobody.
+Point and Chat takes a picture of the screen only when the user clicks an item or drags an area. While it
+runs, Pokebots reads the position and the title of the windows under the pointer on this computer to draw
+the outline. A pick holds the picture of that part, the app name, the window title, the page title and
+address when macOS gives them, and the text that the user selected in that app. The user sees each pick
+as a chip and can remove it. The picks leave the computer only when the user sends the message: they go
+to the server of the agent and to the provider of the agent, as attached files and message text do.
+Removed picks are deleted from memory. Pokebots takes no picture in the background, and writes no
+picture and no picked text to logs or analytics.
 Channel history keeps its existing membership and task checks. Messaging history stays within its
 current link. The full conversation stays in local SQLite storage. No history text is sent to the
 account service or analytics by these tools.

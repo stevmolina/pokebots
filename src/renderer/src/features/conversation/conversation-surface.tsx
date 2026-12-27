@@ -104,6 +104,8 @@ export function useConversationSurface(place: "chat" | "thread") {
     if (!inThread())
       return {
         onChoosePhotos: photos ? () => void choosePhotos() : undefined,
+        // Quick Chat has the agent's own chat, so a channel or a side thread does not offer it.
+        onPointAndChat: props.onPointAndChat,
         onTeach: canTeachBrowserTask() ? () => void openBrowserTeach() : undefined,
         onVoice: openVoice(),
       };

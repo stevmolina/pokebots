@@ -408,6 +408,11 @@ export const AgentDock: Story = {
   render: () => <SettingsModalStory initialOpen agentDock initialTab="agent-dock" />,
 };
 
+/** Quick Chat above the other apps. Turn it on, then click the shortcut to record another one. */
+export const QuickChat: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="quick-chat" />,
+};
+
 /** No plan yet. Choose a plan: the mock then shows it as active, as after a Stripe payment. */
 export const Billing: Story = {
   render: () => <SettingsModalStory initialOpen initialTab="billing" />,

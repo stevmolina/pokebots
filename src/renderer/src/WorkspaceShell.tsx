@@ -28,6 +28,7 @@ import { WorkspaceDirectConversation } from "./features/conversation/WorkspaceDi
 import { useCustomAgentUsagePolling } from "./features/custom-agents/custom-agent-usage-polling";
 import { serverHasStorage } from "./features/files/storage-usage";
 import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
+import { QuickChatHost } from "./features/quick-chat/QuickChatHost";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { WorkspaceRoutineFlows } from "./features/routine-flows/WorkspaceRoutineFlows";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
@@ -499,6 +500,7 @@ export function WorkspaceShell(props: {
                 />
                 <Show when={!isAdditionalWindow()}>
                   <AgentDockHost />
+                  <QuickChatHost />
                 </Show>
               </Show>
             </>

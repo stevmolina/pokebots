@@ -1,5 +1,5 @@
 import type { AgentDockVoice, AgentDockVoiceTarget } from "@pokebots/ui/features/agent-dock/AgentDock";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { appendVoiceTranscript } from "../../voice-recording";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
@@ -9,9 +9,10 @@ import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../con
 /**
  * The microphone of the dock chats, with the voice store of the chat composer. The words go into the
  * draft of the chat that started the recording; a send while it records sends the draft with them.
- * Call it in a component: the recording stops when the component goes.
+ * Call it in a component: the recording stops when the component goes. While `shown` is false, no microphone
+ * opens, also when the user started the recording just before.
  */
-export function createAgentDockVoice(serverId: () => string): AgentDockVoice {
+export function createAgentDockVoice(serverId: () => string, shown: () => boolean = () => true): AgentDockVoice {
   const [phase, setPhase] = createSignal<ReturnType<VoiceStoreDeps["voicePhase"]>>("idle");
   const [levels, setLevels] = createSignal<number[]>(Array.from({ length: VOICE_LEVEL_COUNT }, () => 0));
   const [elapsedSeconds, setElapsedSeconds] = createSignal(0);
@@ -76,7 +77,7 @@ export function createAgentDockVoice(serverId: () => string): AgentDockVoice {
     setComposerFocusRequest: () => target()?.focus(),
     clearConversationError: () => {},
     setConversationError: (_target, message) => showError(message),
-    viewIsMounted: () => mounted,
+    viewIsMounted: () => mounted && untrack(shown),
     hooks: {
       saveEdit: async () => false,
       submit: async (override) => {

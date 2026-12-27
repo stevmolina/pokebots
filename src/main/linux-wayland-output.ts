@@ -226,7 +226,7 @@ export function aboveAppsScreenSupport(): AboveAppsSupport | undefined {
 }
 
 /** True when this process draws its windows on XWayland in a Wayland session. */
-function onXWayland(): boolean {
+export function onXWayland(): boolean {
   return usesX11Windows() && Boolean(process.env.WAYLAND_DISPLAY?.trim() || process.env.XDG_SESSION_TYPE === "wayland");
 }
 
