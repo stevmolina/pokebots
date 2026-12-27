@@ -59,7 +59,7 @@ const MISSING: Record<CodingBlockerCode, string> = {
   "wrong-base":
     "It does not go into the required branch. Retarget it when it is open. When it is already merged, open a pull request that brings the work into the required branch, then call `openbot.coding_work` with `replace_pull_request` and this URL if it is not needed any more.",
   deployment:
-    "Nothing proves the deployment of the merged commit. Follow the release or deployment rules of the repository. Then call `openbot.coding_work` with `deployment_evidence` and the URL of the GitHub Actions run.",
+    "Nothing proves the deployment of the merged commit. Follow the release or deployment rules of the repository. Then call `openbot.coding_work` with `deployment` and the URL of the GitHub Actions run.",
   report: "The person did not get the final result.",
   "waiting-checks": "Its checks do not end. Look at the runs and start a stuck one again.",
   "waiting-review": "GitHub needs an approving review.",
@@ -87,7 +87,7 @@ function pullRequestLines(work: CodingWork): string[] {
 const TOOL_USE = `Use the tool \`openbot.coding_work\`:
 - \`add_pull_request\`: a pull request of this work that is not in the list. The host finds the ones that you open with \`gh pr create\`.
 - \`replace_pull_request\`: a closed pull request that another one of this work replaces.
-- \`deployment_evidence\`: the URL of the GitHub Actions run that deployed the merged commit.
+- \`deployment\`: the URL of the GitHub Actions run that deployed the merged commit.
 - \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person.
 - \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question.
 - \`release\`: only when the request needs no code change and there is no pull request.`;

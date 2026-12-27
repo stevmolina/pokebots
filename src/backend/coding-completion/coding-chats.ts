@@ -294,7 +294,12 @@ export class CodingChats implements CodingHost {
     const fact = this.#options
       .facts(new Set([agentId]))
       .find((candidate) => candidate.threadId === (taskId ?? "main"));
-    if (!fact) return { agentId, taskId, status: "other", lastReply: null, opened: [] };
+    if (!fact) {
+      // A new agent has no thread until its first turn starts.
+      const { mailbox } = this.#options;
+      const busy = mailbox.laneActive(agentId, taskId) || mailbox.laneQueuedIds(agentId, taskId).length > 0;
+      return { agentId, taskId, status: busy ? "busy" : "other", lastReply: null, opened: [] };
+    }
     return {
       agentId,
       taskId,

@@ -194,6 +194,8 @@ export class CodingCompletion {
   readonly #now: () => number;
   readonly #delays: readonly number[];
   readonly #limits: CodingLimits;
+  /** The record before each message that still waits in the queue of its chat, for a cancel or an edit of it. */
+  readonly #before = new Map<string, CodingWork>();
   /** The questions that this process already gave to the host. After a restart it gives them again. */
   readonly #asked = new Set<string>();
   #running = false;
@@ -223,6 +225,11 @@ export class CodingCompletion {
     const now = this.#now();
     const intent = readCodingIntent(text);
     const answer = questionAnswer(open, text);
+    this.#before.set(requestId, structuredClone(open));
+    if (this.#before.size > MESSAGE_LIMIT) {
+      const [oldest] = this.#before.keys();
+      if (oldest !== undefined) this.#before.delete(oldest);
+    }
     const canceled = answer === "cancel" || (answer === undefined && intent.kind === "cancel");
     this.#dropQuestion(open);
     const next = this.#change(open.id, (work) => {
@@ -277,6 +284,61 @@ export class CodingCompletion {
       criteria: { finish: "merged", base: null, deployment: false, ...explicitCriteria(hints) },
       at: openedAt,
       pullRequests: [],
+    });
+  }
+
+  /**
+   * A person canceled a message that never reached the agent. Work that only this message asked for ends;
+   * other work gets back what the message changed. After a restart that earlier state is not known, and the
+   * other work stays as it is.
+   */
+  requestCanceled(agentId: string, taskId: string | null, requestId: string): void {
+    const work = this.#ofChat(agentId, taskId).findLast((candidate) => candidate.messages.includes(requestId));
+    if (!work) return;
+    const before = this.#before.get(requestId);
+    this.#before.delete(requestId);
+    if (work.requestId !== requestId && work.messages.at(-1) !== requestId) return;
+    this.#change(work.id, (next) => {
+      next.messages = next.messages.filter((message) => message !== requestId);
+      if (next.requestId === requestId) {
+        // A later message of the person joined this work, so it goes on for that one.
+        if (next.messages.length > 0 || isFinished(next)) return;
+        next.state = "canceled";
+        next.finishedAt = this.#now();
+        return;
+      }
+      if (!before) return;
+      next.criteria = before.criteria;
+      next.explicit = before.explicit;
+      next.requestedAt = before.requestedAt;
+      next.deploymentConfirmedBy = before.deploymentConfirmedBy;
+      next.pullRequests = next.pullRequests.filter(
+        (pull) =>
+          pull.source !== "person" ||
+          before.pullRequests.some((known) => pullRequestKey(known) === pullRequestKey(pull)),
+      );
+      if (isFinished(next)) {
+        next.state = "open";
+        next.finishedAt = null;
+      }
+    });
+  }
+
+  /** A person changed a message that still waits in the queue, so its first text does not count. */
+  requestEdited(message: CodingPersonMessage): CodingWork | null {
+    this.requestCanceled(message.agentId, message.taskId, message.requestId);
+    return this.personMessage(message);
+  }
+
+  /** A person closed the question without an answer. The next message of a person continues the work. */
+  questionSkipped(agentId: string, taskId: string | null): void {
+    const work = this.#unfinished(agentId, taskId);
+    if (work?.state !== "needs-user") return;
+    this.#dropQuestion(work);
+    this.#change(work.id, (next) => {
+      next.state = "paused";
+      next.question = null;
+      resetWake(next);
     });
   }
 

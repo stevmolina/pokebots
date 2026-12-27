@@ -21,6 +21,8 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/coding-completion-ho
 const SHIP_MARKER = "SHIP-SKILL-OF-THIS-CHECK";
 const BLOCK = "<openbot_coding_work>";
 const READER = "local-user:e2e";
+/** The automatic settle waits a while after a person read a chat, so its sweep runs at a later time. */
+const HOUR_MS = 60 * 60_000;
 const ORDINARY = "What is the capital of France?";
 
 const resultSchema = z.object({
@@ -292,13 +294,13 @@ async function child(root: string, policy: boolean): Promise<void> {
           const status = pulls.get(pullRequestKey(ref));
           return {
             state: status?.state ?? "unknown",
+            mergedAt: status?.mergedAt ?? null,
             closedAt: status?.mergedAt ?? null,
-            mergeCommitSha: status?.mergeSha ?? null,
           };
         }),
       ownerKey: "owner",
       personKeys: () => [],
-      preference: () => ({ days: 1, mergedPullRequests: true }),
+      preference: () => ({ idleDays: 3, mergedPullRequests: true }),
       idleMs: 1,
     });
     await runCauseEffect(service.initialize());
@@ -319,12 +321,18 @@ async function child(root: string, policy: boolean): Promise<void> {
   const agentNames = new Map<string, string>();
   async function agent(name: string, script: (turn: Turn, index: number) => Step[] | Promise<Step[]>): Promise<string> {
     const { id, workspacePath } = await runCauseEffect(
-      host.service.createAgentProfile({ name, description: name, avatarSeed: name, avatarHue: null, provider: "codex" }),
+      host.service.createAgentProfile({ name, description: name, avatarSeed: name.toLowerCase(), avatarHue: null, provider: "codex" }),
     );
     workspaces.set(workspacePath, id);
     scripts.set(id, script);
     agentNames.set(id, name);
     return id;
+  }
+  /** The person reads the whole chat, and an hour passes. */
+  async function readAndSweep(agentId: string) {
+    const { messages } = await runCauseEffect(host.service.readConversation(agentId));
+    await runCauseEffect(host.service.markConversationRead(agentId, READER, messages.at(-1)?.id ?? null));
+    await runCauseEffect(host.settlement.sweepNow(undefined, Date.now() + HOUR_MS));
   }
   const say = (agentId: string, text: string, queueOnly = false) =>
     runCauseEffect(host.service.sendMessage({ agentId, text, queueOnly }));
@@ -350,7 +358,7 @@ async function child(root: string, policy: boolean): Promise<void> {
 
   async function off(): Promise<void> {
     const coder = await agent("Coder", () => [{ text: "Done." }]);
-    await Promise.all([say(ordinary, ORDINARY), say(coder, "Implement the export button and ship it.")]);
+    await Promise.all([say(ordinary, ORDINARY), say(coder, "Add an export button to the settings page and ship it.")]);
     await Promise.all([idle(ordinary, 1), idle(coder, 1)]);
     await settle();
     check(
@@ -395,17 +403,18 @@ async function child(root: string, policy: boolean): Promise<void> {
       return [{ text: "I merge it now." }];
     });
     set(7, {});
-    await say(owner, "Implement the export button and ship it.");
+    await say(owner, "Add an export button to the settings page and ship it.");
     const askedAt = Date.now();
     await until("the first turn of the owner", () => turns(owner).length > 0);
     const [first] = turns(owner);
     check("the criteria are on disk before the provider gets the turn", first?.recordOnDisk === true);
+    const block = first?.items.find((item) => item.startsWith(`${BLOCK}\n`));
     check(
       "the first turn has the criteria and the ship skill in a block of its own",
-      first?.items[0]?.startsWith(`${BLOCK}\n`) === true &&
-        first.items[0].includes("is merged into the default branch") &&
-        first.items[0].includes(SHIP_MARKER) &&
-        first.items.at(-1)?.includes(BLOCK) === false,
+      block?.includes("is merged into the default branch") === true &&
+        block.includes(SHIP_MARKER) &&
+        first?.items.at(-1) === "Add an export button to the settings page and ship it.",
+      block,
     );
     await until("the worker", () => tools.has("worker-release"));
     check(
@@ -421,8 +430,7 @@ async function child(root: string, policy: boolean): Promise<void> {
       inWorking(owner) && fact(owner)?.status === "busy",
       { status: fact(owner)?.status },
     );
-    await runCauseEffect(host.service.markConversationRead(owner, READER));
-    await runCauseEffect(host.settlement.sweepNow());
+    await readAndSweep(owner);
     check("the automatic settle leaves it open", !host.settlement.settledByAnyone(owner, "main"));
     check(
       "the pull request of the worker belongs to the owner's work",
@@ -451,9 +459,11 @@ async function child(root: string, policy: boolean): Promise<void> {
         host.service.searchConversationMessages(SHIP_MARKER).results.length === 0,
       messages.length,
     );
-    await runCauseEffect(host.service.markConversationRead(owner, READER));
-    await runCauseEffect(host.settlement.sweepNow());
-    check("the finished chat settles by itself", host.settlement.settledByAnyone(owner, "main"));
+    await readAndSweep(owner);
+    check("the finished chat settles by itself", host.settlement.settledByAnyone(owner, "main"), {
+      fact: fact(owner),
+      marks: host.service.threadReadMarks(fact(owner)?.storageThreadId ?? ""),
+    });
   }
 
   /** The agent makes no progress: three wakes, then one question, also after a restart. */
