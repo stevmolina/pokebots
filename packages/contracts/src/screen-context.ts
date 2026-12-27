@@ -49,9 +49,10 @@ const UNKNOWN_APP = "Unknown";
 /* What a size limit takes first. The highlighted text is the longest, and the app name says most. */
 const CUT_ORDER = ["selectedText", "pageUrl", "windowTitle", "pageTitle", "appName"] as const;
 
-/* Controls, line and paragraph separators, direction overrides, and halves of a surrogate pair,
- * which `encodeURIComponent` refuses. */
-const UNSAFE_CHARACTERS = /[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu;
+/* Controls, line and paragraph separators, direction marks and overrides, the tag characters that hide text
+ * from a person but not from a model, and halves of a surrogate pair, which `encodeURIComponent` refuses. */
+const UNSAFE_CHARACTERS =
+  /[\p{Cc}\p{Cs}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]|[\u{e0000}-\u{e007f}]/gu;
 
 /*
  * A page can write the marker of a tag. A client that expands a message for an older host would then
