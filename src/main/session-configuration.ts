@@ -145,6 +145,20 @@ export function configureAttachmentProtocol({
           "X-Content-Type-Options": "nosniff",
         });
       }
+      const range = request.headers.get("Range");
+      if (range !== null && !asksForPreview(url)) {
+        // Only a player asks for a range. It starts with the first part, not after the whole file.
+        const streamed = await runCauseEffect(
+          remoteServers.streamAttachment(attachmentId, serverId, range, (mimeType) => ({
+            // The parts are kept in the main process, which drops them with their server.
+            "Cache-Control": "no-store",
+            ...attachmentCorsHeaders(request.headers.get("Origin")),
+            ...attachmentDocumentHeaders(mimeType),
+            "X-Content-Type-Options": "nosniff",
+          })),
+        );
+        if (streamed) return streamed;
+      }
       const attachment = await runCauseEffect(
         asksForPreview(url)
           ? remoteServers.downloadAttachmentPreview(attachmentId, serverId)
@@ -160,7 +174,7 @@ export function configureAttachmentProtocol({
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": inlineContentDisposition(attachment.name),
         },
-        canAnswerRemoteRanges(attachment) ? request.headers.get("Range") : undefined,
+        canAnswerRemoteRanges(attachment) ? range : undefined,
       );
     } catch (error) {
       // The image shows only a download icon, so the log is the only record of why it failed.

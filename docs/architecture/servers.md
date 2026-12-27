@@ -699,6 +699,23 @@ file of a joined server costs a download, so without the poster its player stays
   only for a video near the screen (`packages/ui/src/features/conversation/video-poster.ts`), and
   neither reads the whole file when the host has no poster.
 
+### Playback of a file that arrives
+
+`attachment-ranges-v1` gives a client one part of an attachment, at most 1 MiB
+(`GET /v1/attachments/<id>/bytes?start=<n>&length=<n>`, `team-protocol/attachment-ranges-v1.ts`). Without
+it, a player waited for the whole file, and a long file on a slow connection delayed the chat too.
+
+- The answer is a file in the file channel, as for a preview. Its name, `<size>.part`, holds the size of
+  the whole attachment. The access is that of the attachment.
+- `src/main/remote-media-stream.ts` answers each `Range` request of a player with a stream over parts of
+  128 KB. It reads two parts ahead, and up to eight while the parts come in less than half a second. A
+  player that stops reading, or that leaves the page, starts no more parts.
+- The order is chat, playback, posters: a part waits at most one second for the chat reads that are out
+  (`RemoteReadGate.afterChat`), and a poster waits at most two seconds for a player that waits.
+- The parts stay in memory only, at most 64 MB and one hour, and go with sign-out and the end of access.
+- A player uses the whole file when this computer already has it. An older host still sends the whole file.
+- The web client still reads the whole file on Play.
+
 ### Prompt multi-select
 
 `prompt-multi-select-v1` carries `multiSelect: true` on an agent question that takes more than one

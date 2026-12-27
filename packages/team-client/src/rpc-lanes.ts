@@ -71,8 +71,8 @@ const BULK_GET_PATTERNS: readonly RegExp[] = [
   /^\/v1\/direct\/conversations\/[^/]+(?:\/page)?$/u,
   // Analytics, usage breakdowns, avatars, memories, and routine definitions/run history.
   /^\/v1\/agents\/[^/]+\/(?:analytics|usage|avatar|memories|routines|routines\/[^/]+\/runs)$/u,
-  // Attachment metadata/downloads, previews and posters (never DELETE or POST upload).
-  /^\/v1\/attachments\/[^/]+(?:\/(?:preview|poster))?$/u,
+  // Attachment metadata/downloads, previews, posters and parts (never DELETE or POST upload).
+  /^\/v1\/attachments\/[^/]+(?:\/(?:preview|poster|bytes))?$/u,
 ];
 
 const BULK_POST_PATHS: ReadonlySet<string> = new Set([
