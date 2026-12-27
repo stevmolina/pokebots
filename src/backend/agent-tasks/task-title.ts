@@ -1,6 +1,7 @@
 import { expandAttachmentReferences } from "@pokebots/contracts/attachment-references";
 import { expandChatTagReferences } from "@pokebots/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
+import { quoteTagName } from "@pokebots/contracts/screen-context";
 
 const TITLE_PROMPT_MAX_CHARS = 800;
 
@@ -23,10 +24,10 @@ function stripMarkdownLine(line: string): string {
     .trim();
 }
 
-/** Attachments show as file names and tags as words: a quote is its text, so no encoded marker reaches a title. */
+/** Attachments show as file names and tags as words: a quote is its text or screen label, so no encoded marker reaches a title. */
 function plainMessageText(text: string): string {
   return expandChatTagReferences(expandAttachmentReferences(text), (reference) =>
-    reference.kind === "quote" ? reference.name : undefined,
+    reference.kind === "quote" ? quoteTagName(reference) : undefined,
   );
 }
 

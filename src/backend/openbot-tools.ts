@@ -660,7 +660,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a new visible chat when the user asks for a thread, chat or session. It has its own context, progress, stop and results. Give a title and complete brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a thread in this chat if the user asks for a thread, chat or session. It has its own context, progress, stop and results. Give a title and full brief. Works from chat, tasks, channels or messaging. Agent task limits apply. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startTaskToolSchema.shape,
   },
   {
@@ -905,7 +905,6 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
           "Open a side thread in this chat per recipient; returns each taskId. Not with taskId or replyToMessageId.",
         )
         .optional(),
-      independent: z.boolean().describe("With newThread: a visible chat, if the user asks for one.").optional(),
       threadTitle: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle).describe("Implies newThread.").optional(),
       taskId: z.string().nullable().describe('Open side thread to continue, or "main".').optional(),
     },

@@ -1,11 +1,21 @@
 import type { AppTranslate } from "@pokebots/i18n";
 import { Menu, type MenuItemConstructorOptions, type NativeImage, Tray } from "electron";
 
+interface TrayQuickChat {
+  accelerator: string | null;
+  canPoint: boolean;
+}
+
 export interface BackgroundTray {
-  /** Shows the icon when OpenBot keeps running after its window closes, and removes it otherwise. */
+  /** Shows the icon when OpenBot keeps running after its window closes. Quick Chat also needs it. */
   sync: (keepRunningInBackground: boolean) => void;
   /** Builds the menu again: a native label cannot be changed in place. */
   relabel: () => void;
+  /**
+   * The Quick Chat items: null while Quick Chat is off. The accelerator shows beside its name. With
+   * `canPoint`, "Point and Chat" is under it.
+   */
+  setQuickChat: (quickChat: TrayQuickChat | null) => void;
   /** Shows the app icon in the logo color that the user chose. */
   setIcon: (icon: NativeImage) => void;
   /**
@@ -37,6 +47,9 @@ export function createBackgroundTray(options: {
   menuBarIcon: NativeImage | null;
   translate: AppTranslate;
   open: () => void;
+  openQuickChat: () => void;
+  /** Opens Quick Chat with the screen picker on. */
+  openPointAndChat: () => void;
   quit: () => void;
   /** Ends every remote desktop session on this computer. */
   stopRemoteControl: () => void;
@@ -46,6 +59,7 @@ export function createBackgroundTray(options: {
   let keepRunningInBackground = false;
   let remoteControl: readonly string[] = [];
   let hiddenWhileWorking = false;
+  let quickChat: TrayQuickChat | null = null;
 
   function relabel(): void {
     if (!tray) return;
@@ -63,9 +77,23 @@ export function createBackgroundTray(options: {
           { type: "separator" },
         ]
       : [];
+    const quickChatItems: MenuItemConstructorOptions[] = quickChat
+      ? [
+          {
+            label: options.translate("menu.trayQuickChat"),
+            click: options.openQuickChat,
+            // The global shortcut owns the key. The item only shows it.
+            ...(quickChat.accelerator ? { accelerator: quickChat.accelerator, registerAccelerator: false } : {}),
+          },
+          ...(quickChat.canPoint
+            ? [{ label: options.translate("quickChat.point.start"), click: options.openPointAndChat }]
+            : []),
+        ]
+      : [];
     tray.setContextMenu(
       Menu.buildFromTemplate([
         ...remoteItems,
+        ...quickChatItems,
         { label: options.translate("menu.trayOpen"), click: options.open },
         { type: "separator" },
         { label: options.translate("menu.trayQuit"), click: options.quit },
@@ -80,10 +108,10 @@ export function createBackgroundTray(options: {
 
   /**
    * The icon shows while OpenBot runs in the background, while its window is hidden for agents that
-   * work, or while a member controls this computer.
+   * work, while a member controls this computer, or while Quick Chat is on: the icon opens it.
    */
   function update(): void {
-    if (!keepRunningInBackground && !hiddenWhileWorking && remoteControl.length === 0) {
+    if (!keepRunningInBackground && !hiddenWhileWorking && !quickChat && remoteControl.length === 0) {
       destroy();
       return;
     }
@@ -100,6 +128,10 @@ export function createBackgroundTray(options: {
       update();
     },
     relabel,
+    setQuickChat: (next) => {
+      quickChat = next;
+      update();
+    },
     setIcon: (next) => {
       icon = next;
       if (!options.menuBarIcon) tray?.setImage(trayIcon(icon));

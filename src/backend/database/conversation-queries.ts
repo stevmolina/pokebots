@@ -62,16 +62,9 @@ const SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
 const ARCHIVED_SIDE_THREAD_EXCLUSION = `${CHANNEL_THREAD_EXCLUSION}
              AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE archived_at IS NOT NULL)`;
 
-/**
- * Work that an agent does inside another chat has no row, so its messages stay out too. When the chat that
- * asked is gone, the thread is a visible chat again.
- */
+/** Work that an agent does inside another chat has no row, so its messages stay out too. */
 const INTERNAL_THREAD_EXCLUSION = `AND message.thread_id NOT IN (
-               SELECT work.thread_id FROM projection_agent_threads work
-               WHERE work.purpose = 'internal'
-                 AND work.parent_agent_id IN (SELECT agent_id FROM projection_threads)
-                 AND (work.parent_thread_id IS NULL
-                   OR work.parent_thread_id IN (SELECT thread_id FROM projection_agent_threads)))`;
+               SELECT thread_id FROM projection_agent_threads WHERE purpose = 'internal')`;
 
 /** A thread for the owner of the server only. The query leaves it out, so that the total does not count it. */
 const OWNER_THREAD_EXCLUSION = `AND message.thread_id NOT LIKE '${OWNER_THREAD_PREFIX}%'`;
@@ -171,6 +164,25 @@ export class ConversationQueries {
         .get(threadId, agentId),
     );
     return row ? optionalStringColumn(row, "active_turn_id") : null;
+  }
+
+  /** The turn of one thread that started last, through the index of its thread. */
+  readLastTurn(threadId: string): { turnId: string; startedAt: string; running: boolean } | null {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare(
+          `SELECT turn_id, started_at, status FROM projection_turns WHERE thread_id = ?
+           ORDER BY started_at DESC, last_event_sequence DESC LIMIT 1`,
+        )
+        .get(threadId),
+    );
+    return row
+      ? {
+          turnId: requiredStringColumn(row, "turn_id"),
+          startedAt: requiredStringColumn(row, "started_at"),
+          running: requiredStringColumn(row, "status") === "running",
+        }
+      : null;
   }
 
   /**

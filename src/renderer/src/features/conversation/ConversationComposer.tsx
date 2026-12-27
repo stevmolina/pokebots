@@ -924,6 +924,7 @@ export function ConversationComposer() {
               onAttach={channel?.attachmentsHidden?.() ? undefined : openAttachmentPicker}
               // The Photos grid needs this Mac's OS picker, so only the desktop app on macOS 13+ has it.
               onChoosePhotos={channel?.attachmentsHidden?.() ? undefined : surface.menu().onChoosePhotos}
+              onPointAndChat={surface.menu().onPointAndChat}
               onPickSkill={pickSkill()}
               onTeach={surface.menu().onTeach}
               onSideQuestion={askSideQuestion()}

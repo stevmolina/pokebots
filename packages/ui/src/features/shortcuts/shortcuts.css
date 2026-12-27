@@ -302,3 +302,35 @@
     transform: none;
   }
 }
+
+/* The control that records a shortcut, in a settings row. */
+.shortcut-recorder {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--openbot-space-1);
+}
+
+.shortcut-recorder-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.shortcut-recorder-field.ui-button {
+  min-width: 132px;
+  justify-content: center;
+}
+
+.shortcut-recorder[data-recording] .shortcut-recorder-field.ui-button {
+  border-color: var(--openbot-border-focus);
+  color: var(--openbot-text-muted);
+}
+
+.shortcut-recorder-hint {
+  max-width: 320px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-align: end;
+}

@@ -23,6 +23,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "退出 Pokebots 后，智能体会停止。请让它继续运行，以便它们完成工作。要再次显示窗口，请打开 Pokebots。",
   "menu.closeKeepRunning": "继续运行",
+  "menu.trayQuickChat": "快速聊天",
   "menu.trayOpen": "打开 Pokebots",
   "menu.trayQuit": "退出 Pokebots",
   "menu.trayTooltip": "Pokebots",

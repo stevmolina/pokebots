@@ -3,6 +3,7 @@ import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AttentionRegistry } from "../agent/attention-registry";
+import { CODING_SENDER_ID, isAutomaticSender } from "../agent/automatic-senders";
 import { CODING_WORK_BLOCK_END, CODING_WORK_BLOCK_START } from "../agent/developer-instructions";
 import type { AgentStore } from "../agent-store";
 import { type PullRequestRef, pullRequestKey, threadPullRequests } from "../agent-tasks/thread-pull-requests";
@@ -22,10 +23,6 @@ import type { CodingChat, CodingHost, CodingWork } from "./types";
 
 const logger = createOpenBotLogger("coding-completion");
 
-/** The sender id of a wake. The message has the author of a person, and no person wrote it. */
-export const CODING_SENDER_ID = "coding-completion";
-/** Senders of the host that the mailbox stores as people. Their text never starts, continues or changes work. */
-const HOST_SENDER_IDS: ReadonlySet<string> = new Set([CODING_SENDER_ID, "verified-work", "rooms"]);
 const WAKE_KEY_PREFIX = "coding-wake:";
 /** Longer than the engine keeps an unsettled wake. A key that goes too early would send its wake again. */
 const WAKE_KEY_MS = 90 * 24 * 60 * 60_000;
@@ -90,7 +87,7 @@ export interface CodingTurnBlock {
 
 /** Whether a person wrote this message. The host and agents also write messages with the author `user`. */
 export function isPersonSender(memberId: string | undefined): boolean {
-  return memberId === undefined || !HOST_SENDER_IDS.has(memberId);
+  return memberId === undefined || !isAutomaticSender({ id: memberId });
 }
 
 /** Whether the host wrote this message for coding work, so it must not count as activity of a person. */

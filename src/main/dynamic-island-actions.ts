@@ -15,6 +15,11 @@ export type CriticalAction = Extract<
   { type: "answer-prompt" | "respond-approval" | "send-message" | "stop-agent" }
 >;
 
+/** A message of Quick Chat can have files, which are drafts on the server of the agent. */
+export type SendMessageWithFiles = Extract<CriticalAction, { type: "send-message" }> & {
+  attachmentDraftIds: string[];
+};
+
 export interface DynamicIslandActionAgent {
   respondToPrompt(input: {
     requestId: string | number;
@@ -41,7 +46,7 @@ export interface DynamicIslandRemoteAgent {
 }
 
 export const performDynamicIslandCriticalAction = Effect.fn("DynamicIsland.criticalAction")(function* (
-  action: CriticalAction,
+  action: CriticalAction | SendMessageWithFiles,
   local: DynamicIslandActionAgent,
   remote: DynamicIslandRemoteAgent,
   decoders: { decodeVoid: (value: unknown) => void; decodeQueuedMessageReceipt: (value: unknown) => unknown },
@@ -49,7 +54,12 @@ export const performDynamicIslandCriticalAction = Effect.fn("DynamicIsland.criti
 ) {
   const { decodeVoid, decodeQueuedMessageReceipt } = decoders;
   if (action.type === "send-message") {
-    const input = { agentId: action.agentId, text: action.text, clientMessageId: action.clientMessageId };
+    const input = {
+      agentId: action.agentId,
+      text: action.text,
+      clientMessageId: action.clientMessageId,
+      ...("attachmentDraftIds" in action ? { attachmentDraftIds: action.attachmentDraftIds } : {}),
+    };
     return yield* action.serverId === LOCAL_SERVER_ID
       ? local.sendMessage(input, sender()).pipe(Effect.asVoid)
       : remote

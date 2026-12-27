@@ -3,6 +3,7 @@ import {
   type FileQuoteTarget,
   fileQuoteId,
   fileQuoteTarget,
+  isScreenQuoteId,
   limitedQuoteText,
 } from "@pokebots/contracts/chat-tag-references";
 import { isNarrationItemId } from "@pokebots/contracts/conversation-narration";
@@ -2166,6 +2167,8 @@ export function createConversationViewScope(props: ConversationProps) {
 
   /** Scrolls to the passage that a quote points to and marks it. A file passage opens in the side panel. */
   function openQuote(messageId: string, text: string) {
+    // A part of the screen is in no message and no file, so there is nothing to show.
+    if (isScreenQuoteId(messageId)) return;
     stopRevealingFileQuote();
     const file = fileQuoteTarget(messageId);
     if (file) {

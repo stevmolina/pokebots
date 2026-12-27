@@ -34,8 +34,10 @@ import { messages as preview } from "./preview";
 import { messages as prompt } from "./prompt";
 import { messages as provider } from "./provider";
 import { messages as queue } from "./queue";
+import { messages as quickChat } from "./quickChat";
 import { messages as remoteDesktop } from "./remoteDesktop";
 import { messages as routine } from "./routine";
+import { messages as screenPicker } from "./screenPicker";
 import { messages as server } from "./server";
 import { messages as settings } from "./settings";
 import { shared } from "./shared";
@@ -91,6 +93,7 @@ export const tr = {
   ...plugin,
   ...customProvider,
   ...update,
+  ...screenPicker,
   ...server,
   ...team,
   ...remoteDesktop,
@@ -109,6 +112,7 @@ export const tr = {
   ...importAgent,
   ...files,
   ...island,
+  ...quickChat,
   ...computerUse,
   ...connector,
   ...vault,

@@ -576,6 +576,7 @@ export const messages = {
   "chat.reference.kind.mcp": "خادم MCP",
   "chat.reference.kind.plugin": "مكوّن إضافي",
   "chat.reference.kind.quote": "اقتباس",
+  "chat.reference.kind.screen": "الشاشة",
   "chat.reference.kind.skill": "مهارة",
   "chat.reference.open.agent": "فتح الوكيل {name}",
   "chat.reference.open.mcp": "فتح MCP {name}",

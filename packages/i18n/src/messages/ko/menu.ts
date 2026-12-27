@@ -21,6 +21,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "Pokebots을 종료하면 에이전트가 멈춰요. 작업이 끝나도록 계속 실행해 두세요. 창을 다시 보려면 Pokebots을 여세요.",
   "menu.closeKeepRunning": "계속 실행",
+  "menu.trayQuickChat": "빠른 채팅",
   "menu.trayOpen": "Pokebots 열기",
   "menu.trayQuit": "Pokebots 종료",
   "menu.trayTooltip": "Pokebots",

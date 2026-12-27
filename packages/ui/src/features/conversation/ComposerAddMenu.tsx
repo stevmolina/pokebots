@@ -9,6 +9,7 @@ import {
   Image,
   MessageCirclePlus,
   MessageCircleQuestionMark,
+  MousePointerClick,
   Plus,
   Puzzle,
   Smartphone,
@@ -30,6 +31,8 @@ export interface ComposerAddMenuProps {
   onAttach?: (() => void) | undefined;
   /** Opens the photo library picker of the system. Without it, the menu has no Photos item. */
   onChoosePhotos?: (() => void) | undefined;
+  /** Opens Quick Chat with the screen picker for this agent. Without it, no Point and Chat item. */
+  onPointAndChat?: (() => void) | undefined;
   /** Opens the skill picker of the editor, after the menu gave the focus back. Without it, no skill item. */
   onPickSkill?: (() => void) | undefined;
   /** Starts the recording of a task that the user shows in the browser. Without it, no teach item. */
@@ -58,7 +61,7 @@ export interface ComposerAddMenuProps {
 
 /**
  * The "+" menu of a message box. Three rows stay on top: the first three of Attach files, Photos, Use a
- * skill and Create an Artifact that the host gives. Teach a task, the side question, the voice
+ * skill and Create an Artifact that the host gives, then Point and Chat and the device. Teach a task, the side question, the voice
  * conversation and an Artifact that did not fit sit under More. New chat comes last, after a separator.
  */
 export function ComposerAddMenu(props: ComposerAddMenuProps) {
@@ -143,6 +146,14 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                 <DropdownMenu.Item onSelectAfterClose={() => create()()}>
                   <Sparkles aria-hidden="true" />
                   <span>{t("composer.add.artifact")}</span>
+                </DropdownMenu.Item>
+              )}
+            </Show>
+            <Show when={props.onPointAndChat}>
+              {(point) => (
+                <DropdownMenu.Item onSelectAfterClose={() => point()()}>
+                  <MousePointerClick aria-hidden="true" />
+                  <span>{t("quickChat.point.start")}</span>
                 </DropdownMenu.Item>
               )}
             </Show>

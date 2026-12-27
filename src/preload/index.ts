@@ -355,6 +355,13 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
+import {
+  decodeQuickChatAction,
+  decodeQuickChatPresentation,
+  decodeQuickChatSettings,
+  decodeQuickChatShown,
+  decodeQuickChatState,
+} from "./quick-chat-decoding";
 import { decodeRoomsResultFromMain } from "./rooms-decoding";
 import { decodeRoutineFlowCanvas, decodeRoutineFlowLink } from "./routine-flow-decoding";
 import {
@@ -362,6 +369,7 @@ import {
   decodeRoutineResultDestination,
   decodeRoutineResultOptions,
 } from "./routine-result-decoding";
+import { decodeOptionalScreenPickerView, decodeScreenPickerView } from "./screen-picker-decoding";
 import { decodeSharedRoomsResultFromMain } from "./shared-rooms-decoding";
 import {
   decodeShiplyControlFromMain,
@@ -957,6 +965,27 @@ const openbotApi: OpenBotDesktopApi = {
     listDisplays: decodeAgentDockDisplays,
     drag: decodeVoid,
     moved: decodeAgentDockOffset,
+  }),
+  screenPicker: bridgeGroup(IPC_ENDPOINTS.screenPicker, {
+    input: decodeVoid,
+    getView: decodeOptionalScreenPickerView,
+    view: decodeScreenPickerView,
+  }),
+  quickChat: bridgeGroup(IPC_ENDPOINTS.quickChat, {
+    publishPresentation: decodeVoid,
+    getPresentation: decodeQuickChatPresentation,
+    presentation: decodeQuickChatPresentation,
+    getState: decodeQuickChatState,
+    state: decodeQuickChatState,
+    performAction: decodeVoid,
+    action: decodeQuickChatAction,
+    setInteractive: decodeVoid,
+    setInputRegion: decodeVoid,
+    getSettings: decodeQuickChatSettings,
+    setPreference: decodeQuickChatSettings,
+    settings: decodeQuickChatSettings,
+    open: decodeVoid,
+    shown: decodeQuickChatShown,
   }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,

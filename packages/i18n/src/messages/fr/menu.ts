@@ -23,6 +23,7 @@ export const messages = {
   "menu.closeWorkingBody":
     "Si vous quittez Pokebots, les agents s’arrêtent. Laissez-le tourner pour qu’ils terminent. Pour revoir la fenêtre, ouvrez Pokebots.",
   "menu.closeKeepRunning": "Continuer",
+  "menu.trayQuickChat": "Chat rapide",
   "menu.trayOpen": "Ouvrir Pokebots",
   "menu.trayQuit": "Quitter Pokebots",
   "menu.trayTooltip": "Pokebots",

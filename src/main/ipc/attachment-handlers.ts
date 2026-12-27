@@ -581,8 +581,9 @@ const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function*
   return yield* uploadRemoteFiles(remoteServers, serverId, files);
 });
 
-const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
-  remoteServers: AttachmentIpcDependencies["remoteServers"],
+/** Puts files on a joined server as drafts of a message. Quick Chat also sends its pictures with it. */
+export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
+  remoteServers: Pick<RemoteServerManager, "supportsCapability" | "uploadAttachment">,
   serverId: string,
   input: ImportAttachmentsInput,
 ) {
@@ -623,7 +624,7 @@ const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(funct
  * import reports the bytes of a single file; several files at once would mix their progress.
  */
 function uploadRemoteFiles(
-  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  remoteServers: Pick<RemoteServerManager, "uploadAttachment">,
   serverId: string,
   files: { name: string; mimeType: string; bytes: Uint8Array }[],
   requestId?: string,
@@ -649,7 +650,7 @@ function uploadRemoteFiles(
 
 /** A host without `any-file-attachments` refuses a name with no known type. */
 function assertRemoteAttachmentNames(
-  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  remoteServers: Pick<RemoteServerManager, "supportsCapability">,
   serverId: string,
   names: readonly string[],
 ): void {
@@ -658,7 +659,7 @@ function assertRemoteAttachmentNames(
 }
 
 function assertRemoteAttachmentSupport(
-  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  remoteServers: Pick<RemoteServerManager, "supportsCapability">,
   serverId: string,
   names: readonly string[],
 ): void {

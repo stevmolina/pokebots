@@ -39,6 +39,7 @@ import { QueueEditRejectedError } from "@pokebots/contracts/team-protocol/queue-
 import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
+import { isAutomaticSender } from "./agent/automatic-senders";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -73,6 +74,18 @@ export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 /** The key of a teammate's result that went back to the queue after a restart (`requeueResultAfterRestart`). */
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 export const AGENT_TASK_START_KEY_PREFIX = "start-task:";
+/** The end of the reason that the boot recovery stores. Rows from before a rename start with another name. */
+const RESTART_REASON_END = " restarted before this delivery reached a confirmed terminal state.";
+
+/** Whether a restart or a crash ended the turn of this delivery. A person's Stop stores no reason. */
+export function interruptedByRestart({ status, error }: Pick<QueueDelivery, "status" | "error">): boolean {
+  return status === "interrupted" && error?.endsWith(RESTART_REASON_END) === true;
+}
+
+/** The id of the result of a launched task. A turn after the first result has a result of its own. */
+export function launchResultId(deliveryId: string, laterTurnId?: string): string {
+  return `agent-task-result:${deliveryId}${laterTurnId ? `:${laterTurnId}` : ""}`;
+}
 
 /** Host-only return address and member permissions for a brief sent by start_agent_task. */
 export interface AgentTaskRequest {
@@ -335,6 +348,8 @@ export interface DeliveryContext {
   channelId?: string;
   /** The side thread that an agent sent the message from. */
   senderTaskId?: string;
+  /** The person that the host saw send the message, or an automatic sender of the host. */
+  senderMember?: ConversationMessageSender;
   /** True when `openbot.start_task` created this delivery as the opening brief of a side thread. */
   agentTaskStart?: true;
   /** This request asks Claude for one claude.ai artifact. */
@@ -1221,6 +1236,19 @@ export class MailboxStore {
   /** The side thread that a message went to, or null for an agent's own chat. */
   taskIdOfMessage(messageId: string): string | null {
     return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
+  }
+
+  /** The side threads that a person wrote in, that the host wrote in itself, and with a message of a routine. */
+  taskSenders(): { people: Set<string>; automatic: Set<string>; routines: Set<string> } {
+    const people = new Set<string>();
+    const automatic = new Set<string>();
+    const routines = new Set<string>();
+    for (const { taskId, sender, senderMember } of this.#state.messages) {
+      if (!taskId) continue;
+      if (sender.kind === "routine") routines.add(taskId);
+      if (sender.kind === "user") (isAutomaticSender(senderMember) ? automatic : people).add(taskId);
+    }
+    return { people, automatic, routines };
   }
 
   /** The side threads that `start_agent_task` made. */
@@ -2460,6 +2488,22 @@ export class MailboxStore {
     );
   }
 
+  /** The time of the newest result or reply that the sender of this request got for it, or null. */
+  lastResultAt({ delivery }: DeliveryContext): string | null {
+    const first = launchResultId(delivery.id);
+    const messages = this.#state.messages.filter(
+      (message) =>
+        message.replyToMessageId === delivery.messageId &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId === delivery.recipientAgentId,
+    );
+    const results = this.#state.deliveries.filter(({ id }) => id === first || id.startsWith(`${first}:`));
+    return [...messages, ...results].reduce<string | null>(
+      (newest, { createdAt }) => (newest !== null && newest >= createdAt ? newest : createdAt),
+      null,
+    );
+  }
+
   /** The original brief of a launched task, even after its delivery ends. */
   launchedTaskDelivery(taskId: string): DeliveryContext | null {
     const request = this.#state.messages.find((message) => message.taskId === taskId && message.agentTaskRequest);
@@ -2468,8 +2512,8 @@ export class MailboxStore {
   }
 
   /**
-   * Who sent the first message of each side thread that an agent opened, by task id, for the link of the
-   * threads from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
+   * Who sent the first message of each side thread that an agent opened, by task id, to settle the threads
+   * from before the host stored it. `launched` is a brief of `start_agent_task`, which names its
    * chat in `threadId`; for another message `taskId` is the side thread that it came from.
    */
   delegationOrigins(): Map<
@@ -2721,6 +2765,13 @@ export class MailboxStore {
           delivery.turnId === turnId &&
           (delivery.status === "starting" || delivery.status === "running"),
       ),
+    );
+  }
+
+  /** The deliveries of this agent whose last turn was `turnId`, in any status. */
+  allDeliveriesOfTurn(agentId: string, turnId: string): DeliveryContext[] {
+    return this.#contexts(
+      this.#state.deliveries.filter((delivery) => delivery.recipientAgentId === agentId && delivery.turnId === turnId),
     );
   }
 
@@ -4393,6 +4444,7 @@ export class MailboxStore {
       ...(delivery.planContinuation ? { planContinuation: delivery.planContinuation } : {}),
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
+      ...(message.senderMember ? { senderMember: message.senderMember } : {}),
       // A start_task brief is a message from the agent to itself. A later message to another
       // session of the same agent is not, so the prompt must not treat every self-message as a brief.
       ...(message.sender.kind === "agent" &&

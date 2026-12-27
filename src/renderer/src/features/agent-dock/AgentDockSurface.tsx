@@ -1,16 +1,11 @@
 import type {
-  AgentApproval,
   AgentDockAction,
-  AgentDockApproval,
   AgentDockChannel,
   AgentDockPresentation,
   AgentDockSeatRef as AgentDockSeatContract,
-  AgentRuntimeApproval,
 } from "@pokebots/contracts/ipc";
-import type { AgentMessage } from "@pokebots/ui/data";
 import {
   AgentDock,
-  type AgentDockChatAnswers,
   type AgentDockChatModel,
   type AgentDockSeat,
   type AgentDockSeatRef,
@@ -29,6 +24,7 @@ import {
   AGENT_DOCK_STRIP_WIDTH,
   AgentDockEdgeStrip,
 } from "./AgentDockEdgeStrip";
+import { dockChatAnswers, dockChatModel, EMPTY_DOCK_CHAT } from "./agent-dock-chat";
 import { agentDockPort } from "./agent-dock-port";
 import { createAgentDockVoice } from "./agent-dock-voice";
 
@@ -362,98 +358,12 @@ export function AgentDockSurface() {
   const availableChannels = createMemo(() => (presentation()?.availableChannels ?? []).map(uiChannel));
   const chats = createMemo(() => {
     const bySeat = new Map<string, AgentDockChatModel>();
-    for (const chat of presentation()?.chats ?? []) {
-      const messages = chat.messages.map(
-        (message): AgentMessage => ({
-          id: message.id,
-          author: message.author,
-          ...(message.senderAgentId ? { senderAgentId: message.senderAgentId } : {}),
-          ...(message.senderMember ? { senderMember: message.senderMember } : {}),
-          kind: message.kind,
-          body: message.body,
-          time: "",
-          attachments: message.attachments,
-        }),
-      );
-      bySeat.set(agentDockSeatKey(chat.seat), {
-        messages,
-        working: chat.working,
-        wait: chat.wait,
-        approval: chat.approval ? { approval: shownApproval(chat.approval), attempt: chat.approval.attempt } : null,
-        prompt: chat.prompt,
-        takeover: chat.takeover,
-        usageLimit: chat.usageLimit,
-      });
-    }
+    for (const chat of presentation()?.chats ?? []) bySeat.set(agentDockSeatKey(chat.seat), dockChatModel(chat));
     return bySeat;
   });
   const agents = createMemo(() => [...(presentation()?.agents ?? [])]);
   const results = createMemo(() => [...(presentation()?.results ?? [])]);
-  const chat = (seat: AgentDockSeatRef): AgentDockChatModel =>
-    chats().get(agentDockSeatKey(seat)) ?? {
-      messages: [],
-      working: false,
-      wait: null,
-      approval: null,
-      prompt: null,
-      takeover: null,
-      usageLimit: null,
-    };
-  /**
-   * The main renderer answers the requests of the chat. A failed answer comes back as a new attempt of
-   * the same request, so the card shows its controls again. A password or a code goes to main from this
-   * window, and not through the main renderer.
-   */
-  const answersFor = (server: string): AgentDockChatAnswers => ({
-    approval: async (approval, decision) => {
-      await perform({
-        type: "respond-approval",
-        serverId: server,
-        agentId: approval.agentId,
-        requestId: approval.requestId,
-        decision,
-      });
-      return true;
-    },
-    prompt: async (prompt, answers) => {
-      await perform({
-        type: "answer-prompt",
-        serverId: server,
-        agentId: prompt.agentId,
-        threadId: prompt.threadId,
-        requestId: prompt.requestId,
-        answers,
-      });
-      return true;
-    },
-    takeover: async ({ request }, decision) => {
-      await perform({
-        type: "respond-takeover",
-        serverId: server,
-        agentId: request.agentId,
-        threadId: request.threadId,
-        requestId: request.requestId,
-        decision,
-      });
-      return true;
-    },
-    secret: (_takeover, input) => agentDockPort().agent.respondToBrowserSecret(input, server),
-    usageLimitSend: async (limit, option, remember) => {
-      await perform({
-        type: "usage-limit-send",
-        serverId: server,
-        agentId: limit.agentId,
-        optionKey: option.key,
-        remember,
-      });
-      // The result comes with a later presentation: the card goes, or a failure shows it again. Until
-      // then the card stays busy, so this promise does not settle.
-      await new Promise<never>(() => undefined);
-    },
-    usageLimitWait: (limit) =>
-      void perform({ type: "usage-limit-wait", serverId: server, agentId: limit.agentId }).catch(() => undefined),
-  });
-
+  const chat = (seat: AgentDockSeatRef): AgentDockChatModel => chats().get(agentDockSeatKey(seat)) ?? EMPTY_DOCK_CHAT;
   const serverId = createMemo(() => presentation()?.serverId ?? null);
   const voice = createAgentDockVoice(() => serverId() ?? "local");
   /* A dock of another server starts with no chat, shelf or drag: the old dock reports no end when it goes. */
@@ -543,7 +453,7 @@ export function AgentDockSurface() {
             onOpenWindow={(agentId) =>
               void perform({ type: "open-window", serverId: server, agentId }).catch(() => undefined)
             }
-            answers={answersFor(server)}
+            answers={dockChatAnswers(server, perform)}
             agents={agents()}
             onSelectAgent={(agentId) =>
               void perform({ type: "open-agent", serverId: server, agentId }).catch(() => undefined)
@@ -589,11 +499,4 @@ function seatRefOf(seat: AgentDockPresentation["seats"][number]): AgentDockSeatR
 /** A plain seat for the action: the dock state can hold a store copy. */
 function contractSeat(seat: AgentDockSeatRef): AgentDockSeatContract {
   return seat.kind === "channel" ? { kind: "channel", id: seat.id } : { kind: "agent", id: seat.id };
-}
-
-/** The approval as the card reads it. A cut approval gets its runtime mark back, so the card offers only Deny. */
-function shownApproval(current: AgentDockApproval): AgentApproval {
-  if (!current.cut) return current.approval;
-  const cut: AgentRuntimeApproval = { ...current.approval, truncated: true };
-  return cut;
 }

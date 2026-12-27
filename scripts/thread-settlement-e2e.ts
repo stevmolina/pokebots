@@ -1590,3 +1590,17 @@ try {
 }
 if (failures.length > 0) throw failures[0];
 await import("./verified-work-e2e");
+// These rules decide whether a chat can settle, so CI checks them with this script, one after the other.
+for (const script of [
+  "worker-report-e2e.ts",
+  "coding-completion-e2e.ts",
+  "coding-github-e2e.ts",
+  "coding-completion-host-e2e.ts",
+]) {
+  const run = Bun.spawn([process.execPath, resolve(import.meta.dirname, script)], {
+    stdin: "ignore",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  assert.equal(await run.exited, 0, `${script} failed`);
+}
