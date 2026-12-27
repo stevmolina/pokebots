@@ -104,6 +104,12 @@ export class RemoteMediaStreams {
     // The size of the file comes with any part, and usually this one is the first that the player gets.
     const asked = Number(/^bytes=(\d+)-/u.exec(range)?.[1] ?? 0);
     const generation = this.#generationOf(serverId);
+    // The start of a file, with the next part at the same time: a short clip then needs one wait less. A file
+    // of one part has no next part, and its error has no reader.
+    if (asked === 0) {
+      this.#start(file, 0, reader);
+      this.#start(file, 1, reader);
+    }
     const first = yield* Effect.result(
       this.#whileHungry(serverId, this.#part(file, Math.floor(asked / MEDIA_PART_BYTES), reader)),
     );
