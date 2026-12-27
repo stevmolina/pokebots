@@ -145,7 +145,7 @@ export function useThreadActions(
               title: t("common.delegated.promote"),
               image: "bubble.left.and.bubble.right",
               attributes: { disabled: busy },
-            },
+            } satisfies MenuAction,
           ]
         : []),
       ...(editable
