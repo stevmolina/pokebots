@@ -82,6 +82,7 @@ async function send(method: string, path: string, dependencies: TeamRouteDepende
     protocol: 3,
     capabilities: new Set(),
     member: OWNER,
+    localAccess: false,
     token: "token-a",
     agentLevel: () => "manage",
     sessionId: "session-a",

@@ -104,6 +104,7 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 
+const { SIGNED_OUT_CHANNEL_MEMBER_ID } = await import("@pokebots/contracts/ipc");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
@@ -115,6 +116,7 @@ const { AgentImportService } = await import("../src/main/agent-import-service");
 const { localAccessIpcHandlers } = await import("../src/main/ipc/local-access-handlers");
 const { createLocalAccessPreferenceStore } = await import("../src/main/local-access");
 const { LocalAccessServer } = await import("../src/main/local-access-server");
+const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { SkillMarketplaceService } = await import("../src/main/skill-marketplace-service");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
@@ -297,6 +299,8 @@ try {
       resolveApiUrl: () => "",
     },
     () => agents.listAgents(),
+    () => Effect.void,
+    new LocalSkillLibrary(join(userData, "local-skills"), () => agents.listAgents()),
   );
   const remote: { agentsOnlyFor?: (memberId: string) => readonly string[] } = {};
   const server = new TeamApiServer({
@@ -311,8 +315,8 @@ try {
     agentImport: new AgentImportService(
       agents,
       {
-        library: () => ({ list: unused, create: unused, revise: unused, withdraw: unused }),
-        installLocal: () => Effect.void,
+        library: () => skills.requireLocalLibrary(),
+        installLocal: (input) => skills.installLocal(input),
       },
       () => ({ id: "local", name: "Local" }),
       () => "UTC",
@@ -614,6 +618,136 @@ try {
   }
   await useAllowedRoutes("signed out", port, token);
 
+  // ---- Less than an admin: files stay in the workspace, and an import changes nothing that is shared ----
+  const agentAccess = agents.listAgents().find((item) => item.id === agent.id)?.access;
+  const workspace = agent.workspacePath;
+  const outsideFolder = join(root, "outside");
+  const outsideFile = join(outsideFolder, "secret.txt");
+  mkdirSync(outsideFolder);
+  writeFileSync(outsideFile, "outside");
+  symlinkSync(outsideFile, join(workspace, "link.txt"));
+  symlinkSync(outsideFolder, join(workspace, "link-folder"));
+  check("the agent of the file checks has full access", agentAccess !== "workspace", agentAccess);
+  const readFile = (path: string) =>
+    send(port, { token, path: `/v1/workspace-files?botId=${agent.id}&path=${encodeURIComponent(path)}` });
+  for (const path of [
+    outsideFile,
+    tokenFile,
+    "/etc/hostname",
+    `file://${outsideFile}`,
+    "../../../../../../../etc/hostname",
+    "link.txt",
+    "link-folder/secret.txt",
+    "~/.profile",
+  ]) {
+    const answer = await readFile(path);
+    check(`the file ${path.replace(root, "<root>")} outside the workspace is refused`, answer.status === 404, {
+      ...summary(answer),
+    });
+  }
+  check("a file in the workspace is still readable", (await readFile(join(workspace, "note.txt"))).status === 200);
+  const listFolder = (path: string) =>
+    send(port, { method: "POST", path: "/v1/workspace-directory", token, body: { agentId: agent.id, path } });
+  for (const path of ["/etc", "..", "link-folder", folder, outsideFolder, "~"]) {
+    const answer = await listFolder(path);
+    check(`the folder ${path.replace(root, "<root>")} outside the workspace is refused`, answer.status === 404, {
+      ...summary(answer),
+    });
+  }
+  const listing = await listFolder(".");
+  check(
+    "the list of the workspace leaves out the links that go outside",
+    listing.status === 200 && listing.text.includes("note.txt") && !listing.text.includes('"link'),
+    summary(listing),
+  );
+
+  const exportOf = (skill: string, withChannel: boolean) =>
+    zipSync({
+      "export/openbot-import.json": strToU8(
+        JSON.stringify({
+          format: "openbot-agent-import",
+          version: 1,
+          source: { app: "bot-os", exportedAt: "2026-11-09T10:00:00Z" },
+          agents: [
+            {
+              key: "one",
+              name: "Import with a skill",
+              title: "",
+              description: "Imported.",
+              avatar: null,
+              skills: ["agents/one/skills/shared-skill"],
+              routines: [],
+              memories: [],
+              files: null,
+            },
+          ],
+          ...(withChannel
+            ? {
+                channels: [
+                  {
+                    key: "room",
+                    name: "Imported channel",
+                    members: ["one"],
+                    routines: [
+                      {
+                        name: "Active routine",
+                        instruction: "Say hello.",
+                        active: true,
+                        timezone: "UTC",
+                        schedule: { kind: "daily", time: "09:00" },
+                      },
+                    ],
+                    memories: [],
+                  },
+                ],
+              }
+            : {}),
+        }),
+      ),
+      "export/agents/one/skills/shared-skill/SKILL.md": strToU8(
+        `---\nname: shared-skill\ndescription: A shared skill.\n---\n${skill}\n`,
+      ),
+    });
+  const stageImport = async (bytes: Uint8Array) =>
+    text((await send(port, { method: "POST", path: "/v1/agent-import/stage", token, bytes })).body, "token");
+  const applyImport = (staged: string, channelKeys: unknown) =>
+    send(port, {
+      method: "POST",
+      path: "/v1/agent-import/apply",
+      token,
+      body: { token: staged, keys: ["one"], channelKeys, timezone: "UTC" },
+    });
+  const agentCount = agents.listAgents().length;
+  const channelCount = agents.channels.store.list(SIGNED_OUT_CHANNEL_MEMBER_ID).length;
+  const withChannel = await stageImport(exportOf("First text.", true));
+  for (const channelKeys of [["room"], ["missing"], "room", null, { length: 0 }]) {
+    const answer = await applyImport(withChannel, channelKeys);
+    check(`an import with channelKeys ${JSON.stringify(channelKeys)} is 400`, answer.status === 400, summary(answer));
+  }
+  check("a refused import made no agent", agents.listAgents().length === agentCount);
+  const library = () => runCauseEffect(skills.requireLocalLibrary().list());
+  const firstImport = await applyImport(withChannel, []);
+  const firstLibrary = (await library()).map((skill) => `${skill.slug}:${skill.version}`);
+  check(
+    "an import of the agents only makes no channel, and saves its new skill",
+    firstImport.status === 200 &&
+      agents.channels.store.list(SIGNED_OUT_CHANNEL_MEMBER_ID).length === channelCount &&
+      firstLibrary.join() === "shared-skill:1",
+    [summary(firstImport), firstLibrary],
+  );
+  const secondImport = await applyImport(await stageImport(exportOf("Changed text.", false)), []);
+  const librarySkills = await library();
+  check(
+    "an import does not change a skill that the library already has, and says so",
+    secondImport.status === 200 &&
+      agents.listAgents().length === agentCount + 2 &&
+      librarySkills.map((skill) => `${skill.slug}:${skill.version}`).join() === "shared-skill:1" &&
+      !JSON.stringify(librarySkills).includes("Changed text.") &&
+      isDynamicRecord(secondImport.body) &&
+      items(secondImport.body.warnings).length > 0,
+    [summary(secondImport), librarySkills.map((skill) => skill.version)],
+  );
+
   // ---- The request gate ----
   const status = async (input: Call) => (await send(port, input)).status;
   const before = reached;
@@ -739,6 +873,11 @@ try {
     ["GET", "/v1/agents;x=1"],
     ["GET", "/v1/agents%00"],
     ["GET", "/v1/agents%3Fx"],
+    ["GET", "/\\evil/v1/agents"],
+    ["GET", "/v1/x/../agents"],
+    ["GET", "/v1/./agents"],
+    ["GET", "/v1/agents#x"],
+    ["GET", "/v1/agents?x#y"],
     ["DELETE", `${a}/memories/%2e%2e`],
     ["DELETE", `${a}/memories/..`],
     ["DELETE", `${a}/memories/x%2f..%2f..`],
@@ -847,12 +986,21 @@ try {
     alone: remote.agentsOnlyFor?.(ownerId).length ?? 0,
     storedFile: readFileSync(join(userData, "openbot-team-server-v2.json"), "utf8").includes("local-access"),
   });
+  const ownerSession = await runCauseEffect(team.loginWithAccount(account("first")));
+  const asOwner = await send(teamPort, {
+    path: `/v1/workspace-files?botId=${agent.id}&path=${encodeURIComponent(outsideFile)}`,
+    token: ownerSession.sessionToken,
+    headers: { Host: `127.0.0.1:${teamPort}` },
+  });
+  check("the owner still reads a file outside the workspace on the Team API", asOwner.text === "outside", {
+    ...summary(asOwner),
+  });
   const membersOn = memberState();
   await useAllowedRoutes("signed in", port, token);
   const afterUse = memberState();
   const total = agents.listAgents().length;
   check(
-    "the member list has only the owner, the owner stays the only member, and no file names the principal",
+    "the member list has only the owner, the owner stays the only member, and the team store does not name the principal",
     membersOn.ids.length === 1 &&
       afterUse.ids.join() === membersOn.ids.join() &&
       afterUse.alone === total &&

@@ -19,10 +19,11 @@ export const LOCAL_ACCESS_CAPABILITY = "local-access-v1";
 const LOCAL_ACCESS_NAME = "Bot OS (this computer)";
 
 /**
- * The caller of a request that the local access listener authenticated. It lives in memory only, and
+ * The caller of a request that the local access listener authenticated. No sign-in gives it, and
  * `TeamStore` does not know it: a stored member would take a seat, show in the member lists, and be
  * disabled by the account sync. The routes get this object, never an ID to look up, so a stored member
- * who has the same ID keeps their own role.
+ * who has the same ID keeps their own role. The ID can be in the records of what the caller did, such as
+ * the events and receipts of an import. It is a label there and gives no access.
  */
 export const LOCAL_ACCESS_PRINCIPAL: Readonly<TeamMemberSummary> = Object.freeze({
   id: "local-access",
@@ -58,7 +59,7 @@ export function createLocalAccessPreferenceStore(path: string): LocalAccessPrefe
 }
 
 /** What the listener checks in the body before the routes get it. */
-export type LocalAccessBodyRule = "agent-profile" | "agent-owner";
+export type LocalAccessBodyRule = "agent-profile" | "agent-owner" | "agents-only";
 
 interface LocalAccessRoute {
   method: string;
@@ -89,7 +90,7 @@ const LOCAL_ACCESS_ROUTES: readonly LocalAccessRoute[] = [
   { method: "POST", path: ROUTINES_ONCE_ROUTES.create, body: "agent-owner" },
   { method: "POST", path: ROUTINES_ONCE_ROUTES.update, body: "agent-owner" },
   { method: "POST", path: AGENT_IMPORT_ROUTES.stage },
-  { method: "POST", path: AGENT_IMPORT_ROUTES.apply },
+  { method: "POST", path: AGENT_IMPORT_ROUTES.apply, body: "agents-only" },
   { method: "POST", path: AGENT_INSTRUCTIONS_ROUTES.read },
   { method: "POST", path: AGENT_INSTRUCTIONS_ROUTES.save },
   { method: "POST", path: SKILLS_ADMIN_ROUTES.list },
@@ -100,19 +101,21 @@ const LOCAL_ACCESS_ROUTES: readonly LocalAccessRoute[] = [
 
 /**
  * The allowed route of a request, or null. `target` is parsed as `TeamApiServer` parses it, so both
- * decide on the same path. A target that is not a plain path, such as `//host/x`, is refused.
+ * decide on the same path. Its path must already be in the form that the parser gives, so `/v1/x/../agents`,
+ * `/\\host/v1/agents` and a target with a fragment are refused: no program needs them.
  */
 export function localAccessRoute(
   method: string,
   target: string,
 ): { path: string; body: LocalAccessBodyRule | null } | null {
-  if (!/^\/(?!\/)/u.test(target)) return null;
+  if (target.includes("#")) return null;
   let path: string;
   try {
     path = new URL(target, "http://127.0.0.1").pathname;
   } catch {
     return null;
   }
+  if (path !== target.split("?", 1)[0]) return null;
   if (method === "GET" && path === TEAM_API_ROUTES.identity) return { path, body: null };
   const route = LOCAL_ACCESS_ROUTES.find(
     (candidate) =>
@@ -131,6 +134,10 @@ export function localAccessBodyIssue(rule: LocalAccessBodyRule, value: unknown):
     return Object.keys(value).every((key) => AGENT_PROFILE_FIELDS.has(key))
       ? null
       : "Only name and description can change here.";
+  if (rule === "agents-only")
+    return Array.isArray(value.channelKeys) && value.channelKeys.length === 0
+      ? null
+      : "An import cannot make channels here. Send an empty channelKeys list.";
   // The once routes also serve the routines of channels, which the switch does not give.
   return isDynamicRecord(value.owner) && value.owner.kind === "agent" ? null : "The owner must be an agent.";
 }

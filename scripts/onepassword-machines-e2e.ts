@@ -228,6 +228,7 @@ async function serveHost(request: IncomingMessage, response: ServerResponse): Pr
       protocol: 10,
       capabilities: new Set<string>(server.capable ? [ONEPASSWORD_CONNECTOR_CAPABILITY] : []),
       member,
+      localAccess: false,
       token: "session",
       sessionId: "session",
       sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),

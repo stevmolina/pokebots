@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { LocalAccessStatus } from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@pokebots/logging";
-import { Effect, Schema, Semaphore } from "effect";
+import { Effect, Result, Schema, Semaphore } from "effect";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
@@ -18,6 +18,11 @@ const logger = createOpenBotLogger("local-access");
 
 const TOKEN_FILE = "token";
 const URL_FILE = "url";
+/**
+ * How long a stop waits for the requests that run. It is less than the limit of one quit step
+ * (`TeardownRegistry`), so the port closes in that step.
+ */
+const DRAIN_LIMIT_MS = 5_000;
 /** The two files, and what a crash in the middle of a write leaves beside them. */
 const OWN_FILE = /^(?:token|url)(?:\.[0-9a-f-]{36}\.tmp)?$/u;
 
@@ -37,6 +42,8 @@ export interface LocalAccessServerOptions {
   serverName: string;
   /** Runs an allowed request on the Team API routes as `LOCAL_ACCESS_PRINCIPAL`. */
   handle: (request: IncomingMessage, response: ServerResponse) => Promise<void>;
+  /** How long a stop waits for the requests that run. */
+  drainLimitMs?: number;
 }
 
 /**
@@ -53,6 +60,8 @@ export class LocalAccessServer {
   readonly #lock = Semaphore.makeUnsafe(1);
   #server: Server | null = null;
   #port = 0;
+  /** The requests that the Team API routes work on, each until its answer is sent. */
+  readonly #running = new Set<Promise<void>>();
   /** The hash of the token, or null while no token is valid. */
   #tokenHash: Buffer | null = null;
   #ready = false;
@@ -150,7 +159,7 @@ export class LocalAccessServer {
     registerSecretValue(token);
     const { root } = this.#options;
     yield* Effect.gen({ self: this }, function* () {
-      const server = createServer((request, response) => void this.#handle(request, response));
+      const server: Server = createServer((request, response) => void this.#handle(server, request, response));
       // No WebSocket and no other protocol: nothing here reads an upgraded socket.
       server.on("upgrade", (_request, socket) => {
         socket.on("error", () => undefined);
@@ -178,19 +187,51 @@ export class LocalAccessServer {
 
   readonly #close = Effect.fn("LocalAccessServer.close")(function* (this: LocalAccessServer) {
     const server = this.#server;
+    // From here no request starts: a new one has no valid token, and one that still sends its body is
+    // refused before it reaches the routes.
     this.#server = null;
     this.#tokenHash = null;
+    const removed = yield* Effect.result(localAccessIO(() => removeFiles(this.#options.root)));
     if (server) {
-      yield* Effect.callback<void>((resume) => {
-        server.close(() => resume(Effect.void));
-        server.closeAllConnections();
-      });
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      yield* localAccessIO(() => this.#drain());
+      server.closeAllConnections();
+      yield* localAccessIO(() => closed);
       logger.info("The local access server stopped.");
     }
-    yield* localAccessIO(() => removeFiles(this.#options.root));
+    // After the port is closed, so a file that cannot be removed does not keep it open.
+    if (Result.isFailure(removed)) return yield* removed.failure;
   }).bind(this);
 
-  async #handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  /** Waits for the requests that run, up to the limit. A route cannot be stopped in the middle of its work. */
+  async #drain(): Promise<void> {
+    if (this.#running.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.#options.drainLimitMs ?? DRAIN_LIMIT_MS);
+    });
+    await Promise.race([Promise.all(this.#running), limit]);
+    clearTimeout(timer);
+    if (this.#running.size > 0)
+      logger.warn("The local access server stopped before a request ended.", { requests: this.#running.size });
+  }
+
+  /** Runs one request on the Team API routes, and counts it until its answer is sent. Never fails. */
+  async #run(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const sent = new Promise<void>((resolve) => {
+      if (response.closed) resolve();
+      else response.once("close", resolve);
+    });
+    const work = this.#options
+      .handle(request, response)
+      .catch((error: unknown) => this.#fail(response, error))
+      .then(() => sent);
+    this.#running.add(work);
+    await work;
+    this.#running.delete(work);
+  }
+
+  async #handle(server: Server, request: IncomingMessage, response: ServerResponse): Promise<void> {
     try {
       const { headers, socket } = request;
       if (!isLoopback(socket.remoteAddress)) return send(response, 403, { error: "forbidden" });
@@ -219,13 +260,19 @@ export class LocalAccessServer {
         // The routes get the value that passed the check, not the text, so they cannot read it differently.
         attachInternalJsonBody(request, value, body.byteLength);
       }
-      await this.#options.handle(request, response);
+      // The switch can go off while the body arrives.
+      if (this.#server !== server) return send(response, 401, { error: "unauthorized" });
+      await this.#run(request, response);
     } catch (error) {
       // A client that went away in the middle of its body also ends here.
-      logger.warn("A local access request failed.", toLogValue(error));
-      if (response.headersSent) response.destroy();
-      else send(response, 500, { error: "internal error" });
+      this.#fail(response, error);
     }
+  }
+
+  #fail(response: ServerResponse, error: unknown): void {
+    logger.warn("A local access request failed.", toLogValue(error));
+    if (response.headersSent) response.destroy();
+    else send(response, 500, { error: "internal error" });
   }
 
   #authorized(header: string | undefined): boolean {

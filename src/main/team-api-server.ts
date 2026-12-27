@@ -3901,6 +3901,8 @@ export class TeamApiServer {
       protocol: requestProtocol(request),
       capabilities: requestCapabilities(request),
       member: authenticated.member,
+      // The object itself, and not its ID: a stored member can have the same ID.
+      localAccess: authenticated.member === LOCAL_ACCESS_SESSION.member,
       token,
       sessionId: authenticated.sessionId,
       sessionExpiresAt: authenticated.sessionExpiresAt,

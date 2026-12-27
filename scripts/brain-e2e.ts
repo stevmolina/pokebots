@@ -108,6 +108,7 @@ const host = createServer(async (request, response) => {
         url: new URL(request.url ?? "/", "http://localhost"),
         protocol: 9,
         capabilities: new Set([BRAIN_CAPABILITY, MCP_MEMBER_ACCESS_CAPABILITY]),
+        localAccess: false,
         member: {
           id: "member-e2e",
           username: "reader",
