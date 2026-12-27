@@ -3731,9 +3731,7 @@ export async function createApplicationServices({
       connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
     }),
     translate: language.translate,
-    ...(verifiedWork
-      ? { verification: (agentId, taskId) => verifiedWork.status(agentId, taskId ?? "main") }
-      : {}),
+    ...(verifiedWork ? { verification: (agentId, taskId) => verifiedWork.status(agentId, taskId ?? "main") } : {}),
     enabled: CODING_COMPLETION_ON,
     sweepMs: appVariant === "dev" ? developmentDurationMs(process.env.OPENBOT_DEV_CODING_SWEEP_MS) : null,
     wakeDelayMs: appVariant === "dev" ? developmentDurationMs(process.env.OPENBOT_DEV_CODING_WAKE_MS) : null,

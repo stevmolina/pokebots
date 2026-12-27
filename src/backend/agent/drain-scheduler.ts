@@ -24,6 +24,7 @@ import {
 import type { AgentStore } from "../agent-store";
 import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
 import type { ChannelService } from "../channel-service";
+import type { CodingTurnBlock } from "../coding-completion/coding-chats";
 import { incomingAgentExchange } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
 import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, MESSAGING_LANE } from "../mailbox-store";
@@ -37,7 +38,6 @@ import {
   wantsBrainStartContext,
 } from "./brain-start-context";
 import type { ContextCompaction } from "./context-compaction";
-import type { CodingTurnBlock } from "../coding-completion/coding-chats";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
   type AnsweredRoutine,

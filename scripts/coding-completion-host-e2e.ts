@@ -32,11 +32,17 @@ const resultSchema = z.object({
 const turnRequest = z.object({ threadId: z.string(), cwd: z.string(), items: z.array(z.string()) });
 const toolResult = z.object({ success: z.boolean(), contentItems: z.array(z.object({ text: z.string() })) });
 
+interface ToolArguments {
+  action?: string;
+  reason?: string;
+  finish?: string;
+  quote?: string;
+  recipientAgentIds?: string[];
+  text?: string;
+  newThread?: boolean;
+}
 /** What the fake agent does in one turn, in this order. */
-type Step =
-  | { opens: string }
-  | { tool: string; args: Record<string, unknown>; tag: string }
-  | { text: string };
+type Step = { opens: string } | { tool: string; args: ToolArguments; tag: string } | { text: string };
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { createInterface } = require("node:readline");
@@ -197,8 +203,7 @@ async function child(root: string, policy: boolean): Promise<void> {
   const link = (number: number) => `https://github.com/acme/app/pull/${number}`;
   const set = (number: number, change: Partial<CodingPullRequestStatus>) =>
     pulls.set(`acme/app#${number}`, { ...open, ...change });
-  const merge = (number: number) =>
-    set(number, { state: "merged", mergeSha: "c".repeat(40), mergedAt: Date.now() });
+  const merge = (number: number) => set(number, { state: "merged", mergeSha: "c".repeat(40), mergedAt: Date.now() });
   const github: CodingGitHub = {
     beginSweep: () => undefined,
     pullRequest: (ref) => Effect.sync(() => pulls.get(pullRequestKey(ref)) ?? { ...open, state: "unknown" }),
@@ -220,7 +225,7 @@ async function child(root: string, policy: boolean): Promise<void> {
     port: 0,
     hostname: "127.0.0.1",
     async fetch(request) {
-      const body: unknown = await request.json();
+      const body = await request.json();
       if (new URL(request.url).pathname === "/tool") {
         const { tag, result } = z.object({ tag: z.string(), result: toolResult }).parse(body);
         tools.set(tag, result);
@@ -321,7 +326,13 @@ async function child(root: string, policy: boolean): Promise<void> {
   const agentNames = new Map<string, string>();
   async function agent(name: string, script: (turn: Turn, index: number) => Step[] | Promise<Step[]>): Promise<string> {
     const { id, workspacePath } = await runCauseEffect(
-      host.service.createAgentProfile({ name, description: name, avatarSeed: name.toLowerCase(), avatarHue: null, provider: "codex" }),
+      host.service.createAgentProfile({
+        name,
+        description: name,
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        provider: "codex",
+      }),
     );
     workspaces.set(workspacePath, id);
     scripts.set(id, script);
@@ -434,7 +445,9 @@ async function child(root: string, policy: boolean): Promise<void> {
     check("the automatic settle leaves it open", !host.settlement.settledByAnyone(owner, "main"));
     check(
       "the pull request of the worker belongs to the owner's work",
-      work(owner)?.pullRequests.map(({ number, source }) => `${source}:${number}`).join() === "opened:7",
+      work(owner)
+        ?.pullRequests.map(({ number, source }) => `${source}:${number}`)
+        .join() === "opened:7",
       work(owner)?.pullRequests,
     );
     const person = fact(owner)?.userAt ?? 0;
@@ -564,7 +577,12 @@ async function child(root: string, policy: boolean): Promise<void> {
       after: work(queue)?.state,
     });
     const edited = await say(queue, "Refactor the export module", true);
-    const change = { agentId: queue, deliveryId: edited.deliveries[0]?.id ?? "", keepAttachmentIds: [], attachmentDraftIds: [] };
+    const change = {
+      agentId: queue,
+      deliveryId: edited.deliveries[0]?.id ?? "",
+      keepAttachmentIds: [],
+      attachmentDraftIds: [],
+    };
     await runCauseEffect(host.service.updateQueuedMessage({ ...change, text: "Thank you!" }));
     const thanks = work(queue)?.state;
     await runCauseEffect(

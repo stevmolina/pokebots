@@ -4,6 +4,7 @@ import { mkdir, open, readdir, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
 import { isTurnContextBlock, withoutTurnContext } from "./agent/developer-instructions";
 import { claudeBridgedToolName } from "./agent/tool-catalog";
@@ -1092,7 +1093,7 @@ function messageText(message: unknown): string {
 }
 
 /** Claude gets one text for all input items, so a turn context block can stand before the user's text in it. */
-function userText(message: Record<string, unknown>, text: string): string {
+function userText(message: DynamicRecord, text: string): string {
   return message.role === "user" ? withoutTurnContext(text) : text;
 }
 

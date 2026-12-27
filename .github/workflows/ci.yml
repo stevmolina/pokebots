@@ -399,6 +399,18 @@ jobs:
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/thread-settlement-e2e.ts
 
+      - name: Run the coding completion engine E2E test
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/coding-completion-e2e.ts
+
+      - name: Run the coding GitHub reader E2E test
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/coding-github-e2e.ts
+
+      - name: Run the coding completion host E2E test
+        if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
+        run: bash .github/scripts/ci-retry.sh "Service E2E" bun scripts/coding-completion-host-e2e.ts
+
       - name: Keep agents and Done chats when switching servers
         if: ${{ !cancelled() && needs.detect.outputs.desktop == 'true' }}
         run: bun --conditions=browser scripts/sidebar-roster-e2e.ts
@@ -428,6 +440,9 @@ jobs:
             .openbot-build/team-api-routes-e2e/
             .openbot-build/thread-auto-archive-e2e/
             .openbot-build/thread-settlement-e2e/
+            .openbot-build/coding-completion-e2e/
+            .openbot-build/coding-github-e2e/
+            .openbot-build/coding-completion-host-e2e/
             .openbot-build/agent-computer-e2e/
             .openbot-build/rooms-e2e/
             .openbot-build/keeper-driver-e2e/

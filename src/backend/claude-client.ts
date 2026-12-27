@@ -4011,7 +4011,7 @@ function messageText(message: unknown): string {
 }
 
 /** Claude gets one text for all input items, so a turn context block can stand before the user's text in it. */
-function userText(message: Record<string, unknown>, text: string): string {
+function userText(message: DynamicRecord, text: string): string {
   return message.role === "user" ? withoutTurnContext(text) : text;
 }
 

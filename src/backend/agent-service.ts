@@ -377,7 +377,12 @@ import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRoutineScheduler } from "./channel-routine-scheduler";
 import { ChannelService } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
-import { CODING_SENDER_ID, CodingChats, type CodingCompletionSetup, isCodingSender } from "./coding-completion/coding-chats";
+import {
+  CODING_SENDER_ID,
+  CodingChats,
+  type CodingCompletionSetup,
+  isCodingSender,
+} from "./coding-completion/coding-chats";
 import type { CodingHost } from "./coding-completion/types";
 import type { ConversationMarkerExclusions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
@@ -8713,14 +8718,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   cancelQueuedMessage(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
     // The request never ran, so nothing holds the chat for it.
     const canceled = Effect.sync(() => this.#coding.requestCanceled(this.#mailbox.getDelivery(deliveryId)));
-    return this.#queue
-      .cancel(agentId, deliveryId)
-      .pipe(
-        Effect.tap(() => canceled),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.cancel(agentId, deliveryId).pipe(
+      Effect.tap(() => canceled),
+      Effect.mapError(
+        (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
+      ),
+    );
   }
 
   /**
@@ -8776,28 +8779,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: QueueEditRequest,
     sender?: ConversationMessageSender,
   ): Effect.Effect<QueueSnapshot, AgentLifecycleFailed> {
-    return this.#queue
-      .edit(agentId, input, sender)
-      .pipe(
-        Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.edit(agentId, input, sender).pipe(
+      Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause })),
+    );
   }
 
   updateQueuedMessage(
     input: UpdateQueuedMessageInput,
     sender?: ConversationMessageSender,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue
-      .update(input, sender)
-      .pipe(
-        Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "updateQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.update(input, sender).pipe(
+      Effect.tap(() => Effect.sync(() => this.#coding.requestEdited(input.deliveryId))),
+      Effect.mapError(
+        (failure) => new AgentLifecycleFailed({ operation: "updateQueuedMessage", cause: failure.cause }),
+      ),
+    );
   }
 
   reorderQueue(input: ReorderQueueInput): Effect.Effect<void, AgentLifecycleFailed> {

@@ -2833,7 +2833,11 @@ export class OpenBotToolRouter {
 
     const codingResult = yield* handleCodingWorkTool(
       params,
-      { agentId: senderAgentId, taskId: callerTaskId, inExecutionThread: caller.inExecutionThread && callerTaskId === null },
+      {
+        agentId: senderAgentId,
+        taskId: callerTaskId,
+        inExecutionThread: caller.inExecutionThread && callerTaskId === null,
+      },
       this.#coding,
     );
     if (codingResult) return codingResult;

@@ -49,10 +49,13 @@ export interface CodingChatsOptions {
   /** The message texts of a thread that name a pull request; `opened` gets the ones that it opened. */
   pullRequestTexts: (threadId: string, opened: Map<string, number>) => string[];
   /** Sends the text as a turn of its own. The same key sends it once. */
-  send: (input: { agentId: string; taskId: string | null; text: string; key: string; name: string }) => Effect.Effect<
-    unknown,
-    { readonly cause: unknown }
-  >;
+  send: (input: {
+    agentId: string;
+    taskId: string | null;
+    text: string;
+    key: string;
+    name: string;
+  }) => Effect.Effect<unknown, { readonly cause: unknown }>;
   /** Gives clients a new snapshot. */
   changed: (agentId: string) => void;
 }
@@ -230,7 +233,11 @@ export class CodingChats implements CodingHost {
     if (!text) return null;
     return {
       // A turn context block: each history reader takes it out of the person's message.
-      text: [CODING_WORK_BLOCK_START, text.replaceAll(CODING_WORK_BLOCK_START, "").replaceAll(CODING_WORK_BLOCK_END, "").trim(), CODING_WORK_BLOCK_END].join("\n"),
+      text: [
+        CODING_WORK_BLOCK_START,
+        text.replaceAll(CODING_WORK_BLOCK_START, "").replaceAll(CODING_WORK_BLOCK_END, "").trim(),
+        CODING_WORK_BLOCK_END,
+      ].join("\n"),
       sent: () => {
         this.#sent.set(threadId, key);
       },
@@ -279,9 +286,7 @@ export class CodingChats implements CodingHost {
   }
 
   #fromPerson({ deliveryId, sender, memberId, status }: MailboxChatMessage): boolean {
-    return (
-      sender === "user" && isPersonSender(memberId) && !this.#scripted.has(deliveryId) && status !== "cancelled"
-    );
+    return sender === "user" && isPersonSender(memberId) && !this.#scripted.has(deliveryId) && status !== "cancelled";
   }
 
   // The host that the engine reads (`CodingHost`).
@@ -291,9 +296,7 @@ export class CodingChats implements CodingHost {
     const thread = taskId === null ? null : this.#thread(taskId);
     if (taskId !== null && thread?.agentId !== agentId) return undefined;
     if (thread?.archived) return null;
-    const fact = this.#options
-      .facts(new Set([agentId]))
-      .find((candidate) => candidate.threadId === (taskId ?? "main"));
+    const fact = this.#options.facts(new Set([agentId])).find((candidate) => candidate.threadId === (taskId ?? "main"));
     if (!fact) {
       // A new agent has no thread until its first turn starts.
       const { mailbox } = this.#options;
