@@ -489,6 +489,22 @@ try {
   const run = await callFromChat("run from the person", agent.id, "run_workflow", { workflowId });
   pass("A person's message can run a workflow", run.success && run.text.includes("runId"), run.text);
   pass("No refused call showed an approval card", approvals.length === 0, JSON.stringify(approvals));
+  const { VerifiedWork } = await import("../src/main/verified-work");
+  const verification = new VerifiedWork(join(userData, "verified.json"), "test", "123456789");
+  const owner = { agent: agent.id, workflow: "release", task: "main" };
+  verification.apply(new URLSearchParams({ ...owner, action: "policy", enabled: "yes" }));
+  verification.apply(
+    new URLSearchParams({
+      ...owner,
+      action: "start",
+      event: "begin",
+      target: "test",
+      build: "123456789",
+      type: "deliver-proof",
+    }),
+  );
+  agents.onHumanApproval = (approval) => verification.observeApproval(agents, approval);
+  assert.equal(verification.report().interventions, 0);
   const declined = await deleteWithAnswer("delete declined", agent.id, workflowId, "decline");
   pass(
     "A delete waits for the person's approval, also with Full access, and a decline keeps the workflow",
@@ -498,6 +514,7 @@ try {
       (await stored(workflowId)) !== null,
     `${declined.reason} ${declined.text}`,
   );
+  assert.equal(verification.report().interventions, 1);
   const removed = await deleteWithAnswer("delete from the person", agent.id, workflowId, "accept");
   pass(
     "A person's message can delete a workflow after the approval",
@@ -505,6 +522,8 @@ try {
     removed.text,
   );
 
+  assert.equal(verification.report().interventions, 2);
+  pass("Two approval responses counted separately", true, "decline then accept");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

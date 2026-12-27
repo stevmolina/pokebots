@@ -253,7 +253,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       if (work?.[2].startsWith("CREATE-")) {
         const number = work[2].slice(7);
         const item = {type:"commandExecution", id:"create-" + turnId, command:"gh pr create --fill", exitCode:0,
-          status:"completed", aggregatedOutput:"https://github.com/acme/widgets/pull/" + number};
+          status:"completed", aggregatedOutput:"https://github.com/" + (number===process.env.VERIFIED_LIVE_PR?"stevmolina/pokebots":"acme/widgets") + "/pull/" + number};
         write({method:"item/completed",params:{threadId,turnId,item}});
         if(work[1] === "RUN") return setImmediate(() => finish(threadId,turnId,"Done."));
       }
@@ -375,13 +375,41 @@ const autoSettle = (task: AgentThreadRecord, reason: "idle" | "merged") => ({
   reason,
 });
 
+const { VerifiedWork } = await import("../src/main/verified-work");
+const matrixCases: string[] = [];
+for (const event of ["closed", "merged", "idle"] as const) {
+  for (const verification of ["pending", "failed", "verified", undefined] as const) {
+    const name = `${event}/${verification ?? "ordinary"}`;
+    const result = decideThreadSettlement({
+      now: 100,
+      facts: {
+        agentId: "owner",
+        threadId: "parent",
+        status: "completed",
+        activityAt: 50,
+        completedAt: 50,
+        userAt: 10,
+        verification,
+      },
+      read: { readAt: 50, unread: false },
+      state: undefined,
+      idleMs: event === "idle" ? 1 : null,
+      ...(event === "closed" ? { ownedClosedAt: 45 } : event === "merged" ? { merge: { mergedAt: 45 } } : {}),
+    });
+    assert.equal(result.kind, verification === "pending" || verification === "failed" ? "none" : "change", name);
+    matrixCases.push(name);
+  }
+}
+const verifiedFile = join(userData, "verified.json");
+const build = "a".repeat(9);
+let verification = new VerifiedWork(verifiedFile, "fixture", build);
 async function createSettlement() {
   const settlementStore = new ThreadSettlementStore(settlementPath);
   await runCauseEffect(settlementStore.load());
   const github = githubStates();
   const service = new ThreadSettlementService({
     store: settlementStore,
-    facts: (agentIds) => agents.threadSettlementFacts(agentIds),
+    facts: (agentIds) => agents.threadSettlementFacts(agentIds).map((fact) => verification.settlementFact(fact)),
     readMarks: (threadId) => agents.threadReadMarks(threadId),
     keyForReader: (readerId) => {
       if (readerId === team.getOwnerMemberId() || readerId.startsWith("local-user:")) return OWNER_SETTLEMENT_KEY;
@@ -811,9 +839,43 @@ try {
   for (const number of [41, 43])
     pullRequests.set(number, { state: "closed", merged: false, merged_at: null, closed_at: closedAt });
   pullRequests.set(42, { state: "closed", merged: true, merged_at: closedAt });
+  const livePR = process.env.VERIFIED_LIVE_PR;
+  const runningRevision = process.env.VERIFIED_LIVE_BUILD;
+  const release = new VerifiedWork(join(userData, "auto.json"), "fixture", runningRevision ?? build);
+  release.apply(new URLSearchParams({ action: "policy", workflow: "release", agent: agent.id, enabled: "yes" }));
   const closed = seedThread("bot closed");
   await send(closed, "RUN CREATE-41");
   await idle(closed);
+  const auto = seedThread("Automatic release enrollment");
+  await send(auto, `RUN CREATE-${livePR ?? 42}`);
+  await idle(auto);
+  const automatic = release
+    .releases(
+      agents.threadSettlementFacts(),
+      (id, at) => agents.threadSettlementPullRequests(id, at),
+      livePR ? "stevmolina/pokebots" : "acme/widgets",
+    )
+    .find((g) => g.task === auto);
+  assert.ok(automatic, "Created PR must automatically enroll");
+  assert.equal(release.status(agent.id, auto), "pending");
+  if (livePR && runningRevision) {
+    const reader = new GitHubPullRequestStates({ connectionToken: () => Effect.succeed(null), ghPath: null });
+    reader.beginSweep();
+    await release.syncRelease(automatic, (ref) => runCauseEffect(reader.details(ref)));
+    const notifications: string[] = [];
+    for (let i = 0; i < 3; i++)
+      await release.tick(
+        () => "completed",
+        async (_a, t, _id, text) => {
+          if (t === auto) notifications.push(text);
+        },
+      );
+    assert.equal(
+      notifications.filter((text) => text.includes(`Running build ${runningRevision}`)).length,
+      1,
+      "Installed build event must arrive once",
+    );
+  }
   const native = seedThread("native report");
   await send(native, "RUN NATIVE");
   await idle(native);
@@ -844,7 +906,105 @@ try {
   await idle(newTurn);
   await send(newTurn, "RUN DIFFERENT");
   await idle(newTurn);
+  const action = (task: string, op: string, event: string, run = "", extra: Record<string, string> = {}) =>
+    verification.apply(
+      new URLSearchParams({
+        agent: agent.id,
+        workflow: "release",
+        task,
+        action: op,
+        event,
+        run,
+        build,
+        target: "fixture",
+        type: "deliver-proof",
+        ...extra,
+      }),
+    );
+  action(parent, "policy", "policy", "", { enabled: "yes" });
+  const runs = new Map([parent, returning].map((id) => [id, action(id, "start", "start").run ?? ""]));
+  // Simulate a delayed result store after a restart. Membership must survive independently.
+  const fs = await import("node:fs/promises");
+  const savedWork = await fs.readFile(verifiedFile, "utf8");
+  await fs.rename(verifiedFile, `${verifiedFile}.delayed`);
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  await sweepAt(Date.now() + 63_000);
+  const missing = await read();
+  assert.equal(stateOf(missing, parent)?.settledAt, undefined, "Missing run must hold the required parent");
+  assert.equal(stateOf(missing, closed)?.settledBy, "merged", "Ordinary PRs still settle");
+  await fs.writeFile(verifiedFile, savedWork);
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  action(returning, "failed", "failure", runs.get(returning));
+  verification = new VerifiedWork(verifiedFile, "fixture", build);
+  action(returning, "failed", "failure", runs.get(returning));
+  const wakes: string[] = [];
+  await verification.tick(
+    () => "needs-user",
+    async () => {
+      assert.fail("Wait cannot wake");
+    },
+  );
+  await verification.tick(
+    () => "completed",
+    async (a, t) => {
+      assert.equal(a, agent.id);
+      wakes.push(t);
+    },
+  );
+  assert.deepEqual(wakes, [returning]);
+  const synthetic = seedThread("retry and cancellation");
+  const retryRun = action(synthetic, "start", "retry-test").run;
+  for (let n = 0; n < 3; n++) {
+    action(synthetic, "failed", `failure-${n}`, retryRun);
+    action(synthetic, "retry", `retry-${n}`, retryRun, { safe: "yes" });
+  }
+  action(synthetic, "failed", "last", retryRun);
+  assert.throws(() => action(synthetic, "retry", "fourth", retryRun, { safe: "yes" }));
+  action(synthetic, "cancel", "cancel", retryRun);
+  assert.throws(() => action(synthetic, "return", "late", retryRun));
+  await verification.tick(
+    () => "completed",
+    async () => {
+      assert.fail("Canceled and duplicate events must not wake");
+    },
+  );
   await markRead(mention);
+  await sweepAt(Date.now() + 64_000);
+  const held = await read();
+  for (const id of [parent, returning]) {
+    assert.equal(stateOf(held, id)?.settledAt, undefined, "Child PR cannot settle an unverified parent");
+    const run = runs.get(id);
+    assert.throws(() => action(id, "verify", "missing", run));
+    if (id === returning) action(id, "retry", "retry", run, { safe: "yes" });
+    action(id, "installed", "installed", run);
+    action(id, "flow-succeeded", "real-flow", run);
+    assert.throws(() => action(id, "verify", "stale", run, { proof: "sample", result: "pass", build: "b".repeat(40) }));
+    assert.throws(() => action(id, "verify", "wrong", run, { proof: "sample", result: "pass", target: "other" }));
+    const proof = `held-${id}`;
+    const check = () => action(id, "verify", "checked", run, { proof, result: "pass" });
+    assert.throws(check);
+    const evidence = {
+      run,
+      agent: agent.id,
+      task: id,
+      workflow: "release",
+      target: "fixture",
+      build,
+      at: Date.now(),
+      exitCode: 0,
+      checks: [{ name: "parent-held", passed: stateOf(held, id)?.settledAt === undefined }],
+    };
+    const saveProof = (data: typeof evidence) =>
+      writeFile(`${verifiedFile}.${proof}.json`, JSON.stringify(data), { mode: 0o600 });
+    await saveProof({ ...evidence, exitCode: 1 });
+    assert.throws(check);
+    await saveProof({ ...evidence, at: 1 });
+    assert.throws(check);
+    await saveProof({ ...evidence, task: child.id });
+    assert.throws(check);
+    await saveProof(evidence);
+    check();
+  }
   await sweepAt(Date.now() + 65_000);
   const settled = await read();
 
@@ -914,6 +1074,12 @@ try {
     disabled: "stays",
     unmerged: "settled",
     nativeMerge: "settled",
+    automaticEnrollment: true,
+    liveBuildChecked: livePR && runningRevision ? runningRevision : null,
+    matrixCases,
+    missingRunHeld: true,
+    ordinarySettled: true,
+    verifiedParents: verification.report(),
     childAndParent: "settled",
     returningWorker: "settled",
     mention: "stays",
@@ -1423,3 +1589,4 @@ try {
   failures.push(error);
 }
 if (failures.length > 0) throw failures[0];
+await import("./verified-work-e2e");

@@ -9369,17 +9369,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   /** `responder` is absent for the person at this computer; the Team API gives the member who answers. */
+  onHumanApproval?: (approval: AgentApproval) => void;
   respondToApproval(
     input: RespondToApprovalInput,
     responder?: ApprovalResponder,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToApproval(input, responder)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToApproval", cause: failure.cause }),
-        ),
-      );
+    const approval = this.pendingApproval(input.requestId);
+    return this.#attention.respondToApproval(input, responder).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          if (approval) this.onHumanApproval?.(approval);
+        }),
+      ),
+      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToApproval", cause: failure.cause })),
+    );
   }
 
   respondToBrowserSecret(input: LocalBrowserSecretResponse): Effect.Effect<void, AgentLifecycleFailed> {

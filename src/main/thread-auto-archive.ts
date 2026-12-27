@@ -76,6 +76,7 @@ interface CachedState extends PullRequestDetails {
 
 /** What GitHub says about a pull request, with the time it merged. */
 export interface PullRequestDetails {
+  mergeSha?: string | undefined;
   state: PullRequestState;
   mergedAt: number | null;
   closedAt?: number | null;
@@ -127,7 +128,12 @@ export class GitHubPullRequestStates {
     const now = this.#now();
     const cached = this.#cache.get(key);
     if (cached && fresh(cached, now))
-      return { state: cached.state, mergedAt: cached.mergedAt, closedAt: cached.closedAt ?? null };
+      return {
+        mergeSha: cached.mergeSha,
+        state: cached.state,
+        mergedAt: cached.mergedAt,
+        closedAt: cached.closedAt ?? null,
+      };
     if (this.#budget <= 0)
       return { state: cached?.state === "open" ? ("open" as const) : ("unknown" as const), mergedAt: null };
     this.#budget -= 1;
@@ -201,7 +207,7 @@ export class GitHubPullRequestStates {
             "api",
             `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`,
             "--jq",
-            "{state: .state, merged: .merged, merged_at: .merged_at, closed_at: .closed_at}",
+            "{state: .state, merged: .merged, merged_at: .merged_at, closed_at: .closed_at, merge_commit_sha: .merge_commit_sha}",
           ],
           { timeout: GITHUB_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 },
           (error, stdout) => resume(Effect.succeed(error ? null : String(stdout))),
@@ -246,7 +252,15 @@ function pullRequestDetails(value: unknown): PullRequestDetails {
     state === "closed" && isDynamicRecord(value) && typeof value.closed_at === "string"
       ? Date.parse(value.closed_at) || null
       : null;
-  return { state, mergedAt, closedAt };
+  return {
+    state,
+    mergedAt,
+    closedAt,
+    mergeSha:
+      state === "merged" && isDynamicRecord(value) && typeof value.merge_commit_sha === "string"
+        ? value.merge_commit_sha
+        : undefined,
+  };
 }
 
 function pullRequestState(value: unknown): PullRequestState {
