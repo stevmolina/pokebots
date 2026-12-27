@@ -368,11 +368,6 @@ export class AgentThreadStore {
     });
   }
 
-  /**
-   * The times of a thread that the automatic settle reads: the latest message of a person, the latest
-   * message, the status of the latest reply of the agent, and the time and end of the latest output that
-   * counts as unread. Null for a thread with no message.
-   */
   /** The end of a thread, for a caller that needs no times. It reads two rows. Null for an empty thread. */
   lastReply(threadId: string): { replyStatus: string | null; userLast: boolean } | null {
     const row = databaseRow(
@@ -392,6 +387,11 @@ export class AgentThreadStore {
       : null;
   }
 
+  /**
+   * The times of a thread that the automatic settle reads: the latest message of a person, the latest
+   * message, the status of the latest reply of the agent, and the time and end of the latest output that
+   * counts as unread. Null for a thread with no message.
+   */
   settlementTimes(threadId: string): {
     /** The latest message of a person. A routine run also has the author `user`, and it is not a person. */
     userAt: string | null;

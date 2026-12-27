@@ -164,9 +164,7 @@ export class CodingChats implements CodingHost {
     const agentId = delivery.recipientAgentId;
     const taskId = this.#options.mailbox.taskIdForDelivery(delivery.id);
     this.#remember(delivery.id, authorOf(context));
-    // The turn of this message is the news now.
-    const open = this.#quietTurns.size > 0 ? port.get(agentId, taskId) : undefined;
-    if (open) this.#quietTurns.delete(open.id);
+    this.#forgetQuietTurn(agentId, taskId);
     try {
       port.personMessage({ agentId, taskId, requestId: delivery.id, text: delivery.text });
     } catch (cause) {
@@ -184,12 +182,12 @@ export class CodingChats implements CodingHost {
     if (!this.port || context.scripted || !this.#chatRequest(context)) return;
     this.readRequest(context);
     const { delivery } = context;
+    const agentId = delivery.recipientAgentId;
+    const taskId = this.#options.mailbox.taskIdForDelivery(delivery.id);
+    // A wake can have ended since the message came.
+    this.#forgetQuietTurn(agentId, taskId);
     try {
-      this.port.messageStarted(
-        delivery.recipientAgentId,
-        this.#options.mailbox.taskIdForDelivery(delivery.id),
-        delivery.id,
-      );
+      this.port.messageStarted(agentId, taskId, delivery.id);
     } catch (cause) {
       logger.error("Could not continue coding work.", toLogValue(cause));
     }
@@ -295,6 +293,12 @@ export class CodingChats implements CodingHost {
     if (work.state === "reporting" && work.wake?.reason === "report") return false;
     if (turn.status === "completed") this.#quietTurns.set(work.id, { taskId, turn });
     return true;
+  }
+
+  /** The person wrote in the chat, so the turn of that message is the news now. */
+  #forgetQuietTurn(agentId: string, taskId: string | null): void {
+    const work = this.#quietTurns.size > 0 ? this.port?.get(agentId, taskId) : undefined;
+    if (work) this.#quietTurns.delete(work.id);
   }
 
   // The turn input.
