@@ -195,23 +195,52 @@ export function promptMessage(
   return {
     id: delivery?.id ?? row.id,
     turnId: row.turnId,
-    author: delivery?.sender.kind === "agent" ? "agent" : "user",
-    source: delivery?.sender.kind === "agent" ? "agent" : "user",
-    senderAgentId: delivery?.sender.kind === "agent" ? delivery.sender.agentId : undefined,
+    ...deliverySender(context),
     replyToMessageId: delivery?.replyToMessageId,
     attachments: delivery?.attachments,
     delivery: delivery ? { id: delivery.id, status: delivery.status, position: delivery.position } : undefined,
     text: delivery?.text ?? row.text,
     createdAt: delivery?.createdAt ?? row.createdAt,
     status: "completed",
-    // Marked as the mailbox marks it: a side thread reads no mailbox copy, and a message between
-    // agents does not make the chat unread (#5794) and shows as an agent message (#5812).
-    ...(delivery?.sender.kind === "agent"
-      ? {
-          itemType: AGENT_EXCHANGE_ITEM_TYPE,
-          exchange: incomingAgentExchange(delivery, delivery.sender.agentId, context?.senderTaskId),
-        }
-      : {}),
+  };
+}
+
+/**
+ * Who sent the message, marked as the mailbox marks its copy: a side thread reads no mailbox copy. A message
+ * between agents does not make the chat unread (#5794) and shows as an agent message (#5812). A message of a
+ * routine, such as an event of a script, is not a message of a person.
+ */
+export function deliverySender(
+  context: Pick<DeliveryContext, "delivery" | "senderTaskId" | "senderMember"> | null,
+): Pick<
+  ConversationMessage,
+  "author" | "source" | "senderAgentId" | "senderMember" | "itemType" | "exchange" | "routine"
+> {
+  const sender = context?.delivery.sender;
+  if (context && sender?.kind === "agent")
+    return {
+      author: "agent",
+      source: "agent",
+      senderAgentId: sender.agentId,
+      itemType: AGENT_EXCHANGE_ITEM_TYPE,
+      exchange: incomingAgentExchange(context.delivery, sender.agentId, context.senderTaskId),
+    };
+  if (sender?.kind === "routine")
+    return {
+      author: "user",
+      source: "routine",
+      itemType: "routine",
+      routine: {
+        routineId: sender.routineId,
+        runId: sender.runId,
+        name: sender.routineName,
+        scheduledFor: sender.scheduledFor,
+      },
+    };
+  return {
+    author: "user",
+    source: "user",
+    ...(context?.senderMember ? { senderMember: { ...context.senderMember } } : {}),
   };
 }
 
@@ -220,7 +249,7 @@ export function promptMessage(
  * copy, so its row carries this itself; without it the message shows as an ordinary bubble (#5812).
  * The recipient's own state stays on `delivery`, as in `teammateMessage`.
  */
-export function incomingAgentExchange(
+function incomingAgentExchange(
   delivery: QueueDelivery,
   senderAgentId: string,
   senderTaskId: string | undefined,

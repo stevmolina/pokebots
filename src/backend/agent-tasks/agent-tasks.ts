@@ -32,6 +32,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
+import { isAutomaticSender } from "../agent/automatic-senders";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import type { TaskLanes } from "../agent/drain-scheduler";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
@@ -39,13 +40,13 @@ import {
   type AgentThreadLink,
   type AgentThreadOrigin,
   type AgentThreadParent,
-  type AgentThreadPurpose,
   type AgentThreadRecord,
   type AgentThreadStore,
   copyBranchMessages,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
 import { isOwnerThread, newThreadId } from "../agent-threads/owner-thread";
+import { deliverySender } from "../conversation-snapshots";
 import {
   AGENT_TASK_START_KEY_PREFIX,
   type AgentTaskRequest,
@@ -925,24 +926,49 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * The link of a thread that the chat `threadId` of `agentId` asks for. Undefined when that thread is no
-   * agent chat, such as a channel or an external conversation: the new thread then stays a visible chat,
-   * because no chat can show it.
+   * The link of a thread that an agent starts from the chat `threadId`: internal work of that chat. The parent is
+   * null when that thread is no chat of the agent, such as a channel or an external conversation.
    */
-  linkFrom(agentId: string, threadId: string | undefined, purpose: AgentThreadPurpose): AgentThreadLink | undefined {
-    if (!threadId) return undefined;
-    if (this.#hooks.agent(agentId)?.threadId === threadId) return { purpose, parent: { agentId, threadId: null } };
-    return this.#store.taskForThread(threadId)?.agentId === agentId
-      ? { purpose, parent: { agentId, threadId } }
-      : undefined;
+  linkFrom(agentId: string, threadId: string | undefined): AgentThreadLink {
+    return { purpose: "internal", parent: this.#chatOf(agentId, threadId) };
+  }
+
+  #chatOf(agentId: string, threadId: string | undefined): AgentThreadParent | null {
+    if (!threadId) return null;
+    if (this.#hooks.agent(agentId)?.threadId === threadId) return { agentId, threadId: null };
+    return this.#store.taskForThread(threadId)?.agentId === agentId ? { agentId, threadId } : null;
+  }
+
+  /** Whether the thread is work inside another chat: `#homeOf` names the chat that shows it. */
+  isInternal(task: AgentThreadRecord): boolean {
+    return task.purpose === "internal";
+  }
+
+  /** Whether the chat that asked for the thread still exists. */
+  #hasParent(task: AgentThreadRecord): boolean {
+    const { parent } = task;
+    return (
+      parent !== null &&
+      this.#hooks.agent(parent.agentId) !== undefined &&
+      (parent.threadId === null || this.#store.taskForThread(parent.threadId) !== null)
+    );
   }
 
   /**
-   * Whether the thread is work of another chat that still exists. When that chat is gone, the thread is a
-   * visible chat again, so its history can be found.
+   * The chat that shows internal work: the chat that asked for it. When that chat is gone, or none asked, it is the
+   * own chat of the agent that does the work, so the person still finds its state, its approvals and its history.
    */
-  isInternal(task: AgentThreadRecord): boolean {
-    return task.purpose === "internal" && this.#publicParent(task.parent) !== null;
+  #homeOf(task: AgentThreadRecord): AgentThreadParent {
+    return task.parent && this.#hasParent(task) ? task.parent : { agentId: task.agentId, threadId: null };
+  }
+
+  /** The internal work of this agent with no chat that asked for it. */
+  orphanTaskIds(agentId: string): Set<string> {
+    return new Set(
+      this.#store
+        .list(agentId)
+        .flatMap((task) => (this.isInternal(task) && !this.#hasParent(task) ? [task.taskId] : [])),
+    );
   }
 
   isInternalThread(threadId: string): boolean {
@@ -973,13 +999,13 @@ export class AgentTasks implements TaskLanes {
     if (workers.length === 0) return [];
     const busy = this.#mailbox.busyTaskIds();
     for (const worker of workers) {
-      if (!this.#works(worker, busy) || !this.isInternal(worker)) continue;
+      if (!this.#works(worker, busy)) continue;
       const since = Date.parse(worker.createdAt) || 0;
       const seen = new Set<string>();
-      for (let task: AgentThreadRecord | null = worker; task?.parent && this.isInternal(task); ) {
+      for (let task: AgentThreadRecord | null = worker; task && this.isInternal(task); ) {
         if (seen.has(task.threadId)) break;
         seen.add(task.threadId);
-        const { agentId, threadId }: AgentThreadParent = task.parent;
+        const { agentId, threadId }: AgentThreadParent = this.#homeOf(task);
         const above: AgentThreadRecord | null = threadId === null ? null : this.#store.taskForThread(threadId);
         const key = `${agentId}:${above?.taskId ?? ""}`;
         const known = chats.get(key);
@@ -1042,31 +1068,72 @@ export class AgentTasks implements TaskLanes {
     if (!task || !this.isInternal(task) || !deliveries.some((context) => this.#answersDelegation(context))) return null;
     const request = this.#mailbox.openingDelivery(taskId);
     if (!request || deliveries.some(({ delivery }) => delivery.id === request.delivery.id)) return null;
+    // The chat that asked wants no result of this work.
+    if (request.agentTaskStart || (request.delivery.expectsReply === false && !request.agentTaskRequest)) return null;
     return this.#delegationEnded(task.agentId, taskId) ? request : null;
   }
 
   /**
-   * Records the purpose and the parent chat of the threads that agents started before the host kept them.
-   * It takes only what the mailbox proves: a brief of `start_agent_task`, or a first message from another
-   * agent, which only `send_message` with a new thread writes. A thread in which a person wrote, or that a
-   * person renamed, or whose result nobody waits for, stays a visible chat and gets its parent only. Everything else stays as it is. A
-   * thread with a recorded purpose is not read, so this can run at each start.
+   * Settles which threads of earlier builds are chats of their own. Those builds made a thread of an agent a
+   * visible chat when its result did not come back, when its parent was unknown, and when the host wrote in it.
+   *
+   * A thread is a chat of its own when a person wrote in it or renamed it, when a person made it one, or when the
+   * owner approved it from a shared room. A stored message of a user that the mailbox does not know counts as a
+   * person's. All other work is internal. Nothing is deleted, and a settled thread is not read again, so this can
+   * run at each start.
    */
-  linkPastDelegations(): void {
-    const threads = this.#store.unlinkedAgentThreads().filter((task) => task.parent === null);
+  repairOwnership(): void {
+    const { people, automatic, routines } = this.#mailbox.taskSenders();
+    this.#restoreRoutineSenders(routines);
+    const threads = this.#store.unsettledOwnership();
     if (threads.length === 0) return;
     const origins = this.#mailbox.delegationOrigins();
-    let linked = 0;
+    let internal = 0;
     for (const task of threads) {
       const origin = origins.get(task.taskId);
-      if (!origin || (!origin.launched && origin.agentId === task.agentId)) continue;
-      const parent = this.linkFrom(origin.agentId, this.#originThread(origin), "internal")?.parent;
-      if (!parent || readSharedRoomLaunchMark(origin.messageId) !== null) continue;
-      const ofPerson = task.titleSource === "user" || this.#store.settlementTimes(task.threadId)?.userAt != null;
-      this.#store.link(task.threadId, { purpose: ofPerson || !origin.answers ? null : "internal", parent });
-      linked += 1;
+      // An earlier build made such a thread internal, so a person has changed it since. Two other cases look the
+      // same. A message of the host, which that build took for a person's, is in `automatic`. An agent that
+      // asked for an independent thread and for its result left no other trace, so that thread stays visible.
+      const promoted =
+        task.purpose === "independent" &&
+        !automatic.has(task.taskId) &&
+        origin !== undefined &&
+        (origin.launched || (origin.answers && origin.agentId !== task.agentId));
+      const ofPerson =
+        promoted ||
+        task.titleSource === "user" ||
+        people.has(task.taskId) ||
+        (origin !== undefined && readSharedRoomLaunchMark(origin.messageId) !== null) ||
+        this.#store.userMessages(task.threadId).some((message) => this.#byPerson(message));
+      this.#store.settleOwnership(task.threadId, {
+        purpose: ofPerson ? "independent" : "internal",
+        parent: task.parent ?? (origin ? this.#chatOf(origin.agentId, this.#originThread(origin)) : null),
+      });
+      if (!ofPerson) internal += 1;
     }
-    if (linked > 0) logger.info("Linked past agent work to the chats that asked for it.", { count: linked });
+    logger.info("Settled which past threads of agents are chats of their own.", {
+      internal,
+      ownChats: threads.length - internal,
+    });
+  }
+
+  #byPerson({ id, senderMember }: ConversationMessage): boolean {
+    const context = this.#mailbox.getDelivery(id);
+    if (!context) return !isAutomaticSender(senderMember);
+    return context.delivery.sender.kind === "user" && !isAutomaticSender(context.senderMember);
+  }
+
+  /** Earlier builds stored a message of a routine in a side thread as a message of the user. */
+  #restoreRoutineSenders(taskIds: ReadonlySet<string>): void {
+    for (const taskId of taskIds) {
+      const task = this.#store.task(taskId);
+      if (!task) continue;
+      const restored = this.#store.userMessages(task.threadId).flatMap((message) => {
+        const context = this.#mailbox.getDelivery(message.id);
+        return context?.delivery.sender.kind === "routine" ? [{ ...message, ...deliverySender(context) }] : [];
+      });
+      if (restored.length > 0) this.#store.restoreSenders(task, restored);
+    }
   }
 
   #originThread(origin: { agentId: string; threadId: string | null; taskId: string | null }): string | undefined {
@@ -1097,8 +1164,8 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
-    // Work of the deleted chat is a visible chat again, also when another agent does it.
-    const agentIds = new Set([task.agentId, ...this.#store.internalWorkerAgents(task.threadId)]);
+    // Work of the deleted chat moves to the own chat of its agent, also when another agent does it.
+    const agentIds = new Set([task.agentId, ...this.#store.internalWorkerAgents({ threadId: task.threadId })]);
     this.#store.delete(task.taskId);
     for (const agentId of agentIds) this.changed(agentId);
   }
@@ -1248,6 +1315,20 @@ export class AgentTasks implements TaskLanes {
     this.#store.deleteForAgent(agentId);
   }
 
+  /** The work that other agents did for a deleted agent moves to their own chats. Call it after the roster changed. */
+  parentAgentDeleted(agentId: string): void {
+    const workers = this.#store.internalWorkerAgents({ agentId });
+    if (workers.length === 0) return;
+    // A new time makes a client read again where running work shows. Ended work keeps its time: with a new one it
+    // would show as work that has just ended.
+    for (const task of this.#store.openInternal())
+      if (task.parent?.agentId === agentId && this.#publicTask(task).state !== "idle") this.#store.touch(task.taskId);
+    for (const worker of workers) {
+      this.changed(worker);
+      this.#hooks.agentActivityChanged?.(worker);
+    }
+  }
+
   /** A launch must respect the calling agent's host restrictions and each requester's chat access. */
   canLaunch(callerId: string, targetId: string, requesterIds: readonly string[]): boolean {
     const caller = this.#hooks.agent(callerId);
@@ -1281,7 +1362,6 @@ export class AgentTasks implements TaskLanes {
       this.#start(params, { agentId }, { ...input, title: taskTitle(input.brief) }, null, {
         targetId: input.agentId ?? agentId,
         request,
-        purpose: "internal",
       }),
     );
   });
@@ -1307,7 +1387,7 @@ export class AgentTasks implements TaskLanes {
           targetId: agentId,
           request: { threadId, turnId: mark, messageId: mark, requesterIds: [] },
           // The owner approved it from a room, so no chat of the agent asked for it.
-          purpose: "independent",
+          ownChat: true,
         },
       ),
     );
@@ -1432,7 +1512,7 @@ export class AgentTasks implements TaskLanes {
     caller: Pick<AgentTaskCaller, "agentId" | "threadId" | "computer" | "requesterIds" | "fromExternalChat">,
     input: z.infer<typeof startTaskToolSchema>,
     coding: z.infer<typeof runCodingTaskToolSchema> | null,
-    launch?: { targetId: string; request: AgentTaskRequest; purpose: AgentThreadPurpose },
+    launch?: { targetId: string; request: AgentTaskRequest; ownChat?: true },
   ): Effect.fn.Return<OpenBotToolResponse> {
     const targetId = launch?.targetId ?? caller.agentId;
     if (launch && !this.canLaunch(caller.agentId, targetId, launch.request.requesterIds))
@@ -1487,12 +1567,10 @@ export class AgentTasks implements TaskLanes {
     const ownerOnly =
       isOwnerThread(launch?.request.threadId ?? caller.threadId ?? "") ||
       readSharedRoomLaunchMark(launch?.request.messageId) !== null;
-    const admitted = yield* this.#admitAgentThreads(
-      [{ agentId: targetId, idempotencyKey }],
-      title,
-      ownerOnly,
-      this.linkFrom(caller.agentId, launch?.request.threadId ?? caller.threadId, launch?.purpose ?? "independent"),
-    );
+    const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly, {
+      ...this.linkFrom(caller.agentId, launch?.request.threadId ?? caller.threadId),
+      ...(launch?.ownChat ? { purpose: "independent" } : {}),
+    });
     if (!admitted.ok) return openBotToolFailure(admitted.error);
     const thread = admitted.threads[0];
     if (!thread) return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
@@ -1646,7 +1724,8 @@ export class AgentTasks implements TaskLanes {
         // A turn in the agent's chat notifies. In a side thread it notifies through its own event, so
         // the agent's chat keeps its turn state. A routine run in its own thread notifies as it did in
         // the agent's chat; the listeners read `routine` to keep that apart from the other threads.
-        // Internal work notifies nobody: the chat that asked for it does, when it has the result.
+        // Internal work notifies nobody. The chat that asked for it shows its end, and notifies when a result
+        // comes back to it.
         if (!event.quiet && !event.continues && !this.isInternal(task))
           this.#hooks.emit({
             type: "thread-turn-completed",
@@ -1782,7 +1861,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #publicTask(task: AgentThreadRecord, awaited = this.#mailbox.awaitedThreadRequests()): AgentTask {
-    const parent = this.#publicParent(task.parent);
+    const parent = this.#publicParent(this.isInternal(task) ? this.#homeOf(task) : task.parent);
     const snapshot = this.#conversation.loadedExecutionSnapshot(task.threadId);
     const activeTurnId = task.closedAt === null ? (snapshot?.activeTurnId ?? null) : null;
     const progress = this.#progress.get(task.taskId);
@@ -1829,7 +1908,7 @@ export class AgentTasks implements TaskLanes {
       activeTurnId,
       worker,
       parent,
-      purpose: task.purpose === "internal" && !parent ? null : task.purpose,
+      purpose: task.purpose,
       progress: activeProgress?.detail ?? null,
       ...(activeTurnId ? { activity: activeProgress?.activity ?? "working" } : {}),
       error: task.outcome === "failed" ? task.error : null,
@@ -1853,16 +1932,20 @@ export class AgentTasks implements TaskLanes {
   }
 
   /**
-   * The chat that asked for a thread. Null when no chat did, or when the agent of that chat or the side
-   * thread itself was deleted.
+   * The chat that shows internal work, or that asked for a chat of its own. Null when no chat did, or when the
+   * agent of that chat or the side thread itself was deleted. An own chat with no conversation yet has the id of
+   * its agent as its thread.
    */
   #publicParent(parent: AgentThreadParent | null): AgentTaskParent | null {
     const agent = parent && this.#hooks.agent(parent.agentId);
     if (!parent || !agent) return null;
     if (parent.threadId === null)
-      return agent.threadId
-        ? { parentAgentId: agent.id, parentTaskId: null, parentThreadId: agent.threadId, parentTitle: null }
-        : null;
+      return {
+        parentAgentId: agent.id,
+        parentTaskId: null,
+        parentThreadId: agent.threadId ?? agent.id,
+        parentTitle: null,
+      };
     const thread = this.#store.taskForThread(parent.threadId);
     return (
       thread && {
@@ -1921,7 +2004,7 @@ function startedTaskResult(task: AgentThreadRecord): OpenBotToolResponse {
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
-    note: "The task runs in its own conversation beside this chat, and the user follows it there as a chat of its own. Its result stays in the task: you do not receive it here. Tell the user in one sentence that the task started, and continue with other work or end your turn.",
+    note: "The task runs in its own conversation, and the user follows it from the chat that started it. Its result stays in the task: you do not receive it here. Tell the user in one sentence that the task started, and continue with other work or end your turn.",
   });
 }
 

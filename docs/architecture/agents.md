@@ -739,8 +739,9 @@ its own transcript, with a note that workspace files were not rolled back. A bra
 open-thread limit.
 
 The agent starts a side thread with the `start_task` OpenBot tool from its own chat, another task,
-a channel or a messaging conversation. These callers share the limit of 8 unfinished tasks. On desktop and
-the web, it opens as a tab of the agent and does not take focus. An agent has at most 50
+a channel or a messaging conversation. These callers share the limit of 8 unfinished tasks. It shows as
+internal work in the chat that asked, until a person makes it a chat of its own (`agent-thread-purpose-v1` in
+[team-api.md](team-api.md)). An agent has at most 50
 open tasks (`INPUT_LIMITS.agentTasks`, the size of the task list), so each open task stays visible. A message to a
 running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
 and the provider steers natively, as in the main chat. Stop interrupts the task turn; close moves
