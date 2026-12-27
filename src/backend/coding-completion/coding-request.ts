@@ -474,6 +474,14 @@ const WEAK_CODE = new RegExp(
   )}\\b`,
   "giu",
 );
+/** Parts of a screen. With an instruction to change them, one is enough. */
+const SCREEN_PART =
+  /\b(?:buttons?|boton(?:es)?|sidebar|navbar|dropdowns?|tooltips?|modals?|toggles?|spinners?|dashboards?|log-?in|sign-?in|sign-?up)\b/iu;
+/** Verbs that people use for software. One word of software, or no object at all, is enough with them. */
+const SOFTWARE_VERB = /^(?:(?:re)?implement\w*|refactor\w*|hotfix)\b(.*)$/iu;
+/** "implement it", "implement the plan", "implementalo". */
+const SETTLED_OBJECT =
+  /^(?:\s*$|\s+(?:it|this|that|them|these|all|everything|now|esto|eso|todo)\b|\s+(?:the|your|this|that|el|tu|este)\s+(?:plan|proposal|spec|design|change|changes|fix|solution|propuesta|diseno|cambio|cambios|solucion)\b)/iu;
 const NOT_REPOSITORY = /^(?:and\/or|y\/o|he\/she|she\/he|his\/her|n\/a|w\/o|a\/b|either\/or|yes\/no|on\/off)$/iu;
 const NAMED_REPOSITORY =
   /(?:^|\s)(?:in|on|to|from|for|of|repo|repository|en|para|de|del|repositorio)\s+([a-z\d][a-z\d-]{0,38}\/[\w.-]{2,100})(?=$|[\s,.:;!?)])/iu;
@@ -765,7 +773,8 @@ function readClauses(text: string): Clauses {
       const build = merge ? null : BUILDS.exec(clause);
       if (merge && (codeSignal || MERGE_OBJECT.test(merge[1] ?? ""))) found.merges.push(clause);
       else if (READS.test(clause)) found.reads = true;
-      else if (build && !FILES_ISSUE.test(clause) && !isProse(build[1] ?? "")) found.builds.push(clause);
+      else if (build && !FILES_ISSUE.test(clause) && (followsPlan(clause) || !isProse(build[1] ?? "")))
+        found.builds.push(clause);
       if (DEPLOYS.test(clause)) found.deploys = true;
     }
   }
@@ -842,6 +851,19 @@ function hasCodeSignal(text: string): boolean {
   return new Set([...text.matchAll(WEAK_CODE)].map(([word]) => word.toLowerCase().replace(/s$/u, ""))).size >= 2;
 }
 
+function followsPlan(clause: string): boolean {
+  const software = SOFTWARE_VERB.exec(clause);
+  return software !== null && SETTLED_OBJECT.test(software[1] ?? "");
+}
+
+/** Whether one of the instructions changes software, when the words of the whole text do not say it. */
+function changesSoftware(builds: readonly string[], text: string): boolean {
+  return builds.some((clause) => {
+    if (SCREEN_PART.test(clause) || followsPlan(clause)) return true;
+    return SOFTWARE_VERB.test(clause) && text.search(WEAK_CODE) >= 0;
+  });
+}
+
 function namesRepository(text: string): boolean {
   const name = NAMED_REPOSITORY.exec(text)?.[1];
   return name !== undefined && !NOT_REPOSITORY.test(name) && !/^\d+\/\d+$/u.test(name);
@@ -873,7 +895,11 @@ export function readCodingIntent(raw: string): CodingIntent {
   const plain = text.trim();
   if (plain.length <= 80 && CANCEL.test(plain)) return { kind: "cancel" };
   const { finish, base, deployment, draft } = hints;
-  if (!NO_CODE.test(text) && (hints.builds || clauses.merges.length > 0) && hasCodeSignal(text)) {
+  if (
+    !NO_CODE.test(text) &&
+    (hints.builds || clauses.merges.length > 0) &&
+    (hasCodeSignal(text) || changesSoftware(clauses.builds, text))
+  ) {
     return {
       kind: "implement",
       criteria: {

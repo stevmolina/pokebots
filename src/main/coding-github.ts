@@ -18,6 +18,8 @@ const PAGE_SIZE = 100;
 const GH_OUTPUT_LIMIT = 16 * 1024 * 1024;
 const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure"]);
 const PASSED_CONCLUSIONS = new Set(["success", "skipped", "neutral"]);
+/** A workflow with one of these words puts a version somewhere. A green lint run proves no deployment. */
+const DEPLOY_RUN = /deploy|releas|publish|rollout|roll[ _-]out|ship|install|deliver|production|\bprod\b|promot/i;
 const SHA = /^[0-9a-f]{40}$/i;
 
 export type CodingGitHubReaderOptions = Pick<
@@ -353,6 +355,7 @@ function runProves(run: unknown, sha: string): boolean {
     run.status === "completed" &&
     run.conclusion === "success" &&
     typeof run.head_sha === "string" &&
-    run.head_sha.toLowerCase() === sha
+    run.head_sha.toLowerCase() === sha &&
+    [run.name, run.path].some((name) => typeof name === "string" && DEPLOY_RUN.test(name))
   );
 }

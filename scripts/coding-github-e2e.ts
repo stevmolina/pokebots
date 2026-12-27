@@ -411,7 +411,7 @@ await check("a deployment needs a success of a lasting environment", async () =>
 await check("a deployment proof by an Actions run of the same repository", async () => {
   const url = "https://github.com/Acme/widgets/actions/runs/77/job/5";
   const answer = (extra: object) =>
-    json("/actions/runs/77", { status: "completed", conclusion: "success", head_sha: MERGE, ...extra });
+    json("/actions/runs/77", { status: "completed", conclusion: "success", head_sha: MERGE, name: "Deploy", ...extra });
   json("/deployments", []);
   answer({});
   const github = reader();
@@ -420,7 +420,7 @@ await check("a deployment proof by an Actions run of the same repository", async
   clock += 3_600_000;
   assert.equal(await deployed(github, null), "yes", "a proof stays");
   assert.equal(requests.length, 1);
-  for (const extra of [{ status: "in_progress" }, { conclusion: "failure" }, { head_sha: HEAD }]) {
+  for (const extra of [{ status: "in_progress" }, { conclusion: "failure" }, { head_sha: HEAD }, { name: "Lint" }]) {
     answer(extra);
     assert.equal(await deployed(reader(), url), "no", JSON.stringify(extra));
   }
@@ -530,13 +530,15 @@ await check("only GET leaves, the token goes in the header only", async () => {
 });
 
 const optional: { name: string; ok: boolean; outcome: unknown }[] = [];
+// Reads the real GitHub, so it runs only on request and never decides the result.
 let signedIn = false;
-try {
-  execFileSync("gh", ["auth", "status"], { stdio: "ignore" });
-  signedIn = true;
-} catch {
-  // No signed-in `gh` on this machine.
-}
+if (process.argv.includes("--live"))
+  try {
+    execFileSync("gh", ["auth", "status"], { stdio: "ignore" });
+    signedIn = true;
+  } catch {
+    // No signed-in `gh` on this machine.
+  }
 if (signedIn) {
   const live = new CodingGitHubReader({ connectionToken: () => Effect.succeed(null) });
   live.beginSweep();
