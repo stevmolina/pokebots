@@ -2,6 +2,7 @@ import { Marked, type Token, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferences, expandChatTagReferences } from "./chat-tag-references";
+import { quotePreviewText } from "./screen-context";
 
 // The chat renders messages with `marked`, so a preview reads the same tokens and keeps their text.
 const markdown = new Marked({
@@ -39,7 +40,7 @@ const markdown = new Marked({
         if (reference?.start !== 0) return undefined;
         const raw = source.slice(0, reference.end);
         // A one-line preview has no room for a block quote, so the quoted text stands in marks.
-        const text = reference.kind === "quote" ? `“${reference.name}”` : expandChatTagReferences(raw);
+        const text = reference.kind === "quote" ? quotePreviewText(reference) : expandChatTagReferences(raw);
         return { type: "chatTag", raw, text };
       },
     },

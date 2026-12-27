@@ -325,6 +325,7 @@ export const messages = {
   "chat.reference.kind.mcp": "MCP 서버",
   "chat.reference.kind.plugin": "플러그인",
   "chat.reference.kind.quote": "인용",
+  "chat.reference.kind.screen": "화면",
   "chat.reference.kind.skill": "스킬",
   "chat.reference.open.agent": "에이전트 {name} 열기",
   "chat.reference.open.mcp": "MCP {name} 열기",

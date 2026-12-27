@@ -6,6 +6,7 @@ import {
   inlineChatMath,
 } from "@pokebots/contracts/chat-math";
 import { chatTagReferences } from "@pokebots/contracts/chat-tag-references";
+import { quoteTagName } from "@pokebots/contracts/screen-context";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Marked, type Token, type TokensList } from "marked";
 
@@ -55,9 +56,9 @@ const markdown = new Marked({
       start: (source) => source.indexOf("@["),
       tokenizer(source) {
         const reference = chatTagReferences(source)[0];
-        // The phone cannot open the quoted passage, so a quote reads as its text in quotation marks.
+        // The phone cannot open the quoted passage, so a quote reads as its text, or its screen label, in quotation marks.
         if (reference?.start === 0 && reference.kind === "quote")
-          return { type: "text", raw: source.slice(0, reference.end), text: `“${reference.name}”` };
+          return { type: "text", raw: source.slice(0, reference.end), text: `“${quoteTagName(reference)}”` };
         // A thread of the agent reads as its name.
         if (reference?.start === 0 && reference.kind === "thread")
           return { type: "text", raw: source.slice(0, reference.end), text: reference.name };
