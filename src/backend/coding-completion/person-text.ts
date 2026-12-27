@@ -44,7 +44,7 @@ const MESSAGES = {
 export type CodingPersonTextKey = keyof typeof MESSAGES;
 
 /** The placeholders of the messages. Each message uses only some of them. */
-export interface CodingPersonTextValues {
+interface CodingPersonTextValues {
   pullRequests: string;
   base: string;
   attempts: number;

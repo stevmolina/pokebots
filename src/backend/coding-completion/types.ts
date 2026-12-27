@@ -2,7 +2,7 @@ import type { Effect } from "effect";
 import type { PullRequestRef } from "../agent-tasks/thread-pull-requests";
 
 /** Where a coding request ends: in the target branch, or with a pull request that a person merges. */
-export type CodingFinish = "merged" | "pull-request";
+type CodingFinish = "merged" | "pull-request";
 
 /** What must be true before the host lets a coding chat read as done. Stored before the first turn. */
 export interface CodingCriteria {
@@ -24,7 +24,7 @@ export type CodingIntent =
   | { kind: "pause" }
   | { kind: "none" };
 
-export type CodingWorkState =
+type CodingWorkState =
   /** Not finished. The host watches GitHub and wakes the owner. */
   | "open"
   /** Only a person can continue. The chat shows a question with the reason. */

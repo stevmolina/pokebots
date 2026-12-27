@@ -210,10 +210,10 @@ async function runVictim(file: string, sent: string, when: string): Promise<void
     host: {
       ...world.host,
       wake: ({ key }) =>
-        Effect.sync((): WakeResult => {
+        Effect.sync(() => {
           if (when === "after-send") appendFileSync(sent, `${key}\n`);
           kill();
-          return "queued";
+          return "queued" as const;
         }),
     },
     now: () => START + HOUR,
