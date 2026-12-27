@@ -73,6 +73,18 @@ export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 /** The key of a teammate's result that went back to the queue after a restart (`requeueResultAfterRestart`). */
 const RESTARTED_RESULT_KEY_PREFIX = "restarted-result:";
 export const AGENT_TASK_START_KEY_PREFIX = "start-task:";
+/** The end of the reason that the boot recovery stores. Rows from before a rename start with another name. */
+const RESTART_REASON_END = " restarted before this delivery reached a confirmed terminal state.";
+
+/** Whether a restart or a crash ended the turn of this delivery. A person's Stop stores no reason. */
+export function interruptedByRestart({ status, error }: Pick<QueueDelivery, "status" | "error">): boolean {
+  return status === "interrupted" && error?.endsWith(RESTART_REASON_END) === true;
+}
+
+/** The id of the result of a launched task. A turn after the first result has a result of its own. */
+export function launchResultId(deliveryId: string, laterTurnId?: string): string {
+  return `agent-task-result:${deliveryId}${laterTurnId ? `:${laterTurnId}` : ""}`;
+}
 
 /** Host-only return address and member permissions for a brief sent by start_agent_task. */
 export interface AgentTaskRequest {
@@ -2465,6 +2477,22 @@ export class MailboxStore {
     );
   }
 
+  /** The time of the newest result or reply that the sender of this request got for it, or null. */
+  lastResultAt({ delivery }: DeliveryContext): string | null {
+    const first = launchResultId(delivery.id);
+    const messages = this.#state.messages.filter(
+      (message) =>
+        message.replyToMessageId === delivery.messageId &&
+        message.sender.kind === "agent" &&
+        message.sender.agentId === delivery.recipientAgentId,
+    );
+    const results = this.#state.deliveries.filter(({ id }) => id === first || id.startsWith(`${first}:`));
+    return [...messages, ...results].reduce<string | null>(
+      (newest, { createdAt }) => (newest !== null && newest >= createdAt ? newest : createdAt),
+      null,
+    );
+  }
+
   /** The original brief of a launched task, even after its delivery ends. */
   launchedTaskDelivery(taskId: string): DeliveryContext | null {
     const request = this.#state.messages.find((message) => message.taskId === taskId && message.agentTaskRequest);
@@ -2676,6 +2704,13 @@ export class MailboxStore {
           delivery.turnId === turnId &&
           (delivery.status === "starting" || delivery.status === "running"),
       ),
+    );
+  }
+
+  /** The deliveries of this agent whose last turn was `turnId`, in any status. */
+  allDeliveriesOfTurn(agentId: string, turnId: string): DeliveryContext[] {
+    return this.#contexts(
+      this.#state.deliveries.filter((delivery) => delivery.recipientAgentId === agentId && delivery.turnId === turnId),
     );
   }
 

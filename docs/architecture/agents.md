@@ -1068,6 +1068,26 @@ turn drains the queue as it completes. It keeps the caller's answers, because th
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+A worker (an internal thread that `start_agent_task`, or `send_message` with `newThread`, made) can end its
+first turn before the work is done, such as with "I wait for capacity". Each later turn that has an answer
+also reports to the chat that asked, whatever started it: a script event, the provider, another agent, or
+a late answer. No word in the text decides this. `AgentTasks.requestToAnswer` holds the rules and
+`TurnLifecycle` applies them at the end of the turn. There is no report when the turn told that chat itself,
+when internal or background work of the worker still runs, when a person stopped the worker, for a quiet
+routine run, or in a thread in which a person wrote (it is then a chat of its own). A turn that the chat
+itself asked for reports also with no answer. When a person stopped the turn that launched the work, the
+result shows in the chat and wakes nobody. A restart is not a Stop: the delivery keeps the restart reason,
+and a Stop keeps none.
+
+The end of a turn and its report are two writes, so a crash between them lost the report.
+`WorkerReports` (`src/backend/agent-tasks/worker-reports.ts`) looks for such results after the boot
+recovery, after the provider history import, after a lost provider process, and one second after a turn or
+a wait ends. It reads only the last turn of each open internal thread with activity in the last 24 hours,
+and only when that turn started in that time, so an upgrade does not replay old work. The result gets the
+same id as at the end of the turn (`agent-task-result:<delivery>[:<turn>]` or `auto-result:<turn>:<message>`),
+so a chat gets it once. A turn that the provider started itself, after the first result, is not in this check:
+nothing stored says whether that turn ended quiet.
+
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
 When the last copy ends, the waiting answers start in one turn, and the prompt names each teammate
