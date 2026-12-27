@@ -164,6 +164,7 @@ import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
+import { CODING_SENDER_ID } from "./automatic-senders";
 import { loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -3347,6 +3348,9 @@ export class OpenBotToolRouter {
     if (!agent || !isAgentComputerTool(params.tool))
       return openBotToolFailure(sourceText("error.agent.toolRequestInvalid"));
     const [requester, another] = this.#turnRequesters(agent.id, params.turnId);
+    // Nobody knows for whom the host woke the chat, so no account and no key of this server is right.
+    if (requester === CODING_SENDER_ID || another === CODING_SENDER_ID)
+      return openBotToolFailure(sourceText("error.connector.agentComputerMemberSignInNeeded"));
     const needsAdmin =
       requester !== undefined &&
       !another &&
@@ -3667,7 +3671,13 @@ export class OpenBotToolRouter {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => delivery.sender.kind === "user" && !this.#remoteMember(delivery.messageId)) &&
+      deliveries.every(
+        ({ delivery, senderMember }) =>
+          delivery.sender.kind === "user" &&
+          // The host wrote a wake for coding work, also when it continues the request of this person.
+          senderMember?.id !== CODING_SENDER_ID &&
+          !this.#remoteMember(delivery.messageId),
+      ) &&
       (!this.#conversation.isExecutionThread(executionThreadId) ||
         (this.#tasks.isPersonThread(agentId, executionThreadId) &&
           !this.#messaging.store.linkForThread(executionThreadId) &&
@@ -3702,19 +3712,22 @@ export class OpenBotToolRouter {
   /**
    * The people who sent the messages of this turn, as their `senderMember` ids. A message with no
    * sender is from a person on this computer who is signed out. Agent-started tasks also carry
-   * the requesters of the turn that started them.
+   * the requesters of the turn that started them. A wake of the host for coding work carries the people
+   * whose request it continues. With none, its own id stays, which has no access: an empty list would pass
+   * each check.
    */
   #turnRequesters(agentId: string, turnId: string): string[] {
     const threadId = this.#conversation.snapshotWithTurn(agentId, turnId)?.threadId;
     const taskId = threadId ? this.#tasks.taskForThread(threadId) : null;
     const ids = new Set(taskId ? this.#mailbox.taskBriefRequesters(taskId) : []);
-    for (const { delivery, agentTaskRequest, taskRequesterIds } of this.#mailbox.findDeliveriesByTurn(
+    for (const { delivery, agentTaskRequest, taskRequesterIds, senderMember } of this.#mailbox.findDeliveriesByTurn(
       agentId,
       turnId,
     )) {
       for (const id of agentTaskRequest?.requesterIds ?? taskRequesterIds ?? []) ids.add(id);
       if (delivery.sender.kind !== "user") continue;
-      ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      if (senderMember?.id === CODING_SENDER_ID && taskRequesterIds?.length) continue;
+      ids.add(senderMember?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
     }
     return [...ids];
   }

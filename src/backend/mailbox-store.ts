@@ -117,7 +117,10 @@ interface StoredMessage {
   /** Its chat copy is already stored with the launch. Only the original parent can run it. */
   agentTaskResult?: true;
   agentTaskRequest?: AgentTaskRequest;
-  /** Requesters inherited by a task whose result stays in its own chat. */
+  /**
+   * Requesters inherited by a task whose result stays in its own chat, or the people whose coding request
+   * a message of the host (`CODING_SENDER_ID`) continues.
+   */
   taskRequesterIds?: string[];
   /** The task brief came from an external conversation. This does not route the answer there. */
   taskFromExternalChat?: true;
@@ -174,6 +177,11 @@ interface StoredMessage {
    * on every other message.
    */
   agentSetup?: true;
+  /**
+   * A script of this computer sent it with the rights of the person, so it is no request of a person for
+   * coding work. Absent on every other message, and on messages of builds before this field.
+   */
+  scripted?: true;
   createdAt: string;
 }
 
@@ -300,6 +308,8 @@ interface EnqueueInput {
   welcome?: boolean;
   /** The first message that another agent gave a new agent, which can end with no answer. */
   agentSetup?: boolean;
+  /** A script of this computer sent the message, not a person. */
+  scripted?: boolean;
   draftIds?: string[];
   /** An audio draft of what the user said. Kept with the message, not sent to the recipient. */
   voiceRecordingDraftId?: string;
@@ -333,11 +343,14 @@ export interface MailboxChatMessage {
   status: QueueDelivery["status"];
   sender: "user" | "agent" | "routine";
   memberId?: string;
+  scripted?: true;
   text: string;
   createdAt: number;
 }
 
 export interface DeliveryContext {
+  /** A script of this computer sent it, not a person. */
+  scripted?: true;
   agentTaskResult?: true;
   delivery: QueueDelivery;
   agentTaskRequest?: AgentTaskRequest;
@@ -889,6 +902,7 @@ export class MailboxStore {
         ...(input.expectsReply === false ? { expectsReply: false as const } : {}),
         ...(input.welcome ? { welcome: true as const } : {}),
         ...(input.agentSetup ? { agentSetup: true as const } : {}),
+        ...(input.scripted ? { scripted: true as const } : {}),
         createdAt,
       };
       const deliveries = recipients.map<StoredDelivery>((recipientAgentId) => ({
@@ -2572,6 +2586,7 @@ export class MailboxStore {
             status: delivery.status,
             sender: message.sender.kind,
             ...(message.senderMember ? { memberId: message.senderMember.id } : {}),
+            ...(message.scripted ? { scripted: message.scripted } : {}),
             text: message.text,
             createdAt: Date.parse(message.createdAt) || 0,
           },
@@ -2636,7 +2651,11 @@ export class MailboxStore {
   taskBriefRequesters(taskId: string): readonly string[] {
     const brief = this.#state.messages.find(
       (message) =>
-        message.taskId === taskId && !message.agentTaskResult && (message.agentTaskRequest || message.taskRequesterIds),
+        message.taskId === taskId &&
+        // A wake of the host for coding work carries requesters of its own, and it is no brief.
+        message.sender.kind !== "user" &&
+        !message.agentTaskResult &&
+        (message.agentTaskRequest || message.taskRequesterIds),
     );
     return brief?.agentTaskRequest?.requesterIds ?? brief?.taskRequesterIds ?? [];
   }
@@ -4452,6 +4471,7 @@ export class MailboxStore {
       ...(message.channelId ? { channelId: message.channelId } : {}),
       ...(message.senderTaskId ? { senderTaskId: message.senderTaskId } : {}),
       ...(message.senderMember ? { senderMember: message.senderMember } : {}),
+      ...(message.scripted ? { scripted: message.scripted } : {}),
       // A start_task brief is a message from the agent to itself. A later message to another
       // session of the same agent is not, so the prompt must not treat every self-message as a brief.
       ...(message.sender.kind === "agent" &&
@@ -4911,6 +4931,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.expectsReply === undefined || value.expectsReply === false) &&
     (value.welcome === undefined || value.welcome === true) &&
     (value.agentSetup === undefined || value.agentSetup === true) &&
+    (value.scripted === undefined || value.scripted === true) &&
     isString(value.createdAt)
   );
 }
