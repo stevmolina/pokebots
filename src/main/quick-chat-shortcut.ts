@@ -9,15 +9,21 @@ export class QuickChatShortcut {
   readonly #globalShortcut: Pick<GlobalShortcut, "register" | "unregister">;
   readonly #onPress: () => void;
   readonly #registered: "active" | "limited";
+  readonly #heldAlone: (accelerator: string) => boolean;
   #accelerator: string | null = null;
   #state: QuickChatShortcutState = "off";
 
-  /** `onXWayland`: a Wayland desktop gives the key to this app only while an X11 app has the focus. */
+  /**
+   * `onXWayland`: a Wayland desktop gives the key to this app only while an X11 app has the focus.
+   * `heldAlone`: on macOS Electron does not see that another app keeps the key for itself.
+   */
   constructor(
     globalShortcut: Pick<GlobalShortcut, "register" | "unregister">,
     onPress: () => void,
     onXWayland = false,
+    heldAlone: (accelerator: string) => boolean = () => false,
   ) {
+    this.#heldAlone = heldAlone;
     this.#globalShortcut = globalShortcut;
     this.#onPress = onPress;
     this.#registered = onXWayland ? "limited" : "active";
@@ -42,7 +48,7 @@ export class QuickChatShortcut {
   /** Electron throws for a key that this keyboard does not have. */
   #register(accelerator: string): boolean {
     try {
-      return this.#globalShortcut.register(accelerator, this.#onPress);
+      return !this.#heldAlone(accelerator) && this.#globalShortcut.register(accelerator, this.#onPress);
     } catch (error) {
       logger.warn("The Quick Chat shortcut was not registered.", toLogValue(error));
       return false;

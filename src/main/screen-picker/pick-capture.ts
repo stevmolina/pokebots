@@ -56,6 +56,8 @@ export interface PickCapturerOptions {
     types: Array<"screen" | "window">;
     thumbnailSize: { width: number; height: number };
   }) => Promise<PickSource[]>;
+  /** The picture of a window that is not in the sources: on macOS each window above the normal level. */
+  readWindow?: (window: PickWindow) => PickImage | null;
 }
 
 export class PickCapturer {
@@ -85,9 +87,10 @@ export class PickCapturer {
           height: Math.max(1, Math.round(pixels.height * scale)),
         });
         const source = sources.find(({ id }) => id.startsWith(`window:${window.id}:`));
-        if (!source || source.thumbnail.isEmpty()) return yield* pictureFailed();
         return yield* attempt(() => {
-          const image = windowOnly(source.thumbnail, bounds);
+          const captured = source?.thumbnail ?? this.#options.readWindow?.(window);
+          if (!captured || captured.isEmpty()) return null;
+          const image = windowOnly(captured, bounds);
           return image && encode(image.crop(regionPixels({ bounds }, image.getSize(), visible)));
         });
       }),

@@ -163,10 +163,12 @@ let postMouse: ReturnType<typeof macMouse> | null = null;
 
 /** Refuses a point that no overlay covers, because a real click there would come to another app. */
 async function point({ type, button, x, y }: Extract<Command, { op: "pointer" }>): Promise<void> {
+  const real = process.env.OPENBOT_SMOKE_POINTER === "real";
   const overlay = overlayAt({ x, y });
-  if (!overlay) throw new Error("No overlay covers the point.");
+  // A press can close the overlays. The mouse of the user must not keep a button down after it.
+  if (!overlay && !(real && type === "up" && pressed)) throw new Error("No overlay covers the point.");
   if (type === "down") pressed = button;
-  if (process.env.OPENBOT_SMOKE_POINTER === "real") {
+  if (real || !overlay) {
     postMouse ??= macMouse();
     postMouse(type, pressed, { x, y });
   } else {

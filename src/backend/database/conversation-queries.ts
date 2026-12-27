@@ -166,6 +166,25 @@ export class ConversationQueries {
     return row ? optionalStringColumn(row, "active_turn_id") : null;
   }
 
+  /** The turn of one thread that started last, through the index of its thread. */
+  readLastTurn(threadId: string): { turnId: string; startedAt: string; running: boolean } | null {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare(
+          `SELECT turn_id, started_at, status FROM projection_turns WHERE thread_id = ?
+           ORDER BY started_at DESC, last_event_sequence DESC LIMIT 1`,
+        )
+        .get(threadId),
+    );
+    return row
+      ? {
+          turnId: requiredStringColumn(row, "turn_id"),
+          startedAt: requiredStringColumn(row, "started_at"),
+          running: requiredStringColumn(row, "status") === "running",
+        }
+      : null;
+  }
+
   /**
    * The turns that the store still shows as running, by thread. A running turn that is not the
    * thread's active turn has no writer left: its end was never stored. Restart recovery reads this

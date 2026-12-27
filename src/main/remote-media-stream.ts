@@ -1,7 +1,8 @@
 import { playableMediaKind } from "@pokebots/contracts/attachment-files";
-import { Deferred, Effect, Semaphore } from "effect";
+import { Deferred, Effect, Result, Semaphore } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { byteRange } from "./file-response";
+import { RemoteRequestError } from "./remote-server-errors";
 import { RemoteWorkflowError } from "./remote-service-effects";
 
 // Plays a video or an audio file of a joined server while it arrives (`attachment-ranges-v1`).
@@ -77,6 +78,9 @@ export class RemoteMediaStreams {
   readonly #hungry = new Map<string, { count: number; fed: Deferred.Deferred<void> }>();
   /** The parts that a player reads ahead, as the connection of each server showed before. */
   readonly #ahead = new Map<string, number>();
+  /** Grows at each `forget` and `clear`. A player that started before it gets nothing more. */
+  readonly #generations = new Map<string, number>();
+  #generation = 0;
   #bytes = 0;
 
   constructor(options: RemoteMediaStreamsOptions) {
@@ -99,14 +103,31 @@ export class RemoteMediaStreams {
     const reader = Symbol("player");
     // The size of the file comes with any part, and usually this one is the first that the player gets.
     const asked = Number(/^bytes=(\d+)-/u.exec(range)?.[1] ?? 0);
-    const { size, mimeType } = yield* this.#part(file, Math.floor(asked / MEDIA_PART_BYTES), reader);
+    const generation = this.#generationOf(serverId);
+    // The start of a file, with the next part at the same time: a short clip then needs one wait less. A file
+    // of one part has no next part, and its error has no reader.
+    if (asked === 0) {
+      this.#start(file, 0, reader);
+      this.#start(file, 1, reader);
+    }
+    const first = yield* Effect.result(
+      this.#whileHungry(serverId, this.#part(file, Math.floor(asked / MEDIA_PART_BYTES), reader)),
+    );
+    if (Result.isFailure(first)) {
+      const { cause } = first.failure;
+      // The range starts after the end of the file.
+      if (cause instanceof RemoteRequestError && cause.status === 416)
+        return new Response(null, { status: 416, headers: headers("application/octet-stream") });
+      return yield* first.failure;
+    }
+    const { size, mimeType } = first.success;
     if (playableMediaKind(mimeType) === null) return null;
     const base = { ...headers(mimeType), "Content-Type": mimeType, "Accept-Ranges": "bytes" };
     const requested = byteRange(range, size);
     if (requested === "unsatisfiable")
       return new Response(null, { status: 416, headers: { ...base, "Content-Range": `bytes */${size}` } });
     const { start, end } = requested ?? { start: 0, end: size - 1 };
-    return new Response(this.#stream(file, reader, start, end), {
+    return new Response(this.#stream(file, reader, { start, end, size, generation }), {
       status: requested ? 206 : 200,
       headers: {
         ...base,
@@ -128,28 +149,48 @@ export class RemoteMediaStreams {
   }
 
   forget(serverId: string): void {
+    this.#generations.set(serverId, (this.#generations.get(serverId) ?? 0) + 1);
     for (const [key, kept] of this.#kept) if (kept.serverId === serverId) this.#drop(key, kept);
     for (const [key, pending] of this.#pending) if (pending.serverId === serverId) this.#pending.delete(key);
   }
 
   clear(): void {
+    this.#generation += 1;
     this.#kept.clear();
     this.#pending.clear();
     this.#bytes = 0;
   }
 
-  #stream(file: MediaFile, reader: symbol, start: number, end: number): ReadableStream<Uint8Array> {
+  #generationOf(serverId: string): number {
+    return this.#generation + (this.#generations.get(serverId) ?? 0);
+  }
+
+  #stream(
+    file: MediaFile,
+    reader: symbol,
+    { start, end, size, generation }: { start: number; end: number; size: number; generation: number },
+  ): ReadableStream<Uint8Array> {
     let position = start;
     const last = Math.floor(end / MEDIA_PART_BYTES);
     const next = Effect.fn("RemoteMedia.next")(
       { self: this },
       function* (this: RemoteMediaStreams, controller: ReadableStreamDefaultController<Uint8Array>) {
+        const ended = Effect.suspend(() =>
+          this.#generationOf(file.serverId) === generation
+            ? Effect.void
+            : Effect.fail(new RemoteWorkflowError({ cause: new Error("The server or the account left.") })),
+        );
+        yield* ended;
         const index = Math.floor(position / MEDIA_PART_BYTES);
         const ahead = this.#ahead.get(file.serverId) ?? MIN_AHEAD;
         for (let other = index + 1; other <= Math.min(last, index + ahead - 1); other += 1)
           this.#start(file, other, reader);
         const ready = this.#peek(file, index);
-        const { bytes } = ready ?? (yield* this.#whileHungry(file.serverId, this.#part(file, index, reader)));
+        const part = ready ?? (yield* this.#whileHungry(file.serverId, this.#part(file, index, reader)));
+        yield* ended;
+        if (part.size !== size)
+          return yield* new RemoteWorkflowError({ cause: new Error("The file changed during its playback.") });
+        const { bytes } = part;
         const from = position - index * MEDIA_PART_BYTES;
         const piece = bytes.slice(from, Math.min(bytes.byteLength, end + 1 - index * MEDIA_PART_BYTES));
         position += piece.byteLength;

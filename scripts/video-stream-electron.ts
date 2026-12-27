@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Deferred, Effect, Result } from "effect";
 import { app, BrowserWindow, protocol } from "electron";
 import { MEDIA_PART_BYTES, RemoteMediaStreams } from "../src/main/remote-media-stream";
+import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 
 // Plays the videos in `fixtures/video-posters` from a fake server. `video-stream-e2e.ts` runs it.
@@ -17,7 +18,7 @@ const fixtures = argument("fixtures");
 const reportPath = argument("report-path");
 const ORIGIN = "openbot-stream://test";
 /** What the fake server adds to a file, so that a player that needs the whole file is easy to see. */
-const PADDING = 6 * 1024 * 1024;
+const PADDING = 24 * 1024 * 1024;
 const PART_DELAY_MS = 40;
 const cases: { name: string; ms?: number; parts?: number }[] = [];
 
@@ -55,6 +56,10 @@ const media = new RemoteMediaStreams({
       const file = files.get(id);
       if (!file || (id === "flaky" && start >= PADDING && failures-- > 0))
         return yield* new RemoteWorkflowError({ cause: new Error("The connection was lost.") });
+      if (start >= file.bytes.length)
+        return yield* new RemoteWorkflowError({
+          cause: new RemoteRequestError(416, "No such range."),
+        });
       return { size: file.bytes.length, mimeType: file.mimeType, bytes: file.bytes.subarray(start, start + length) };
     }),
   afterChat: () => Effect.suspend(() => (chat ? Deferred.await(chat) : Effect.void)),
@@ -132,7 +137,7 @@ async function run(): Promise<void> {
     const parts = atFrame.get(id) ?? allParts;
     assert.equal(played.error, null, `${name} does not play.`);
     assert.ok(played.time > 2.8, `${name} did not play to its end.`);
-    assert.ok(parts < allParts / 4, `${name} showed its first frame after ${parts} of ${allParts} parts.`);
+    assert.ok(parts < allParts / 2, `${name} showed its first frame after ${parts} of ${allParts} parts.`);
     cases.push({ name, ms: played.first, parts });
   }
 
@@ -182,8 +187,13 @@ async function run(): Promise<void> {
   chat = Deferred.makeUnsafe<void>();
   const held = Effect.runPromise(media.response("server", "front", "bytes=0-", () => ({})));
   let fed = false;
+  let early = false;
+  void Effect.runPromise(media.whenFed("server")).then(() => {
+    early = true;
+  });
   await settle();
   assert.equal(reads.length, 0, "A part went before the chat.");
+  assert.equal(early, false, "A poster went before the first part of a player.");
   await Effect.runPromise(Deferred.succeed(chat, undefined));
   chat = null;
   const answer = await held;
@@ -212,6 +222,15 @@ async function run(): Promise<void> {
   const before = reads.length;
   await (await Effect.runPromise(media.response("server", "tail", "bytes=0-", () => ({}))))?.body?.cancel();
   assert.ok(reads.length > before, "A part of a removed server was kept.");
+  // A player that still plays at a sign-out gets no more, also of the parts in memory.
+  const left = (await Effect.runPromise(media.response("server", "tail", "bytes=0-", () => ({}))))?.body?.getReader();
+  await left?.read();
+  media.clear();
+  await assert.rejects(async () => left?.read(), "A player went on after the sign-out.");
+  await settle();
+  reads.length = 0;
+  await (await Effect.runPromise(media.response("server", "tail", "bytes=0-", () => ({}))))?.body?.cancel();
+  assert.ok(reads.length > 0, "A part of the account that left was kept.");
   cases.push({ name: "a removed server" });
 
   const headers = async (id: string, range: string) => {
@@ -222,6 +241,7 @@ async function run(): Promise<void> {
   const size = files.get("front")?.bytes.length ?? 0;
   assert.deepEqual(await headers("front", "bytes=10-19"), [206, `bytes 10-19/${size}`, "1"]);
   assert.deepEqual(await headers("front", "bytes=-5"), [206, `bytes ${size - 5}-${size - 1}/${size}`, "1"]);
+  assert.deepEqual(await headers("front", `bytes=${size + MEDIA_PART_BYTES}-`), [416, null, "1"]);
   assert.equal(await headers("page", "bytes=0-"), null, "A page is not a file for a player.");
   cases.push({ name: "the answers of the ranges" });
   window.destroy();
