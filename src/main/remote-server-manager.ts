@@ -3749,7 +3749,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           { concurrency: "unbounded", discard: true },
         );
         // Again, because until here a host could still answer a read that started after the first time.
-      }).pipe(Effect.ensuring(this.forgetSavedCopies()));
+        // A player that asked again in this time must not leave its parts behind either.
+      }).pipe(Effect.ensuring(Effect.sync(() => this.#media.clear())), Effect.ensuring(this.forgetSavedCopies()));
     },
     (operation) => this.#owned(operation),
   ).bind(this);
