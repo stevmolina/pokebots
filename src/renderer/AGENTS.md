@@ -1,6 +1,6 @@
 # `src/renderer`
 
-The UI stack sits on releases your training data does not cover: `solid-js@2.0.0` (stable)
+The UI stack sits on releases your training data does not cover: `solid-js@2.0.4` (stable)
 with `@solidjs/signals` and `@solidjs/web` at the same version, `@kobalte/core@2.0.0-alpha.0` (patched
 here), plus patched `lucide-solid` and `solid-sonner`. Read props in the compute function of a
 `createEffect`, not in its callback. The compiler makes a conditional prop (`a() && b`, `x.y ? a : b`)
