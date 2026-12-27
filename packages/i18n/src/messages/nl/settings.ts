@@ -341,7 +341,7 @@ export const messages = {
     "Aan: metadata over gebruik en betrouwbaarheid gaat met je account-ID en e-mailadres naar de zelfgehoste analyse van Pokebots. Uit: dezelfde metadata gaat alleen met een willekeurige installatie-ID. Chats, bestanden en prompts worden nooit verstuurd. Deze instelling geldt voor deze browser.",
   "settings.localAccess.title": "Bot OS op deze computer mijn bots laten beheren",
   "settings.localAccess.description":
-    "Aan: programma's die op deze computer als jij draaien, kunnen de chats en bestanden van je bots lezen. Ze kunnen ook de bots en hun instructies, herinneringen, vaardigheden en routines lezen en wijzigen. Ze hebben geen account nodig. Uit: programma's kunnen dit niet.",
+    "Aan: programma's die op deze computer als jij draaien, kunnen de chats en bestanden van je bots lezen. Ze kunnen ook de bots en hun instructies, herinneringen, vaardigheden en routines lezen en wijzigen. Ze hebben geen account nodig. Je bots kunnen ook zulke programma's zijn, ook sommige bots met toegang ‘Alleen werkruimte’. Uit: programma's kunnen dit niet.",
   "settings.localAccess.failed":
     "De schakelaar staat aan, maar programma's kunnen geen verbinding maken. Zet hem uit en weer aan.",
   "settings.tab.general.title": "Algemeen",

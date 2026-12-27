@@ -58,9 +58,15 @@ are notices only and direct the person to OpenBot. Messages and routine runs sha
 manages the agents, such as Bot OS. It runs only while its switch in Settings > General is on, and never
 on a headless host. [docs/local-access.md](../local-access.md) has the files, the checks and the allowed
 requests. It gives an allowed request to `TeamApiServer.handleLocalAccess`, which runs the Team API routes
-with `LOCAL_ACCESS_PRINCIPAL`: an administrator that exists in memory only, with no member in `TeamStore`,
-no session and no seat. So it works with no account and while the Team API is stopped. The Team API port
-does not know the token, because requests of remote members reach that port from `127.0.0.1` too.
+with `LOCAL_ACCESS_PRINCIPAL`: an administrator with no member in `TeamStore`, no session and no seat. The
+request context has `localAccess: true`, and a route that goes further than the switch promises checks it:
+`workspace-files` stays in the workspace, and an import does not change a library skill. So it works with
+no account and while the Team API is stopped. The Team API port does not know the token, because requests
+of remote members reach that port from `127.0.0.1` too.
+
+An agent could read that token. `setUnreadableFolders` (`src/backend/unreadable-folders.ts`) names its
+folder, and the macOS process sandbox and the Claude sandbox deny reads there to a Workspace only agent. The
+Codex sandbox policy cannot deny a read, so a Codex agent is not covered.
 
 ## Scheduled routine changes
 

@@ -343,7 +343,7 @@ export const messages = {
     "Attivo: i metadati di utilizzo e affidabilità vanno alle analisi self-hosted di Pokebots con l'ID del tuo account e l'email. Disattivo: gli stessi metadati vanno solo con un ID di installazione casuale. Chat, file e prompt non vengono mai inviati. Questa impostazione vale per questo browser.",
   "settings.localAccess.title": "Consenti a Bot OS su questo computer di gestire i miei bot",
   "settings.localAccess.description":
-    "Attivo: i programmi eseguiti a tuo nome su questo computer possono leggere le chat e i file dei tuoi bot. Possono anche leggere e modificare i bot e le loro istruzioni, memorie, skill e routine. Non serve un account. Disattivo: i programmi non possono farlo.",
+    "Attivo: i programmi eseguiti a tuo nome su questo computer possono leggere le chat e i file dei tuoi bot. Possono anche leggere e modificare i bot e le loro istruzioni, memorie, skill e routine. Non serve un account. Anche i tuoi bot possono essere tra questi programmi, compresi alcuni con accesso “Solo workspace”. Disattivo: i programmi non possono farlo.",
   "settings.localAccess.failed":
     "L'opzione è attiva, ma i programmi non riescono a connettersi. Disattivala e riattivala.",
   "settings.tab.general.title": "Generali",

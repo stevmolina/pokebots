@@ -323,7 +323,7 @@ export const messages = {
     "开启：使用情况和可靠性元数据连同你的账号 ID 和邮箱发送到 Pokebots 自托管的分析服务。关闭：相同的元数据仅随一个随机安装 ID 发送。绝不发送聊天、文件和提示词。该设置仅对该浏览器生效。",
   "settings.localAccess.title": "允许此电脑上的 Bot OS 管理我的机器人",
   "settings.localAccess.description":
-    "开启：在此电脑上以你的身份运行的程序可以读取你的机器人的聊天和文件，还可以读取和更改机器人及其指令、记忆、技能和自动化任务。它们不需要账号。关闭：程序无法执行这些操作。",
+    "开启：在此电脑上以你的身份运行的程序可以读取你的机器人的聊天和文件，还可以读取和更改机器人及其指令、记忆、技能和自动化任务。它们不需要账号。你的机器人也可能是这样的程序，包括部分访问权限为“仅工作区”的机器人。关闭：程序无法执行这些操作。",
   "settings.localAccess.failed": "开关已开启，但程序无法连接。请关闭后重新开启。",
   // The Settings window shell: its tab list, headers and save bar.
   "settings.tab.general.title": "通用",

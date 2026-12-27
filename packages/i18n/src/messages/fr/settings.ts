@@ -352,7 +352,7 @@ export const messages = {
     "Activé : les métadonnées d’utilisation et de fiabilité sont envoyées aux services analytiques auto-hébergés d’Pokebots avec l’identifiant et l’e-mail de votre compte. Désactivé : les mêmes métadonnées sont envoyées avec un identifiant d’installation aléatoire uniquement. Les conversations, fichiers et prompts ne sont jamais envoyés. Ce réglage s’applique à ce navigateur.",
   "settings.localAccess.title": "Laisser Bot OS gérer mes bots sur cet ordinateur",
   "settings.localAccess.description":
-    "Activé : les programmes exécutés sous votre nom sur cet ordinateur peuvent lire les conversations et les fichiers de vos bots. Ils peuvent aussi lire et modifier les bots, leurs instructions, souvenirs, compétences et routines. Ils n’ont pas besoin de compte. Désactivé : les programmes ne peuvent pas le faire.",
+    "Activé : les programmes exécutés sous votre nom sur cet ordinateur peuvent lire les conversations et les fichiers de vos bots. Ils peuvent aussi lire et modifier les bots, leurs instructions, souvenirs, compétences et routines. Ils n’ont pas besoin de compte. Vos bots peuvent aussi être de tels programmes, y compris certains bots avec l’accès « Espace de travail seul ». Désactivé : les programmes ne peuvent pas le faire.",
   "settings.localAccess.failed":
     "Le réglage est activé, mais les programmes ne peuvent pas se connecter. Désactivez-le, puis réactivez-le.",
   // The Settings window shell: its tab list, headers and save bar.

@@ -340,7 +340,7 @@ export const messages = {
     "Ativado: os metadados de uso e confiabilidade vão para o serviço de análise hospedado pelo próprio Pokebots com o ID e o e-mail da sua conta. Desativado: os mesmos metadados vão só com um ID de instalação aleatório. Chats, arquivos e prompts nunca são enviados. Esta configuração se aplica a este navegador.",
   "settings.localAccess.title": "Permitir que o Bot OS neste computador gerencie meus bots",
   "settings.localAccess.description":
-    "Ativado: os programas executados como você neste computador podem ler os chats e arquivos dos seus bots. Eles também podem ler e alterar os bots e suas instruções, memórias, habilidades e rotinas. Não precisam de uma conta. Desativado: os programas não podem fazer isso.",
+    "Ativado: os programas executados como você neste computador podem ler os chats e arquivos dos seus bots. Eles também podem ler e alterar os bots e suas instruções, memórias, habilidades e rotinas. Não precisam de uma conta. Seus bots também podem ser esses programas, inclusive alguns com acesso “Espaço de trabalho”. Desativado: os programas não podem fazer isso.",
   "settings.localAccess.failed":
     "A opção está ativada, mas os programas não conseguem se conectar. Desative e ative de novo.",
   "settings.tab.general.title": "Geral",

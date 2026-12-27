@@ -339,7 +339,7 @@ export const messages = defineMessages("settings", {
     "On: usage and reliability metadata goes to Pokebots’s self-hosted analytics with your account ID and email. Off: the same metadata goes with a random install ID only. Chats, files and prompts are never sent. This setting applies to this browser.",
   "settings.localAccess.title": "Let Bot OS on this computer manage my bots",
   "settings.localAccess.description":
-    "On: programs on this computer that run as you can read the chats and files of your bots. They can also read and change the bots, their instructions, memories, skills and routines. They need no account. Off: programs cannot do this.",
+    "On: programs on this computer that run as you can read the chats and files of your bots. They can also read and change the bots, their instructions, memories, skills and routines. They need no account. Your bots can be such programs too, also some bots with “Workspace only” access. Off: programs cannot do this.",
   "settings.localAccess.failed": "The switch is on, but programs cannot connect. Turn it off and on again.",
   // The Settings window shell: its tab list, headers and save bar.
   "settings.tab.general.title": "General",
