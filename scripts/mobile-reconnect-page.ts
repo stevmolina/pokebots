@@ -23,10 +23,15 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol";
+import {
+  AGENT_THREAD_READS_CAPABILITY,
+  AGENT_THREAD_READS_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { CONVERSATION_PAGE_DELTA_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-page-delta-v1";
 import { CONVERSATION_PAGE_REUSE_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-page-reuse-v1";
 import { readTeamHostCompatibility, TEAM_WEB_CLIENT_PROTOCOL } from "@pokebots/contracts/team-protocol/current";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
+import { sourceText } from "@pokebots/i18n/source";
 import { bytesToBase64Url } from "@pokebots/team-client/base64";
 import { createEd25519Identity, type Ed25519Identity, signEd25519 } from "@pokebots/team-client/ed25519";
 import {
@@ -329,6 +334,10 @@ class HostConnection {
       else list = this.capabilityLists.get(capabilitiesKey) ?? [];
     }
     let body: TeamProtocolV2Json = FIRST_READ_BODY;
+    if (method === "POST" && path === AGENT_THREAD_READS_ROUTES.list) {
+      onThreadRead?.();
+      body = { reads: [] };
+    }
     if (method === "GET" && path === TEAM_API_ROUTES.compatibility)
       body = compatibilityBody((list ?? []).includes("capability-baseline-v1"));
     if (method === "GET" && path === TEAM_API_ROUTES.agent.conversationPage("synthetic-agent"))
@@ -408,7 +417,9 @@ function compatibilityBody(protocol10: boolean): TeamProtocolV2Json {
           "long-capability-lists-v1",
           "capability-baseline-v1",
           "compact-rpc-v1",
-          ...(pageAnswers ? [CONVERSATION_PAGE_REUSE_CAPABILITY, CONVERSATION_PAGE_DELTA_CAPABILITY] : []),
+          ...(pageAnswers
+            ? [CONVERSATION_PAGE_REUSE_CAPABILITY, CONVERSATION_PAGE_DELTA_CAPABILITY, AGENT_THREAD_READS_CAPABILITY]
+            : []),
         ],
         absent: [],
       }
@@ -422,6 +433,7 @@ function compatibilityBody(protocol10: boolean): TeamProtocolV2Json {
 /** Set by `runPageChanges`: the next answers of the chat page, and what the phone asked with. */
 let pageAnswers: ((asked: PageAsk) => { [key: string]: TeamProtocolV2Json })[] | null = null;
 const pageAsks: PageAsk[] = [];
+let onThreadRead: (() => void) | undefined;
 interface PageAsk {
   pageTag: unknown;
   pageDelta: unknown;
@@ -847,8 +859,26 @@ async function runPageChanges() {
     // A connection that ended with the bad answer comes back, as when a person opens the chat again.
     if (!result.ok) await connectAndLoad(phone);
   }
+  // The first read reaches the host, then the phone goes into the background before the reply.
+  // The same peer must be usable for a fresh read, even if the first reply arrives late.
+  const marks = () =>
+    phone.peer.execute({
+      id: commandId(),
+      type: "request",
+      method: "POST",
+      path: AGENT_THREAD_READS_ROUTES.list,
+      body: { agentId: "synthetic-agent" },
+      timeoutMs: 5_000,
+    });
+  onThreadRead = () => phone.peer.setActive(false);
+  const suspended = await marks();
+  onThreadRead = undefined;
+  if (suspended.ok || suspended.error !== sourceText("error.remote.appInBackground"))
+    throw new Error("A side-thread read stayed open in the background.");
+  phone.peer.setActive(true);
+  const fresh = checked(await marks(), "read marks after resume");
   killPage(phone);
-  return { reads, asks: pageAsks };
+  return { reads, asks: pageAsks, resumedMarks: fresh.body };
 }
 
 declare global {

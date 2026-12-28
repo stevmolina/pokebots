@@ -18,8 +18,13 @@ import { AGENT_THREAD_BRANCHES_ROUTES } from "@pokebots/contracts/team-protocol/
 import { AGENT_THREAD_PENDING_RUNTIME_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import { TEAM_CURRENT_CAPABILITIES } from "@pokebots/contracts/team-protocol/current";
+import { createRemoteCommandMailbox } from "@pokebots/team-client/remote-peer";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { plugin } from "bun";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
 
 const require = createRequire(import.meta.url);
 const src = resolve(import.meta.dirname, "../apps/mobile/src");
@@ -240,8 +245,122 @@ const retried = load("a");
 assert.deepEqual(titles(await retried), ["retried"]);
 assert.equal(sent.length, 11);
 
+// Hold the host's read marks while the phone opens a side thread. The chat can use
+// history that has arrived unless a saved mark says to open at the first unread message.
+const scope = ["api", "user", 1] as const;
+const workspace = { ...phone, servers: [{ id: "srv", state: "online" }], canReadThreads: () => true };
+plugin({
+  name: "mobile-thread-account",
+  setup(build) {
+    build.onLoad({ filter: /mobile-session-context\.tsx$/ }, () => ({
+      loader: "object",
+      exports: { useQueryScope: () => scope },
+    }));
+    build.onLoad({ filter: /mobile-workspace-context\.tsx$/ }, () => ({
+      loader: "object",
+      exports: {
+        useMobileWorkspaceReader: () => () => workspace,
+        useMobileWorkspaceSelector: (select: (value: typeof workspace) => boolean) => select(workspace),
+      },
+    }));
+  },
+});
+type Opening = { firstUnread: string | null | undefined; keptUnread: boolean };
+const {
+  useThreadOpeningUnread,
+}: {
+  useThreadOpeningUnread(server: string, agent: string, thread: string): Opening;
+} = await import(pathToFileURL(resolve(src, "features/chat/components/use-agent-thread-reads.ts")).href);
+const client = new QueryClient();
+const key = queryKeys.agentThreadReads(scope, "srv", "a");
+const openings: Opening[] = [];
+function OpenThread() {
+  openings.push(useThreadOpeningUnread("srv", "a", task.id));
+  return null;
+}
+function visit() {
+  renderToString(createElement(QueryClientProvider, { client }, createElement(OpenThread)));
+}
+const loading = client.fetchQuery({ queryKey: key, queryFn: () => phone.loadAgentThreadReads("a", "srv") });
+const delayed = await sentRequest(11);
+assert.equal(delayed.path, AGENT_THREAD_READS_ROUTES.list);
+visit();
+const unread = { taskId: task.id, unreadCount: 1, firstUnreadMessageId: "new", throughMessageId: "old" };
+client.setQueryData(key, [unread]);
+visit();
+client.setQueryData(key, [{ ...unread, unreadCount: 0, firstUnreadMessageId: null }]);
+visit();
+delayed.answer({ reads: [unread] });
+assert.deepEqual(await loading, [unread]);
+client.clear();
+assert.deepEqual(openings, [
+  { firstUnread: undefined, keptUnread: false },
+  { firstUnread: undefined, keptUnread: true },
+  { firstUnread: undefined, keptUnread: false },
+]);
+
+// Leave the old history request unanswered while the app goes into the background.
+// A kept peer checks its path and goes back online without reloading the workspace.
+const sentIds: string[] = [];
+const mailbox = createRemoteCommandMailbox(({ id }) => sentIds.push(id));
+const post = (id: string, path: string) => mailbox.send({ id, type: "request", method: "POST", path, body: {} });
+const active = new QueryClient();
+const interrupted = Promise.withResolvers<void>();
+const freshHistory = Promise.withResolvers<void>();
+let attempts = 0;
+const options = {
+  queryKey: queryKeys.agentTaskConversation(scope, "srv", task.id),
+  retry: false,
+  queryFn: async () => {
+    const id = `history-${++attempts}`;
+    const result = post(id, AGENT_TASKS_ROUTES.read);
+    const answer = await result;
+    if (!answer.ok) throw new Error(answer.error);
+    return answer.body;
+  },
+};
+const observer = new QueryObserver(active, options);
+const stop = observer.subscribe((state) => {
+  if (state.isError) interrupted.resolve();
+  if (state.isSuccess) freshHistory.resolve();
+});
+const otherReads = [
+  AGENT_TASKS_ROUTES.list,
+  AGENT_TASKS_SUMMARY_ROUTES.summary,
+  AGENT_TASKS_SUMMARIES_ROUTES.list,
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
+  AGENT_THREAD_READS_ROUTES.list,
+].map((path) => post(path, path));
+const send = post("message", AGENT_TASKS_ROUTES.send);
+const mark = post("mark", AGENT_THREAD_READS_ROUTES.mark);
+mailbox.cancelReads();
+assert.deepEqual(
+  mailbox.outstanding().map(({ id }) => id),
+  ["message", "mark"],
+);
+await interrupted.promise;
+for (const result of await Promise.all(otherReads)) assert.equal(result.ok, false);
+observer.setOptions({ ...options, enabled: false });
+observer.setOptions({ ...options, enabled: true });
+assert.equal(attempts, 2);
+mailbox.receive({ commandId: "history-1", ok: true, body: "stale" });
+mailbox.receive({ commandId: "history-2", ok: true, body: "fresh" });
+mailbox.receive({ commandId: "message", ok: true });
+mailbox.receive({ commandId: "mark", ok: true });
+assert.equal((await send).ok && (await mark).ok, true);
+await freshHistory.promise;
+assert.equal(observer.getCurrentResult().data, "fresh");
+assert.equal(sentIds.filter((id) => id === "message").length, 1);
+stop();
+active.clear();
+mailbox.dispose();
+
 mkdirSync(out, { recursive: true });
 writeFileSync(
   resolve(out, "report.json"),
-  JSON.stringify([...results, { paged: true, calls: sent.map(({ path, body }) => ({ path, body })) }], null, 2),
+  JSON.stringify(
+    [...results, { paged: true, openings, sentIds, calls: sent.map(({ path, body }) => ({ path, body })) }],
+    null,
+    2,
+  ),
 );
