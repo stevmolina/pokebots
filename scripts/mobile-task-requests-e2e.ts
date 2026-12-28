@@ -20,10 +20,8 @@ import { AGENT_THREAD_READS_ROUTES } from "@pokebots/contracts/team-protocol/age
 import { TEAM_CURRENT_CAPABILITIES } from "@pokebots/contracts/team-protocol/current";
 import { createRemoteCommandMailbox } from "@pokebots/team-client/remote-peer";
 import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { plugin } from "bun";
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+import { createChatQueryClient } from "../apps/mobile/scripts/chat-query-client";
 import { queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
 
 const require = createRequire(import.meta.url);
@@ -271,25 +269,22 @@ const {
 }: {
   useThreadOpeningUnread(server: string, agent: string, thread: string): Opening;
 } = await import(pathToFileURL(resolve(src, "features/chat/components/use-agent-thread-reads.ts")).href);
-const client = new QueryClient();
+const { client, visit } = createChatQueryClient();
 const key = queryKeys.agentThreadReads(scope, "srv", "a");
 const openings: Opening[] = [];
 function OpenThread() {
   openings.push(useThreadOpeningUnread("srv", "a", task.id));
   return null;
 }
-function visit() {
-  renderToString(createElement(QueryClientProvider, { client }, createElement(OpenThread)));
-}
 const loading = client.fetchQuery({ queryKey: key, queryFn: () => phone.loadAgentThreadReads("a", "srv") });
 const delayed = await sentRequest(11);
 assert.equal(delayed.path, AGENT_THREAD_READS_ROUTES.list);
-visit();
+visit(OpenThread);
 const unread = { taskId: task.id, unreadCount: 1, firstUnreadMessageId: "new", throughMessageId: "old" };
 client.setQueryData(key, [unread]);
-visit();
+visit(OpenThread);
 client.setQueryData(key, [{ ...unread, unreadCount: 0, firstUnreadMessageId: null }]);
-visit();
+visit(OpenThread);
 delayed.answer({ reads: [unread] });
 assert.deepEqual(await loading, [unread]);
 client.clear();
@@ -304,7 +299,7 @@ assert.deepEqual(openings, [
 const sentIds: string[] = [];
 const mailbox = createRemoteCommandMailbox(({ id }) => sentIds.push(id));
 const post = (id: string, path: string) => mailbox.send({ id, type: "request", method: "POST", path, body: {} });
-const active = new QueryClient();
+const active = createChatQueryClient();
 const interrupted = Promise.withResolvers<void>();
 const freshHistory = Promise.withResolvers<void>();
 let attempts = 0;
@@ -319,7 +314,7 @@ const options = {
     return answer.body;
   },
 };
-const observer = new QueryObserver(active, options);
+const observer = active.observe(options);
 const stop = observer.subscribe((state) => {
   if (state.isError) interrupted.resolve();
   if (state.isSuccess) freshHistory.resolve();
@@ -352,7 +347,7 @@ await freshHistory.promise;
 assert.equal(observer.getCurrentResult().data, "fresh");
 assert.equal(sentIds.filter((id) => id === "message").length, 1);
 stop();
-active.clear();
+active.client.clear();
 mailbox.dispose();
 
 mkdirSync(out, { recursive: true });
