@@ -5,6 +5,7 @@
 // from the wire value after it decodes. A missing field means that the type is not known yet.
 import { isIdentifier } from "../ipc-bounded-values";
 import { isDynamicRecord } from "../runtime-values";
+import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
 export const CONVERSATION_DELTA_TYPE_CAPABILITY = "conversation-delta-type-v1";
 
@@ -24,7 +25,7 @@ export function addDeltaItemType(target: unknown, source: unknown): void {
 /** `encoded`, an event or its WebRTC frame as JSON text, with the type of `source`. */
 export function withDeltaItemType(encoded: string, source: unknown): string {
   if (deltaItemType(source) === undefined) return encoded;
-  const value: unknown = JSON.parse(encoded);
+  const value = decodeTeamProtocolV2Json(JSON.parse(encoded));
   addDeltaItemType(isDynamicRecord(value) && "payload" in value ? value.payload : value, source);
   return JSON.stringify(value);
 }
