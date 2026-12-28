@@ -21,7 +21,7 @@ export type LaneMachine = string | null | undefined;
 const BACKGROUND_STARTS_AT_ONCE = 2;
 
 /** The slots of `total` that only a person's message can use: a quarter, and at least one of two. */
-export function personTurnReserve(total: number): number {
+function personTurnReserve(total: number): number {
   return total < 2 ? 0 : Math.max(1, Math.floor(total / 4));
 }
 
@@ -142,7 +142,9 @@ export class TurnSlots {
     if (budget === NO_TURN_BUDGET) {
       if (!this.#options.head(lane)) return true;
       const only = this.#machine(lane);
-      if (only !== undefined && this.#options.room(only) === Number.POSITIVE_INFINITY) return true;
+      const room = only === undefined ? 0 : this.#options.room(only);
+      if (room <= 0) return false;
+      if (room === Number.POSITIVE_INFINITY) return true;
     }
     const running = this.#running();
     let free = budget.total - running.lanes.size;

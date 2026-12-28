@@ -258,6 +258,15 @@ try {
   check("home and runner pressured", busy);
   report("east");
   check("loaded home goes to the healthy trusted runner", ready("east"));
+
+  // The queue asks before the Team API runs, as at each start of the server.
+  const booted = new SessionRunnerHost({ now: () => now, storePath: join(dir, "runners.json"), autoHomeServer: true });
+  const request = { memberId: "owner", agentId: "agent", provider: "codex" as const, needsGitHub: false };
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: false }), offline);
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: true }), ready(null));
+  now += 31_000;
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: false }), ready(null));
+  facts.push("a start waits for the trusted servers, and not for ever");
 } finally {
   host.stop();
 }

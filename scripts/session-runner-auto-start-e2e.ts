@@ -1,11 +1,13 @@
 // Real home, database, queue and runner client with a stand-in provider, controlled heartbeat and home room.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { existsSync, rmSync, unlinkSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
 import { runnerSessionId, SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import type { HostMemory } from "../src/backend/host-memory";
+import { RUNNER_IDLE_CLOSED_MESSAGE } from "../src/backend/session-runner/session-runner-port";
 import {
   createAgent,
   createHome,
@@ -36,6 +38,7 @@ let room = Number.POSITIVE_INFINITY;
 /** The time of the host is this far ahead, so a wait of the host ends without the wait. */
 let clockOffset = 0;
 let homeSignedIn = true;
+let runnerMemory = 8 * 1_073_741_824;
 const samples = new Set<() => void>();
 const memory: HostMemory = {
   hostedPlan: false,
@@ -69,7 +72,7 @@ const runnerId = serverRunnerId("build-server", SERVER);
 const sessionId = runnerSessionId(runnerId);
 const sender = { id: MEMBER, name: "Test member" };
 
-const heartbeat = (busy: boolean, signedIn = true) => {
+const heartbeat = (busy: boolean, signedIn = true, github = true) => {
   assert.ok(
     h.host.setState(
       MEMBER,
@@ -81,7 +84,7 @@ const heartbeat = (busy: boolean, signedIn = true) => {
         available: true,
         providers: ["claude"],
         busy,
-        readiness: { claude: signedIn, codex: false, github: true },
+        readiness: { claude: signedIn, codex: false, github },
         load: { cpuPercent: 10, memoryAvailableBytes: 8e9, diskFreeBytes: 8e9, runningThreads: 0, maxThreads: 999 },
       },
       { paired: true },
@@ -89,9 +92,49 @@ const heartbeat = (busy: boolean, signedIn = true) => {
   );
 };
 function connect() {
-  const link = h.addRunner({ runnerId: "build-server", machineName: "Build server", sessionId, v2: true });
-  heartbeat(false);
-  return link;
+  // The timers of the runner run by hand, so the check does not wait for a sample or a heartbeat.
+  const timers: Array<{ run: () => void; ms: number }> = [];
+  const { setInterval: realSetInterval } = globalThis;
+  Reflect.set(globalThis, "setInterval", (run: () => void, ms: number) => {
+    timers.push({ run, ms });
+    return realSetInterval(run, ms);
+  });
+  const clients: EventEmitter[] = [];
+  try {
+    const link = h.addRunner({
+      runnerId: "build-server",
+      machineName: "Build server",
+      sessionId,
+      v2: true,
+      now: () => Date.now() + clockOffset,
+      wrapClient: (client) => {
+        assert.ok(client instanceof EventEmitter);
+        clients.push(client);
+        return client;
+      },
+      metricsDeps: {
+        readMachine: async () => ({
+          cpuPercent: 10,
+          memoryAvailableBytes: runnerMemory,
+          diskFreeBytes: 40 * 1_073_741_824,
+        }),
+        checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+      },
+    });
+    heartbeat(false);
+    const tick = (ms: number) => {
+      const timer = timers.find((candidate) => candidate.ms === ms);
+      assert.ok(timer, `The runner has no ${ms} ms timer.`);
+      timer.run();
+    };
+    /** What the provider of each session says on its own. */
+    const say = (method: string) => {
+      for (const client of clients) client.emit("notification", { method, params: {} });
+    };
+    return { link, say, readMemory: () => tick(30_000), beat: () => tick(45_000) };
+  } finally {
+    Reflect.set(globalThis, "setInterval", realSetInterval);
+  }
 }
 async function checkHeadlessPollRecovery(home: Home): Promise<void> {
   const agent = await createAgent(home, "Headless reconnect test");
@@ -312,7 +355,7 @@ try {
   const agentIds = h.agentIds;
   await h.close();
   h = await open(agentIds);
-  connect();
+  const runner = connect();
   heartbeat(true);
   sample();
   await settle();
@@ -376,6 +419,22 @@ try {
   await runCauseEffect(h.store.updateAgent({ agentId, access: "full" }));
   pass("a Workspace only agent waits for a busy home and never goes to a runner");
 
+  room = 0;
+  heartbeat(true);
+  const later = await held("later-need");
+  await runCauseEffect(
+    h.service.sendMessage({ agentId, taskId: later.task.id, text: "Read github.com/example/project too." }),
+  );
+  heartbeat(false, true, false);
+  sample();
+  await settle();
+  assert.equal(turns("later-need").length, 0);
+  room = Number.POSITIVE_INFINITY;
+  sample();
+  await answered(later.task.id, "later-need");
+  assert.equal(runsOn(later.task.id), null);
+  pass("a second message that needs GitHub keeps a waiting chat off a runner without it");
+
   const pinned = await start({ ...input("pin-first"), runOn: runnerId });
   await answered(pinned.id, "pin-first");
   heartbeat(true);
@@ -424,6 +483,37 @@ try {
   );
   pass("a runner that refuses a turn as full gets it later, and it runs once");
 
+  delete process.env.POKEBOTS_RUNNER_MAX_THREADS;
+  const sessions = () => runner.link.client.sessions().length;
+  const runnerBusy = () => runner.link.states.at(-1)?.busy;
+  assert.ok(sessions() > 0);
+  runnerMemory = 512 * 1_048_576;
+  runner.readMemory();
+  await waitFor("the runner to report pressure", () => runnerBusy() === true);
+  runner.beat();
+  assert.ok(sessions() > 0, "A session that just ran a turn is not idle.");
+  runner.say("turn/started");
+  clockOffset += 301_000;
+  runner.beat();
+  assert.ok(sessions() > 0, "A turn that the provider started itself is not idle.");
+  runner.say("turn/completed");
+  runner.beat();
+  assert.ok(sessions() > 0, "A session whose turn just ended is not idle.");
+  clockOffset += 301_000;
+  runner.beat();
+  assert.equal(sessions(), 0);
+  await settle();
+  const exits = runner.link.out.filter((message) => message.kind === "exit");
+  assert.ok(exits.length > 0 && exits.every((message) => message.payload === RUNNER_IDLE_CLOSED_MESSAGE));
+  runnerMemory = 8 * 1_073_741_824;
+  runner.readMemory();
+  await waitFor("the runner to recover", () => runnerBusy() === false);
+  await runCauseEffect(h.service.sendMessage({ agentId, taskId: pinned.id, text: "[turn:after-idle] Continue." }));
+  await answered(pinned.id, "after-idle");
+  assert.equal(turns("after-idle").length, 1);
+  assert.equal(turns("after-idle")[0]?.cwd, turns("pin-first")[0]?.cwd);
+  assert.equal(runsOn(pinned.id), runnerId);
+  pass("a runner with low memory closes its idle sessions, and the chat continues there after it");
   rmSync(releaseFile);
   await checkHeadlessPollRecovery(h);
 } catch (cause) {

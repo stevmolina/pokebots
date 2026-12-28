@@ -66,8 +66,8 @@ const GOODBYE_TIMEOUT_MS = 2_000;
 /** How long a quit into an update waits for the calls that run, then for the messages that wait. */
 const PAUSE_SETTLE_MS = 1_000;
 const TOO_LARGE = "The answer is too large.";
-/** A session is idle only after this long, so one that a turn is about to use is not closed. */
-const IDLE_CLOSE_AFTER_MS = 60_000;
+/** A session is idle only after this long without a call or a notification, so quiet work is not closed. */
+const IDLE_CLOSE_AFTER_MS = 300_000;
 /**
  * Periodic state refresh interval. Older hosts expire runners after 3 * SESSION_RUNNER_STATE_INTERVAL_MS
  * (90 s), so 45 s gives a 2x safety margin while cutting periodic keepalives by a third.
@@ -145,6 +145,7 @@ function isV2Server(server: SessionRunnerServer): boolean {
 }
 
 const TURN_COMPLETED_METHOD = "turn/completed";
+const TURN_STARTED_METHOD = "turn/started";
 
 interface Session {
   readonly serverId: string;
@@ -158,6 +159,8 @@ interface Session {
   readonly startedAt: number;
   externalThreadId: string | null;
   lastUsedAt: number;
+  /** A turn runs, also one that the provider started itself after its background work ended. */
+  turnActive: boolean;
   running: number;
   turns: number;
 }
@@ -438,7 +441,6 @@ export class SessionRunnerClient {
 
   #completeTurn(session: Session): void {
     if (session.turns <= 0) return;
-    session.lastUsedAt = this.#now();
     session.turns -= 1;
     this.#activeTurns = Math.max(0, this.#activeTurns - 1);
     this.#announce(false);
@@ -801,13 +803,19 @@ export class SessionRunnerClient {
       startedAt: this.#now(),
       externalThreadId: null,
       lastUsedAt: this.#now(),
+      turnActive: false,
       running: 0,
       turns: 0,
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
     client.on("notification", (notification) => {
       if (!current()) return;
-      if (notification.method === TURN_COMPLETED_METHOD) this.#completeTurn(session);
+      session.lastUsedAt = this.#now();
+      if (notification.method === TURN_STARTED_METHOD) session.turnActive = true;
+      if (notification.method === TURN_COMPLETED_METHOD) {
+        session.turnActive = false;
+        this.#completeTurn(session);
+      }
       this.#enqueue(serverId, {
         kind: "notification",
         sessionKey: event.sessionKey,
@@ -858,7 +866,7 @@ export class SessionRunnerClient {
     const idleSince = this.#now() - IDLE_CLOSE_AFTER_MS;
     for (const session of [...this.#sessions.values()].flatMap((sessions) => [...sessions.values()])) {
       const { serverId, client, externalThreadId, sessionKey } = session;
-      if (session.turns > 0 || session.running > 0 || session.lastUsedAt > idleSince) continue;
+      if (session.turnActive || session.turns > 0 || session.running > 0 || session.lastUsedAt > idleSince) continue;
       if (externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0) continue;
       this.#drop(session);
       this.#stopClient(client);

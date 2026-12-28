@@ -8658,15 +8658,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return placement ?? { state: "ready", runOn: null };
   }
 
-  /** The same for a task that waits, from what is stored now: its agent, and its first queued message. */
+  /** The same for a task that waits, from what is stored now: its agent, and its queued messages. */
   #waitingAutoPlacement(agentId: string, taskId: string): AutoPlacement {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     const head = this.#mailbox.nextQueued(agentId, taskId);
     if (!agent || !head) return { state: "ready", runOn: null };
     return this.#autoPlacementFor(agentForThread(this.#store.database, agent, this.#tasks.threadId(taskId)), {
       memberId: head.senderMember?.id ?? null,
-      text: head.delivery.text,
-      attachments: head.delivery.attachments.length,
+      ...this.#mailbox.queuedWork(agentId, taskId),
     });
   }
 

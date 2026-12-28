@@ -120,6 +120,8 @@ const TURN_RESERVE_MS = 60_000;
 const REFUSED_FULL_MS = 30_000;
 /** How long after a start the home waits for its first reading. */
 const FIRST_SAMPLE_WAIT_MS = 60_000;
+/** After a start, Auto waits this long for the Team API, which brings the trusted servers. */
+const ATTACH_WAIT_MS = 30_000;
 const GIB = 1_073_741_824;
 
 /** What the Team API server lends the host. */
@@ -282,6 +284,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #awayMs: number;
   #metrics: SessionRunnerMetrics | null = null;
   #samplingStartedAt = 0;
+  readonly #createdAt: number;
   #sampled = false;
   /** By machine id, the home included. Each one is its own object, so its release removes only it. */
   readonly #reservations = new Map<string, Set<{ at: number }>>();
@@ -294,6 +297,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   constructor(options: SessionRunnerHostOptions = {}) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    this.#createdAt = this.#now();
     this.#awayMs = options.awayMs ?? RUNNER_AWAY_MS;
     this.#storePath = options.storePath ?? null;
     const pairingDir =
@@ -561,6 +565,14 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const home = machines.find((machine) => machine.kind === "home");
     // Only these providers can use the agent's private tools through a trusted server.
     const remote = !homeOnly && (provider === "codex" || provider === "claude") ? provider : null;
+    // The queue drains before the Team API runs. Without this, a saved Auto chat always starts at home.
+    if (
+      remote &&
+      !this.#link &&
+      this.#now() - this.#createdAt < ATTACH_WAIT_MS &&
+      this.#pairing?.store.listPairedRunners().some((runner) => runner.trust === "owner-server")
+    )
+      return { state: "offline" };
     const servers = remote
       ? machines.filter(
           (machine) =>

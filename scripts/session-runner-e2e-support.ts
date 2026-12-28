@@ -357,7 +357,13 @@ export interface RunnerLink {
   /** What the host side saw. */
   readonly out: SessionRunnerOutMessage[];
   /** The state bodies that the runner sent, in order. */
-  readonly states: Array<{ runnerId: string; available: boolean; machineName: string; providers: string[] }>;
+  readonly states: Array<{
+    runnerId: string;
+    available: boolean;
+    machineName: string;
+    providers: string[];
+    busy?: boolean;
+  }>;
   /**
    * `enabled` is the switch of the server on this runner: a test changes it, then calls
    * `client.reconcile()`. `connected` is false while the link sends nothing to the runner.
@@ -395,6 +401,9 @@ export interface Home {
     /** Runs in place of a pause that reaches the host, for a host that does not answer it. */
     pauseFails?: boolean;
     readHistory?: ReadProviderHistory;
+    /** The clock and the machine readings of the runner, for a check that controls them. */
+    now?: () => number;
+    metricsDeps?: ConstructorParameters<typeof ClientClass>[0]["metricsDeps"];
     /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
     wrapClient?: (client: AgentClient) => AgentClient;
   }): RunnerLink;
@@ -538,6 +547,8 @@ export async function createHome(
       machineName: () => options.machineName,
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.metricsDeps ? { metricsDeps: options.metricsDeps } : {}),
     });
     // The id the host knows: each server gets its own.
     const link: RunnerLink = {

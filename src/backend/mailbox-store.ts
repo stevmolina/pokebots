@@ -1507,6 +1507,17 @@ export class MailboxStore {
     });
   }
 
+  /** The text and the attachments of all messages that wait in one lane: one turn can take several. */
+  queuedWork(agentId: string, taskId: string | null): { text: string; attachments: number } {
+    const messages = this.#messagesById();
+    const waiting = this.#queuedFor(agentId).filter((delivery) => this.#laneOf(delivery, messages) === taskId);
+    const read = waiting.map((delivery) => this.#requireMessage(delivery.messageId, messages));
+    return {
+      text: read.map((message) => message.text).join("\n"),
+      attachments: read.reduce((count, message) => count + message.attachments.length, 0),
+    };
+  }
+
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
   laneQueuedIds(agentId: string, taskId: string | null): string[] {
     const messages = this.#messagesById();
