@@ -172,7 +172,7 @@
   content: "·";
 }
 
-.provider-model-trigger-composer .provider-model-trigger-name {
+.provider-model-trigger-composer :is(.provider-model-trigger-name, .provider-model-trigger-effort) {
   font-size: var(--openbot-text-sm);
 }
 
@@ -1264,7 +1264,8 @@
     padding: 0;
   }
 
-  .provider-model-trigger-composer :is(.provider-model-trigger-name, .provider-model-chevron) {
+  .provider-model-trigger-composer
+    :is(.provider-model-trigger-name, .provider-model-trigger-effort, .provider-model-chevron) {
     display: none;
   }
 

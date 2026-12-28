@@ -134,6 +134,7 @@ export interface ComposerEditorProps {
   skillsLoadFailed?: boolean | undefined;
   onValueChange: (value: string) => void;
   onSubmit: () => void;
+  onStepEffort?: ((direction: 1 | -1) => boolean) | undefined;
   /** Tab sends the message into the agent's running turn. Absent, Tab moves the focus as usual. */
   onSteer?: (() => void) | undefined;
   /**
@@ -1047,6 +1048,20 @@ export function ComposerEditor(props: ComposerEditorProps) {
      */
     if (isComposing || event.isComposing || event.keyCode === 229 || event.key === "Process") return;
     if (handleMentionPickerKeyDown(event)) return;
+    // Shift+Arrow selects text as usual once the draft has content.
+    if (
+      !props.value &&
+      !event.defaultPrevented &&
+      event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+      props.onStepEffort?.(event.key === "ArrowUp" ? 1 : -1)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === "Tab" && props.onSteer && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       props.onSteer();

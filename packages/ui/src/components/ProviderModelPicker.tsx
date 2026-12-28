@@ -77,7 +77,24 @@ import {
 } from "./provider-model-options";
 import { SwapLabel, type SwapMotion } from "./SwapLabel";
 
+type EffortStep = (direction: 1 | -1) => boolean;
+
+/** Each editor can reach only its own mounted model picker. */
+export function createEffortShortcut() {
+  let step: EffortStep | undefined;
+  return {
+    bind(handler: EffortStep) {
+      step = handler;
+      return () => {
+        if (step === handler) step = undefined;
+      };
+    },
+    move: (direction: 1 | -1) => step?.(direction) ?? false,
+  };
+}
+
 interface ProviderModelPickerProps {
+  bindEffortShortcut?: (handler: EffortStep) => () => void;
   provider: AgentProviderId;
   value: AgentModelId;
   modelOptions: ClientAgentModelOption[];
@@ -687,6 +704,18 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     if (!model?.supportedReasoningEfforts.includes(effort) || model.reasoningEffortConfigurable === false) return;
     return reasoningLabel(effort, t);
   };
+  onSettled(() =>
+    props.bindEffortShortcut?.((direction) => {
+      const effort = props.reasoningEffort;
+      if (props.disabled || open() || !effort || !triggerEffort() || selectedFixed()) return false;
+      if (entryStatus(activeKey()).state !== "available") return false;
+      const levels = selectedModel()?.supportedReasoningEfforts;
+      if (!levels || levels.length < 2) return false;
+      const next = levels[levels.indexOf(effort) + direction];
+      if (next) props.onReasoningEffortChange?.(next);
+      return true;
+    }),
+  );
   /** The account name, only while the agent's provider lists more than one. */
   const triggerAccount = () => {
     if (props.foreignProvider !== undefined) return null;
@@ -1665,14 +1694,14 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
               }}
             </For>
             <SwapLabel class="provider-model-trigger-name" text={triggerShownName()} motion={TRIGGER_SWAP} />
+            <Show when={triggerEffort()}>
+              {(effort) => (
+                <span class="provider-model-trigger-effort">
+                  <SwapLabel text={effort()} motion={TRIGGER_SWAP} />
+                </span>
+              )}
+            </Show>
             <Show when={!composer()}>
-              <Show when={triggerEffort()}>
-                {(effort) => (
-                  <span class="provider-model-trigger-effort">
-                    <SwapLabel text={effort()} motion={TRIGGER_SWAP} />
-                  </span>
-                )}
-              </Show>
               <Show when={triggerSpeedName()}>
                 {(name) => (
                   <span class="provider-model-trigger-effort provider-model-trigger-fast">
