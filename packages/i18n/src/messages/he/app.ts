@@ -134,6 +134,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "פתיחת בורר המודל",
   "app.shortcuts.pinChat": "הצמדה או ביטול הצמדה של הצ'אט",
   "app.shortcuts.settleChat": "סגירת הצ'אט",
+  "app.shortcuts.snoozeChat": "השהיית הצ׳אט",
   "app.shortcuts.undoSettle": "ביטול הסגירה",
   "app.shortcuts.historyBack": "חזרה",
   "app.shortcuts.historyForward": "קדימה",

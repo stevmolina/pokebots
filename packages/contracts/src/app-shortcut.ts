@@ -28,6 +28,7 @@ export const APP_SHORTCUT_COMMANDS = [
   "openModelPicker",
   "pinChat",
   "settleChat",
+  "snoozeChat",
   "undoSettle",
 ] as const;
 

@@ -1,3 +1,4 @@
+import { THREAD_SNOOZE_PRESETS, type ThreadSnoozePreset, threadSnoozeUntil } from "@pokebots/contracts/ipc";
 import {
   type ChatSectionItem,
   type ChatVisits,
@@ -7,7 +8,17 @@ import {
   chatVisitsAfter,
   SETTLED_PAGE_SIZE,
 } from "@pokebots/team-client/chat-state";
-import { Button, buttonVariants, Check, ContextMenu, RotateCcw, Square, toast } from "@pokebots/ui";
+import {
+  AlarmClock,
+  Button,
+  buttonVariants,
+  Check,
+  ChevronRight,
+  ContextMenu,
+  RotateCcw,
+  Square,
+  toast,
+} from "@pokebots/ui";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -20,6 +31,7 @@ import { SidebarBuiltInHead } from "./SidebarBuiltInHead";
 import { createSidebarRowMemory, holdSidebarChatVisits, type ShownSidebarRow } from "./sidebar-chat-memory";
 import { groupSidebarChats, type SidebarChatGroup, sidebarChatItem } from "./sidebar-chat-sections";
 import { useSidebarScope } from "./sidebar-scope";
+import { SNOOZE_PRESET_LABELS, snoozeRemainingLabel, snoozeRemainingTitle } from "./sidebar-snooze";
 import {
   retainReconnectingThread,
   type SidebarThreadActivity,
@@ -29,8 +41,10 @@ import {
   sidebarStaleThreadPatch,
   sidebarThreadActivity,
   sidebarThreadSettlePatch,
+  sidebarThreadSnoozePatch,
   sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
+  sidebarThreadUnsnoozePatch,
 } from "./sidebar-thread-shelves";
 import { SIDEBAR_SETTLED_SECTION_ID } from "./sidebar-top-order";
 import type { SidebarActiveThreads, SidebarChatItem, SidebarThreadPreferenceUpdate } from "./sidebar-types";
@@ -181,8 +195,8 @@ function canSettle(row: ChatRow): boolean {
 }
 
 /**
- * Settle and its undo. A settle writes the rows in one change and shows a toast with Undo. ⌘Z undoes
- * the last settle while its toast shows.
+ * Settle, snooze and their undo. Each action writes the rows in one change and shows a toast with Undo.
+ * ⌘Z undoes the last settle or snooze while its toast shows.
  */
 function useSettle(model: () => SidebarActiveThreads) {
   const { t } = useText();
@@ -194,16 +208,16 @@ function useSettle(model: () => SidebarActiveThreads) {
     held.undo();
     return true;
   };
+  const entry = (row: ChatRow, patch: SidebarThreadPreference): SidebarThreadPreferenceUpdate => ({
+    serverId: row.serverId,
+    agentId: row.agentId,
+    threadId: row.id,
+    patch,
+  });
   const settle = (rows: readonly ChatRow[]): boolean => {
     const targets = rows.filter(canSettle);
     if (targets.length === 0) return false;
     const now = Date.now();
-    const entry = (row: ChatRow, patch: SidebarThreadPreference): SidebarThreadPreferenceUpdate => ({
-      serverId: row.serverId,
-      agentId: row.agentId,
-      threadId: row.id,
-      patch,
-    });
     const settles = targets.map((row) => entry(row, sidebarThreadSettlePatch(row.activity, now)));
     const undos = targets.map((row) => entry(row, sidebarThreadUndoSettlePatch(row.preference)));
     const toastId = "sidebar-chat-settle";
@@ -225,7 +239,32 @@ function useSettle(model: () => SidebarActiveThreads) {
     });
     return true;
   };
-  return { settle, undoLast };
+  const snooze = (row: ChatRow, preset: ThreadSnoozePreset): boolean => {
+    if (row.closed) return false;
+    const now = Date.now();
+    const until = threadSnoozeUntil(preset, now);
+    const patch = entry(row, sidebarThreadSnoozePatch(row.activity, until, now));
+    const undoEntry = entry(row, sidebarThreadUndoSettlePatch(row.preference));
+    const toastId = "sidebar-chat-snooze";
+    const undo = () => {
+      applyPreferenceUpdates(model(), [undoEntry]);
+      toast.dismiss(toastId);
+    };
+    applyPreferenceUpdates(model(), [patch]);
+    last = { undo, at: now };
+    toast.success(t("sidebar.snooze.done", { preset: t(SNOOZE_PRESET_LABELS[preset]) }), {
+      id: toastId,
+      action: {
+        label: t("menu.undo"),
+        onClick: () => {
+          if (last?.undo === undo) last = undefined;
+          applyPreferenceUpdates(model(), [undoEntry]);
+        },
+      },
+    });
+    return true;
+  };
+  return { settle, snooze, undoLast };
 }
 
 /** A short time: seconds under a minute, then minutes, hours and days. */
@@ -245,6 +284,7 @@ function SidebarChatSectionRow(cardProps: {
   group: SidebarChatGroup;
   now: number;
   onSettle?: (() => void) | undefined;
+  onSnooze?: ((preset: ThreadSnoozePreset) => void) | undefined;
   onStop?: (() => void) | undefined;
   onRestore?: (() => void) | undefined;
 }) {
@@ -265,6 +305,8 @@ function SidebarChatSectionRow(cardProps: {
   // A chat that the member read stays in Done without the unread mark.
   const unread = () => cardProps.group === "done" && state() === "doneUnread";
   const hasAction = () => Boolean(stop() || cardProps.onSettle || cardProps.onRestore);
+  const hasMenu = () => Boolean(hasAction() || cardProps.onSnooze);
+  const snoozedUntil = () => (cardProps.group === "snoozed" ? row().preference.snoozed?.until : undefined);
   const workLabel = () => {
     const status = queued();
     if (status) return queueStatusLabel(status, t);
@@ -337,10 +379,21 @@ function SidebarChatSectionRow(cardProps: {
               />
             </Show>
             <Show when={attention()}>{(label) => <span class="sidebar-work-attention">{label()}</span>}</Show>
-            <Show when={!working() && !attention() && row().changedAt > 0}>
-              <span class="sidebar-work-time">
-                {shortTime((row().reconnectAt ?? cardProps.now) - row().changedAt, text)}
-              </span>
+            <Show
+              when={snoozedUntil()}
+              fallback={
+                <Show when={!working() && !attention() && row().changedAt > 0}>
+                  <span class="sidebar-work-time">
+                    {shortTime((row().reconnectAt ?? cardProps.now) - row().changedAt, text)}
+                  </span>
+                </Show>
+              }
+            >
+              {(until) => (
+                <span class="sidebar-work-time" title={snoozeRemainingTitle(until(), cardProps.now, text)}>
+                  {snoozeRemainingLabel(until(), cardProps.now, text)}
+                </span>
+              )}
             </Show>
           </span>
         </ContextMenu.Trigger>
@@ -398,9 +451,17 @@ function SidebarChatSectionRow(cardProps: {
           </div>
         </Show>
       </div>
-      <Show when={hasAction()}>
+      <Show when={hasMenu()}>
         <ContextMenu.Portal>
           <ContextMenu.Content class="agent-context-menu" aria-label={label()}>
+            <Show when={cardProps.onRestore}>
+              {(action) => (
+                <ContextMenu.Item onSelect={() => action()()}>
+                  <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
+                  <span>{restoreLabel()}</span>
+                </ContextMenu.Item>
+              )}
+            </Show>
             <Show when={cardProps.onSettle}>
               {(action) => (
                 <ContextMenu.Item onSelect={() => action()()}>
@@ -409,19 +470,36 @@ function SidebarChatSectionRow(cardProps: {
                 </ContextMenu.Item>
               )}
             </Show>
+            <Show when={cardProps.onSnooze}>
+              {(snoozeAction) => (
+                <ContextMenu.Sub>
+                  <ContextMenu.SubTrigger>
+                    <AlarmClock class="agent-context-icon size-4" aria-hidden="true" />
+                    <span>{t("sidebar.snooze.menu")}</span>
+                    <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+                  </ContextMenu.SubTrigger>
+                  <ContextMenu.Portal>
+                    <ContextMenu.SubContent
+                      class="ui-action-menu agent-context-menu agent-context-submenu"
+                      aria-label={t("sidebar.snooze.menu")}
+                    >
+                      <For each={THREAD_SNOOZE_PRESETS}>
+                        {(preset) => (
+                          <ContextMenu.Item onSelect={() => snoozeAction()(preset)}>
+                            <span>{t(SNOOZE_PRESET_LABELS[preset])}</span>
+                          </ContextMenu.Item>
+                        )}
+                      </For>
+                    </ContextMenu.SubContent>
+                  </ContextMenu.Portal>
+                </ContextMenu.Sub>
+              )}
+            </Show>
             <Show when={stop()}>
               {(action) => (
                 <ContextMenu.Item onSelect={() => action()()}>
                   <Square class="agent-context-icon size-4" aria-hidden="true" />
                   <span>{t("sidebar.working.stopShort")}</span>
-                </ContextMenu.Item>
-              )}
-            </Show>
-            <Show when={cardProps.onRestore}>
-              {(action) => (
-                <ContextMenu.Item onSelect={() => action()()}>
-                  <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
-                  <span>{restoreLabel()}</span>
                 </ContextMenu.Item>
               )}
             </Show>
@@ -445,7 +523,7 @@ export function useSidebarChatSections(input: {
   };
   const model = () => input.model() ?? empty;
   const rows = useChatRows({ chats: () => (input.model() ? input.chats() : []), model });
-  const { settle, undoLast } = useSettle(model);
+  const { settle, snooze, undoLast } = useSettle(model);
   // A settle on this device ends when newer activity comes. A host that decides wakes its chats itself.
   createEffect(
     () => {
@@ -486,13 +564,17 @@ export function useSidebarChatSections(input: {
     );
   });
   const groups = createMemo(() => groupSidebarChats(rows(), clock(), visits()));
-  // ⌘⇧S settles the open chat, and ⌘Z undoes the last settle.
+  // ⌘⇧S settles the open chat, ⌘⇧H snoozes it for 1 hour, and ⌘Z undoes the last settle or snooze.
   onSettled(() => {
     const register = props.onShortcut;
     if (!register) return;
     const removals = [
       register("settleChat", () => {
         return settle(rows().filter((row) => row.current));
+      }),
+      register("snoozeChat", () => {
+        const current = rows().find((row) => row.current);
+        return current ? snooze(current, "hour") : false;
       }),
       register("undoSettle", undoLast),
     ];
@@ -508,13 +590,15 @@ export function useSidebarChatSections(input: {
     now: clock,
     /** Settle for one card, or undefined when the card cannot be settled now. */
     settle: (row: SectionRow) => (canSettle(row) ? () => void settle([row]) : undefined),
+    /** Snooze for one card, or undefined when the chat is archived/closed. */
+    snooze: (row: SectionRow) => (!row.closed ? (preset: ThreadSnoozePreset) => void snooze(row, preset) : undefined),
     restore: (row: SectionRow, snoozed: boolean) =>
       applyPreferenceUpdates(model(), [
         {
           serverId: row.serverId,
           agentId: row.agentId,
           threadId: row.id,
-          patch: snoozed ? { snoozed: undefined } : sidebarThreadUnsettlePatch(Date.now()),
+          patch: snoozed ? sidebarThreadUnsnoozePatch() : sidebarThreadUnsettlePatch(Date.now()),
         },
       ]),
     stop: (row: SectionRow) =>
@@ -593,6 +677,7 @@ function SidebarChatGroupSection(props: {
                     onSettle={
                       props.group === "settled" || props.group === "snoozed" ? undefined : props.sections.settle(row())
                     }
+                    onSnooze={props.sections.snooze(row())}
                     onStop={props.sections.stop(row())}
                     onRestore={
                       (props.group === "settled" || props.group === "snoozed") && !row().closed
@@ -613,7 +698,7 @@ function SidebarChatGroupSection(props: {
   );
 }
 
-/** Requests come before Done and Working. Snoozed shows only when old data has a snoozed chat. */
+/** Requests come before Done and Working. Snoozed sits quietly below them, collapsed by default. */
 export function SidebarWorkingSection(props: { sections: SidebarChatSectionsModel }) {
   return (
     <>

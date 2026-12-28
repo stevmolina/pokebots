@@ -4,6 +4,13 @@
  */
 
 import {
+  isIndefiniteSnooze,
+  THREAD_SNOOZE_PRESETS,
+  type ThreadSnoozePreset,
+  threadSnoozeUntil,
+} from "@pokebots/contracts/ipc";
+import {
+  AlarmClock,
   AppWindow,
   Bell,
   BellOff,
@@ -21,15 +28,24 @@ import {
   RotateCcw,
   Settings,
   Star,
+  toast,
   Users,
 } from "@pokebots/ui";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
+import { MAIN_THREAD_ID } from "../conversation/threads/thread-types";
 import { DeleteIcon } from "./SidebarIcons";
 import { SidebarMoveToSubmenu } from "./SidebarMoveToSubmenu";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "./sidebar-pins";
 import { useSidebarScope } from "./sidebar-scope";
+import { SNOOZE_PRESET_LABELS } from "./sidebar-snooze";
+import {
+  sidebarEventTime,
+  sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
+  sidebarThreadUnsnoozePatch,
+} from "./sidebar-thread-shelves";
 
 /**
  * The one row menu of a bot. Pin, the read state, Move to and Agent settings stay on top, with Make main
@@ -50,6 +66,46 @@ export function SidebarAgentContextMenu(menuProps: {
   const ref = (): SidebarPinnedItem => ({ kind: "agent", id: menuProps.agent.id });
   const unread = () => props.unreadAgentIds?.has(menuProps.agent.id) ?? false;
   const muted = () => props.mutedAgentIds?.has(menuProps.agent.id) ?? false;
+  const snoozeTarget = () => {
+    const model = props.activeThreads;
+    if (!model || menuProps.userHidden) return undefined;
+    const ref = props.allMachines?.agentServers.get(menuProps.agent.id);
+    const agentId = ref?.agentId ?? menuProps.agent.id;
+    const serverId = ref?.serverId ?? props.serverMenu?.servers.find((server) => server.active)?.id;
+    const preference = model.preference(serverId, agentId, MAIN_THREAD_ID);
+    const snoozed = Boolean(
+      preference.snoozed && (isIndefiniteSnooze(preference.snoozed.until) || preference.snoozed.until > Date.now()),
+    );
+    const snooze = (preset: ThreadSnoozePreset) => {
+      const now = Date.now();
+      const activity = model.main(menuProps.agent.id) ?? {
+        phase: "done" as const,
+        eventAt: sidebarEventTime(menuProps.agent.updatedAt),
+        unread: unread(),
+      };
+      const previous = model.preference(serverId, agentId, MAIN_THREAD_ID);
+      model.update(
+        serverId,
+        agentId,
+        MAIN_THREAD_ID,
+        sidebarThreadSnoozePatch(activity, threadSnoozeUntil(preset, now), now),
+      );
+      const toastId = "sidebar-chat-snooze";
+      toast.success(t("sidebar.snooze.done", { preset: t(SNOOZE_PRESET_LABELS[preset]) }), {
+        id: toastId,
+        action: {
+          label: t("menu.undo"),
+          onClick: () => {
+            model.update(serverId, agentId, MAIN_THREAD_ID, sidebarThreadUndoSettlePatch(previous));
+          },
+        },
+      });
+    };
+    const unsnooze = () => {
+      model.update(serverId, agentId, MAIN_THREAD_ID, sidebarThreadUnsnoozePatch());
+    };
+    return { snoozed, snooze, unsnooze };
+  };
   const restoreLabel = () => {
     const assigned = props.layout.agentAssignments[menuProps.agent.id];
     const section = assigned ? customSectionById().get(assigned) : undefined;
@@ -119,6 +175,38 @@ export function SidebarAgentContextMenu(menuProps: {
           )}
         </Show>
         <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        <Show when={snoozeTarget()}>
+          {(target) => (
+            <ContextMenu.Sub>
+              <ContextMenu.SubTrigger>
+                <AlarmClock class="agent-context-icon size-4" aria-hidden="true" />
+                <span>{t("sidebar.snooze.menu")}</span>
+                <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+              </ContextMenu.SubTrigger>
+              <ContextMenu.Portal>
+                <ContextMenu.SubContent
+                  class="ui-action-menu agent-context-menu agent-context-submenu"
+                  aria-label={t("sidebar.snooze.menu")}
+                >
+                  <Show when={target().snoozed}>
+                    <ContextMenu.Item onSelect={() => target().unsnooze()}>
+                      <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
+                      <span>{t("conversation.chats.bringBack")}</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Separator />
+                  </Show>
+                  <For each={THREAD_SNOOZE_PRESETS}>
+                    {(preset) => (
+                      <ContextMenu.Item onSelect={() => target().snooze(preset)}>
+                        <span>{t(SNOOZE_PRESET_LABELS[preset])}</span>
+                      </ContextMenu.Item>
+                    )}
+                  </For>
+                </ContextMenu.SubContent>
+              </ContextMenu.Portal>
+            </ContextMenu.Sub>
+          )}
+        </Show>
         <ContextMenu.Item onSelect={() => props.onEditAgent(menuProps.agent.id)}>
           <Settings class="agent-context-icon size-4" aria-hidden="true" />
           <span>{t("sidebar.agentMenu.settings")}</span>

@@ -1,3 +1,4 @@
+import { isIndefiniteSnooze, type ThreadSnoozePreset, threadSnoozeUntil } from "@pokebots/contracts/ipc";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
 import { snoozeKey } from "@/features/workspace/model/sidebar-layout";
@@ -34,7 +35,7 @@ export { snoozeKey };
 
 /** The snoozes that have not run out. */
 function liveSnoozes(snoozes: Readonly<Record<string, number>>, now: number): Record<string, number> {
-  return Object.fromEntries(Object.entries(snoozes).filter(([, until]) => until > now));
+  return Object.fromEntries(Object.entries(snoozes).filter(([, until]) => isIndefiniteSnooze(until) || until > now));
 }
 
 export async function loadChatListView(): Promise<void> {
@@ -107,14 +108,7 @@ export function toggleChatGroup(group: string): void {
   save({ collapsedGroups: closed.includes(group) ? closed.filter((id) => id !== group) : [...closed, group] });
 }
 
-const HOUR_MS = 60 * 60_000;
-const DAY_MS = 24 * HOUR_MS;
-
-/** The snooze ends of the menu, as on the desktop: 1 hour, tomorrow at 8:00, 1 week. */
-export function snoozeUntil(choice: "hour" | "tomorrow" | "week", now = Date.now()): number {
-  if (choice === "hour") return now + HOUR_MS;
-  if (choice === "week") return now + 7 * DAY_MS;
-  const tomorrow = new Date(now + DAY_MS);
-  tomorrow.setHours(8, 0, 0, 0);
-  return tomorrow.getTime();
+/** The snooze ends of the menu, shared with desktop and web: 1 hour, this evening, tomorrow at 8:00, 1 week, or until woken. */
+export function snoozeUntil(choice: ThreadSnoozePreset, now = Date.now()): number {
+  return threadSnoozeUntil(choice, now);
 }

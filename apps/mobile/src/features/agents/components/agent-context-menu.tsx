@@ -1,4 +1,4 @@
-import { agentNotificationLevelMap } from "@pokebots/contracts/ipc";
+import { agentNotificationLevelMap, isIndefiniteSnooze, type ThreadSnoozePreset } from "@pokebots/contracts/ipc";
 import * as Clipboard from "expo-clipboard";
 import { type Href, Link, router } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -122,10 +122,11 @@ function useAgentMenuActions(agent: MobileAgent) {
         );
       });
   };
-  // A snooze puts the agent in the "Snoozed" lane until the time; it wakes up by itself.
+  // A snooze puts the agent in the "Snoozed" lane until the time (or indefinitely); it wakes up by itself.
   const snoozes = useEffectiveSnoozes(useChatListView((state) => state.snoozes));
-  const isSnoozed = (snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0) > Date.now();
-  const handleSnooze = (choice: "hour" | "tomorrow" | "week") => {
+  const snoozedUntilValue = snoozes[snoozeKey(agent.serverId, agent.id)] ?? 0;
+  const isSnoozed = isIndefiniteSnooze(snoozedUntilValue) || snoozedUntilValue > Date.now();
+  const handleSnooze = (choice: ThreadSnoozePreset) => {
     snoozeAgent(agent.serverId, agent.id, snoozeUntil(choice));
     void haptics.selection();
   };
@@ -201,11 +202,17 @@ function useAgentContextMenu(agent: MobileAgent) {
         <Link.MenuAction icon="clock" onPress={() => handleSnooze("hour")}>
           {t("mobile.agent.snooze.hour")}
         </Link.MenuAction>
+        <Link.MenuAction icon="sunset" onPress={() => handleSnooze("evening")}>
+          {t("mobile.agent.snooze.evening")}
+        </Link.MenuAction>
         <Link.MenuAction icon="sunrise" onPress={() => handleSnooze("tomorrow")}>
           {t("mobile.agent.snooze.tomorrow")}
         </Link.MenuAction>
         <Link.MenuAction icon="calendar" onPress={() => handleSnooze("week")}>
           {t("mobile.agent.snooze.week")}
+        </Link.MenuAction>
+        <Link.MenuAction icon="infinity" onPress={() => handleSnooze("indefinite")}>
+          {t("mobile.agent.snooze.indefinite")}
         </Link.MenuAction>
         {isSnoozed ? (
           <Link.MenuAction icon="sun.max" onPress={handleUnsnooze}>
@@ -340,8 +347,10 @@ function OpenAgentMenu({
       image: "moon.zzz",
       subactions: [
         { id: "snooze-hour", title: t("mobile.agent.snooze.hour"), image: "clock" },
+        { id: "snooze-evening", title: t("mobile.agent.snooze.evening"), image: "sunset" },
         { id: "snooze-tomorrow", title: t("mobile.agent.snooze.tomorrow"), image: "sunrise" },
         { id: "snooze-week", title: t("mobile.agent.snooze.week"), image: "calendar" },
+        { id: "snooze-indefinite", title: t("mobile.agent.snooze.indefinite"), image: "infinity" },
         ...(isSnoozed ? [unsnoozeAction] : []),
       ],
     },
@@ -364,8 +373,10 @@ function OpenAgentMenu({
     pin: handlePin,
     mute: handleMute,
     "snooze-hour": () => handleSnooze("hour"),
+    "snooze-evening": () => handleSnooze("evening"),
     "snooze-tomorrow": () => handleSnooze("tomorrow"),
     "snooze-week": () => handleSnooze("week"),
+    "snooze-indefinite": () => handleSnooze("indefinite"),
     unsnooze: handleUnsnooze,
     hide: handleHide,
     info: handleInfo,

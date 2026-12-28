@@ -1,3 +1,4 @@
+import { isIndefiniteSnooze } from "@pokebots/contracts/ipc";
 import { markdownPreviewText } from "@pokebots/contracts/markdown-preview-text";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { BlurView } from "expo-blur";
@@ -308,9 +309,12 @@ function AgentRowBody({
       {unreadBadge}
     </AgentPinAvatar>
   );
-  // A snooze counts up to the next minute, so it never shows "now" while it lasts.
+  // A snooze counts up to the next minute, so it never shows "now" while it lasts. Indefinite snoozes show ∞.
+  const snoozeIndefinite = snoozedUntil !== undefined && isIndefiniteSnooze(snoozedUntil);
   const snoozeLeft = snoozedUntil
-    ? elapsedText(Math.max(60_000, Math.ceil((snoozedUntil - (now ?? Date.now())) / 60_000) * 60_000), t, format)
+    ? snoozeIndefinite
+      ? "∞"
+      : elapsedText(Math.max(60_000, Math.ceil((snoozedUntil - (now ?? Date.now())) / 60_000) * 60_000), t, format)
     : null;
   const baseLabel = agent.title.trim()
     ? t("mobile.agent.list.openWithTitle", { name: agent.name, title: agent.title.trim() })
@@ -318,7 +322,9 @@ function AgentRowBody({
   const openLabel = snoozeLeft
     ? t("mobile.agent.list.withState", {
         label: baseLabel,
-        state: t("mobile.agent.list.snoozedFor", { time: snoozeLeft }),
+        state: snoozeIndefinite
+          ? t("mobile.agent.list.snoozedIndefinite")
+          : t("mobile.agent.list.snoozedFor", { time: snoozeLeft }),
       })
     : baseLabel;
   const timeLabel = snoozeLeft ?? agent.updatedLabel;

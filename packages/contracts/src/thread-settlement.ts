@@ -69,6 +69,38 @@ export interface UpdateThreadSettlementInput {
 
 const MAX_TIME = 8.64e15;
 
+/** Sentinel `snoozed.until` value meaning "snoozed until the member wakes it". */
+export const THREAD_SNOOZE_INDEFINITE_UNTIL = MAX_TIME;
+
+/** Whether a snooze end time represents an indefinite snooze ("Until I wake it"). */
+export function isIndefiniteSnooze(until: number): boolean {
+  return until >= THREAD_SNOOZE_INDEFINITE_UNTIL;
+}
+
+/** The snooze duration presets offered across desktop, web and mobile. */
+export const THREAD_SNOOZE_PRESETS = ["hour", "evening", "tomorrow", "week", "indefinite"] as const;
+export type ThreadSnoozePreset = (typeof THREAD_SNOOZE_PRESETS)[number];
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Computes the snooze end time (ms since epoch) for a preset relative to `now` (local wall clock for evening/tomorrow). */
+export function threadSnoozeUntil(preset: ThreadSnoozePreset, now = Date.now()): number {
+  if (preset === "hour") return now + HOUR_MS;
+  if (preset === "week") return now + 7 * DAY_MS;
+  if (preset === "indefinite") return THREAD_SNOOZE_INDEFINITE_UNTIL;
+  if (preset === "evening") {
+    const evening = new Date(now);
+    evening.setHours(18, 0, 0, 0);
+    if (evening.getTime() <= now) evening.setDate(evening.getDate() + 1);
+    return evening.getTime();
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(8, 0, 0, 0);
+  return tomorrow.getTime();
+}
+
 function isTime(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_TIME;
 }
@@ -294,13 +326,14 @@ export function decideThreadSettlement(input: {
   }
   if (state?.snoozed) {
     const snooze = state.snoozed;
+    const indefinite = isIndefiniteSnooze(snooze.until);
     const woken = facts.userAt > snooze.at || (facts.status === "needs-user" && facts.activityAt > snooze.at);
-    if (woken || snooze.until <= now) {
+    if (woken || (!indefinite && snooze.until <= now)) {
       const { snoozed: _snoozed, ...rest } = state;
       const next = { ...rest, wokeAt: Math.min(now, woken ? now : snooze.until) };
       return { kind: "change", next, reason: "snooze-end" };
     }
-    return { kind: "none", dueAt: snooze.until, needsMerge: false };
+    return { kind: "none", dueAt: indefinite ? null : snooze.until, needsMerge: false };
   }
   if (state?.pinned || input.legacyPinned) return { kind: "none", dueAt: null, needsMerge: false };
   const wait = { kind: "none", dueAt: null, needsMerge: false } as const;

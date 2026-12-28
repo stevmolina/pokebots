@@ -134,6 +134,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "Ouvrir le sélecteur de modèle",
   "app.shortcuts.pinChat": "Épingler ou désépingler la discussion",
   "app.shortcuts.settleChat": "Clore la discussion",
+  "app.shortcuts.snoozeChat": "Mettre la discussion en veille",
   "app.shortcuts.undoSettle": "Annuler la clôture",
   "app.shortcuts.historyBack": "Précédent",
   "app.shortcuts.historyForward": "Suivant",

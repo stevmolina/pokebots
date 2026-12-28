@@ -133,6 +133,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "Model seçiciyi aç",
   "app.shortcuts.pinChat": "Sohbeti sabitle veya sabitlemeyi kaldır",
   "app.shortcuts.settleChat": "Sohbeti kapat",
+  "app.shortcuts.snoozeChat": "Sohbeti ertele",
   "app.shortcuts.undoSettle": "Kapatmayı geri al",
   "app.shortcuts.historyBack": "Geri",
   "app.shortcuts.historyForward": "İleri",

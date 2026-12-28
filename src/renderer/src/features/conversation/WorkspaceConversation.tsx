@@ -5,7 +5,10 @@ import {
   agentPermissionUpdate,
   type CentralAuthUser,
   DEFAULT_AGENT_ACCESS,
+  isIndefiniteSnooze,
   sameAgentModelChoice,
+  type ThreadSnoozePreset,
+  threadSnoozeUntil,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentInput,
 } from "@pokebots/contracts/ipc";
@@ -17,12 +20,20 @@ import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/messa
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { THREAD_SETTLEMENT_ARCHIVED_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-archived-v1";
 import { THREAD_SETTLEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
+import { toast } from "@pokebots/ui";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { isConnectorId } from "@pokebots/ui/features/connectors/connectors";
 import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/BackupModels";
 import { unloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
+import type { ConversationHeaderSnooze } from "@pokebots/ui/features/conversation/ConversationHeader";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { sidebarAgentWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
+import { SNOOZE_PRESET_LABELS } from "@pokebots/ui/features/sidebar/sidebar-snooze";
+import {
+  sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
+  sidebarThreadUnsnoozePatch,
+} from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo } from "solid-js";
 import { appPort } from "../../app-port";
@@ -71,6 +82,7 @@ import { serversPort } from "../servers/servers-port";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { settingsTabShown } from "../settings/settings-tabs";
+import { createActiveThreadPreferences } from "../sidebar/sidebar-active-threads";
 import { sidebarPort } from "../sidebar/sidebar-port";
 import { createServerThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { isReaderAuthor } from "../team/reader-identity";
@@ -567,6 +579,41 @@ export function WorkspaceConversation(props: {
     update: (serverId, input) => sidebarPort().agent.updateThreadSettlement(input, settlementServer(serverId)),
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
   });
+  const headerPreferences = createActiveThreadPreferences(settlementServer, threadSettlement);
+  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
+    const agent = activeAgent();
+    if (!agent) return undefined;
+    const serverId = activeServerId();
+    const threadId = openThreadId() ?? MAIN_THREAD_ID;
+    const pref = headerPreferences.preference(serverId, agent.id, threadId);
+    const until = pref.snoozed?.until;
+    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
+    return {
+      snoozedUntil,
+      onSnooze: (preset: ThreadSnoozePreset) => {
+        const now = Date.now();
+        const previous = headerPreferences.preference(serverId, agent.id, threadId);
+        headerPreferences.update(
+          serverId,
+          agent.id,
+          threadId,
+          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
+        );
+        toast.success(t("sidebar.snooze.done", { preset: t(SNOOZE_PRESET_LABELS[preset]) }), {
+          id: "sidebar-chat-snooze",
+          action: {
+            label: t("menu.undo"),
+            onClick: () => {
+              headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
+            },
+          },
+        });
+      },
+      onUnsnooze: () => {
+        headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
+      },
+    };
+  });
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
@@ -711,6 +758,7 @@ export function WorkspaceConversation(props: {
   return (
     <>
       <Conversation
+        snooze={headerSnooze()}
         contextState={contextStates()[activeAgent()?.id ?? ""]}
         platform={platform.appInfo()?.platform}
         photoPicker={platform.appInfo()?.photoPicker === true}

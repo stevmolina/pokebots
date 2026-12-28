@@ -128,6 +128,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "모델 선택기 열기",
   "app.shortcuts.pinChat": "채팅 고정 또는 고정 해제",
   "app.shortcuts.settleChat": "채팅 정리",
+  "app.shortcuts.snoozeChat": "채팅 미루기",
   "app.shortcuts.undoSettle": "정리 취소",
   "app.shortcuts.historyBack": "뒤로",
   "app.shortcuts.historyForward": "앞으로",
