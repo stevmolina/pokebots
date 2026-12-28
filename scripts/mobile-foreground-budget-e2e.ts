@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import type { MobileConnectionSample } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createRemoteCommandMailbox } from "@pokebots/team-client/remote-peer";
-import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
+import { createRemoteConnectionRecovery, remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
 import {
   connectionFailureReason,
   connectionMetrics,
@@ -70,10 +71,52 @@ try {
   const initial = mailbox.send({ id: "initial", type: "connect", hostId: "test", hostPublicKey: "test" });
   mailbox.receive({ commandId: "initial", ok: true });
   await initial;
+  // The bridge finished connecting at the end of the original window. The host has the
+  // workspace request but answers it only after the other read has timed out.
+  const path = TEAM_API_ROUTES.agents.all;
+  const connectedAt = Date.now();
+  const pending = mailbox.send(
+    { id: "agents", type: "request", method: "GET", path, body: {} },
+    remoteWorkspaceReadTimeout("GET", path),
+  );
+  let disconnected = false;
+  const workspace = finishForegroundAttempt(
+    pending.then((reply) => {
+      assert.ok(reply.ok);
+    }),
+    connectedAt,
+    () => true,
+    () => {
+      disconnected = true;
+      mailbox.dispose();
+    },
+    () => connectedAt,
+  );
   const write = mailbox.send({ id: "send", type: "request", method: "POST", path: "/message", body: {} });
   const slowRead = mailbox.send({ id: "read", type: "request", method: "GET", path: "/history", body: {} }, 100);
   recovery.setActive(true);
   assert.equal((await slowRead).error, sourceText("error.remote.desktopRequestTimeout"));
+  mailbox.receive({ commandId: "agents", ok: true });
+  await workspace;
+  assert.equal(disconnected, false, "A slow connection leaves time for the first read.");
+
+  // An authenticated peer with a stuck read must still reach a finite deadline.
+  const lost = mailbox.send({ id: "lost", type: "request", method: "GET", path, body: {} });
+  const deadline = Date.now() - FOREGROUND_ATTEMPT_MS;
+  let expired = false;
+  await assert.rejects(
+    finishForegroundAttempt(
+      lost.then(() => undefined),
+      deadline,
+      () => true,
+      () => {
+        expired = true;
+      },
+      () => deadline,
+    ),
+    { message: sourceText("error.remote.desktopDidNotConnect") },
+  );
+  assert.ok(expired);
   const staleConnect = mailbox.send({ id: "connect", type: "connect", hostId: "test", hostPublicKey: "test" });
   mailbox.cancelReads();
   assert.equal((await staleConnect).error, sourceText("error.remote.appInBackground"));
@@ -104,7 +147,7 @@ try {
     repeated = true;
   });
   assert.equal(repeated, false);
-  const report = { timeoutMs, networkRestoreMs, attempts, reasons };
+  const report = { timeoutMs, networkRestoreMs, attempts, reasons, disconnected, expired };
   mkdirSync(".openbot-build/mobile-reconnect-e2e", { recursive: true });
   writeFileSync(".openbot-build/mobile-reconnect-e2e/foreground-budget.json", JSON.stringify(report, null, 2));
   process.stdout.write(`${JSON.stringify(report)}\n`);
