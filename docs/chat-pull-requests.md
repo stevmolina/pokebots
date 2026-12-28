@@ -40,10 +40,18 @@ external messages are excluded.
 
 Select a card to view checks, commits and comments. Open Changes for the file patches.
 Each section shows up to 100 results. GitHub can omit large or binary patches.
-The host shares reads for 20 seconds. Active checks refresh every 45 seconds while
+The host shares reads for 20 seconds. Visible cards and panels refresh on focus and every 65 seconds while
 the chat is visible.
 
 Owners and admins act with the host's GitHub account. Merge combines commits by
 default. Open the menu to keep all commits or rebase. GitHub must allow the method
 and automatic merging. The host checks the selected commit before merging. If a
 reply is lost, check GitHub before you try again.
+
+Update both ends for reviewer and label changes. A detail response with a reviewer
+list (even an empty one) enables the new actions. Older hosts omit that field.
+Owners and admins can edit an open request, add or remove a label, and request
+or cancel a review by GitHub username. The host checks the last update time
+before saving the title and description. Review decisions use the first 100
+reviews. Team requests are read-only. Copy the checkout command to use it in
+a terminal with GitHub CLI. The app does not run the command.

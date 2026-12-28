@@ -1,6 +1,7 @@
 /* The pull request pane and its card in the chat. One signal for each fact: the bot shows the state,
    one line says it, and colour appears only when something needs the user. */
-.pull-crumbs svg {
+.pull-crumbs svg,
+.pull-chip svg {
   width: var(--pokebots-icon-sm);
   height: var(--pokebots-icon-sm);
 }
@@ -627,4 +628,43 @@
   border-radius: var(--pokebots-radius-pill);
   background: var(--pokebots-text-dim);
   content: "";
+}
+
+.pull-crumbs-end,
+.pull-form-actions,
+.pull-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pokebots-space-1);
+}
+.pull-copied {
+  font-size: var(--pokebots-text-sm);
+  overflow-wrap: anywhere;
+}
+.pull-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--pokebots-space-1) var(--pokebots-space-4);
+  margin: 0;
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-muted);
+  overflow-wrap: anywhere;
+}
+.pull-meta dd {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--pokebots-space-3);
+  margin: 0;
+  color: var(--pokebots-text-primary);
+}
+.pull-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pokebots-space-2);
+}
+.pull-chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--pokebots-text-sm);
 }

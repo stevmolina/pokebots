@@ -36,16 +36,47 @@ export function pullKey(v: unknown) {
 function sha(v: unknown) {
   return typeof v === "string" && /^[a-f0-9]{40}$/u.test(v) ? v : invalid();
 }
+type PullEdit =
+  | { action: "edit"; title: string; body: string; updatedAt: string }
+  | { action: "label" | "unlabel" | "request" | "unrequest"; name: string };
 export type PullInput =
+  | (PullEdit & { key: string })
   | { action: "list" }
   | { action: "summary" | "detail" | "files" | "disable"; key: string }
   | { action: "comment"; key: string; body: string }
   | { action: "merge" | "enable"; key: string; sha: string; method: "squash" | "rebase" | "merge" };
 export function decodePullInput(value: unknown): PullInput {
   const v = record(value);
-  const action = choice(v.action, "list", "summary", "detail", "files", "merge", "enable", "disable", "comment");
+  const action = choice(
+    v.action,
+    "list",
+    "summary",
+    "detail",
+    "files",
+    "merge",
+    "enable",
+    "disable",
+    "comment",
+    "edit",
+    "label",
+    "unlabel",
+    "request",
+    "unrequest",
+  );
   if (action === "list") return { action };
   const key = pullKey(v.key);
+  if (action === "edit") {
+    const title = text(v.title, 256).trim();
+    if (!title || /[\r\n\0]/u.test(title)) invalid();
+    return { action, key, title, body: text(v.body, 65536), updatedAt: text(v.updatedAt, 64) || invalid() };
+  }
+  if (action === "label" || action === "unlabel" || action === "request" || action === "unrequest") {
+    const name = text(v.name, 50).trim();
+    if (!name || name === "." || name === ".." || /[\r\n\0]/u.test(name)) invalid();
+    if ((action === "request" || action === "unrequest") && !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name))
+      invalid();
+    return { action, key, name };
+  }
   if (action === "comment") return { action, key, body: text(v.body, 60000).trim() || invalid() };
   if (action === "merge" || action === "enable")
     return { action, key, sha: sha(v.sha), method: choice(v.method, "merge", "squash", "rebase") };
@@ -77,6 +108,17 @@ function decodePull(value: unknown) {
     changedFiles: count(p.changedFiles),
     mergeable: choice(p.mergeable, "blocked", "clean", "conflicts"),
     autoMerge: flag(p.autoMerge),
+    ...(p.reviewers === undefined
+      ? {}
+      : {
+          reviewers: array(p.reviewers, (x) => {
+            const r = record(x);
+            return {
+              name: text(r.name, 256),
+              state: choice(r.state, "requested", "approved", "changes", "commented", "dismissed"),
+            };
+          }),
+        }),
     labels: array(p.labels, (x) => text(x)),
     body: text(p.body),
     checks: array(p.checks, (x) => {

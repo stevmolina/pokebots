@@ -33,11 +33,14 @@ export type GitHubApiAnswer =
   | { ok: false; status: number | null; limited: boolean };
 
 export type GitHubMutationBody =
-  | { body: string }
+  | { body: string; title?: string }
+  | { labels: string[] }
+  | { reviewers: string[] }
+  | Record<string, never>
   | { sha: string; merge_method: string }
   | { query: string; variables: { input: { pullRequestId: string; expectedHeadOid?: string; mergeMethod?: string } } };
 interface Mutation {
-  method: "POST" | "PUT";
+  method: "POST" | "PUT" | "PATCH" | "DELETE";
   body: string;
 }
 interface GhRequest {

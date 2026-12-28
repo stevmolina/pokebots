@@ -55,6 +55,30 @@ function checkState(result: unknown) {
       return "failed";
   }
 }
+function reviewers(p: ReturnType<typeof object>, reviews: unknown) {
+  const states = new Map<string, string>();
+  for (const review of rows(reviews)) {
+    if (!review.user) continue;
+    const name = string(object(review.user).login);
+    switch (review.state) {
+      case "APPROVED":
+        states.set(name, "approved");
+        break;
+      case "CHANGES_REQUESTED":
+        states.set(name, "changes");
+        break;
+      case "DISMISSED":
+        states.set(name, "dismissed");
+        break;
+      case "COMMENTED":
+        if (!states.has(name)) states.set(name, "commented");
+        break;
+    }
+  }
+  for (const user of rows(p.requested_reviewers ?? [])) states.set(string(user.login), "requested");
+  for (const team of rows(p.requested_teams ?? [])) states.set(`@${string(team.slug)}`, "requested");
+  return [...states].map(([name, state]) => ({ name, state }));
+}
 export interface PullAccess {
   owner: boolean;
   write: boolean;
@@ -77,6 +101,15 @@ export class ChatPulls {
       keepAccessOnRefusal: true,
     });
     this.#api = new GitHubApi({ ...options, keepAccessOnRefusal: true });
+  }
+  // Events only expire existing entries. They never authorize a read or start a request.
+  invalidate(event: unknown) {
+    if (!isDynamicRecord(event) || !isDynamicRecord(event.repository)) return;
+    const name = string(event.repository.full_name).toLowerCase();
+    if (!name) return;
+    const prefix = `repos/${name}/`;
+    for (const key of this.#reads.keys())
+      if (key.startsWith(prefix) || key.startsWith(`public:${prefix}`)) this.#reads.delete(key);
   }
   async run(raw: PullInput, access: PullAccess): Promise<PullResult> {
     const input = decodePullInput(raw);
@@ -147,7 +180,7 @@ export class ChatPulls {
       sha = string(head.sha);
     if (!/^[a-f0-9]{40}$/u.test(sha)) throw new Problem("offline");
     const detail = mode !== "list";
-    const [checks, commits, comments, files] = await Promise.all([
+    const [checks, commits, comments, files, reviews] = await Promise.all([
       // A card and the list need the checks too: without them a failed or running pull request reads as blocked.
       // A public read has a small shared budget, so it gets them when the panel opens.
       detail || (trusted && p.state === "open")
@@ -156,6 +189,7 @@ export class ChatPulls {
       detail ? get(`${path}/commits?per_page=100`) : [],
       detail ? get(`${root}/issues/${id}/comments?per_page=100`) : [],
       mode === "files" ? get(`${path}/files?per_page=100`) : [],
+      detail ? get(`${path}/reviews?per_page=100`) : [],
     ]);
     let left = 400000;
     const clipped = (v: unknown) => {
@@ -186,6 +220,7 @@ export class ChatPulls {
           changedFiles: p.changed_files,
           mergeable: p.mergeable === false ? "conflicts" : p.mergeable_state === "clean" ? "clean" : "blocked",
           autoMerge: !!p.auto_merge,
+          ...(detail ? { reviewers: reviewers(p, reviews) } : {}),
           labels: rows(p.labels).map((l) => l.name),
           body: detail ? string(p.body) : "",
           checks: rows(object(checks).check_runs).map((c) => ({
@@ -220,8 +255,8 @@ export class ChatPulls {
   async #change(input: Exclude<PullInput, { action: "list" }>) {
     const [repo, id] = pullKey(input.key).split("#");
     const path = `repos/${repo}/pulls/${id}`;
-    const send = async (url: string, method: "POST" | "PUT", payload: GitHubMutationBody) =>
-      object(body(await Effect.runPromise(this.#api.mutate(url, method, payload)), true));
+    const send = async (url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", payload: GitHubMutationBody) =>
+      body(await Effect.runPromise(this.#api.mutate(url, method, payload)), true);
     if (input.action === "comment") {
       await send(`repos/${repo}/issues/${id}/comments`, "POST", { body: input.body });
       return;
@@ -229,9 +264,26 @@ export class ChatPulls {
     const p = object(await this.#get(path));
     if (p.state !== "open" || p.merged || ("sha" in input && object(p.head).sha !== input.sha))
       throw new Problem("changed");
+    if (input.action === "edit") {
+      if (input.updatedAt !== p.updated_at) throw new Problem("changed");
+      await send(path, "PATCH", { title: input.title, body: input.body });
+      return;
+    }
+    if (input.action === "label" || input.action === "unlabel") {
+      const labels = `repos/${repo}/issues/${id}/labels`;
+      if (input.action === "label") await send(labels, "POST", { labels: [input.name] });
+      else await send(`${labels}/${encodeURIComponent(input.name)}`, "DELETE", {});
+      return;
+    }
+    if (input.action === "request" || input.action === "unrequest") {
+      await send(`${path}/requested_reviewers`, input.action === "request" ? "POST" : "DELETE", {
+        reviewers: [input.name],
+      });
+      return;
+    }
     if (input.action === "merge") {
       const result = await send(`${path}/merge`, "PUT", { sha: input.sha, merge_method: input.method });
-      if (!result.merged) throw new Problem("refused");
+      if (!object(result).merged) throw new Problem("refused");
       return;
     }
     if (input.action !== "enable" && input.action !== "disable") throw new Problem("refused");
@@ -247,6 +299,6 @@ export class ChatPulls {
         },
       },
     });
-    if (result.errors || !result.data) throw new Problem("refused");
+    if (object(result).errors || !object(result).data) throw new Problem("refused");
   }
 }

@@ -1,5 +1,5 @@
 import { diffLines, pullRequestKeysIn, pullRequestMedia } from "@pokebots/ui/features/pull-requests/pull-request-model";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { cardMessages, liveSource } from "./pull-requests-port";
 
 it("keeps the original link for copy and a stable display message", () => {
@@ -74,7 +74,37 @@ it("keeps card text stable and rereads a lost merge before enabling writes", asy
   expect(copy.body).toBe("Review");
   expect(format(original)).toBe(copy);
   expect(original.body).toContain("github.com");
+  expect(await source.update?.(key, { action: "label", name: "bug" })).toBe(false);
   await source.merge(key, "squash");
   expect(calls).toEqual(["files", "merge", "detail"]);
   expect(source.status?.()).toBe("uncertain");
+});
+
+it("refreshes quiet cards and stops while hidden or unmounted", async () => {
+  const calls: string[] = [];
+  const source = liveSource(async (input) => {
+    calls.push(input.action);
+    return { write: false, pulls: [], error: null };
+  });
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  vi.useFakeTimers();
+  vi.stubGlobal("document", page);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval, clearInterval }));
+  try {
+    const stop = source.watch?.("demo/test#1", true);
+    await vi.advanceTimersByTimeAsync(65000);
+    expect(calls).toEqual(["summary", "summary"]);
+    page.hidden = true;
+    await vi.advanceTimersByTimeAsync(65000);
+    expect(calls).toHaveLength(2);
+    page.hidden = false;
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    stop?.();
+    await vi.advanceTimersByTimeAsync(65000);
+    expect(calls).toHaveLength(3);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

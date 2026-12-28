@@ -32,6 +32,7 @@ export interface PullRequestComment {
 
 export interface PullRequest {
   repository: string;
+  sha?: string;
   number: number;
   title: string;
   url: string;
@@ -50,6 +51,7 @@ export interface PullRequest {
   /** `blocked` is GitHub's answer while a required check or a review is missing. */
   mergeable: "clean" | "blocked" | "conflicts";
   autoMerge: boolean;
+  reviewers?: readonly { name: string; state: "requested" | "approved" | "changes" | "commented" | "dismissed" }[];
   labels: readonly string[];
   body: string;
   checks: readonly PullRequestCheck[];
@@ -68,6 +70,12 @@ export interface PullRequestSource {
   files?: (key: string) => Promise<void>;
   list: () => readonly PullRequest[];
   find: (key: string) => PullRequest | undefined;
+  update?: (
+    key: string,
+    edit:
+      | { action: "edit"; title: string; body: string; updatedAt: string }
+      | { action: "label" | "unlabel" | "request" | "unrequest"; name: string },
+  ) => Promise<boolean>;
   merge: (key: string, method: PullRequestMergeMethod) => Promise<void>;
   setAutoMerge: (key: string, on: boolean) => Promise<void>;
   comment: (key: string, body: string) => Promise<void>;

@@ -15,12 +15,12 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
   let timer: number | undefined;
   let generation = 0;
   let writing = false;
-  function read(key: string, mode: Read) {
+  function read(key: string, mode: Read, silent = false) {
     const id = mode + key;
     const current = pending.get(id);
     if (current) return current;
     const version = generation;
-    if (mode !== "summary") setStatus("loading");
+    if (!silent && mode !== "summary") setStatus("loading");
     const task = Promise.resolve().then(async () => {
       try {
         const result = await call(decodePullInput(mode === "list" ? { action: "list" } : { action: mode, key }));
@@ -51,18 +51,12 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     pending.set(id, task);
     return task;
   }
-  function refresh(running = false) {
+  // The host can serve up to 60 requests per minute. A full list alone can use 40.
+  function refresh() {
     if (document.hidden || writing) return;
     for (const key of watches.keys()) {
-      const p = items().get(key);
-      if (
-        running &&
-        !(p
-          ? p.state === "open" && p.checks.some((c) => c.state === "running")
-          : !key && [...items().values()].some((x) => x.state === "open" && x.mergeable === "blocked"))
-      )
-        continue;
-      void read(key, key ? (details.has(key) ? "detail" : "summary") : "list");
+      if (key && !details.has(key) && watches.has("")) continue;
+      void read(key, key ? (details.has(key) ? "detail" : "summary") : "list", true);
     }
   }
   const focus = () => refresh();
@@ -71,10 +65,10 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     if (!watches.size) {
       window.addEventListener("focus", focus);
       document.addEventListener("visibilitychange", focus);
-      timer = window.setInterval(() => refresh(true), 45000);
+      timer = window.setInterval(refresh, 65000);
     }
     watches.set(key, (watches.get(key) ?? 0) + 1);
-    void read(key, key ? (details.has(key) ? "detail" : "summary") : "list");
+    if (!document.hidden) void read(key, key ? (details.has(key) ? "detail" : "summary") : "list");
     return () => {
       if (!card) details.delete(key);
       const n = (watches.get(key) ?? 1) - 1;
@@ -88,7 +82,7 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     };
   }
   async function change(input: PullInput) {
-    if (writing || !write() || input.action === "list") return;
+    if (writing || !write() || input.action === "list") return false;
     writing = true;
     generation++;
     pending.clear();
@@ -103,6 +97,7 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
       if (error) setStatus(error);
       writing = false;
     }
+    return !error && !status();
   }
   return {
     list: () => [...items().values()],
@@ -111,12 +106,14 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     status,
     watch,
     files: (key) => read(key, "files"),
-    merge: (key, method) => change({ action: "merge", key, method, sha: items().get(key)?.sha ?? "" }),
-    setAutoMerge: (key, on) =>
-      change(
+    update: (key, edit) => (items().get(key)?.reviewers ? change({ ...edit, key }) : Promise.resolve(false)),
+    merge: async (key, method) =>
+      void (await change({ action: "merge", key, method, sha: items().get(key)?.sha ?? "" })),
+    setAutoMerge: async (key, on) =>
+      void (await change(
         on ? { action: "enable", key, method: "squash", sha: items().get(key)?.sha ?? "" } : { action: "disable", key },
-      ),
-    comment: (key, body) => change({ action: "comment", key, body }),
+      )),
+    comment: async (key, body) => void (await change({ action: "comment", key, body })),
   };
 }
 
