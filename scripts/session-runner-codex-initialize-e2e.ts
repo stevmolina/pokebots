@@ -9,11 +9,12 @@
 // .openbot-build/session-runner-codex-initialize-e2e/report.json.
 import assert from "node:assert/strict";
 import { Effect } from "effect";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { providerFailure } from "../src/backend/provider-client-effects";
 import {
   createAgent,
   createHome,
+  failureOf,
   finish,
   installStandIn,
   MEMBER,
@@ -30,12 +31,19 @@ const seen: { initialize: number; initialized: number; beforeInitialize: string[
   initialized: 0,
   beforeInitialize: [],
 };
-const behavior = { failInitialize: false };
+const behavior = { failInitialize: false, abandon: false, busy: false };
+let refusedStarts = 0;
 let schemaSeen = false;
 
 /** An app-server that, like Codex, refuses each request before `initialize`. */
 function fakeAppServer(real: AgentClient): AgentClient {
   let initialized = false;
+  // A stopped provider can stay alive after it reports the turn as failed. Only a new
+  // client can accept the next start. The host still owns the thread and the delivery.
+  let abandoned = false;
+  Object.assign(real, {
+    replaceForNextTurn: () => Effect.succeed(abandoned),
+  });
   const request = real.request.bind(real);
   const notify = real.notify.bind(real);
   real.request = (method, params, decoder, timeoutMs) => {
@@ -60,6 +68,16 @@ function fakeAppServer(real: AgentClient): AgentClient {
     } else if (!initialized) {
       seen.beforeInitialize.push(method);
       return Effect.fail(providerFailure(new Error("Not initialized")));
+    }
+    if (method === "turn/start" && behavior.busy) {
+      behavior.busy = false;
+      return Effect.fail(providerFailure(new ProviderSessionBusyError("Codex")));
+    }
+    if (method === "turn/start" && (abandoned || behavior.abandon)) {
+      behavior.abandon = false;
+      abandoned = true;
+      refusedStarts += 1;
+      return Effect.fail(providerFailure(new ProviderSessionBusyError("Codex")));
     }
     return request(method, params, decoder, timeoutMs);
   };
@@ -97,6 +115,27 @@ try {
   assert.equal(seen.initialize, 1, "A second turn must not initialize again.");
   assert.equal(seen.initialized, 1);
   pass("a second turn on the open session does not initialize again");
+
+  // After a refused start, the next turn must resume the existing thread on a fresh provider.
+  const clientsBefore = runner.created.count;
+  const current = h.host.client(runner.runnerId, first.threadId ?? "");
+  assert.ok(current);
+  behavior.busy = true;
+  await failureOf(current.request("turn/start", {}, (value) => value));
+  assert.equal(behavior.busy, false);
+  assert.ok(current.running);
+  assert.equal(runner.created.count, clientsBefore);
+  pass("a busy provider that cannot be replaced keeps its session");
+
+  behavior.abandon = true;
+  const resumed = await h.send(agent.id, "[turn:resume] Resume the chat.", first.id);
+  assert.equal(resumed.status, "completed", resumed.error ?? "The chat stayed stuck after a stalled turn.");
+  assert.equal(refusedStarts, 1);
+  assert.equal(runner.created.count, clientsBefore + 1);
+  const messages = h.service.readTask(agent.id, first.id).messages;
+  assert.equal(messages.filter((message) => message.text === "Done: resume").length, 1);
+  assert.ok(messages.some((message) => message.text === "Done: i1"));
+  pass("a refused start resumes once on a fresh provider and keeps the earlier messages");
 
   const remote = h.host.client(runner.runnerId, first.threadId ?? "");
   assert.ok(remote);

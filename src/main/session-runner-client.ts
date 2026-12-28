@@ -879,6 +879,38 @@ export class SessionRunnerClient {
       } else {
         if (startsTurn) this.#completeTurn(session);
         const failure = classifyFailure(outcome.error);
+        // A stalled Codex turn can leave the process alive but unable to accept this thread.
+        // Only a refused start is safe to retry. Never retire a client with other work.
+        if (
+          startsTurn &&
+          failure.kind === "session-busy" &&
+          session.running === 1 &&
+          session.turns === 0 &&
+          session.externalThreadId !== null &&
+          session.client.replaceForNextTurn
+        ) {
+          const thread = session.externalThreadId;
+          const replace = await Effect.runPromise(
+            session.client.replaceForNextTurn([thread]).pipe(Effect.catchCause(() => Effect.succeed(false))),
+          );
+          if (
+            replace &&
+            session.running === 1 &&
+            session.turns === 0 &&
+            session.externalThreadId === thread &&
+            this.#drop(session)
+          ) {
+            logger.warn("Retired a provider after an abandoned turn blocked a start.", { provider: session.provider });
+            this.#stopClient(session.client);
+            // The host must forget the old client before it retries this unsent delivery.
+            this.#enqueue(serverId, {
+              kind: "exit",
+              sessionKey: session.sessionKey,
+              payload: "The provider on the computer stopped.",
+            });
+            return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
+          }
+        }
         this.#fail(serverId, event, failure.kind, failure.message);
       }
     } finally {
