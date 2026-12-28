@@ -17,6 +17,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
@@ -24,6 +25,7 @@ import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
+import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
 import { errorReference } from "@pokebots/user-errors";
@@ -44,6 +46,7 @@ import { writeClipboardText } from "../../clipboard";
 import { holdNativeBrowserPage } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { appendVoiceTranscript } from "../../voice-recording";
+import { cardMessages, liveSource } from "../pull-requests/pull-requests-port";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { serverAdminPort } from "../servers/servers-port";
 import { createShiplyTarget, type ShiplyPaneContent, type ShiplyPaneView } from "../shiply/shiply-target";
@@ -670,6 +673,24 @@ export function createConversationViewScope(props: ConversationProps) {
     setActiveRightPanel("browser");
     if (browserTabs().length === 0) void openBrowserAddress();
   }
+  const targetPullServer = createMemo(() => {
+    const server = props.server;
+    return server && (server.kind === "local" || serverSupportsCapability(server, PULLS_CAPABILITY)) ? server.id : null;
+  });
+  const pullRequestSource = createMemo(() => {
+    const id = targetPullServer();
+    const call = props.runtime
+      ? props.runtime.chatPullCalls
+      : id
+        ? (input: Parameters<typeof window.openbot.chatPulls.run>[0]) => window.openbot.chatPulls.run(input, id)
+        : undefined;
+    return call ? liveSource(call) : null;
+  });
+  const [openPullRequestKey, openPullRequest] = createSignal<string | null>(null);
+  createEffect(pullRequestSource, () => {
+    openPullRequest(null);
+  });
+  const messageWithCards = cardMessages<AgentMessage>(pullRequestSource);
   const shiply = createShiplyTarget({
     server: () => props.server,
     web: () => (props.runtime ? { calls: props.runtime.shiplyCalls } : undefined),
@@ -700,6 +721,11 @@ export function createConversationViewScope(props: ConversationProps) {
     question: { release: () => deleteSideQuestion() },
     device: { release: () => setShiplyView(null) },
   };
+  /** Opens a pull request beside the chat. */
+  function showPullRequest(key: string): void {
+    openPullRequest(key);
+    openSidePanelPane("pulls");
+  }
   function openSidePanelPane(pane: SidePanelPane) {
     const open = sidePanelPaneActions[pane]?.open;
     if (open) open();
@@ -2710,6 +2736,11 @@ export function createConversationViewScope(props: ConversationProps) {
    * must open where the user signed in to the provider (#2419).
    */
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean } = {}) {
+    const [pullKey] = options.ownBrowser ? [] : pullRequestKeysIn(url);
+    if (pullKey && untrack(pullRequestSource)?.find(pullKey)) {
+      showPullRequest(pullKey);
+      return;
+    }
     const target = currentTarget();
     const runtime = conversationRuntime(props);
     try {
@@ -3189,6 +3220,11 @@ export function createConversationViewScope(props: ConversationProps) {
     singleSettingsPane,
     setSidePanelMaximized,
     openSidePanelPane,
+    pullRequestSource,
+    openPullRequest,
+    openPullRequestKey,
+    messageWithCards,
+    showPullRequest,
     shiply,
     shiplyPane,
     showShiplyPane,

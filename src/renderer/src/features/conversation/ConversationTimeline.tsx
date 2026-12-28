@@ -54,6 +54,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import {
   remoteRoutineRecovery,
   serverRoleCanAdminister,
@@ -197,6 +198,10 @@ export function ConversationTimeline() {
     unreadBoundaryMessageId,
     moveChatSearch,
     openPanelThread,
+    messageWithCards,
+    openPullRequestKey,
+    pullRequestSource,
+    showPullRequest,
     activeRightPanel,
     shownPanelThreadId,
     openExternalMessageUrl,
@@ -1742,7 +1747,7 @@ export function ConversationTimeline() {
                         keyed
                         fallback={
                           <ChatMessageRow
-                            message={message() ?? initialMessage}
+                            message={messageWithCards(message() ?? initialMessage)}
                             author={author()}
                             showFull={
                               chatSearchOpen() && chatSearchOpensMessage(message()?.body ?? "", chatSearchQuery())
@@ -1907,6 +1912,13 @@ export function ConversationTimeline() {
                                 />
                               )}
                             </Show>
+                            <PullRequestChatCards
+                              source={pullRequestSource()}
+                              text={message()?.body ?? initialMessage.body}
+                              agent={props.agent}
+                              openKey={activeRightPanel() === "pulls" ? openPullRequestKey() : null}
+                              onOpen={showPullRequest}
+                            />
                           </ChatMessageRow>
                         }
                       >

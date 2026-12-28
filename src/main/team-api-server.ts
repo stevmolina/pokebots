@@ -273,6 +273,7 @@ import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_USE_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_V8_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v8";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   TEAM_REASONING_EFFORTS_CAPABILITY,
   withLegacyReasoningEfforts,
@@ -459,6 +460,7 @@ import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
+import { routeChatPulls } from "./team-api/route-chat-pulls";
 import { routeClaudeAiTools } from "./team-api/route-claude-ai-tools";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
@@ -1777,6 +1779,7 @@ export class TeamApiServer {
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
+      if ((await routeChatPulls(context, this.#options.chatPulls, hidden)) === "handled") return;
       if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeAgentComputer(
@@ -3562,6 +3565,7 @@ export class TeamApiServer {
           return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
+        if (capability === PULLS_CAPABILITY) return this.#options.chatPulls !== undefined;
         if (capability === SHIPLY_CAPABILITY) return this.#options.shiply !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;

@@ -354,6 +354,7 @@ import {
   type PullRequestClosure,
   type PullRequestRef,
   type PullRequestStates,
+  pullRequestKey,
   threadPullRequests,
 } from "./agent-tasks/thread-pull-requests";
 import {
@@ -9413,6 +9414,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.ensuring(Effect.forkDetach(release)),
       );
     }).pipe(Effect.asVoid);
+  }
+
+  /** Only the owner or a tracked creation can authorize a credentialed GitHub read. */
+  chatPullKeys(owner: boolean, visible: (agentId: string) => boolean, requested?: string) {
+    const keys = new Map<string, boolean>();
+    const threads = [...this.#tasks.openExecutionThreads(), ...this.#store.list()];
+    for (const { id, threadId } of threads) {
+      if (
+        !threadId ||
+        !visible(id) ||
+        (!owner && isOwnerThread(threadId)) ||
+        this.channels.store.channelForThread(threadId) ||
+        this.messaging.store.linkForThread(threadId)
+      )
+        continue;
+      const opened = new Map<string, number>();
+      const texts = this.#tasks.pullRequestTextsOf(threadId, opened);
+      for (const text of texts.reverse()) {
+        for (const ref of threadPullRequests([text]) ?? []) {
+          if (!ref.number) continue;
+          const key = pullRequestKey(ref);
+          if (requested && key !== requested) continue;
+          const trusted = owner || opened.has(text.toLowerCase()) || keys.get(key) === true;
+          keys.set(key, trusted);
+          if ((requested && trusted) || (!requested && keys.size >= 20)) return keys;
+        }
+      }
+    }
+    return keys;
   }
 
   /** Resolves a public chat id for a device card. Closed and external chats do not receive cards. */

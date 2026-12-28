@@ -102,6 +102,7 @@
     "./team-protocol/browser-view-v1": "./src/team-protocol/browser-view-v1.ts",
     "./team-protocol/device-view-v1": "./src/team-protocol/device-view-v1.ts",
     "./team-protocol/shiply-v1": "./src/team-protocol/shiply-v1.ts",
+    "./team-protocol/pulls-v1": "./src/team-protocol/pulls-v1.ts",
     "./team-protocol/mcp-sign-in-app-v1": "./src/team-protocol/mcp-sign-in-app-v1.ts",
     "./team-protocol/mcp-many-servers-v1": "./src/team-protocol/mcp-many-servers-v1.ts",
     "./team-protocol/mcp-sign-in-v1": "./src/team-protocol/mcp-sign-in-v1.ts",

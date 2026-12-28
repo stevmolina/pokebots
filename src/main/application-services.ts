@@ -261,6 +261,7 @@ import { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "./busy-message-mode-preference-store";
 import { type CentralAuthManager, isHostNotOnAccount } from "./central-auth-manager";
+import { ChatPulls } from "./chat-pulls";
 import { ChatVisualPreviewer } from "./chat-visual-preview";
 import {
   type ClaudeAiToolsControl,
@@ -908,6 +909,7 @@ export interface ApplicationServices {
   agentComputer: AgentComputerService;
   /** The Shiply links of the members of this computer. */
   shiply: ShiplyHost;
+  chatPulls: ChatPulls;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -4465,7 +4467,14 @@ export async function createApplicationServices({
     if (mimeType.startsWith("video/")) videoPosters.prepare(id);
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
+  const chatPulls = new ChatPulls(
+    {
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    },
+    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
+  );
   const host = new HostService({
+    chatPulls,
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
@@ -6026,6 +6035,7 @@ export async function createApplicationServices({
     sharedRooms,
     agentComputer,
     shiply,
+    chatPulls,
     passwordManagers,
     vault,
     mailbox,

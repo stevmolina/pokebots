@@ -24,6 +24,12 @@ import {
 import { GEMINI_LIVE_CAPABILITY } from "@pokebots/contracts/team-protocol/gemini-live-v1";
 import { LIVE_VOICE_THREAD_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-thread-v1";
 import { LIVE_VOICE_CAPABILITY } from "@pokebots/contracts/team-protocol/live-voice-v1";
+import {
+  decodePullResult,
+  PULLS_CAPABILITY,
+  PULLS_ROUTE,
+  type PullInput,
+} from "@pokebots/contracts/team-protocol/pulls-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-pause-reasons-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@pokebots/contracts/team-protocol/routine-results-v1";
 import {
@@ -193,6 +199,9 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
   const webLiveVoice = useWebLiveVoice();
+  const pulls = adminRequest
+    ? (input: PullInput) => adminRequest()("POST", PULLS_ROUTE, decodePullResult, { ...input })
+    : undefined;
   const shiplyCalls = adminRequest && onHostEvent ? webShiplyCalls(adminRequest, onHostEvent) : undefined;
   const listeners = new Set<(event: AttachmentImportEvent) => void>();
   const attachmentMedia = createWebAttachmentMedia(
@@ -516,6 +525,9 @@ export function createWebConversationRuntime(
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     // The web runtime has the calls only while its host serves `device-view-v1`.
+    get chatPullCalls() {
+      return hasCapability?.(PULLS_CAPABILITY) === true ? pulls : undefined;
+    },
     get shiplyCalls() {
       return hasCapability?.(SHIPLY_CAPABILITY) === true ? shiplyCalls : undefined;
     },

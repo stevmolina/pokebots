@@ -88,6 +88,7 @@ import { browserIpcHandlers } from "./ipc/browser-handlers";
 import { channelBridgeIpcHandlers } from "./ipc/channel-bridge-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
+import { chatPullsHandlers } from "./ipc/chat-pulls-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
@@ -1008,6 +1009,7 @@ function registerIpcHandlers({
   sharedRooms,
   agentComputer,
   shiply,
+  chatPulls,
   passwordManagers,
   vault,
   billing,
@@ -1173,6 +1175,7 @@ function registerIpcHandlers({
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...sharedRoomsIpcHandlers({ getSharedRooms: () => sharedRooms, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
+    ...chatPullsHandlers(chatPulls, remoteServers),
     ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),

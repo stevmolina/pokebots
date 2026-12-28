@@ -12,6 +12,7 @@ import type {
   TestRoutineInput,
   WithdrawFeedbackResult,
 } from "@pokebots/contracts/ipc";
+import type { PullInput, PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import type { GeminiLivePort } from "@pokebots/team-client/gemini-live-call";
 import type { AttachmentMediaSource } from "@pokebots/ui/features/conversation/AttachmentCards";
 import type { AgentSkillCalls, SkillCatalogCalls } from "../../skills-port";
@@ -86,6 +87,7 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  chatPullCalls?: ((input: PullInput) => Promise<PullResult>) | undefined;
   /** The Shiply devices of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
   shiplyCalls?: ShiplyCalls | undefined;
   /** Asks the connected host a side question. Absent, the host does not serve `side-question-v1`. */

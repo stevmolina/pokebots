@@ -32,6 +32,14 @@ export type GitHubApiAnswer =
   /** `limited` when a budget or a rate limit stopped the read, so it says nothing about the path. */
   | { ok: false; status: number | null; limited: boolean };
 
+export type GitHubMutationBody =
+  | { body: string }
+  | { sha: string; merge_method: string }
+  | { query: string; variables: { input: { pullRequestId: string; expectedHeadOid?: string; mergeMethod?: string } } };
+interface Mutation {
+  method: "POST" | "PUT";
+  body: string;
+}
 interface GhRequest {
   jq?: string;
   maxBuffer?: number;
@@ -73,12 +81,28 @@ export class GitHubApi {
     return yield* this.#rest(path, null);
   }).bind(this);
 
-  #rest(path: string, token: string | null): Effect.Effect<GitHubApiAnswer> {
+  /** A mutation uses one credential path once. A missing reply never triggers a fallback write. */
+  readonly mutate = Effect.fn("GitHubApi.mutate")(function* (
+    this: GitHubApi,
+    path: string,
+    method: Mutation["method"],
+    body: GitHubMutationBody,
+  ) {
+    const token = yield* this.#options.connectionToken();
+    const change = { method, body: JSON.stringify(body) };
+    if (token) return yield* this.#rest(path, token, change);
+    const result = yield* this.#gh(path, {}, change);
+    return result ?? (this.#ghFailed ? FAILED : { ok: false as const, status: 401, limited: false });
+  }).bind(this);
+
+  #rest(path: string, token: string | null, change?: Mutation): Effect.Effect<GitHubApiAnswer> {
     const fetcher = this.#options.fetch ?? fetch;
     return Effect.tryPromise({
       try: async (signal): Promise<GitHubApiAnswer> => {
         const response = await fetcher(`https://api.github.com/${path}`, {
+          ...(change ? { ...change, redirect: "error" as const } : {}),
           headers: {
+            ...(change ? { "Content-Type": "application/json" } : {}),
             Accept: "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -112,7 +136,7 @@ export class GitHubApi {
   }
 
   /** The answer of the `gh` command, or null when `gh` cannot give one now. */
-  #gh(path: string, request: GhRequest): Effect.Effect<GitHubApiAnswer | null> {
+  #gh(path: string, request: GhRequest, change?: Mutation): Effect.Effect<GitHubApiAnswer | null> {
     return Effect.gen({ self: this }, function* () {
       if (this.#ghFailed || this.#ghPath === null) return null;
       if (this.#ghMissingAt !== null && this.#now() - this.#ghMissingAt < GH_RETRY_MS) return null;
@@ -125,7 +149,12 @@ export class GitHubApi {
       const output = yield* Effect.callback<{ stdout: string } | { stderr: string; off: boolean }>((resume) => {
         const child = execFile(
           ghPath,
-          ["api", path, ...(request.jq ? ["--jq", request.jq] : [])],
+          [
+            "api",
+            path,
+            ...(change ? ["--method", change.method, "--input", "-"] : []),
+            ...(request.jq ? ["--jq", request.jq] : []),
+          ],
           {
             timeout: this.#options.timeoutMs ?? GITHUB_TIMEOUT_MS,
             windowsHide: true,
@@ -140,6 +169,10 @@ export class GitHubApi {
               ),
             ),
         );
+        if (change) {
+          child.stdin?.on("error", () => {});
+          child.stdin?.end(change.body);
+        }
         return Effect.sync(() => {
           child.kill();
         });
