@@ -14,6 +14,9 @@
 // - three-servers-return: return-15m-reload with 3 servers. `before` also holds the other servers
 //   until the selected one is online or 3 s pass, as the phone did before this change.
 //
+// With `--page-changes`, it checks another thing: the same peer reads a chat page while the host sends the
+// changed messages only (`conversation-page-delta-v1`), and an answer that does not fit its page.
+//
 // Run: `bun scripts/mobile-reconnect-e2e.ts [--latency=260] [--runs=3] [--browser-executable=<path>]`.
 // Writes .openbot-build/mobile-reconnect-e2e/report.json and report.md, and exits non-zero when a run
 // fails or `after` is not faster where the hints apply.
@@ -140,8 +143,10 @@ function table(summary: Summary): string {
 async function main(): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   const script = await bundle();
+  const pageChanges = process.argv.includes("--page-changes");
   const browser = await chromium.launch({
-    ...(browserExecutable ? { executablePath: browserExecutable } : { channel: "chrome" }),
+    // CI installs the browser of Playwright, and runs only `--page-changes`.
+    ...(browserExecutable ? { executablePath: browserExecutable } : pageChanges ? {} : { channel: "chrome" }),
     // Real addresses in the candidates, so the host in the same page reaches the phone's connection.
     args: ["--disable-features=WebRtcHideLocalIpsWithMdns"],
   });
@@ -185,6 +190,40 @@ async function main(): Promise<void> {
       const after = results.find((result) => result.scenario === "stale" && result.mode === "after");
       assert.ok(before && after && after.firstProbeMs < before.firstProbeMs);
       writeFileSync(resolve(OUT, "foreground.json"), JSON.stringify(results, null, 2));
+      return;
+    } finally {
+      await browser.close();
+    }
+  }
+  if (pageChanges) {
+    try {
+      const page = await (await browser.newContext()).newPage();
+      await page.route(PAGE_URL, (route) =>
+        route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Changed messages</title>" }),
+      );
+      await page.goto(PAGE_URL);
+      await page.addScriptTag({ content: script });
+      const result = await page.evaluate(() => {
+        if (!window.mobileReconnect) throw new Error("The page has no harness.");
+        return window.mobileReconnect.runPageChanges();
+      });
+      writeFileSync(resolve(OUT, "page-changes.json"), `${JSON.stringify(result, null, 2)}\n`);
+      const first = { ok: true, texts: ["First", "Second", "Third"], references: ["quoted"] };
+      const changed = { ok: true, texts: ["First", "Third, edited", "Fourth"], references: ["quoted"] };
+      const failed = { ok: false, texts: [], references: [] };
+      assert.deepEqual(result.reads, [first, changed, changed, failed, first]);
+      const [a, b] = ["A".repeat(43), "B".repeat(43)];
+      assert.deepEqual(
+        result.asks.map(({ pageTag, pageDelta }) => [pageTag, pageDelta === true]),
+        [
+          ["", false],
+          [a, true],
+          [b, true],
+          [b, true],
+          ["", false],
+        ],
+      );
+      logger.info("The phone and web peer showed the changed messages, and read the full page after a bad answer.");
       return;
     } finally {
       await browser.close();

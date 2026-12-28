@@ -23,6 +23,8 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol";
+import { CONVERSATION_PAGE_DELTA_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-page-delta-v1";
+import { CONVERSATION_PAGE_REUSE_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-page-reuse-v1";
 import { readTeamHostCompatibility, TEAM_WEB_CLIENT_PROTOCOL } from "@pokebots/contracts/team-protocol/current";
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { bytesToBase64Url } from "@pokebots/team-client/base64";
@@ -346,13 +348,16 @@ class HostConnection {
         messageId: "test-message",
         deliveries: [{ id: "test-delivery", recipientBotId: "synthetic-agent", status: "queued", position: 1 }],
       };
+    const asked: PageAsk = { pageTag: frame.payload.pageTag, pageDelta: frame.payload.pageDelta };
+    const pageAnswer = asked.pageTag === undefined ? undefined : pageAnswers?.shift();
+    if (pageAnswer) pageAsks.push(asked);
     this.send(
       label,
       encodeTeamProtocolV2Frame({
         version: 2,
         type: "response",
         requestId: frame.requestId,
-        result: { status: 200, body },
+        result: { status: 200, ...(pageAnswer ? pageAnswer(asked) : { body }) },
       }),
     );
   }
@@ -399,7 +404,12 @@ function compatibilityBody(protocol10: boolean): TeamProtocolV2Json {
     ? {
         appVersion: "0.80.0",
         protocol: { minimum: 1, maximum: 10 },
-        capabilities: ["long-capability-lists-v1", "capability-baseline-v1", "compact-rpc-v1"],
+        capabilities: [
+          "long-capability-lists-v1",
+          "capability-baseline-v1",
+          "compact-rpc-v1",
+          ...(pageAnswers ? [CONVERSATION_PAGE_REUSE_CAPABILITY, CONVERSATION_PAGE_DELTA_CAPABILITY] : []),
+        ],
         absent: [],
       }
     : {
@@ -407,6 +417,14 @@ function compatibilityBody(protocol10: boolean): TeamProtocolV2Json {
         protocol: { minimum: 1, maximum: 10 },
         capabilities: ["long-capability-lists-v1", "compact-rpc-v1"],
       };
+}
+
+/** Set by `runPageChanges`: the next answers of the chat page, and what the phone asked with. */
+let pageAnswers: ((asked: PageAsk) => { [key: string]: TeamProtocolV2Json })[] | null = null;
+const pageAsks: PageAsk[] = [];
+interface PageAsk {
+  pageTag: unknown;
+  pageDelta: unknown;
 }
 
 /** `GET /v1/agents` of a host with no agents. */
@@ -756,9 +774,90 @@ async function runForeground(scenario: "stale" | "healthy" | "network-moved", mo
   return { scenario, mode, keptBeforeProbe, probeAnswered: probe.ok, firstProbeMs, firstReadMs, firstSendMs };
 }
 
+/** Reads one chat page again and again while the host sends the changes only (`conversation-page-delta-v1`). */
+async function runPageChanges() {
+  rt = 20;
+  Object.defineProperty(globalThis, "WebSocket", { value: FarWebSocket, configurable: true, writable: true });
+  globalThis.RTCPeerConnection = FarPeerConnection;
+  const message = (id: string, text: string) => ({
+    id,
+    text,
+    author: "user",
+    source: "user",
+    status: "completed",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  const page = { botId: "synthetic-agent", threadId: "test-thread", activeTurnId: null, revision: 1 };
+  const pageInfo = { hasOlder: false, olderCursor: null };
+  const tag = (letter: string) => letter.repeat(43);
+  const quoted = message("quoted", "A quoted original");
+  const full = {
+    ...page,
+    pageInfo,
+    messages: [message("a", "First"), message("b", "Second"), message("c", "Third")],
+    references: { quoted },
+  };
+  pageAnswers = [
+    () => ({ pageTag: tag("A"), body: full }),
+    // The second message is gone, the third is edited, and one is new.
+    () => ({
+      basePage: tag("A"),
+      pageTag: tag("B"),
+      body: {
+        ...page,
+        pageInfo,
+        messages: [[0, 1], message("c", "Third, edited"), message("d", "Fourth")],
+        references: {},
+        keptReferences: ["quoted"],
+      },
+    }),
+    () => ({ samePage: tag("B"), body: {} }),
+    // Changes of a page that the phone does not hold. The read fails, and the next one is a full read.
+    () => ({
+      basePage: tag("Z"),
+      pageTag: tag("C"),
+      body: { ...page, pageInfo, messages: [[0, 3]], references: {}, keptReferences: [] },
+    }),
+    () => ({ pageTag: tag("A"), body: full }),
+  ];
+  const [id] = await prepareHosts(1);
+  if (id === undefined) throw new Error("Missing test host.");
+  const phone = openPage(id, "after");
+  phone.peer.setActive(true);
+  await connectAndLoad(phone);
+  const reads = [];
+  while (pageAnswers.length > 0) {
+    const read = () =>
+      phone.peer.execute({
+        id: commandId(),
+        type: "request",
+        method: "GET",
+        path: `${TEAM_API_ROUTES.agent.conversationPage("synthetic-agent")}?limit=50`,
+        body: {},
+      });
+    const result = await read();
+    const body = isDynamicRecord(result.body) ? result.body : {};
+    reads.push({
+      ok: result.ok,
+      texts: Array.isArray(body.messages)
+        ? body.messages.map((entry) => (isDynamicRecord(entry) ? entry.text : entry))
+        : [],
+      references: isDynamicRecord(body.references) ? Object.keys(body.references) : [],
+    });
+    // A connection that ended with the bad answer comes back, as when a person opens the chat again.
+    if (!result.ok) await connectAndLoad(phone);
+  }
+  killPage(phone);
+  return { reads, asks: pageAsks };
+}
+
 declare global {
   interface Window {
-    mobileReconnect?: { run: typeof run; runForeground: typeof runForeground };
+    mobileReconnect?: {
+      run: typeof run;
+      runForeground: typeof runForeground;
+      runPageChanges: typeof runPageChanges;
+    };
   }
 }
-window.mobileReconnect = { run, runForeground };
+window.mobileReconnect = { run, runForeground, runPageChanges };

@@ -2156,7 +2156,9 @@ export function createRemoteTeamPeer(
           utf8ByteLength(data),
           serverMs,
           rpcStatus,
-          "result" in frame && isDynamicRecord(frame.result) && frame.result.samePage !== undefined,
+          "result" in frame &&
+            isDynamicRecord(frame.result) &&
+            (frame.result.samePage !== undefined || frame.result.basePage !== undefined),
         );
         // The host's code names its operation. Its text stays the message, as before.
         if ("error" in frame)
@@ -2176,9 +2178,9 @@ export function createRemoteTeamPeer(
           );
         } else {
           const status = frame.result.status;
-          const { pageTag, samePage } = frame.result;
+          const answer = frame.result;
           const restore = (body: TeamProtocolV2Json) =>
-            pending.pageRead ? pending.pageRead.restore(status, body, pageTag, samePage) : body;
+            pending.pageRead ? pending.pageRead.restore(status, body, answer) : body;
           const compressed = compressedRpcResult(frame.result);
           if (compressed) {
             // The body inflates beside this chain, so the frames behind it do not wait for the stream.
@@ -2469,7 +2471,7 @@ export function createRemoteTeamPeer(
                   ...(bodyTransferId && upload ? { bodyTransferId, contentType: upload.mimeType } : {}),
                   ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
                   ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
-                  ...(pageRead ? { pageTag: pageRead.pageTag } : {}),
+                  ...(pageRead ? pageRead.fields : {}),
                   ...(state.compactRpc && canInflateResponses() ? { compressResponse: true } : {}),
                 },
               }),

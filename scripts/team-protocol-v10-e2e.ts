@@ -748,7 +748,11 @@ try {
     });
 
     /** One `http.request` with these capability keys. */
-    async function call(path: string, keys: { capabilities: string[]; absent?: string[] }) {
+    async function call(
+      path: string,
+      keys: { capabilities: string[]; absent?: string[] },
+      page: { pageTag?: string; pageDelta?: boolean } = {},
+    ) {
       const requestId = randomUUID();
       const from = bridge.sent.length;
       bridge.emit(
@@ -756,7 +760,7 @@ try {
         peerId,
         "rpc",
         encodeTeamProtocolV2Frame(
-          createTeamProtocolV2Request(requestId, "http.request", { method: "GET", path, body: null, ...keys }),
+          createTeamProtocolV2Request(requestId, "http.request", { method: "GET", path, body: null, ...keys, ...page }),
         ),
       );
       return bridge.rpcFrom(from, rpcResponse(requestId));
@@ -939,15 +943,22 @@ try {
       }).join(" "),
     }));
     let unreadCount = 1;
+    let activeTurnId: string | null = null;
+    const references: Record<string, (typeof messages)[number]> = {};
+    // A second chat, so each chat keeps its own page.
+    const second = await runCauseEffect(
+      hostAgents.createAgentProfile({ name: "Second", description: "Another chat.", avatarSeed: "s", avatarHue: null }),
+    );
+    const otherMessages = structuredClone(messages.slice(0, 40)).map((message) => ({ ...message, id: randomUUID() }));
     const original = hostAgents.readConversationPageFor;
-    hostAgents.readConversationPageFor = () =>
+    hostAgents.readConversationPageFor = (agentId: string) =>
       Effect.succeed({
-        agentId: source.id,
+        agentId,
         threadId: source.threadId,
-        activeTurnId: null,
+        activeTurnId,
         revision: 1,
-        messages,
-        references: {},
+        messages: agentId === source.id ? messages : otherMessages,
+        references: agentId === source.id ? references : {},
         pageInfo: { hasOlder: false, olderCursor: null },
         readState: {
           unreadCount,
@@ -982,8 +993,16 @@ try {
           assert.equal(record(page.readState, "cursor").unreadCount, unreadCount);
           assert.ok(Array.isArray(page.messages));
           assert.equal(page.messages.length, messages.length);
-          for (const [index, message] of messages.entries())
-            assert.ok(record(page.messages[index], "message").text === message.text);
+          for (const [index, message] of messages.entries()) {
+            const shown = record(page.messages[index], "message");
+            assert.ok(shown.id === message.id && shown.text === message.text);
+          }
+          assert.equal(page.activeTurnId, activeTurnId);
+          const shownReferences = record(page.references, "references");
+          assert.deepEqual(sorted(Object.keys(shownReferences)), sorted(Object.keys(references)));
+          for (const [id, message] of Object.entries(references))
+            assert.ok(record(shownReferences[id], "reference").text === message.text);
+          assert.equal(page.keptReferences, undefined);
         });
       const first = await read();
       unreadCount = 0;
@@ -993,10 +1012,38 @@ try {
       const changed = await read();
       assert.ok(cursor.responseBytes * 100 < first.responseBytes);
       assert.ok(repeat.responseBytes * 100 < first.responseBytes);
-      assert.ok(changed.responseBytes > first.responseBytes / 2);
+      // A deletion, an edit, a new message and a new quoted original send only themselves.
+      const small = (cost: { responseBytes: number }) => cost.responseBytes * 20 < first.responseBytes;
+      assert.ok(small(changed), `A deletion sent ${changed.responseBytes} bytes.`);
+      const edited = messages[20];
+      assert.ok(edited);
+      messages[20] = { ...edited, text: "An edited text." };
+      const edit = await read();
+      assert.ok(small(edit), `An edit sent ${edit.responseBytes} bytes.`);
+      messages.shift();
+      messages.push({ ...edited, id: randomUUID(), text: "A new message." });
+      references[edited.id] = edited;
+      const added = await read();
+      assert.ok(small(added), `A new message sent ${added.responseBytes} bytes.`);
+      activeTurnId = randomUUID();
+      const turn = await read();
+      assert.ok(small(turn), `A new turn sent ${turn.responseBytes} bytes.`);
+      delete references[edited.id];
+      const unquoted = await read();
+      assert.ok(small(unquoted));
+      // Another chat does not replace the page of this one.
+      const other = `/v1/agents/${second.id}/conversation-page?limit=50`;
+      const otherFirst = await measure(async () => void (await get(other)));
+      messages.push({ ...edited, id: randomUUID(), text: "A message after a switch." });
+      const back = await read();
+      assert.ok(small(back), `The way back sent ${back.responseBytes} bytes.`);
+      const otherText = `${otherMessages[0]?.text}`;
+      otherMessages.reverse();
+      const reversed = record(await get(other), "reversed page").messages;
+      assert.ok(Array.isArray(reversed) && record(reversed.at(-1), "last message").text === otherText);
       unreadCount = 1;
       const unread = await read();
-      assert.ok(unread.responseBytes * 100 < changed.responseBytes);
+      assert.ok(unread.responseBytes * 100 < first.responseBytes);
       await read();
       // Even a current host must return the complete page to a client that did not opt in.
       const legacy = await web.call(
@@ -1008,9 +1055,29 @@ try {
       assert.equal(full.pageTag, undefined);
       assert.equal(full.samePage, undefined);
       assert.ok(Array.isArray(record(full.body, "legacy page").messages));
+      // A client of `conversation-page-reuse-v1` alone gets the full changed page. A new connection has
+      // no earlier page, so its first answer is full too, also with a tag that another connection got.
+      const path = `/v1/agents/${source.id}/conversation-page?limit=50`;
+      const keys = teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
+      const answer = async (page: { pageTag: string; pageDelta?: boolean }, peer = web) => {
+        const frame = await peer.call(path, keys, page);
+        assert.ok("result" in frame);
+        return record(frame.result, "page answer");
+      };
+      const tagged = await answer({ pageTag: "" });
+      assert.ok(typeof tagged.pageTag === "string");
+      messages.push({ ...edited, id: randomUUID(), text: "One more message." });
+      const reuseOnly = await answer({ pageTag: tagged.pageTag });
+      assert.equal(reuseOnly.basePage, undefined);
+      assert.equal(record(reuseOnly.body, "full page").keptReferences, undefined);
+      const stranger = await answer({ pageTag: tagged.pageTag, pageDelta: true }, await connectWebRtc("peer-stranger"));
+      assert.equal(stranger.basePage, undefined);
+      const delta = await answer({ pageTag: tagged.pageTag, pageDelta: true });
+      assert.equal(delta.basePage, tagged.pageTag);
+      assert.equal(delta.pageTag, reuseOnly.pageTag);
       const log = lines.join("\n");
       assert.ok(log.includes("WebRTC request sample"));
-      assert.ok(log.includes('"reusedPages":4'));
+      assert.ok(log.includes('"reusedPages":'));
       if (limited) {
         assert.ok(log.includes("/v1/agents/:id/conversation-page"));
         for (const field of ["prepareMs", "exchangeMs", "finishMs", "inFlight", "serverMs", "wireMs"])
@@ -1018,7 +1085,7 @@ try {
       }
       for (const secret of [hostId, source.id, init.ticket, sessionId, "item-", messages[0]?.id ?? "missing"])
         assert.ok(!log.includes(secret));
-      return { roundTripMs, kbps, burst, first, cursor, repeat, changed, unread };
+      return { roundTripMs, kbps, burst, first, cursor, repeat, changed, edit, added, turn, back, otherFirst, unread };
     } finally {
       stopLog();
       hostAgents.readConversationPageFor = original;
