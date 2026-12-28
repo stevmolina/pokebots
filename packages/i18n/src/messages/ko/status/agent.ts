@@ -132,4 +132,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "내 에이전트 {bot}이(가) {room} 방에서 다른 사람의 요청을 전달했고, {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
   "status.agent.sharedRoomResult": "{agent}의 이 결과는 나에게만 보입니다. {room} 방에 공유할까요?",
+  "status.agent.subagentResumed": "재개된 하위 에이전트",
+  "status.agent.subagentProcessEnded": "이 하위 에이전트가 끝나기 전에 Claude 프로세스가 종료되었습니다.",
 } as const satisfies PartialTranslation<typeof source>;

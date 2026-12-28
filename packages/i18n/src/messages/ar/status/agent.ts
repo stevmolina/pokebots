@@ -163,4 +163,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "مرّر وكيلك {bot} طلبًا من شخص آخر في الغرفة {room}، ويريد {agent} القيام بهذا. لا يعمل أي شيء قبل أن توافق.",
   "status.agent.sharedRoomResult": "أنت فقط ترى نتيجة {agent} هذه. هل تريد مشاركتها في الغرفة {room}؟",
+  "status.agent.subagentResumed": "وكيل فرعي مستأنَف",
+  "status.agent.subagentProcessEnded": "انتهت عملية Claude قبل أن ينهي هذا الوكيل الفرعي عمله.",
 } as const satisfies PartialTranslation<typeof source>;

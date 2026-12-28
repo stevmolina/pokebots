@@ -191,4 +191,6 @@ export const messages = defineMessages("status.agent", {
     "Your agent {bot} passed on a request of another person in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
   "status.agent.sharedRoomResult": "Only you see this result of {agent}. Do you want to share it in the room {room}?",
   "status.agent.importedChatTitle": "Imported chat",
+  "status.agent.subagentResumed": "Resumed subagent",
+  "status.agent.subagentProcessEnded": "The Claude process ended before this subagent finished.",
 });

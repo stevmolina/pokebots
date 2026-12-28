@@ -58,6 +58,7 @@ import {
   type SubagentChange,
   type SubagentState,
   stopSubagents,
+  subagentFor,
 } from "./agent/subagent-updates";
 import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
@@ -65,6 +66,7 @@ import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
+  type ProviderBackgroundWork,
   ProviderTurnActiveError,
   RequestTimeoutError,
 } from "./agent-client";
@@ -587,13 +589,24 @@ interface ThreadRuntime {
   subagents: SubagentState;
   /** Background subagents and commands that outlive their turn. Stopping the process ends them (#1870). */
   backgroundTasks: number;
+  /** The last `background_tasks_changed` level: the live tasks, without the ambient ones. */
+  liveTasks: { taskId: string; type: string; description: string }[];
+  /** The tool call of each live task, from `task_started`. */
+  taskToolUses: Map<string, string>;
+  /** The foreground tasks that a subagent runs inside itself. Their end wakes no turn of the CLI. */
+  subagentOwnTasks: Set<string>;
   /**
    * The background work ended while no turn ran, and the CLI starts a turn of its own to answer its
    * result. Until that turn begins, closing the query loses the result (#10743).
    */
   awaitsResultTurn: boolean;
-  /** The turn that started each background subagent or command that still works, by CLI task id. */
+  /**
+   * The turn that started each background subagent or command that still works, by CLI run id, or by
+   * task id for a CLI with no run ids. A resumed subagent keeps its task id and gets a new run id.
+   */
   taskTurns: Map<string, string>;
+  /** The runs that ended. A late or repeated end of one wakes no turn. */
+  endedRuns: Set<string>;
   /**
    * The turns that started the background work that ended while no turn ran, null for work of no known
    * turn. The turn that the CLI then starts to answer the results continues them (#10847).
@@ -692,6 +705,8 @@ interface ClaudeStreamMessage {
   uuid?: string;
   session_id?: string;
   subtype?: string;
+  /** A subagent's message: the agent that wrote it, which a resumption keeps. */
+  agent_id?: unknown;
   result?: string;
   errors?: string[];
   terminal_reason?: string;
@@ -713,6 +728,10 @@ interface ClaudeStreamMessage {
   /** The details of `api_error`, such as the `rate_limit_info` of a usage limit. */
   api_error_params?: unknown;
   rate_limit_info?: unknown;
+  /** `task_started`: a task that a subagent started. */
+  owned_by_subagent?: unknown;
+  is_backgrounded?: unknown;
+  tool_use_id?: unknown;
   /** `background_tasks_changed`: every live background task. */
   tasks?: unknown;
   /** `task_started`, `task_updated` and `task_notification`: the CLI's id of the background task. */
@@ -998,6 +1017,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#running = false;
     const runtimes = this.#threads.clear();
+    for (const runtime of runtimes) this.#endSubagentsWithProcess(runtime);
     for (const runtime of runtimes) {
       runtime.input.close();
       runtime.query.close();
@@ -1059,6 +1079,30 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #endSubagentsWithProcess(runtime: ThreadRuntime): void {
+    const reason = sourceText("status.agent.subagentProcessEnded");
+    for (const change of stopSubagents(runtime.subagents, new Date().toISOString(), undefined, reason))
+      this.#emitSubagents(runtime, change);
+  }
+
+  runningBackgroundWork(threadId: string): ProviderBackgroundWork[] {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return [];
+    return runtime.liveTasks.flatMap(({ taskId, type, description }) => {
+      if (type !== "local_agent" && type !== "local_bash") return [];
+      const kind = type === "local_agent" ? ("subagent" as const) : ("command" as const);
+      const cardId = runtime.subagents.aliases.get(taskId);
+      return [
+        {
+          kind,
+          taskId,
+          toolUseId: cardId ?? runtime.taskToolUses.get(taskId) ?? null,
+          title: subagentFor(runtime.subagents, cardId)?.title ?? description,
+        },
+      ];
+    });
+  }
+
   /** Tells the lifecycle that the thread's background work started or ended, so the chat shows that the agent waits. */
   #emitBackgroundWork(runtime: ThreadRuntime): void {
     this.emit("notification", {
@@ -1105,8 +1149,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     yield* removeClaudeQueryFile(runtime.mcpConfigFile);
     yield* removeClaudeQueryFile(runtime.settingsFile);
     // A background subagent ends with the process (#1870).
-    for (const change of stopSubagents(runtime.subagents, new Date().toISOString()))
-      this.#emitSubagents(runtime, change);
+    this.#endSubagentsWithProcess(runtime);
+    runtime.liveTasks = [];
     if (runtime.backgroundTasks > 0) {
       runtime.backgroundTasks = 0;
       this.#emitBackgroundWork(runtime);
@@ -1945,8 +1989,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       plan: newClaudePlanState(),
       subagents: newSubagentState(),
       backgroundTasks: 0,
+      liveTasks: [],
+      taskToolUses: new Map(),
+      subagentOwnTasks: new Set(),
       awaitsResultTurn: false,
       taskTurns: new Map(),
+      endedRuns: new Set(),
       endedTaskTurns: [],
       subagentLimit: null,
       lastOutputAt: Date.now(),
@@ -2391,9 +2439,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     if (message.type === "system" && message.subtype === "background_tasks_changed") {
       const before = runtime.backgroundTasks;
-      runtime.backgroundTasks = Array.isArray(message.tasks)
-        ? message.tasks.filter((task) => !(isRecord(task) && task.ambient === true)).length
-        : 0;
+      const tasks = Array.isArray(message.tasks)
+        ? message.tasks.filter((task) => !(isRecord(task) && task.ambient === true))
+        : [];
+      runtime.backgroundTasks = tasks.length;
+      runtime.liveTasks = tasks.flatMap((task) =>
+        isRecord(task) && isString(task.task_id)
+          ? [
+              {
+                taskId: task.task_id,
+                type: isString(task.task_type) ? task.task_type : "",
+                description: isString(task.description) ? task.description : "",
+              },
+            ]
+          : [],
+      );
       // Claude Code 2.1.322 sends the first level after the Bash or Agent call with `run_in_background`, before
       // its tool result, so before the result of that turn. The level that ends the work comes with no turn.
       // With no turn, a level holds or frees the idle timer. When the work ends, the CLI starts a turn of its
@@ -2413,10 +2473,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // own also goes to that turn, which then continues its turn too. A person's turn decides by itself.
     if (message.type === "system" && message.subtype?.startsWith("task_") && isString(message.task_id)) {
       const turn = runtime.activeTurn;
-      if (message.subtype === "task_started" && turn) runtime.taskTurns.set(message.task_id, turn.id);
-      else if (message.subtype === "task_notification") {
-        const origin = runtime.taskTurns.get(message.task_id) ?? null;
-        runtime.taskTurns.delete(message.task_id);
+      const run = isString(message.run_id) ? message.run_id : message.task_id;
+      if (message.subtype === "task_started") {
+        if (isString(message.tool_use_id)) runtime.taskToolUses.set(message.task_id, message.tool_use_id);
+        if (message.owned_by_subagent === true && message.is_backgrounded === false)
+          runtime.subagentOwnTasks.add(message.task_id);
+        else if (turn) runtime.taskTurns.set(run, turn.id);
+      } else if (
+        message.subtype === "task_notification" &&
+        !runtime.subagentOwnTasks.delete(message.task_id) &&
+        !runtime.endedRuns.has(run)
+      ) {
+        if (isString(message.run_id)) runtime.endedRuns.add(run);
+        const origin = runtime.taskTurns.get(run) ?? null;
+        runtime.taskTurns.delete(run);
         if (!turn) {
           runtime.endedTaskTurns.push(origin);
           // The turn that the CLI starts to answer this end gets an ID that the history import makes too.
@@ -2434,7 +2504,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
     }
     if (message.type === "system" && message.subtype?.startsWith("task_")) {
-      this.#emitSubagents(runtime, foldClaudeTaskMessage(runtime.subagents, message, new Date().toISOString()));
+      const change = foldClaudeTaskMessage(
+        runtime.subagents,
+        message,
+        new Date().toISOString(),
+        runtime.activeTurn?.id ?? null,
+      );
+      // A run that the CLI resumed with no turn: its end continues the turn that shows its card.
+      if (change && message.subtype === "task_started" && !runtime.activeTurn && isString(message.task_id))
+        runtime.taskTurns.set(isString(message.run_id) ? message.run_id : message.task_id, change.turnId);
+      this.#emitSubagents(runtime, change);
       return;
     }
     if (message.type === "system" && message.subtype === "compact_boundary") {
@@ -2520,7 +2599,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (message.error === "rate_limit") this.#holdSubagentLimit(runtime, message);
       this.#emitSubagents(
         runtime,
-        foldClaudeSubagentMessage(runtime.subagents, message.parent_tool_use_id, message.uuid, message.message),
+        foldClaudeSubagentMessage(
+          runtime.subagents,
+          message.parent_tool_use_id,
+          message.uuid,
+          message.message,
+          message.agent_id,
+        ),
       );
       return;
     }

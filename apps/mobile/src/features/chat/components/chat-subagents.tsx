@@ -143,11 +143,14 @@ export function SubagentRow({
   const { t } = text;
   const state = t(SUBAGENT_STATE_LABELS[subagent.status]);
   const shown = subagentShownStep(subagent);
-  const line = subagent.status === "failed" ? (subagent.error ?? state) : (shown?.text ?? state);
+  const title = text.sourceText(subagent.title);
+  const error = subagent.error && text.sourceText(subagent.error);
+  const ended = subagent.status === "failed" || subagent.status === "stopped";
+  const line = (ended && error) || (subagent.status !== "failed" && shown?.text) || state;
   return (
     <Pressable
       accessibilityRole={onOpen ? "button" : undefined}
-      accessibilityLabel={t("mobile.chat.subagents.row", { title: subagent.title, state })}
+      accessibilityLabel={t("mobile.chat.subagents.row", { title, state })}
       disabled={!onOpen}
       onPress={
         onOpen
@@ -174,7 +177,7 @@ export function SubagentRow({
           className="min-w-0 flex-1 font-medium"
           style={{ color: colors.primary }}
         >
-          {subagent.title}
+          {title}
         </Typography.Paragraph>
         {/* The time and the arrow sit together on the title line, as the detail text of an iOS row. */}
         <View className="flex-row items-center gap-0.5">

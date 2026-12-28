@@ -8,6 +8,7 @@ import {
   isConversationSubagents,
 } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { sourceText } from "@pokebots/i18n/source";
 import { isRecord } from "../protocol";
 
 /**
@@ -110,10 +111,42 @@ export interface SubagentState {
   aliases: Map<string, string>;
   /** The text of steps that still stream, under the subagent's id and then the step's id. */
   streams: Map<string, Map<string, string>>;
+  /** Claude's subagents by agent id (its task id), kept for the session: `SendMessage` can resume one. */
+  agents: Map<string, ClaudeAgentRun>;
+  /** The main agent's `SendMessage` calls with no result yet, by tool-use id. */
+  sends: Map<string, ClaudeSend>;
+}
+
+/** The newest run of one Claude subagent. */
+interface ClaudeAgentRun {
+  cardId: string;
+  runId: string | undefined;
+  /** The tool-use id of the first run, which the CLI also names in the messages of each later run. */
+  originId: string;
+  title: string;
+  agentType: string | null;
+  turnId: string;
+  /** The list of that turn, so a run with no turn of its own joins it without losing its cards. */
+  turn: SubagentTurn;
+}
+
+/** A `SendMessage` call, which resumes the subagent `to` when the CLI confirms that it did. */
+interface ClaudeSend {
+  turnId: string;
+  to: string;
+  summary: string;
+  message: string | null;
 }
 
 export function newSubagentState(): SubagentState {
-  return { turns: new Map(), turnOf: new Map(), aliases: new Map(), streams: new Map() };
+  return {
+    turns: new Map(),
+    turnOf: new Map(),
+    aliases: new Map(),
+    streams: new Map(),
+    agents: new Map(),
+    sends: new Map(),
+  };
 }
 
 const CLAUDE_SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
@@ -171,15 +204,25 @@ export function dropSubagent(state: SubagentState, id: string): SubagentChange |
   return subagentChange(state, turnId);
 }
 
-/** Starts a subagent for an `Agent` call of the main agent. Returns null for every other tool. */
+/**
+ * Starts a subagent for an `Agent` call of the main agent. A `SendMessage` call is kept until the CLI
+ * confirms that it resumed a subagent: it can also go to one that runs, or to no one.
+ */
 export function foldClaudeSubagentCall(
   state: SubagentState,
   turnId: string,
   call: { id: string; name: string; input: unknown },
   now: string,
 ): SubagentChange | null {
-  if (!CLAUDE_SUBAGENT_TOOLS.has(call.name) || state.turnOf.has(call.id)) return null;
   const input = isRecord(call.input) ? call.input : {};
+  if (call.name === "SendMessage" && isString(input.to))
+    state.sends.set(call.id, {
+      turnId,
+      to: input.to,
+      summary: isString(input.summary) ? input.summary : "",
+      message: isString(input.message) ? input.message : null,
+    });
+  if (!CLAUDE_SUBAGENT_TOOLS.has(call.name) || state.turnOf.has(call.id)) return null;
   const agentType = isString(input.subagent_type) ? input.subagent_type : null;
   return startSubagent(state, turnId, {
     id: call.id,
@@ -196,16 +239,22 @@ export function foldClaudeSubagentCall(
 }
 
 /**
- * Applies a message that a subagent wrote: its `parent_tool_use_id` names the `Agent` call. Each
- * thought, text, and tool call becomes a step.
+ * Applies a message that a subagent wrote: its `parent_tool_use_id` names the `Agent` call of its
+ * first run, and `agent_id` the agent, so a resumed run takes the step. Each thought, text, and tool
+ * call becomes a step.
  */
 export function foldClaudeSubagentMessage(
   state: SubagentState,
   parentToolUseId: string,
   messageId: string,
   message: unknown,
+  agentId?: unknown,
 ): SubagentChange | null {
-  const subagent = subagentFor(state, parentToolUseId);
+  const run = isString(agentId)
+    ? state.agents.get(agentId)
+    : [...state.agents.values()].find((candidate) => candidate.originId === parentToolUseId);
+  const cardId = run?.cardId ?? parentToolUseId;
+  const subagent = subagentFor(state, cardId);
   if (!subagent || !isRecord(message) || !Array.isArray(message.content)) return null;
   let changed = false;
   message.content.forEach((block, index) => {
@@ -221,11 +270,11 @@ export function foldClaudeSubagentMessage(
             : null;
     if (step && pushSubagentStep(subagent, step)) changed = true;
   });
-  return changed ? subagentChange(state, state.turnOf.get(parentToolUseId)) : null;
+  return changed ? subagentChange(state, state.turnOf.get(cardId)) : null;
 }
 
 /**
- * Applies the main agent's result of an `Agent` call. A background call answers at once that the
+ * Applies the main agent's result of an `Agent` or `SendMessage` call. A background call answers at once that the
  * subagent started, so only a foreground result ends the subagent. An error ends both: a background
  * call that failed started no task, so no `task_notification` ends it later.
  */
@@ -237,6 +286,11 @@ export function foldClaudeSubagentResult(
   text: string,
   now: string,
 ): SubagentChange | null {
+  const send = state.sends.get(toolUseId);
+  if (send) {
+    state.sends.delete(toolUseId);
+    return foldClaudeSendResult(state, toolUseId, send, result, isError, text, now);
+  }
   const subagent = subagentFor(state, toolUseId);
   if (!subagent) return null;
   if (isError) {
@@ -253,6 +307,40 @@ export function foldClaudeSubagentResult(
   return subagentChange(state, state.turnOf.get(toolUseId));
 }
 
+/**
+ * `SendMessage` answers `{ success, message, resumedAgentId? }`. Only `resumedAgentId` says that it
+ * resumed a subagent: a message to one that runs is queued, and a failure has `success: false` and no
+ * error flag. A resume that ran in the foreground answers after the run, with no such id.
+ */
+function foldClaudeSendResult(
+  state: SubagentState,
+  toolUseId: string,
+  send: ClaudeSend,
+  result: unknown,
+  isError: boolean,
+  text: string,
+  now: string,
+): SubagentChange | null {
+  const fields = isRecord(result) ? result : {};
+  const message = isString(fields.message) ? fields.message : "";
+  const subagent = subagentFor(state, toolUseId);
+  if (isError || fields.success === false) {
+    if (!subagent || !endSubagent(subagent, "failed", now, message || text)) return null;
+    return subagentChange(state, state.turnOf.get(toolUseId));
+  }
+  if (subagent) {
+    if (subagent.background || subagent.status !== "running") return null;
+    pushSubagentReport(subagent, message);
+    endSubagent(subagent, "completed", now);
+    return subagentChange(state, state.turnOf.get(toolUseId));
+  }
+  const agentId = fields.resumedAgentId;
+  if (!isString(agentId)) return null;
+  const run = state.agents.get(agentId);
+  if (run && subagentFor(state, run.cardId)?.status === "running") return null;
+  return startClaudeResumedRun(state, { agentId, cardId: toolUseId, turnId: send.turnId, send, now });
+}
+
 /** The final report in the structured result. The text form is wrapped in a frame for the model. */
 function claudeResultText(result: unknown): string {
   if (!isRecord(result) || !Array.isArray(result.content)) return "";
@@ -262,23 +350,159 @@ function claudeResultText(result: unknown): string {
     .join("\n");
 }
 
+/** The description that the CLI gives a resumed subagent whose saved settings have none. */
+const CLAUDE_RESUMED_DESCRIPTION = "(resumed)";
+
+/** A new card for a resumed subagent, with the title and type of its first run when they are known. */
+function startClaudeResumedRun(
+  state: SubagentState,
+  {
+    agentId,
+    cardId,
+    turnId,
+    send,
+    started = {},
+    now,
+  }: {
+    agentId: string;
+    cardId: string;
+    turnId: string;
+    send: ClaudeSend | undefined;
+    started?: DynamicRecord;
+    now: string;
+  },
+): SubagentChange | null {
+  const run = state.agents.get(agentId);
+  // A turn that has ended with no subagent at work was forgotten, but its stored list has its cards.
+  if (run?.turnId === turnId && !state.turns.has(turnId)) {
+    state.turns.set(turnId, run.turn);
+    for (const subagent of run.turn.subagents) state.turnOf.set(subagent.id, turnId);
+  }
+  const description =
+    isString(started.description) && started.description !== CLAUDE_RESUMED_DESCRIPTION ? started.description : "";
+  startSubagent(state, turnId, {
+    id: cardId,
+    title: run?.title || description || send?.summary || sourceText("status.agent.subagentResumed"),
+    agentType: run?.agentType ?? (isString(started.subagent_type) ? started.subagent_type : null),
+    prompt: isString(started.prompt) ? started.prompt : (send?.message ?? null),
+    status: "running",
+    startedAt: now,
+    endedAt: null,
+    steps: [],
+    error: null,
+    ...(started.is_backgrounded === false ? {} : { background: true as const }),
+  });
+  recordClaudeRun(state, agentId, cardId, isString(started.run_id) ? started.run_id : undefined);
+  return subagentChange(state, turnId);
+}
+
+/** Notes that the card `cardId` shows the current run of the agent. */
+function recordClaudeRun(state: SubagentState, agentId: string, cardId: string, runId: string | undefined): void {
+  const turnId = state.turnOf.get(cardId);
+  const turn = turnId ? state.turns.get(turnId) : undefined;
+  const subagent = subagentFor(state, cardId);
+  if (!turnId || !turn || !subagent) return;
+  const previous = state.agents.get(agentId);
+  state.aliases.set(agentId, cardId);
+  state.agents.set(agentId, {
+    cardId,
+    runId: runId ?? (previous?.cardId === cardId ? previous.runId : undefined),
+    originId: previous?.originId ?? cardId,
+    title: previous?.title || subagent.title,
+    agentType: previous?.agentType ?? subagent.agentType,
+    turnId,
+    turn,
+  });
+}
+
+/**
+ * `task_started` names an `Agent` card, a resumption, or a run that already has a card. Returns the
+ * change when it started a card.
+ */
+function startClaudeRun(
+  state: SubagentState,
+  message: DynamicRecord,
+  now: string,
+  activeTurnId: string | null,
+): SubagentChange | null {
+  const agentId = message.task_id;
+  if (!isString(agentId)) return null;
+  const runId = isString(message.run_id) ? message.run_id : undefined;
+  const toolUseId = isString(message.tool_use_id) ? message.tool_use_id : undefined;
+  const run = state.agents.get(agentId);
+  const sameRun = (other: string | undefined) => !runId || !other || runId === other;
+  // The card of this call: an `Agent` call, or a resumption that its result confirmed first.
+  if (toolUseId && state.turnOf.has(toolUseId) && (run?.cardId !== toolUseId || sameRun(run.runId))) {
+    recordClaudeRun(state, agentId, toolUseId, runId);
+    return null;
+  }
+  const sent =
+    toolUseId && state.sends.has(toolUseId)
+      ? ([toolUseId, state.sends.get(toolUseId)] as const)
+      : [...state.sends].find(([, send]) => send.to === agentId);
+  if (!run && (!sent || (message.task_type !== undefined && message.task_type !== "local_agent"))) return null;
+  if (run) {
+    if (subagentFor(state, run.cardId)?.status === "running" && sameRun(run.runId)) {
+      recordClaudeRun(state, agentId, run.cardId, runId);
+      return null;
+    }
+    if (runId && run.runId === runId) return null;
+  }
+  const turnId = sent?.[1]?.turnId ?? activeTurnId ?? run?.turnId;
+  if (!turnId) return null;
+  const callId = sent?.[0] ?? toolUseId;
+  const taken = !callId || state.turnOf.has(callId) || run?.cardId === callId;
+  return startClaudeResumedRun(state, {
+    agentId,
+    cardId: taken ? `${agentId}:${runId ?? now}` : callId,
+    turnId,
+    send: sent?.[1],
+    started: message,
+    now,
+  });
+}
+
 /**
  * Applies the CLI's own record of a subagent: `task_started`, `task_updated`, and
  * `task_notification`, which carries the end state and the final report. These come for background
- * subagents after their turn too.
+ * subagents after their turn too. A resumed subagent keeps its `task_id` and gets a new `run_id`.
  */
-export function foldClaudeTaskMessage(state: SubagentState, message: unknown, now: string): SubagentChange | null {
+export function foldClaudeTaskMessage(
+  state: SubagentState,
+  message: unknown,
+  now: string,
+  activeTurnId: string | null = null,
+): SubagentChange | null {
   if (!isRecord(message) || message.type !== "system") return null;
-  if (
-    message.subtype === "task_started" &&
-    isString(message.task_id) &&
-    isString(message.tool_use_id) &&
-    state.turnOf.has(message.tool_use_id)
-  )
-    state.aliases.set(message.task_id, message.tool_use_id);
-  const toolUseId = message.tool_use_id ?? (isString(message.task_id) ? state.aliases.get(message.task_id) : undefined);
-  const subagent = subagentFor(state, toolUseId);
+  if (message.subtype === "task_started") {
+    const started = startClaudeRun(state, message, now, activeTurnId);
+    if (started) return started;
+  }
+  const taskId = isString(message.task_id) ? message.task_id : undefined;
+  const toolUseId = isString(message.tool_use_id) ? message.tool_use_id : undefined;
+  const runId = isString(message.run_id) ? message.run_id : undefined;
+  // An end can be the first confirmation of a resumption.
+  const send = toolUseId && !state.turnOf.has(toolUseId) ? state.sends.get(toolUseId) : undefined;
+  if (message.subtype === "task_notification" && taskId && toolUseId && send)
+    startClaudeResumedRun(state, {
+      agentId: taskId,
+      cardId: toolUseId,
+      turnId: send.turnId,
+      send,
+      started: { run_id: runId },
+      now,
+    });
+  const run = taskId ? state.agents.get(taskId) : undefined;
+  const cardId =
+    runId && run?.runId === runId
+      ? run.cardId
+      : toolUseId && state.turnOf.has(toolUseId)
+        ? toolUseId
+        : taskId && state.aliases.get(taskId);
+  const subagent = subagentFor(state, cardId);
   if (!subagent) return null;
+  // A late frame of an earlier run must not end the card of a newer one.
+  if (runId && run?.cardId === subagent.id && run.runId && run.runId !== runId) return null;
   const turnId = state.turnOf.get(subagent.id);
   if (message.subtype === "task_started" || message.subtype === "task_updated") {
     const backgrounded =
@@ -289,11 +513,12 @@ export function foldClaudeTaskMessage(state: SubagentState, message: unknown, no
   }
   if (message.subtype !== "task_notification") return null;
   const summary = isString(message.summary) ? message.summary : "";
+  let changed: boolean;
   if (message.status === "completed") {
-    pushSubagentReport(subagent, summary);
-    endSubagent(subagent, "completed", now);
-  } else endSubagent(subagent, message.status === "failed" ? "failed" : "stopped", now, summary || null);
-  return subagentChange(state, turnId);
+    if (subagent.status === "running") pushSubagentReport(subagent, summary);
+    changed = endSubagent(subagent, "completed", now);
+  } else changed = endSubagent(subagent, message.status === "failed" ? "failed" : "stopped", now, summary || null);
+  return changed ? subagentChange(state, turnId) : null;
 }
 
 /**
@@ -301,6 +526,7 @@ export function foldClaudeTaskMessage(state: SubagentState, message: unknown, no
  * person stopped the turn. A background subagent works on.
  */
 export function endSubagentTurn(state: SubagentState, turnId: string, now: string): SubagentChange | null {
+  for (const [id, send] of state.sends) if (send.turnId === turnId) state.sends.delete(id);
   const turn = state.turns.get(turnId);
   if (!turn) return null;
   turn.ended = true;
@@ -313,14 +539,20 @@ export function endSubagentTurn(state: SubagentState, turnId: string, now: strin
 
 /**
  * The process ended, and each subagent that still ran ended with it. `turnIds` limits this to the
- * turns of one session, which closed: the agent then reports nothing more of its subagents.
+ * turns of one session, which closed: the agent then reports nothing more of its subagents. `reason`
+ * is the text the ended cards show.
  */
-export function stopSubagents(state: SubagentState, now: string, turnIds?: ReadonlySet<string>): SubagentChange[] {
+export function stopSubagents(
+  state: SubagentState,
+  now: string,
+  turnIds?: ReadonlySet<string>,
+  reason: string | null = null,
+): SubagentChange[] {
   return [...state.turns].flatMap(([turnId, turn]) => {
     if (turnIds && !turnIds.has(turnId)) return [];
     turn.ended = true;
     let changed = false;
-    for (const subagent of turn.subagents) changed = endSubagent(subagent, "stopped", now) || changed;
+    for (const subagent of turn.subagents) changed = endSubagent(subagent, "stopped", now, reason) || changed;
     const update = subagentChange(state, turnId);
     return changed && update ? [update] : [];
   });

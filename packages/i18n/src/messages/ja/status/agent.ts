@@ -128,4 +128,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "あなたのエージェント {bot} がルーム {room} で別の人の依頼を伝え、{agent} がこれを行おうとしています。承認するまで何も実行されません。",
   "status.agent.sharedRoomResult": "{agent} のこの結果はあなただけに見えています。ルーム {room} で共有しますか？",
+  "status.agent.subagentResumed": "再開したサブエージェント",
+  "status.agent.subagentProcessEnded": "このサブエージェントが完了する前に Claude のプロセスが終了しました。",
 } as const satisfies PartialTranslation<typeof source>;

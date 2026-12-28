@@ -127,4 +127,6 @@ export const messages = {
     "Ajanınız {bot}, {room} odasında başka bir kişinin isteğini iletti ve {agent} bunu yapmak istiyor. Siz onaylamadan hiçbir şey çalışmaz.",
   "status.agent.sharedRoomResult":
     "{agent} tarafından üretilen bu sonucu yalnızca siz görüyorsunuz. {room} odasında paylaşmak istiyor musunuz?",
+  "status.agent.subagentResumed": "Devam ettirilen alt aracı",
+  "status.agent.subagentProcessEnded": "Bu alt aracı işini bitirmeden Claude işlemi sona erdi.",
 } as const satisfies PartialTranslation<typeof source>;
