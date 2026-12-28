@@ -36,7 +36,12 @@ export function pullKey(v: unknown) {
 function sha(v: unknown) {
   return typeof v === "string" && /^[a-f0-9]{40}$/u.test(v) ? v : invalid();
 }
-export function decodePullInput(value: unknown) {
+export type PullInput =
+  | { action: "list" }
+  | { action: "detail" | "files" | "disable"; key: string }
+  | { action: "comment"; key: string; body: string }
+  | { action: "merge" | "enable"; key: string; sha: string; method: "squash" | "rebase" | "merge" };
+export function decodePullInput(value: unknown): PullInput {
   const v = record(value);
   const action = choice(v.action, "list", "detail", "files", "merge", "enable", "disable", "comment");
   if (action === "list") return { action };
@@ -46,16 +51,16 @@ export function decodePullInput(value: unknown) {
     return { action, key, sha: sha(v.sha), method: choice(v.method, "merge", "squash", "rebase") };
   return { action, key };
 }
-export type PullInput = ReturnType<typeof decodePullInput>;
+
 function decodePull(value: unknown) {
   const p = record(value);
   const repository = text(p.repository, 140),
     number = count(p.number);
-  pullKey(repository + "#" + number);
+  pullKey(`${repository}#${number}`);
   return {
     repository,
     number,
-    url: "https://github.com/" + repository + "/pull/" + number,
+    url: `https://github.com/${repository}/pull/${number}`,
     title: text(p.title),
     state: choice(p.state, "open", "closed", "merged"),
     draft: flag(p.draft),

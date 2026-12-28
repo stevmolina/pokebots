@@ -355,6 +355,7 @@ import {
   type PullRequestRef,
   type PullRequestStates,
   threadPullRequests,
+  pullRequestKey,
 } from "./agent-tasks/thread-pull-requests";
 import {
   agentForThread,
@@ -9413,6 +9414,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.ensuring(Effect.forkDetach(release)),
       );
     }).pipe(Effect.asVoid);
+  }
+
+  /** A member cannot add a private repository to the host's read set by pasting a URL. */
+  chatPullKeys(owner: boolean, visible: (agentId: string) => boolean): Set<string> {
+    const keys = new Set<string>();
+    const threads = [...this.#tasks.openExecutionThreads(), ...this.#store.list()];
+    for (const { id, threadId } of threads) {
+      if (
+        !threadId ||
+        !visible(id) ||
+        (!owner && isOwnerThread(threadId)) ||
+        this.channels.store.channelForThread(threadId) ||
+        this.messaging.store.linkForThread(threadId)
+      )
+        continue;
+      const opened = new Map<string, number>();
+      const texts = this.#tasks.pullRequestTextsOf(threadId, opened);
+      for (const text of owner ? texts.reverse() : opened.keys()) {
+        for (const ref of threadPullRequests([text]) ?? []) {
+          if (ref.number > 0) keys.add(pullRequestKey(ref));
+        }
+      }
+    }
+    return keys;
   }
 
   /** Resolves a public chat id for a device card. Closed and external chats do not receive cards. */
