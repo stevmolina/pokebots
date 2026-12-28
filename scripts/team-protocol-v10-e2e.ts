@@ -1289,11 +1289,9 @@ try {
         assert.equal(small.page.messages.length, 1);
         assert.ok(shown.length > 256 && shown.length < text.length && text.endsWith(shown), name);
         const cut = text.length - shown.length;
-        assert.equal(
-          graphemes.segment(text.slice(cut - 64, cut + 64)).containing(64)?.index,
-          64,
-          `${name}: cut character`,
-        );
+        // Not `containing(64)`: at the start of a character, Bun 1.4.2 gives the one before it.
+        const starts = [...graphemes.segment(text.slice(cut - 64, cut + 64))].map(({ index }) => index);
+        assert.ok(starts.includes(64), `${name}: cut character`);
         same(await complete(chat.agentId, small.page).then((all) => all.slice(0, 1)), chat.messages.slice(0, 1));
         // The full page has the whole text. The preview was never its baseline.
         const full = decodeConversationPageFromHost(await get(`/v1/agents/${chat.agentId}/conversation-page?limit=50`));
