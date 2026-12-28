@@ -83,10 +83,10 @@ The cases:
 - `clickToReadable` ends at the first finished frame with readable text of the clicked chat.
   `clickToFresh` ends when the frame shows a message that the host added just before the click.
 - `receivedToPainted` starts when the client gets a part of an answer, and ends when that part is
-  readable. The answer has 30 parts, 50 ms apart. `natural` is the default response style: it shows an
-  answer when it is complete. `classic` shows it while it streams.
+  readable. The answer has 30 parts, 50 ms apart, and each part names its type as a current host does.
+  `natural` is the default response style. Both styles show an answer while it streams.
 
-### Baseline on 2026-12-28
+### Baseline on 2026-12-28, before answers showed as they arrive
 
 Each value is the 50th / 95th percentile in milliseconds. The app code is main at 720622620 without the
 new diagnostics. No text failed to show. The Linux server has 4 shared processors, and the run was limited to
@@ -119,9 +119,8 @@ one processor and 2 GB. Compare a branch only with a run on the same computer. T
 | desktop, slow, natural | 2,804 / 3,719 | 3,719 / 3,820 | 120 |
 | desktop, slow, classic | 720 / 2,972 | 302 / 810 | 120 |
 
-On the slow web client in the classic style, the first text waits for seconds. The client holds streamed text
-while it reads the page of the chat (`heldDeltas` in `web-client-context.tsx`), and the start of the turn
-starts such a read.
+In this baseline, the natural style showed an answer only when it was complete, and the web client held
+streamed text while it read the page of the chat. The parts of the answer had no type.
 
 ## Diagnose an incident
 
