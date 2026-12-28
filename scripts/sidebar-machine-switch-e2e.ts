@@ -49,10 +49,13 @@ try {
     if (width === 960) {
       await page.getByRole("button", { name: "Finish sidebar load" }).click();
     }
-    const failed = page.getByRole("button", { name: /Failed$/ });
+    // A failed run is over, so its chat is in Done with "Failed", read or not.
+    const failed = page.getByRole("region", { name: "Done" }).getByRole("button", { name: /\. Failed/ });
     const working = page.getByRole("region", { name: "Working" });
     const names = async () => ({
-      failed: await failed.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? "")),
+      failed: await failed.evaluateAll((els) =>
+        els.map((el) => (el.getAttribute("aria-label") ?? "").replace(/(\. Failed).*$/, "$1")),
+      ),
       working: await working
         .getByRole("button", { name: /Working$/ })
         .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? "")),
@@ -89,6 +92,7 @@ try {
     await page.getByRole("button", { name: "Reopen on Builder" }).click();
     await page.getByRole("button", { name: /Reviewer\. Builder\. Failed/ }).waitFor();
     assert.equal(await failed.count(), 4);
+    assert.equal(await working.getByRole("button", { name: /Failed/ }).count(), 0);
     await page.getByRole("button", { name: /^Build\. Builder/ }).click();
     await page.getByRole("button", { name: "Finish review" }).click();
     await working.getByRole("button", { name: /^Review\. Editor/ }).waitFor({ state: "detached" });
@@ -103,5 +107,6 @@ try {
   writeFileSync(resolve(out, "report.json"), JSON.stringify(report, null, 2));
   await browser.close();
 }
-// The same CI step runs the check of each server state.
+// The same CI step runs the check of each server state, and the check that a click keeps each chat in its section.
 await import("./sidebar-machine-switch-settle-e2e");
+await import("./web-chat-sections-e2e");

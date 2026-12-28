@@ -3,6 +3,7 @@ import {
   type AgentRuntimeSnapshot,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationPage,
+  type ConversationPageAnchor,
   type ConversationPageInfo,
   type ConversationReadState,
   type ConversationSnapshot,
@@ -10,6 +11,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
+import { settledPreview } from "@pokebots/team-client/conversation-preview";
 import type { AgentMessage, ComposerThreadMessageMatch } from "@pokebots/ui/data";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
@@ -19,17 +21,18 @@ import {
   agentMessagesEqual,
   collectThreadMessageMatches,
   formatMessageTime,
+  inPreview,
   retainThinkingMessages,
   toAgentMessage,
   toAgentMessages,
 } from "../../app-message-projection";
 import { createStoredMessage, updateStored } from "../../app-stored-values";
 import { usePlatform } from "../../platform";
-import { measureUiClickToPaint, takeUiActionStart } from "../../renderer-timing";
 import { createScopeGuard } from "../../scope-lifetime";
 import { createSimpleContext } from "../../simple-context";
 import { useTurns } from "../../turns";
 import { isConnectionDrop, useUiErrors } from "../../ui-errors";
+import { noteChatContent, noteChatOpenFailed } from "../../visible-timing";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentReadTracking } from "../agents/agent-read-tracking";
@@ -125,10 +128,8 @@ interface ConversationState {
  */
 const HELD_DELTA_LIMIT = 2_000;
 
-/** The saved copy of a joined server's chat, which the chat shows until its live page comes. */
+/** The saved copy or the small preview of a joined server's chat, which the chat shows until its live page comes. */
 interface SavedChat {
-  /** When the saved rows were ready for the view. The live read can finish much later. */
-  readyAt: number;
   messages: AgentMessage[];
   references: Record<string, AgentMessage>;
   missingReferences: Record<string, true>;
@@ -219,6 +220,7 @@ const Conversation = createSimpleContext({
      */
     const liveChats = new Set<string>();
     const savedChatReads = new Map<string, symbol>();
+    const previewReads = new Set<string>();
     /** Text that streamed while a saved chat showed. It applies after the live page that it follows. */
     const heldDeltas = new Map<string, ConversationDeltaEvent[]>();
     /** The chats that lost held text at `HELD_DELTA_LIMIT`. The live page reads once more for them. */
@@ -238,22 +240,40 @@ const Conversation = createSimpleContext({
         .then((page) => {
           if (!scopeIsCurrent() || savedChatReads.get(agentId) !== read) return;
           savedChatReads.delete(agentId);
-          if (!page || page.messages.length === 0 || liveChats.has(agentId)) return;
-          savedChats.set(agentId, {
-            messages: toAgentMessages(page.messages, agentId).map((message) =>
-              createStoredMessage({ ...message, animate: false }),
-            ),
-            references: pageReferences(page),
-            missingReferences: missingReplyOriginals(page),
-            page: page.pageInfo,
-            readyAt: performance.now(),
-          });
-          setShownSavedChats(new Map(savedChats));
+          if (page) showUntilLive(agentId, page);
         })
         // Without a copy, the chat shows its loading screen as before.
         .catch(() => {
           if (savedChatReads.get(agentId) === read) savedChatReads.delete(agentId);
         });
+    }
+
+    function showUntilLive(agentId: string, page: ConversationPage): void {
+      if (page.messages.length === 0 || liveChats.has(agentId)) return;
+      const { preview } = page;
+      savedChats.set(agentId, {
+        messages: toAgentMessages(page.messages, agentId).map((message) =>
+          createStoredMessage({ ...(preview ? inPreview(message, preview) : message), animate: false }),
+        ),
+        references: pageReferences(page),
+        missingReferences: missingReplyOriginals(page),
+        page: page.pageInfo,
+      });
+      setShownSavedChats(new Map(savedChats));
+      noteChatContent(agentId, page.messages, "kept");
+    }
+
+    /**
+     * Shows the newest messages of a chat that this computer has no copy of, while its full page loads.
+     * Main asks the server for them, and gives null when there is a copy.
+     */
+    function showPreview(agentId: string, serverId: string): void {
+      if (liveChats.has(agentId) || savedChats.has(agentId) || previewReads.has(agentId)) return;
+      previewReads.add(agentId);
+      void settledPreview(() => conversationPort().agent.readConversationPreview(agentId, serverId)).then((page) => {
+        previewReads.delete(agentId);
+        if (page && scopeIsCurrent() && !savedChats.has(agentId)) showUntilLive(agentId, page);
+      });
     }
 
     /** Takes the saved copy off the chat. A read of the copy in progress shows nothing. */
@@ -425,14 +445,15 @@ const Conversation = createSimpleContext({
         const pageRequest = (conversationPageRequests.get(agentId) ?? 0) + 1;
         conversationPageRequests.set(agentId, pageRequest);
         const server = untrack(activeServer);
-        const started = takeUiActionStart("open-agent");
+        const kept = untrack(() => conversations[agentId]?.messages);
+        if (kept?.length && liveChats.has(agentId)) noteChatContent(agentId, kept, "kept");
+        else if (savedChats.has(agentId)) noteChatContent(agentId, savedChats.get(agentId)?.messages ?? [], "kept");
         if (server?.kind === "remote" && server.state !== "online") return;
         updateConversation(agentId, (conversation) => {
           conversation.loading = true;
           conversation.loadError = null;
         });
-        const fetchStartedAt = performance.now();
-        const clickStartedAt = started ?? fetchStartedAt;
+        if (server?.kind === "remote") showPreview(agentId, serverId);
         // The person waits for this chat: the thread lists of the other agents wait for it.
         void agentTasks
           .foregroundRead(
@@ -440,23 +461,12 @@ const Conversation = createSimpleContext({
           )
           .then((page) => {
             if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== pageRequest) return;
-            const fetchedAt = performance.now();
-            const savedReady = savedChats.get(agentId)?.readyAt;
             updateConversation(agentId, (conversation) => {
               conversation.loading = false;
             });
             const pageApplied = applyConversationPage(page, "replace", "latest");
-            if (pageApplied) {
-              const appliedAt = performance.now();
-              // A late answer for another chat did not open the chat that the user sees.
-              if (activeAgentId() === agentId)
-                measureUiClickToPaint("open-agent", clickStartedAt, appliedAt - clickStartedAt, {
-                  beforeFetchMs: fetchStartedAt - clickStartedAt,
-                  fetchMs: fetchedAt - fetchStartedAt,
-                  applyMs: appliedAt - fetchedAt,
-                  ...(savedReady === undefined ? {} : { savedReadyMs: Math.max(0, savedReady - clickStartedAt) }),
-                });
-            }
+            // A page that did not apply is older than the stream, which the chat then shows.
+            noteChatContent(agentId, page.messages, "fresh");
             if (!pageApplied) {
               if (agentChatsToMarkRead.has(trackingKey) || savedChats.has(agentId)) {
                 if (!agentChatsRetriedOnOpen.has(agentId)) {
@@ -492,6 +502,7 @@ const Conversation = createSimpleContext({
               conversation.loading = false;
               conversation.loadError = currentText().t("server.connection.conversationFailed");
             });
+            noteChatOpenFailed(agentId);
             // The user sees only the saved copy, so nothing is read yet. The next page that loads marks the chat.
             if (savedChats.has(agentId)) {
               recheckSavedChat(agentId, serverId);
@@ -804,7 +815,13 @@ const Conversation = createSimpleContext({
           joined.messageId === event.messageId &&
           event.revision > joined.revision
         ) {
-          joined = { ...joined, revision: event.revision, delta: joined.delta + event.delta };
+          const itemType = event.itemType ?? joined.itemType;
+          joined = {
+            ...joined,
+            revision: event.revision,
+            delta: joined.delta + event.delta,
+            ...(itemType ? { itemType } : {}),
+          };
           continue;
         }
         if (joined) applyDeltaNow(joined);
@@ -860,6 +877,7 @@ const Conversation = createSimpleContext({
             ...existing,
             body: cleanAgentMessageText(rawBody),
             streaming: true,
+            itemType: existing.itemType ?? event.itemType,
           });
           return;
         }
@@ -879,6 +897,7 @@ const Conversation = createSimpleContext({
           streaming: true,
           animate,
           kind: "text",
+          itemType: event.itemType,
         });
         appended = true;
         conversation.messages = [...messages, message];
@@ -1030,6 +1049,18 @@ const Conversation = createSimpleContext({
       return true;
     }
 
+    /**
+     * Text that streams during a read moves the chat past the page. The page still says what each message
+     * is that a text event made: an answer, which then shows as it arrives, or a note.
+     */
+    function describeStreamedMessages(page: ConversationPage): void {
+      const types = new Map(page.messages.map((message) => [message.id, message.itemType]));
+      updateConversation(page.agentId, (conversation) => {
+        for (const message of conversation.messages)
+          if (message.streaming === true && message.itemType === undefined) message.itemType = types.get(message.id);
+      });
+    }
+
     function applyConversationPage(
       page: ConversationPage,
       merge: "replace" | "older" | "latest",
@@ -1039,6 +1070,7 @@ const Conversation = createSimpleContext({
       if (page.revision < (conversations[page.agentId]?.revision ?? -1)) {
         // The page completes a chat that had streamed text only, so it takes the place of the saved copy.
         if (merge !== "older" && keepOlderHistoryPlace(page)) noteLiveChat(page.agentId, page.revision);
+        describeStreamedMessages(page);
         return false;
       }
       for (const message of page.messages) {
@@ -1234,31 +1266,50 @@ const Conversation = createSimpleContext({
       updateConversation(agentId, trimToLatestPage);
     }
 
-    async function loadLatestAgentMessages(agentId: string): Promise<void> {
+    /**
+     * Reads a page that takes the place of the page the open chat waits for. The answer of that read is
+     * then dropped, so when this read fails, the chat reads its latest page again. Without that, a chat
+     * with no message yet loads for ever. Null when a newer read took over.
+     */
+    async function readReplacingPage(
+      agentId: string,
+      anchor: ConversationPageAnchor,
+      accept: (page: ConversationPage) => void = () => undefined,
+    ): Promise<ConversationPage | null> {
       const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
       conversationPageRequests.set(agentId, request);
-      const page = await conversationPort().agent.readConversationPage({
-        agentId,
-        anchor: { type: "latest" },
-        limit: 50,
-      });
-      if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
-      applyConversationPage(page, "replace", "latest");
+      const isCurrent = () => scopeIsCurrent() && conversationPageRequests.get(agentId) === request;
+      const endDroppedRead = () => {
+        if (!conversations[agentId]?.loading) return false;
+        updateConversation(agentId, (conversation) => {
+          conversation.loading = false;
+        });
+        return true;
+      };
+      try {
+        const page = await conversationPort().agent.readConversationPage({ agentId, anchor, limit: 50 });
+        if (!isCurrent()) return null;
+        accept(page);
+        endDroppedRead();
+        return page;
+      } catch (error) {
+        if (isCurrent() && endDroppedRead() && activeAgentId() === agentId)
+          setAgentChatOpenRevision((current) => current + 1);
+        throw error;
+      }
+    }
+
+    async function loadLatestAgentMessages(agentId: string): Promise<void> {
+      const page = await readReplacingPage(agentId, { type: "latest" });
+      if (page) applyConversationPage(page, "replace", "latest");
     }
 
     async function loadAgentMessagePage(agentId: string, messageId: string): Promise<ConversationPage | null> {
-      const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
-      conversationPageRequests.set(agentId, request);
-      const page = await conversationPort().agent.readConversationPage({
-        agentId,
-        anchor: { type: "around", messageId },
-        limit: 50,
+      const page = await readReplacingPage(agentId, { type: "around", messageId }, (candidate) => {
+        if (!candidate.messages.some((message) => message.id === messageId))
+          throw new Error(currentText().t("chat.messageUnavailable"));
       });
-      if (conversationPageRequests.get(agentId) !== request || !scopeIsCurrent()) return null;
-      if (!page.messages.some((message) => message.id === messageId)) {
-        throw new Error(currentText().t("chat.messageUnavailable"));
-      }
-      applyConversationPage(page, "replace", "around");
+      if (page) applyConversationPage(page, "replace", "around");
       return page;
     }
 

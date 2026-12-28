@@ -111,6 +111,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} a annulé ce message avant son début. Renvoyez le message.",
   "error.agent.toolLoopStopped":
     "{provider} a répété de nombreuses fois une étape en échec, donc Pokebots a arrêté ce tour. Renvoyez le message ou choisissez un autre modèle.",
+  "error.agent.subagentStoppedByUpdate": "La mise à jour a arrêté ce sous-agent.",
   "error.agent.answerCutOff":
     "L’agent s’est arrêté avant de terminer sa réponse, donc la réponse n’est pas complète. Renvoyez le message.",
   "error.agent.compactionConnectionLost":
@@ -213,7 +214,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Un bot avec l’accès « Espace de travail seul » ne s’exécute que sur son serveur. Choisissez d’abord « Accès complet » dans les réglages du bot.",
   "error.agent.autoUnavailable":
-    "Aucune machine n’est prête pour le mode automatique. Choisissez une machine ou réessayez plus tard. Les fichiers locaux restent sur la machine d’origine.",
+    "Aucune machine ne peut exécuter ceci en mode automatique. Vérifiez la connexion au fournisseur ou choisissez une machine. Les fichiers locaux restent sur la machine d’origine.",
   "error.agent.runnerUnknown": "Ce serveur ne connaît pas cette machine.",
   "error.agent.runnerNoProvider":
     "{machine} ne peut pas exécuter {provider}. Choisissez un autre modèle ou une autre machine.",

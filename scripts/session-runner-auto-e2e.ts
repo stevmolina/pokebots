@@ -4,16 +4,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runnerSessionId, type SessionRunnerLoad } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import type { AutoPlacement, AutoPlacementRequest } from "../src/backend/session-runner/session-runner-port";
 import { SessionRunnerHost, type SessionRunnerState } from "../src/main/session-runner-host";
 
 const gib = 1_073_741_824;
+const noLimit = 999;
 const load: SessionRunnerLoad = {
   cpuPercent: 20,
   memoryAvailableBytes: 8 * gib,
   diskFreeBytes: 40 * gib,
   runningThreads: 0,
-  maxThreads: 4,
+  maxThreads: noLimit,
 };
+const ready = (runOn: string | null): AutoPlacement => ({ state: "ready", runOn });
+const busy: AutoPlacement = { state: "busy" };
+const offline: AutoPlacement = { state: "offline" };
+const unavailable: AutoPlacement = { state: "unavailable" };
+
+delete process.env.POKEBOTS_RUNNER_MAX_THREADS;
 const dir = mkdtempSync(join(tmpdir(), "runner-auto-"));
 // The host queues writes to its known-runner file. Clean up after they drain.
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
@@ -22,14 +30,18 @@ let homeName = "Personal server";
 let homeReady = true;
 let allowed = true;
 let active = 0;
+let guard: number | null = null;
+let holdSample = false;
+let machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
 const host = new SessionRunnerHost({
   now: () => now,
   storePath: join(dir, "runners.json"),
   autoHomeServer: true,
   autoHomeName: () => homeName,
   autoHomeProviders: () => (homeReady ? ["codex"] : []),
+  homeStartRoom: () => guard,
   metricsDeps: {
-    readMachine: async () => ({ ...load, cpuPercent: 50 }),
+    readMachine: () => (holdSample ? new Promise(() => {}) : Promise.resolve(machine)),
     checkReadiness: async () => ({ claude: false, codex: false, github: false }),
   },
 });
@@ -37,8 +49,12 @@ const pairing = host.runnerPairing();
 if (!pairing) throw new Error("Missing pairing store.");
 const store = pairing.store;
 const facts: string[] = [];
-function check(label: string, expected: string | null | undefined): void {
-  assert.equal(host.autoRunOn("owner", "agent", "codex"), expected, label);
+function place(changes: Partial<AutoPlacementRequest> = {}): AutoPlacement {
+  const request = { memberId: "owner", agentId: "agent", provider: "codex" as const, ...changes };
+  return host.autoPlacement({ homeOnly: false, needsGitHub: false, ...request });
+}
+function check(label: string, expected: AutoPlacement, changes: Partial<AutoPlacementRequest> = {}): void {
+  assert.deepEqual(place(changes), expected, label);
   facts.push(label);
 }
 
@@ -67,89 +83,190 @@ async function pair(
   report(runnerId, { kind });
 }
 
-try {
+/** Starts the sampler again, as after a restart of the server. */
+async function restart(): Promise<void> {
+  host.detach();
   const sampled = new Promise<void>((resolveSample) => host.onChanged(resolveSample));
   host.attach({ send: () => false, agentsOnlyFor: (memberId) => (allowed && memberId === "owner" ? ["agent"] : []) });
-  host.setLocalActiveTurnCounter((runOn) => (runOn === "east" ? active : 0));
-  await sampled;
+  if (!holdSample) await sampled;
+}
+
+try {
+  holdSample = true;
+  await restart();
+  check("restart waits for the first reading", busy);
+  check("restart waits for the GitHub check too", busy, { needsGitHub: true });
+  now += 61_000;
+  check("missing readings stay usable after the wait", ready(null));
+  holdSample = false;
+  await restart();
+  host.setLocalActiveTurnCounter((runOn) => (runOn === "east" || runOn === undefined ? active : 0));
+
   assert.equal(host.machines("owner", "agent")[0]?.name, "Personal server");
-  check("solo stays home", null);
+  check("solo stays home", ready(null));
+  for (const turns of [5, 6, 20]) {
+    active = turns;
+    check(`${turns} active turns with healthy readings`, ready(null));
+  }
+  active = 0;
   homeReady = false;
-  check("solo missing provider", undefined);
+  check("solo missing provider", unavailable);
   homeReady = true;
+  for (const [label, change] of Object.entries({
+    soloCPU: { cpuPercent: 95 },
+    soloMemory: { memoryAvailableBytes: gib - 1 },
+    soloDisk: { diskFreeBytes: gib - 1 },
+  })) {
+    machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib, ...change };
+    for (const turns of [0, 1]) {
+      active = turns;
+      await restart();
+      check(`${label} with ${turns} turns is busy`, busy);
+    }
+  }
+  active = 0;
+  guard = 3;
+  check("the memory guard decides for the home", ready(null));
+  guard = 0;
+  machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
+  await restart();
+  check("the memory guard holds a healthy home", busy);
+  guard = null;
+
   await pair("strict", "strict");
   await pair("desktop", "owner-server", "desktop");
   await pair("oVh-backup");
-  check("strict, desktop and OVH are manual only", null);
+  check("strict, desktop and OVH are manual only", ready(null));
   await pair("east");
-  check("quieter trusted server", "east");
-  assert.equal(host.autoRunOn("owner", "agent", "codex", false, true), undefined);
+  check("quieter trusted server", ready("east"));
+  check("home only work stays home", ready(null), { homeOnly: true });
+  check("GitHub work waits for a machine with GitHub access", unavailable, { needsGitHub: true });
   report("east", { readiness: { claude: false, codex: true, github: true } });
-  assert.equal(host.autoRunOn("owner", "agent", "codex", false, true), "east");
-  facts.push("GitHub work waits for a machine with GitHub access");
-  assert.equal(host.autoRunOn("owner", "agent", "claude"), undefined);
-  assert.equal(host.autoRunOn("guest", "agent", "codex"), null);
-  assert.equal(host.autoRunOn("owner", "unmanaged", "codex"), null);
+  check("GitHub work goes to the machine with access", ready("east"), { needsGitHub: true });
+  check("sign-in missing on each machine", unavailable, { provider: "claude" });
+  check("another member stays home", ready(null), { memberId: "guest" });
+  check("unmanaged agent stays home", ready(null), { agentId: "unmanaged" });
   allowed = false;
-  check("member lost access", null);
+  check("member lost access", ready(null));
   allowed = true;
-  active = 4;
-  check("new active turns before the next heartbeat", null);
-  active = 0;
   report("east", { load: { ...load, cpuPercent: 50 } });
-  check("equal readings prefer home despite a failed CLI probe", null);
+  check("equal readings prefer home despite a failed CLI probe", ready(null));
   homeReady = false;
-  check("unavailable managed provider", "east");
+  check("unavailable managed provider", ready("east"));
   report("east", { providers: ["claude"] });
-  check("provider missing", undefined);
+  check("provider missing", unavailable);
   report("east", { readiness: { claude: true, codex: false, github: true } });
-  check("provider signed out", undefined);
-  report("east", { busy: true });
-  check("busy", undefined);
+  check("provider signed out", unavailable);
   report("east", { available: false });
-  check("offline", undefined);
+  check("offline", offline);
+  report("east", { busy: true });
+  check("released runner that says busy", busy);
+  report("east", { load: { ...load, runningThreads: 4, maxThreads: 4 } });
+  check("released runner reporting 4/4 is full", busy);
+  assert.equal(host.startRoom("east"), 0);
+  report("east", { load: { ...load, runningThreads: 3, maxThreads: 4 } });
+  assert.equal(host.startRoom("east"), 1);
+  active = 4;
+  check("new active turns before the next heartbeat", busy);
+  active = 0;
+  for (const turns of [5, 6, 20]) {
+    active = turns;
+    report("east", { load: { ...load, runningThreads: turns } });
+    check(`${turns} runner turns with healthy readings`, ready("east"));
+  }
+  active = 0;
   for (const [label, change] of Object.entries({
-    full: { runningThreads: 4 },
-    invalidCount: { runningThreads: -1 },
-    invalidLimit: { maxThreads: 0 },
-    missingCPU: { cpuPercent: null },
-    missingMemory: { memoryAvailableBytes: null },
-    missingDisk: { diskFreeBytes: null },
     saturatedCPU: { cpuPercent: 95 },
     lowMemory: { memoryAvailableBytes: gib - 1 },
     lowDisk: { diskFreeBytes: gib - 1 },
   })) {
-    report("east", { load: { ...load, ...change } });
-    check(label, undefined);
+    for (const runningThreads of [0, 1]) {
+      report("east", { load: { ...load, ...change, runningThreads } });
+      check(`${label} with ${runningThreads} turns is busy`, busy);
+      assert.equal(host.startRoom("east"), 0);
+    }
   }
   report("east");
+  check("recovery", ready("east"));
+  for (const [label, change] of Object.entries({
+    missingCPU: { cpuPercent: null },
+    missingMemory: { memoryAvailableBytes: null },
+    missingDisk: { diskFreeBytes: null },
+  })) {
+    report("east", { load: { ...load, ...change } });
+    check(`${label} is usable`, ready("east"));
+    assert.equal(host.startRoom("east"), Number.POSITIVE_INFINITY);
+  }
+  homeReady = true;
+  check("missing readings rank last", ready(null));
+  homeReady = false;
+  report("east");
+
+  host.turnRefusedAsFull("east");
+  check("refused as full waits", busy);
+  now += 30_000;
+  check("refused as full ends", ready("east"));
+
   await pair("west");
-  check("consistent server tie", "east");
+  check("consistent server tie", ready("east"));
   for (const [label, change] of Object.entries({
     higherCPU: { cpuPercent: 85 },
     lessMemory: { memoryAvailableBytes: 2 * gib },
     lessDisk: { diskFreeBytes: 2 * gib },
-    activeChats: { runningThreads: 3 },
   })) {
     report("east", { load: { ...load, ...change } });
-    check(label, "west");
+    check(label, ready("west"));
   }
+  report("east", { load: { ...load, memoryAvailableBytes: 2 * gib } });
+  report("west", { load: { ...load, memoryAvailableBytes: 2 * gib } });
+  const release = [host.reserveTurn("east")];
+  check("a reservation moves work to another machine", ready("west"));
+  release.push(host.reserveTurn("east"), host.reserveTurn("east"), host.reserveTurn("east"));
+  assert.equal(host.startRoom("east"), 0);
+  for (let turn = 0; turn < 4; turn += 1) host.reserveTurn("west");
+  check("a burst of reservations is busy", busy);
+  for (const drop of release) {
+    drop();
+    drop();
+  }
+  check("released reservations free the machine", ready("east"));
+  now += 60_000;
+  report("east");
+  report("west");
+  assert(host.startRoom("west") > 1);
+  check("reservations expire after 60 s", ready("east"));
+
   await store.revokeRunner("west");
-  check("revocation", "east");
+  check("revocation", ready("east"));
   now += 121_000;
   host.touchRunner("east");
   homeName = "OVH";
   homeReady = true;
-  check("poll does not renew load", undefined);
+  check("poll does not renew load", offline);
+  assert.equal(host.startRoom("east"), Number.POSITIVE_INFINITY);
   report("east");
-  check("fresh report, OVH home excluded", "east");
+  check("fresh report, OVH home excluded", ready("east"));
+  report("east", { load: { ...load, cpuPercent: 95 } });
+  check("all pressured", busy);
   homeName = "Personal server";
-  check("stale home cannot trigger offload", undefined);
-  host.detach();
-  const sampledAgain = new Promise<void>((resolveSample) => host.onChanged(resolveSample));
-  host.attach({ send: () => false, agentsOnlyFor: () => ["agent"] });
-  await sampledAgain;
-  check("home recovers", null);
+  await restart();
+  report("east", { load: { ...load, cpuPercent: 95 } });
+  check("loaded runner leaves the healthy home", ready(null));
+  machine = { ...machine, cpuPercent: 95 };
+  await restart();
+  report("east", { load: { ...load, cpuPercent: 95 } });
+  check("home and runner pressured", busy);
+  report("east");
+  check("loaded home goes to the healthy trusted runner", ready("east"));
+
+  // The queue asks before the Team API runs, as at each start of the server.
+  const booted = new SessionRunnerHost({ now: () => now, storePath: join(dir, "runners.json"), autoHomeServer: true });
+  const request = { memberId: "owner", agentId: "agent", provider: "codex" as const, needsGitHub: false };
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: false }), offline);
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: true }), ready(null));
+  now += 31_000;
+  assert.deepEqual(booted.autoPlacement({ ...request, homeOnly: false }), ready(null));
+  facts.push("a start waits for the trusted servers, and not for ever");
 } finally {
   host.stop();
 }

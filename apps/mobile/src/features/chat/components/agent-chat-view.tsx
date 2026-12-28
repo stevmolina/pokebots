@@ -1,7 +1,7 @@
 import { itemTypeCountsAsUnread } from "@pokebots/contracts/conversation-read";
 import type { RespondToPromptInput } from "@pokebots/contracts/ipc";
 import { router, useIsFocused } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -11,6 +11,7 @@ import { useChannelList } from "@/features/channels/components/use-channels";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useChatPullPreference, useChatSwipePreference } from "@/features/settings/model/chat-swipe";
 import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
+import { SteerWaitLine } from "@/features/workspace/components/steer-wait-line";
 import { useAgentActivity } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
@@ -41,6 +42,7 @@ import { messageActionsOpen } from "../model/message-actions-sheet";
 import { useAgentMentionReferences } from "../model/use-agent-mention-references";
 import { useAgentMentionSkills } from "../model/use-agent-mention-skills";
 import { useProgressUpdates } from "../model/use-progress-updates";
+import { noteChatFresh, noteChatOpened, noteChatOpenFailed } from "../model/visible-timing";
 import { ChatSessionsTray } from "./chat-sessions-tray";
 import { MAIN_THREAD_ID, useChatThreadMenu } from "./chat-thread-menu";
 import { ChatView } from "./chat-view";
@@ -124,13 +126,29 @@ export function MobileChatView({
     memberId,
     accountUserId,
   });
+  // On a slow connection, the end of a long message shows before its start. It has no actions until then.
+  const partialId = conversation?.preview?.partial?.messageId;
   const projected = useMemo(
     () =>
       withQuestionContext(
-        projectChatMessages(conversation?.messages ?? [], memberId, accountUserId, progressUpdates),
+        projectChatMessages(
+          conversation?.messages ?? [],
+          memberId,
+          accountUserId,
+          progressUpdates,
+          conversation?.activeTurnId,
+        ),
         conversation?.activeTurnId,
+      ).map((message) =>
+        message.kind === "message" && message.id === partialId
+          ? {
+              ...message,
+              partial: true as const,
+              body: `_${t("mobile.chat.message.startLoading")}_\n\n${message.body}`,
+            }
+          : message,
       ),
-    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates],
+    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates, partialId, t],
   );
   const references = useMemo(
     () => projectChatMessages(Object.values(conversation?.references ?? {}), memberId, accountUserId),
@@ -192,6 +210,10 @@ export function MobileChatView({
   const messages = useMemo(() => withFailureReasons(projected, queue.deliveries), [projected, queue.deliveries]);
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
+  useLayoutEffect(
+    () => noteChatOpened(agent.id, Boolean(conversationStore.get(agent.id)?.messages.length)),
+    [agent.id, conversationStore],
+  );
   // The message from search, until the chat shows it. `loaded` is set when its page is in the store.
   // Without one, a chat with unread messages opens at its NEW line (`unread`), as on desktop.
   const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() =>
@@ -257,10 +279,12 @@ export function MobileChatView({
       if (messageId && request.current === id)
         setFocus((current) => (current?.messageId === messageId ? { ...current, loaded: true } : current));
       await readLatest();
+      noteChatFresh(agent.id, !conversationStore.get(agent.id)?.messages.length);
     };
     void load().catch(() => {
       if (request.current !== id) return;
       setHistoryLoadFailed(true);
+      noteChatOpenFailed(agent.id);
       // Show what the phone has rather than wait for a message that did not load.
       setFocus(null);
     });
@@ -313,7 +337,8 @@ export function MobileChatView({
     () => ({ messages: conversation?.messages ?? [], activeTurnId: conversation?.activeTurnId ?? null }),
     [conversation?.messages, conversation?.activeTurnId],
   );
-  const latest = latestReadBoundaryMessage(conversation?.messages ?? []);
+  // A preview marks nothing as read: the full page does that when it arrives.
+  const latest = latestReadBoundaryMessage(conversation?.preview ? [] : (conversation?.messages ?? []));
   const latestId = latest?.id;
   // After Mark unread, the open chat does not read itself again until the reader leaves it, as on
   // desktop. A message sheet covers the chat but does not leave it, so its focus loss keeps the hold.
@@ -476,6 +501,7 @@ export function MobileChatView({
         ) : null}
         <ChatSessionsTray agent={agent} />
         <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
+        <SteerWaitLine serverId={agent.serverId} agentId={agent.id} />
       </>
     ),
     [workChannel, workActivity, agent, working],

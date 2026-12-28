@@ -156,6 +156,8 @@ export const messages = {
   "status.agent.planStopped": "De agent is gestopt met open stappen in het plan. Stuur een bericht om verder te gaan.",
   "status.agent.compactionContinues":
     "De verbinding viel weg terwijl de agent zijn context comprimeerde. De agent gaat verder.",
+  "status.agent.updateWorkNotResumed":
+    "De update heeft achtergrondwerk gestopt dat niet vanzelf verderging. Stuur een bericht om het te hervatten.",
   "status.agent.providerExitContinues": "De agent stopte voordat zijn antwoord klaar was. De agent gaat verder.",
   "status.agent.updateRestartContinues":
     "Pokebots is opnieuw gestart om een update te installeren. De agent gaat verder.",
@@ -167,4 +169,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "Je agent {bot} gaf in de kamer {room} een verzoek van iemand anders door, en {agent} wil dit doen. Er gebeurt niets voordat je het goedkeurt.",
   "status.agent.sharedRoomResult": "Alleen jij ziet dit resultaat van {agent}. Wil je het delen in de kamer {room}?",
+  "status.agent.subagentResumed": "Hervatte subagent",
+  "status.agent.subagentProcessEnded": "Het Claude-proces stopte voordat deze subagent klaar was.",
 } as const satisfies PartialTranslation<typeof source>;

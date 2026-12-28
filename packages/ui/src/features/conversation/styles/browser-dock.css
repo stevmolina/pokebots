@@ -13,8 +13,8 @@
   width: 100%;
   height: 100%;
   background: transparent;
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-sans);
+  color: var(--pokebots-text-primary);
+  font-family: var(--pokebots-font-sans);
 }
 
 /*
@@ -25,13 +25,13 @@
  */
 .browser-dock {
   position: absolute;
-  bottom: var(--openbot-space-4);
+  bottom: var(--pokebots-space-4);
   left: 50%;
   display: flex;
-  width: min(640px, calc(100% - 2 * var(--openbot-space-6)));
+  width: min(640px, calc(100% - 2 * var(--pokebots-space-6)));
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   isolation: isolate;
   translate: -50% 0;
 }
@@ -39,20 +39,20 @@
 .browser-dock-glass {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-0-5);
-  border: 1px solid var(--openbot-glass-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-glass);
-  box-shadow: var(--openbot-shadow-raised);
+  gap: var(--pokebots-space-0-5);
+  border: 1px solid var(--pokebots-glass-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-glass);
+  box-shadow: var(--pokebots-shadow-raised);
   backdrop-filter: blur(16px);
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .browser-dock-composer svg,
 .browser-dock-tab svg,
 .browser-dock-island-activity svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 /* The island: one glass capsule over the composer for the step, the code and the reply. A spring sets its
@@ -71,14 +71,14 @@
 
 .browser-dock-island:is([data-mode="reply"], [data-mode="secret"], [data-mode="prompt"], [data-mode="approval"]) {
   width: 100%;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
 }
 
 /* The code card, the questions and the approval have a denser glass, so that the page under them does not
    show through as dark shapes behind the text. The code card is narrower than the reply. */
 .browser-dock-island:is([data-mode="secret"], [data-mode="prompt"], [data-mode="approval"]) {
-  border-radius: var(--openbot-radius-xl);
-  background: color-mix(in srgb, var(--openbot-bg-glass), var(--openbot-bg-control) 60%);
+  border-radius: var(--pokebots-radius-xl);
+  background: color-mix(in srgb, var(--pokebots-bg-glass), var(--pokebots-bg-control) 60%);
   backdrop-filter: blur(32px) saturate(1.4);
 }
 
@@ -106,10 +106,10 @@
 .browser-dock-island-card {
   display: grid;
   max-height: 420px;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   overflow: auto;
-  padding: var(--openbot-space-3);
-  color: var(--openbot-text-primary);
+  padding: var(--pokebots-space-3);
+  color: var(--pokebots-text-primary);
 }
 
 .browser-dock-island-card :is(.question-prompt-bubble, .ui-bubble-content, .approval-card) {
@@ -127,10 +127,10 @@
 .browser-dock-island-activity {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-1);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-1-5);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-1);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 
@@ -147,10 +147,10 @@
 }
 
 .browser-dock-spin {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   animation: ui-spin 1s linear infinite;
 }
 
@@ -160,7 +160,7 @@
   min-width: 0;
   overflow: hidden;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .browser-dock-status > span {
@@ -171,28 +171,28 @@
 .browser-dock-handoff {
   flex: none;
   margin-inline-start: auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .browser-dock-island-reply {
   display: grid;
-  gap: var(--openbot-space-1-5);
-  padding-block: var(--openbot-space-2) var(--openbot-space-3);
-  padding-inline: var(--openbot-space-3) var(--openbot-space-2);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
+  gap: var(--pokebots-space-1-5);
+  padding-block: var(--pokebots-space-2) var(--pokebots-space-3);
+  padding-inline: var(--pokebots-space-3) var(--pokebots-space-2);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
 }
 
 .browser-dock-reply-header {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .browser-dock-reply-header > strong {
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .browser-dock-reply-close {
@@ -201,9 +201,9 @@
 
 .browser-dock-reply-body {
   max-height: 160px;
-  padding-inline-end: var(--openbot-space-1);
+  padding-inline-end: var(--pokebots-space-1);
   overflow: auto;
-  line-height: var(--openbot-leading-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 
 .browser-dock-reply-actions {
@@ -222,9 +222,9 @@
 
 /* The queue keeps clear of the round ends of the field, and has the glass of the field. */
 .agent-queue-panel[data-variant="floating"] {
-  margin-inline: var(--openbot-space-6);
-  border-color: var(--openbot-glass-border);
-  background: var(--openbot-bg-glass);
+  margin-inline: var(--pokebots-space-6);
+  border-color: var(--pokebots-glass-border);
+  background: var(--pokebots-bg-glass);
   backdrop-filter: blur(16px);
   /* A sent message opens the queue with a clip that rises out of the field. */
   animation: none;
@@ -241,9 +241,9 @@
   z-index: 2;
   box-sizing: border-box;
   width: 100%;
-  gap: var(--openbot-space-2);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-1);
+  gap: var(--pokebots-space-2);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-1);
 }
 
 .browser-dock-avatar {
@@ -266,7 +266,7 @@
 }
 
 .browser-dock-hide {
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .browser-dock .browser-dock-tab {
@@ -278,12 +278,12 @@
   height: auto;
   box-sizing: border-box;
   justify-content: flex-start;
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-3);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   font-weight: inherit;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   inset-inline: 0;
   line-height: 1;
   margin-inline: auto;
@@ -301,7 +301,7 @@
 
 /* The ghost button would draw its solid hover colour over the glass, and the tab would not match the box. */
 .browser-dock .browser-dock-glass.browser-dock-tab:hover {
-  background: var(--openbot-bg-glass);
+  background: var(--pokebots-bg-glass);
 }
 
 /* As high as the send button, so the tab is as high as the field. */
@@ -317,9 +317,9 @@
 .browser-dock-tab-avatar[data-working]::after {
   position: absolute;
   border: 1.5px solid transparent;
-  border-radius: var(--openbot-radius-pill);
-  border-top-color: var(--openbot-accent);
-  border-right-color: var(--openbot-accent);
+  border-radius: var(--pokebots-radius-pill);
+  border-top-color: var(--pokebots-accent);
+  border-right-color: var(--pokebots-accent);
   animation: ui-spin 900ms linear infinite;
   content: "";
   inset: 3px -1px;
@@ -332,8 +332,8 @@
   right: -2px;
   width: 7px;
   height: 7px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent);
   content: "";
 }
 
@@ -345,8 +345,8 @@
 
 .browser-dock .browser-dock-tab .browser-dock-tab-chevron {
   flex: none;
-  color: var(--openbot-text-secondary);
-  transition: translate var(--openbot-duration-normal) var(--openbot-ease-out);
+  color: var(--pokebots-text-secondary);
+  transition: translate var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .browser-dock-tab:hover .browser-dock-tab-chevron {
@@ -356,7 +356,7 @@
 /* The copy of the glass of the field, on its way between the field and the tab, under the field. */
 .browser-dock-tuck-glass {
   z-index: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 /*
@@ -364,7 +364,7 @@
  * without this the box would get narrow too, so the field would grow into the wrong place.
  */
 .browser-dock:is([data-tucked], [data-phase="showing"]) {
-  width: var(--browser-dock-open-width, min(640px, calc(100% - 2 * var(--openbot-space-6))));
+  width: var(--browser-dock-open-width, min(640px, calc(100% - 2 * var(--pokebots-space-6))));
   /* The page under the hidden box gets the clicks where no overlay shrinks, as over a remote live view. */
   pointer-events: none;
 }
@@ -376,7 +376,7 @@
 .browser-dock-editor {
   min-width: 0;
   flex: 1;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /* The text of a new queue row waits until the sent text arrives from the field. */
@@ -390,9 +390,9 @@
   z-index: 1;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid var(--openbot-glass-border);
-  background: var(--openbot-bg-glass);
-  box-shadow: var(--openbot-shadow-raised);
+  border: 1px solid var(--pokebots-glass-border);
+  background: var(--pokebots-bg-glass);
+  box-shadow: var(--pokebots-shadow-raised);
   backdrop-filter: blur(16px);
   pointer-events: none;
 }
@@ -417,7 +417,7 @@
   top: 0;
   left: 0;
   overflow: hidden;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   pointer-events: none;
   text-overflow: ellipsis;
   transform-origin: left center;
@@ -427,30 +427,30 @@
 
 /* The row actions are small glass chips, as the field and the step are. */
 .agent-queue-panel[data-variant="floating"] .agent-queue-actions {
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .agent-queue-panel[data-variant="floating"] :is(.agent-queue-steer, .agent-queue-icon-button) {
   box-sizing: border-box;
   height: 24px;
-  border: 1px solid var(--openbot-glass-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-glass-surface);
-  box-shadow: inset 0 1px 0 var(--openbot-glass-highlight);
+  border: 1px solid var(--pokebots-glass-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-glass-surface);
+  box-shadow: inset 0 1px 0 var(--pokebots-glass-highlight);
   backdrop-filter: blur(8px);
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   transition:
-    background var(--openbot-duration-hover) ease,
-    border-color var(--openbot-duration-hover) ease,
-    box-shadow var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease,
-    opacity var(--openbot-duration-hover) ease;
+    background var(--pokebots-duration-hover) ease,
+    border-color var(--pokebots-duration-hover) ease,
+    box-shadow var(--pokebots-duration-hover) ease,
+    color var(--pokebots-duration-hover) ease,
+    opacity var(--pokebots-duration-hover) ease;
 }
 
 .agent-queue-panel[data-variant="floating"] .agent-queue-steer {
   padding-block: 0;
-  padding-inline: var(--openbot-space-1-5) var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
+  padding-inline: var(--pokebots-space-1-5) var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
 }
 
 .agent-queue-panel[data-variant="floating"] .agent-queue-icon-button {
@@ -464,20 +464,20 @@
 
 .agent-queue-panel[data-variant="floating"]
   :is(.agent-queue-steer, .agent-queue-icon-button):is(:hover:not(:disabled), :focus-visible) {
-  background: var(--openbot-glass-surface-hover);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-glass-surface-hover);
+  color: var(--pokebots-text-primary);
 }
 
 .agent-queue-panel[data-variant="floating"]
   .agent-queue-icon-button.agent-queue-delete:is(:hover:not(:disabled), :focus-visible) {
-  background: var(--openbot-danger-soft);
-  color: var(--openbot-danger);
+  background: var(--pokebots-danger-soft);
+  color: var(--pokebots-danger);
 }
 
 .agent-queue-panel[data-variant="floating"] :is(.agent-queue-steer, .agent-queue-icon-button):focus-visible {
   box-shadow:
-    inset 0 1px 0 var(--openbot-glass-highlight),
-    0 0 0 2px var(--openbot-border-focus);
+    inset 0 1px 0 var(--pokebots-glass-highlight),
+    0 0 0 2px var(--pokebots-border-focus);
 }
 
 /* With a pointer, the row actions are quiet. They get their glass on the row under the pointer or with
@@ -490,7 +490,7 @@
     background: transparent;
     box-shadow: none;
     backdrop-filter: none;
-    color: var(--openbot-text-muted);
+    color: var(--pokebots-text-muted);
   }
 }
 

@@ -8,6 +8,7 @@ import type {
   AgentProviderId,
   AgentQueueWait,
   AgentStatus,
+  AgentSteerWait,
   AgentTask,
   AgentTaskRuntime,
   AgentWait,
@@ -189,6 +190,10 @@ export interface ConversationProps {
   snooze?: ConversationHeaderSnooze | undefined;
   /** The messages of this server that wait for their turn, of each chat. */
   queueWaits?: AgentQueueWait[] | undefined;
+  /** The steered messages of this server that a running turn did not read yet, of each chat. */
+  steerWaits?: AgentSteerWait[] | undefined;
+  /** Ends the running step, so the agent reads the waiting message now. */
+  onSendSteerNow?: ((wait: AgentSteerWait) => Promise<void>) | undefined;
   /** A channel, in place of an agent. Read once, when the view opens. */
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;
@@ -199,7 +204,7 @@ export interface ConversationProps {
    * its way, so the chat does not load older messages or settle where it opens yet.
    */
   savedCopy?: boolean | undefined;
-  /** The first live page is loading and there is no saved page to show. */
+  /** The chat has no page to show yet, and nothing else in the pane says why. */
   historyLoading?: boolean | undefined;
   /** A history refresh failure. The loaded messages stay visible. */
   historyLoadError?: string | null | undefined;

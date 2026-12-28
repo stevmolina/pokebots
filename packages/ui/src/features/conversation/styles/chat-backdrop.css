@@ -18,7 +18,7 @@
 /* A backdrop that the user added (`CustomBackdrop`). The picture or page covers the window, and a tint
  * in the chat color on top keeps the text readable. The page gets no input: it is only a backdrop. */
 .chat-backdrop-custom {
-  background-color: var(--openbot-bg-canvas);
+  background-color: var(--pokebots-bg-canvas);
 }
 
 .chat-backdrop-media {
@@ -33,6 +33,6 @@
 .chat-backdrop-custom::after {
   position: absolute;
   inset: 0;
-  background-color: color-mix(in srgb, var(--openbot-bg-canvas) 35%, transparent);
+  background-color: color-mix(in srgb, var(--pokebots-bg-canvas) 35%, transparent);
   content: "";
 }

@@ -1,4 +1,5 @@
-import type { ConversationMessage } from "@pokebots/contracts/ipc";
+import type { ConversationMessage, ResponseStyle } from "@pokebots/contracts/ipc";
+import { rememberServerPersonality } from "../features/servers/server-personality";
 import type { WebRuntimeFactory } from "../features/web-client/web-client-context";
 import type { WebWorkspaceRuntime } from "../features/web-client/web-runtime";
 import { createMockOpenBot } from "./mock-openbot";
@@ -33,6 +34,26 @@ interface WebBench {
    * only, with no event, as when they arrive while that conversation is not open.
    */
   append: (count: number, prefix: string) => void;
+  /** Sets the response style that the client read from the host. Call it after `idle`. */
+  setStyle: (style: ResponseStyle) => void;
+  /**
+   * Holds the next reads of a latest page. Each held read keeps the page from the time of its request,
+   * so it is older than the text that arrives before the release.
+   */
+  holdLatest: () => void;
+  releaseLatest: () => void;
+  /** Reads the open conversation again, as after an event of the host. */
+  readAgain: () => void;
+  /**
+   * A reply that the script writes step by step in the open conversation. `startReply` starts a turn
+   * and stores the empty message with `itemType`; without a type, no page describes the message. With
+   * `routine`, a routine run starts the turn. Gives the id of the message.
+   */
+  startReply: (itemType?: string, routine?: boolean) => Promise<string>;
+  /** Starts a reply that only text events tell of, as on a slow link whose page did not come yet. */
+  startUnread: (itemType: string) => string;
+  write: (delta: string) => void;
+  endReply: (status: "completed" | "interrupted", itemType?: string) => Promise<void>;
 }
 
 const SEEDED_MESSAGES = 160;
@@ -58,6 +79,24 @@ function token(index: number): string {
   return `word${index % 97} `;
 }
 
+function replyMessage(
+  id: string,
+  turnId: string,
+  createdAt: string,
+  itemType: string | undefined,
+): ConversationMessage {
+  return {
+    id,
+    turnId,
+    author: "assistant",
+    source: "assistant",
+    ...(itemType === undefined ? {} : { itemType }),
+    text: "",
+    createdAt,
+    status: "streaming",
+  };
+}
+
 const nextTask = () =>
   new Promise<void>((resolve) => {
     const channel = new MessageChannel();
@@ -72,6 +111,8 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
   let running = 0;
   let olderGate: Promise<void> | undefined;
   let releaseOlder: (() => void) | undefined;
+  let latestGate: Promise<void> | undefined;
+  let releaseLatest: (() => void) | undefined;
   let resolveReady: (agentId: string) => void = () => {};
   const ready = new Promise<string>((resolve) => {
     resolveReady = resolve;
@@ -136,8 +177,11 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
       if (before !== undefined) {
         calls.conversationOlder = (calls.conversationOlder ?? 0) + 1;
         await olderGate;
+        return base.conversation(id, before);
       }
-      return base.conversation(id, before);
+      const page = await base.conversation(id);
+      await latestGate;
+      return page;
     }),
     conversationReads: counted("conversationReads", base.conversationReads),
     markRead: counted("markRead", base.markRead),
@@ -162,6 +206,11 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     const messageId = `${turnId}-reply`;
     const createdAt = new Date().toISOString();
     mock.emitAgentEvent({ type: "turn-started", agentId: target, threadId, turnId });
+    // As on a host: the message exists, with its type, before its text arrives.
+    mock.updateConversationSnapshot(target, (snapshot) => {
+      snapshot.activeTurnId = turnId;
+      snapshot.messages = [...snapshot.messages, replyMessage(messageId, turnId, createdAt, "final_answer")];
+    });
     await idle();
     let text = "";
     for (let index = 0; index < tokens; index++) {
@@ -172,12 +221,88 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     }
     mock.updateConversationSnapshot(target, (snapshot) => {
       snapshot.activeTurnId = null;
-      snapshot.messages = [
-        ...snapshot.messages,
-        { id: messageId, turnId, author: "assistant", source: "assistant", text, createdAt, status: "completed" },
-      ];
+      snapshot.messages = snapshot.messages.map((message) =>
+        message.id === messageId ? { ...message, text, status: "completed" } : message,
+      );
     });
     mock.emitAgentEvent({ type: "turn-completed", agentId: target, threadId, turnId, status: "completed" });
+    await idle();
+  }
+
+  let reply: { threadId: string; turnId: string; message: ConversationMessage; text: string } | undefined;
+  let replies = 0;
+
+  async function startReply(itemType?: string, routine = false): Promise<string> {
+    replies += 1;
+    const turnId = `bench-reply-turn-${replies}`;
+    const threadId = mock.readConversationSnapshot(agentId).threadId ?? `thread-${agentId}`;
+    // Claude, Pi and the ACP agents give text the ID of a note until the next step names it.
+    const id = itemType === "agentMessage" ? `${turnId}:narration:0` : `bench-reply-${replies}`;
+    const message = replyMessage(id, turnId, new Date().toISOString(), itemType);
+    reply = { threadId, turnId, message, text: "" };
+    mock.emitAgentEvent({ type: "turn-started", agentId, threadId, turnId });
+    mock.updateConversationSnapshot(agentId, (snapshot) => {
+      snapshot.activeTurnId = turnId;
+      if (routine)
+        snapshot.messages = [
+          ...snapshot.messages,
+          {
+            id: `${message.id}-run`,
+            turnId,
+            author: "user",
+            source: "user",
+            text: "Check the build.",
+            createdAt: message.createdAt,
+            status: "completed",
+            routine: {
+              routineId: "bench-routine",
+              runId: `${message.id}-run`,
+              name: "Check the build",
+              scheduledFor: message.createdAt,
+            },
+          },
+        ];
+      if (itemType !== undefined) snapshot.messages = [...snapshot.messages, message];
+    });
+    await idle();
+    return message.id;
+  }
+
+  function startUnread(itemType: string): string {
+    replies += 1;
+    const turnId = `bench-reply-turn-${replies}`;
+    const threadId = mock.readConversationSnapshot(agentId).threadId ?? `thread-${agentId}`;
+    const message = replyMessage(`bench-reply-${replies}`, turnId, new Date().toISOString(), itemType);
+    reply = { threadId, turnId, message, text: "" };
+    mock.emitAgentEvent({ type: "turn-started", agentId, threadId, turnId });
+    return message.id;
+  }
+
+  function write(delta: string): void {
+    if (!reply) throw new Error("Call startReply first.");
+    reply.text += delta;
+    const { threadId, turnId, message } = reply;
+    mock.emitConversationDelta({
+      agentId,
+      threadId,
+      turnId,
+      messageId: message.id,
+      delta,
+      createdAt: message.createdAt,
+      ...(message.itemType ? { itemType: message.itemType } : {}),
+    });
+  }
+
+  async function endReply(status: "completed" | "interrupted", itemType?: string): Promise<void> {
+    if (!reply) throw new Error("Call startReply first.");
+    const { threadId, turnId, text } = reply;
+    const message = { ...reply.message, itemType: itemType ?? reply.message.itemType ?? "final_answer", text, status };
+    reply = undefined;
+    mock.updateConversationSnapshot(agentId, (snapshot) => {
+      snapshot.activeTurnId = null;
+      snapshot.messages = [...snapshot.messages.filter((entry) => entry.id !== message.id), message];
+    });
+    mock.emitAgentEvent({ type: "turn-completed", agentId, threadId, turnId, status });
     await idle();
   }
 
@@ -220,6 +345,22 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     idle,
     stream,
     append,
+    setStyle: (style) => rememberServerPersonality("preview-host", { responseStyle: style }),
+    holdLatest: () => {
+      latestGate = new Promise<void>((resolve) => {
+        releaseLatest = resolve;
+      });
+    },
+    releaseLatest: () => {
+      releaseLatest?.();
+      latestGate = undefined;
+      releaseLatest = undefined;
+    },
+    readAgain: () => mock.emitAgentEvent({ type: "conversation", snapshot: mock.readConversationSnapshot(agentId) }),
+    startReply,
+    startUnread,
+    write,
+    endReply,
   };
   Object.assign(globalThis, { openbotWebBench: bench });
   return runtime;

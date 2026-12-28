@@ -95,7 +95,7 @@ import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
 import { RunnerAwayError } from "../session-runner/remote-session-client";
-import type { SessionRunnerPort } from "../session-runner/session-runner-port";
+import { RUNNER_IDLE_CLOSED_MESSAGE, type SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
@@ -409,6 +409,8 @@ export interface ProviderHooks {
   restartsIntoUpdate?(): boolean;
   /** The shared folder, which every Workspace only agent may write besides its workspace. */
   sharedRoot(): string;
+  /** Returns when the workspace holds the files that a provider reads as it starts, such as the bundled skills. */
+  prepareWorkspace?(agent: AgentSummary): Effect.Effect<void>;
   /**
    * Runs after a CLI replacement, and when a provider that waited for a sign-in is signed in again,
    * so deliveries held back during it are delivered.
@@ -3146,6 +3148,7 @@ export class ProviderRuntime implements ProviderPort {
     if (provider === "acp" && this.#removingCustomRuntime)
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.provider.registryRemoveBusy")) });
     yield* checkAgentFolders(agent);
+    yield* this.#hooks.prepareWorkspace?.(agent) ?? Effect.void;
     const own = this.#ownProcessFor(agent);
     // The agent's own process of another provider: the agent changed provider, or a side thread runs on
     // another provider than its agent. While a turn of the agent still runs, that process is in use, and
@@ -3408,13 +3411,17 @@ export class ProviderRuntime implements ProviderPort {
     }
     this.#runnerClients.delete(client);
     if (this.#hooks.isStopping()) return true;
+    // The hook reads what runs in the sessions of this client, so it is called before they unload.
+    const away = error instanceof RunnerAwayError ? this.#hooks.onRunnerAway?.(agentId, client) : undefined;
     this.#conversation.unloadClientThreads(client);
-    if (error instanceof RunnerAwayError && this.#hooks.onRunnerAway) {
-      Effect.runFork(this.#hooks.onRunnerAway(agentId, client).pipe(Effect.forkIn(this.#scope)));
+    if (away) {
+      Effect.runFork(away.pipe(Effect.forkIn(this.#scope)));
       return true;
     }
     Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));
-    this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
+    // The runner closed an idle session, and the next turn opens it again: nothing failed.
+    if (error.message !== RUNNER_IDLE_CLOSED_MESSAGE)
+      this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
     return true;
   }
 

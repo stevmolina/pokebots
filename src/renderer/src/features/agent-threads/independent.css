@@ -1,30 +1,37 @@
 /* Independent servers card. The shared dialog shell stays. This sets the small width, the
  * padding and the chat list. An open chat makes the card wide. It opens above the workspace gates. */
 .ui-dialog-overlay.independent-overlay {
-  z-index: calc(var(--openbot-layer-dialog-host) + 2);
-  padding: max(var(--openbot-space-4), env(safe-area-inset-top)) max(var(--openbot-space-4), env(safe-area-inset-right))
-    max(var(--openbot-space-4), env(safe-area-inset-bottom)) max(var(--openbot-space-4), env(safe-area-inset-left));
+  z-index: calc(var(--pokebots-layer-dialog-host) + 2);
+  padding: max(var(--pokebots-space-4), env(safe-area-inset-top))
+    max(var(--pokebots-space-4), env(safe-area-inset-right)) max(var(--pokebots-space-4), env(safe-area-inset-bottom))
+    max(var(--pokebots-space-4), env(safe-area-inset-left));
 }
 
 .ui-dialog-content.independent-card {
   position: relative;
   display: flex;
   width: min(26.25rem, 100%);
-  max-height: min(90vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--openbot-space-8)));
+  max-height: min(
+    90vh,
+    calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--pokebots-space-8))
+  );
   box-sizing: border-box;
   min-width: 0;
   flex-direction: column;
-  gap: var(--openbot-space-4);
-  padding: calc(var(--openbot-space-6) + var(--openbot-space-1));
+  gap: var(--pokebots-space-4);
+  padding: calc(var(--pokebots-space-6) + var(--pokebots-space-1));
   overflow: auto;
-  border-radius: var(--openbot-radius-xl);
+  border-radius: var(--pokebots-radius-xl);
   outline: 0;
 }
 
 .ui-dialog-content.independent-card:has(.independent-chat) {
   width: min(47.5rem, 100%);
-  height: min(85vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--openbot-space-8)));
-  max-height: min(85vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--openbot-space-8)));
+  height: min(85vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--pokebots-space-8)));
+  max-height: min(
+    85vh,
+    calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--pokebots-space-8))
+  );
   overflow: hidden;
 }
 
@@ -38,7 +45,7 @@
 .independent-status {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
 }
 
@@ -52,16 +59,16 @@
 }
 
 .independent-mascot {
-  width: var(--openbot-space-16, 4rem);
-  height: var(--openbot-space-16, 4rem);
+  width: var(--pokebots-space-16, 4rem);
+  height: var(--pokebots-space-16, 4rem);
   object-fit: contain;
 }
 
 .independent-title {
   margin: 0;
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-bold);
-  line-height: var(--openbot-leading-2xl);
+  font-size: var(--pokebots-text-2xl);
+  font-weight: var(--pokebots-weight-bold);
+  line-height: var(--pokebots-leading-2xl);
 }
 
 .independent-machine {
@@ -75,73 +82,73 @@
 .independent-list,
 .independent-confirm {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   min-width: 0;
 }
 
 .independent-copy {
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .independent-card p,
 .independent-note,
 .independent-login small {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-regular);
+  line-height: var(--pokebots-leading-md);
 }
 
 .independent-note,
 .independent-server-status,
 .independent-login small {
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .independent-server-status {
   flex: none;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .independent-alert {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .independent-field,
 .independent-login label {
   display: grid;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   min-width: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-bold);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-bold);
 }
 
 .independent-primary,
 .independent-send {
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
+  background: var(--pokebots-accent);
+  color: var(--pokebots-text-on-accent);
 }
 
 .independent-primary {
-  height: calc(var(--openbot-control-xl) + var(--openbot-space-1));
-  border-radius: var(--openbot-radius-pill);
-  font-weight: var(--openbot-weight-bold);
+  height: calc(var(--pokebots-control-xl) + var(--pokebots-space-1));
+  border-radius: var(--pokebots-radius-pill);
+  font-weight: var(--pokebots-weight-bold);
 }
 
 .independent-dot {
-  width: var(--openbot-space-2);
-  height: var(--openbot-space-2);
+  width: var(--pokebots-space-2);
+  height: var(--pokebots-space-2);
   flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
-  box-shadow: 0 0 0 3px var(--openbot-success-soft);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-success);
+  box-shadow: 0 0 0 3px var(--pokebots-success-soft);
 }
 
 .independent-dot.is-off {
-  background: var(--openbot-text-muted);
+  background: var(--pokebots-text-muted);
   box-shadow: none;
 }
 
@@ -156,20 +163,20 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   width: 100%;
   height: auto;
   border: 0;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
   background: transparent;
   color: inherit;
   text-align: start;
   cursor: pointer;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .independent-chat-row:hover:not(:disabled) {
-  background: var(--openbot-bg-control-hover);
+  background: var(--pokebots-bg-control-hover);
 }
 
 .independent-chat-row:disabled {
@@ -188,17 +195,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-bold);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-bold);
 }
 
 .independent-chat-copy span {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .independent-busy {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .independent-face {
@@ -215,18 +222,18 @@
 .independent-compose {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-control);
-  border-radius: var(--openbot-radius-pill);
-  padding: var(--openbot-space-1) var(--openbot-space-1) var(--openbot-space-1) var(--openbot-space-4);
+  gap: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-control);
+  border-radius: var(--pokebots-radius-pill);
+  padding: var(--pokebots-space-1) var(--pokebots-space-1) var(--pokebots-space-1) var(--pokebots-space-4);
 }
 
 .independent-compose .ui-input {
   border: 0;
   background: transparent;
   box-shadow: none;
-  height: var(--openbot-control-md);
+  height: var(--pokebots-control-md);
   padding-inline: 0;
 }
 
@@ -238,17 +245,17 @@
 .independent-pill {
   width: auto;
   max-width: 10rem;
-  height: var(--openbot-control-md);
-  gap: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-pill);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-2);
+  height: var(--pokebots-control-md);
+  gap: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-pill);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-2);
 }
 
 .independent-send {
   width: 2.125rem;
   height: 2.125rem;
   flex: none;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   padding: 0;
 }
 
@@ -270,7 +277,7 @@
     width: 100%;
     max-height: 100dvh;
     height: auto;
-    padding: var(--openbot-space-6) var(--openbot-space-4) max(var(--openbot-space-6), env(safe-area-inset-bottom));
+    padding: var(--pokebots-space-6) var(--pokebots-space-4) max(var(--pokebots-space-6), env(safe-area-inset-bottom));
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }

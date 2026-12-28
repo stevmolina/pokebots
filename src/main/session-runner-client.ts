@@ -39,12 +39,14 @@ import {
 import { getRecord, getString } from "../backend/protocol";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
+import { RUNNER_FULL_MESSAGE, RUNNER_IDLE_CLOSED_MESSAGE } from "../backend/session-runner/session-runner-port";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import {
   runnerMaxThreads,
   SessionRunnerMetrics,
   type SessionRunnerMetricsDeps,
   type SessionRunnerSnapshot,
+  threadLimitReached,
 } from "./session-runner-metrics";
 import { sanitizeRunnerRequest } from "./session-runner-params";
 import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-runner-work";
@@ -64,8 +66,8 @@ const GOODBYE_TIMEOUT_MS = 2_000;
 /** How long a quit into an update waits for the calls that run, then for the messages that wait. */
 const PAUSE_SETTLE_MS = 1_000;
 const TOO_LARGE = "The answer is too large.";
-/** The most sessions of one server that run here at the same time. */
-const MAX_SESSIONS_PER_SERVER = 16;
+/** A session is idle only after this long without a call or a notification, so quiet work is not closed. */
+const IDLE_CLOSE_AFTER_MS = 300_000;
 /**
  * Periodic state refresh interval. Older hosts expire runners after 3 * SESSION_RUNNER_STATE_INTERVAL_MS
  * (90 s), so 45 s gives a 2x safety margin while cutting periodic keepalives by a third.
@@ -143,6 +145,7 @@ function isV2Server(server: SessionRunnerServer): boolean {
 }
 
 const TURN_COMPLETED_METHOD = "turn/completed";
+const TURN_STARTED_METHOD = "turn/started";
 
 interface Session {
   readonly serverId: string;
@@ -155,6 +158,9 @@ interface Session {
   readonly workFolder: string;
   readonly startedAt: number;
   externalThreadId: string | null;
+  lastUsedAt: number;
+  /** A turn runs, also one that the provider started itself after its background work ended. */
+  turnActive: boolean;
   running: number;
   turns: number;
 }
@@ -241,7 +247,17 @@ export class SessionRunnerClient {
 
   /** A turn outlives the reply to turn/start. Keep its final messages until the host receives them. */
   hasActiveWork(): boolean {
-    return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0;
+    return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0 || this.#runsBackgroundWork();
+  }
+
+  /** Subagents and commands that run with no turn. Only an automatic update waits for them. */
+  #runsBackgroundWork(): boolean {
+    return [...this.#sessions.values()].some((sessions) =>
+      [...sessions.values()].some(
+        ({ client, externalThreadId }) =>
+          externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0,
+      ),
+    );
   }
 
   /**
@@ -382,6 +398,10 @@ export class SessionRunnerClient {
           this.#options.metricsDeps?.onFirstSample?.();
           this.#announce(false);
         },
+        onBusyChanged: () => {
+          this.#options.metricsDeps?.onBusyChanged?.();
+          this.#announce(false);
+        },
       });
       metrics.start();
       this.#metrics = metrics;
@@ -435,7 +455,10 @@ export class SessionRunnerClient {
   #syncHeartbeat(hasActiveTarget: boolean): void {
     const needed = this.#started && !this.#disposed && (this.#announced.size > 0 || hasActiveTarget);
     if (needed && !this.#heartbeat) {
-      this.#heartbeat = setInterval(() => this.#announce(true), HEARTBEAT_INTERVAL_MS);
+      this.#heartbeat = setInterval(() => {
+        this.#closeIdle();
+        this.#announce(true);
+      }, HEARTBEAT_INTERVAL_MS);
       this.#heartbeat.unref?.();
     } else if (!needed && this.#heartbeat) {
       clearInterval(this.#heartbeat);
@@ -744,8 +767,6 @@ export class SessionRunnerClient {
     const { provider, agentId, threadId } = payload;
     if (!server || !isAgentProvider(provider) || !isString(agentId) || !isString(threadId))
       return this.#fail(serverId, event, "other", "The session cannot start here.");
-    if ((this.#sessions.get(serverId)?.size ?? 0) >= MAX_SESSIONS_PER_SERVER && !this.#find(serverId, event.sessionKey))
-      return this.#fail(serverId, event, "refused", "Too many sessions of this server run on this computer.");
     const workFolder = this.#folder(serverId, agentId, threadId);
     await mkdir(workFolder, { recursive: true, mode: 0o700 });
     // The user can press Stop while the folder is made.
@@ -781,13 +802,20 @@ export class SessionRunnerClient {
       workFolder,
       startedAt: this.#now(),
       externalThreadId: null,
+      lastUsedAt: this.#now(),
+      turnActive: false,
       running: 0,
       turns: 0,
     };
     const current = () => this.#find(serverId, event.sessionKey) === session;
     client.on("notification", (notification) => {
       if (!current()) return;
-      if (notification.method === TURN_COMPLETED_METHOD) this.#completeTurn(session);
+      session.lastUsedAt = this.#now();
+      if (notification.method === TURN_STARTED_METHOD) session.turnActive = true;
+      if (notification.method === TURN_COMPLETED_METHOD) {
+        session.turnActive = false;
+        this.#completeTurn(session);
+      }
       this.#enqueue(serverId, {
         kind: "notification",
         sessionKey: event.sessionKey,
@@ -829,6 +857,23 @@ export class SessionRunnerClient {
     this.#reply(serverId, event, true, opened);
   }
 
+  /**
+   * Closes the idle sessions while memory is low. Without it, their processes could hold the memory that
+   * the queued turns wait for. The server opens and resumes a closed session at its next turn.
+   */
+  #closeIdle(): void {
+    if (this.#leaving || !this.#metrics?.lowMemory()) return;
+    const idleSince = this.#now() - IDLE_CLOSE_AFTER_MS;
+    for (const session of [...this.#sessions.values()].flatMap((sessions) => [...sessions.values()])) {
+      const { serverId, client, externalThreadId, sessionKey } = session;
+      if (session.turnActive || session.turns > 0 || session.running > 0 || session.lastUsedAt > idleSince) continue;
+      if (externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0) continue;
+      this.#drop(session);
+      this.#stopClient(client);
+      this.#enqueue(serverId, { kind: "exit", sessionKey, payload: RUNNER_IDLE_CLOSED_MESSAGE });
+    }
+  }
+
   async #request(serverId: string, event: SessionRunnerCallEvent, payload: DynamicRecord): Promise<void> {
     const session = this.#find(serverId, event.sessionKey);
     if (!session) return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
@@ -838,14 +883,15 @@ export class SessionRunnerClient {
       return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
     const raw = payload.params ?? {};
     if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
-    // Both versions hold a restart until turn/completed. Only v2 enforces the machine limit.
+    // Both versions hold a restart until turn/completed. Only v2 enforces the limit of the owner.
     const v2 = this.#options.servers().some((server) => server.serverId === serverId && isV2Server(server));
     const startsTurn = payload.method === "turn/start";
-    if (v2 && startsTurn && this.#activeTurns >= runnerMaxThreads())
-      return this.#fail(serverId, event, "refused", "This computer runs as many threads as it allows.");
+    if (v2 && startsTurn && threadLimitReached(this.#activeTurns, runnerMaxThreads()))
+      return this.#fail(serverId, event, "refused", RUNNER_FULL_MESSAGE);
     const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
+    session.lastUsedAt = this.#now();
     if (session.running === 1) this.#emitSessions();
     if (startsTurn) this.#startTurn(session);
     try {
@@ -869,10 +915,43 @@ export class SessionRunnerClient {
       } else {
         if (startsTurn) this.#completeTurn(session);
         const failure = classifyFailure(outcome.error);
+        // A stalled Codex turn can leave the process alive but unable to accept this thread.
+        // Only a refused start is safe to retry. Never retire a client with other work.
+        if (
+          startsTurn &&
+          failure.kind === "session-busy" &&
+          session.running === 1 &&
+          session.turns === 0 &&
+          session.externalThreadId !== null &&
+          session.client.replaceForNextTurn
+        ) {
+          const thread = session.externalThreadId;
+          const replace = await Effect.runPromise(
+            session.client.replaceForNextTurn([thread]).pipe(Effect.catchCause(() => Effect.succeed(false))),
+          );
+          if (
+            replace &&
+            session.running === 1 &&
+            session.turns === 0 &&
+            session.externalThreadId === thread &&
+            this.#drop(session)
+          ) {
+            logger.warn("Retired a provider after an abandoned turn blocked a start.", { provider: session.provider });
+            this.#stopClient(session.client);
+            // The host must forget the old client before it retries this unsent delivery.
+            this.#enqueue(serverId, {
+              kind: "exit",
+              sessionKey: session.sessionKey,
+              payload: "The provider on the computer stopped.",
+            });
+            return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
+          }
+        }
         this.#fail(serverId, event, failure.kind, failure.message);
       }
     } finally {
       session.running = Math.max(0, session.running - 1);
+      session.lastUsedAt = this.#now();
       if (session.running === 0 && this.#find(serverId, event.sessionKey) === session) this.#emitSessions();
     }
   }

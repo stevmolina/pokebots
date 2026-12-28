@@ -25,6 +25,7 @@ import File from "lucide-react-native/icons/file";
 import Folder from "lucide-react-native/icons/folder";
 import FolderPlus from "lucide-react-native/icons/folder-plus";
 import GitBranch from "lucide-react-native/icons/git-branch";
+import GitPullRequest from "lucide-react-native/icons/git-pull-request";
 import Globe from "lucide-react-native/icons/globe";
 import Info from "lucide-react-native/icons/info";
 import LayoutGrid from "lucide-react-native/icons/layout-grid";
@@ -47,6 +48,7 @@ import Settings from "lucide-react-native/icons/settings";
 import Share from "lucide-react-native/icons/share";
 import Star from "lucide-react-native/icons/star";
 import StarOff from "lucide-react-native/icons/star-off";
+import Tag from "lucide-react-native/icons/tag";
 import TextWrap from "lucide-react-native/icons/text-wrap";
 import Trash2 from "lucide-react-native/icons/trash";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -76,6 +78,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   "arrow.clockwise": RotateCw,
   "arrow.down": ArrowDown,
   "arrow.triangle.branch": GitBranch,
+  "arrow.triangle.pull": GitPullRequest,
   "arrow.up": ArrowUp,
   "arrow.up.arrow.down": ArrowUpDown,
   "arrow.up.circle": CircleArrowUp,
@@ -118,6 +121,7 @@ const ICONS: Partial<Record<string, LucideIcon>> = {
   "rectangle.portrait.and.arrow.right": LogOut,
   "square.and.arrow.up": Share,
   scope: Crosshair,
+  tag: Tag,
   "square.grid.2x2": LayoutGrid,
   star: Star,
   "star.slash": StarOff,
@@ -177,7 +181,7 @@ function MenuItem({ action, colors, onPressAction }: ItemProps) {
       <SubMenu isDisabled={attributes?.disabled}>
         <SubMenu.Trigger textValue={title}>
           {icon}
-          <Typography.Paragraph className="flex-1" weight="medium" numberOfLines={1} style={{ color }}>
+          <Typography.Paragraph className="flex-1" weight="medium" numberOfLines={2} style={{ color }}>
             {title}
           </Typography.Paragraph>
           <SubMenu.TriggerIndicator iconProps={{ color: colors.muted }} />
@@ -297,11 +301,11 @@ function OpenedMenu({
   takePendingOpen,
 }: OpenedMenuProps) {
   const tokens = useCSSVariable([
-    "--openbot-text-primary",
-    "--openbot-text-muted",
-    "--openbot-danger-text",
-    "--openbot-border-grouped",
-    "--openbot-bg-control-active",
+    "--pokebots-text-primary",
+    "--pokebots-text-muted",
+    "--pokebots-danger-text",
+    "--pokebots-border-grouped",
+    "--pokebots-bg-control-active",
   ]);
   const colors: MenuColors = {
     text: String(tokens[0]),

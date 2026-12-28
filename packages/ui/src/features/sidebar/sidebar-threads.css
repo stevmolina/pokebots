@@ -18,7 +18,7 @@
 .sidebar.sidebar-chat {
   --tree-line-x: calc(var(--tree-inset) + var(--tree-face) / 2);
   --tree-text-x: calc(var(--tree-inset) + var(--tree-face) + var(--tree-gap));
-  --tree-line: color-mix(in srgb, var(--openbot-text-primary) 16%, var(--openbot-bg-sidebar));
+  --tree-line: color-mix(in srgb, var(--pokebots-text-primary) 16%, var(--pokebots-bg-sidebar));
   --tree-stroke: 1.5px;
   --tree-reach: 6px;
 }

@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "Сменить чат: {title}",
   "conversation.chats.othersAsk": "Другие чаты ждут вас или содержат новые ответы",
   "conversation.chats.bringBack": "Вернуть",
-  "conversation.chats.state.interrupted": "Прервано",
   "conversation.sessions.new": "Новый чат",
   "conversation.sessions.main": "Основной чат",
   "conversation.sessions.actions": "Действия для {title}",
@@ -149,8 +148,7 @@ export const messages = {
   "conversation.threads.state.failed": "Не удалась",
   "conversation.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
   "conversation.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
-  "conversation.threads.hold.serverBusy":
-    "Ожидание. Этот компьютер выполняет столько ходов, сколько позволяет его память.",
+  "conversation.threads.hold.serverBusy": "Ожидание. Этот компьютер занят. Запуск, когда освободятся ресурсы.",
   "conversation.threads.hold.agentBusy": "Ожидание завершения другой работы этого агента.",
   "conversation.threads.hold.oneTurn": "Ожидание. Провайдер этого агента выполняет один ход за раз.",
   "conversation.sidePanel.closePanel": "Закрыть панель",

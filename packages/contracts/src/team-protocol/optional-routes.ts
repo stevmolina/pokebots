@@ -29,7 +29,9 @@ import { AGENT_QUEUE_TASK_CODECS } from "./agent-queue-task-v1";
 import { AGENT_QUEUE_WAITS_CODECS } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CODECS } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CODECS } from "./agent-speed-v1";
+import { AGENT_STEER_WAITS_CODECS } from "./agent-steer-waits-v1";
 import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
+import { AGENT_TASKS_SUMMARIES_CODECS } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CODECS } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CODECS } from "./agent-thread-branches-v1";
@@ -123,6 +125,7 @@ import { MEMORY_REVIEW_CODECS } from "./memory-review-v1";
 import { MESSAGE_DELETE_CODECS } from "./message-delete-v1";
 import { MESSAGE_PINS_CODECS } from "./message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CODECS } from "./message-queue-only-v1";
+import { MOBILE_CONNECTION_METRICS_CODECS } from "./mobile-connection-metrics-v1";
 import { MODEL_STEERING_CODECS } from "./model-steering-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CODECS } from "./onepassword-connector-v1";
@@ -152,6 +155,7 @@ import { PROVIDERS_SIGN_IN_V3_CODECS } from "./providers-v3";
 import { PROVIDERS_V4_CODECS } from "./providers-v4";
 import { PROVIDERS_V5_CODECS } from "./providers-v5";
 import { PROVIDERS_V8_CODECS } from "./providers-v8";
+import { PULLS_CODEC, PULLS_ROUTE } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CODECS } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-v1";
@@ -216,6 +220,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...BRAIN_CODECS,
   ...AGENT_ADMIN_CODECS,
   ...SHIPLY_CODECS,
+  [PULLS_ROUTE, PULLS_CODEC],
   ...AGENT_MEMORIES_CODECS,
   ...SKILLS_ADMIN_CODECS,
   ...SHARED_TABLES_CODECS,
@@ -246,6 +251,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...SKILL_LEARNING_CODECS,
   ...BROWSING_MEMORY_CODECS,
   ...PROMPT_CACHE_TTL_CODECS,
+  ...MOBILE_CONNECTION_METRICS_CODECS,
   ...MODEL_STEERING_CODECS,
   ...PROVIDER_MODEL_SOURCE_CODECS,
   ...MODEL_VISIBILITY_CODECS,
@@ -320,6 +326,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_REQUESTS_CODECS,
   ...AGENT_ACTIVE_QUEUES_CODECS,
   ...AGENT_QUEUE_WAITS_CODECS,
+  ...AGENT_STEER_WAITS_CODECS,
   ...AGENT_USAGE_LIMIT_CODECS,
   ...AGENT_PENDING_RUNTIME_CODECS,
   ...HERMES_IMPORT_CODECS,
@@ -420,6 +427,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...VOICE_DICTIONARY_CODECS,
   ...THREAD_SETTLEMENT_CODECS,
   ...AGENT_TASKS_SUMMARY_CODECS,
+  ...AGENT_TASKS_SUMMARIES_CODECS,
   ...WORKSPACE_BOOTSTRAP_CODECS,
 ]);
 

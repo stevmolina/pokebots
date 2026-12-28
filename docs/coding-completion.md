@@ -12,13 +12,14 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - "Implement ..." is a coding request for any object, except for things of people such as a hiring process or a budget. A request to build and to merge needs no other word about code.
 - "Do not merge that unrelated PR" sets no limit on this work. "Do not merge #12" limits only the work that has #12. Text that describes a feature ("support cancel and deploy", "workers must not merge ...") sets no limit either.
 - A link to a pull request is a part of the work only when the person asks to merge, ship or finish it. A link that shows an example or a cause is not. A merge from before the request does not answer a request for new code.
+- When the work was already merged before the request, the agent asks with `needs_user`. The question names that one pull request and has the option `Yes, it is already done`. After a "yes" that asks for no new code, the pull request belongs to the work and GitHub still has to confirm the merge.
 - A chat that a person started and that opens a pull request gets the same criteria, also when the message did not read as a coding request.
 - The chat of the request owns the work. Pull requests of its workers belong to it, also of workers of other agents. A worker cannot change or release the request.
 - Only GitHub proves a merge. The text of an agent never does.
 - GitHub can say "blocked" for a moment after the checks. A missing review becomes a question only after 10 minutes on the same commit. Requested changes are work for the agent.
 - When the budget of GitHub reads ends in a sweep, the work that waited longest goes first in the next one. A read that the budget stopped starts no timer, no wake and no question.
-- After the merge, the owner reports the result to the person. Then the chat is done.
-- Three wakes without progress give one question in Needs You with the reason. A question of the agent in the same chat comes first.
+- After the merge, the owner must send a completed reply that names the pull requests and their result. A completed turn alone is insufficient. A report that says TestFlight is pending or installation is unverified keeps the owner working.
+- Failed checks, stalled checks, missing deployment evidence and unfinished reports continue after three attempts, up to the existing limit of 24 wakes per message. Other blockers give one question after three wakes without progress. A question of the agent in the same chat comes first.
 - Stop, and Skip on such a question, pause the work. The next message of the person continues it. A restart is not a Stop, and neither is "Send now" on a queued message.
 - "Don't code yet", "stop, I will do it myself" and similar words pause it too. Then only a request to go on continues it: a new coding request, "merge it", "go ahead", "continue" or "yes".
 - A message that is canceled in the queue ends its request, or gives open work back its state before the message. An edited one is read again.

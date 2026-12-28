@@ -57,6 +57,7 @@ import {
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
+import { takeComposerFocus, takeComposerRequest, useComposerRequest } from "@/features/chat/model/composer-requests";
 import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
 import { setMainSession } from "@/features/chat/model/main-session";
 import {
@@ -82,6 +83,7 @@ import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
+import { SteerWaitLine } from "@/features/workspace/components/steer-wait-line";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
@@ -89,7 +91,7 @@ import {
   useBrowserRequests,
   useThreadWaits,
 } from "@/features/workspace/components/use-live-workspace";
-import { useMobileWorkspace } from "@/features/workspace/context/mobile-workspace-context";
+import { useMobileWorkspace, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { canUseChatActions, showsOnline } from "@/features/workspace/model/server-status";
@@ -108,6 +110,8 @@ const UNDO_TOP = 64;
 const NO_MESSAGES: never[] = [];
 /** The item of the thread's menu that opens the pinned messages. */
 const PINS_ACTION = "pinned-messages";
+/** The item of the thread's menu that opens the pull requests of the chats. */
+const PULLS_ACTION = "pull-requests";
 const NO_ALIASES: ReadonlyMap<string, string> = new Map();
 /**
  * One thread of an agent, laid out as the agent's chat: the same header, message list and composer.
@@ -208,6 +212,7 @@ function AgentTaskChat({
   // The thread's menu also opens the pinned messages of the agent's chats, on a host with `message-pins-v1`.
   const pins = useMessagePins(serverId, agentId);
   const pinsEnabled = pins.enabled;
+  const pullsEnabled = useMobileWorkspaceSelector((workspace) => workspace.canViewPullRequests(serverId));
   const pinnedMessageIds = useMemo(
     () => new Set(pins.pins.filter((pin) => pin.taskId === taskId).map((pin) => pin.messageId)),
     [pins.pins, taskId],
@@ -260,7 +265,7 @@ function AgentTaskChat({
     () =>
       conversation.data
         ? withQuestionContext(
-            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates),
+            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates, activeTurnId),
             activeTurnId,
           )
         : NO_MESSAGES,
@@ -454,6 +459,23 @@ function AgentTaskChat({
     task?.updatedAt ?? null,
   );
   const [draft, setDraft] = useState("");
+  // A question about a pull request that this thread linked comes back to its message field.
+  const composerChat = useMemo(
+    () => ({ kind: "agent" as const, serverId, id: agentId, taskId }),
+    [serverId, agentId, taskId],
+  );
+  const composerRequest = useComposerRequest((state) => state.request);
+  const composerFocus = useComposerRequest((state) => state.focus);
+  const [composerFocusVersion, setComposerFocusVersion] = useState(0);
+  useEffect(() => {
+    if (!isFocused || !composerRequest) return;
+    const request = takeComposerRequest(composerChat);
+    if (request) setDraft((current) => (current ? `${current}\n${request.text}` : request.text));
+  }, [isFocused, composerRequest, composerChat]);
+  useEffect(() => {
+    if (isFocused && composerFocus && takeComposerFocus(composerChat))
+      setComposerFocusVersion((version) => version + 1);
+  }, [isFocused, composerFocus, composerChat]);
   const [sendError, setSendError] = useState<string | null>(null);
   const { store: outbox, snapshot: outboxSnapshot } = useOutbox("task");
   const knownChecks = knownServerChecks(serverId);
@@ -663,11 +685,21 @@ function AgentTaskChat({
 
   const hold = task ? agentTaskHoldText(task, list.data?.limit ?? 1, t) : null;
   const pinsAction: MenuAction = { id: PINS_ACTION, title: t("mobile.chat.pins.title"), image: "pin" };
+  const pullsAction: MenuAction = { id: PULLS_ACTION, title: t("pulls.name"), image: "arrow.triangle.pull" };
   const actionsMenu = task
     ? {
         label: t("mobile.server.threads.actions"),
-        actions: pinsEnabled && !isDraft ? [...threadActions.menu(task), pinsAction] : threadActions.menu(task),
+        actions: [
+          ...threadActions.menu(task),
+          ...(pinsEnabled && !isDraft ? [pinsAction] : []),
+          ...(pullsEnabled && !isDraft ? [pullsAction] : []),
+        ],
         onPressAction: (id: string) => {
+          if (id === PULLS_ACTION) {
+            void haptics.impact("soft");
+            router.push({ pathname: "/pull-requests", params: { agentId, serverId, taskId } });
+            return;
+          }
           if (id !== PINS_ACTION) {
             threadActions.run(task, id);
             return;
@@ -686,6 +718,7 @@ function AgentTaskChat({
   ) : task ? (
     <View className="gap-3 pb-3">
       <QueueWaitLine serverId={serverId} agentId={agentId} task={task} hideReason={Boolean(hold)} />
+      <SteerWaitLine serverId={serverId} agentId={agentId} taskId={task.id} />
       {hold ? (
         <Typography.Paragraph type="body-xs" className="px-1 text-text-secondary">
           {hold}
@@ -745,6 +778,7 @@ function AgentTaskChat({
         />
         <SettleUndoBar top={insets.top + UNDO_TOP} />
         <ChatMessageList
+          pullRequestTaskId={taskId}
           bubbleSurface={String(background)}
           pullGesture={endPull.gesture}
           pullShift={endPull.shift}
@@ -897,7 +931,7 @@ function AgentTaskChat({
             <ChatComposer
               sendRetryVersion={0}
               replyTarget={null}
-              replyFocusVersion={0}
+              replyFocusVersion={composerFocusVersion}
               onCancelReply={() => {}}
               mentionAgents={serverAgents.filter((item) => item.id !== agentId)}
               mentionReferences={mentionReferences}

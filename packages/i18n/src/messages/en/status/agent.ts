@@ -180,6 +180,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.planStopped": "The agent stopped with open steps in its plan. Send a message to continue.",
   "status.agent.compactionContinues":
     "The connection stopped while the agent compacted its context. The agent continues.",
+  "status.agent.updateWorkNotResumed":
+    "The update stopped background work that did not continue by itself. Send a message to continue it.",
   "status.agent.providerExitContinues": "The agent stopped before it finished its answer. The agent continues.",
   "status.agent.updateRestartContinues": "Pokebots restarted to install an update. The agent continues.",
   "status.agent.branchTitle": "Branched chat",
@@ -191,4 +193,6 @@ export const messages = defineMessages("status.agent", {
     "Your agent {bot} passed on a request of another person in the room {room}, and {agent} wants to do this. Nothing runs before you approve it.",
   "status.agent.sharedRoomResult": "Only you see this result of {agent}. Do you want to share it in the room {room}?",
   "status.agent.importedChatTitle": "Imported chat",
+  "status.agent.subagentResumed": "Resumed subagent",
+  "status.agent.subagentProcessEnded": "The Claude process ended before this subagent finished.",
 });

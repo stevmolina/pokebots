@@ -783,6 +783,7 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Carregando o arquivo de instruções…",
   "mobile.agent.instructionsFile.unsupported":
     "Este host não pode editar o arquivo de instruções a partir de um dispositivo remoto.",
+  "mobile.agent.runOn.running": { one: "{count} em execução", other: "{count} em execução" },
   "mobile.agent.runOn.title": "Executar em",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Escolhe um computador quando você envia a primeira mensagem.",

@@ -6,22 +6,22 @@
 
 .storage-tier-meter {
   display: grid;
-  gap: var(--openbot-space-1-5);
-  margin: var(--openbot-space-1) 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-1-5);
+  margin: var(--pokebots-space-1) 0;
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .storage-tier-meter .ui-progress-fill {
-  background: var(--openbot-warning);
+  background: var(--pokebots-warning);
 }
 
 .storage-tier-meter[data-level="full"] .ui-progress-fill {
-  background: var(--openbot-danger);
+  background: var(--pokebots-danger);
 }
 
 .storage-tier-options.billing-lifecycle-timing {
-  margin: var(--openbot-space-2) 0 0;
+  margin: var(--pokebots-space-2) 0 0;
 }
 
 /* The label fills the row, so a click on the price also selects the tier. */
@@ -29,7 +29,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   min-width: 0;
 }
 
@@ -37,14 +37,14 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .storage-tier-option-price {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -60,8 +60,8 @@
 
 .storage-tier-error {
   margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-danger);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* Three actions do not fit at phone width, so they go to a second line. */

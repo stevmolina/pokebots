@@ -16,7 +16,7 @@ import {
 import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
 
-export type { ConversationMarkerExclusions } from "./database/conversation-queries";
+export type { ConversationMarkerExclusions, ConversationPageOptions } from "./database/conversation-queries";
 
 /** The rows that make a chat unread, by the rule that the apps use to move the read mark. */
 export const UNREAD_FILTER = [

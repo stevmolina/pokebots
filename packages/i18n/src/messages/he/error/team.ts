@@ -80,6 +80,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported": "החיבור הזה אינו יכול להציג מדוע שגרה מושהית.",
   "error.team.activeQueuesUnsupported": "חיבור זה לא יכול להציג את התורים של כל הסוכנים.",
   "error.team.queueWaitsUnsupported": "חיבור זה לא יכול להציג את ההודעות הממתינות.",
+  "error.team.steerWaitsUnsupported": "חיבור זה לא יכול לשלוח עכשיו הודעה ממתינה.",
   "error.team.routinesOnceUnsupported": "החיבור הזה אינו יכול לשמור שגרות חד-פעמיות.",
   "error.team.routineRunCommandUnsupported": "החיבור הזה אינו יכול לתת את פקודת ההרצה של שגרה.",
   "error.team.threadQueueUnsupported": "החיבור הזה אינו יכול להציג את התור של שרשור צדדי.",

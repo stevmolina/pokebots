@@ -10,6 +10,7 @@ import { Cause, Effect, Schema } from "effect";
 import { RequestTimeoutError } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { agentForThread } from "../agent-tasks/thread-runtime";
+import { sessionRunOn } from "../agent-threads/session-placement";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import { LineTooLongError } from "../jsonl";
@@ -27,6 +28,13 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import type { MailboxSync } from "./mailbox-sync";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProviderRuntime } from "./provider-runtime";
+import {
+  AGENT_RESUME_MAX_ATTEMPTS,
+  type AgentResume,
+  type RestartEntry,
+  type RestartThread,
+  restartThreadKey,
+} from "./restart-checkpoint";
 import { answeredRequestId } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
 import { isCodexMissingRollout, isCodexRolloutPending } from "./thread-items";
@@ -82,6 +90,11 @@ export interface BootRecoveryOptions {
   hooks: BootRecoveryHooks;
 }
 
+const noEntries: { entries: RestartEntry[]; abandoned: RestartEntry[] } = { entries: [], abandoned: [] };
+
+/** The mailbox key of the continuation of one checkpoint entry, so it queues one time. */
+const restartKey = (entryId: string) => `restart-continuation:${entryId}`;
+
 /**
  * Restart recovery: settles what the previous process left mid-flight.
  *
@@ -128,6 +141,9 @@ export class BootRecovery {
   readonly #orphanedDeliveryIds = new Set<string>();
   /** The orphaned deliveries that a restart into an update stopped, so each continues once. */
   readonly #restartedDeliveryIds = new Set<string>();
+  /** The checkpoint of this start, and its entries whose continuation the database does not hold yet. */
+  #resume: AgentResume | null = null;
+  readonly #restartEntries = new Map<string, RestartEntry>();
   /**
    * Do not read again, after the provider restarts, a history that is too large or that the
    * process has no rollout for.
@@ -189,6 +205,27 @@ export class BootRecovery {
     }
   }
 
+  /**
+   * The runner of these chats restarts into an update, so their background work stopped there. Each gets
+   * one continuation, as from a checkpoint, with no file: this process still runs. Call it after
+   * `continueDeliveriesOf`.
+   */
+  continueRunnerWork(threads: readonly RestartThread[]): void {
+    const id = crypto.randomUUID();
+    const at = new Date().toISOString();
+    for (const thread of threads) {
+      if (thread.stopped) {
+        // A cut turn that the user stopped ends as usual.
+        for (const deliveryId of thread.deliveryIds) this.#restartedDeliveryIds.delete(deliveryId);
+        continue;
+      }
+      if (!thread.background && thread.work.length === 0) continue;
+      const entry: RestartEntry = { ...thread, id: `${id}:${thread.threadId}`, at, attempts: 1 };
+      this.#markStoppedByUpdate(entry);
+      this.#restartEntries.set(entry.id, entry);
+    }
+  }
+
   readonly reconcileUnresolvedDeliveries = Effect.fn("BootRecovery.reconcileUnresolvedDeliveries")(function* (
     this: BootRecovery,
   ) {
@@ -231,7 +268,131 @@ export class BootRecovery {
         ),
       );
     }
+    yield* this.#continueRestartedWork();
   });
+
+  /** Settles each checkpoint entry: its continuation is in the database, or it does not continue. */
+  readonly #continueRestartedWork = Effect.fn("BootRecovery.continueRestartedWork")(function* (this: BootRecovery) {
+    for (const entry of [...this.#restartEntries.values()]) {
+      yield* this.#continueEntry(entry).pipe(
+        Effect.flatMap((done) =>
+          recoveryStep(() => {
+            if (!done) return;
+            this.#restartEntries.delete(entry.id);
+            this.#resume?.settle([entry.id]);
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.failCause(cause)
+            : reportOriginalFailure(cause, (failure) =>
+                this.#hooks.emitError("delivery_reconcile_failed", failure, entry.agentId),
+              ),
+        ),
+      );
+    }
+  });
+
+  /**
+   * The background work of one chat whose turns had ended: the request that started it goes back to
+   * the queue with a note, in the same session, as after a cut turn. False to try again later.
+   */
+  readonly #continueEntry = Effect.fn("BootRecovery.continueEntry")(function* (
+    this: BootRecovery,
+    entry: RestartEntry,
+  ) {
+    const key = restartKey(entry.id);
+    const target = yield* recoveryStep(() => {
+      if (this.#mailbox.restartContinued(key)) return true;
+      for (const id of entry.deliveryIds) {
+        const status = this.#mailbox.getDelivery(id)?.delivery.status;
+        if ((status === "starting" || status === "running") && this.#restartedDeliveryIds.has(id)) return false;
+        // Its cut turn continues or runs again, or it ended with no continuation.
+        if (status !== undefined && status !== "completed") return true;
+      }
+      // A turn with no request, as one that the provider started itself, continues too.
+      if (!entry.background && entry.work.length === 0 && !(entry.cut && entry.deliveryIds.length === 0)) return true;
+      const agent = this.#store.list().find((candidate) => candidate.id === entry.agentId);
+      if (!agent) return true;
+      const threadAgent = agentForThread(this.#store.database, agent, entry.threadId);
+      const session = this.#store.database.activeProviderSession(entry.threadId, entry.provider);
+      // The providers of this computer say nothing about a session on a runner.
+      const onRunner =
+        sessionRunOn(this.#store.database, agent.id, entry.threadId === agent.threadId ? null : entry.threadId) !==
+        null;
+      const sessionGone =
+        threadAgent.provider !== entry.provider ||
+        !session ||
+        (entry.sessionId !== null && session.externalSessionId !== entry.sessionId) ||
+        (!onRunner && this.#providers.signInRequired(entry.provider));
+      // A provider that is still starting can run it at its next readiness.
+      if (!sessionGone && !onRunner && !this.#providers.clientForAgent(threadAgent)) return false;
+      const turnIds = [entry.turnId, ...entry.work.map((item) => item.turnId)].filter((id) => id !== null);
+      const delivery = sessionGone
+        ? null
+        : this.#mailbox.lastCompletedDelivery(
+            agent.id,
+            turnIds,
+            (id) => (this.#hooks.deliveryThreadId?.(id) ?? agent.threadId) === entry.threadId,
+          );
+      if (!delivery || this.#hooks.requeueChannelWork?.(delivery.id) === false) {
+        this.#showNotResumed(entry);
+        return true;
+      }
+      // After a restart of this process, the continuation waits for the runner as a cut turn does.
+      const request = onRunner ? this.#mailbox.getDelivery(delivery.id)?.delivery : undefined;
+      if (request) this.#hooks.expectRunner?.(request);
+      return { agent, ...delivery };
+    });
+    if (typeof target === "boolean") return target;
+    yield* this.#mailbox
+      .requeueForRestart(target.id, target.turnId, { key, work: entry.work, background: true })
+      .pipe(toBootRecoveryFailed);
+    yield* recoveryStep(() => {
+      const snapshot = structuredClone(this.#conversation.ensureSnapshot(target.agent.id, entry.threadId));
+      this.#mailboxSync.syncDeliveryMessage(snapshot, target.id);
+      const request = snapshot.messages.find((message) => message.id === target.id);
+      snapshot.revision = this.#store.database.persistConversationChanges({
+        agentId: target.agent.id,
+        threadId: entry.threadId,
+        activeTurnId: snapshot.activeTurnId,
+        changedMessages: request ? [request] : [],
+        eventType: "turn.continued-after-update",
+        detail: { turnId: target.turnId },
+      });
+      this.#conversation.setSnapshot(target.agent.id, snapshot);
+      this.#conversation.publishConversation(snapshot);
+      this.#mailboxSync.emitQueue(target.agent.id);
+    });
+    return true;
+  });
+
+  /** A line in the chat: work that the update stopped does not continue by itself. */
+  #showNotResumed(entry: Pick<RestartEntry, "id" | "agentId" | "threadId" | "turnId">): void {
+    if (!this.#store.list().some((agent) => agent.id === entry.agentId)) return;
+    const snapshot = structuredClone(this.#conversation.ensureSnapshot(entry.agentId, entry.threadId));
+    const line: ConversationMessage = {
+      id: `${entry.id}:not-resumed`,
+      author: "system",
+      source: "system",
+      status: "completed",
+      createdAt: new Date().toISOString(),
+      itemType: PLAN_CONTINUATION_ITEM_TYPE,
+      text: sourceText("status.agent.updateWorkNotResumed"),
+    };
+    if (snapshot.messages.some((message) => message.id === line.id)) return;
+    snapshot.messages.push(line);
+    snapshot.revision = this.#store.database.persistConversationChanges({
+      agentId: entry.agentId,
+      threadId: entry.threadId,
+      activeTurnId: snapshot.activeTurnId,
+      changedMessages: [line],
+      eventType: "turn.not-resumed-after-update",
+      detail: { turnId: entry.turnId },
+    });
+    this.#conversation.setSnapshot(entry.agentId, snapshot);
+    this.#conversation.publishConversation(snapshot);
+  }
 
   /**
    * The turn of this delivery in the provider history. Null when the history does not have it, and
@@ -339,7 +500,10 @@ export class BootRecovery {
       yield* recoveryStep(() => this.#mailboxSync.emitQueue(delivery.recipientAgentId));
       return true;
     }
-    yield* this.#mailbox.requeueForRestart(delivery.id, turnId).pipe(toBootRecoveryFailed);
+    const entry = [...this.#restartEntries.values()].find((item) => item.deliveryIds.includes(delivery.id));
+    yield* this.#mailbox
+      .requeueForRestart(delivery.id, turnId, entry ? { key: restartKey(entry.id), work: entry.work } : {})
+      .pipe(toBootRecoveryFailed);
     yield* recoveryStep(() => {
       const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
       // Only a turn that a runner ran is still open here: a start of this process closed the others.
@@ -584,11 +748,13 @@ export class BootRecovery {
     });
   }
 
-  /** `continueTurns`: a restart into an update stopped the turns, so they continue. */
-  recoverPersistedTurns(continueTurns = false): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+  /** `resume`: a restart into an update stopped the turns and background work, so they continue. */
+  recoverPersistedTurns(resume?: AgentResume): void {
+    const unresolved = this.#mailbox.unresolvedDeliveries();
+    const { entries, abandoned } = resume ? this.#restartedEntries(resume, unresolved) : noEntries;
+    for (const { delivery } of unresolved) {
       this.#orphanedDeliveryIds.add(delivery.id);
-      if (!continueTurns) continue;
+      if (!entries.some((entry) => !entry.stopped && entry.deliveryIds.includes(delivery.id))) continue;
       this.#restartedDeliveryIds.add(delivery.id);
       this.#hooks.expectRunner?.(delivery);
     }
@@ -596,6 +762,8 @@ export class BootRecovery {
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
       const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
+      const stoppedEntry = entries.find((entry) => entry.agentId === agent.id && entry.threadId === agent.threadId);
+      if (turnId && stoppedEntry?.turnId === turnId) stoppedEntry.cut = true;
       // A running turn that is not the thread's active turn has no writer left, and no turn of
       // this process runs yet, so the recovery write below closes it too (#2214).
       const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
@@ -615,7 +783,117 @@ export class BootRecovery {
       snapshot.activeTurnId = null;
       snapshot.revision = revision;
       this.#conversation.setSnapshot(agent.id, snapshot);
+      // A late provider turn can have neither a checkpoint entry nor an unresolved request.
+      // Report it once. An older completed request in the same chat may be unrelated.
+      if (turnId && resume?.fresh && !stoppedEntry && !abandoned.some((entry) => entry.threadId === agent.threadId)) {
+        this.#showNotResumed({
+          id: `${resume.checkpointId}:${agent.threadId}`,
+          agentId: agent.id,
+          threadId: agent.threadId,
+          turnId,
+        });
+      }
     }
+    if (!resume) return;
+    this.#resume = resume;
+    this.#restartEntries.clear();
+    for (const entry of entries) {
+      if (entry.stopped) continue;
+      this.#markStoppedByUpdate(entry);
+      this.#restartEntries.set(entry.id, entry);
+    }
+    // Stored before a provider starts, so a crash from here on reads the same entries again.
+    resume.save([...this.#restartEntries.values()]);
+    for (const entry of abandoned) this.#showNotResumed(entry);
+  }
+
+  /**
+   * The checkpoint entries of this start. A first read also takes each turn that is open now: the
+   * restart stopped it, also one that began after the checkpoint, and a mark of an older app has no
+   * entries at all. A later read takes only what is listed, so a turn that a crash cut stays cut.
+   */
+  #restartedEntries(
+    resume: AgentResume,
+    unresolved: readonly DeliveryContext[],
+  ): { entries: RestartEntry[]; abandoned: RestartEntry[] } {
+    // A copy: this changes the entries before they are stored.
+    const byThread = new Map(
+      structuredClone(resume.entries).map((entry): [string, RestartEntry] => [restartThreadKey(entry), entry]),
+    );
+    if (resume.fresh)
+      for (const { delivery } of unresolved) {
+        const stored = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? stored?.threadId;
+        if (!stored || !threadId) continue;
+        const key = restartThreadKey({ agentId: stored.id, threadId });
+        const provider = agentForThread(this.#store.database, stored, threadId).provider;
+        const entry = byThread.get(key) ?? {
+          id: `${resume.checkpointId}:${threadId}`,
+          at: resume.at,
+          attempts: resume.attempts,
+          agentId: stored.id,
+          threadId,
+          provider,
+          sessionId: this.#store.database.activeProviderSession(threadId, provider)?.externalSessionId ?? null,
+          turnId: delivery.turnId,
+          deliveryIds: [],
+          work: [],
+        };
+        if (!entry.deliveryIds.includes(delivery.id)) entry.deliveryIds.push(delivery.id);
+        byThread.set(key, entry);
+      }
+    const exhausted = (entry: RestartEntry) => resume.exhausted || entry.attempts > AGENT_RESUME_MAX_ATTEMPTS;
+    const all = [...byThread.values()];
+    return {
+      entries: all.filter((entry) => !exhausted(entry)),
+      abandoned: all.filter((entry) => !entry.stopped && exhausted(entry)),
+    };
+  }
+
+  /** The cards of the subagents that the restart stopped say so, and drop those that ended before it. */
+  #markStoppedByUpdate(entry: RestartEntry): void {
+    const turnIds = [...new Set(entry.work.flatMap((item) => (item.turnId ? [item.turnId] : [])))];
+    if (turnIds.length === 0) return;
+    const ended = new Set<string>();
+    const changed = this.#store.database
+      .readConversationMessages(
+        entry.agentId,
+        entry.threadId,
+        turnIds.map((turnId) => `${turnId}:subagents`),
+      )
+      .flatMap((message) => {
+        const next = structuredClone(message);
+        let edited = false;
+        for (const subagent of next.subagents ?? []) {
+          const item = entry.work.find((work) => work.toolUseId === subagent.id || work.taskId === subagent.id);
+          if (!item) continue;
+          if (subagent.status === "completed" || subagent.status === "failed") {
+            ended.add(item.taskId);
+            continue;
+          }
+          subagent.status = "stopped";
+          subagent.endedAt ??= new Date().toISOString();
+          subagent.error = sourceText("error.agent.subagentStoppedByUpdate");
+          edited = true;
+        }
+        return edited ? [next] : [];
+      });
+    if (ended.size > 0) {
+      entry.work = entry.work.filter((item) => !ended.has(item.taskId));
+      if (entry.work.length === 0) delete entry.background;
+    }
+    if (changed.length === 0) return;
+    const snapshot = structuredClone(this.#conversation.ensureSnapshot(entry.agentId, entry.threadId));
+    replaceMessages(snapshot, changed);
+    snapshot.revision = this.#store.database.persistConversationChanges({
+      agentId: entry.agentId,
+      threadId: entry.threadId,
+      activeTurnId: snapshot.activeTurnId,
+      changedMessages: changed,
+      eventType: "turn.interrupted-by-restart",
+      detail: { turnId: entry.turnId },
+    });
+    this.#conversation.setSnapshot(entry.agentId, snapshot);
   }
 
   readonly backfillProviderHistory = Effect.fn("BootRecovery.backfillProviderHistory")(function* (this: BootRecovery) {

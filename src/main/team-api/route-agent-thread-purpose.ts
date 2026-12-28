@@ -1,4 +1,4 @@
-import { agentAccessRank } from "@pokebots/contracts/ipc";
+import { type AgentTasksSnapshot, agentAccessRank } from "@pokebots/contracts/ipc";
 import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
 import {
   AGENT_THREAD_PURPOSE_CAPABILITY,
@@ -41,6 +41,20 @@ export async function routeAgentThreadPurpose(
     tasks.promoteTask({ agentId, taskId });
     return json(200, {});
   }
+  return json(200, {
+    agentId,
+    threads: threadPurposes(context, tasks, tasks.listTasks(agentId), hiddenAgentIds),
+  });
+}
+
+/** The threads with a recorded purpose, and the parent chats that this member can use. */
+export function threadPurposes(
+  context: TeamApiRequestContext,
+  tasks: Pick<TeamApiAgentTasks, "listAgents" | "orphanTaskIds">,
+  { agentId, tasks: threads }: Pick<AgentTasksSnapshot, "agentId" | "tasks">,
+  hiddenAgentIds: ReadonlySet<string>,
+): AgentThreadPurposeEntry[] {
+  const { capabilities } = context;
   const orphans = tasks.orphanTaskIds(agentId);
   const homed = capabilities.has(AGENT_THREAD_HOME_CAPABILITY);
   const home = {
@@ -49,9 +63,8 @@ export async function routeAgentThreadPurpose(
     parentThreadId: tasks.listAgents().find((agent) => agent.id === agentId)?.threadId ?? agentId,
     parentTitle: null,
   };
-  const threads = tasks
-    .listTasks(agentId)
-    .tasks.flatMap(({ id, purpose, parent }): AgentThreadPurposeEntry[] => {
+  return threads
+    .flatMap(({ id, purpose, parent }): AgentThreadPurposeEntry[] => {
       if (!purpose) return [];
       const shown =
         parent &&
@@ -64,5 +77,4 @@ export async function routeAgentThreadPurpose(
       return homed ? [{ taskId: id, purpose, parent: home }] : [];
     })
     .slice(0, AGENT_THREAD_PURPOSE_LIMIT);
-  return json(200, { agentId, threads });
 }

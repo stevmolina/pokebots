@@ -5,8 +5,8 @@
 // It gives each script:
 // - a stand-in `claude` executable. It logs the working folder, the session and the text of every user
 //   message. A prompt can ask for a behavior: `[turn:ID]` names the answer ("Done: ID"), `[write:NAME]`
-//   writes the file NAME in the working folder, and `[wait]` holds the answer until the file `release`
-//   exists in the temporary folder.
+//   writes the file NAME in the working folder, `[spawn]` starts a background subagent "Survey ID" that
+//   never ends, and `[wait]` holds the answer until the file `release` exists in the temporary folder.
 // - `createHome()`: the real `AgentService` on a temporary profile, with `SessionRunnerHost` linked to
 //   `SessionRunnerClient`s directly (no HTTP). An event goes to `handleCall` of the client, and a
 //   message of the client goes to `setState` or `receive` of the host, as the Team API routes do.
@@ -26,9 +26,11 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { Effect } from "effect";
+import type { AgentResume } from "../src/backend/agent/restart-checkpoint";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { HostMemory } from "../src/backend/host-memory";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -75,6 +77,10 @@ if (args.includes("--version")) {
   process.stdout.write("2.1.302 (Claude Code)\\n");
   process.exit(0);
 }
+if (args[0] === "auth" && args[1] === "status") {
+  process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", email: "claude@example.com" }));
+  process.exit(0);
+}
 const option = (name) => {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
   if (index < 0) return null;
@@ -93,6 +99,20 @@ const finish = (tag) => {
   write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0.01, usage, permission_denials: [] });
 };
+const spawn = (title) => {
+  const id = "toolu_" + randomUUID();
+  const task = "task-" + randomUUID().slice(0, 8);
+  const own = { session_id: sessionId, uuid: randomUUID() };
+  write({ ...own, type: "assistant", parent_tool_use_id: null, message: { id: "msg_" + randomUUID(), type: "message",
+    role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 },
+    content: [{ type: "tool_use", id, name: "Agent", input: { description: title, prompt: "Look.", run_in_background: true } }] } });
+  write({ ...own, type: "user", parent_tool_use_id: null, tool_use_result: { isAsync: true },
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Launched." }] } });
+  write({ ...own, type: "system", subtype: "task_started", task_id: task, run_id: "run-1", tool_use_id: id,
+    description: title, task_type: "local_agent", is_backgrounded: true });
+  write({ ...own, type: "system", subtype: "background_tasks_changed",
+    tasks: [{ task_id: task, run_id: "run-1", task_type: "local_agent", description: title }] });
+};
 const turn = (message) => {
   const content = message.message?.content;
   const blocks = typeof content === "string" ? [content]
@@ -105,11 +125,13 @@ const turn = (message) => {
   log({ event: "turn", pid: process.pid, cwd: process.cwd(), resume, sessionId, tag, blocks });
   const written = /\\[write:([A-Za-z0-9._-]+)\\]/.exec(own);
   if (written) fs.writeFileSync(path.join(process.cwd(), written[1]), "content of " + written[1] + " from " + tag + "\\n");
+  if (own.includes("[spawn]")) spawn("Survey " + tag);
   if (!own.includes("[wait]")) return finish(tag);
   const timer = setInterval(() => {
     if (!fs.existsSync(${JSON.stringify(releaseFile)})) return;
     clearInterval(timer);
     finish(tag);
+    fs.writeFileSync(path.join(${JSON.stringify(root)}, "finished-" + tag), "");
   }, 50);
 };
 log({ event: "start", pid: process.pid, cwd: process.cwd(), resume, sessionId });
@@ -125,7 +147,7 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models: [{value: ${JSON.stringify(CLAUDE_MODEL)}, displayName: "Claude"}] } } });
     else if (message.type === "user") turn(message);
   }
 });
@@ -282,6 +304,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 
   canReleaseProcess = () => this.#real.canReleaseProcess();
 
+  runningBackgroundWork = (externalThreadId: string) => this.#real.runningBackgroundWork(externalThreadId);
+
   releaseThread(externalThreadId: string, resumes?: boolean) {
     return this.#real.releaseThread(externalThreadId, resumes);
   }
@@ -324,6 +348,16 @@ export function newClaudeClient(): AgentClient {
 
 // ---- the runners ----
 
+/** Readings of a machine with room, so the load of the computer that runs the check holds no turn. */
+export const HEALTHY_MACHINE = {
+  readMachine: async () => ({
+    cpuPercent: 10,
+    memoryAvailableBytes: 8 * 1_073_741_824,
+    diskFreeBytes: 40 * 1_073_741_824,
+  }),
+  checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+};
+
 /** What the host got from a runner on its `out` route, in order, for a test that reads the raw answers. */
 export interface RunnerLink {
   readonly runnerId: string;
@@ -333,7 +367,13 @@ export interface RunnerLink {
   /** What the host side saw. */
   readonly out: SessionRunnerOutMessage[];
   /** The state bodies that the runner sent, in order. */
-  readonly states: Array<{ runnerId: string; available: boolean; machineName: string; providers: string[] }>;
+  readonly states: Array<{
+    runnerId: string;
+    available: boolean;
+    machineName: string;
+    providers: string[];
+    busy?: boolean;
+  }>;
   /**
    * `enabled` is the switch of the server on this runner: a test changes it, then calls
    * `client.reconcile()`. `connected` is false while the link sends nothing to the runner.
@@ -371,6 +411,9 @@ export interface Home {
     /** Runs in place of a pause that reaches the host, for a host that does not answer it. */
     pauseFails?: boolean;
     readHistory?: ReadProviderHistory;
+    /** The clock and the machine readings of the runner, for a check that controls them. */
+    now?: () => number;
+    metricsDeps?: ConstructorParameters<typeof ClientClass>[0]["metricsDeps"];
     /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
     wrapClient?: (client: AgentClient) => AgentClient;
   }): RunnerLink;
@@ -409,8 +452,12 @@ export async function createHome(
     awayMs?: number;
     pairingDir?: string;
     storePath?: string;
-    continueTurns?: boolean;
+    continueTurns?: boolean | AgentResume;
     agentIds?: Set<string>;
+    /** The resource guard of the home, for the service and for the host, as a server has one. */
+    memory?: HostMemory;
+    /** More options of the host, such as what Auto may run on the home. */
+    hostOptions?: ConstructorParameters<typeof HostClass>[0];
   } = {},
 ): Promise<Home> {
   const database = new OpenBotDatabase(userData);
@@ -423,15 +470,18 @@ export async function createHome(
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    ...(options.memory ? { hostMemory: options.memory } : {}),
   });
   const host = new HostClass({
     pairingDir: options.pairingDir ?? null,
     ...(options.storePath ? { storePath: options.storePath } : {}),
     ...(options.awayMs ? { awayMs: options.awayMs } : {}),
+    ...(options.memory ? { homeStartRoom: () => options.memory?.startRoom?.() ?? null } : {}),
+    ...options.hostOptions,
   });
   // As the app does: the runners are set before the agents start, and the Team API attaches after it.
   service.setSessionRunners(host);
-  await runCauseEffect(service.initialize({ continueTurns: options.continueTurns === true }));
+  await runCauseEffect(service.initialize({ continueTurns: options.continueTurns ?? false }));
   const agentIds = options.agentIds ?? new Set<string>();
   const links = new Map<string, RunnerLink>();
   const ignores = new Map<string, (event: SessionRunnerCallEvent) => boolean>();
@@ -507,6 +557,8 @@ export async function createHome(
       machineName: () => options.machineName,
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
+      ...(options.now ? { now: options.now } : {}),
+      metricsDeps: options.metricsDeps ?? HEALTHY_MACHINE,
     });
     // The id the host knows: each server gets its own.
     const link: RunnerLink = {

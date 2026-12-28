@@ -47,10 +47,10 @@ export function WorkflowRow({
   const { t, format } = useText();
   const { theme } = useUniwind();
   const [muted, control, iconColor, iconBackground] = useCSSVariable([
-    "--openbot-text-grouped-secondary",
-    "--openbot-bg-control",
-    "--openbot-file-default",
-    "--openbot-file-default-soft",
+    "--pokebots-text-grouped-secondary",
+    "--pokebots-bg-control",
+    "--pokebots-file-default",
+    "--pokebots-file-default-soft",
   ]);
   const menu = useRef<MenuComponentRef | null>(null);
   // The iOS menu host takes the size of its content, so the row gets the width of its slot.

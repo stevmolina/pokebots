@@ -1,4 +1,4 @@
-import { type ChatActivity, chatListText } from "@pokebots/team-client/chat-state";
+import { type ChatActivity, chatFailed, chatListText } from "@pokebots/team-client/chat-state";
 import { useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -80,24 +80,22 @@ function WorkingIcon({ activity }: { activity: ChatActivity }) {
 
 /**
  * The mark at the end of a chat row: the live step of a working chat, or the muted status word of a chat
- * that needs the member. An unread chat has no mark: its row shows the title in semibold.
+ * that needs the member or failed. An unread chat has no mark: its row shows the title in semibold.
  */
 export function ChatActivityMark({ chat }: { chat: AgentChat }) {
   const { t } = useText();
   if (chat.state === "working") return <WorkingIcon activity={chat.activity ?? "working"} />;
-  if (chat.state !== "needsYou") return null;
-  const label =
-    chat.wait === "takeover"
+  const failed = chat.place !== "settled" && chatFailed(chat, chat.state);
+  if (chat.state !== "needsYou" && !failed) return null;
+  const label = failed
+    ? t("common.chatActivity.failed")
+    : chat.wait === "takeover"
       ? t("mobile.agent.list.waiting.action.takeover")
       : chat.wait === "approval"
         ? t("common.chatActivity.approve")
         : chat.wait === "question"
           ? t("common.chatActivity.reply")
-          : chat.phase === "limited"
-            ? t("common.chatActivity.limited")
-            : chat.phase === "interrupted"
-              ? t("common.chatActivity.interrupted")
-              : t("common.chatActivity.failed");
+          : t("common.chatActivity.limited");
   return (
     <Typography.Paragraph type="body-sm" className="text-muted">
       {label}

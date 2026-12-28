@@ -6,12 +6,12 @@ import {
   parseHostTurnLimitsInput,
 } from "@pokebots/contracts/ipc";
 
-/** Preview has one host, so every server shares these limits. The automatic total is a server's 8. */
+/** Preview has one host, so every server shares these limits. Automatic has no fixed total. */
 export function createMockHostTurnLimits(): Pick<HostAdminDesktopApi, "getTurnLimits" | "setTurnLimits"> {
   let limits: HostTurnLimitsInput = { turnLimit: null, agentTaskLimit: null };
   const snapshot = (): HostTurnLimits => ({
     ...limits,
-    automaticTurnLimit: 8,
+    automaticTurnLimit: null,
     defaultAgentTaskLimit: AGENT_TASK_LIMIT_DEFAULT,
   });
   return {

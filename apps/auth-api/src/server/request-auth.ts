@@ -416,19 +416,30 @@ export function requestApnsRelay(): {
   allowNotification(hostId: string): Effect.Effect<boolean, AuthOperationError>;
 } | null {
   const bindings = requireWorkerBindings(env);
-  const { APNS_PRIVATE_KEY, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC, APNS_ORIGIN, LIVE_ACTIVITY_RATE_LIMITER } = bindings;
+  const {
+    APNS_PRIVATE_KEY,
+    APNS_KEY_ID,
+    APNS_TEAM_ID,
+    APNS_TOPIC,
+    APNS_ORIGIN,
+    APNS_FETCH,
+    LIVE_ACTIVITY_RATE_LIMITER,
+  } = bindings;
   if (!APNS_PRIVATE_KEY || !APNS_KEY_ID || !APNS_TEAM_ID || !APNS_TOPIC || !LIVE_ACTIVITY_RATE_LIMITER) return null;
   const origin = developmentApnsOrigin(APNS_ORIGIN);
   const limit = relayLimit(LIVE_ACTIVITY_RATE_LIMITER);
   return {
-    sender: sharedApnsSender({
-      // A deploy passes the key as one line, with `\n` for each line break.
-      privateKey: APNS_PRIVATE_KEY.replaceAll("\\n", "\n"),
-      keyId: APNS_KEY_ID,
-      teamId: APNS_TEAM_ID,
-      topic: APNS_TOPIC,
-      ...(origin ? { origin } : {}),
-    }),
+    sender: sharedApnsSender(
+      {
+        // A deploy passes the key as one line, with `\n` for each line break.
+        privateKey: APNS_PRIVATE_KEY.replaceAll("\\n", "\n"),
+        keyId: APNS_KEY_ID,
+        teamId: APNS_TEAM_ID,
+        topic: APNS_TOPIC,
+        ...(origin ? { origin } : {}),
+      },
+      origin ? undefined : APNS_FETCH,
+    ),
     allow: (hostId) => limit(`host:${hostId}`),
     allowNotification: (hostId) => limit(`notification:host:${hostId}`),
   };

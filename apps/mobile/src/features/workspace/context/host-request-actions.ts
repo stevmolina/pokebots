@@ -1,6 +1,7 @@
 import { isAvatarMimeType } from "@pokebots/contracts/avatar-images";
 import { BRAIN_CAPABILITY, BRAIN_ROUTE, decodeBrainResponse } from "@pokebots/contracts/brain";
 import {
+  type AgentTaskReadState,
   type AgentTasksSnapshot,
   AUTO_MACHINE_ID,
   type AvatarColor,
@@ -38,6 +39,7 @@ import {
   isRoutineRun,
   LEGACY_RESPONSE_STYLE,
   localQueueWaits,
+  localSteerWaits,
   MCP_SERVERS_CAPABILITY,
   queueWaitsFromQueues,
   type RoutineCalendarOwner,
@@ -110,9 +112,15 @@ import {
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
+import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -249,6 +257,7 @@ import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v1";
+import { decodePullResult, PULLS_CAPABILITY, PULLS_ROUTE } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import {
   decodeRoomsListeningResponse,
@@ -299,6 +308,7 @@ import type { MobileTextKey } from "@pokebots/i18n/mobile";
 import { sourceText } from "@pokebots/i18n/source";
 import { readHostAnalytics } from "@pokebots/team-client";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
+import { AgentThreadLists, readAgentTasksSummaries } from "@pokebots/team-client/agent-thread-lists";
 import { geminiLiveHostRequests } from "@pokebots/team-client/gemini-live-call";
 import { readPlanLimits } from "@pokebots/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@pokebots/team-client/remote-peer";
@@ -561,6 +571,8 @@ type HostRequestActions = Pick<
   | "searchFiles"
   | "loadAgentTasks"
   | "loadQueueWaits"
+  | "loadSteerWaits"
+  | "sendSteerNow"
   | "loadAgentTaskConversation"
   | "startAgentTask"
   | "runQueuedMessageAsTask"
@@ -670,6 +682,7 @@ type HostRequestActions = Pick<
   | "roomsRequest"
   | "agentComputer"
   | "shiply"
+  | "pullRequests"
   | "loadVault"
   | "loadVaultCodes"
   | "saveVaultItem"
@@ -840,6 +853,7 @@ export function createHostRequestChecks(
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
     canUseShiply: (serverId) => has(serverId, SHIPLY_CAPABILITY),
+    canViewPullRequests: (serverId) => has(serverId, PULLS_CAPABILITY),
     canUseRooms: (serverId) =>
       options?.directRooms === true ||
       has(serverId, ROOMS_CAPABILITY) ||
@@ -1091,6 +1105,77 @@ export function createHostRequestActions({
   const checks = createHostRequestChecks(capabilities, {
     directRooms: Boolean(directRooms),
   });
+  /** The threads of one agent on the released routes, for a host without `agent-tasks-summaries-v1`. */
+  const readTaskList = async (
+    serverId: string,
+    agentId: string,
+  ): Promise<{ snapshot: AgentTasksSnapshot; reads?: AgentTaskReadState[] | undefined }> => {
+    const bundled = has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY);
+    const { snapshot: tasks, reads } = bundled
+      ? mergeAgentTasksSummary(
+          await request("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId }, serverId),
+        )
+      : { snapshot: await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId)), reads: undefined };
+    if (tasks.tasks.length === 0) return { snapshot: tasks, reads };
+    // Purpose and pending runtime are separate even on a host with the summary.
+    const withPurposes = async (snapshot: AgentTasksSnapshot) =>
+      has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
+        ? runTeamRequest(readAgentThreadPurposes(threadPurposeApi(serverId), snapshot))
+        : snapshot;
+    const withPending = (snapshot: AgentTasksSnapshot) =>
+      has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY) && has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+        ? runTeamRequest(readPendingThreadRuntimes(threadRuntimeApi(serverId), snapshot))
+        : snapshot;
+    if (bundled) return { snapshot: await withPending(await withPurposes(tasks)), reads };
+    // Only a running thread that an agent started can be a worker of another chat.
+    const listed =
+      has(serverId, AGENT_WORKERS_CAPABILITY) &&
+      tasks.tasks.some((task) => task.activeTurnId && task.origin === "agent")
+        ? withAgentWorkers(
+            tasks,
+            await request("POST", AGENT_WORKERS_ROUTES.list, decodeAgentWorkers, { agentId }, serverId),
+          )
+        : tasks;
+    const parented =
+      has(serverId, AGENT_THREAD_LINEAGE_CAPABILITY) && tasks.tasks.some((task) => task.origin === "agent")
+        ? withAgentThreadLineage(listed, await runTeamRequest(listAgentThreadLineage(tasksApi(serverId), agentId)))
+        : listed;
+    const linked = await withPurposes(parented);
+    const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
+      ? withAgentThreadRequests(
+          linked,
+          await request("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }, serverId),
+        )
+      : linked;
+    const branched = has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
+      ? withAgentThreadBranches(
+          snapshot,
+          await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId)),
+        )
+      : snapshot;
+    // A thread that picked its own model shows it; one that follows its agent shows none.
+    if (!has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) return { snapshot: branched };
+    const withRuntime = withAgentThreadRuntimes(
+      branched,
+      await runTeamRequest(listAgentThreadRuntimes(threadRuntimeApi(serverId), agentId)),
+    );
+    return { snapshot: await withPending(withRuntime) };
+  };
+  const threadLists = new Map<string, AgentThreadLists>();
+  /** The thread lists of one server, which reads the lists of many agents in one request. */
+  const threadListsOf = (serverId: string): AgentThreadLists => {
+    const known = threadLists.get(serverId);
+    if (known) return known;
+    const lists = new AgentThreadLists({
+      paged: () => has(serverId, AGENT_TASKS_SUMMARIES_CAPABILITY),
+      readsWithList: () => has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY),
+      page: async (body) => readAgentTasksSummaries(tasksApi(serverId), body),
+      list: (agentId) => readTaskList(serverId, agentId),
+      reads: async (agentId) => runTeamRequest(listAgentThreadReads(threadReadsApi(serverId), agentId)),
+    });
+    threadLists.set(serverId, lists);
+    return lists;
+  };
   const actions: HostRequestActions = {
     roomsRequest: (input, serverId, profile) =>
       directRooms
@@ -1108,6 +1193,8 @@ export function createHostRequestActions({
               decodeRoomsResultFromHost,
               input,
             ),
+    pullRequests: async (input, serverId) =>
+      capabilityApi(serverId, PULLS_CAPABILITY, "pulls.unsupported")("POST", PULLS_ROUTE, decodePullResult, input),
     shiply: createShiplyPort((serverId) => capabilityApi(serverId, SHIPLY_CAPABILITY, "mobile.shiply.notSupported")),
     agentComputer: createAgentComputerPort(
       (serverId) => (method, path, decode, body) =>
@@ -1616,60 +1703,30 @@ export function createHostRequestActions({
       const { queues } = await request("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {}, serverId);
       return { waits: queueWaitsFromQueues(queues), live: false };
     },
+    loadSteerWaits: async (serverId) => {
+      if (!has(serverId, AGENT_STEER_WAITS_CAPABILITY)) return [];
+      return localSteerWaits(
+        await request("GET", AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse, undefined, serverId),
+      );
+    },
+    sendSteerNow: async ({ agentId, deliveryId, turnId }, serverId) => {
+      await request(
+        "POST",
+        AGENT_STEER_WAITS_ROUTES.sendNow,
+        () => undefined,
+        { agentId, deliveryId, expectedTurnId: turnId },
+        serverId,
+      );
+    },
     loadAgentTasks: async (agentId, serverId) => {
-      const bundled = has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY);
-      const tasks = bundled
-        ? mergeAgentTasksSummary(
-            await request("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId }, serverId),
-          ).snapshot
-        : await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
-      if (tasks.tasks.length === 0) return tasks;
-      // Purpose and pending runtime are separate even on a host with the summary.
-      const withPurposes = async (snapshot: AgentTasksSnapshot) =>
-        has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
-          ? withKnownPurposes(
-              await runTeamRequest(readAgentThreadPurposes(threadPurposeApi(serverId), snapshot)),
-              queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
-            )
-          : snapshot;
-      const withPending = (snapshot: AgentTasksSnapshot) =>
-        has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY) && has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
-          ? runTeamRequest(readPendingThreadRuntimes(threadRuntimeApi(serverId), snapshot))
-          : snapshot;
-      if (bundled) return withPending(await withPurposes(tasks));
-      // Only a running thread that an agent started can be a worker of another chat.
-      const listed =
-        has(serverId, AGENT_WORKERS_CAPABILITY) &&
-        tasks.tasks.some((task) => task.activeTurnId && task.origin === "agent")
-          ? withAgentWorkers(
-              tasks,
-              await request("POST", AGENT_WORKERS_ROUTES.list, decodeAgentWorkers, { agentId }, serverId),
-            )
-          : tasks;
-      const parented =
-        has(serverId, AGENT_THREAD_LINEAGE_CAPABILITY) && tasks.tasks.some((task) => task.origin === "agent")
-          ? withAgentThreadLineage(listed, await runTeamRequest(listAgentThreadLineage(tasksApi(serverId), agentId)))
-          : listed;
-      const linked = await withPurposes(parented);
-      const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
-        ? withAgentThreadRequests(
-            linked,
-            await request("POST", AGENT_THREAD_REQUESTS_ROUTES.list, decodeThreadRequests, { agentId }, serverId),
-          )
-        : linked;
-      const branched = has(serverId, AGENT_THREAD_BRANCHES_CAPABILITY)
-        ? withAgentThreadBranches(
+      tasksApi(serverId);
+      const snapshot = await threadListsOf(serverId).listTasks(agentId);
+      return has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
+        ? withKnownPurposes(
             snapshot,
-            await runTeamRequest(listAgentThreadBranches(threadBranchesApi(serverId), agentId)),
+            queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
           )
         : snapshot;
-      // A thread that picked its own model shows it; one that follows its agent shows none.
-      if (!has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY)) return branched;
-      const withRuntime = withAgentThreadRuntimes(
-        branched,
-        await runTeamRequest(listAgentThreadRuntimes(threadRuntimeApi(serverId), agentId)),
-      );
-      return withPending(withRuntime);
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
     startAgentTask: async (input, serverId) => {
@@ -1726,14 +1783,21 @@ export function createHostRequestActions({
     controlAgentTask: async (action, input, serverId) =>
       runTeamRequest(agentTaskControl(tasksApi(serverId), action, input)),
     renameAgentThread: async (input, serverId) => runTeamRequest(renameAgentThread(threadsApi(serverId), input)),
-    deleteAgentThread: async (input, serverId) => runTeamRequest(deleteAgentThread(threadsApi(serverId), input)),
+    deleteAgentThread: async (input, serverId) =>
+      threadListsOf(serverId).change(input.agentId, () =>
+        runTeamRequest(deleteAgentThread(threadsApi(serverId), input)),
+      ),
     promoteAgentThread: async (input, serverId) =>
       runTeamRequest(promoteAgentThread(threadPurposeApi(serverId), input)),
     branchAgentThread: async (input, serverId) => runTeamRequest(branchAgentThread(threadBranchesApi(serverId), input)),
-    loadAgentThreadReads: async (agentId, serverId) =>
-      runTeamRequest(listAgentThreadReads(threadReadsApi(serverId), agentId)),
+    loadAgentThreadReads: async (agentId, serverId) => {
+      threadReadsApi(serverId);
+      return [...(await threadListsOf(serverId).listTaskReads(agentId))];
+    },
     markAgentThreadRead: async (input, serverId) =>
-      runTeamRequest(markAgentThreadRead(threadReadsApi(serverId), input)),
+      threadListsOf(serverId).change(input.agentId, () =>
+        runTeamRequest(markAgentThreadRead(threadReadsApi(serverId), input)),
+      ),
     loadMessagePins: async (agentId, serverId) => runTeamRequest(listMessagePins(messagePinsApi(serverId), agentId)),
     setMessagePinned: async (input, serverId) => runTeamRequest(setMessagePinned(messagePinsApi(serverId), input)),
     // Any member who can see the agent can ask, so the request is not limited to an admin.

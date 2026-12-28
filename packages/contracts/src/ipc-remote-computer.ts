@@ -26,6 +26,8 @@ export interface RemoteComputerServer {
 export interface RemoteComputerSession {
   serverId: string;
   serverName: string;
+  /** Names of the agents currently using this computer, newest first. Empty for older hosts. */
+  agentNames?: string[];
   /** When the first request of this session came, in milliseconds since the epoch. */
   startedAt: number;
   /** True while a request runs and for a few seconds after the last one. */
@@ -77,9 +79,16 @@ export function decodeRemoteComputerSessions(value: unknown): RemoteComputerSess
       typeof session.busy !== "boolean"
     )
       throw new Error("Invalid remote computer session.");
+    if (
+      session.agentNames !== undefined &&
+      (!Array.isArray(session.agentNames) || !session.agentNames.every((name) => isString(name)))
+    )
+      throw new Error("Invalid remote computer session.");
+    const agentNames = session.agentNames?.map((name) => name.trim()).filter((name) => name.length > 0);
     return {
       serverId: session.serverId,
       serverName: session.serverName,
+      ...(agentNames && agentNames.length > 0 ? { agentNames } : {}),
       startedAt: session.startedAt,
       busy: session.busy,
     };

@@ -95,7 +95,9 @@ import {
   teammateRequest,
   textAnswersOnly,
 } from "./routine-quiet-runs";
+import { SendStages } from "./send-stages";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
+import { type EndedTurnSteers, endedTurnSteers, PENDING_STEERS_METHOD, steerIds } from "./steer-waits";
 import {
   endCodexChild,
   foldCodexChildItem,
@@ -173,8 +175,6 @@ const QUIET_REPEAT_POLL_MS = 1_000;
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
 /** The time added to a reset that a provider's text names, which rounds down to the minute. */
 const TEXT_RESET_MARGIN_MS = 60_000;
-/** A provider pauses for less than this between two pieces of one answer, and before it ends the turn. */
-const ANSWER_PAUSE_MS = 5_000;
 /**
  * The provider errors that move an agent set to switch without asking to its next backup model. Each
  * one can pass on another provider, account or model; a request the model refuses fails on each.
@@ -444,6 +444,16 @@ export interface TurnLifecycleOptions {
   hooks: TurnHooks;
 }
 
+export interface LiveSession {
+  agentId: string;
+  providerThreadId: string;
+  /** The running turn, or null. */
+  turnId: string | null;
+  /** The running turn and the turns whose subagents still run. */
+  turnIds: string[];
+  background: boolean;
+}
+
 /**
  * Turn lifecycle: provider notifications in, settled conversation out.
  *
@@ -521,14 +531,14 @@ export class TurnLifecycle {
       failureReports: Set<string>;
       /** The time of the last provider notification that names this turn. */
       lastEventAt: number;
-      /** The time of the last piece of text to the user. Not set while the turn does another step. */
-      answerAt?: number;
       /** The provider started this turn itself, such as Claude after a background subagent ended. */
       unprompted: boolean;
       /** The background subagents whose reports this turn reads, with the turn that started each. */
       reports: Map<string, string>;
       /** The turns whose background work this turn of the provider's own answers (`continues`). */
       continues: readonly string[];
+      /** The steers that the provider did not read yet, with the time since when each waits. */
+      pendingSteers: Map<string, string>;
     }
   >();
   /**
@@ -558,6 +568,8 @@ export class TurnLifecycle {
   readonly #lastResults = new Map<string, { turnIds: readonly string[]; requests: readonly DeliveryContext[] }>();
   /** Recent delivery starts, including the process that accepted each batch. */
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
+  /** How long each user message waited for the stages of its reply, for the log of this computer. */
+  readonly sendStages = new SendStages();
   /** The timing of each finished turn, until host analytics takes it. */
   readonly #turnTimings = new Map<string, TurnTiming>();
   /** Running turns a provider plan refused, with the reset in epoch seconds when the provider gave it. */
@@ -639,10 +651,10 @@ export class TurnLifecycle {
    */
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
   /**
-   * Each agent's turns with running subagents, by turn id and provider thread. A background subagent
-   * keeps its turn here after the turn ended. Boot recovery stops every subagent.
+   * Each agent's turns with running subagents, by turn id, with the provider thread and the start time. A
+   * background subagent keeps its turn here after the turn ended. Boot recovery stops every subagent.
    */
-  readonly #subagentTurns = new Map<string, Map<string, string>>();
+  readonly #subagentTurns = new Map<string, Map<string, { threadId: string; since: number }>>();
   /**
    * The threads whose provider runs background work after their turn ended, with the time it started.
    * The provider starts a turn when the work ends, so the chat shows that the agent waits (#11090).
@@ -686,10 +698,19 @@ export class TurnLifecycle {
     return turns;
   }
 
-  /** The chats of the agents in `agentIds` whose background work runs, by task, or null for the agent's own chat. */
+  /**
+   * The chats of the agents in `agentIds` whose background work runs, by task, or null for the agent's own chat.
+   * A subagent that works on after its turn is such work, whether or not the provider reports it by itself.
+   */
   backgroundWork(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
     const work: Array<{ agentId: string; taskId: string | null; since: number }> = [];
-    for (const [threadId, { agentId, since }] of this.#waitingThreads) {
+    const subagents = [...this.#subagentTurns].flatMap(([agentId, turns]) =>
+      [...turns].flatMap(([turnId, { threadId, since }]) =>
+        this.#runningTurns.has(turnId) ? [] : [{ threadId, agentId, since }],
+      ),
+    );
+    const waiting = [...this.#waitingThreads].map(([threadId, { agentId, since }]) => ({ threadId, agentId, since }));
+    for (const { threadId, agentId, since } of [...subagents, ...waiting]) {
       if (!agentIds.has(agentId)) continue;
       const taskId = this.#taskForThread(agentId, threadId);
       // Work in a channel, a routine run or another thread of the agent waits in no chat that a client shows.
@@ -701,18 +722,57 @@ export class TurnLifecycle {
     return work.slice(-INPUT_LIMITS.agents);
   }
 
+  /**
+   * Each provider session with a running turn or background work, which a restart into an update records.
+   * `background`: subagents or commands run with no turn.
+   */
+  liveSessions(): LiveSession[] {
+    const sessions = new Map<string, LiveSession>();
+    const session = (agentId: string, providerThreadId: string) => {
+      const found = sessions.get(providerThreadId);
+      if (found) return found;
+      const added: LiveSession = { agentId, providerThreadId, turnId: null, turnIds: [], background: false };
+      sessions.set(providerThreadId, added);
+      return added;
+    };
+    const work = (agentId: string, providerThreadId: string, turnId: string) => {
+      const live = session(agentId, providerThreadId);
+      live.turnIds.push(turnId);
+      if (!this.#runningTurns.has(turnId)) live.background = true;
+    };
+    for (const [turnId, turn] of this.#runningTurns) {
+      const live = session(turn.agentId, turn.threadId);
+      live.turnId = turnId;
+      live.turnIds.push(turnId);
+    }
+    for (const [threadId, { agentId }] of this.#waitingThreads) session(agentId, threadId).background = true;
+    for (const [agentId, turns] of this.#subagentTurns)
+      for (const [turnId, { threadId }] of turns) work(agentId, threadId, turnId);
+    for (const { agentId, threadId, turnId } of this.#codexChildren.values()) work(agentId, threadId, turnId);
+    return [...sessions.values()];
+  }
+
   /** Work that can keep writing to an idle chat after its last foreground turn. */
   threadHasTrackedBackgroundWork(agentId: string, threadId: string): boolean {
     const belongsToThread = (providerThreadId: string) =>
       this.#conversation.publicThreadId(agentId, providerThreadId) === threadId;
     return (
       this.#backgroundLaunches.has(threadId) ||
-      [...(this.#subagentTurns.get(agentId)?.values() ?? [])].some(belongsToThread) ||
+      [...(this.#subagentTurns.get(agentId)?.values() ?? [])].some((turn) => belongsToThread(turn.threadId)) ||
       [...this.#waitingThreads].some(
         ([providerThreadId, work]) => work.agentId === agentId && belongsToThread(providerThreadId),
       ) ||
       [...this.#codexChildren.values()].some((parent) => parent.agentId === agentId && belongsToThread(parent.threadId))
     );
+  }
+
+  /** The process of these turns' subagents ended with no report of their end, so they work no more. */
+  forgetSubagents(agentId: string, turnIds: readonly string[]): void {
+    const turns = this.#subagentTurns.get(agentId);
+    let ended = false;
+    for (const turnId of turnIds) ended = turns?.delete(turnId) === true || ended;
+    if (turns?.size === 0) this.#subagentTurns.delete(agentId);
+    if (ended) this.#hooks.emitRuntimeSnapshot();
   }
 
   forgetAgent(agentId: string): void {
@@ -792,6 +852,7 @@ export class TurnLifecycle {
 
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void {
     for (const id of deliveryIds) keepBounded(this.#deliveryStarts, id, start);
+    this.sendStages.pickedUp(deliveryIds);
   }
 
   deliveryClient(id: string, turnId: string | null): AgentClient | undefined {
@@ -819,6 +880,13 @@ export class TurnLifecycle {
     });
   }
 
+  /** The steers that wait on the running step of their turn. */
+  pendingSteers(): { agentId: string; turnId: string; deliveryId: string; since: string }[] {
+    return [...this.#runningTurns].flatMap(([turnId, { agentId, pendingSteers }]) =>
+      [...pendingSteers].map(([deliveryId, since]) => ({ agentId, turnId, deliveryId, since })),
+    );
+  }
+
   /** When this running turn sent `turn/started`, in epoch milliseconds. Null for a turn that is not running. */
   turnStartedAt(turnId: string): number | null {
     return this.#runningTurns.get(turnId)?.startedAt ?? null;
@@ -832,13 +900,6 @@ export class TurnLifecycle {
     let earliest: number | null = null;
     for (const turn of this.#runningTurns.values()) earliest = Math.min(earliest ?? turn.startedAt, turn.startedAt);
     return earliest;
-  }
-
-  /** Whether a running turn writes text to the user now. */
-  writingAnswer(): boolean {
-    const since = Date.now() - ANSWER_PAUSE_MS;
-    for (const turn of this.#runningTurns.values()) if ((turn.answerAt ?? 0) > since) return true;
-    return false;
   }
 
   /** When the provider last reported anything for this agent since OpenBot started. */
@@ -945,6 +1006,7 @@ export class TurnLifecycle {
     for (const [turnId, turn] of this.#runningTurns) {
       if (turn.client !== client) continue;
       this.#runningTurns.delete(turnId);
+      if (turn.pendingSteers.size > 0) this.#hooks.emit({ type: "steer-waits-changed" });
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
@@ -981,7 +1043,13 @@ export class TurnLifecycle {
       this.#compaction.abandonCompaction(turn.threadId);
       // The running entry is gone already, so `#completeTurn` cannot keep the timing.
       this.#keepTurnTiming(turnId, turn);
-      yield* this.#completeTurn(turn.agentId, turn.threadId, turnId, quietStop ? "completed" : "interrupted").pipe(
+      yield* this.#completeTurn(
+        turn.agentId,
+        turn.threadId,
+        turnId,
+        quietStop ? "completed" : "interrupted",
+        false,
+      ).pipe(
         Effect.catchCause((cause) =>
           reportOriginalFailure(cause, (failure) =>
             this.#hooks.emitError("turn_completion_failed", failure, turn.agentId),
@@ -1487,7 +1555,7 @@ export class TurnLifecycle {
     // Claude streams its thinking as message deltas on a commentary item, which is not an answer.
     const answers =
       notification.method === "item/agentMessage/delta" && delta.trim() !== "" && message.itemType !== "commentary";
-    if (answers && running) running.answerAt = Date.now();
+    if (answers) this.sendStages.firstText(turnId);
     this.#markProduced(turnId, answers, delta.trim() !== "");
     // A delta can come before its `item/started`, so it can start the step.
     this.#traces.observe(
@@ -1576,6 +1644,7 @@ export class TurnLifecycle {
             )?.delivery;
         const sentAt = starting ? Date.parse(starting.createdAt) : Number.NaN;
         const start = starting ? (this.#deliveryStarts.get(starting.id) ?? null) : null;
+        if (starting) this.sendStages.turnStarted(starting.id, turnId);
         // Keep the bounded start record. A process can exit before markRunning saves the turn id.
         this.#runningTurns.set(turnId, {
           client: source,
@@ -1598,6 +1667,7 @@ export class TurnLifecycle {
           reports: new Map(),
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
+          pendingSteers: new Map(),
         });
         this.#traces.begin(turnId, new Date().toISOString());
         const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
@@ -1665,8 +1735,6 @@ export class TurnLifecycle {
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);
-        // Another step started, so the text before it is complete.
-        if (running && notification.method === "item/started" && item.type !== "agentMessage") delete running.answerAt;
         // Codex starts each turn with the echo of the user's message, which the model did not produce.
         // Counted, it blocked the one run again of each refused Codex turn (#9915). Claude completes
         // each failed turn with an empty answer, which is not output either: a session that Claude
@@ -1800,8 +1868,11 @@ export class TurnLifecycle {
           this.#compaction.finish(agentId, threadId, status);
           return;
         }
+        const steers = isRecord(params) ? endedTurnSteers(params) : null;
+        if (steers && (steers.carried || steers.unread.length > 0))
+          yield* this.#moveSteers(agentId, threadId, turnId, steers);
         // A defect too: this fiber has no other handler, and the turn is settled by then.
-        yield* this.#completeTurn(agentId, threadId, turnId, status).pipe(
+        yield* this.#completeTurn(agentId, threadId, turnId, status, steers?.carried != null).pipe(
           Effect.catchCause((cause) =>
             reportOriginalFailure(cause, (failure) =>
               this.#hooks.emitError("turn_completion_failed", failure, agentId),
@@ -1835,6 +1906,15 @@ export class TurnLifecycle {
         if (!running) return;
         const origin = isRecord(params) && isString(params.continues) ? params.continues : null;
         running.continues = origin !== null && running.continues.length > 0 ? [...running.continues, origin] : [];
+        return;
+      }
+      case PENDING_STEERS_METHOD: {
+        const running = this.#runningTurns.get(getString(params, "turnId") ?? "");
+        if (!running || !isRecord(params)) return;
+        const before = running.pendingSteers;
+        const now = new Date().toISOString();
+        running.pendingSteers = new Map(steerIds(params.deliveryIds).map((id) => [id, before.get(id) ?? now]));
+        this.#hooks.emit({ type: "steer-waits-changed" });
         return;
       }
       case "openbot/background-work": {
@@ -2394,10 +2474,46 @@ export class TurnLifecycle {
     return quietTeammateTurnDelivery(delivery, (request) => this.#mailbox.hasOwnReplyFrom(request.id));
   }
 
+  /**
+   * Takes the steers out of a turn that a person interrupted for them, before its end settles its
+   * deliveries. The provider answers a carried steer in its next turn. An unread one waits at the front
+   * of the queue, so it runs next.
+   */
+  readonly #moveSteers = Effect.fn("TurnLifecycle.moveSteers")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    { carried, unread }: EndedTurnSteers,
+  ) {
+    yield* Effect.gen({ self: this }, function* () {
+      if (carried) yield* this.#mailbox.carrySteers(agentId, turnId, carried.turnId, carried.deliveryIds);
+      if (unread.length > 0) yield* this.#mailbox.requeueUnreadSteers(agentId, turnId, unread);
+      const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
+      for (const message of snapshot.messages) if (unread.includes(message.id)) delete message.steered;
+      for (const id of [...(carried?.deliveryIds ?? []), ...unread])
+        this.#mailboxSync.syncDeliveryMessage(snapshot, id);
+      this.#mailboxSync.syncMailboxMessages(snapshot);
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => this.#hooks.emitError("delivery_turn_association_failed", failure.cause, agentId)),
+      ),
+    );
+  }, Effect.uninterruptible);
+
   readonly #completeTurn = Effect.fn("TurnLifecycle.completeTurn")(
-    function* (this: TurnLifecycle, agentId: string, threadId: string, turnId: string, status: string) {
+    function* (
+      this: TurnLifecycle,
+      agentId: string,
+      threadId: string,
+      turnId: string,
+      status: string,
+      /** The turn of the steers that interrupted this one goes on with its work. */
+      carriesOn: boolean,
+    ) {
       const running = this.#runningTurns.get(turnId);
       this.#runningTurns.delete(turnId);
+      if (running && running.pendingSteers.size > 0) this.#hooks.emit({ type: "steer-waits-changed" });
       this.#markEnded(turnId);
       this.#completingTurns.set(turnId, Deferred.makeUnsafe<void>());
       const startingSnapshot = this.#subagentTurns.get(agentId)?.has(turnId)
@@ -2416,6 +2532,7 @@ export class TurnLifecycle {
       this.#clearQuietEnd(turnId);
       const reportedFailure = this.#reportedFailures.get(turnId);
       this.#reportedFailures.delete(turnId);
+      this.sendStages.turnEnded(turnId);
       if (running) {
         this.#keepTurnTiming(turnId, running);
         // `waitMs` is OpenBot's part of a slow reply: the queue (a usage-limit hold included), the
@@ -2995,6 +3112,7 @@ export class TurnLifecycle {
       // work that still runs brings its own turn.
       const owed =
         continuation ||
+        carriesOn ||
         launchReported ||
         laneTaskId === null ||
         this.#backgroundLaunches.has(launchThreadId ?? "") ||
@@ -3131,7 +3249,7 @@ export class TurnLifecycle {
       else this.#hooks.scheduleDrain(agentId);
     },
     Effect.uninterruptible,
-    (completion, agentId, threadId, turnId, status) =>
+    (completion, agentId, threadId, turnId, status, _carriesOn) =>
       // The turn is already out of `#runningTurns`, so a step above that fails must not leave its
       // deliveries running: nothing else would end them, and the agent's queue would wait (#2214).
       // Nor a compaction that it reserved and did not ask for: its hold has no deadline (#4960).
@@ -3438,6 +3556,7 @@ export class TurnLifecycle {
     if (acted) running.acted = true;
     if (acted && !reaction) running.workedBesidesReaction = true;
     if (streamed) running.firstOutputAt ??= Date.now();
+    if (streamed) this.sendStages.firstOutput(turnId);
   }
 
   readonly #associateStartedTurn = Effect.fn("TurnLifecycle.associateStartedTurn")(function* (
@@ -3859,7 +3978,11 @@ export class TurnLifecycle {
     const running = subagents?.some((subagent) => subagent.status === "running") === true;
     const turns = this.#subagentTurns.get(agentId);
     if (running === (turns?.has(turnId) === true)) return false;
-    if (running) this.#subagentTurns.set(agentId, (turns ?? new Map()).set(turnId, providerThreadId));
+    if (running)
+      this.#subagentTurns.set(
+        agentId,
+        (turns ?? new Map()).set(turnId, { threadId: providerThreadId, since: Date.now() }),
+      );
     else if (turns) {
       turns.delete(turnId);
       if (turns.size === 0) this.#subagentTurns.delete(agentId);

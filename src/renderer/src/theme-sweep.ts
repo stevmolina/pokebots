@@ -844,7 +844,7 @@ function createRingRipple(direction: RingDirection, x: number, y: number): RingR
   ];
   const light = step(
     svgElement("feFlood", {
-      "flood-color": getComputedStyle(document.documentElement).getPropertyValue("--openbot-text-primary").trim(),
+      "flood-color": getComputedStyle(document.documentElement).getPropertyValue("--pokebots-text-primary").trim(),
       "flood-opacity": "0",
       result: "lightColor",
     }),

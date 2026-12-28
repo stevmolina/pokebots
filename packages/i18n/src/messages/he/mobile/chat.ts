@@ -108,6 +108,7 @@ export const messages = {
     "התצוגה המקדימה מוגבלת ל-{rows} השורות הראשונות ול-{columns} העמודות הראשונות.",
   "mobile.chat.copyFailedMessage": "יש לנסות שוב.",
   "mobile.chat.message.copyFailed": "לא ניתן להעתיק את ההודעה",
+  "mobile.chat.message.startLoading": "תחילת ההודעה נטענת.",
   "mobile.chat.question.answerCancelled": "בוטל",
   "mobile.chat.question.answerExpired": "פג תוקף",
   "mobile.chat.question.answerSkipped": "דולג",

@@ -28,7 +28,7 @@ declare global {
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/appearance");
 // The canvas of each palette, as tokens.css and tokens-light.css give it.
-const CANVAS = { dark: "#1a1a1a", light: "#f5f5f6" } as const;
+const CANVAS = { dark: "#1a1a1a", light: "#ffffff" } as const;
 const LABEL = {
   system: en["settings.appearance.theme.system"],
   light: en["settings.appearance.theme.light"],
@@ -60,7 +60,7 @@ async function savedPreference(page: Page): Promise<AppAppearancePreference> {
 }
 
 function settingsTitle(page: Page) {
-  return page.getByRole("heading", { level: 1, name: en["app.settingsPage.title"], exact: true });
+  return page.getByRole("heading", { level: 1, name: en["app.rail.settings"], exact: true });
 }
 
 /** The Theme button. Its name is the title and then the selected theme. */
@@ -69,8 +69,11 @@ function themeButton(page: Page) {
 }
 
 async function openSettings(page: Page) {
-  if (!(await settingsTitle(page).isVisible()))
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+Comma" : "Control+Comma");
+  // The keyboard shortcut is a native menu item, which CDP key events do not reach.
+  if (!(await settingsTitle(page).isVisible())) {
+    await page.getByRole("button", { name: en["sidebar.footer.profile"].replace("{name}", "") }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${en["app.rail.settings"]}`) }).click();
+  }
   await settingsTitle(page).waitFor();
   // Theme is in the Appearance section.
   const appearance = page.getByRole("tab", { name: en["settings.appearance.title"], exact: true });
@@ -126,7 +129,7 @@ function shownPalette(page: Page) {
     const style = getComputedStyle(root);
     return {
       attribute: root.dataset.openbotColorScheme ?? null,
-      canvas: style.getPropertyValue("--openbot-bg-canvas").trim(),
+      canvas: style.getPropertyValue("--pokebots-bg-canvas").trim(),
       colorScheme: style.colorScheme,
       bodyBackground: getComputedStyle(document.body).backgroundColor,
       systemLight: matchMedia("(prefers-color-scheme: light)").matches,

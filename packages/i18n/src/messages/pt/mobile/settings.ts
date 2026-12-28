@@ -176,7 +176,7 @@ export const messages = {
     "Os avatares dos agentes mexem o rosto enquanto os agentes trabalham e descansam. Quando desativado, os rostos ficam parados e os personagens da tela de boas-vindas e da tela inicial vazia param de flutuar.",
   "mobile.settings.animations.textReveal": "Animar respostas",
   "mobile.settings.animations.textRevealFooter":
-    "Uma resposta aparece palavra por palavra, e o balão cresce suavemente. Quando desativado, o texto aparece assim que chega.",
+    "As palavras novas de uma resposta surgem gradualmente, e o balão cresce suavemente. Quando desativado, o texto aparece sem animação.",
   "mobile.settings.animations.searchTransitions": "Animar resultados da busca",
   "mobile.settings.animations.searchTransitionsFooter":
     "Os resultados e as mensagens da busca aparecem e somem com um breve desfoque quando mudam. Com o movimento reduzido, eles só esmaecem. Quando isto está desativado, eles mudam na hora.",

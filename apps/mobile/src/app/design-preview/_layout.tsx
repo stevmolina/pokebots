@@ -36,8 +36,8 @@ export default function DesignPreviewLayout() {
   // ready on a signed-out start. Without this report the splash stays up.
   const reportContentReady = useContext(SplashContentReadyContext);
   useEffect(() => reportContentReady(), [reportContentReady]);
-  const sheetBackground = String(useCSSVariable("--openbot-bg-sheet"));
-  const canvas = String(useCSSVariable("--openbot-bg-native-canvas"));
+  const sheetBackground = String(useCSSVariable("--pokebots-bg-sheet"));
+  const canvas = String(useCSSVariable("--pokebots-bg-native-canvas"));
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen

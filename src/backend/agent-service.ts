@@ -28,6 +28,7 @@ import type {
   AgentSessionPlacements,
   AgentSessionSettings,
   AgentStatus,
+  AgentSteerWait,
   AgentSummary,
   AgentTask,
   AgentTaskInput,
@@ -110,6 +111,7 @@ import type {
   SaveMcpSignInAppInput,
   SaveSkillSuggestionInput,
   SendMessageInput,
+  SendSteerNowInput,
   SentMessageStats,
   SessionPlacementResult,
   SetAgentHiddenInput,
@@ -191,7 +193,7 @@ import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
@@ -282,6 +284,13 @@ import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
 import { QueueWaitTracker } from "./agent/queue-waits";
+import {
+  type AgentResume,
+  type CheckpointWork,
+  openTurnsResume,
+  type RestartThread,
+  restartThreadKey,
+} from "./agent/restart-checkpoint";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
 import {
   type RoutineMutationOptions,
@@ -304,7 +313,7 @@ import {
   providerLabel,
   type ToolUsageSignal,
 } from "./agent/thread-items";
-import { ThreadLifecycle } from "./agent/thread-lifecycle";
+import { type RuntimeRefreshReason, ThreadLifecycle } from "./agent/thread-lifecycle";
 import { showAgentComputerTools, showDeviceTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -354,6 +363,7 @@ import {
   type PullRequestClosure,
   type PullRequestRef,
   type PullRequestStates,
+  pullRequestKey,
   threadPullRequests,
 } from "./agent-tasks/thread-pull-requests";
 import {
@@ -376,6 +386,7 @@ import {
   listThreadRunOn,
   sessionRunOn,
   setChatRunOn,
+  setThreadAutoWaiting,
   setThreadRunOn,
 } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
@@ -388,7 +399,7 @@ import { ChannelService } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { CodingChats, type CodingCompletionSetup, isCodingSender } from "./coding-completion/coding-chats";
 import type { CodingChat, CodingHost } from "./coding-completion/types";
-import type { ConversationMarkerExclusions } from "./conversation-read-store";
+import type { ConversationMarkerExclusions, ConversationPageOptions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
 import { HistoryReferenceUnavailable } from "./database/agent-history-queries";
 import type { ProviderSession } from "./database/provider-sessions";
@@ -428,7 +439,7 @@ import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
-import type { SessionRunnerPort } from "./session-runner/session-runner-port";
+import type { AutoPlacement, SessionRunnerPort } from "./session-runner/session-runner-port";
 import { readSharedRoomLaunchMark } from "./shared-room-proposals";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
@@ -502,7 +513,11 @@ export interface AgentServiceOptions {
   preferredModel?: AgentModelId | null;
   clientFactory?: AgentClientFactory | null;
   bundledExecutables?: BundledProviderExecutables;
-  prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
+  /**
+   * Writes what OpenBot keeps in an agent's workspace, such as the bundled skills. It runs when an agent is
+   * made and before each provider start, so it returns at once for a workspace that is current.
+   */
+  prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void>;
   hostedSites?: AgentHostedSites | null;
   /** Draws pages for `html_preview`. Without it the tool tells the agent to show the page unchecked. */
   visualPreview?: ChatVisualPreviewHost | null;
@@ -792,11 +807,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #scope = Scope.makeUnsafe();
   /** User sends still before their mailbox write, by idempotency key: a retry joins the first call. */
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
-  // Reserve the slot until the first turn appears in activeSnapshots, including while its send waits.
-  readonly #autoStarts = new Map<
-    string,
-    { agentId: string; target: string | null; taskId: string | null; submitting: boolean }
-  >();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
   readonly #store: AgentStore;
@@ -831,7 +841,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #sessionRunners: SessionRunnerPort | null = null;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
   readonly #endpoints: CustomEndpoints;
-  readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
+  readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void>;
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
@@ -876,6 +886,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #defaultTaskLimit: () => number;
   /** The last turn of each agent's chat that the user stopped. One per agent, so it needs no clean-up. */
   readonly #stoppedTurns = new Map<string, string>();
+  /** Each turn that the user stopped, in any thread, so a restart into an update does not continue it. */
+  readonly #userStoppedTurns = new Set<string>();
 
   /** The agents that asked for a new chat with `start_new_chat`. A restart forgets the request. */
   readonly #requestedNewChats = new Set<string>();
@@ -889,6 +901,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #turnsContinueAfterStop = false;
+  #refreshUpdateCheckpoint: (() => void) | undefined;
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -941,12 +954,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       remoteComputerMcpServers,
       githubConnector,
       nativeIntegrations: options.nativeIntegrations ?? null,
+      agentAllowed: (mcpServerId, agentId) => this.#mcpAgentAccess?.(mcpServerId, agentId) ?? true,
       agents: () => store.list(),
       logger,
       hooks: {
         emitError: (code, error) => this.#emitError(code, error),
         // Read late: the threads are built further down this constructor.
-        refreshAllAgentRuntimes: () => this.#threads.refreshAllAgentRuntimes(),
+        refreshAllAgentRuntimes: (reason) => this.#threads.refreshAllAgentRuntimes(reason),
       },
     });
     this.#mediaCatalog = new WorkflowMediaCatalogCache({
@@ -1394,15 +1408,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
           return this.#recoverTurnsOf(agentId, client);
         },
-        onRunnerAway: (agentId, client) =>
-          Effect.gen({ self: this }, function* () {
+        onRunnerAway: (agentId, client) => {
+          const stopped = this.restartSnapshot(client);
+          return Effect.gen({ self: this }, function* () {
             this.#codexIdleSessions.clientStopped(client);
             yield* this.#warmGenerations.ownerStopped(client);
             this.#boot.continueDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
+            this.#boot.continueRunnerWork(stopped);
+            for (const { agentId: owner, work } of stopped)
+              this.#turn.forgetSubagents(
+                owner,
+                work.flatMap((item) => (item.turnId ? [item.turnId] : [])),
+              );
             yield* this.#recoverTurnsOf(agentId, client);
-          }),
+          });
+        },
         restartsIntoUpdate: () => this.#turnsContinueAfterStop,
         sharedRoot: () => this.#store.sharedRoot,
+        prepareWorkspace: prepareAgentWorkspace,
         isStopping: () => this.#stopping,
         isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
         isAgentBusy: (agentId, provider) =>
@@ -1505,8 +1528,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Every MCP set that leaves for a provider is remembered, so its secrets stay redactable
         // after the user edits them. This is the second of the two ways one leaves; the other is
         // `enabledMcpServers`, which the Codex thread configuration reads.
-        mcpServers: (agentId, audience) =>
-          this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId)),
+        mcpServers: (agentId, audience) => {
+          if (agentId) this.#threads.keepRuntimeRefresh(agentId);
+          return this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId));
+        },
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpSignInOffer: (config) => this.#mcp.signInOffer(config),
@@ -1731,6 +1756,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hasTakeover: (agentId, threadId, tabId) => this.#attention.browserTakeoverBlocks(agentId, threadId, tabId),
     });
     this.#threads = new ThreadLifecycle({
+      prepareWorkspace: prepareAgentWorkspace,
       ...(options.homeAgentRules ? { homeAgentRules: options.homeAgentRules } : {}),
       store,
       mailbox,
@@ -2257,6 +2283,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
         startRequestedNewChat: (agentId, queuedRuns) => this.#startRequestedNewChat(agentId, queuedRuns),
+        autoPlacement: (agentId, taskId) => this.#waitingAutoPlacement(agentId, taskId),
+        commitAutoPlacement: (agentId, taskId, runOn) => {
+          const { threadId } = this.#tasks.require(agentId, taskId);
+          setThreadRunOn(this.#store.database, threadId, runOn, true);
+          this.#tasks.changed(agentId);
+        },
+        runnerStartRoom: (runOn) => this.#sessionRunners?.startRoom?.(runOn) ?? Number.POSITIVE_INFINITY,
+        reserveHostTurn: (runOn) => this.#sessionRunners?.reserveTurn?.(runOn) ?? (() => {}),
+        turnRefusedAsFull: (runOn) => this.#sessionRunners?.turnRefusedAsFull?.(runOn),
         dropRequestedNewChat: (agentId) => {
           if (this.#requestedNewChats.delete(agentId))
             logger.info(`Agent ${agentId} dropped its new chat request: a turn in its chat started first.`);
@@ -2947,8 +2982,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * the agents with a delivery whose turn has not started. A quit stops this work, so `Cmd + Q` asks
    * for a hold or a second press only while this is not empty.
    */
-  workingAgents(): AgentSummary[] {
-    const working = new Set<string>();
+  workingAgents({ background = false } = {}): AgentSummary[] {
+    const working = new Set<string>(
+      background
+        ? this.#turn
+            .liveSessions()
+            .filter((session) => session.background)
+            .map((session) => session.agentId)
+        : [],
+    );
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (snapshot.activeTurnId) working.add(agentId);
     }
@@ -2992,7 +3034,96 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#routines.hasActiveRuns(limitHeld) || this.#channelRoutines.hasActiveRuns()) reasons.push("routine-run");
     if (this.channels.hasActiveWork()) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
+    if (this.#turn.liveSessions().some((session) => session.background && session.turnId === null))
+      reasons.push("background-work");
     return reasons;
+  }
+
+  /**
+   * What a restart into an update stops in each chat: the turn, its deliveries, and the subagents and
+   * commands that run. Synchronous, because the restart follows. Ids and titles only, no prompt or output.
+   */
+  restartSnapshot(only?: AgentClient): RestartThread[] {
+    const threads = new Map<string, RestartThread>();
+    const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
+    const thread = (agentId: string, threadId: string): RestartThread | null => {
+      const agent = agents.get(agentId);
+      if (!agent) return null;
+      const key = restartThreadKey({ agentId, threadId });
+      const found = threads.get(key);
+      if (found) return found;
+      const provider = agentForThread(this.#store.database, agent, threadId).provider;
+      const added: RestartThread = {
+        agentId,
+        threadId,
+        provider,
+        sessionId: this.#store.database.activeProviderSession(threadId, provider)?.externalSessionId ?? null,
+        turnId: null,
+        deliveryIds: [],
+        work: [],
+      };
+      threads.set(key, added);
+      return added;
+    };
+    const stopped = (agentId: string, threadId: string, turnIds: readonly string[]) => {
+      const taskId = this.#tasks.taskForThread(threadId);
+      const turnId = taskId === null ? this.#stoppedTurns.get(agentId) : this.#tasks.stoppedTurn(taskId);
+      return (
+        (turnId !== undefined && turnId !== null && turnIds.includes(turnId)) ||
+        turnIds.some((id) => this.#userStoppedTurns.has(id)) ||
+        this.#turn.backgroundLaunchStopping(threadId)
+      );
+    };
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      if (only && (!delivery.turnId || this.#turn.deliveryClient(delivery.id, delivery.turnId) !== only)) continue;
+      const threadId = this.#deliveryThreadId(delivery.id) ?? agents.get(delivery.recipientAgentId)?.threadId;
+      const entry = threadId ? thread(delivery.recipientAgentId, threadId) : null;
+      if (!entry) continue;
+      entry.deliveryIds.push(delivery.id);
+      entry.turnId = delivery.turnId;
+      if (delivery.turnId && stopped(entry.agentId, entry.threadId, [delivery.turnId])) entry.stopped = true;
+    }
+    for (const session of this.#turn.liveSessions()) {
+      if (only && this.#conversation.openClientFor(session.providerThreadId) !== only) continue;
+      const entry = thread(
+        session.agentId,
+        this.#conversation.publicThreadId(session.agentId, session.providerThreadId),
+      );
+      if (!entry) continue;
+      entry.sessionId = session.providerThreadId;
+      entry.turnId = session.turnId ?? entry.turnId;
+      if (session.background) entry.background = true;
+      if (stopped(entry.agentId, entry.threadId, session.turnIds)) entry.stopped = true;
+      const messages = this.#conversation.ensureSnapshot(session.agentId, session.providerThreadId).messages;
+      const cards = messages.flatMap((message) =>
+        (message.subagents ?? [])
+          .filter((subagent) => subagent.status === "running")
+          .map((subagent) => ({ subagent, turnId: message.turnId ?? null })),
+      );
+      const client = this.#conversation.openClientFor(session.providerThreadId);
+      const reported: CheckpointWork[] = (client?.runningBackgroundWork?.(session.providerThreadId) ?? []).map(
+        (item) => ({
+          ...item,
+          turnId: cards.find((card) => card.subagent.id === item.toolUseId)?.turnId ?? null,
+        }),
+      );
+      // A card that the provider does not name is all that a provider without that report has.
+      const unreported: CheckpointWork[] = cards
+        .filter(({ subagent }) => !reported.some((item) => item.toolUseId === subagent.id))
+        .map(({ subagent, turnId }) => ({
+          kind: "subagent",
+          taskId: subagent.id,
+          toolUseId: subagent.id,
+          title: subagent.title,
+          turnId,
+          // The id of a Codex subagent's card is its thread id.
+          ...(entry.provider === "codex" ? {} : { unnamed: true as const }),
+        }));
+      for (const item of [...reported, ...unreported])
+        if (!entry.work.some((known) => known.taskId === item.taskId))
+          entry.work.push({ ...item, title: redactText(this.#mcp.redact(item.title)).slice(0, 300) });
+    }
+    return [...threads.values()];
   }
 
   /**
@@ -3311,8 +3442,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * `npx` servers before Bun finished downloading is replaced once they can start. Mid-turn
    * sessions keep the mark until the turn ends, and the public threads and their histories stay.
    */
-  refreshAllAgentRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAllAgentRuntimes();
+  refreshAllAgentRuntimes(
+    reason?: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason),
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.refreshAllAgentRuntimes(reason);
+  }
+
+  /** The tools of an `unavailable` refresh are back. */
+  restoreUnavailableRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.restoreUnavailableRuntimes();
   }
 
   testMcpServer(
@@ -3415,8 +3553,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Same treatment as a saved or removed server: the agents are marked for a fresh provider session
    * and the public thread is untouched.
    */
-  notifyComputerUseChanged(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#mcp.changed().pipe(
+  notifyComputerUseChanged(reason?: RuntimeRefreshReason): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#mcp.changed(reason).pipe(
       Effect.asVoid,
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "refresh computer use", cause: failure.cause }),
@@ -3432,20 +3570,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#turn.earliestRunningTurnStartedAt();
   }
 
-  /** Whether an agent writes text to the user now, which a restart would cut in the middle. */
-  writingAnswer(): boolean {
-    return this.#turn.writingAnswer();
-  }
-
   /**
    * GitHub was connected, disconnected or expired. The same treatment as the Computer Use entry,
    * and the processes that read the `gh` and `git` variables only at spawn start again.
    */
   readonly notifyGitHubConnectorChanged = Effect.fn("AgentService.notifyGitHubConnectorChanged")(function* (
     this: AgentService,
+    reason?: RuntimeRefreshReason,
   ) {
     yield* this.#mcp
-      .changed()
+      .changed(reason)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "refresh GitHub tools", cause: failure.cause }),
@@ -4330,11 +4464,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
-        yield* this.#prepareAgentWorkspace(agent).pipe(
-          Effect.mapError(
-            (failure) => new AgentLifecycleFailed({ operation: "prepare agent workspace", cause: failure.cause }),
-          ),
-        );
+        yield* this.#prepareAgentWorkspace(agent);
         agent = yield* this.#assignNewAgentModel(agent, input, false);
         if (input.title)
           agent = yield* this.#store
@@ -6172,7 +6302,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
-      continueTurns?: boolean | undefined;
+      continueTurns?: boolean | AgentResume | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -6228,7 +6358,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("recover agent state", () => {
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();
-      this.#boot.recoverPersistedTurns(options.continueTurns);
+      this.#boot.recoverPersistedTurns(
+        options.continueTurns === true ? openTurnsResume() : options.continueTurns || undefined,
+      );
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -6926,8 +7058,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Before a restart into an update: the turns that `stop` ends stay open in the database, so the next
    * start continues them. False puts back the usual stop, when that restart does not happen.
    */
-  continueTurnsAfterStop(resume: boolean): void {
+  continueTurnsAfterStop(resume: boolean, refreshCheckpoint?: () => void): void {
     this.#turnsContinueAfterStop = resume;
+    this.#refreshUpdateCheckpoint = resume ? refreshCheckpoint : undefined;
     if (!resume) this.#providers.updateRestartCancelled();
   }
 
@@ -6937,6 +7070,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
+    // Work can start after the update was requested. Record it before any provider is torn down.
+    const refresh = this.#refreshUpdateCheckpoint;
+    this.#refreshUpdateCheckpoint = undefined;
+    refresh?.();
     yield* this.#memoryReview.dispose();
     const channelStop = yield* Effect.forkChild(
       this.channels
@@ -7028,7 +7165,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     memberId: string,
     anchor?: ConversationPageAnchor,
     limit?: number,
-    options?: ConversationMarkerExclusions,
+    options?: ConversationPageOptions,
   ): Effect.Effect<ConversationPage, AgentLifecycleFailed> {
     return this.#reader
       .readPageFor(agentId, memberId, anchor, limit, options)
@@ -7365,6 +7502,49 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#initialized ? this.#drain.queueWaits() : [];
   }
 
+  /** The messages of a person that the running turn did not read yet (`agent-steer-waits-v1`). */
+  listSteerWaits(): AgentSteerWait[] {
+    return this.#turn
+      .pendingSteers()
+      .flatMap((wait) =>
+        this.#mailbox.getDelivery(wait.deliveryId)?.delivery.sender.kind === "user"
+          ? [{ ...wait, taskId: this.#mailbox.taskIdForDelivery(wait.deliveryId) }]
+          : [],
+      );
+  }
+
+  /**
+   * Ends the running step of a turn so that the agent reads a waiting steer now. It is not a Stop: the
+   * coding work and the devices of the chat stay, because the work goes on in the turn of the steer. A
+   * steer that the agent read meanwhile, or a turn that ended, needs nothing.
+   */
+  readonly sendSteerNow = Effect.fn("AgentService.sendSteerNow")(function* (
+    this: AgentService,
+    { agentId, deliveryId, expectedTurnId }: SendSteerNowInput,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const waits = () =>
+      this.#turn
+        .pendingSteers()
+        .some((wait) => wait.agentId === agentId && wait.deliveryId === deliveryId && wait.turnId === expectedTurnId);
+    if (!waits()) return;
+    const agent = yield* this.#store
+      .existing(agentId)
+      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "load agent", cause: failure.cause })));
+    const session = this.#runningSession(agent, this.#deliveryThreadId(deliveryId));
+    const client = session ? this.#conversation.loadedClientFor(session) : undefined;
+    if (!session || !client || !waits()) return;
+    this.#images.interrupt(agentId, session, expectedTurnId);
+    yield* client
+      .request(
+        "turn/interrupt",
+        { threadId: session, turnId: expectedTurnId, steerId: deliveryId },
+        decodeRecordResponse,
+      )
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt step", cause: failure.cause })),
+      );
+  }, Effect.uninterruptible).bind(this);
+
   listWaits(agentId: string): AgentWaitsSnapshot {
     return this.#waits.list(agentId);
   }
@@ -7386,6 +7566,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   listTasks(agentId: string): AgentTasksSnapshot {
     return this.#tasks.snapshot(agentId);
+  }
+
+  /** `listTasks` for many agents of one request. Do not keep the result. */
+  taskLists(): (agentId: string) => AgentTasksSnapshot {
+    return this.#tasks.snapshots();
   }
 
   /** The conversation of one task, for its panel. */
@@ -7500,84 +7685,54 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return agentWithThreadRuntime(current, input.runtime ?? null);
     });
     const auto = input.runOn === AUTO_MACHINE_ID;
-    const provisional = auto ? randomUUID() : null;
-    let key: string | null = provisional;
-    return yield* Effect.gen({ self: this }, function* () {
-      const runOn = yield* lifecycleStep("choose session machine", () => {
-        if (!auto) return input.runOn ?? null;
-        // Only a runner with an isolated folder and its own account is available remotely.
-        const homeOnly = Boolean(
-          workspaceAccessEnforced(agent) ||
-            agent.additionalFolders?.length ||
-            agent.excludedFolders?.length ||
-            input.attachmentDraftIds?.length ||
-            agent.pinnedAccountId ||
-            (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
-        );
-        const target = this.#sessionRunners?.autoRunOn?.(
-          sender?.id ?? null,
-          agent.id,
-          providerForAgent(agent),
-          homeOnly,
-          // A repository address requires GitHub reachability. Never send the text to candidate machines.
-          /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(input.text),
-        );
-        if (target === undefined) throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
-        // Do not yield between measuring capacity and reserving the last slot.
-        if (provisional)
-          this.#autoStarts.set(provisional, { agentId: agent.id, target, taskId: null, submitting: true });
-        return target;
+    yield* lifecycleStep("choose session machine", () => {
+      if (!auto) return;
+      const placement = this.#autoPlacementFor(agent, {
+        memberId: sender?.id ?? null,
+        text: input.text,
+        attachments: input.attachmentDraftIds?.length ?? 0,
       });
-      // A start with files and no text takes its title from the first file.
-      const task = yield* this.#tasks
-        .create(input.agentId, titleText, "user")
-        .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
-      if (provisional) {
-        this.#autoStarts.delete(provisional);
-        key = task.threadId;
-        this.#autoStarts.set(key, { agentId: task.agentId, target: runOn, taskId: task.taskId, submitting: true });
-      }
-      const discard = () =>
-        Effect.sync(() => {
-          this.#autoStarts.delete(task.threadId);
-          this.#tasks.discard(task);
-          this.#tasks.changed(task.agentId);
-        });
-      // Set both the runtime and the concrete placement before any message can start a turn.
-      if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
-      if (runOn || auto) {
-        yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }, auto).pipe(
-          Effect.tapError(discard),
-        );
-      }
-      this.#tasks.changed(task.agentId);
-      const receipt = yield* this.sendMessage(
-        {
-          agentId: task.agentId,
-          taskId: task.taskId,
-          text: input.text,
-          ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
-          ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
-        },
-        sender,
-        timezone,
-      ).pipe(Effect.tapError(discard));
-      this.#scheduleTaskTitle(task, titleText);
-      // The start answer names its first message, so the client settles its pending row by that id.
-      return {
-        ...this.#tasks.publicTask(task),
-        firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
-      };
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (!key) return;
-          const slot = this.#autoStarts.get(key);
-          if (slot) slot.submitting = false;
-          if (!slot?.taskId || !this.#mailbox.taskBusy(agent.id, slot.taskId)) this.#autoStarts.delete(key);
-        }),
-      ),
-    );
+      // Only a setup that the person must change refuses. A busy or offline machine queues the message.
+      if (placement.state === "unavailable") throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
+    });
+    // A start with files and no text takes its title from the first file.
+    const task = yield* this.#tasks
+      .create(input.agentId, titleText, "user")
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
+    const discard = () =>
+      Effect.sync(() => {
+        this.#tasks.discard(task);
+        this.#tasks.changed(task.agentId);
+      });
+    // Set both the runtime and the placement before any message can start a turn.
+    if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
+    if (auto) {
+      yield* lifecycleStep("record Auto choice", () => setThreadAutoWaiting(this.#store.database, task.threadId)).pipe(
+        Effect.tapError(discard),
+      );
+    } else if (input.runOn) {
+      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn: input.runOn }).pipe(
+        Effect.tapError(discard),
+      );
+    }
+    this.#tasks.changed(task.agentId);
+    const receipt = yield* this.sendMessage(
+      {
+        agentId: task.agentId,
+        taskId: task.taskId,
+        text: input.text,
+        ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
+      },
+      sender,
+      timezone,
+    ).pipe(Effect.tapError(discard));
+    this.#scheduleTaskTitle(task, titleText);
+    // The start answer names its first message, so the client settles its pending row by that id.
+    return {
+      ...this.#tasks.publicTask(task),
+      firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
+    };
   }).bind(this);
 
   /** Moves a message that waits in the agent's own queue into a new task, so it starts beside the chat. */
@@ -8023,6 +8178,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
   threadSettlementFacts(agentIds?: ReadonlySet<string>): ChatFacts[] {
+    const startedAt = performance.now();
     const deleting = this.#removal.deleting();
     const agents = this.#store
       .list()
@@ -8103,6 +8259,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       }
     }
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= 500)
+      logger.warn("Slow chat status read.", { durationMs, agents: agents.length, chats: facts.length });
     return facts;
   }
 
@@ -8471,15 +8630,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (sessionRunOn(this.#store.database, agentId, threadKey) !== runOn) continue;
         count += 1;
       }
-      for (const [threadId, pending] of this.#autoStarts) {
-        if (
-          seen.has(threadId) ||
-          (!pending.submitting && (!pending.taskId || !this.#mailbox.taskBusy(pending.agentId, pending.taskId)))
-        ) {
-          this.#autoStarts.delete(threadId);
-        } else if (pending.target === runOn) count += 1;
+      // A turn that starts has no active turn yet, and a limit of the owner counts it.
+      for (const { agentId, threadId } of this.#drain.startingThreads()) {
+        const key = threadId ?? ownChatSession(agentId);
+        if (seen.has(key) || sessionRunOn(this.#store.database, agentId, threadId) !== runOn) continue;
+        seen.add(key);
+        count += 1;
       }
       return count;
+    });
+  }
+
+  /** Where the first turn of an Auto chat can start now. Without runners, it is this server. */
+  #autoPlacementFor(
+    agent: AgentSummary,
+    work: { memberId: string | null; text: string; attachments: number },
+  ): AutoPlacement {
+    const placement = this.#sessionRunners?.autoPlacement?.({
+      memberId: work.memberId,
+      agentId: agent.id,
+      provider: providerForAgent(agent),
+      // Only a runner with an isolated folder and its own account is available remotely.
+      homeOnly: Boolean(
+        agent.access === "workspace" ||
+          workspaceAccessEnforced(agent) ||
+          agent.additionalFolders?.length ||
+          agent.excludedFolders?.length ||
+          work.attachments ||
+          agent.pinnedAccountId ||
+          (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
+      ),
+      // A repository address requires GitHub reachability. Never send the text to candidate machines.
+      needsGitHub: /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(work.text),
+    });
+    return placement ?? { state: "ready", runOn: null };
+  }
+
+  /** The same for a task that waits, from what is stored now: its agent, and its queued messages. */
+  #waitingAutoPlacement(agentId: string, taskId: string): AutoPlacement {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const head = this.#mailbox.nextQueued(agentId, taskId);
+    if (!agent || !head) return { state: "ready", runOn: null };
+    return this.#autoPlacementFor(agentForThread(this.#store.database, agent, this.#tasks.threadId(taskId)), {
+      memberId: head.senderMember?.id ?? null,
+      ...this.#mailbox.queuedWork(agentId, taskId),
     });
   }
 
@@ -8545,10 +8739,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const current = sessionRunOn(this.#store.database, agent.id, task ? task.threadId : null);
     const target = input.runOn;
     if (current === target) {
-      if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId)))
+      if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId))) {
         yield* lifecycleStep("record session choice", () =>
           setThreadRunOn(this.#store.database, task.threadId, target, automatic),
         );
+        // The person's choice also ends a wait for Auto, so the message can start.
+        this.#drain.scheduleDrain(agent.id);
+      }
       return { work: "none", branch: null };
     }
     const busy = () =>
@@ -8939,6 +9136,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // The people whose request a message of the host continues. Only for `CODING_SENDER_ID`.
     requesterIds?: string[],
   ) {
+    const receivedAt = performance.now();
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
     );
@@ -9016,6 +9214,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    if (input.clientMessageId) this.#turn.sendStages.stored(input.clientMessageId, delivery.delivery.id, receivedAt);
     // Durable before the drain below can start the message.
     this.#coding.readRequest(delivery);
     const fromCodingHost = isCodingSender(sender);
@@ -9401,6 +9600,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #stopTurn(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
       if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
+      this.#userStoppedTurns.add(turnId);
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       // A Stop also ends the automatic plan continuation of its lane. A channel turn has none.
       const endContinuation =
@@ -9413,6 +9613,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.ensuring(Effect.forkDetach(release)),
       );
     }).pipe(Effect.asVoid);
+  }
+
+  /** Only the owner or a tracked creation can authorize a credentialed GitHub read. */
+  chatPullKeys(owner: boolean, visible: (agentId: string) => boolean, requested?: string) {
+    const keys = new Map<string, boolean>();
+    const threads = [...this.#tasks.openExecutionThreads(), ...this.#store.list()];
+    for (const { id, threadId } of threads) {
+      if (
+        !threadId ||
+        !visible(id) ||
+        (!owner && isOwnerThread(threadId)) ||
+        this.channels.store.channelForThread(threadId) ||
+        this.messaging.store.linkForThread(threadId)
+      )
+        continue;
+      const opened = new Map<string, number>();
+      const texts = this.#tasks.pullRequestTextsOf(threadId, opened);
+      for (const text of texts.reverse()) {
+        for (const ref of threadPullRequests([text]) ?? []) {
+          if (!ref.number) continue;
+          const key = pullRequestKey(ref);
+          if (requested && key !== requested) continue;
+          const trusted = owner || opened.has(text.toLowerCase()) || keys.get(key) === true;
+          keys.set(key, trusted);
+          if ((requested && trusted) || (!requested && keys.size >= 20)) return keys;
+        }
+      }
+    }
+    return keys;
   }
 
   /** Resolves a public chat id for a device card. Closed and external chats do not receive cards. */

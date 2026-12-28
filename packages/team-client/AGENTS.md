@@ -11,6 +11,8 @@ charts draw the same areas. The profile stats (`profile-stats.ts`) are here beca
 Profile tab and the phone Profile page show the same numbers.
 The state of a chat (`chat-state.ts`) is here because every client sorts chats by it. Call `chatState`;
 do not compute the state of a chat in a client.
+The pull request view (`pull-request-*.ts`) is here for the same reason: the verdict, the words and the
+rules for reads and writes are the same on desktop and phone.
 
 - Do not change the meaning of a shipped wire format. `webrtc-framing.ts` encodes the frames of
   Team protocol v2, and hosts and clients of older releases still use it. Put a new behaviour behind

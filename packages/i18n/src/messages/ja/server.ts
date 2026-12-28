@@ -359,9 +359,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "サーバーのタイムゾーンを読み込めませんでした。",
   "server.settings.turnLimit": "同時に実行するチャット",
   "server.settings.turnLimitDescription":
-    "このサーバーで同時に実行できるエージェントのチャット数です。チャットが多いほどメモリーを多く使います。",
+    "自動は空きメモリー、CPU、ディスクに応じます。数値は同時に実行するチャット数の上限を自分で決めるものです。",
   "server.settings.turnLimitAutomatic": "自動 ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "自動 (上限なし)",
+  "server.settings.turnLimitAutomaticUnlimited": "自動",
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのチャット上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列チャット",
@@ -589,7 +589,7 @@ export const messages = {
     "{name} は Pokebots の新しいバージョンが公開されるたびにダウンロードします。",
   "server.update.autoInstallTitle": "アップデートを自動的にインストールする",
   "server.update.autoInstallDescription":
-    "{name} は 1 日分のアップデートをまとめて、毎晩 1 回インストールします。エージェントは再起動後に作業を続け、メンバーは自動的に再接続されます。",
+    "{name} は 1 日分のアップデートをまとめてインストールします。夜に開始し、実行中の作業がなくなるまで待ちます。メンバーは自動的に再接続されます。",
   "server.update.autoProvidersTitle": "プロバイダーを自動的に更新する",
   "server.update.autoProvidersDescription":
     "Pokebots がダウンロードしたプロバイダー CLI の新しいバージョンが用意できると、Pokebots がインストールします。実行中のチャットは先に終わります。ご自身の CLI は変わりません。",
@@ -624,8 +624,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "拒否して続行",
   "server.update.dialog.restartWaiting": "{reasons} の完了を待っています。",
   "server.update.dialog.restartSoon": "まもなく再起動が始まります。",
-  "server.update.dialog.agentTime":
-    "エージェントには終了まで15秒あります。その後サーバーが再起動し、エージェントは自動で続行します。",
+  "server.update.dialog.agentTime": "まもなくサーバーが再起動し、エージェントは自動で続行します。",
   "server.update.dialog.restartRunning": "Pokebots {version} を起動しています…",
   "server.update.dialog.onlineStep": "オンラインに復帰",
   "server.update.dialog.waitIdle": "エージェントがアイドル状態になるまで待つ",
@@ -655,6 +654,7 @@ export const messages = {
   "server.update.reason.updateOperation": "別のアップデート手順",
   "server.update.reason.initialization": "Pokebots の起動",
   "server.update.reason.backup": "データのバックアップ",
+  "server.update.reason.backgroundWork": "バックグラウンドタスク",
   "server.update.reason.other": "その他の作業",
   "server.restartNotice.waitingTitle": "{name} はアップデートをインストールするため再起動します",
   "server.restartNotice.waitingVersionTitle": "{name} は Pokebots {version} をインストールするため再起動します",

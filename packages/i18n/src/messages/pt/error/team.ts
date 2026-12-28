@@ -85,6 +85,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported": "Esta conexão não pode mostrar por que uma rotina está pausada.",
   "error.team.activeQueuesUnsupported": "Esta conexão não pode mostrar as filas de todos os agentes.",
   "error.team.queueWaitsUnsupported": "Esta conexão não pode mostrar as mensagens em espera.",
+  "error.team.steerWaitsUnsupported": "Esta conexão não pode enviar agora uma mensagem em espera.",
   "error.team.routinesOnceUnsupported": "Esta conexão não pode salvar rotinas que são executadas uma vez.",
   "error.team.routineRunCommandUnsupported": "Esta conexão não pode fornecer o comando de execução de uma rotina.",
   "error.team.threadQueueUnsupported": "Esta conexão não pode mostrar a fila de uma thread paralela.",

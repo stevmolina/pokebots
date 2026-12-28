@@ -1,6 +1,7 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import { CONVERSATION_DELTA_TYPE_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import {
   integrationRequest,
@@ -28,7 +29,9 @@ import { SharedRoomsService } from "../src/main/shared-rooms-service";
 // over the real service and store,
 // where each routine runs (`routine-run-place-v1`) over stand-in routine records,
 // which run paused each paused routine (`routine-pause-reasons-v1`) over the same records,
-// the open work of the queues of all agents in one read (`agent-active-queues-v1`),
+// the open work of the queues of all agents in one read (`agent-active-queues-v1`), the thread lists of
+// many agents in pages (`agent-tasks-summaries-v1`; its request and byte counts for 40 agents go to
+// thread-list-requests.json),
 // a password that an admin saves from the secure card (`browser-secret-vault-v1`),
 // a transfer file larger than one part, sent and read in parts (`instance-transfer-chunks-v1`),
 // the whole copy of a pending approval (`pending-approval-v1`),
@@ -57,6 +60,7 @@ import { request as httpRequest } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { deflateRawSync } from "node:zlib";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
@@ -65,6 +69,7 @@ import {
   type AgentModelOption,
   type AgentProviderId,
   type AgentStatus,
+  type AgentSteerWait,
   type AgentSummary,
   type AgentTask,
   type AttachmentDataInput,
@@ -122,6 +127,7 @@ import {
   withWhatsAppStatusReactions,
   withWhatsAppWorkingMessages,
 } from "@pokebots/contracts/ipc";
+import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@pokebots/contracts/team-protocol";
@@ -176,12 +182,27 @@ import {
   AGENT_QUEUE_TASK_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-subagents-v1";
+import {
+  AGENT_TASKS_SUMMARIES_CAPABILITY,
+  AGENT_TASKS_SUMMARIES_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
+import {
+  AGENT_TASKS_SUMMARY_CAPABILITY,
+  AGENT_TASKS_SUMMARY_ROUTES,
+  isAgentTasksSummary,
+  mergeAgentTasksSummary,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import {
   AGENT_THREAD_FILES_CAPABILITY,
@@ -197,6 +218,10 @@ import {
   AGENT_THREAD_PAGES_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import {
+  AGENT_THREAD_PENDING_RUNTIME_CAPABILITY,
+  AGENT_THREAD_PENDING_RUNTIME_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
+import {
   AGENT_THREAD_AUTO_CAPABILITY,
   AGENT_THREAD_AUTO_ROUTES,
   AGENT_THREAD_PLACEMENT_CAPABILITY,
@@ -210,6 +235,10 @@ import {
   AGENT_THREAD_QUEUE_CAPABILITY,
   AGENT_THREAD_QUEUE_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-thread-queue-v1";
+import {
+  AGENT_THREAD_READS_CAPABILITY,
+  AGENT_THREAD_READS_ROUTES,
+} from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
 import {
   AGENT_THREAD_REPLIES_CAPABILITY,
   AGENT_THREAD_REPLIES_ROUTES,
@@ -562,9 +591,11 @@ import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@pokebots/contracts/ui-blocks";
 import { sourceText } from "@pokebots/i18n/source";
 import { createOpenBotLogger, redactSecrets } from "@pokebots/logging";
 import { createAgentComputerPort } from "@pokebots/team-client/agent-computer";
+import { AgentThreadLists, readAgentTasksSummaries } from "@pokebots/team-client/agent-thread-lists";
 import { chatActivity, chatListText } from "@pokebots/team-client/chat-state";
 import { RoutineInputError } from "@pokebots/team-client/routine-schedule";
 import { isBulkRpcPath } from "@pokebots/team-client/rpc-lanes";
+import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { Effect, Redacted, Result } from "effect";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refused";
@@ -1340,6 +1371,9 @@ function pinnedSnapshot(agentId: string, messageIds: string[] = ["message-pinned
   };
 }
 
+/** The steered messages that wait on the running step, as the fake host lists them. */
+let steerWaits: AgentSteerWait[] = [];
+
 const fakeAgents: TeamApiAgents = {
   on: (_event, listener) => {
     agentEventListeners.add(listener);
@@ -1393,6 +1427,8 @@ const fakeAgents: TeamApiAgents = {
     return queueSnapshot(agentId);
   },
   listQueueWaits: () => [],
+  listSteerWaits: () => steerWaits,
+  sendSteerNow: (input) => Effect.sync(() => record("sendSteerNow", input)),
   listActiveQueues: (agentIds) => {
     record("listActiveQueues", agentIds);
     return agentIds.map(activeQueue);
@@ -1914,6 +1950,7 @@ function sideThreadSubagentMessages(): ConversationMessage[] {
 const fakeAgentTasks: TeamApiAgentTasks = {
   listAgents: () => agents,
   launchedTaskIds: () => new Set(threadPurpose === null ? ["task-idle"] : []),
+  taskLists: () => (agentId) => fakeAgentTasks.listTasks(agentId),
   orphanTaskIds: () => new Set(threadOrphaned ? ["task-idle"] : []),
   listTasks: (agentId) => {
     record("listTasks", agentId);
@@ -2887,6 +2924,7 @@ const machine = new MachineAlertMonitor({
 const database = new OpenBotDatabase(join(root, "user-data"));
 let server: TeamApiServer | null = null;
 let channelHost: TeamApiServer | null = null;
+let channelHostUrl = "";
 let channelService: ChannelService | null = null;
 
 async function runRouteChecks() {
@@ -6112,6 +6150,59 @@ async function runRouteChecks() {
     );
   }
 
+  // ---- The type of streamed text (conversation-delta-type-v1) ----
+  {
+    const delta = {
+      type: "conversation-delta" as const,
+      agentId: "agent-ada",
+      threadId: "thread-ada",
+      turnId: "turn-typed",
+      messageId: "message-typed",
+      delta: "Hello",
+      createdAt: "2026-12-28T00:00:00.000Z",
+      revision: 1,
+      itemType: "final_answer",
+    };
+    /** The first text event that a socket with these capabilities gets. */
+    const streamed = async (capabilities: readonly string[]) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+        TEAM_PROTOCOL_V1_WEBSOCKET,
+        `openbot-token.${bobToken}`,
+      ]);
+      const event = new Promise<Json>((resolveEvent, reject) => {
+        const timer = setTimeout(() => reject(new Error("No text event came.")), 5_000);
+        socket.addEventListener("message", (message) => {
+          const value: Json = JSON.parse(String(message.data));
+          if (field(value, "type") !== "conversation-delta") return;
+          clearTimeout(timer);
+          resolveEvent(value);
+        });
+      });
+      await new Promise<void>((resolveOpen, reject) => {
+        socket.addEventListener("open", () => resolveOpen(), { once: true });
+        socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+      });
+      socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: true, capabilities }));
+      // The host answers a request after it read the scope of the socket.
+      await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+      for (const listener of agentEventListeners) listener(delta);
+      const value = await event;
+      socket.close();
+      return value;
+    };
+    const base = ["agent-runtime-snapshots", "opencode"];
+    const typed = await streamed([...base, CONVERSATION_DELTA_TYPE_CAPABILITY]);
+    const older = await streamed(base);
+    check(
+      "streamed text has its type only for a client with conversation-delta-type-v1",
+      field(typed, "itemType") === "final_answer" &&
+        field(typed, "delta") === "Hello" &&
+        field(older, "delta") === "Hello" &&
+        field(older, "itemType") === undefined,
+      [typed, older],
+    );
+  }
+
   // ---- Agent new chats (agent-new-chat-v1) ----
   {
     const newChatCapabilities = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_NEW_CHAT_CAPABILITY];
@@ -8150,7 +8241,7 @@ async function runRouteChecks() {
     await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: true }));
   }
 
-  // ---- An update that gives running agents a short time (host-update-timed-v1) ----
+  // ---- An update that does not wait for running agents (host-update-timed-v1) ----
   {
     const start = HOST_UPDATE_TIMED_ROUTES.start;
     const capabilities = [HOST_UPDATE_CAPABILITY, HOST_UPDATE_TIMED_CAPABILITY];
@@ -10357,6 +10448,7 @@ async function runRouteChecks() {
       logger: createOpenBotLogger("team-api-e2e-channels", (line) => logged.push(line)),
     });
     const at = `http://127.0.0.1:${await Effect.runPromise(channelHost.start())}`;
+    channelHostUrl = at;
     const channelId = "channel-pictures";
     const pictured = [CHANNEL_CHATS_CAPABILITY, CHANNEL_PICTURE_CAPABILITY];
     const use = { base: at, token: adaToken, protocol: TEAM_PROTOCOL_V9, capabilities: pictured };
@@ -13500,6 +13592,351 @@ async function runRouteChecks() {
     );
   }
 
+  // ---- The thread lists of many agents (agent-tasks-summaries-v1) ----
+  {
+    assert.ok(channelService, "The channel service starts above.");
+    const channels = channelService;
+    // 40 agents as a busy server has them: a few threads each, some that another agent started.
+    const ids = Array.from({ length: 40 }, (_, index) => `side-${String(index).padStart(2, "0")}`);
+    let sideAgents = ids.map((id) => agent(id, id, "claude", "claude-sonnet-4-5"));
+    let queueText = "Check the numbers of last week.";
+    let broken: string | null = null;
+    const threads = (agentId: string): AgentTask[] =>
+      Array.from({ length: 1 + (ids.indexOf(agentId) % 6) }, (_, index) => ({
+        id: `${agentId}-task-${index}`,
+        agentId,
+        threadId: `${agentId}-thread-${index}`,
+        origin: index % 2 === 0 ? "user" : "agent",
+        title: `Review the plan of the release number ${index} and write the notes`,
+        state: "idle",
+        outcome: "completed",
+        hold: null,
+        activeTurnId: null,
+        progress: null,
+        error: null,
+        queuedMessages: [],
+        ...(index % 2 === 0 ? {} : { purpose: "independent" as const }),
+        ...(index === 0
+          ? { pendingRuntime: { provider: "codex", model: "gpt-5.4", reasoningEffort: "high" as const } }
+          : {}),
+        ...(index === 0
+          ? { queue: queueSnapshot(agentId).deliveries.map((delivery) => ({ ...delivery, text: queueText })) }
+          : {}),
+        createdAt: "2026-12-05T07:00:00.000Z",
+        updatedAt: "2026-12-05T08:00:00.000Z",
+        closedAt: null,
+      }));
+    let listReads = 0;
+    const sideTasks: TeamApiAgentTasks = {
+      ...fakeAgentTasks,
+      listAgents: () => sideAgents,
+      launchedTaskIds: () => new Set(),
+      orphanTaskIds: () => new Set(),
+      listTasks: (agentId) => {
+        if (agentId === broken) throw new Error("The list of this agent is damaged.");
+        return { agentId, tasks: threads(agentId), limit: 4 };
+      },
+      taskLists: () => {
+        listReads += 1;
+        return (agentId) => sideTasks.listTasks(agentId);
+      },
+      listTaskReads: (agentId) =>
+        threads(agentId).map((task) => ({
+          taskId: task.id,
+          unreadCount: task.origin === "user" ? 1 : 0,
+          firstUnreadMessageId: null,
+          throughMessageId: null,
+        })),
+    };
+    const sideHost = new TeamApiServer({
+      appVersion: APP_VERSION,
+      store,
+      agents: { ...fakeAgents, listAgents: () => sideAgents },
+      agentTasks: sideTasks,
+      agentAccess,
+      channels,
+      mailbox,
+      browser,
+      events: fakeEvents,
+      now: () => clock,
+      logger: createOpenBotLogger("team-api-e2e-side-threads", (line) => logged.push(line)),
+    });
+    const at = `http://127.0.0.1:${await Effect.runPromise(sideHost.start())}`;
+    const ownerThread = channels.store.ownerThread;
+    try {
+      const capabilities = [
+        AGENT_TASKS_CAPABILITY,
+        AGENT_TASKS_SUMMARY_CAPABILITY,
+        AGENT_THREAD_PURPOSE_CAPABILITY,
+        AGENT_THREAD_PENDING_RUNTIME_CAPABILITY,
+        AGENT_THREAD_READS_CAPABILITY,
+        AGENT_TASKS_SUMMARIES_CAPABILITY,
+      ];
+      const use = { base: at, token: bobToken, protocol: TEAM_PROTOCOL_V10, capabilities };
+      const post = (path: string, json: Record<string, Json>, options: CallOptions = {}) =>
+        call("POST", path, { ...use, json, ...options });
+      const read = (json: Record<string, Json>, options: CallOptions = {}) =>
+        post(AGENT_TASKS_SUMMARIES_ROUTES.list, json, options);
+      const idsOf = (reply: Reply) => list(field(reply.body, "agents")).map((entry) => field(entry, "agentId"));
+      /** Reads page after page. `between` runs after each page. */
+      const readAll = async (
+        json: Record<string, Json> = {},
+        between: (pages: number, cursor: Json | undefined) => void = () => {},
+      ) => {
+        const pages: Reply[] = [];
+        let cursor: Json | undefined;
+        do {
+          const page = await read({ ...json, ...(cursor === undefined ? {} : { cursor }) });
+          assert.equal(page.status, 200, page.text.slice(0, 300));
+          pages.push(page);
+          cursor = field(page.body, "nextCursor");
+          between(pages.length, cursor);
+        } while (cursor !== undefined && pages.length < 100);
+        return pages;
+      };
+
+      const newer = await call("GET", TEAM_API_ROUTES.compatibility, { base: at, protocol: TEAM_PROTOCOL_V10 });
+      const older = await call("GET", TEAM_API_ROUTES.compatibility, { base: at, protocol: TEAM_PROTOCOL_V9 });
+      const withoutTasks = await call("GET", TEAM_API_ROUTES.compatibility, {
+        base: channelHostUrl,
+        protocol: TEAM_PROTOCOL_V10,
+      });
+      const unsupported = await read({}, { capabilities: capabilities.slice(0, -1) });
+      const unknownKey = await read({ agentId: "side-00" });
+      const badCursor = await read({ agentIds: ["side-00"], cursor: "side-01" });
+      check(
+        "a host with threads advertises agent-tasks-summaries-v1 to protocol 10 only, and refuses a client without it, a body with another key and a cursor outside the named agents",
+        list(field(newer.body, "capabilities")).includes(AGENT_TASKS_SUMMARIES_CAPABILITY) &&
+          !list(field(older.body, "capabilities")).includes(AGENT_TASKS_SUMMARIES_CAPABILITY) &&
+          !list(field(withoutTasks.body, "capabilities")).includes(AGENT_TASKS_SUMMARIES_CAPABILITY) &&
+          errorIs(unsupported, 400, sourceText("error.backend.threadRemoteUnsupported")) &&
+          unknownKey.status === 400 &&
+          badCursor.status === 400,
+        [summary(unsupported), summary(unknownKey), summary(badCursor)],
+      );
+
+      listReads = 0;
+      const pages = await readAll();
+      const pageSizes = pages.map((page) => Buffer.byteLength(page.text));
+      check(
+        "the pages cover each agent once, in order; no page is above its limit, and each page reads the shared lists once",
+        pages.length > 1 &&
+          isDeepStrictEqual(pages.flatMap(idsOf), ids) &&
+          pages.every((page) => list(field(page.body, "omitted")).length === 0) &&
+          pageSizes.every((size) => size <= 16 * 1024) &&
+          listReads === pages.length,
+        { pages: pages.map(idsOf), pageSizes, listReads },
+      );
+
+      const subset = await read({ agentIds: ["side-07", "side-03", "side-none", "side-07"] });
+      check(
+        "named agents limit the read to them, in their order and once each, and an unknown agent is left out",
+        subset.status === 200 &&
+          isDeepStrictEqual(idsOf(subset), ["side-07", "side-03"]) &&
+          isDeepStrictEqual(field(subset.body, "omitted"), []) &&
+          field(subset.body, "nextCursor") === undefined,
+        { status: subset.status, agents: idsOf(subset) },
+      );
+
+      /** Compares each entry with the three released routes of the same agent. */
+      const differences = async (reply: Reply[], options: CallOptions = {}) => {
+        const wrong: Json[] = [];
+        for (const entry of reply.flatMap((page) => list(field(page.body, "agents")))) {
+          const agentId = field(entry, "agentId") ?? null;
+          const single = await post(AGENT_TASKS_SUMMARY_ROUTES.summary, { agentId }, options);
+          const purposes = await post(AGENT_THREAD_PURPOSE_ROUTES.list, { agentId }, options);
+          const pending = await post(AGENT_THREAD_PENDING_RUNTIME_ROUTES.list, { agentId }, options);
+          const expected = {
+            agentId,
+            ...(isDynamicRecord(single.body) ? single.body : {}),
+            ...(purposes.status === 200 ? { purposes: field(purposes.body, "threads") } : {}),
+            ...(pending.status === 200 ? { pendingRuntimes: field(pending.body, "threads") } : {}),
+          };
+          if (single.status !== 200 || !isDeepStrictEqual(entry, expected)) wrong.push(agentId);
+        }
+        return wrong;
+      };
+      const unlike = await differences(pages);
+      check(
+        "each entry is equal to the answers of the summary, purpose and pending runtime routes of that agent",
+        unlike.length === 0 &&
+          list(field(list(field(pages[0]?.body, "agents"))[1], "purposes")).length > 0 &&
+          list(field(list(field(pages[0]?.body, "agents"))[1], "pendingRuntimes")).length > 0 &&
+          list(field(list(field(pages[0]?.body, "agents"))[1], "reads")).length > 0,
+        unlike,
+      );
+
+      accessLevels = { revision: 60, everyone: { "side-02": "none", "side-03": "view" }, roles: [] };
+      const limited = await readAll();
+      const viewed = limited.flatMap((page) => list(field(page.body, "agents")));
+      const reduced = viewed.find((entry) => field(entry, "agentId") === "side-03");
+      const reducedUnlike = await differences(limited);
+      const named = await read({ agentIds: ["side-02", "side-03"] });
+      accessLevels = { revision: 61, everyone: {}, roles: [] };
+      check(
+        "a member gets no entry of an agent without access, and the reduced entry of the summary route below the chat level",
+        !limited.flatMap(idsOf).includes("side-02") &&
+          limited.flatMap(idsOf).length === ids.length - 1 &&
+          isDeepStrictEqual(idsOf(named), ["side-03"]) &&
+          reducedUnlike.length === 0 &&
+          objectKeys(reduced).every((key) => key !== "purposes" && key !== "pendingRuntimes") &&
+          ["requests", "runtimes", "queues", "workers", "lineage", "reads"].every(
+            (key) => list(field(reduced, key)).length === 0,
+          ),
+        { reduced: reduced ?? null, reducedUnlike },
+      );
+
+      channels.store.ownerThread = (threadId) => threadId === "side-05-task-1";
+      const taskIds = (reply: Reply) =>
+        list(field(reply.body, "agents", 0, "snapshot", "tasks")).map((t) => field(t, "id"));
+      const forMember = await read({ agentIds: ["side-05"] });
+      const forOwner = await read({ agentIds: ["side-05"] }, { token: owner.sessionToken });
+      const memberUnlike = await differences([forMember]);
+      channels.store.ownerThread = ownerThread;
+      check(
+        "a thread that the owner approved for a shared room is in the entry of the owner only, with its marks and purposes",
+        !forMember.text.includes("side-05-task-1") &&
+          taskIds(forMember).length === taskIds(forOwner).length - 1 &&
+          taskIds(forOwner).includes("side-05-task-1") &&
+          memberUnlike.length === 0,
+        { member: taskIds(forMember), owner: taskIds(forOwner), memberUnlike },
+      );
+
+      // Between two pages: the cursor agent goes away, one agent after it is hidden, and one is new.
+      const everyAgent = sideAgents;
+      let cursorAgent: Json | undefined;
+      const moving = await readAll({}, (count, last) => {
+        if (count !== 1) return;
+        cursorAgent = last;
+        sideAgents = [
+          ...everyAgent.filter((entry) => entry.id !== last),
+          agent("side-99", "side-99", "claude", "claude-sonnet-4-5"),
+        ];
+        accessLevels = { revision: 62, everyone: { "side-30": "none" }, roles: [] };
+      });
+      sideAgents = everyAgent;
+      accessLevels = { revision: 63, everyone: {}, roles: [] };
+      const movingIds = moving.flatMap(idsOf);
+      check(
+        "agents that are added, removed or hidden between two pages move no other agent out of the pages or into two of them",
+        cursorAgent !== undefined && isDeepStrictEqual(movingIds, [...ids.filter((id) => id !== "side-30"), "side-99"]),
+        movingIds,
+      );
+
+      queueText = "x".repeat(WEBRTC_FRAME_BODY_BUDGET);
+      const cut = await read({ agentIds: ["side-01"] });
+      queueText = "Check the numbers of last week.";
+      broken = "side-04";
+      const damaged = await readAll();
+      broken = null;
+      check(
+        "a queue above one frame is cut as on the summary route, and an agent that the host cannot read is in omitted and takes no other list with it",
+        cut.status === 200 &&
+          Buffer.byteLength(cut.text) <= WEBRTC_FRAME_BODY_BUDGET &&
+          idsOf(cut).length + list(field(cut.body, "omitted")).length === 1 &&
+          isDeepStrictEqual(
+            damaged.flatMap((page) => list(field(page.body, "omitted"))),
+            ["side-04"],
+          ) &&
+          isDeepStrictEqual(
+            damaged.flatMap(idsOf),
+            ids.filter((id) => id !== "side-04"),
+          ),
+        { cut: idsOf(cut), damaged: damaged.map((page) => field(page.body, "omitted") ?? null) },
+      );
+
+      // What one connection of a client costs for 40 agents: the released routes, and the shared loader.
+      const measure = async (run: (request: TeamApiRequest) => Promise<unknown>) => {
+        const cost = { requests: 0, requestBytes: 0, responseBytes: 0, deflatedResponseBytes: 0 };
+        const request: TeamApiRequest = async (method, path, decode, body = {}) => {
+          const reply = await call(method, path, { ...use, json: body });
+          cost.requests += 1;
+          cost.requestBytes += Buffer.byteLength(JSON.stringify(body));
+          cost.responseBytes += Buffer.byteLength(reply.text);
+          cost.deflatedResponseBytes += deflateRawSync(reply.text).byteLength;
+          if (reply.status !== 200) throw new Error(`${path} answered ${reply.status}.`);
+          return decode(reply.body);
+        };
+        await run(request);
+        return cost;
+      };
+      const same = (value: unknown) => value;
+      const released = (paths: readonly string[]) => (request: TeamApiRequest) =>
+        Promise.all(
+          ids.map(async (agentId) => {
+            for (const path of paths) await request("POST", path, same, { agentId });
+          }),
+        );
+      const loader = (request: TeamApiRequest, paged: boolean) =>
+        new AgentThreadLists({
+          paged: () => paged,
+          readsWithList: () => true,
+          readsAfterList: true,
+          page: (body) => readAgentTasksSummaries(request, body),
+          reads: async () => {
+            throw new Error("The marks come with the lists.");
+          },
+          list: async (agentId) =>
+            mergeAgentTasksSummary(
+              await request(
+                "POST",
+                AGENT_TASKS_SUMMARY_ROUTES.summary,
+                guardedDecoder(isAgentTasksSummary, "summary"),
+                { agentId },
+              ),
+            ),
+        });
+      const shown: string[] = [];
+      const loadAll = (paged: boolean, agentIds: readonly string[]) => async (request: TeamApiRequest) => {
+        const lists = loader(request, paged);
+        await Promise.all(
+          agentIds.map(async (agentId) => {
+            const snapshot = await lists.listTasks(agentId);
+            const reads = await lists.listTaskReads(agentId);
+            if (snapshot.agentId === agentId && reads.length === snapshot.tasks.length) shown.push(agentId);
+          }),
+        );
+      };
+      const summaryPath = AGENT_TASKS_SUMMARY_ROUTES.summary;
+      const purposePath = AGENT_THREAD_PURPOSE_ROUTES.list;
+      const pendingPath = AGENT_THREAD_PENDING_RUNTIME_ROUTES.list;
+      const readsPath = AGENT_THREAD_READS_ROUTES.list;
+      const before = {
+        desktop: await measure(released([summaryPath, purposePath, pendingPath])),
+        webOpenHost: await measure(released([summaryPath, purposePath, pendingPath])),
+        webBackgroundHost: await measure(released([AGENT_TASKS_ROUTES.list, purposePath, readsPath])),
+        mobile: await measure(released([summaryPath, purposePath, pendingPath, readsPath])),
+      };
+      const after = await measure(loadAll(true, ids));
+      const afterIds = shown.splice(0).sort();
+      const changed = await measure(loadAll(true, ["side-01", "side-11", "side-21"]));
+      const changedIds = shown.splice(0).sort();
+      const oldHost = await measure(loadAll(false, ids));
+      const oldHostIds = shown.splice(0).sort();
+      writeFileSync(
+        join(OUT, "thread-list-requests.json"),
+        `${JSON.stringify({ agents: ids.length, before, after, threeChangedAgents: changed, olderHost: oldHost }, null, 2)}\n`,
+      );
+      check(
+        "for 40 agents the shared loader reads all lists and marks in a few pages, three changed agents in one request, and an older host one request for each agent",
+        isDeepStrictEqual(afterIds, ids) &&
+          after.requests <= 8 &&
+          after.requests === pages.length &&
+          before.desktop.requests === 120 &&
+          before.mobile.requests === 160 &&
+          isDeepStrictEqual(changedIds, ["side-01", "side-11", "side-21"]) &&
+          changed.requests === 1 &&
+          isDeepStrictEqual(oldHostIds, ids) &&
+          oldHost.requests === ids.length,
+        { before, after, changed, oldHost },
+      );
+    } finally {
+      channels.store.ownerThread = ownerThread;
+      accessLevels = { revision: 64, everyone: {}, roles: [] };
+      await Effect.runPromise(sideHost.stop());
+    }
+  }
+
   // ---- Routine result destinations (routine-results-v1) ----
   {
     const resultCapabilities = [ROUTINE_RESULTS_CAPABILITY];
@@ -15534,6 +15971,120 @@ async function runRouteChecks() {
         without: withoutCapability.events.map((event) => event.type),
       },
     );
+  }
+
+  // ---- A steered message that waits on the running step (agent-steer-waits-v1) ----
+  {
+    const capabilities = [AGENT_STEER_WAITS_CAPABILITY];
+    const v10 = { capabilities, protocol: TEAM_PROTOCOL_V10 };
+    const wait = (agentId: string, taskId: string | null): AgentSteerWait => ({
+      agentId,
+      taskId,
+      deliveryId: `steer-${agentId}`,
+      turnId: "turn-steered",
+      since: "2026-12-28T08:00:00.000Z",
+    });
+    steerWaits = [wait("agent-ada", null), wait("agent-pi", null), wait("agent-oc", "task-1")];
+    const body = { agentId: "agent-ada", deliveryId: "steer-agent-ada", expectedTurnId: "turn-steered" };
+    const read = (options: Parameters<typeof call>[2]) => call("GET", AGENT_STEER_WAITS_ROUTES.read, options);
+    const send = (options: Parameters<typeof call>[2]) => call("POST", AGENT_STEER_WAITS_ROUTES.sendNow, options);
+
+    const identity = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const olderIdentity = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host offers steer waits to a client that can know them, and not to an older client",
+      list(field(identity.body, "capabilities")).includes(AGENT_STEER_WAITS_CAPABILITY) &&
+        !list(field(olderIdentity.body, "capabilities")).includes(AGENT_STEER_WAITS_CAPABILITY),
+      [summary(identity), summary(olderIdentity)],
+    );
+    const readUnsupported = await read({ token: bobToken });
+    const sendUnsupported = await send({ token: bobToken, json: body });
+    const anonymous = await read(v10);
+    check(
+      "the steer-wait routes need a session and the capability",
+      errorIs(readUnsupported, 400, sourceText("error.team.steerWaitsUnsupported")) &&
+        errorIs(sendUnsupported, 400, sourceText("error.team.steerWaitsUnsupported")) &&
+        anonymous.status === 401 &&
+        callsOf("sendSteerNow").length === 0,
+      [summary(readUnsupported), summary(sendUnsupported), summary(anonymous)],
+    );
+    const all = await read({ token: bobToken, ...v10 });
+    const decoded = decodeAgentSteerWaitsResponse(all.body);
+    const hiddenRead = await read({ token: bobToken, capabilities, protocol: 6 });
+    accessLevels = { revision: 40, everyone: { "agent-oc": "none", "agent-ada": "view" }, roles: [] };
+    const closedRead = await read({ token: bobToken, ...v10 });
+    const viewer = await send({ token: bobToken, ...v10, json: body });
+    accessLevels = { revision: 41, everyone: {}, roles: [] };
+    const agentsOf = (response: Awaited<ReturnType<typeof call>>) =>
+      list(field(response.body, "waits")).map((item) => field(item, "agentId"));
+    check(
+      "a member reads the waiting messages of the agents that the member can send a message to, with the clock of the host",
+      all.status === 200 &&
+        isDeepStrictEqual(decoded.waits, steerWaits) &&
+        Number.isFinite(Date.parse(decoded.now)) &&
+        hiddenRead.status === 200 &&
+        !agentsOf(hiddenRead).includes("agent-pi") &&
+        isDeepStrictEqual(agentsOf(closedRead), ["agent-pi"]),
+      [summary(all), summary(hiddenRead), summary(closedRead)],
+    );
+    const missingTurn = await send({
+      token: bobToken,
+      ...v10,
+      json: { agentId: body.agentId, deliveryId: body.deliveryId },
+    });
+    const unlisted = await send({ token: bobToken, ...v10, json: { ...body, agentId: "agent-gone" } });
+    const hiddenAgent = await send({
+      token: bobToken,
+      capabilities,
+      protocol: 6,
+      json: { ...body, agentId: "agent-pi", deliveryId: "steer-agent-pi" },
+    });
+    check(
+      "send now with a wrong body, for an agent that is not there or is hidden, or by a member who can only view stops nothing",
+      missingTurn.status === 400 &&
+        errorIs(unlisted, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(hiddenAgent, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(viewer, 403, sourceText("error.team.agentViewOnly")) &&
+        callsOf("sendSteerNow").length === 0,
+      [summary(missingTurn), summary(unlisted), summary(hiddenAgent), summary(viewer)],
+    );
+    const sent = await send({ token: bobToken, ...v10, json: body });
+    check(
+      "a member who can send a message ends the running step for the waiting message",
+      sent.status === 200 && isDeepStrictEqual(sent.body, {}) && isDeepStrictEqual(callsOf("sendSteerNow"), [[body]]),
+      summary(sent),
+    );
+
+    const isWaitEvent = (event: DynamicRecord) => event.type === "steer-waits-changed";
+    const emitWaits = () => {
+      for (const listener of agentEventListeners) listener({ type: "steer-waits-changed" });
+    };
+    const withCapability = await openEventSocket(capabilities);
+    const withoutCapability = await openEventSocket(null);
+    // The host reads the capabilities of a socket from its first message, and no answer says that it did.
+    let arrived = false;
+    for (let attempt = 0; attempt < 20 && !arrived; attempt += 1) {
+      emitWaits();
+      arrived = await withCapability.arrived(isWaitEvent, 250);
+    }
+    emitWaits();
+    for (const listener of agentEventListeners)
+      listener({ type: "conversation-invalidated", agentId: "agent-ada", revision: 92_000 });
+    const barrier = await withoutCapability.arrived(
+      (event) => event.type === "conversation-invalidated" && event.revision === 92_000,
+      5_000,
+    );
+    withCapability.socket.close();
+    withoutCapability.socket.close();
+    check(
+      "a change of the waiting messages reaches only a client with agent-steer-waits-v1",
+      arrived && barrier && !withoutCapability.events.some(isWaitEvent),
+      {
+        with: withCapability.events.filter(isWaitEvent).length,
+        without: withoutCapability.events.map((event) => event.type),
+      },
+    );
+    steerWaits = [];
   }
 
   // ---- A queued message as a new side thread (agent-queue-task-v1) ----

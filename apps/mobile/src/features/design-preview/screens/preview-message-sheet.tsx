@@ -31,7 +31,7 @@ const EMOJI_ROWS = [MESSAGE_REACTIONS.slice(), [...MORE_MESSAGE_REACTIONS.slice(
 export function PreviewMessageSheet() {
   const { t } = useText();
   const colors = useCalmColors();
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   const close = () => {
     void haptics.selection();
     router.back();

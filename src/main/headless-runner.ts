@@ -1,10 +1,14 @@
 // The headless server runner: `SessionRunnerClient` with the provider
-// CLIs of this machine (Claude and Codex) and the v2 HTTPS transport,
+// CLIs of this machine (Claude, Codex and Antigravity) and the v2 HTTPS transport,
 // with no Electron and no window.
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent, SessionRunnerServer } from "@pokebots/contracts/ipc";
-import { SESSION_RUNNER_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v1";
+import type { DynamicRecord } from "@pokebots/contracts/runtime-values";
+import {
+  SESSION_RUNNER_ROUTES,
+  SESSION_RUNNER_STATE_INTERVAL_MS,
+} from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@pokebots/logging";
 import { Effect } from "effect";
@@ -19,6 +23,7 @@ import { ensureRunnerDir, homeServerId, readRunnerId } from "./headless-runner-s
 import {
   parseRunnerCall,
   pollRunnerOnce,
+  postRunnerJson,
   RUNNER_V2_ROUTES,
   RunnerHomeError,
   type RunnerMachineKind,
@@ -27,16 +32,23 @@ import {
 } from "./headless-runner-transport";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
-import { machineExcludedFromAuto } from "./session-runner-metrics";
+import { machineExcludedFromAuto, type SessionRunnerMetricsDeps } from "./session-runner-metrics";
 
 const logger = createOpenBotLogger("headless-runner");
 
 /** The providers a headless runner offers: this machine's own sign-ins of Claude and Codex. */
-const HEADLESS_RUNNER_PROVIDERS: readonly AgentProvider[] = ["claude", "codex"];
+const HEADLESS_RUNNER_PROVIDERS: readonly AgentProvider[] = ["claude", "codex", "antigravity"];
 
 /** How long the runner waits between poll reconnects, from 1 s to 30 s with jitter. */
 const POLL_RETRY_BASE_MS = 1_000;
 const POLL_RETRY_MAX_MS = 30_000;
+/** The first paired homes expire runners after three state intervals. */
+const RUNNER_EXPIRY_MS = SESSION_RUNNER_STATE_INTERVAL_MS * 3;
+
+function isTransient(error: unknown): boolean {
+  if (!(error instanceof RunnerHomeError) || error.status === null) return true;
+  return error.status === 408 || error.status === 429 || error.status >= 500;
+}
 
 export interface HeadlessRunnerOptions {
   /** The runner data dir. Made with mode 0700 when missing. */
@@ -51,6 +63,8 @@ export interface HeadlessRunnerOptions {
   appVersion?: string | null;
   /** Called once when the home rejects the token, so the CLI can exit instead of hanging. */
   onUnauthorized: () => void;
+  /** Where the machine readings come from. Only a check sets this. */
+  metricsDeps?: SessionRunnerMetricsDeps;
 }
 
 export interface HeadlessRunner {
@@ -85,7 +99,7 @@ interface RunnerProviderSet {
   stopProviders(): Promise<void>;
 }
 
-/** The providers of this machine (Claude and Codex), on a private profile in the runner dir. */
+/** The providers of this machine (Claude, Codex and Antigravity), on a private profile in the runner dir. */
 function createRunnerProviders(dir: string, stopping: { current: boolean }): RunnerProviderSet {
   const database = new OpenBotDatabase(join(dir, "profile"));
   const store = new AgentStore(join(dir, "profile"), join(dir, "home"), database);
@@ -122,7 +136,7 @@ function createRunnerProviders(dir: string, stopping: { current: boolean }): Run
     preferredProvider: "claude",
     clientFactory: null,
     bundledExecutables: {},
-    credentials: NO_PROVIDER_CREDENTIALS,
+    credentials: { ...NO_PROVIDER_CREDENTIALS, useAntigravityCliProfile: true },
     redactMcp: (text: string) => redactText(text),
   });
   const stopProviders = async (): Promise<void> => {
@@ -160,6 +174,14 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
   logger.info("The runner providers started.", { providers: providers.sessionRunnerProviders() });
 
   let linkUp = true;
+  let accessDenied = false;
+  let flushOnStop = true;
+  let link = new AbortController();
+  const shutdown = new AbortController();
+  let reconnecting: ReturnType<typeof Promise.withResolvers<boolean>> | null = null;
+  let latestState: DynamicRecord | null = null;
+  let deadline = performance.now() + RUNNER_EXPIRY_MS;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   const servers = (): readonly SessionRunnerServer[] => [
     {
       serverId,
@@ -170,47 +192,184 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       v2: true,
     },
   ];
-  const send: SessionRunnerClientOptions["send"] = (target, path, body) => {
-    if (target !== serverId || !options.token) return Effect.void;
-    if (path === SESSION_RUNNER_V2_ROUTES.desktopState && "runnerId" in body)
-      return runnerSendEffect(
-        homeUrl,
-        options.token,
-        RUNNER_V2_ROUTES.state,
-        // An excluded machine still supports explicit placement. It offers no capacity to Auto.
-        { ...body, kind: options.kind, ...(manualOnly ? { load: undefined } : {}) },
-        { appVersion },
-      );
-    if (path === SESSION_RUNNER_ROUTES.out && "messages" in body)
-      return runnerSendEffect(homeUrl, options.token, RUNNER_V2_ROUTES.out, body, { appVersion });
-    return Effect.void;
+  const finishReconnect = (ok: boolean): void => {
+    reconnecting?.resolve(ok);
+    reconnecting = null;
   };
+  const disconnect = (): void => {
+    clearTimeout(expiry);
+    finishReconnect(false);
+    if (!linkUp) return;
+    linkUp = false;
+    link.abort();
+    link = new AbortController();
+    client.reconcile();
+  };
+  const expire = (): void => {
+    if (!stopped.current && linkUp && performance.now() >= deadline) disconnect();
+  };
+  const contact = (): void => {
+    expire();
+    if (!linkUp || stopped.current) return;
+    deadline = performance.now() + RUNNER_EXPIRY_MS;
+    clearTimeout(expiry);
+    expiry = setTimeout(disconnect, RUNNER_EXPIRY_MS);
+  };
+  const handleDenial = (error: unknown): boolean => {
+    if (!(error instanceof RunnerHomeError) || (error.status !== 401 && error.status !== 403)) return false;
+    accessDenied = true;
+    disconnect();
+    if (error.status === 401 && !stopped.current) {
+      logger.warn("The home rejected the runner token; pairing again is needed.");
+      stopped.current = true;
+      shutdown.abort();
+      options.onUnauthorized();
+    }
+    return true;
+  };
+  const suspendOutput = (): void => {
+    expire();
+    if (linkUp) reconnecting ??= Promise.withResolvers<boolean>();
+  };
+  const markStopped = (): void => {
+    stopped.current = true;
+    shutdown.abort();
+    clearTimeout(expiry);
+    if (reconnecting) flushOnStop = false;
+    finishReconnect(false);
+  };
+  const sendHome = (path: string, body: DynamicRecord, epoch: AbortController, signal?: AbortSignal) => {
+    const pending = reconnecting;
+    return runnerSendEffect(homeUrl, options.token, path, body, { appVersion, signal }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          if (epoch !== link || body.available === false || stopped.current) return;
+          // The state route can be healthy while long polls time out. Only a fresh announcement
+          // from this outage can release queued output.
+          if (reconnecting && (pending !== reconnecting || body !== latestState)) return;
+          contact();
+          if (pending && pending === reconnecting) finishReconnect(true);
+        }),
+      ),
+      Effect.tapError(({ cause }) =>
+        Effect.sync(() => {
+          if (handleDenial(cause) || epoch !== link || stopped.current || !linkUp || body.available === false) return;
+          if (isTransient(cause)) suspendOutput();
+          else if (path === RUNNER_V2_ROUTES.state || (cause instanceof RunnerHomeError && cause.status === 404))
+            disconnect();
+        }),
+      ),
+      Effect.asVoid,
+    );
+  };
+  const send: SessionRunnerClientOptions["send"] = (target, path, body) =>
+    Effect.suspend(() => {
+      if (target !== serverId || !options.token || accessDenied) return Effect.void;
+      expire();
+      const epoch = link;
+      if (path === SESSION_RUNNER_V2_ROUTES.desktopState && "available" in body) {
+        // Excluded machines still support explicit placement.
+        const state = { ...body, kind: options.kind, ...(manualOnly ? { load: undefined } : {}) };
+        if (body.available) {
+          latestState = state;
+          if (!linkUp || stopped.current) return Effect.void;
+        }
+        return sendHome(
+          RUNNER_V2_ROUTES.state,
+          state,
+          epoch,
+          body.available ? AbortSignal.any([epoch.signal, shutdown.signal]) : undefined,
+        );
+      }
+      if (path !== SESSION_RUNNER_ROUTES.out || !("messages" in body)) return Effect.void;
+      // Waiting here holds later batches in the client's ordered queue.
+      const deliver = () =>
+        Effect.gen(function* () {
+          const gate = reconnecting;
+          if (gate && !(yield* Effect.promise(() => gate.promise))) return;
+          expire();
+          if (accessDenied || epoch !== link) return;
+          const messages = linkUp && flushOnStop ? body.messages : body.messages.filter(({ kind }) => kind === "exit");
+          if (messages.length > 0)
+            yield* sendHome(RUNNER_V2_ROUTES.out, { messages }, epoch, linkUp ? epoch.signal : undefined);
+        });
+      // Retry refused replies and notifications once after recovery. A missing response is
+      // ambiguous, and replaying a provider request could run the same tool twice.
+      return deliver().pipe(
+        Effect.catchIf(
+          ({ cause }) =>
+            cause instanceof RunnerHomeError &&
+            (cause.status === 429 || cause.status === 503) &&
+            body.messages.every(({ kind }) => kind === "notification" || kind === "reply") &&
+            epoch === link &&
+            linkUp &&
+            !stopped.current,
+          deliver,
+        ),
+      );
+    });
   const client = new SessionRunnerClient({
     servers,
-    disable: () =>
-      Effect.sync(() => {
-        stopped.current = true;
-      }),
-    send: (target, path, body) => send(target, path, body),
+    disable: () => Effect.sync(markStopped),
+    send,
     createClient: (provider: AgentProvider) => providers.createSessionRunnerClient(provider),
     providers: () => providers.sessionRunnerProviders(),
     machineName: () => options.name || machineName(),
     runnerId: () => runnerId,
     workRoot: () => join(dir, "work"),
     dataPath: dir,
+    ...(options.metricsDeps ? { metricsDeps: options.metricsDeps } : {}),
   });
   client.start();
+  contact();
+
+  const restore = async (epoch: AbortController): Promise<void> => {
+    // The host needs a state announcement before it accepts output, including after a restart.
+    const pending = reconnecting;
+    let state: DynamicRecord | null;
+    do {
+      state = latestState;
+      if (!state) return;
+      await postRunnerJson(homeUrl, options.token, RUNNER_V2_ROUTES.state, state, {
+        appVersion,
+        signal: AbortSignal.any([epoch.signal, shutdown.signal]),
+      });
+      if (epoch !== link || stopped.current || pending !== reconnecting) return;
+      contact();
+    } while (state !== latestState && epoch === link);
+    if (epoch !== link) return;
+    finishReconnect(true);
+    accessDenied = false;
+    if (!linkUp) {
+      deadline = performance.now() + RUNNER_EXPIRY_MS;
+      linkUp = true;
+      contact();
+      client.reconcile();
+    }
+  };
 
   const poll = async (): Promise<void> => {
     let retryMs = POLL_RETRY_BASE_MS;
     while (!stopped.current) {
+      const epoch = link;
       try {
-        const events = await pollRunnerOnce(homeUrl, options.token, { appVersion });
+        const events = await pollRunnerOnce(homeUrl, options.token, {
+          appVersion,
+          signal: AbortSignal.any([epoch.signal, shutdown.signal]),
+        });
+        if (stopped.current || epoch !== link) continue;
+        expire();
+        if (epoch !== link) continue;
+        if (reconnecting || !linkUp) {
+          try {
+            await restore(epoch);
+          } catch (error) {
+            if (!handleDenial(error) && epoch === link && !isTransient(error)) disconnect();
+            logger.warn("The runner state could not be sent after a poll.", toLogValue(error));
+          }
+        } else contact();
         retryMs = POLL_RETRY_BASE_MS;
-        if (!linkUp) {
-          linkUp = true;
-          client.reconcile();
-        }
+        if (epoch !== link || !linkUp) continue;
         for (const raw of events) {
           if (stopped.current) break;
           try {
@@ -221,16 +380,12 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
           }
         }
       } catch (error) {
-        if (error instanceof RunnerHomeError && error.status === 401) {
-          logger.warn("The home rejected the runner token; pairing again is needed.");
-          stopped.current = true;
-          options.onUnauthorized();
-          break;
-        }
-        if (linkUp) {
-          linkUp = false;
-          client.reconcile();
-        }
+        if (stopped.current) break;
+        if (handleDenial(error)) {
+          if (stopped.current) break;
+        } else if (epoch !== link) continue;
+        else if (isTransient(error)) suspendOutput();
+        else disconnect();
         const wait = Math.min(POLL_RETRY_MAX_MS, retryMs * (1 + Math.random() * 0.2));
         logger.warn("The home is not reached; the poll tries again.", toLogValue(error));
         await sleep(wait, stopped);
@@ -241,7 +396,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
   void poll().catch((error) => logger.warn("The poll loop ended.", toLogValue(error)));
 
   const stop = async (): Promise<void> => {
-    if (!stopped.current) stopped.current = true;
+    markStopped();
     await client.dispose();
     await stopProviders();
     database.close();

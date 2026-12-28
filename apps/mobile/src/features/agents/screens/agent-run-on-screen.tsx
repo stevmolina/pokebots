@@ -1,4 +1,5 @@
 import { AUTO_MACHINE_ID, isSafeIndependentServerUrl, type SessionMachine } from "@pokebots/contracts/ipc";
+import { SESSION_RUNNER_NO_THREAD_LIMIT } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import type { MobileTranslate } from "@pokebots/i18n/mobile";
 import { useQuery } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
@@ -62,7 +63,12 @@ function machineDescription(machine: SessionMachine, t: MobileTranslate): string
       parts.push(t("mobile.agent.runOn.memoryFree", { value: formatFreeBytes(machine.load.memoryAvailableBytes) }));
     if (machine.load.diskFreeBytes !== null)
       parts.push(t("mobile.agent.runOn.diskFree", { value: formatFreeBytes(machine.load.diskFreeBytes) }));
-    parts.push(t("mobile.agent.runOn.threads", { running: machine.load.runningThreads, max: machine.load.maxThreads }));
+    const { runningThreads, maxThreads } = machine.load;
+    parts.push(
+      maxThreads >= SESSION_RUNNER_NO_THREAD_LIMIT
+        ? t("mobile.agent.runOn.running", { count: runningThreads })
+        : t("mobile.agent.runOn.threads", { running: runningThreads, max: maxThreads }),
+    );
     lines.push(parts.join(" · "));
   }
   return lines.length > 0 ? lines.join("\n") : undefined;
@@ -77,8 +83,8 @@ function MachineKindIcon({ machine, muted }: { machine: SessionMachine; muted: s
 
 export function AgentRunOnScreen() {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const {
     agentId,
     serverId: serverParam,
@@ -122,8 +128,8 @@ export function AgentRunOnScreen() {
     retry: false,
   });
   // A thread that runs a turn cannot move. The host refuses it too; this says why before the tap.
-  const busy =
-    session !== null && !isDraft && tasks.data?.tasks.find((task) => task.id === session)?.state === "running";
+  const sessionState = isDraft ? undefined : tasks.data?.tasks.find((task) => task.id === session)?.state;
+  const busy = session !== null && sessionState === "running";
 
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -230,7 +236,8 @@ export function AgentRunOnScreen() {
                 ) : null}
                 {offered.map((machine) => {
                   const selected = machine.id === currentId;
-                  const pinned = selected && autoPicked;
+                  // While the first message waits, Auto has not chosen yet and the host names no runner.
+                  const pinned = selected && autoPicked && !(sessionState === "queued" && machine.kind === "home");
                   const description = [
                     pinned ? t("mobile.agent.runOn.autoPinned") : null,
                     selected && !machine.online ? t("mobile.agent.runOn.offline") : null,

@@ -17,6 +17,8 @@ import {
   GROK_BOT_EXPORT_URL,
 } from "@pokebots/contracts/ipc";
 import type { AppTranslate } from "@pokebots/i18n";
+import { createOpenBotLogger } from "@pokebots/logging";
+import { formatVisibleTiming } from "@pokebots/team-client/visible-timing";
 import { analyticsOnByDefault } from "@pokebots/telemetry";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from "electron";
 import { version as developmentVersion } from "../../../package.json";
@@ -66,6 +68,8 @@ import {
 } from "./app-inputs";
 import { stringPayload } from "./validation";
 
+/** `main.log` keeps the lines of this logger (`startMainLog`). */
+const visibleTimingLogger = createOpenBotLogger("slow-call");
 const OPENBOT_SITE = "https://openbot.run";
 
 /** The first post that the social toast offers, encoded for a query string. */
@@ -263,6 +267,8 @@ export function appIpcHandlers({
       reportRendererTiming: eventPayloadHandler(parseRendererTimingReport, (event, report) => {
         if (report.workspaceReady && isMainWindow(event.sender)) startup?.workspaceReady();
         resources.observeRendererTiming(report);
+        for (const timing of report.visible ?? [])
+          visibleTimingLogger.info("Visible timing", formatVisibleTiming(timing));
       }),
       recordConnectionLog: payloadHandler(parseConnectionLogRecord, (record) => connectionDrops.record(record)),
       getApprovalAutomation: handler(() => approvalAutomation.current()),

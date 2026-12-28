@@ -32,7 +32,7 @@
 /* Landing art has its own eyes and accessories. The live state stays outside the portrait. */
 .pokebots-portrait-mark {
   fill: none;
-  stroke: var(--openbot-text-primary);
+  stroke: var(--pokebots-text-primary);
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;

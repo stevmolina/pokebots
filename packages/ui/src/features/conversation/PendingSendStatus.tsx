@@ -21,6 +21,7 @@ export interface PendingSendStatusProps {
   serverName?: string | undefined;
   /** Why the send failed, when the host or the connection said. */
   error?: string | null;
+  recovery?: { label: string; action: () => void; busy: boolean } | undefined;
   /** The support reference of the failure, when it has one. */
   errorReference?: string | null;
   /** The composer shows the update notice; keep recovery actions without a second error. */
@@ -57,6 +58,7 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
     return "notDelivered";
   });
   const failure = () => view() === "failed" || view() === "notDelivered";
+  const recovery = () => (view() === "failed" && !props.updateRequired ? props.recovery : undefined);
   const tone = () => (failure() ? "danger" : "muted");
   // The reason says only that the connection dropped, which "Not delivered" already says.
   const reason = () =>
@@ -64,7 +66,13 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
   const canResend = () =>
     !props.updateRequired && (view() === "notDelivered" || (view() === "failed" && props.retrySafe));
   return (
-    <div class="pending-send-status" data-state={props.state} data-view={view()} data-tone={tone()}>
+    <div
+      class="pending-send-status"
+      data-recovery={recovery() ? "" : undefined}
+      data-state={props.state}
+      data-view={view()}
+      data-tone={tone()}
+    >
       <span role="status" class="pending-send-label">
         <Show when={view() === "held"}>{t("chat.send.waiting")}</Show>
         <Show when={view() === "offline"}>
@@ -78,6 +86,13 @@ export function PendingSendStatus(props: PendingSendStatusProps): JSX.Element {
           <Show when={reason()}>{(text) => <span class="pending-send-error">{text()}</span>}</Show>
         </Show>
       </span>
+      <Show when={recovery()}>
+        {(step) => (
+          <Button size="sm" disabled={step().busy} onClick={() => step().action()}>
+            {step().label}
+          </Button>
+        )}
+      </Show>
       <Show when={canResend()}>
         <Button variant="ghost" size="xs" class="pending-send-action" onClick={() => props.onRetry()}>
           {view() === "notDelivered" ? t("chat.send.sendAgain") : t("common.retry")}

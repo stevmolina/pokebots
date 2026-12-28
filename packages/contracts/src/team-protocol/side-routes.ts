@@ -6,6 +6,8 @@
 //
 // The route sets compare `url.pathname` for equality, or with one pattern (attachment previews, posters and parts), and
 // share no path, so the order of the checks below does not change which codec a route gets.
+import { AGENT_QUEUE_WAITS_ROUTES } from "./agent-queue-waits-v1";
+import { AGENT_STEER_WAITS_ROUTES } from "./agent-steer-waits-v1";
 import { withAgentTaskActivity } from "./agent-task-activity-v1";
 import { withAgentTaskSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
@@ -168,7 +170,11 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
   const admin = optionalRouteCodec(path);
   return admin
     ? {
-        request: (_path, value) => admin.request(value),
+        // Desktop omits the GET body. These two reads encode an empty record on the wire.
+        request: (_path, value) =>
+          admin.request(
+            path === AGENT_QUEUE_WAITS_ROUTES.read || path === AGENT_STEER_WAITS_ROUTES.read ? (value ?? {}) : value,
+          ),
         response: (path, status, value, options) => {
           const projected =
             options?.mcpManyServers && status < 400 && isMcpSignInListRoute(path)

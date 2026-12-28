@@ -179,7 +179,7 @@ export const messages = {
     "Die Gesichter der Agenten-Avatare bewegen sich, während die Agenten arbeiten und ruhen. Wenn dies aus ist, bleiben die Gesichter still, und die Figuren auf dem Willkommensbildschirm und dem leeren Startbildschirm schweben nicht mehr.",
   "mobile.settings.animations.textReveal": "Antworten animieren",
   "mobile.settings.animations.textRevealFooter":
-    "Eine Antwort erscheint Wort für Wort, und ihre Sprechblase wächst sanft mit. Wenn dies aus ist, wird der Text angezeigt, sobald er ankommt.",
+    "Neue Wörter einer Antwort werden eingeblendet, und ihre Sprechblase wächst sanft mit. Wenn dies aus ist, erscheint der Text ohne Animation.",
   "mobile.settings.animations.searchTransitions": "Suchergebnisse animieren",
   "mobile.settings.animations.searchTransitionsFooter":
     "Suchergebnisse und Suchhinweise blenden mit einer kurzen Unschärfe ein und aus, wenn sie sich ändern. Wenn Bewegungen reduziert sind, blenden sie nur ein und aus. Wenn dies aus ist, ändern sie sich sofort.",

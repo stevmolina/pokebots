@@ -24,28 +24,68 @@ export function sessionRunOn(database: OpenBotDatabase, agentId: string, threadI
   return runnerOrNull(row?.run_on);
 }
 
+/** The events of a side thread that say how its machine was picked. The latest one counts. */
+const PLACEMENT_EVENTS = {
+  auto: "agent-thread.auto-placed",
+  manual: "agent-thread.manually-placed",
+  /** Auto, and no machine is chosen yet: the queue drain chooses when the first turn can start. */
+  waiting: "agent-thread.auto-waiting",
+} as const;
+
+const PLACEMENT_EVENT_SQL = Object.values(PLACEMENT_EVENTS)
+  .map((type) => `'${type}'`)
+  .join(", ");
+
+/** Whether each thread that was asked waits for Auto, so the drain reads the events once per thread. */
+const waitingThreads = new WeakMap<OpenBotDatabase, Map<string, boolean>>();
+
+function rememberWaiting(database: OpenBotDatabase, threadId: string, waiting: boolean): void {
+  const known = waitingThreads.get(database) ?? new Map<string, boolean>();
+  waitingThreads.set(database, known.set(threadId, waiting));
+}
+
+function placementEvent(threadId: string, eventType: string) {
+  return {
+    commandId: `agent-thread-placement:${threadId}:${randomUUID()}`,
+    events: [{ aggregateType: "agent-thread" as const, aggregateId: threadId, eventType, payload: {} }],
+  };
+}
+
 /**
  * Save the concrete pin and how it was picked together. The existing thread history is
  * indexed by aggregate and deleted with its thread. Old clients still see a normal pin.
  */
 export function setThreadRunOn(database: OpenBotDatabase, threadId: string, runOn: string | null, auto = false): void {
-  database.dispatch(
-    `agent-thread-placement:${threadId}:${randomUUID()}`,
-    [
-      {
-        aggregateType: "agent-thread",
-        aggregateId: threadId,
-        eventType: auto ? "agent-thread.auto-placed" : "agent-thread.manually-placed",
-        payload: {},
-      },
-    ],
-    (db) => {
-      cachedStatement(db, "UPDATE projection_agent_threads SET run_on = ? WHERE thread_id = ?").run(runOn, threadId);
-    },
-  );
+  const { commandId, events } = placementEvent(threadId, auto ? PLACEMENT_EVENTS.auto : PLACEMENT_EVENTS.manual);
+  database.dispatch(commandId, events, (db) => {
+    cachedStatement(db, "UPDATE projection_agent_threads SET run_on = ? WHERE thread_id = ?").run(runOn, threadId);
+  });
+  rememberWaiting(database, threadId, false);
 }
 
-/** Read the latest placement event only for the bounded list of visible threads. */
+/** Records that Auto has not chosen the machine of this thread yet. Its `run_on` stays null. */
+export function setThreadAutoWaiting(database: OpenBotDatabase, threadId: string): void {
+  const { commandId, events } = placementEvent(threadId, PLACEMENT_EVENTS.waiting);
+  database.dispatch(commandId, events, () => {});
+  rememberWaiting(database, threadId, true);
+}
+
+/** Whether Auto still has to choose the machine of this thread. */
+export function threadAwaitsAuto(database: OpenBotDatabase, threadId: string): boolean {
+  const known = waitingThreads.get(database)?.get(threadId);
+  if (known !== undefined) return known;
+  const row = cachedStatement(
+    database.connection,
+    `SELECT event_type FROM orchestration_events
+     WHERE aggregate_type = 'agent-thread' AND aggregate_id = ? AND event_type IN (${PLACEMENT_EVENT_SQL})
+     ORDER BY sequence DESC LIMIT 1`,
+  ).get(threadId);
+  const waiting = row?.event_type === PLACEMENT_EVENTS.waiting;
+  rememberWaiting(database, threadId, waiting);
+  return waiting;
+}
+
+/** The threads that show as Auto: chosen, or still waiting. Read only for the bounded list of visible threads. */
 export function autoPlacedThreads(database: OpenBotDatabase, threadIds: readonly string[]): Set<string> {
   const rows = cachedStatement(
     database.connection,
@@ -53,8 +93,8 @@ export function autoPlacedThreads(database: OpenBotDatabase, threadIds: readonly
     SELECT value AS thread_id FROM json_each(?)
     WHERE (SELECT event_type FROM orchestration_events
            WHERE aggregate_type = 'agent-thread' AND aggregate_id = json_each.value
-             AND event_type IN ('agent-thread.auto-placed', 'agent-thread.manually-placed')
-           ORDER BY sequence DESC LIMIT 1) = 'agent-thread.auto-placed'
+             AND event_type IN (${PLACEMENT_EVENT_SQL})
+           ORDER BY sequence DESC LIMIT 1) IN ('${PLACEMENT_EVENTS.auto}', '${PLACEMENT_EVENTS.waiting}')
   `,
   ).all(JSON.stringify(threadIds));
   return new Set(rows.flatMap((row) => (typeof row.thread_id === "string" ? [row.thread_id] : [])));

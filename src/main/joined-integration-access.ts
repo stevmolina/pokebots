@@ -5,10 +5,14 @@ import type { CentralAuthManager } from "./central-auth-manager";
 import {
   type CredentialAudience,
   exchangeJoinedIntegrationToken,
+  IntegrationGrantRefused,
   type IntegrationTokenRequest,
   joinedIntegrationCredential,
 } from "./integration-credentials";
 import type { TeamStore } from "./team-store";
+
+/** A grant this close to its end is refused because it lapses, not because someone removed it. */
+const LAPSE_MARGIN_MS = 60_000;
 
 const unavailable = () => new Error(sourceText("error.auth.integrationTokensUnavailable"));
 
@@ -56,6 +60,11 @@ export class JoinedIntegrationAccess {
     return this.store.integrationGrantForMember(member.memberId, member.accountId) !== null;
   }
 
+  /** Whether a person or the account service removed the grant of this member. */
+  memberGrantRevoked(member: { memberId: string }): boolean {
+    return this.store.integrationGrantRevoked(member.memberId);
+  }
+
   credentialForMember<Audience extends CredentialAudience>(
     member: { memberId: string; accountId: string },
     request: IntegrationTokenRequest<Audience>,
@@ -88,7 +97,14 @@ export class JoinedIntegrationAccess {
           { ...actor, ...machine, ...request },
           this.fetcher,
         );
-        const bearer = yield* credential.bearer;
+        const bearer = yield* credential.bearer.pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (error instanceof IntegrationGrantRefused && actor.expiresAt - Date.now() > LAPSE_MARGIN_MS)
+                this.store.revokeIntegrationGrant(actor.sessionId, actor.grant);
+            }),
+          ),
+        );
         const current = lookup();
         if (
           current?.sessionId !== actor.sessionId ||

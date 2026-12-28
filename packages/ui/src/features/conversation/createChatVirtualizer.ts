@@ -55,6 +55,8 @@ const STATIC_CHAT_LIMIT = 25;
 const STATIC_CHAT_RETURN = 5;
 const MAX_ITEM_SIZE_CACHE_ENTRIES = 500;
 const SCROLL_END_THRESHOLD = 80;
+/** The rows that a chat draws outside the visible part, on each side. */
+const OVERSCAN_ROWS = 5;
 /** How long the chat keeps the reader's row in place after an older page, for its rows and images to settle. */
 const OLDER_PAGE_SETTLE_MS = 2000;
 
@@ -218,7 +220,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
       }
       elementScroll(offset, scroll, instance);
     },
-    overscan: 5,
+    overscan: OVERSCAN_ROWS,
     anchorTo: "end",
     followOnAppend: "auto",
     scrollEndThreshold: SCROLL_END_THRESHOLD,
@@ -278,20 +280,47 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
   }
 
   let openingPage = false;
+  let cancelOpeningStep: (() => void) | undefined;
+  /**
+   * A chat that opens draws only its last screen, so its text shows at once. After that frame it draws
+   * the rows outside the screen, one for each frame, so a next click does not wait for all of them.
+   */
+  function startOpening(): void {
+    cancelOpeningStep?.();
+    openingPage = true;
+    const step = (): void => {
+      virtualizer.options.overscan = openingPage ? 1 : virtualizer.options.overscan + 1;
+      openingPage = false;
+      cancelOpeningStep = virtualizer.options.overscan < OVERSCAN_ROWS ? afterNextFrame(step) : undefined;
+      refresh();
+    };
+    cancelOpeningStep = afterNextFrame(step);
+  }
+  /** All the rows around the screen draw from now on, as in a chat that is open for some time. */
+  function endOpening(): void {
+    if (!openingPage) return;
+    openingPage = false;
+    cancelOpeningStep?.();
+    cancelOpeningStep = undefined;
+    virtualizer.options.overscan = OVERSCAN_ROWS;
+  }
+  /** Whether a row on the screen is also in the new list: the chat is the same, and its first page moved. */
+  function drawsRowOf(count: number): boolean {
+    for (let index = count - 1; index >= 0; index -= 1) if (stableItems.has(options.getItemKey(index))) return true;
+    return false;
+  }
   const refresh = (): void => {
     const measured = virtualizer.getVirtualItems();
     const count = options.count();
-    if (openingPage && (virtualizer.scrollOffset !== 0 || measured[0]?.index !== 0 || !options.openAtEnd?.())) {
-      openingPage = false;
-    }
+    if (openingPage && !options.openAtEnd?.()) endOpening();
     let items = measured;
     if (!untrack(virtualized) || measured.length === 0) {
-      openingPage = false;
+      endOpening();
       items = fallbackItems(count, options.estimateSize, options.getItemKey, options.scrollMargin());
     } else if (openingPage && virtualizer.measurementsCache.length === count) {
-      // Until the list has height the scroll offset is zero. Mount the last screen first so
-      // following the latest message does not build and discard the first screen of rows.
-      items = virtualizer.measurementsCache.slice(-measured.length);
+      // Until the chat follows its latest message, the scroll offset is zero or the one of the chat
+      // before it. The rows there would be built and discarded.
+      items = lastScreen(virtualizer.measurementsCache, virtualizer.scrollRect?.height ?? 0, virtualizer.itemSizeCache);
     }
     const activeKeys = new Set(items.map((item) => item.key));
     const nextItems = items.map((item) => {
@@ -356,8 +385,8 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
           rowKeyFollows(firstRowKey, count, options.getItemKey);
         // The rows can arrive before the chat is ready. Check the opening position
         // in the queued refresh, after the pending changes for this page have settled.
-        if (loadingOlder || olderPage) openingPage = false;
-        else if (firstRowKey !== firstKey) openingPage = options.openAtEnd !== undefined;
+        if (loadingOlder || olderPage) endOpening();
+        else if (firstRowKey !== firstKey && options.openAtEnd && !drawsRowOf(count)) startOpening();
         firstRowKey = firstKey;
         const scrollElement = options.getScrollElement();
         const awayFromLatest =
@@ -402,6 +431,7 @@ export function createChatVirtualizer<TScrollElement extends Element, TItemEleme
     scheduleRefresh();
     return () => {
       disposed = true;
+      cancelOpeningStep?.();
       releaseOlderPage?.();
       if (reanchorFrame !== undefined) cancelAnimationFrame(reanchorFrame);
       endPointerGesture?.();
@@ -514,6 +544,41 @@ function visibleRowAnchor(
     if (!top || contentTop < top.top) top = { key, element, top: contentTop };
   }
   return top;
+}
+
+/** The height that a row without a measured size counts for: a short message with its space. */
+const SHORT_ROW_PX = 64;
+
+/** The rows at the end of the chat that fill a screen, also when the rows without a measured size are short. */
+function lastScreen(
+  rows: readonly VirtualItem[],
+  height: number,
+  measuredSizes: ReadonlyMap<VirtualItem["key"], number>,
+): VirtualItem[] {
+  let first = rows.length;
+  let filled = 0;
+  while (first > 0 && filled < height) {
+    first -= 1;
+    const row = rows[first];
+    if (row) filled += measuredSizes.get(row.key) ?? SHORT_ROW_PX;
+  }
+  return rows.slice(first);
+}
+
+/** Runs `run` after the browser finished the next frame. A hidden page gets no frames, so there a timer runs it. */
+function afterNextFrame(run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (document.visibilityState === "hidden") {
+    timer = setTimeout(run);
+    return () => clearTimeout(timer);
+  }
+  const frame = requestAnimationFrame(() => {
+    timer = setTimeout(run);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
 }
 
 function rowKeyFollows(

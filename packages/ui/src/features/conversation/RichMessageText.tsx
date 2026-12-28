@@ -14,13 +14,6 @@ import { AnchoredTooltip } from "./AnchoredTooltip";
 import { AttachmentReferenceVisual, attachmentReferenceTone } from "./AttachmentReference";
 import { LinkIcon } from "./ConversationIcons";
 import { messageFileReferences } from "./FileReference";
-import {
-  sameStreamingTailOffsets,
-  splitStreamingTrail,
-  streamingTailOffsets,
-  streamingTrailReach,
-  useStreamingReveal,
-} from "./streamingReveal";
 
 export interface RichMessageTextProps {
   body: string;
@@ -47,8 +40,6 @@ export interface RichMessageTextProps {
   /** Shows the browser tab or opens the thread that a tag names. Without it, the chip does nothing. */
   onOpenTag?: ((kind: "tab" | "thread", id: string) => void) | undefined;
   showCitationFooter?: boolean;
-  /** The characters of a streaming body after this text. It fades the words revealed last. */
-  streamingTailAfter?: number | undefined;
   /**
    * False shows only the link icon, so that no linked site is asked for its favicon. Use it for
    * text that another person wrote, such as the instructions of a shared agent.
@@ -83,22 +74,11 @@ export function RichMessageText(props: RichMessageTextProps) {
     () => new Map((attachmentList() ?? []).map((attachment) => [attachment.id, attachment])),
   );
   // The parser reads only the id and the name of each agent. So a new avatar does not parse each
-  // message again and build its chips again: a chip gets its agent's avatar from `agentsById`.
+  // message again and build its chips again: a chip gets its agent's avatar from `liveAgent`.
   const taggedAgents = createMemo(() => props.agents, { equals: sameAgentNames });
-  const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
-  const liveAgent = (agent: ComposerAgent) => agentsById().get(agent.id) ?? agent;
+  const liveAgent = (agent: ComposerAgent) => props.agents.find(({ id }) => id === agent.id) ?? agent;
   const parts = createMemo(() =>
     richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
-  );
-  const trail = useStreamingReveal();
-  const tailAfter = createMemo(
-    () =>
-      streamingTailOffsets(
-        parts().map((part) => (plainTextPart(part) ? part.text.length : Number.POSITIVE_INFINITY)),
-        props.streamingTailAfter,
-        streamingTrailReach(trail?.() ?? []),
-      ),
-    { equals: sameStreamingTailOffsets },
   );
   const citations = createMemo(() => (props.citations ?? []).filter((citation) => safeBrowserUrl(citation.url)));
   const tooltipId = `rich-message-tooltip-${createUniqueId()}`;
@@ -132,7 +112,7 @@ export function RichMessageText(props: RichMessageTextProps) {
   return (
     <>
       <For each={parts()}>
-        {(part, index) => {
+        {(part) => {
           const attachment = part.attachment;
           const sharedPath = part.sharedPath;
           if (attachment || sharedPath) {
@@ -276,11 +256,7 @@ export function RichMessageText(props: RichMessageTextProps) {
               </span>
             );
           }
-          return (
-            <Show when={tailAfter()[index()] !== undefined} fallback={part.text}>
-              <StreamingTailText body={part.text} after={tailAfter()[index()] ?? 0} />
-            </Show>
-          );
+          return part.text;
         }}
       </For>
       <Show when={props.showCitationFooter !== false && citations().length > 0}>
@@ -328,29 +304,6 @@ export function RichMessageText(props: RichMessageTextProps) {
   );
 }
 
-function StreamingTailText(props: { body: string; after: number }) {
-  const trail = useStreamingReveal();
-  const parts = createMemo(() => splitStreamingTrail(props.body, trail?.() ?? [], props.after));
-
-  return (
-    <>
-      {parts().prefix}
-      <For each={parts().chunks}>
-        {(chunk) => (
-          /* The block that holds the tail renders again on each step. A delay of minus the step's
-             age continues its fade where it was, instead of starting it again. */
-          <span
-            class="t-stream-w"
-            style={{ "animation-delay": `${Math.min(0, chunk.revealedAt - performance.now())}ms` }}
-          >
-            {chunk.text}
-          </span>
-        )}
-      </For>
-    </>
-  );
-}
-
 export function MessageLink(props: {
   url: string;
   /** The native tooltip. Omit it when the link text already shows the URL. */
@@ -393,21 +346,6 @@ export function MessageLink(props: {
       </span>
       {props.children}
     </a>
-  );
-}
-
-/** A part that shows its source text as it is, so its length counts body characters. */
-function plainTextPart(part: RichMessagePart): boolean {
-  return !(
-    part.agent ||
-    part.skill ||
-    part.mcpName ||
-    part.quote ||
-    part.reference ||
-    part.unavailableKind ||
-    part.citation ||
-    part.attachment ||
-    part.sharedPath
   );
 }
 

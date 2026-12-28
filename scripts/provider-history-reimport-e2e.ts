@@ -21,6 +21,7 @@ import {
 
 const REPORT_NAME = "provider-history-reimport-report.json";
 const SENTINEL_TIME = "1970-01-01T00:00:00.000Z";
+const QUIET_NOTE = "I check the folder.";
 const QUIET_DELIVERY_ID = "quiet-routine-delivery";
 const QUIET_ANSWER = "Nothing new since the last run.";
 const quietRoutineDelivery: DeliveryContext = {
@@ -395,6 +396,36 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
       .readConversation(agentId, threadId)
       .messages.filter((message) => message.turnId === quietTurnId && message.author === "assistant");
 
+    // The same, but the note and the answer of the run arrived as text: each has the ID of its segment.
+    const quietLiveTurnId = "claude-quiet-live-turn";
+    const quietLiveTexts = [QUIET_NOTE, QUIET_ANSWER];
+    database.persistConversationChanges({
+      agentId,
+      threadId,
+      activeTurnId: null,
+      changedMessages: quietLiveTexts.map((text, index) => ({
+        id: `${quietLiveTurnId}:narration:${index}`,
+        turnId: quietLiveTurnId,
+        author: "assistant",
+        text,
+        createdAt: new Date(9_500 + index).toISOString(),
+        status: "completed",
+        itemType: ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+      })),
+      eventType: "turn.completed",
+    });
+    const quietLiveTurn = quietRoutineTurn(quietLiveTurnId, 9.5);
+    quietLiveTurn.items.splice(1, 0, {
+      type: "agentMessage",
+      id: `${quietLiveTurnId}-note`,
+      phase: "commentary",
+      text: QUIET_NOTE,
+    });
+    const claudeQuietLive = await runImport("claude-quiet-live-session", "claude", [quietLiveTurn]);
+    const quietLiveAnswers = database
+      .readConversation(agentId, threadId)
+      .messages.filter((message) => message.turnId === quietLiveTurnId && message.author === "assistant");
+
     // A run that reported a failure is never quiet, also after a no-update call.
     const failedTurnId = "claude-failed-turn";
     const claudeFailed = await runImport("claude-failed-session", "claude", [
@@ -482,6 +513,7 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
         splitRepeat,
         splitEdited,
         claudeQuiet,
+        claudeQuietLive,
         claudeFailed,
         claudeRequest,
         claudeQuestion,
@@ -513,6 +545,9 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
         splitRepeatImportsNoTurn: splitFirst.turns === 1 && splitRepeat.turns === 0,
         splitEditInFirstFragmentImportsTurn:
           splitEdited.turns === 1 && messagesAfterSplitEdit.includes("Part A 8 edited"),
+        claudeQuietLiveTextsStoredOnce:
+          claudeQuietLive.turns === 1 &&
+          quietLiveAnswers.map((message) => message.text).join("|") === quietLiveTexts.join("|"),
         claudeQuietAnswerStoredOnce:
           claudeQuiet.turns === 1 &&
           quietAnswers.length === 1 &&

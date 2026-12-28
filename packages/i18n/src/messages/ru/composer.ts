@@ -216,6 +216,12 @@ export const messages = {
   "composer.runOn.memoryFree": "ОЗУ {value}",
   "composer.runOn.diskFree": "Диск {value}",
   "composer.runOn.threads": "Чаты {running}/{max}",
+  "composer.runOn.running": {
+    one: "Выполняется: {count}",
+    few: "Выполняется: {count}",
+    many: "Выполняется: {count}",
+    other: "Выполняется: {count}",
+  },
   "composer.runOn.freeSpace": "Для ОЗУ и диска указано свободное место.",
   "composer.runOn.whatMoves": "Что переносится?",
   "composer.runOn.sendOnHomeBody":

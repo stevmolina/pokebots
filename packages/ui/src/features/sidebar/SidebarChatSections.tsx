@@ -2,6 +2,7 @@ import { THREAD_SNOOZE_PRESETS, type ThreadSnoozePreset, threadSnoozeUntil } fro
 import {
   type ChatSectionItem,
   type ChatVisits,
+  chatFailed,
   chatListText,
   chatPlaceState,
   chatState,
@@ -300,7 +301,9 @@ function SidebarChatSectionRow(cardProps: {
   const attention = () =>
     (cardProps.group === "needsYou" || cardProps.group === "working") && state() === "needsYou"
       ? chatAttentionLabel(row().phase, row().activity.waitReason, t)
-      : undefined;
+      : cardProps.group === "done" && chatFailed(row(), state())
+        ? t(chatListText.failed)
+        : undefined;
   const stop = () => (working() && !row().activity.reconnecting ? cardProps.onStop : undefined);
   // A chat that the member read stays in Done without the unread mark.
   const unread = () => cardProps.group === "done" && state() === "doneUnread";
@@ -329,7 +332,7 @@ function SidebarChatSectionRow(cardProps: {
     <ContextMenu.Root modal={false}>
       <div
         class="sidebar-work-card"
-        data-state={attention() ? "needsYou" : cardProps.group}
+        data-state={attention() && cardProps.group !== "done" ? "needsYou" : cardProps.group}
         data-current={row().current && cardProps.group !== "settled" ? "" : undefined}
         data-action={hasAction() ? "" : undefined}
       >

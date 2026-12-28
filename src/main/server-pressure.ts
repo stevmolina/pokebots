@@ -38,8 +38,8 @@ const RECOVER_INTERVAL_MS = 30_000;
 /**
  * Lowers the number of background turns while the computer is under pressure, and gives it back one
  * turn at a time. Each cut halves the number and leaves at least one, so background work continues.
- * Running turns are not stopped. Without a reading there is no limit from here: the memory guard and
- * the fixed number of turns still apply.
+ * Running turns are not stopped. Without a reading there is no limit from here: the memory, CPU and disk
+ * guard still applies.
  */
 export class PressureGovernor {
   #limit: number | null = null;
@@ -54,7 +54,7 @@ export class PressureGovernor {
     return this.#limit;
   }
 
-  /** `share` is the most background turns with no pressure. */
+  /** `share` is where a cut starts, and where the limit ends again. */
   update(sample: PressureSample | null, share: number, now: number): void {
     const known = sample ? FIELDS.filter((field) => sample[field] !== null) : [];
     if (!sample || known.length === 0) {

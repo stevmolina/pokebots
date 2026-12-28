@@ -6,19 +6,19 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .page-header-identity {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 /* The arrow lines up with the content edge, not its hit area. */
 .page-header-back {
-  margin-inline-start: calc(-1 * var(--openbot-space-2));
+  margin-inline-start: calc(-1 * var(--pokebots-space-2));
 }
 
 /* Back points to the start of the reading direction, and the separator of a path to its end. */
@@ -31,15 +31,15 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-semibold);
   text-overflow: ellipsis;
 }
 
 .page-header-host {
-  color: var(--openbot-text-muted);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-muted);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 /* The title takes focus when its page opens. The focus is for screen readers, not a control. */
@@ -53,41 +53,41 @@
  * The end margin cancels less, so the chip does not touch the separator.
  */
 .page-header-identity[data-path] {
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   white-space: nowrap;
 }
 
 .page-header .page-header-parent {
   flex: 0 1 auto;
   min-width: 0;
-  margin-inline: calc(-1 * var(--openbot-space-2) - 1px) calc(-1 * var(--openbot-space-1));
+  margin-inline: calc(-1 * var(--pokebots-space-2) - 1px) calc(-1 * var(--pokebots-space-1));
   overflow: hidden;
   border-color: transparent;
   background: transparent;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .page-header .page-header-parent:focus-visible {
-  border-color: var(--openbot-border);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  border-color: var(--pokebots-border);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-primary);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .page-header .page-header-parent:hover:not(:disabled) {
-    border-color: var(--openbot-border);
-    background: var(--openbot-bg-control);
-    color: var(--openbot-text-primary);
+    border-color: var(--pokebots-border);
+    background: var(--pokebots-bg-control);
+    color: var(--pokebots-text-primary);
   }
 }
 
 .page-header-separator {
   flex: 0 0 auto;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  color: var(--pokebots-text-muted);
 }

@@ -104,6 +104,7 @@ export class ThreadReplay {
     // An event from before a delete can still name the message. The record of the delete wins.
     latest.messages = withoutDeletedMessages(db, threadId, latest.messages);
 
+    this.#conversations.threadRewritten(threadId);
     withTransaction(db, () => {
       db.prepare("DELETE FROM projection_thread_activities WHERE thread_id = ?").run(threadId);
       db.prepare("DELETE FROM projection_turns WHERE thread_id = ?").run(threadId);

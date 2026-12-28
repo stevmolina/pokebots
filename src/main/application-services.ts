@@ -84,6 +84,7 @@ import { localSkillTools } from "./local-skill-tools";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { NativeIntegrationAccess } from "./native-integration-access";
+import { createNativeIntegrationCheck, trackToolAdditions } from "./native-integration-changes";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
@@ -204,6 +205,7 @@ import { sweepProviderTemp } from "../backend/provider-temp";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
 import { TeamChatStore } from "../backend/team-chat-store";
+import { setUnreadableFolders } from "../backend/unreadable-folders";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
 import {
@@ -234,7 +236,7 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
-import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "./agent-resume-file";
+import { AGENT_RESUME_FILE, openAgentResume, writeAgentResume } from "./agent-resume-file";
 import { AgentTemplateService } from "./agent-template-service";
 import { HostAnalytics } from "./analytics";
 import { readAnalyticsInstallId } from "./analytics-install-id";
@@ -261,6 +263,7 @@ import { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "./busy-message-mode-preference-store";
 import { type CentralAuthManager, isHostNotOnAccount } from "./central-auth-manager";
+import { ChatPulls } from "./chat-pulls";
 import { ChatVisualPreviewer } from "./chat-visual-preview";
 import {
   type ClaudeAiToolsControl,
@@ -380,6 +383,8 @@ import {
   setAboveAppsXWayland,
   usesX11Windows,
 } from "./linux-wayland-output";
+import { createLocalAccessPreferenceStore } from "./local-access";
+import { LocalAccessServer } from "./local-access-server";
 import { createCachedIntegrationCredential, currentIntegrationCredential } from "./local-integration-credential";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
@@ -421,12 +426,19 @@ import {
 import {
   DATA_SKILL_SLUG,
   ManagedSkillService,
+  ManagedSkillWorkspaces,
   POKEBOTS_GUIDE_SKILL_SLUG,
   ROOMS_SKILL_SLUG,
   SECOND_BRAIN_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
 } from "./managed-skill-service";
-import { MCP_ACCESS_FILE, type McpAccessControl, McpAccessStore, sameMcpAgents } from "./mcp-access-store";
+import {
+  MCP_ACCESS_FILE,
+  type McpAccessControl,
+  McpAccessStore,
+  mcpAgentsRefresh,
+  sameMcpAgents,
+} from "./mcp-access-store";
 import { McpHostSignIns } from "./mcp-host-sign-ins";
 import { McpOAuthProxySettingsFile } from "./mcp-oauth-proxy-store";
 import {
@@ -656,6 +668,7 @@ const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "openbot-claude-compact-window-v1.
 const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "openbot-provider-environment-v1.json";
 const MODEL_VISIBILITY_PREFERENCE_FILE = "openbot-model-visibility-v1.json";
 const REMOTE_SESSION_REUSE_PREFERENCE_FILE = "openbot-remote-session-reuse-preference-v1.json";
+const LOCAL_ACCESS_PREFERENCE_FILE = "pokebots-local-access-v1.json";
 const EXTERNAL_LINK_PREFERENCE_FILE = "openbot-external-link-preference-v1.json";
 const REMOTE_NETWORK_ROUTE_PREFERENCE_FILE = "openbot-remote-network-route-v1.json";
 const REMOTE_CONTROL_POLICY_FILE = "openbot-remote-control-policy-v1.json";
@@ -746,6 +759,7 @@ const TEARDOWN_ORDER = {
   browserDock: 42,
   browserView: 45,
   deviceView: 45.5,
+  managedSkills: 47,
   providerDetection: 48,
   providerRuntimes: 50,
   /** Before the driver and the remote servers: it tells the hosts the computer is gone, then closes its driver child. */
@@ -772,6 +786,8 @@ const TEARDOWN_ORDER = {
   shiply: 89,
   /** Before the host, whose stop waits for its requests: those for a poster end now. */
   videoPosters: 89.5,
+  /** Before the host and the agent service: no local program changes an agent while they stop. */
+  localAccess: 89.75,
   host: 90,
   /** After the host and the device view: their sockets close before the helpers stop. */
   devices: 90.5,
@@ -908,6 +924,7 @@ export interface ApplicationServices {
   agentComputer: AgentComputerService;
   /** The Shiply links of the members of this computer. */
   shiply: ShiplyHost;
+  chatPulls: ChatPulls;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -1007,6 +1024,7 @@ export interface ApplicationServices {
   billing: BillingDesktopService;
   license: LicenseDesktopService;
   hostedServers: HostedServerDesktopService;
+  localAccess: LocalAccessServer;
   routineFeed: RoutineFeedServer;
   events: HostEventsService;
   eventsRuntime: HostEventsRuntime;
@@ -1039,6 +1057,8 @@ export interface ApplicationServices {
   analytics: HostAnalytics;
   /** Starts the shared agent database host early. The entry point runs it after the first window loads. */
   prewarmAgentDatabase: Effect.Effect<void>;
+  /** Checks the bundled skills of all agent workspaces in the background. The entry point runs it with the line above. */
+  checkSkillWorkspaces: Effect.Effect<void>;
   trace: TraceFile;
   resourceMonitor: ResourceMonitor;
   /** Null for a local server child: its parent desktop reports the start. */
@@ -1649,16 +1669,15 @@ export async function createApplicationServices({
         slug,
       ),
   );
-  const skillAgents = store.list();
-  // Together: each skill has its own folder in an agent's workspace, and a failed copy is only reported.
-  await Effect.runPromise(
-    Effect.all(
-      [managedSkills, skillCreator, dataSkill, ...appSkills].map((skill) => skill.syncAll(skillAgents)),
-      {
-        concurrency: "unbounded",
-        discard: true,
-      },
-    ),
+  // The start does not wait for the copies. A provider start waits for its own workspace, see
+  // `prepareAgentWorkspace`, and `checkSkillWorkspaces` checks the others after the first window loads.
+  const skillWorkspaces = new ManagedSkillWorkspaces([managedSkills, skillCreator, dataSkill, ...appSkills]);
+  let skillCheck: Fiber.Fiber<void> | null = null;
+  const checkSkillWorkspaces = Effect.sync(() => {
+    skillCheck ??= Effect.runFork(Effect.suspend(() => skillWorkspaces.ensureAll(store.list())));
+  });
+  teardown.push(TEARDOWN_ORDER.managedSkills, "the bundled skill check", () =>
+    Effect.runPromise(skillCheck ? Fiber.interrupt(skillCheck) : Effect.void),
   );
   performance.mark("openbot:services.skills");
   const hostedSites = new HostedSiteDesktopService(centralAuth, () => {
@@ -1710,10 +1729,19 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxies of members", () => browserEgress.dispose());
   // Only a hosted, self-hosted or container server: one unit or container holds OpenBot and every
   // agent process. The desktop app does not hold turns for memory.
+  const machineLoad = new MachineMetricsSampler(app.getPath("userData"));
   const hostMemory =
     hostedServer || serverModeEnvironment
       ? new ServerMemory({
           hostedPlan: hostedServer !== null,
+          readMachine: () =>
+            machineLoad.read().pipe(
+              Effect.map(({ cpuPercent, cpuMillicores, diskFreeBytes }) => ({
+                cpuPercent,
+                cores: cpuMillicores === null ? null : cpuMillicores / 1000,
+                diskFreeBytes,
+              })),
+            ),
           onError: (message, error) => logger.warn(message, toLogValue(error)),
           onAgentProcessStopped: (stopped) =>
             logger.warn("Stopped a leftover agent process to free memory.", { ...stopped }),
@@ -1882,7 +1910,8 @@ export async function createApplicationServices({
   );
   const hostTurnLimits = new HostTurnLimitsPreferenceStore(
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
-    () => hostMemory?.turnLimit() ?? null,
+    // Automatic counts no turns: the memory, CPU and disk of the machine decide.
+    () => null,
   );
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
@@ -1917,6 +1946,9 @@ export async function createApplicationServices({
   );
   const remoteSessionReuse = createRemoteSessionReusePreferenceStore(
     join(app.getPath("userData"), REMOTE_SESSION_REUSE_PREFERENCE_FILE),
+  );
+  const localAccessPreference = createLocalAccessPreferenceStore(
+    join(app.getPath("userData"), LOCAL_ACCESS_PREFERENCE_FILE),
   );
   const remoteNetworkRoute = createRemoteNetworkRoutePreferenceStore(
     join(app.getPath("userData"), REMOTE_NETWORK_ROUTE_PREFERENCE_FILE),
@@ -1966,6 +1998,7 @@ export async function createApplicationServices({
       claudeCompactWindow.load(),
       providerEnvironment.load(),
       remoteSessionReuse.load(),
+      localAccessPreference.load(),
       externalLinkPreference.load(),
       remoteNetworkRoute.load(),
       remoteControlPolicy.load(),
@@ -2517,6 +2550,7 @@ export async function createApplicationServices({
       const workspace = service.listAgents().find((agent) => agent.id === agentId)?.workspacePath;
       return workspace ? join(workspace, "from-mac") : null;
     },
+    agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
@@ -2527,6 +2561,7 @@ export async function createApplicationServices({
     autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
     autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",
     autoHomeProviders: () => service.sessionRunnerProviders(),
+    homeStartRoom: () => hostMemory?.startRoom() ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
   /*
@@ -2876,13 +2911,7 @@ export async function createApplicationServices({
       hostedServer !== null || serverModeEnvironment !== null,
     ),
     bundledExecutables: providerRuntimes.bundledExecutables(),
-    prepareAgentWorkspace: (agent) =>
-      Effect.gen(function* () {
-        yield* managedSkills.syncAgent(agent);
-        yield* skillCreator.syncAgent(agent);
-        yield* dataSkill.syncAgent(agent);
-        for (const skill of appSkills) yield* skill.syncAgent(agent);
-      }),
+    prepareAgentWorkspace: (agent) => skillWorkspaces.ensure(agent),
     hostedSites: {
       list: () => hostedSites.list().pipe(toHostedSiteOperationFailed),
       publish: (input, roots) => hostedSites.publish(input, roots).pipe(toHostedSiteOperationFailed),
@@ -3066,7 +3095,9 @@ export async function createApplicationServices({
   shiply.service.onChanged(() => {
     if (shiply.toolsShown() === shiplyToolsWereShown) return;
     shiplyToolsWereShown = !shiplyToolsWereShown;
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    // Tools that appear take nothing away. Tools that go mean an unlinked account or device.
+    const reason = shiplyToolsWereShown ? "changed" : "revoked";
+    void runCauseEffect(service.refreshAllAgentRuntimes(reason).pipe(Effect.ignore));
   });
   shiply.onApproved((member, origin, session) => service.deviceSessionApproved(member, origin, session));
   /*
@@ -3502,8 +3533,9 @@ export async function createApplicationServices({
     openLink,
   });
   // A connect, a disconnect or an expiry changes the tools and the `gh` sign-in of every agent.
+  const githubToolsReason = trackToolAdditions(() => (githubConnector.mcpServer() ? ["github"] : []));
   githubConnector.onAgentAccessChanged(() => {
-    void runCauseEffect(service.notifyGitHubConnectorChanged()).catch((error) =>
+    void runCauseEffect(service.notifyGitHubConnectorChanged(githubToolsReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3517,16 +3549,18 @@ export async function createApplicationServices({
   // Only when a live session would hold the wrong tool set: this deactivates every agent's stored
   // provider session, so the driver stays quiet for a grant, for the warm-up below, and from the
   // moment OpenBot quits, where the sessions are being left for the next run.
+  const computerUseReason = trackToolAdditions(() => (cuaDriver.mcpServerForProviders() ? ["computer-use"] : []));
   cuaDriver.onMcpServerChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(computerUseReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
   // Sessions placed on a member's computer reach it through this host.
   service.setSessionRunners(sessionRunners);
   // A member's computer came, went or was renamed, so the agents of that member hold the wrong tools.
+  const remoteComputersReason = trackToolAdditions(() => remoteComputers.mcpServers().map((config) => config.id));
   remoteComputers.onChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(remoteComputersReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3703,7 +3737,7 @@ export async function createApplicationServices({
   // marked for refresh, and the deferred mechanism spends the mark before each agent's next
   // turn. Provider CLI updates change no MCP resolution, so only tool runtimes refresh.
   providerRuntimes.on("ready", (runtime) => {
-    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes());
+    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("changed"));
   });
   // A deleted, created, renamed, or moved agent changes storage scopes. Turn activity ticks also
   // emit `agents-changed`, so only invalidate when agent identities/names/workspaces actually change.
@@ -3732,6 +3766,7 @@ export async function createApplicationServices({
         .pipe(Effect.ensuring(Effect.sync(() => service.notifySkillsChanged(agentId)))),
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
+    (agent) => skillWorkspaces.ensure(agent),
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(centralAuth, service, {
@@ -3949,8 +3984,14 @@ export async function createApplicationServices({
   });
   const eventsRuntime = new HostEventsRuntime(events);
   signalIngress.handleWebhooks((input) => events.receive(input));
+  const chatPulls = new ChatPulls(
+    {
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    },
+    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
+  );
   githubRelay.handle({
-    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery),
+    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery, (body) => chatPulls.invalidate(body)),
     offline: (from, to) =>
       workflowRuntime
         .githubOffline(new Date(from), new Date(to))
@@ -4378,11 +4419,14 @@ export async function createApplicationServices({
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;
+        const after = change.access.agents;
         return mcpAccessStore
           .set(change, existing)
           .pipe(
             Effect.andThen(
-              sameMcpAgents(before, change.access.agents) ? Effect.void : service.refreshAllAgentRuntimes(),
+              sameMcpAgents(before, after)
+                ? Effect.void
+                : service.refreshAllAgentRuntimes(mcpAgentsRefresh(before, after)),
             ),
           );
       }),
@@ -4409,16 +4453,10 @@ export async function createApplicationServices({
   /*
    * The agents get Second Brain, Rooms and the `computer_*` tools only while a token or a key can be
    * had. A change of the account here, or of the owner's grant on a server, gives every agent a fresh
-   * provider session with the new tools at its next turn.
+   * provider session at its next turn. A sign-out or a removed grant closes the sessions at once.
    */
   const voiceDictionaryHolder: { store?: VoiceDictionaryStore } = {};
-  const nativeAvailability = () =>
-    [
-      nativeIntegrations.available("brain"),
-      nativeIntegrations.available("rooms"),
-      nativeIntegrations.available("computer") || agentComputer.key() !== null,
-    ].join();
-  let lastNativeAvailability = nativeAvailability();
+  const integrationCheck = createNativeIntegrationCheck({ access: nativeIntegrations, agents: service });
   let lastIntegrationUser = signedInUserId(centralAuth);
   const checkNativeIntegrations = () => {
     const user = signedInUserId(centralAuth);
@@ -4426,19 +4464,19 @@ export async function createApplicationServices({
       lastIntegrationUser = user;
       nativeIntegrations.clear();
     }
-    const next = nativeAvailability();
-    if (next === lastNativeAvailability) return;
-    lastNativeAvailability = next;
-    logger.info("The Pokebots account integrations changed; agents get fresh sessions.", { available: next });
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    const work = integrationCheck();
+    if (!work) return;
+    void runCauseEffect(work.pipe(Effect.ignore));
     roomsListener?.refresh();
   };
+  teamStore.onIntegrationGrantRevoked = checkNativeIntegrations;
   centralAuth.on("changed", checkNativeIntegrations);
   const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
   nativeIntegrationCheck.unref?.();
   teardown.push(TEARDOWN_ORDER.nativeIntegrationCheck, "the Pokebots integration check", () => {
     clearInterval(nativeIntegrationCheck);
     centralAuth.off("changed", checkNativeIntegrations);
+    teamStore.onIntegrationGrantRevoked = null;
   });
   /**
    * The Pokebots account credential of a person for Agent Computer: this computer's own signed-in
@@ -4465,6 +4503,7 @@ export async function createApplicationServices({
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
   const host = new HostService({
+    chatPulls,
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
@@ -4923,6 +4962,20 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  const localAccessFolder = join(app.getPath("userData"), "local-access");
+  // Also while the switch is off: a provider that starts now still runs when the switch goes on.
+  setUnreadableFolders([localAccessFolder]);
+  // Listens only while the switch in Settings > General is on, with or without an account. A server has no
+  // user in front of it who could turn it on, so it never listens there.
+  const localAccess = new LocalAccessServer({
+    root: localAccessFolder,
+    preference: localAccessPreference,
+    available: !hostedServer && !serverModeEnvironment && !localServerChild,
+    serverName: "Pokebots",
+    handle: (request, response) => host.handleLocalAccess(request, response),
+  });
+  await Effect.runPromise(localAccess.clean());
+  teardown.push(TEARDOWN_ORDER.localAccess, "the local access server", () => Effect.runPromise(localAccess.stop()));
   shiplyOwnerHost = host;
   shiplyTeamOwner = () => teamStore.getOwnerMemberId();
   shiply.bridge.sync();
@@ -5156,7 +5209,7 @@ export async function createApplicationServices({
       webrtcTransport: new TeamWebRtcClientTransport({
         bridge: teamWebRtcBridge,
         listHosts: () => centralAuth.listRemoteHosts(),
-        startSession: (hostId) => centralAuth.startRemoteSession(hostId),
+        startSession: (hostId, clientPublicKey) => centralAuth.startRemoteSession(hostId, clientPublicKey),
         issueTicket: (sessionId, clientPublicKey) => centralAuth.issueRemoteSessionTicket(sessionId, clientPublicKey),
         requestIntegrationGrant: (hostId, sessionId) => centralAuth.requestIntegrationGrant(hostId, sessionId),
         endSession: (sessionId) => centralAuth.endRemoteSession(sessionId),
@@ -5263,17 +5316,44 @@ export async function createApplicationServices({
   // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
   let localServersForRestart: LocalServers | null = null;
   let returnsAfterUpdate = false;
-  /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */
+  let cancelResume: (() => void) | null = null;
+  /**
+   * Before a quit into an update: writes what the quit stops, so the next start continues it. False
+   * takes it back.
+   */
   const resumeAgentsAfterRestart = (resume: boolean): void => {
     returnsAfterUpdate = resume;
-    service.continueTurnsAfterStop(resume);
+    service.continueTurnsAfterStop(resume, () => {
+      try {
+        // Merge late work into the first checkpoint. Keep that checkpoint if the final read fails.
+        writeAgentResume(agentResumeFile, service.restartSnapshot());
+      } catch (error) {
+        logger.warn("The final agent resume checkpoint could not be written.", toLogValue(error));
+      }
+    });
     localServersForRestart?.continueTurnsAfterStop(resume);
     try {
-      if (resume) writeAgentResume(agentResumeFile);
-      else clearAgentResume(agentResumeFile);
+      if (!resume) {
+        cancelResume?.();
+        cancelResume = null;
+        return;
+      }
+      const started = performance.now();
+      let work: ReturnType<typeof service.restartSnapshot> = [];
+      try {
+        work = service.restartSnapshot();
+      } catch (error) {
+        // The turns still continue: the next start takes each open one.
+        logger.warn("The work of the agents could not be recorded.", toLogValue(error));
+      }
+      const cancel = writeAgentResume(agentResumeFile, work);
+      cancelResume ??= cancel;
+      logger.info(
+        `The agent resume checkpoint was written in ${Math.round(performance.now() - started)} ms (${work.length} chats).`,
+      );
     } catch (error) {
       // The restart goes on: the turns that it stops then stay interrupted.
-      logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
+      logger.warn(`The agent resume checkpoint could not be changed: ${String(error)}`);
     }
   };
   const sessionRunnerClient =
@@ -5439,7 +5519,8 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      // With the agents that run only background work, so the parent does not update over it.
+      read: () => service.workingAgents({ background: true }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -5694,12 +5775,15 @@ export async function createApplicationServices({
       // A client's agent list waits only until the agents are restored, not for the provider starts.
       // The providers start after the computer-use warm-up: it decides whether the MCP entry is
       // there, and a session made while it still probes would keep a command that it can stop.
-      yield* service.initialize({
-        continueTurns: takeAgentResume(agentResumeFile, (message) => logger.warn(message)),
-        heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
-        rosterLoaded,
-        beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
-      });
+      yield* service
+        .initialize({
+          continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
+          heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
+          rosterLoaded,
+          beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
+        })
+        .pipe(Effect.tapError(() => Effect.sync(() => localAccess.unavailable())));
+      yield* localAccess.activate();
       yield* eventsRuntime.start();
       codingCompletion.start();
       roomsListener?.start();
@@ -5730,7 +5814,6 @@ export async function createApplicationServices({
       activeFileTransfers: remoteServers.hasActiveTransfers(),
       updaterBusy: !updater.getStatus().managedByHost && isUpdateBusyPhase(updater.getStatus().phase),
       initializationPending: !agentInitialization.succeeded,
-      writingAnswer: service.writingAnswer(),
     });
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,
@@ -5910,7 +5993,7 @@ export async function createApplicationServices({
         memory: hostMemory && {
           level: () => hostMemory.level(),
           sample: () => hostMemory.sample(),
-          turnLimit: () => hostTurnLimits.turnLimit() ?? hostMemory.turnLimit(),
+          turnLimit: () => hostTurnLimits.turnLimit() ?? "unlimited",
         },
         restartReadiness: describeRestartReadiness,
         onError: (message, error) => logger.warn(message, toLogValue(error)),
@@ -6025,6 +6108,7 @@ export async function createApplicationServices({
     sharedRooms,
     agentComputer,
     shiply,
+    chatPulls,
     passwordManagers,
     vault,
     mailbox,
@@ -6109,6 +6193,7 @@ export async function createApplicationServices({
     billing,
     license,
     hostedServers,
+    localAccess,
     routineFeed,
     events,
     eventsRuntime,
@@ -6139,6 +6224,7 @@ export async function createApplicationServices({
     computerUsePermissionHelp,
     analytics,
     prewarmAgentDatabase: tables.prewarm(),
+    checkSkillWorkspaces,
     trace,
     resourceMonitor,
     startup,

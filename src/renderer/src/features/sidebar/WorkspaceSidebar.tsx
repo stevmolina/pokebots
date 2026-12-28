@@ -11,7 +11,7 @@ import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/threa
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "@pokebots/ui/features/sidebar/sidebar-pins";
-import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentThreads, SidebarAllMachines } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@pokebots/ui/features/team/TeamPersonAvatar";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
@@ -31,7 +31,11 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { ComputerActivityRows } from "../computer-use/ComputerActivity";
-import type { ComputerActivity } from "../computer-use/computer-activity";
+import {
+  buildComputerActivityAvatarLookup,
+  type ComputerActivity,
+  resolveComputerActivityAvatar,
+} from "../computer-use/computer-activity";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
@@ -150,7 +154,6 @@ export function WorkspaceSidebar(props: {
     queues,
     queueWaits,
     failedTurns,
-    subagentTurns,
     backgroundWork,
     usageLimits,
   } = useTurns();
@@ -232,15 +235,6 @@ export function WorkspaceSidebar(props: {
       waits(),
     ),
   );
-  // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
-  function mainSubagentTurn(agentId: string) {
-    const turn = subagentTurns()[agentId];
-    if (!turn) return undefined;
-    const tasks = agentTasks.snapshot(agentId)?.tasks;
-    return tasks?.some((task) => backgroundWork()[backgroundWorkKey(agentId, task.id)] !== undefined)
-      ? undefined
-      : turn;
-  }
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -253,10 +247,9 @@ export function WorkspaceSidebar(props: {
             ),
             progress: turnProgress()[agent.id],
             updatedAt: agent.updatedAt,
-            workId:
-              activeTurns()[agent.id] ??
-              mainSubagentTurn(agent.id) ??
-              (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            workId: activeTurns()[agent.id] ?? (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            // The host names the chat of each subagent that works on after its turn, so this does not depend on
+            // the thread list, which loads after a click.
             backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
@@ -470,6 +463,24 @@ export function WorkspaceSidebar(props: {
 
   const roomRows = createAllMachinesRoomRows({ agentServers: () => allMachinesSidebar()?.agentServers });
 
+  const activityAvatarLookup = createMemo(() => {
+    const sources: { serverId: string; agents: ReturnType<typeof agentList> }[] = [
+      { serverId: activeServerId(), agents: agentList() },
+    ];
+    const merged = allMachinesSidebar();
+    if (merged) {
+      const byServer = new Map<string, ReturnType<typeof agentList>[number][]>();
+      for (const agent of merged.agents) {
+        const serverId = merged.agentServers.get(agent.id)?.serverId ?? activeServerId();
+        const group = byServer.get(serverId) ?? [];
+        group.push(agent);
+        byServer.set(serverId, group);
+      }
+      for (const [serverId, agents] of byServer) sources.push({ serverId, agents });
+    }
+    return buildComputerActivityAvatarLookup(sources);
+  });
+
   const reconnectingAgentIds = createMemo(() => {
     const merged = allMachinesSidebar();
     return merged
@@ -534,6 +545,27 @@ export function WorkspaceSidebar(props: {
       }
     }
     return ids;
+  });
+  // Sidebar rows share the same machine data between updates.
+  const allMachinesProps = createMemo<SidebarAllMachines | undefined>(() => {
+    const view = allMachinesSidebar();
+    return view
+      ? {
+          machines: allMachines.machines(),
+          activeServerId: activeServerId(),
+          filter: allMachines.filter(),
+          onFilterChange: allMachines.setFilter,
+          attention: roomRows.attention(view.attention),
+          agentServers: view.agentServers,
+          channelServers: roomRows.channelServers(),
+          sectionServers: view.sectionServers,
+          mutableServerIds: allMachinesMutableServerIds(),
+          foldersSupportedServerIds: allMachinesFoldersServerIds(),
+          onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
+          onRetry: allMachines.retry,
+          onCreateAgent: (serverId) => void createAgentOn(serverId),
+        }
+      : undefined;
   });
   async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
     if (!allMachinesOn()) {
@@ -661,26 +693,7 @@ export function WorkspaceSidebar(props: {
               }
             : undefined
         }
-        allMachines={(() => {
-          const view = allMachinesSidebar();
-          return view
-            ? {
-                machines: allMachines.machines(),
-                activeServerId: activeServerId(),
-                filter: allMachines.filter(),
-                onFilterChange: allMachines.setFilter,
-                attention: roomRows.attention(view.attention),
-                agentServers: view.agentServers,
-                channelServers: roomRows.channelServers(),
-                sectionServers: view.sectionServers,
-                mutableServerIds: allMachinesMutableServerIds(),
-                foldersSupportedServerIds: allMachinesFoldersServerIds(),
-                onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
-                onRetry: allMachines.retry,
-                onCreateAgent: (serverId) => void createAgentOn(serverId),
-              }
-            : undefined;
-        })()}
+        allMachines={allMachinesProps()}
         agents={allMachinesSidebar()?.agents ?? agentList()}
         activeAgentId={activeAgentId()}
         showPeople={props.peopleEnabled && !allMachinesOn()}
@@ -785,7 +798,11 @@ export function WorkspaceSidebar(props: {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <ComputerActivityRows activity={props.computerActivity} />
+            <ComputerActivityRows
+              activity={props.computerActivity}
+              isMac={platform.appInfo()?.platform === "darwin"}
+              resolveAvatar={(entry) => resolveComputerActivityAvatar(entry, activityAvatarLookup())}
+            />
           </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}

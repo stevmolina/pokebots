@@ -116,6 +116,8 @@ export const messages = {
   "status.agent.planContinues": "O plano tem etapas abertas. O agente continua ({current} de {limit}).",
   "status.agent.planStopped": "O agente parou com etapas abertas no plano. Envie uma mensagem para continuar.",
   "status.agent.compactionContinues": "A conexão parou enquanto o agente compactava o contexto. O agente continua.",
+  "status.agent.updateWorkNotResumed":
+    "A atualização parou um trabalho em segundo plano que não continuou sozinho. Envie uma mensagem para continuá-lo.",
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
   "status.agent.updateRestartContinues": "O Pokebots foi reiniciado para instalar uma atualização. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",
@@ -126,4 +128,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "Seu agente {bot} repassou o pedido de outra pessoa na sala {room}, e {agent} quer fazer isto. Nada é executado antes de você aprovar.",
   "status.agent.sharedRoomResult": "Só você vê este resultado de {agent}. Quer compartilhá-lo na sala {room}?",
+  "status.agent.subagentResumed": "Subagente retomado",
+  "status.agent.subagentProcessEnded": "O processo do Claude terminou antes de este subagente concluir.",
 } as const satisfies PartialTranslation<typeof source>;

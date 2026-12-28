@@ -110,6 +110,7 @@ export const messages = {
     "{provider} が開始前にこのメッセージをキャンセルしました。メッセージをもう一度送信してください。",
   "error.agent.toolLoopStopped":
     "{provider} が失敗した手順を何度も繰り返したため、Pokebots はこのターンを停止しました。メッセージをもう一度送信するか、別のモデルを選択してください。",
+  "error.agent.subagentStoppedByUpdate": "アップデートによりこのサブエージェントは停止しました。",
   "error.agent.answerCutOff":
     "エージェントが回答を終える前に停止したため、回答は完全ではありません。メッセージをもう一度送信してください。",
   "error.agent.compactionConnectionLost":
@@ -213,7 +214,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "「ワークスペースのみ」のボットは自分のサーバーでのみ動きます。先にボットの設定で「フルアクセス」を選んでください。",
   "error.agent.autoUnavailable":
-    "自動選択できるマシンがありません。マシンを選択するか、後でもう一度お試しください。ローカルファイルは元のマシンに残ります。",
+    "自動で実行できるマシンがありません。プロバイダーにサインインしているか確認するか、マシンを選択してください。ローカルファイルは元のマシンに残ります。",
   "error.agent.runnerUnknown": "このサーバーはそのマシンを認識していません。",
   "error.agent.runnerNoProvider": "{machine}では{provider}を実行できません。別のモデルか別のマシンを選んでください。",
   "error.agent.runnerRefused": "コンピューターがこのセッションを実行しませんでした: {reason}",

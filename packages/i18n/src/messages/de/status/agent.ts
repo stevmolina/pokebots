@@ -122,6 +122,8 @@ export const messages = {
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.compactionContinues":
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Der Agent macht weiter.",
+  "status.agent.updateWorkNotResumed":
+    "Das Update hat Hintergrundarbeit angehalten, die nicht von selbst weitergelaufen ist. Sende eine Nachricht, um sie fortzusetzen.",
   "status.agent.providerExitContinues":
     "Der Agent hat aufgehört, bevor seine Antwort fertig war. Der Agent macht weiter.",
   "status.agent.updateRestartContinues":
@@ -134,4 +136,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "Dein Agent {bot} hat im Raum {room} die Anfrage einer anderen Person weitergegeben, und {agent} möchte dies tun. Nichts läuft, bevor du zustimmst.",
   "status.agent.sharedRoomResult": "Nur du siehst dieses Ergebnis von {agent}. Möchtest du es im Raum {room} teilen?",
+  "status.agent.subagentResumed": "Fortgesetzter Subagent",
+  "status.agent.subagentProcessEnded": "Der Claude-Prozess endete, bevor dieser Subagent fertig war.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -439,20 +439,6 @@ export const ComparisonTableNarrow: Story = {
   render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="320px" />,
 };
 
-export const CompletedAnswerReveal: Story = {
-  args: {
-    message: {
-      ...message,
-      id: "completed-answer-reveal",
-      body: "## Findings\n\nThe final answer is ready with **formatted text**.\n\n- Review the changes\n- Run the checks",
-      animate: true,
-      streaming: false,
-      attachments: [],
-    },
-  },
-  render: (storyArgs) => <MessageBodySurface args={storyArgs} variant="ghost" width="460px" />,
-};
-
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" rx="32" fill="#1f5c3a"/><path d="M60 170 L170 60 L185 75 L75 185 Z" fill="#d8dde3"/><rect x="40" y="168" width="40" height="22" rx="6" transform="rotate(-45 60 179)" fill="#8a5a2b"/></svg>`;
 const BANNER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 200"><rect width="480" height="200" fill="#f6a62f"/><circle cx="100" cy="100" r="60" fill="#12141a"/><rect x="190" y="80" width="240" height="40" rx="8" fill="#12141a"/></svg>`;
 const svgDataUrl = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;

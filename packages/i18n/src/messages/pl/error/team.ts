@@ -82,6 +82,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported": "To połączenie nie może pokazać, dlaczego rutyna jest wstrzymana.",
   "error.team.activeQueuesUnsupported": "To połączenie nie może pokazać kolejek wszystkich agentów.",
   "error.team.queueWaitsUnsupported": "To połączenie nie może pokazać oczekujących wiadomości.",
+  "error.team.steerWaitsUnsupported": "To połączenie nie może teraz wysłać oczekującej wiadomości.",
   "error.team.routinesOnceUnsupported": "To połączenie nie może zapisać jednorazowych rutyn.",
   "error.team.routineRunCommandUnsupported": "To połączenie nie może podać polecenia uruchomienia rutyny.",
   "error.team.threadQueueUnsupported": "To połączenie nie może pokazać kolejki wątku pobocznego.",

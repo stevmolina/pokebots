@@ -106,7 +106,7 @@ export async function routeFiles(
   context: TeamApiRequestContext,
   { agents, mailbox, attachmentPreviews, attachmentPosters }: FileRouteDependencies,
 ): Promise<RouteOutcome> {
-  const { method, url, request, response, member, json, empty } = context;
+  const { method, url, request, response, member, localAccess, json, empty } = context;
 
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.attachments) {
     const name = url.searchParams.get("name")?.trim();
@@ -251,7 +251,8 @@ export async function routeFiles(
       throw new HttpError(400, "A valid workspace file path is required.");
     }
     const workspaceFile = await runCauseEffect(
-      canAdministerServer(member.role)
+      // A program on this computer gets the files of the workspace only, also of a Full access agent.
+      canAdministerServer(member.role) && !localAccess
         ? agents.resolveLocalWorkspaceFile(agentId, workspacePath)
         : agents.resolveWorkspaceFile(agentId, workspacePath),
     ).catch(rethrowWorkspacePathError);

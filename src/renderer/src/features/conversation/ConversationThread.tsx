@@ -40,6 +40,7 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadPendingView } from "./stores/thread-pending-sends";
+import { createThreadProgressRows } from "./thread-progress";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 
@@ -123,8 +124,14 @@ export function ConversationThread() {
     [],
     { key: "id" },
   );
+  const progressRows = createThreadProgressRows({
+    messages: () => messages,
+    responseStyle: () => props.responseStyle,
+    provider: () => props.threads?.open?.runtime?.provider ?? props.agent?.provider,
+    activeTurnId: () => props.threads?.open?.activeTurnId,
+  });
   /** The rows, with the agent's text above the question that waits, as in the agent's chat (#12544). */
-  const hostShownMessages = createMemo(() => withQuestionContext(messages, messages, props.prompt?.turnId));
+  const hostShownMessages = createMemo(() => withQuestionContext(progressRows(), messages, props.prompt?.turnId));
   const pendingView = createThreadPendingView({
     pendingSends,
     draftKey: () => threadComposer.openDraftKey(),
@@ -429,6 +436,8 @@ export function ConversationThread() {
                 ? chatQueueWait(props.queueWaits, current().agent.id, current().threads.open?.id)
                 : undefined
             }
+            steerWaits={props.steerWaits}
+            onSendSteerNow={props.onSendSteerNow}
             viewId={current().threads.viewId}
             limit={current().threads.limit}
             busyThreads={current()

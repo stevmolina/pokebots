@@ -24,10 +24,10 @@
   display: flex;
   width: min(var(--settings-panel-width, 459px), 100%);
   flex-direction: column;
-  border-inline-start: 0.5px solid var(--openbot-border);
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
-  animation: settings-panel-in var(--openbot-duration-slow) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  border-inline-start: 0.5px solid var(--pokebots-border);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-primary);
+  animation: settings-panel-in var(--pokebots-duration-slow) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 /* The panel sits at the inline end, so in right-to-left text it slides in from the left. */
@@ -52,14 +52,14 @@
   flex: 0 0 auto;
   grid-template-columns: 32px 1fr 32px;
   align-items: center;
-  border-bottom: 1px solid var(--openbot-border);
+  border-bottom: 1px solid var(--pokebots-border);
   padding: 0 10px;
 }
 
 .settings-panel-header h2 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
   font-weight: 600;
   line-height: 18px;
   text-align: center;
@@ -72,14 +72,14 @@
   height: 28px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   padding: 0;
   background: transparent;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   transition:
-    background-color var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease,
-    transform var(--openbot-duration-fast) ease;
+    background-color var(--pokebots-duration-hover) ease,
+    color var(--pokebots-duration-hover) ease,
+    transform var(--pokebots-duration-fast) ease;
 }
 
 .settings-panel-nav-button::before {
@@ -99,8 +99,8 @@
 }
 
 .settings-panel-nav-button:hover {
-  background: var(--openbot-hover);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-hover);
+  color: var(--pokebots-text-primary);
 }
 
 /* The chevron reads a hair right of centre in its box, so it is nudged back onto the axis. */
@@ -133,16 +133,16 @@
   display: block;
   margin-block: 0 6px;
   margin-inline: 8px 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
   line-height: 18px;
 }
 
 /* The count and error under a field, after its control rather than above it like the label. */
 .settings-field > .ui-field-limit {
   display: grid;
-  margin-block: var(--openbot-space-1-5) 0;
-  margin-inline: var(--openbot-space-2) 0;
+  margin-block: var(--pokebots-space-1-5) 0;
+  margin-inline: var(--pokebots-space-2) 0;
 }
 
 .settings-field input,
@@ -150,18 +150,18 @@
 .settings-field select {
   display: block;
   width: 100%;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-md);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-md);
   outline: 0;
   background: transparent;
   padding: 10px 11px;
-  color: var(--openbot-text-primary);
-  caret-color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-primary);
+  caret-color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
   line-height: 19px;
   transition:
-    border-color var(--openbot-duration-hover) ease,
-    background var(--openbot-duration-hover) ease;
+    border-color var(--pokebots-duration-hover) ease,
+    background var(--pokebots-duration-hover) ease;
 }
 
 .settings-field input,
@@ -173,8 +173,8 @@
   appearance: none;
   cursor: pointer;
   background-image:
-    linear-gradient(45deg, transparent 50%, var(--openbot-text-secondary) 50%),
-    linear-gradient(135deg, var(--openbot-text-secondary) 50%, transparent 50%);
+    linear-gradient(45deg, transparent 50%, var(--pokebots-text-secondary) 50%),
+    linear-gradient(135deg, var(--pokebots-text-secondary) 50%, transparent 50%);
   background-position:
     calc(100% - 16px) 16px,
     calc(100% - 11px) 16px;
@@ -186,8 +186,8 @@
 }
 
 .settings-field select option {
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-primary);
 }
 
 .settings-field textarea {
@@ -217,23 +217,23 @@
 .agent-instructions-bar {
   position: sticky;
   z-index: 1;
-  top: calc(var(--openbot-space-6) * -1);
+  top: calc(var(--pokebots-space-6) * -1);
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-top: calc(var(--openbot-space-6) * -1);
-  border-bottom: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-canvas);
-  padding: var(--openbot-space-6) 0 var(--openbot-space-3);
+  gap: var(--pokebots-space-2);
+  margin-top: calc(var(--pokebots-space-6) * -1);
+  border-bottom: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-canvas);
+  padding: var(--pokebots-space-6) 0 var(--pokebots-space-3);
 }
 
 /* The file icon covers the two lines of the name and the folder. */
 .agent-instructions-bar-icon {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
+  width: var(--pokebots-icon-lg);
+  height: var(--pokebots-icon-lg);
   flex: none;
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke-lg);
+  color: var(--pokebots-text-muted);
+  stroke-width: var(--pokebots-icon-stroke-lg);
 }
 
 .agent-instructions-bar-file {
@@ -243,37 +243,37 @@
 }
 
 .agent-instructions-bar-name {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .agent-instructions-bar-folder {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   overflow-wrap: anywhere;
   user-select: text;
 }
 
 /* Each heading starts a section with space above it. The first-level heading is the title of the file. */
 .agent-instructions-text {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-lg);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-lg);
   overflow-wrap: anywhere;
 }
 
 .agent-instructions-text .message-markdown-heading[data-level] {
-  margin: var(--openbot-space-6) 0 var(--openbot-space-1-5);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-md);
+  margin: var(--pokebots-space-6) 0 var(--pokebots-space-1-5);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-semibold);
+  line-height: var(--pokebots-leading-md);
 }
 
 .agent-instructions-text .message-markdown-heading[data-level="1"] {
-  font-size: var(--openbot-text-xl);
-  line-height: var(--openbot-leading-2xl);
+  font-size: var(--pokebots-text-xl);
+  line-height: var(--pokebots-leading-2xl);
 }
 
 .agent-instructions-text > .message-markdown-heading:first-child {
@@ -282,40 +282,40 @@
 
 .agent-instructions-text :is(ul, ol) {
   margin: 0;
-  padding-inline-start: var(--openbot-space-4);
+  padding-inline-start: var(--pokebots-space-4);
 }
 
 .agent-instructions-text li + li {
-  margin-top: var(--openbot-space-1);
+  margin-top: var(--pokebots-space-1);
 }
 
 .agent-instructions-empty {
   margin: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The page scrolls, so the field grows with the whole file. */
 .agent-memories-field.agent-instructions-field {
   max-height: none;
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-lg);
 }
 
 .settings-field input::placeholder,
 .settings-field textarea::placeholder {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .settings-field input:focus,
 .settings-field textarea:focus,
 .settings-field select:focus {
-  border-color: var(--openbot-text-muted);
+  border-color: var(--pokebots-text-muted);
   background: transparent;
 }
 
 .settings-field input[aria-invalid="true"],
 .settings-field textarea[aria-invalid="true"] {
-  border-color: var(--openbot-danger);
+  border-color: var(--pokebots-danger);
 }
 
 .settings-field input:focus-visible,
@@ -328,8 +328,8 @@
   display: grid;
   width: 100%;
   margin: 7px 0 22px;
-  border-top: 1px solid var(--openbot-border);
-  border-bottom: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
+  border-bottom: 1px solid var(--pokebots-border);
 }
 
 .settings-link {
@@ -340,111 +340,111 @@
   grid-template-columns: minmax(0, auto) minmax(0, max-content);
   justify-content: space-between;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   border: 0;
   border-radius: 0;
   background: transparent;
-  padding: 0 var(--openbot-space-1);
+  padding: 0 var(--pokebots-space-1);
   text-align: start;
   transition: none;
 }
 
 :where(:not(.agent-settings-overview-card)) > .settings-link + .settings-link {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
 }
 
 .settings-link-label {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 /* A fixed square, so every label in a group starts on one line whatever the glyph's shape. */
 .settings-link-icon {
   display: grid;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
   place-items: center;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .settings-link-icon > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .settings-link-value {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 /* Truncated text clips at its line box; this line height keeps descenders inside it. */
 .settings-link-text {
-  line-height: var(--openbot-leading-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 .settings-link-value svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .settings-link-group .settings-link:hover {
-    background: var(--openbot-hover);
-    color: var(--openbot-text-primary);
+    background: var(--pokebots-hover);
+    color: var(--pokebots-text-primary);
   }
 
   .settings-link:hover .settings-link-value {
-    color: var(--openbot-text-secondary);
+    color: var(--pokebots-text-secondary);
   }
 }
 
 /* Named groups of rows. Used where one panel holds several groups. */
 .settings-link-section {
   display: grid;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .settings-link-section-title {
   margin-block: 0;
-  margin-inline: var(--openbot-space-1) 0;
+  margin-inline: var(--pokebots-space-1) 0;
 }
 
 /* The rows of a group have no card and no lines between them. The hover fill shows each row. */
 .settings-link-group-inset {
   margin: 0;
   border: 0;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
 }
 
 /* The card does not clip its rows, because a row can hold an inline popover. The end rows round
    their own hover background instead. A wrapper row rounds the trigger button inside it. */
 .settings-link-group-inset > :first-child,
 .settings-link-group-inset > :first-child > button {
-  border-top-left-radius: calc(var(--openbot-radius-lg) - 0.5px);
-  border-top-right-radius: calc(var(--openbot-radius-lg) - 0.5px);
+  border-top-left-radius: calc(var(--pokebots-radius-lg) - 0.5px);
+  border-top-right-radius: calc(var(--pokebots-radius-lg) - 0.5px);
 }
 
 .settings-link-group-inset > :last-child,
 .settings-link-group-inset > :last-child > button {
-  border-bottom-left-radius: calc(var(--openbot-radius-lg) - 0.5px);
-  border-bottom-right-radius: calc(var(--openbot-radius-lg) - 0.5px);
+  border-bottom-left-radius: calc(var(--pokebots-radius-lg) - 0.5px);
+  border-bottom-right-radius: calc(var(--pokebots-radius-lg) - 0.5px);
 }
 
 .settings-link-group-inset .settings-link {
   min-height: 40px;
-  gap: var(--openbot-space-2);
-  padding: 0 var(--openbot-space-3);
+  gap: var(--pokebots-space-2);
+  padding: 0 var(--pokebots-space-3);
 }

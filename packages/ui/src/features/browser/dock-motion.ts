@@ -63,7 +63,7 @@ function inertCopy(element: Element): HTMLElement | undefined {
 
 /** How long the field, or a queue row, takes to change into the island. */
 export function morphDuration(): number {
-  return motionDuration("--openbot-duration-overlay", 240) * 2.25;
+  return motionDuration("--pokebots-duration-overlay", 240) * 2.25;
 }
 
 /** The corner radius of an element in pixels; a pill radius is half of its height. */

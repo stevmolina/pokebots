@@ -785,6 +785,7 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Anweisungsdatei wird geladen…",
   "mobile.agent.instructionsFile.unsupported":
     "Dieser Host kann die Anweisungsdatei nicht von einem Remote-Gerät aus bearbeiten.",
+  "mobile.agent.runOn.running": { one: "{count} aktiv", other: "{count} aktiv" },
   "mobile.agent.runOn.title": "Ausführen auf",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Beim Senden der ersten Nachricht wird ein Computer ausgewählt.",

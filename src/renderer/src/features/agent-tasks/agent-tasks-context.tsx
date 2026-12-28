@@ -1,3 +1,4 @@
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import {
@@ -52,6 +53,7 @@ const AgentTasks = createSimpleContext({
       aroundReadable: () => local() || activeServerSupportsCapability(MESSAGE_PINS_CAPABILITY),
       refreshPendingRuntime: () => !local() && activeServerSupportsCapability(AGENT_THREAD_PENDING_RUNTIME_CAPABILITY),
       purposed: () => local() || activeServerSupportsCapability(AGENT_THREAD_PURPOSE_CAPABILITY),
+      listsPaged: () => !local() && activeServerSupportsCapability(AGENT_TASKS_SUMMARIES_CAPABILITY),
       runtimeSettable: () => local() || activeServerSupportsCapability(AGENT_THREAD_RUNTIME_CAPABILITY),
       placeable: () => local() || activeServerSupportsCapability(AGENT_THREAD_PLACEMENT_CAPABILITY),
       autoPlaceable: () => local() || activeServerSupportsCapability(AGENT_THREAD_AUTO_CAPABILITY),

@@ -175,6 +175,8 @@ export interface WorkerBindings {
   APNS_TOPIC?: string;
   /** Local development only: the development server that forwards to Apple over HTTP/2. */
   APNS_ORIGIN?: string;
+  /** Self-hosted HTTP/2 transport for Apple. Workers use native fetch. */
+  APNS_FETCH?: (input: string, init: RequestInit) => Promise<Response>;
   /**
    * The Firebase service account key file (JSON) that sends Android notifications through Firebase
    * Cloud Messaging. The Android notification relay is off without it.

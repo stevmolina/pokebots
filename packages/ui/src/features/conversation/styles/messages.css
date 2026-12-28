@@ -11,8 +11,8 @@
   display: flex;
   min-height: 24px;
   align-items: center;
-  gap: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-1);
 }
 
 /* Keep the face beside the bubble, independent of the author name and footer height. The face is a
@@ -21,15 +21,15 @@
 .message-author-gutter,
 .chat-visual-with-author,
 .question-prompt-with-author {
-  --message-author-face-size: var(--openbot-space-6);
-  --message-author-column: calc(var(--message-author-face-size) + var(--openbot-space-1));
+  --message-author-face-size: var(--pokebots-space-6);
+  --message-author-column: calc(var(--message-author-face-size) + var(--pokebots-space-1));
 }
 
 .message-entry-with-author {
   display: grid;
   grid-template-columns: var(--message-author-column) minmax(0, 1fr);
-  column-gap: var(--openbot-space-2);
-  row-gap: var(--openbot-space-1);
+  column-gap: var(--pokebots-space-2);
+  row-gap: var(--pokebots-space-1);
 }
 
 .message-entry-with-author > .ui-message-content {
@@ -87,29 +87,29 @@
 .message-author-name {
   grid-column: 2;
   grid-row: 1;
-  padding-inline: var(--openbot-space-3);
+  padding-inline: var(--pokebots-space-3);
   min-width: 0;
-  color: var(--message-author-color, var(--openbot-text-muted));
+  color: var(--message-author-color, var(--pokebots-text-muted));
   /* The name is small, in the color of its agent, as in Grok Bot. */
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
-  line-height: var(--openbot-leading-sm);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
+  line-height: var(--pokebots-leading-sm);
   /* A long name with no space wraps instead of widening the row. */
   overflow-wrap: anywhere;
 }
 
 .message-author-owner {
-  margin-inline-start: var(--openbot-space-2);
+  margin-inline-start: var(--pokebots-space-2);
   overflow-wrap: anywhere;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .message-author-name-button {
   height: auto;
   min-width: 0;
-  margin-inline: calc(var(--openbot-space-1-5) * -1);
-  padding: 0 var(--openbot-space-1-5);
-  border-radius: var(--openbot-radius-md);
+  margin-inline: calc(var(--pokebots-space-1-5) * -1);
+  padding: 0 var(--pokebots-space-1-5);
+  border-radius: var(--pokebots-radius-md);
   color: inherit;
   font: inherit;
   white-space: normal;
@@ -118,7 +118,7 @@
 
 .message-author-name-button:hover:not(:disabled):not([data-disabled]),
 .message-author-name-button:focus-visible {
-  background: var(--openbot-hover);
+  background: var(--pokebots-hover);
   color: inherit;
 }
 
@@ -139,6 +139,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .message-entry-animated.message-entry-user {
     animation: message-sent-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+
+  /* The text of an agent is readable from the first frame of its bubble. */
+  .message-entry-animated.message-entry-agent {
+    animation-name: message-answer-in;
   }
 }
 
@@ -165,7 +170,7 @@
   width: 100%;
   min-width: 0;
   justify-items: end;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .message-media-before {
@@ -185,17 +190,17 @@
   gap: 2px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
 }
 
 .message-time {
-  padding-inline: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding-inline: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
   opacity: 0;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
 }
 
 .message-author-name > .message-time {
@@ -223,7 +228,7 @@
    only when the line has no room, so only a long answer keeps space for them. */
 .message-entry-actions-beside .message-shell {
   flex-wrap: wrap;
-  row-gap: var(--openbot-space-1);
+  row-gap: var(--pokebots-space-1);
 }
 
 /* The face stays at the end of the bubble when the actions go under it. */
@@ -249,7 +254,7 @@
   min-width: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
 }
 
 .message-steps > .agent-steps {
@@ -262,29 +267,29 @@
   height: 24px;
   margin-inline-start: 0;
   padding-block: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   transition:
-    background var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease;
+    background var(--pokebots-duration-hover) ease,
+    color var(--pokebots-duration-hover) ease;
 }
 
 .message-steps .agent-steps .agent-steps-header:is(:hover, :focus-visible) {
-  background: var(--openbot-bg-control-hover);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-hover);
+  color: var(--pokebots-text-primary);
   outline: none;
 }
 
 .message-steps .agent-steps-header :is(.agent-steps-duration, .agent-steps-chevron) {
   color: inherit;
   transition:
-    color var(--openbot-duration-hover) ease,
-    rotate var(--openbot-duration-fast) var(--openbot-ease-out);
+    color var(--pokebots-duration-hover) ease,
+    rotate var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .message-steps .agent-steps-summary {
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 .message-entry:hover .message-steps,
@@ -322,14 +327,14 @@
 .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored {
   --message-bubble-tint: var(--message-chat-color);
   --message-bubble-tint-amount: 30%;
-  --message-plain-canvas: var(--openbot-bg-canvas);
-  --message-plain-sidebar: var(--openbot-bg-sidebar);
-  --message-plain-surface: var(--openbot-bg-surface);
-  --message-plain-surface-raised: var(--openbot-bg-surface-raised);
-  --message-plain-control: var(--openbot-bg-control);
-  --message-plain-control-hover: var(--openbot-bg-control-hover);
-  --message-plain-control-active: var(--openbot-bg-control-active);
-  --message-bubble-base: var(--openbot-bg-surface);
+  --message-plain-canvas: var(--pokebots-bg-canvas);
+  --message-plain-sidebar: var(--pokebots-bg-sidebar);
+  --message-plain-surface: var(--pokebots-bg-surface);
+  --message-plain-surface-raised: var(--pokebots-bg-surface-raised);
+  --message-plain-control: var(--pokebots-bg-control);
+  --message-plain-control-hover: var(--pokebots-bg-control-hover);
+  --message-plain-control-active: var(--pokebots-bg-control-active);
+  --message-bubble-base: var(--pokebots-bg-surface);
 }
 
 /* 22% of a color on the dark surface is dull, so the dark theme takes more of a chat color. */
@@ -344,43 +349,43 @@
  */
 .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content {
   --message-surface-lift: 5%;
-  --openbot-bg-canvas: color-mix(
+  --pokebots-bg-canvas: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(in srgb, var(--message-bubble-tint) var(--message-bubble-tint-amount), var(--message-plain-canvas))
   );
-  --openbot-bg-sidebar: color-mix(
+  --pokebots-bg-sidebar: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(in srgb, var(--message-bubble-tint) var(--message-bubble-tint-amount), var(--message-plain-sidebar))
   );
-  --openbot-bg-surface: color-mix(
+  --pokebots-bg-surface: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(in srgb, var(--message-bubble-tint) var(--message-bubble-tint-amount), var(--message-plain-surface))
   );
-  --openbot-bg-surface-raised: color-mix(
+  --pokebots-bg-surface-raised: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(
       in srgb,
       var(--message-bubble-tint) var(--message-bubble-tint-amount),
       var(--message-plain-surface-raised)
     )
   );
-  --openbot-bg-control: color-mix(
+  --pokebots-bg-control: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(in srgb, var(--message-bubble-tint) var(--message-bubble-tint-amount), var(--message-plain-control))
   );
-  --openbot-bg-control-hover: color-mix(
+  --pokebots-bg-control-hover: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(in srgb, var(--message-bubble-tint) var(--message-bubble-tint-amount), var(--message-plain-control-hover))
   );
-  --openbot-bg-control-active: color-mix(
+  --pokebots-bg-control-active: color-mix(
     in srgb,
-    var(--openbot-text-primary) var(--message-surface-lift),
+    var(--pokebots-text-primary) var(--message-surface-lift),
     color-mix(
       in srgb,
       var(--message-bubble-tint) var(--message-bubble-tint-amount),
@@ -398,13 +403,13 @@
 /* A menu, a tooltip or a popover that opens in a bubble with a chat color covers the chat, so it stays plain. */
 .agent-dock-bubble.message-bubble-colored
 :is([data-popper-positioner], [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
-  --openbot-bg-canvas: var(--message-plain-canvas);
-  --openbot-bg-sidebar: var(--message-plain-sidebar);
-  --openbot-bg-surface: var(--message-plain-surface);
-  --openbot-bg-surface-raised: var(--message-plain-surface-raised);
-  --openbot-bg-control: var(--message-plain-control);
-  --openbot-bg-control-hover: var(--message-plain-control-hover);
-  --openbot-bg-control-active: var(--message-plain-control-active);
+  --pokebots-bg-canvas: var(--message-plain-canvas);
+  --pokebots-bg-sidebar: var(--message-plain-sidebar);
+  --pokebots-bg-surface: var(--message-plain-surface);
+  --pokebots-bg-surface-raised: var(--message-plain-surface-raised);
+  --pokebots-bg-control: var(--message-plain-control);
+  --pokebots-bg-control-hover: var(--message-plain-control-hover);
+  --pokebots-bg-control-active: var(--message-plain-control-active);
 }
 
 /*
@@ -423,21 +428,21 @@
   height: 24px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   background: transparent;
   padding: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   transition:
-    background var(--openbot-duration-hover) ease,
-    color var(--openbot-duration-hover) ease;
+    background var(--pokebots-duration-hover) ease,
+    color var(--pokebots-duration-hover) ease;
 }
 
 /* Every button of the row, the reaction trigger too, takes the hover of a ghost button. */
 .message-action-button:hover,
 .message-action-button:focus-visible,
 .message-action-button[aria-expanded="true"] {
-  background: var(--openbot-bg-control-hover);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-hover);
+  color: var(--pokebots-text-primary);
   outline: none;
 }
 
@@ -482,7 +487,7 @@
 
 .reaction-picker-more {
   margin-top: 3px;
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
   padding-top: 4px;
 }
 
@@ -506,28 +511,28 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   background: transparent;
   padding: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-xl);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-xl);
   line-height: 1;
   transition:
-    background var(--openbot-duration-hover) ease,
-    transform var(--openbot-duration-hover) ease;
+    background var(--pokebots-duration-hover) ease,
+    transform var(--pokebots-duration-hover) ease;
 }
 
 .reaction-picker-row :is([role="menuitem"], [role="menuitemradio"]):hover,
 .reaction-picker-row :is([role="menuitem"], [role="menuitemradio"]):focus-visible,
 .reaction-picker-row :is([role="menuitem"], [role="menuitemradio"])[data-highlighted],
 .reaction-picker-row [role="menuitemradio"][aria-checked="true"] {
-  background: var(--openbot-border);
+  background: var(--pokebots-border);
   outline: none;
   transform: scale(1.08);
 }
 
 .reaction-picker-row .reaction-more-button {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .reaction-more-button svg {
@@ -558,9 +563,9 @@
   height: 30px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
   padding: 0;
-  font-size: var(--openbot-text-2xl);
+  font-size: var(--pokebots-text-2xl);
   line-height: 1;
 }
 
@@ -577,21 +582,21 @@
 .message-reaction-pill {
   display: flex;
   min-width: 0;
-  height: var(--openbot-icon-lg);
+  height: var(--pokebots-icon-lg);
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   background: transparent;
   padding: 0;
   color: inherit;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   line-height: 1;
-  transition: background var(--openbot-duration-hover) ease;
+  transition: background var(--pokebots-duration-hover) ease;
 }
 
 .message-entry:has(.message-reaction-anchor) > .ui-message-content {
-  padding-bottom: var(--openbot-space-3);
+  padding-bottom: var(--pokebots-space-3);
 }
 
 .message-reaction-anchor .message-reaction-pill {
@@ -605,13 +610,13 @@
 }
 
 .ui-bubble-reactions.message-reaction-anchor:has(> .message-reaction-pill:only-child) {
-  width: var(--openbot-control-xs);
+  width: var(--pokebots-control-xs);
   padding-inline: 2px;
 }
 
 .ui-bubble-reactions.message-reaction-anchor:has(> .message-reaction-pill:only-child) > .message-reaction-pill {
-  width: var(--openbot-icon-lg);
-  border-radius: var(--openbot-radius-pill);
+  width: var(--pokebots-icon-lg);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .message-reaction-anchor .ui-bubble-reaction-overflow {
@@ -619,7 +624,7 @@
 }
 
 .message-reaction-pill:hover {
-  background: var(--openbot-hover);
+  background: var(--pokebots-hover);
 }
 
 .message-reaction-pill-readonly:hover {
@@ -628,8 +633,8 @@
 
 .message-reaction-anchor:has(.message-reaction-pill:focus-visible) {
   box-shadow:
-    0 0 0 3px var(--openbot-bg-canvas),
-    0 0 0 5px var(--openbot-border-focus);
+    0 0 0 3px var(--pokebots-bg-canvas),
+    0 0 0 5px var(--pokebots-border-focus);
 }
 
 .message-reaction-pill:focus-visible {
@@ -652,7 +657,7 @@
   display: grid;
   grid-template-rows: 1fr;
   pointer-events: none;
-  transition: grid-template-rows var(--openbot-duration-overlay) var(--openbot-ease-out);
+  transition: grid-template-rows var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 
 @starting-style {
@@ -679,18 +684,18 @@
   align-items: center;
   gap: 8px;
   overflow: clip;
-  overflow-clip-margin: var(--openbot-space-3);
+  overflow-clip-margin: var(--pokebots-space-3);
   /* The working face's felt dots reach about 10px above it. The top padding keeps them in this line,
      so they do not cover the message above. */
-  padding-block: var(--openbot-space-3) 8px;
+  padding-block: var(--pokebots-space-3) 8px;
   padding-inline: 8px 0;
   opacity: 1;
   filter: blur(0);
   transform: translateY(0);
   transition:
-    opacity var(--openbot-duration-overlay) var(--openbot-ease-out),
-    filter var(--openbot-duration-overlay) var(--openbot-ease-out),
-    transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+    opacity var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    filter var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-overlay) var(--pokebots-ease-out);
   will-change: opacity, filter, transform;
 }
 
@@ -716,7 +721,7 @@
   flex: 0 0 auto;
   align-self: center;
   transform: translateY(0) scale(1);
-  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+  transition: transform var(--pokebots-duration-overlay) var(--pokebots-ease-out);
   will-change: transform;
 }
 
@@ -749,12 +754,12 @@
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   line-height: 20px;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  -webkit-text-fill-color: var(--openbot-text-primary);
+  -webkit-text-fill-color: var(--pokebots-text-primary);
 }
 
 /* The light over a working label (`ActivityShine`): a copy of the text in the colour of the light,
@@ -774,15 +779,15 @@
   -webkit-mask-image: linear-gradient(
     90deg,
     transparent 30%,
-    var(--openbot-text-primary) 45%,
-    var(--openbot-text-primary) 55%,
+    var(--pokebots-text-primary) 45%,
+    var(--pokebots-text-primary) 55%,
     transparent 70%
   );
   mask-image: linear-gradient(
     90deg,
     transparent 30%,
-    var(--openbot-text-primary) 45%,
-    var(--openbot-text-primary) 55%,
+    var(--pokebots-text-primary) 45%,
+    var(--pokebots-text-primary) 55%,
     transparent 70%
   );
   animation: agent-activity-shine-window 2.25s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
@@ -796,7 +801,7 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: inherit;
-  -webkit-text-fill-color: var(--openbot-text-muted);
+  -webkit-text-fill-color: var(--pokebots-text-muted);
   animation: agent-activity-shine-text 2.25s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
 }
 
@@ -825,7 +830,7 @@
 
 /* A wait for the provider is not work, so its label does not shine. */
 .agent-activity-entry[data-waiting="true"] .agent-activity-label {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   -webkit-text-fill-color: currentColor;
 }
 
@@ -840,7 +845,7 @@
 }
 
 .agent-activity-entry[data-plain="true"]:not([data-waiting="true"]) .agent-activity-label {
-  -webkit-text-fill-color: color-mix(in srgb, var(--openbot-text-primary) 40%, transparent);
+  -webkit-text-fill-color: color-mix(in srgb, var(--pokebots-text-primary) 40%, transparent);
 }
 
 /* The old light was a 200% gradient that repeated and moved four labels in 2.2s. One repeat is a window
@@ -850,15 +855,15 @@
 .agent-activity-entry[data-plain="true"] .agent-activity-shine {
   left: calc(-150% + 100% / 30);
   width: 200%;
-  -webkit-mask-image: linear-gradient(90deg, transparent 25%, var(--openbot-text-primary) 60%, transparent 75%);
-  mask-image: linear-gradient(90deg, transparent 25%, var(--openbot-text-primary) 60%, transparent 75%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 25%, var(--pokebots-text-primary) 60%, transparent 75%);
+  mask-image: linear-gradient(90deg, transparent 25%, var(--pokebots-text-primary) 60%, transparent 75%);
   animation: agent-activity-plain-shine-window 1.1s steps(30, end) -0.8125s infinite;
 }
 
 .agent-activity-entry[data-plain="true"] .agent-activity-shine-text {
   width: 50%;
   margin-left: calc(75% - 100% / 60);
-  -webkit-text-fill-color: var(--openbot-text-primary);
+  -webkit-text-fill-color: var(--pokebots-text-primary);
   animation: agent-activity-plain-shine-text 1.1s steps(30, end) -0.8125s infinite;
 }
 
@@ -899,41 +904,41 @@
   }
 
   .agent-activity-entry[data-plain="true"]:not([data-waiting="true"]) .agent-activity-label {
-    -webkit-text-fill-color: var(--openbot-text-primary);
+    -webkit-text-fill-color: var(--pokebots-text-primary);
   }
 }
 
 .agent-activity-elapsed {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
   line-height: 20px;
 }
 
 .chat-action-marker {
-  width: min(var(--openbot-chat-marker-width), calc(100% - var(--openbot-space-6)));
-  min-height: var(--openbot-chat-marker-height);
+  width: min(var(--pokebots-chat-marker-width), calc(100% - var(--pokebots-space-6)));
+  min-height: var(--pokebots-chat-marker-height);
   justify-content: center;
   margin: 0 auto;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
-  letter-spacing: var(--openbot-tracking-normal);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+  letter-spacing: var(--pokebots-tracking-normal);
   text-align: center;
 }
 
 .chat-action-marker-content {
   max-width: 100%;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .chat-action-marker-summary {
-  /* The reveal's own timings. They sit above the `--openbot-duration-*` scale,
+  /* The reveal's own timings. They sit above the `--pokebots-duration-*` scale,
      which tops out at an overlay fade: this is a panel of rows that has to read
      as unrolling, and the palette has no token for that. */
   --chat-action-history-open: 340ms;
-  /* The shared eases are quint curves: `--openbot-ease-in-out` holds the panel
+  /* The shared eases are quint curves: `--pokebots-ease-in-out` holds the panel
      almost still for 50ms and then moves 25px in two frames, which reads as a
      lurch in everything below it. This one spreads the distance evenly and
      settles, so the messages under the marker travel at one speed. */
@@ -964,17 +969,17 @@
 
 .ui-button.chat-action-history-toggle {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The link to the routine's own thread, where the run's answer and work are. */
 .ui-button.chat-action-routine-thread {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .chat-action-history-toggle svg {
-  transition: transform var(--chat-action-history-close) var(--openbot-ease-out);
+  transition: transform var(--chat-action-history-close) var(--pokebots-ease-out);
 }
 
 .chat-action-history-toggle[aria-expanded="true"] svg {
@@ -1019,14 +1024,14 @@
 /* On the way in the box grows under rows that are still fading up, so its edge
    never cuts anything solid. */
 .chat-action-history-panel[data-state="open"] .chat-action-history {
-  animation: chat-action-history-settle var(--chat-action-history-open) var(--openbot-ease-out);
+  animation: chat-action-history-settle var(--chat-action-history-open) var(--pokebots-ease-out);
 }
 
 /* The rows fade out just before the box finishes closing, so the clip edge never
    cuts through anything solid and the panel is never an empty box shrinking on
    its own. The panel leaves the tree on the collapse's end, not on this one's. */
 .chat-action-history-panel[data-state="closed"] .chat-action-history {
-  animation: chat-action-history-lift var(--chat-action-history-lift) var(--openbot-ease-out) forwards;
+  animation: chat-action-history-lift var(--chat-action-history-lift) var(--pokebots-ease-out) forwards;
 }
 
 /* No fade on the way in: the rows already carry their own, and stacking a second
@@ -1062,12 +1067,12 @@
 .chat-action-history-panel[data-state="closed"] .chat-action-history-clip {
   -webkit-mask-image: linear-gradient(
     to bottom,
-    var(--openbot-text-primary) calc(100% - var(--chat-action-history-fade)),
+    var(--pokebots-text-primary) calc(100% - var(--chat-action-history-fade)),
     transparent
   );
   mask-image: linear-gradient(
     to bottom,
-    var(--openbot-text-primary) calc(100% - var(--chat-action-history-fade)),
+    var(--pokebots-text-primary) calc(100% - var(--chat-action-history-fade)),
     transparent
   );
 }
@@ -1076,27 +1081,27 @@
   box-sizing: border-box;
   display: grid;
   width: 100%;
-  gap: var(--openbot-space-1);
-  margin: var(--openbot-space-1) 0 0;
-  padding: var(--openbot-space-1-5) var(--openbot-space-2);
-  border-inline-start: 1px solid var(--openbot-border-grouped);
+  gap: var(--pokebots-space-1);
+  margin: var(--pokebots-space-1) 0 0;
+  padding: var(--pokebots-space-1-5) var(--pokebots-space-2);
+  border-inline-start: 1px solid var(--pokebots-border-grouped);
   list-style: none;
   text-align: start;
 }
 
 .chat-action-history-entry {
   display: grid;
-  grid-template-columns: var(--openbot-icon-xs) minmax(0, 1fr) auto;
+  grid-template-columns: var(--pokebots-icon-xs) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  color: var(--openbot-text-secondary);
+  gap: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-secondary);
 }
 
 /* `backwards` holds the entry hidden through its delay, so a late state never
    shows at full strength before its turn. The exit leaves the rows alone: the
    list fades as one piece. */
 .chat-action-history-panel[data-state="open"] .chat-action-history-entry {
-  animation: chat-action-history-entry-in var(--chat-action-history-entry) var(--openbot-ease-out) backwards;
+  animation: chat-action-history-entry-in var(--chat-action-history-entry) var(--pokebots-ease-out) backwards;
 }
 
 .chat-action-history-panel[data-state="open"] .chat-action-history-entry:nth-child(2) {
@@ -1114,39 +1119,39 @@
 
 @keyframes chat-action-history-entry-in {
   from {
-    transform: translateX(calc(var(--openbot-space-1) * -1));
+    transform: translateX(calc(var(--pokebots-space-1) * -1));
     opacity: 0;
     filter: blur(2px);
   }
 }
 
 .chat-action-history-entry time {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   white-space: nowrap;
 }
 
 .chat-action-history-icon,
 .chat-action-history-icon svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 .chat-action-history-status-completed .chat-action-history-icon {
-  color: var(--openbot-success);
+  color: var(--pokebots-success);
 }
 
 .chat-action-history-status-failed .chat-action-history-icon,
 .chat-action-history-status-interrupted .chat-action-history-icon,
 .chat-action-history-status-cancelled .chat-action-history-icon {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 .chat-action-history-status-needs-attention .chat-action-history-icon {
-  color: var(--openbot-warning);
+  color: var(--pokebots-warning);
 }
 
 .chat-action-history-status-in-progress .chat-action-history-icon {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1168,8 +1173,8 @@
 }
 
 .chat-action-marker-time {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .chat-action-target {
@@ -1178,50 +1183,50 @@
   min-width: 0;
   max-width: min(280px, 100%);
   height: auto;
-  min-height: var(--openbot-chat-marker-height);
+  min-height: var(--pokebots-chat-marker-height);
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: transparent;
-  padding: 0 var(--openbot-space-1-5);
-  color: var(--openbot-text-secondary);
+  padding: 0 var(--pokebots-space-1-5);
+  color: var(--pokebots-text-secondary);
   font: inherit;
   line-height: inherit;
   outline: none;
   text-align: start;
   white-space: nowrap;
   transition:
-    background-color var(--openbot-duration-hover) var(--openbot-ease-out),
-    box-shadow var(--openbot-duration-hover) var(--openbot-ease-out),
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    scale var(--openbot-duration-fast) var(--openbot-ease-out);
+    background-color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    box-shadow var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    scale var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 button.chat-action-target:hover,
 .chat-action-agent-menu-trigger:hover,
 .chat-action-agent-menu-trigger[aria-expanded="true"] {
-  background: var(--openbot-bg-control-hover);
-  box-shadow: 0 0 0 1px var(--openbot-border-strong);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-hover);
+  box-shadow: 0 0 0 1px var(--pokebots-border-strong);
+  color: var(--pokebots-text-primary);
 }
 
 button.chat-action-target:focus-visible,
 .chat-action-agent-menu-trigger:focus-visible {
-  background: var(--openbot-bg-control-hover);
-  box-shadow: var(--openbot-focus-ring);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-hover);
+  box-shadow: var(--pokebots-focus-ring);
+  color: var(--pokebots-text-primary);
 }
 
 button.chat-action-target:active,
 .chat-action-agent-menu-trigger:active {
-  background: var(--openbot-bg-control-active);
+  background: var(--pokebots-bg-control-active);
   scale: 0.96;
 }
 
 .chat-action-target-unavailable {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The members of a routing row, as one list: each name keeps its pill, and the list's own words sit
@@ -1237,7 +1242,7 @@ button.chat-action-target:active,
 /* The pill's own padding stands after each name, so the separator moves back by that padding: the
    comma then follows the name as it does in text. */
 .chat-action-routing-separator {
-  margin-inline-start: calc(-1 * var(--openbot-space-1-5));
+  margin-inline-start: calc(-1 * var(--pokebots-space-1-5));
   white-space: pre;
 }
 
@@ -1251,7 +1256,7 @@ button.chat-action-target:active,
 .chat-action-marker-context-reset .chat-action-marker-label,
 .chat-action-marker-model-switch .chat-action-marker-label,
 .chat-action-marker-channel-change .chat-action-marker-label {
-  padding-inline-end: var(--openbot-space-1-5);
+  padding-inline-end: var(--pokebots-space-1-5);
 }
 
 .chat-action-target-name,
@@ -1263,9 +1268,9 @@ button.chat-action-target:active,
 
 .chat-action-target .ui-marker-icon,
 .chat-action-target .ui-marker-icon svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  flex: 0 0 var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+  flex: 0 0 var(--pokebots-icon-xs);
 }
 
 .chat-action-target .ui-marker-icon {
@@ -1276,16 +1281,16 @@ button.chat-action-target:active,
   --agent-avatar-optical-offset: -2px;
 
   position: relative;
-  width: var(--openbot-chat-marker-avatar);
-  height: var(--openbot-chat-marker-avatar);
-  flex: 0 0 var(--openbot-chat-marker-avatar);
+  width: var(--pokebots-chat-marker-avatar);
+  height: var(--pokebots-chat-marker-avatar);
+  flex: 0 0 var(--pokebots-chat-marker-avatar);
   border: 0;
   background: transparent;
   translate: 0 -0.5px;
 }
 
 .chat-action-marker-agent-message .chat-action-target {
-  --chat-action-agent-color: var(--openbot-accent);
+  --chat-action-agent-color: var(--pokebots-accent);
 }
 
 .chat-action-marker-agent-message button.chat-action-target:hover,
@@ -1299,14 +1304,14 @@ button.chat-action-target:active,
 .chat-action-marker-agent-message button.chat-action-target:focus-visible,
 .chat-action-marker-agent-message .chat-action-agent-menu-trigger:focus-visible {
   background: color-mix(in srgb, var(--chat-action-agent-color) 16%, transparent);
-  box-shadow: var(--openbot-focus-ring);
+  box-shadow: var(--pokebots-focus-ring);
   color: var(--chat-action-agent-color);
 }
 
 .chat-action-marker-agent-message button.chat-action-target:active,
 .chat-action-marker-agent-message .chat-action-agent-menu-trigger:active {
   background: color-mix(in srgb, var(--chat-action-agent-color) 34%, transparent);
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /* Why a routine run failed, under its centred marker, in the marker's muted text. A provider error
@@ -1324,26 +1329,26 @@ button.chat-action-target:active,
 /* The open text of an agent message reads as a chat message under its centred marker. */
 .chat-action-message-text {
   align-self: stretch;
-  margin-block: var(--openbot-space-2);
+  margin-block: var(--pokebots-space-2);
   text-align: start;
 }
 
 .chat-action-target-status-in-progress .ui-marker-icon {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .chat-action-target-status-completed .ui-marker-icon {
-  color: var(--openbot-success);
+  color: var(--pokebots-success);
 }
 
 .chat-action-target-status-failed .ui-marker-icon,
 .chat-action-target-status-cancelled .ui-marker-icon,
 .chat-action-target-status-interrupted .ui-marker-icon {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 .chat-action-target-status-needs-attention .ui-marker-icon {
-  color: var(--openbot-warning);
+  color: var(--pokebots-warning);
 }
 
 .chat-action-target-status-in-progress .ui-marker-icon svg {
@@ -1351,7 +1356,7 @@ button.chat-action-target:active,
 }
 
 .chat-action-marker-routine-run:not(.chat-action-marker-routine-run-group) {
-  width: min(var(--openbot-chat-marker-width), 100%);
+  width: min(var(--pokebots-chat-marker-width), 100%);
 }
 
 .chat-action-marker-routine-run:not(.chat-action-marker-routine-run-group)
@@ -1374,12 +1379,12 @@ button.chat-action-target:active,
 .chat-action-completed-run .chat-action-target {
   min-width: min(4em, 100%);
   padding-inline: 0;
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .chat-action-completed-run .chat-action-target,
 .chat-action-completion {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .chat-action-completion {
@@ -1405,7 +1410,7 @@ button.chat-action-target:active,
 .chat-action-avatar-stack {
   display: inline-flex;
   min-width: 0;
-  height: var(--openbot-chat-marker-avatar);
+  height: var(--pokebots-chat-marker-avatar);
   align-items: center;
 }
 
@@ -1441,13 +1446,13 @@ button.chat-action-target:active,
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .chat-action-run-group-count::before,
 .chat-action-run-group-time::before {
   content: "·" / "";
-  margin-inline-end: var(--openbot-space-1);
+  margin-inline-end: var(--pokebots-space-1);
 }
 
 /* A summary reads "9 completed routines · 1 failed run · Dec 7–Dec 21". It wraps in a narrow chat. */
@@ -1457,27 +1462,27 @@ button.chat-action-target:active,
 }
 
 .chat-action-marker-failed-count {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .chat-action-marker-label + .chat-action-marker-failed-count::before {
   content: "·" / "";
-  margin-inline-end: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
+  margin-inline-end: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
 }
 
 /* The shared .ui-action-menu item rule outranks a single class, so the grid template and the
  * truncation below have to be compounded to reach the row. */
 .ui-action-menu.chat-action-agent-menu {
   min-width: 220px;
-  max-width: min(320px, calc(100vw - var(--openbot-space-4)));
+  max-width: min(320px, calc(100vw - var(--pokebots-space-4)));
 }
 
 .ui-action-menu.chat-action-agent-menu .chat-action-agent-menu-item[role="menuitem"] {
   display: grid;
   align-items: center;
   grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .chat-action-agent-menu-name {
@@ -1493,21 +1498,21 @@ button.chat-action-target:active,
 }
 
 .chat-action-agent-menu-status {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 
 /* The files of an update sit at the start edge, where an agent's own files sit. */
 .chat-action-attachments {
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--pokebots-space-2);
 }
 
 .chat-row-unavailable {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-align: center;
 }
 
@@ -1550,8 +1555,8 @@ button.chat-action-target:active,
 
 /* One neutral bubble for every person: the light fill and the normal ink. */
 .message-entry-user .ui-bubble-variant-secondary > .ui-bubble-content {
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-primary);
 }
 
 /* An image keeps its size in a person's bubble too: the bubble does not shrink to the text. */
@@ -1602,9 +1607,9 @@ button.chat-action-target:active,
   width: 100%;
   overflow: hidden;
   aspect-ratio: var(--media-generation-ratio);
-  border: 1px solid color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-  border-radius: var(--openbot-radius-bubble);
-  background: var(--openbot-bg-surface);
+  border: 1px solid color-mix(in srgb, var(--pokebots-text-primary) 8%, transparent);
+  border-radius: var(--pokebots-radius-bubble);
+  background: var(--pokebots-bg-surface);
   isolation: isolate;
 }
 
@@ -1618,9 +1623,9 @@ button.chat-action-target:active,
   width: min(100%, 420px);
   overflow: hidden;
   aspect-ratio: var(--image-generation-ratio);
-  border: 1px solid color-mix(in srgb, var(--openbot-text-primary) 8%, transparent);
-  border-radius: var(--openbot-radius-bubble);
-  background: var(--openbot-bg-surface);
+  border: 1px solid color-mix(in srgb, var(--pokebots-text-primary) 8%, transparent);
+  border-radius: var(--pokebots-radius-bubble);
+  background: var(--pokebots-bg-surface);
   isolation: isolate;
 }
 
@@ -1634,9 +1639,9 @@ button.chat-action-target:active,
 
 .image-generation-canvas {
   overflow: hidden;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
   opacity: 1;
-  transition: opacity var(--openbot-duration-overlay) ease;
+  transition: opacity var(--pokebots-duration-overlay) ease;
 }
 
 .image-generation-canvas-failed {
@@ -1663,7 +1668,7 @@ button.chat-action-target:active,
 .image-generation-dots {
   position: absolute;
   inset: 2px;
-  background-image: radial-gradient(circle, var(--openbot-text-muted) 0.7px, transparent 1.3px);
+  background-image: radial-gradient(circle, var(--pokebots-text-muted) 0.7px, transparent 1.3px);
   background-repeat: space;
   background-size: 11px 11px;
   opacity: 0.22;
@@ -1673,22 +1678,22 @@ button.chat-action-target:active,
 .image-generation-failure-mark {
   width: 28px;
   height: 28px;
-  color: var(--openbot-danger);
-  stroke-width: var(--openbot-icon-stroke);
+  color: var(--pokebots-danger);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .image-generation-glow {
   position: absolute;
   inset: 2px;
-  background-image: radial-gradient(circle, var(--openbot-text-primary) 1.1px, transparent 1.6px);
+  background-image: radial-gradient(circle, var(--pokebots-text-primary) 1.1px, transparent 1.6px);
   background-repeat: space;
   background-size: 11px 11px;
   -webkit-mask-image:
-    radial-gradient(ellipse at center, var(--openbot-text-primary) 0%, transparent 60%),
-    radial-gradient(ellipse at center, var(--openbot-text-primary) 0%, transparent 62%);
+    radial-gradient(ellipse at center, var(--pokebots-text-primary) 0%, transparent 60%),
+    radial-gradient(ellipse at center, var(--pokebots-text-primary) 0%, transparent 62%);
   mask-image:
-    radial-gradient(ellipse at center, var(--openbot-text-primary) 0%, transparent 60%),
-    radial-gradient(ellipse at center, var(--openbot-text-primary) 0%, transparent 62%);
+    radial-gradient(ellipse at center, var(--pokebots-text-primary) 0%, transparent 60%),
+    radial-gradient(ellipse at center, var(--pokebots-text-primary) 0%, transparent 62%);
   -webkit-mask-repeat: no-repeat, no-repeat;
   mask-repeat: no-repeat, no-repeat;
   -webkit-mask-size:
@@ -1715,12 +1720,12 @@ button.chat-action-target:active,
   z-index: 1;
   top: 8px;
   inset-inline-end: 8px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface);
   padding: 2px 8px;
-  color: var(--openbot-text-muted);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 
@@ -1738,13 +1743,13 @@ button.chat-action-target:active,
   width: 100%;
   min-width: 0;
   gap: 2px;
-  font-size: var(--openbot-text-md);
+  font-size: var(--pokebots-text-md);
   line-height: 18px;
   text-align: start;
 }
 
 .media-generation-label {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-weight: 550;
 }
 
@@ -1753,12 +1758,12 @@ button.chat-action-target:active,
 .media-generation-label[data-shine] {
   background: linear-gradient(
     90deg,
-    var(--openbot-text-primary) 0%,
-    var(--openbot-text-primary) 30%,
-    var(--openbot-text-muted) 45%,
-    var(--openbot-text-muted) 55%,
-    var(--openbot-text-primary) 70%,
-    var(--openbot-text-primary) 100%
+    var(--pokebots-text-primary) 0%,
+    var(--pokebots-text-primary) 30%,
+    var(--pokebots-text-muted) 45%,
+    var(--pokebots-text-muted) 55%,
+    var(--pokebots-text-primary) 70%,
+    var(--pokebots-text-primary) 100%
   );
   background-size: 300% 100%;
   background-clip: text;
@@ -1769,7 +1774,7 @@ button.chat-action-target:active,
 }
 
 .media-generation-specs {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   font-weight: 400;
 }
 
@@ -1781,24 +1786,24 @@ button.chat-action-target:active,
 .media-generation-prompt {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 .media-generation-error {
   max-width: 100%;
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .image-generation-preview {
   display: block;
   border: 0;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
   cursor: pointer;
   opacity: 0;
   padding: 0;
-  transition: opacity var(--openbot-duration-overlay) ease;
+  transition: opacity var(--pokebots-duration-overlay) ease;
 }
 
 .image-generation-preview-visible {
@@ -1813,7 +1818,7 @@ button.chat-action-target:active,
 }
 
 .image-generation-preview:focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--pokebots-border-focus);
   outline-offset: 2px;
 }
 
@@ -1832,12 +1837,12 @@ button.chat-action-target:active,
   top: 8px;
   inset-inline-end: 8px;
   gap: 2px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-media-control-surface);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-media-control-surface);
   padding: 2px;
-  color: var(--openbot-media-control-text);
+  color: var(--pokebots-media-control-text);
   opacity: 0;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
 }
 
 .image-generation-stage:is(:hover, :focus-within) .media-generation-actions {
@@ -1878,7 +1883,7 @@ button.chat-action-target:active,
   overflow: hidden;
   border: 0;
   padding: 0;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
   color: inherit;
   -webkit-app-region: no-drag;
 }
@@ -1892,7 +1897,7 @@ button.chat-action-target:active,
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
 }
 
 /* The poster lies over the video, which can have no frame yet, and below the controls. */
@@ -1902,7 +1907,7 @@ button.chat-action-target:active,
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
   pointer-events: none;
 }
 
@@ -1913,17 +1918,17 @@ button.chat-action-target:active,
   width: 52px;
   height: 52px;
   translate: -50% -50%;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-media-control-surface);
-  color: var(--openbot-media-control-text);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-media-control-surface);
+  color: var(--pokebots-media-control-text);
   /* Frosted: the frame behind the button is blurred, so the button reads on a busy picture. */
   backdrop-filter: blur(12px);
-  transition: background-color var(--openbot-duration-hover) ease;
+  transition: background-color var(--pokebots-duration-hover) ease;
 }
 
 .ui-button.media-generation-play:hover:not(:disabled) {
-  background: var(--openbot-media-control-surface-hover);
-  color: var(--openbot-media-control-text);
+  background: var(--pokebots-media-control-surface-hover);
+  color: var(--pokebots-media-control-text);
 }
 
 .ui-button.media-generation-play > svg {
@@ -1944,19 +1949,19 @@ button.chat-action-target:active,
   height: 52px;
   translate: -50% -50%;
   place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-media-control-surface);
-  color: var(--openbot-media-control-text);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-media-control-surface);
+  color: var(--pokebots-media-control-text);
   backdrop-filter: blur(12px);
   pointer-events: none;
-  animation: media-generation-wait-in var(--openbot-duration-hover) ease 250ms both;
+  animation: media-generation-wait-in var(--pokebots-duration-hover) ease 250ms both;
 }
 
 .media-generation-player .ui-spinner {
   width: 22px;
   height: 22px;
   border-width: 2px;
-  border-color: var(--openbot-media-control-track);
+  border-color: var(--pokebots-media-control-track);
   border-top-color: currentColor;
 }
 
@@ -1974,11 +1979,11 @@ button.chat-action-target:active,
   left: 0;
   align-items: center;
   gap: 4px;
-  background: linear-gradient(to top, var(--openbot-media-control-scrim), var(--openbot-transparent));
+  background: linear-gradient(to top, var(--pokebots-media-control-scrim), var(--pokebots-transparent));
   padding: 28px 8px 6px;
-  color: var(--openbot-media-control-text);
+  color: var(--pokebots-media-control-text);
   opacity: 0;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
 }
 
 /* The controls show only with the pointer or the keyboard on the video. A paused video keeps its play button. */
@@ -1988,13 +1993,13 @@ button.chat-action-target:active,
 
 .media-generation-bar .ui-button,
 .media-generation-actions .ui-button {
-  color: var(--openbot-media-control-text);
+  color: var(--pokebots-media-control-text);
 }
 
 .media-generation-bar .ui-button:hover:not(:disabled),
 .media-generation-actions .ui-button:hover:not(:disabled) {
-  background: var(--openbot-media-control-hover);
-  color: var(--openbot-media-control-text);
+  background: var(--pokebots-media-control-hover);
+  color: var(--pokebots-media-control-text);
 }
 
 .media-generation-bar .ui-button > svg {
@@ -2019,20 +2024,20 @@ button.chat-action-target:active,
 }
 
 .media-generation-seek .ui-seek-slider-thumb {
-  background: var(--openbot-media-control-text);
+  background: var(--pokebots-media-control-text);
 }
 
 .media-generation-seek-fill {
   width: 100%;
   height: 3px;
   align-self: center;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: linear-gradient(
     90deg,
-    var(--openbot-media-control-text) var(--media-generation-seek),
-    var(--openbot-media-control-track) var(--media-generation-seek)
+    var(--pokebots-media-control-text) var(--media-generation-seek),
+    var(--pokebots-media-control-track) var(--media-generation-seek)
   );
-  transition: height var(--openbot-duration-hover) ease;
+  transition: height var(--pokebots-duration-hover) ease;
 }
 
 .media-generation-seek .ui-seek-slider-track:hover .media-generation-seek-fill {
@@ -2041,8 +2046,8 @@ button.chat-action-target:active,
 
 .media-generation-time {
   margin-inline-end: 4px;
-  color: var(--openbot-media-control-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-media-control-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2152,60 +2157,82 @@ button.chat-action-target:active,
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .pending-send-label {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
 }
 
 .pending-send-status[data-tone="danger"] .pending-send-label {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .pending-send-label:not(:empty) {
-  margin-inline-end: var(--openbot-space-1);
+  margin-inline-end: var(--pokebots-space-1);
 }
 
 .pending-send-label > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
 }
 
 .pending-send-error {
   min-width: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   overflow-wrap: anywhere;
 }
 
 .pending-send-error::before {
   content: "·";
-  margin-inline-end: var(--openbot-space-1);
+  margin-inline-end: var(--pokebots-space-1);
+}
+
+.pending-send-status[data-recovery] {
+  max-width: min(100%, 28rem);
+  padding: var(--pokebots-space-3);
+  gap: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+}
+
+.pending-send-status[data-recovery] .pending-send-label {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+
+.pending-send-status[data-recovery] .pending-send-error {
+  flex-basis: 100%;
+}
+
+.pending-send-status[data-recovery] .pending-send-error::before {
+  content: none;
 }
 
 .pending-send-action {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 /* What the status line keeps out of the way: the full reason and the code to copy for support. */
 .pending-send-details {
   display: grid;
-  max-width: min(320px, calc(100vw - 2 * var(--openbot-space-4)));
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  max-width: min(320px, calc(100vw - 2 * var(--pokebots-space-4)));
+  gap: var(--pokebots-space-1);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .pending-send-details-text {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .pending-send-details .ui-error-reference {
@@ -2218,7 +2245,7 @@ button.chat-action-target:active,
  */
 .message-entry-user.message-entry-actions-beside
   .message-shell
-  > .message-action-row:has(.pending-send-status:not([data-view="none"])) {
+  > .message-action-row:has(.pending-send-status:not([data-view="none"]), .steer-wait-status) {
   order: 1;
   flex-basis: 100%;
   justify-content: flex-end;
@@ -2254,7 +2281,7 @@ button.chat-action-target:active,
   .message-shell
   > .ui-bubble
   > .ui-bubble-content {
-  border-start-start-radius: var(--openbot-radius-sm);
+  border-start-start-radius: var(--pokebots-radius-sm);
 }
 
 .virtual-chat-row[data-grouped="sender"]
@@ -2262,7 +2289,7 @@ button.chat-action-target:active,
   .message-stack
   > .ui-bubble:first-child
   > .ui-bubble-content {
-  border-start-end-radius: var(--openbot-radius-sm);
+  border-start-end-radius: var(--pokebots-radius-sm);
 }
 
 .virtual-chat-row:has(+ .virtual-chat-row[data-grouped="sender"] > .message-entry-agent:first-child)
@@ -2270,7 +2297,7 @@ button.chat-action-target:active,
   .message-shell
   > .ui-bubble
   > .ui-bubble-content {
-  border-end-start-radius: var(--openbot-radius-sm);
+  border-end-start-radius: var(--pokebots-radius-sm);
 }
 
 .virtual-chat-row:has(+ .virtual-chat-row[data-grouped="sender"] > .message-entry-user:first-child)
@@ -2278,7 +2305,7 @@ button.chat-action-target:active,
   .message-stack
   > .ui-bubble:last-child
   > .ui-bubble-content {
-  border-end-end-radius: var(--openbot-radius-sm);
+  border-end-end-radius: var(--pokebots-radius-sm);
 }
 
 /* The details of a video show on hover as a title line at the top of its frame: the same scrim,
@@ -2291,15 +2318,15 @@ button.chat-action-target:active,
   right: 0;
   left: 0;
   align-items: baseline;
-  background: linear-gradient(to bottom, var(--openbot-media-control-scrim), var(--openbot-transparent));
+  background: linear-gradient(to bottom, var(--pokebots-media-control-scrim), var(--pokebots-transparent));
   padding: 10px 14px 28px;
-  color: var(--openbot-media-control-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-media-control-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
   line-height: 16px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-hover) ease;
+  transition: opacity var(--pokebots-duration-hover) ease;
   white-space: nowrap;
 }
 
@@ -2321,7 +2348,7 @@ button.chat-action-target:active,
   flex: 1 1 auto;
   overflow: hidden;
   margin-inline-end: 12px;
-  color: var(--openbot-media-control-text);
+  color: var(--pokebots-media-control-text);
   font-weight: 560;
   text-overflow: ellipsis;
 }

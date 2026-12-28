@@ -223,6 +223,7 @@ export const messages = {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} Speicher",
   "composer.runOn.threads": "{running}/{max} Chats",
+  "composer.runOn.running": { one: "{count} aktiv", other: "{count} aktiv" },
   "composer.runOn.freeSpace": "RAM und Speicher zeigen den freien Platz.",
   "composer.runOn.whatMoves": "Was wird übertragen?",
   "composer.runOn.sendOnHomeBody":

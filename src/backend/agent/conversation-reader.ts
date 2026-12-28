@@ -8,7 +8,11 @@ import type {
 } from "@pokebots/contracts/ipc";
 import { Effect, Schema } from "effect";
 import type { AgentStore } from "../agent-store";
-import { type ConversationMarkerExclusions, ConversationReadStore } from "../conversation-read-store";
+import {
+  type ConversationMarkerExclusions,
+  type ConversationPageOptions,
+  ConversationReadStore,
+} from "../conversation-read-store";
 import { mergeConversationSnapshots } from "../conversation-snapshots";
 import { causeHelpers } from "../effect-boundary";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -83,7 +87,7 @@ export class ConversationReader {
     memberId: string,
     anchor: ConversationPageAnchor = { type: "latest" },
     limit = 50,
-    options: ConversationMarkerExclusions = {},
+    options: ConversationPageOptions = {},
   ) {
     const agent = yield* this.#store.existing(agentId).pipe(toConversationReadFailed);
     return yield* readerStep(() => {

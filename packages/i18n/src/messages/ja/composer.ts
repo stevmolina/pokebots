@@ -215,6 +215,7 @@ export const messages = {
   "composer.runOn.memoryFree": "RAM {value}",
   "composer.runOn.diskFree": "ディスク {value}",
   "composer.runOn.threads": "チャット {running}/{max}",
+  "composer.runOn.running": { other: "{count}件実行中" },
   "composer.runOn.freeSpace": "RAMとディスクは空き容量です。",
   "composer.runOn.whatMoves": "何が移動しますか？",
   "composer.runOn.sendOnHomeBody":

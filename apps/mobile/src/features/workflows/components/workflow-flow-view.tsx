@@ -58,11 +58,11 @@ export function FlowStepCard({
 }) {
   const { t } = useText();
   const [control, grouped, danger, warning, accent] = useCSSVariable([
-    "--openbot-bg-control",
-    "--openbot-bg-grouped",
-    "--openbot-danger-text",
-    "--openbot-warning",
-    "--openbot-accent",
+    "--pokebots-bg-control",
+    "--pokebots-bg-grouped",
+    "--pokebots-danger-text",
+    "--pokebots-warning",
+    "--pokebots-accent",
   ]);
   const status = run?.step?.status;
   // A step that waits has the warning ring of the desktop; the selected step has the accent ring.
@@ -169,7 +169,7 @@ export function FlowStepCard({
 /** A way to a step that the flow shows at another place: a loop back, or a second way in. */
 function FlowJump({ label, loop }: { label: string; loop: boolean }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <View className="flex-row items-center justify-center gap-1.5 px-2 py-1" style={{ maxWidth: FLOW_CARD_WIDTH }}>
       <CornerDownLeft color={muted} size={14} strokeWidth={2} />

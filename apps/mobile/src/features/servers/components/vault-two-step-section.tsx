@@ -47,7 +47,7 @@ export function VaultTwoStepSection({
   onChange: (twoStepKey: string | null) => void;
 }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const savedKey = saved?.hasTwoStep === true;
   const keepsSaved = twoStepKey === null && savedKey;
   const newKey = twoStepKey !== null && twoStepKey !== "";

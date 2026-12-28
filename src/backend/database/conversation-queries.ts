@@ -49,6 +49,18 @@ export interface ConversationMarkerExclusions {
 }
 
 /**
+ * `older: "exists"` leaves `olderCount` and `oldestAt` out of the page, so the read counts no older row.
+ * `splitTurns` gives a latest page of exactly `limit` rows, also when it starts inside a turn.
+ */
+export interface ConversationPageOptions extends ConversationMarkerExclusions {
+  older?: "exists";
+  splitTurns?: boolean;
+}
+
+/** The most counts of older rows kept, over all threads. */
+const OLDER_EXTENT_LIMIT = 256;
+
+/**
  * A channel gives each of its members a thread of its own, and a side thread has one too, under the same
  * agent id as the normal chat. A search result carries an agent id and a message, and opening one
  * shows the normal conversation of that agent, where a channel or task message does not exist. These
@@ -91,6 +103,13 @@ export class ConversationQueries {
     string,
     { agentId: string; revision: number; message: ConversationMessage | null }
   >();
+  /**
+   * How much of a thread is older than a page, by thread, filter and first row, at the thread version
+   * it was counted at. The count reads every older index entry, so a repeated read uses it again.
+   */
+  readonly #olderExtents = new Map<string, { version: string; count: number; oldestAt: string | null }>();
+  /** How many times a replay wrote the rows of a thread again. */
+  #rewrites = 0;
 
   constructor(options: ConversationQueriesOptions) {
     this.#core = options.core;
@@ -232,6 +251,39 @@ export class ConversationQueries {
     return row ? requiredNumberColumn(row, "last_event_sequence") : 0;
   }
 
+  /**
+   * Names the stored state of a thread: two reads that give the same version read the same rows. Null
+   * when that cannot be proved, so a caller that keeps what it derived must then derive it again.
+   *
+   * Each write of this process to a thread's messages, deleted messages or active turn moves
+   * `last_event_sequence`, which is AUTOINCREMENT. The two exceptions have their own part: a replay
+   * (`threadRewritten`), and a commit of another connection, which moves `data_version`. A rollback can
+   * give a revision again, so an open transaction has no version.
+   */
+  conversationVersion(agentId: string, threadId: string | null): string | null {
+    if (!threadId || this.#core.connection.isTransaction) return null;
+    // Before the row: a commit of another connection between the two reads then gives an old version.
+    const data = databaseRow(this.#core.statement("PRAGMA data_version").get());
+    const thread = databaseRow(
+      this.#core
+        .statement("SELECT last_event_sequence FROM projection_threads WHERE thread_id = ? AND agent_id = ?")
+        .get(threadId, agentId),
+    );
+    if (!data || !thread) return null;
+    return [
+      threadId,
+      requiredNumberColumn(data, "data_version"),
+      this.#rewrites,
+      requiredNumberColumn(thread, "last_event_sequence"),
+    ].join(":");
+  }
+
+  /** A replay writes the rows of a thread again, and can keep its revision. */
+  threadRewritten(threadId: string): void {
+    this.#rewrites += 1;
+    this.#latestReplies.delete(threadId);
+  }
+
   readConversationRuntime(
     agentId: string,
     threadId: string | null,
@@ -351,7 +403,7 @@ export class ConversationQueries {
     threadId: string | null,
     anchor: ConversationPageAnchor = { type: "latest" },
     requestedLimit = 50,
-    options: ConversationMarkerExclusions = {},
+    options: ConversationPageOptions = {},
   ): ConversationPage {
     if (!threadId) {
       return {
@@ -365,6 +417,7 @@ export class ConversationQueries {
       };
     }
     const limit = pageLimit(requestedLimit);
+    const version = options.older === "exists" ? null : this.conversationVersion(agentId, threadId);
     const thread = decodeConversationThreadRow(
       this.#core.connection
         .prepare(
@@ -403,10 +456,13 @@ export class ConversationQueries {
       }
     }
     const first = rows[0];
-    const older = first
-      ? this.#conversationRowsBefore(threadId, conversationRowCursor(first), options)
-      : { count: 0, oldestAt: null };
-    const hasOlder = older.count > 0;
+    const cursor = first ? conversationRowCursor(first) : null;
+    const older =
+      cursor && options.older !== "exists"
+        ? this.#olderExtent(threadId, cursor, options, version)
+        : { count: 0, oldestAt: null };
+    const hasOlder =
+      cursor && options.older === "exists" ? this.#hasRowBefore(threadId, cursor, options) : older.count > 0;
     return {
       agentId,
       threadId,
@@ -416,8 +472,8 @@ export class ConversationQueries {
       references,
       pageInfo: {
         hasOlder,
-        olderCursor: hasOlder && first ? encodePageCursor(conversationRowCursor(first)) : null,
-        ...(hasOlder ? { olderCount: older.count } : {}),
+        olderCursor: hasOlder && cursor ? encodePageCursor(cursor) : null,
+        ...(older.count > 0 ? { olderCount: older.count } : {}),
         ...(older.oldestAt ? { oldestAt: older.oldestAt } : {}),
       },
     };
@@ -638,7 +694,7 @@ export class ConversationQueries {
     threadId: string,
     anchor: ConversationPageAnchor,
     limit: number,
-    exclusions: ConversationMarkerExclusions,
+    exclusions: ConversationPageOptions,
   ): DynamicRecord[] {
     const rows = this.#conversationPageKeys(threadId, anchor, limit, exclusions);
     if (rows.length === 0) return [];
@@ -660,7 +716,7 @@ export class ConversationQueries {
     threadId: string,
     anchor: ConversationPageAnchor,
     limit: number,
-    exclusions: ConversationMarkerExclusions,
+    exclusions: ConversationPageOptions,
   ): DynamicRecord[] {
     const routineFilter = conversationMarkerSqlFilter(exclusions);
     if (anchor.type === "latest") {
@@ -672,8 +728,9 @@ export class ConversationQueries {
              WHERE 1 = 1 ${routineFilter}
              ORDER BY ${ORDER_KEY_DESC} LIMIT ?`,
           )
-          .all(threadId, PAGE_MESSAGE_LIMIT + 1),
+          .all(threadId, exclusions.splitTurns ? limit : PAGE_MESSAGE_LIMIT + 1),
       );
+      if (exclusions.splitTurns) return rows.reverse();
       return wholeGroups(rows, limit, PAGE_MESSAGE_LIMIT).reverse();
     }
     if (anchor.type === "before") {
@@ -757,6 +814,42 @@ export class ConversationQueries {
       groupId: row ? requiredStringColumn(row, "group_id") : `message:${cursor.messageId}`,
       turnRank: row ? requiredNumberColumn(row, "turn_rank") : 0,
     };
+  }
+
+  /** `#conversationRowsBefore`, counted again only when the thread has another version. */
+  #olderExtent(
+    threadId: string,
+    cursor: ConversationPageCursor,
+    exclusions: ConversationMarkerExclusions,
+    version: string | null,
+  ): { count: number; oldestAt: string | null } {
+    if (version === null) return this.#conversationRowsBefore(threadId, cursor, exclusions);
+    const key = JSON.stringify([threadId, conversationMarkerSqlFilter(exclusions), pageKeyValues(cursor)]);
+    const known = this.#olderExtents.get(key);
+    if (known?.version === version) return known;
+    const extent = { version, ...this.#conversationRowsBefore(threadId, cursor, exclusions) };
+    this.#olderExtents.delete(key);
+    this.#olderExtents.set(key, extent);
+    for (const oldest of this.#olderExtents.keys()) {
+      if (this.#olderExtents.size <= OLDER_EXTENT_LIMIT) break;
+      this.#olderExtents.delete(oldest);
+    }
+    return extent;
+  }
+
+  #hasRowBefore(threadId: string, cursor: ConversationPageCursor, exclusions: ConversationMarkerExclusions): boolean {
+    const row = databaseRow(
+      this.#core.connection
+        .prepare(
+          `${ORDERED_THREAD_MESSAGES}
+           SELECT 1 AS found FROM ordered
+           WHERE (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
+           ${conversationMarkerSqlFilter(exclusions)}
+           LIMIT 1`,
+        )
+        .get(threadId, ...pageKeyValues(cursor)),
+    );
+    return row !== null;
   }
 
   /** How many rows are older than the page, and when the oldest was written: the chat's unloaded length. */

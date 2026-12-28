@@ -94,6 +94,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} ביטל את ההודעה הזו לפני שהתחילה. יש לשלוח את ההודעה שוב.",
   "error.agent.toolLoopStopped":
     "{provider} חזר על שלב שנכשל פעמים רבות, ולכן Pokebots עצר את התור הזה. שלחו את ההודעה שוב, או בחרו מודל אחר.",
+  "error.agent.subagentStoppedByUpdate": "העדכון עצר את סוכן המשנה הזה.",
   "error.agent.answerCutOff": "הסוכן נעצר לפני שסיים את התשובה שלו, ולכן התשובה אינה מלאה. שלחו את ההודעה שוב.",
   "error.agent.compactionConnectionLost":
     "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו, ולכן המשימה נעצרה. יש לבדוק את חיבור האינטרנט ולשלוח הודעה כדי להמשיך.",
@@ -192,7 +193,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     'בוט עם גישת "סביבת עבודה בלבד" רץ רק בשרת שלו. בחרו קודם "גישה מלאה" בהגדרות הבוט.',
   "error.agent.autoUnavailable":
-    "אין מחשב זמין לבחירה אוטומטית. אפשר לבחור מחשב או לנסות שוב מאוחר יותר. הקבצים המקומיים נשארים במחשב המקורי.",
+    "אין מחשב שיכול להריץ את זה בבחירה אוטומטית. יש לבדוק שיש התחברות לספק, או לבחור מחשב. הקבצים המקומיים נשארים במחשב המקורי.",
   "error.agent.runnerUnknown": "השרת הזה לא מכיר את המחשב הזה.",
   "error.agent.runnerNoProvider": "{machine} לא יכול להריץ את {provider}. יש לבחור מודל אחר או מחשב אחר.",
   "error.agent.runnerRefused": "המחשב לא הריץ את השיחה הזו: {reason}",

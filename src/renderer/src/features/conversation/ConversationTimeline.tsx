@@ -1,10 +1,15 @@
-import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
+import {
+  type AgentProviderId,
+  isKnownAgentProvider,
+  agentProviderName as providerName,
+} from "@pokebots/contracts/agent-providers";
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import type { AgentApproval, ConversationMessageSender, MessageReaction } from "@pokebots/contracts/ipc";
 import { chatQueueWait } from "@pokebots/contracts/ipc";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
+import { sourceText } from "@pokebots/i18n/source";
 import { chatRun } from "@pokebots/team-client/chat-state";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { Button, toast } from "@pokebots/ui";
@@ -42,6 +47,7 @@ import { countableTimelineMessage } from "@pokebots/ui/features/conversation/new
 import { ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@pokebots/ui/features/conversation/PendingSendStatus";
 import { QueueWaitStatus } from "@pokebots/ui/features/conversation/QueueWaitStatus";
+import { SteerWaitStatus } from "@pokebots/ui/features/conversation/SteerWaitStatus";
 import { SubagentDock, SubagentGroup } from "@pokebots/ui/features/conversation/Subagents";
 import { TaskList } from "@pokebots/ui/features/conversation/TaskList";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -54,6 +60,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import {
   remoteRoutineRecovery,
   serverRoleCanAdminister,
@@ -197,6 +204,10 @@ export function ConversationTimeline() {
     unreadBoundaryMessageId,
     moveChatSearch,
     openPanelThread,
+    messageWithCards,
+    openPullRequestKey,
+    pullRequestSource,
+    showPullRequest,
     activeRightPanel,
     shownPanelThreadId,
     openExternalMessageUrl,
@@ -253,7 +264,7 @@ export function ConversationTimeline() {
     shiply,
     showShiplyPane,
   } = useConversationViewScope();
-  const { t, format } = useText();
+  const { t, format, sourceText: localize } = useText();
   // A folder path chip opens its path in the side panel only on this computer, where the agent may read
   // any folder. A member of a joined server, or the web client, can read only the agent's workspace on
   // the host, and an agent names folders outside it too, so there the chip copies the path. The file
@@ -775,6 +786,44 @@ export function ConversationTimeline() {
       ? (provider: AgentProviderId) => void signIn(provider)
       : undefined;
   };
+  // The provider dialog signs in on the home. A runner has its own account.
+  const sendRecovery = (error: string | null | undefined) => {
+    const provider = props.agent?.provider;
+    if (!error || !provider || !isKnownAgentProvider(provider) || props.threads?.open) return undefined;
+    const name = providerName(provider);
+    const placement = props.threads?.placement;
+    const matches = (message: string) => error === message || error === localize(message);
+    if (placement?.current) {
+      const machine = placement.machines.find((row) => row.id === placement.current);
+      if (!machine || !matches(sourceText("error.agent.runnerNoProvider", { machine: machine.name, provider: name })))
+        return undefined;
+      return {
+        label: t("chat.send.moveHome"),
+        busy: placement.busy,
+        action: () => placement.onChange(null),
+      };
+    }
+    const signIn = props.onSignInProvider;
+    if (!signIn || provider === "opencode") return undefined;
+    const status = props.agentStatus.providers?.find((row) => row.id === provider);
+    if (
+      status?.state !== "sign-in-required" &&
+      !(
+        status?.state !== "available" &&
+        (matches(sourceText("error.provider.signInExpired", { provider: name })) ||
+          (provider === "antigravity" && matches(sourceText("error.provider.antigravitySignIn"))))
+      )
+    )
+      return undefined;
+    const busy = status?.connectionState === "connecting";
+    return {
+      label: busy
+        ? t("composer.signIn.pending")
+        : t("composer.signIn.label", { provider: provider === "antigravity" ? "Antigravity" : name }),
+      busy,
+      action: () => void signIn(provider),
+    };
+  };
   /** An install command card, where this client can watch its server list. Elsewhere it keeps the marker. */
   const serverInstallCard = (marker: ChatActionMarkerModel) => {
     const watch = props.serverInstall;
@@ -1013,9 +1062,10 @@ export function ConversationTimeline() {
               {(virtualRow) => {
                 // The row's own message, found by id: `virtualRow.index` can be stale for a tick.
                 const index = createMemo(() => timelineIndexById().get(virtualRow.key));
-                const message = createMemo(() => {
+                // A row of the chat before keeps its message until it goes, so it does not draw again.
+                const message = createMemo<AgentMessage | undefined>((previous) => {
                   const current = index();
-                  return current === undefined ? undefined : timelineMessages()[current];
+                  return current === undefined ? previous : timelineMessages()[current];
                 });
                 const previousMessage = () => {
                   const current = index();
@@ -1045,9 +1095,10 @@ export function ConversationTimeline() {
                  * so a pause of an hour or more also gets one there. A message with no stored timestamp can only
                  * open the transcript, so it falls back to the time it prints in its footer.
                  */
-                const dayMarker = createMemo(() => {
+                const dayMarker = createMemo<string | null>((shown) => {
                   const current = message();
                   if (!current) return null;
+                  if (index() === undefined) return shown ?? null;
                   if (printsOwnDate(current)) return null;
                   const previous = previousDatedMessage();
                   if (current.createdAt)
@@ -1064,9 +1115,10 @@ export function ConversationTimeline() {
                  * row that draws a marker of its own opens a run, because the marker stands between
                  * it and the message above it.
                  */
-                const continuesRun = createMemo(() => {
+                const continuesRun = createMemo<boolean>((shown) => {
                   const current = message();
                   if (!current) return false;
+                  if (index() === undefined) return shown === true;
                   if (current.id === unreadBoundaryMessageId() || current.actionMarker) return false;
                   const previous = previousMessage();
                   return continuesSenderRun(previous && senderRunRow(previous), senderRunRow(current), {
@@ -1742,7 +1794,7 @@ export function ConversationTimeline() {
                         keyed
                         fallback={
                           <ChatMessageRow
-                            message={message() ?? initialMessage}
+                            message={messageWithCards(message() ?? initialMessage)}
                             author={author()}
                             showFull={
                               chatSearchOpen() && chatSearchOpensMessage(message()?.body ?? "", chatSearchQuery())
@@ -1760,10 +1812,6 @@ export function ConversationTimeline() {
                             before={stepsInRow() ? stepChips() : undefined}
                             actionsBeside={actionsBeside()}
                             animate={animateEntrance}
-                            // Natural shows a message once it is complete, in an agent chat and in a channel.
-                            // Its bubble enters with all of its text, so the height does not grow while the
-                            // words fade in, and a complete answer does not look as if it still arrives.
-                            textAtOnce={props.responseStyle === "natural"}
                             agents={mentionable()}
                             skills={installedSkills()}
                             referencedMessage={referencedMessage()}
@@ -1828,6 +1876,7 @@ export function ConversationTimeline() {
                                     check={pendingSend()?.check ?? null}
                                     serverName={props.server?.name}
                                     updateRequired={Boolean(providerUpdateRequired())}
+                                    recovery={sendRecovery(pendingSend()?.error)}
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}
@@ -1849,6 +1898,9 @@ export function ConversationTimeline() {
                                       if (send) dismissPendingSend(send.clientMessageId);
                                     }}
                                   />
+                                </Show>
+                                <Show when={props.steerWaits?.find((wait) => wait.deliveryId === message()?.id)}>
+                                  {(wait) => <SteerWaitStatus wait={wait()} onSendNow={props.onSendSteerNow} />}
                                 </Show>
                                 <Show when={!hostless() && !turnStep()}>
                                   <MessageActions
@@ -1907,6 +1959,13 @@ export function ConversationTimeline() {
                                 />
                               )}
                             </Show>
+                            <PullRequestChatCards
+                              source={pullRequestSource()}
+                              text={message()?.body ?? initialMessage.body}
+                              agent={props.agent}
+                              openKey={activeRightPanel() === "pulls" ? openPullRequestKey() : null}
+                              onOpen={showPullRequest}
+                            />
                           </ChatMessageRow>
                         }
                       >

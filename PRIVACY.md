@@ -183,6 +183,18 @@ secrets in API responses. Secret questions and browser takeovers return notices 
 completed in OpenBot. OpenBot does not send these API responses to the account service or analytics.
 A script can send the data elsewhere under its own configuration.
 
+## Local access for Bot OS
+
+**Let Bot OS on this computer manage my bots** is off by default. While it is on, programs that run as
+the same OS user can read a local token and use a loopback API. They can read the agents, their chats
+and the files of their workspaces. They can also read and change the name, description, instructions,
+memories, skills and routines of the agents, and import agents. Your own agents are such programs too:
+one with Full access, and a ChatGPT agent also with Workspace only access, can read the token. No account
+is needed. Remote members cannot use this API and cannot change the switch. Pokebots does not send these
+API responses to the account service or analytics. A program that reads the data can send it elsewhere
+under its own configuration. [Local access](docs/local-access.md) lists the files, the checks and the
+requests, and says which agents can read the token.
+
 ## Agent and host usage
 
 The Usage view stores numeric token counts, activity counts, provider and model identifiers,
@@ -552,10 +564,11 @@ When this happens on another device, the app changes or deletes the copy after t
 in less than a minute, or after the app connects to that server again. **While the app cannot reach the server, a
 message that was deleted on another device can still show in the copy.** The web client saves no chats to disk.
 
-During a WebRTC connection, desktop, web and mobile can hold one chat page in memory for up to
-one minute. The client sends the page tag back to the same server when it requests that page again.
-The server checks access and reads the page again. If only the read position changed, it can send
-just the new read position. The connection log can include request times, route types, sizes, counts
+During a WebRTC connection, desktop, web and mobile can hold the newest page of up to 12 chats in memory,
+each for up to five minutes. The client sends the page tag back to the same server when it requests that
+page again. The server checks access and reads the page again. Then it can send only the messages that
+changed, or just the new read position. For this, the server keeps hashes of the messages that it sent, in
+memory and until the connection ends. The connection log can include request times, route types, sizes, counts
 and a hash of the server ID. It does not include page tags or messages.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
@@ -2244,6 +2257,15 @@ Archiving a channel stops its work and retains its transcript. Restore makes the
 These actions do not remove agents, their memories, or linked conversations. Channel traffic between
 desktop clients and a host uses the existing host transport. The account API and Signal service do
 not store channel chats or make routing decisions. This feature adds no mobile chat interface.
+
+## Mobile connection diagnostics
+
+When you own a server, the mobile app sends that server the results of its own connection
+attempts after it connects. The app holds up to 16 recent results in memory for each server.
+The server records them in its rotating main log. A result contains the device category,
+time, duration, attempt number, stage, outcome, a fixed reason, and flags for a foreground
+return, cached data and blocked access. It contains no chat text, error text, device ID,
+address, or information about other servers. This report goes directly to your server.
 
 ## Mobile queue drafts
 

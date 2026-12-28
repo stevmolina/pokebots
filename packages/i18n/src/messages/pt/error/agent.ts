@@ -104,6 +104,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} cancelou esta mensagem antes de ela começar. Envie a mensagem novamente.",
   "error.agent.toolLoopStopped":
     "{provider} repetiu muitas vezes uma etapa que falhou, então o Pokebots parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
+  "error.agent.subagentStoppedByUpdate": "A atualização parou este subagente.",
   "error.agent.answerCutOff":
     "O agente parou antes de terminar a resposta, então a resposta não está completa. Envie a mensagem de novo.",
   "error.agent.compactionConnectionLost":
@@ -203,7 +204,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     'Um bot com acesso "Espaço de trabalho" só é executado no próprio servidor. Escolha primeiro "Acesso completo" nas definições do bot.',
   "error.agent.autoUnavailable":
-    "Nenhuma máquina está pronta para a seleção automática. Escolha uma ou tente mais tarde. Os arquivos locais ficam na máquina original.",
+    "Nenhuma máquina pode executar isto no automático. Verifique o login no provedor ou escolha uma máquina. Os arquivos locais ficam na máquina original.",
   "error.agent.runnerUnknown": "Este servidor não conhece essa máquina.",
   "error.agent.runnerNoProvider": "{machine} não pode executar {provider}. Escolha outro modelo ou outra máquina.",
   "error.agent.runnerRefused": "O computador não executou esta sessão: {reason}",

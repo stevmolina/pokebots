@@ -6,6 +6,7 @@ import {
   AGENT_ID,
   endedWorkerOptions,
   SERVER_BUSY_OPTIONS,
+  STEERED_THREAD_OPTIONS,
   SUBAGENT_THREAD_FALLBACK_OPTIONS,
   SUBAGENT_THREAD_OPTIONS,
   TABS_KEY,
@@ -26,6 +27,8 @@ import "./agent-threads-story.css";
 function AgentThreadsApp(props: {
   open: string[];
   active: string | null;
+  /** The threads with a tab in the side panel, beside the agent's own chat. */
+  side?: string[];
   options?: MockOpenBotOptions;
   startNew?: boolean;
   panel?: boolean;
@@ -33,7 +36,9 @@ function AgentThreadsApp(props: {
   const options = props.options ?? THREAD_OPTIONS;
   localStorage.setItem(
     TABS_KEY,
-    JSON.stringify({ [LOCAL_SERVER_ID]: { [AGENT_ID]: { open: props.open, active: props.active } } }),
+    JSON.stringify({
+      [LOCAL_SERVER_ID]: { [AGENT_ID]: { open: props.open, active: props.active, side: props.side ?? [] } },
+    }),
   );
   const app = createAppDom();
   onSettled(() => {
@@ -122,6 +127,22 @@ export const ThreadSurfaceChatWindow: Story = {
 /** A side thread with an unread answer: the unread line before it, as in the agent's own chat. */
 export const UnreadSideThread: Story = {
   render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={UNREAD_OPTIONS} />,
+};
+
+/**
+ * A side thread whose running turn the person steered twice, on a "natural" server: each progress
+ * update shows under the message that it answers.
+ */
+export const SteeredSideThread: Story = {
+  render: () => <AgentThreadsApp open={["pricing"]} active="pricing" options={STEERED_THREAD_OPTIONS} />,
+};
+
+/**
+ * The same thread in the side panel, beside the agent's own chat. Open the panel with "Open Activity",
+ * then select the thread tab.
+ */
+export const SteeredSidePanel: Story = {
+  render: () => <AgentThreadsApp open={[]} active={null} side={["pricing"]} options={STEERED_THREAD_OPTIONS} />,
 };
 
 /** A side thread as the main session, with its title in the pill and its context meter. */

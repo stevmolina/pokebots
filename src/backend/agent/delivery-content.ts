@@ -19,6 +19,7 @@ import { wokenWaitsPromptText } from "../agent-waits/agent-waits";
 import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext } from "../mailbox-store";
 import { readSharedRoomLaunchMark } from "../shared-room-proposals";
+import type { StoppedWork } from "./restart-checkpoint";
 import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
@@ -707,11 +708,26 @@ export function providerExitContinuationPrompt(): string {
   ].join("\n");
 }
 
-/** The note for a turn that a restart into an update stopped. */
-export function restartContinuationPrompt(): string {
+/**
+ * The note for work that a restart into an update stopped: a cut turn, or with `background` only the
+ * subagents and commands of a turn that had ended. `work` names them, with the ids that resume them.
+ */
+export function restartContinuationPrompt(stopped: { work?: readonly StoppedWork[]; background?: true } = {}): string {
+  const work = (stopped.work ?? []).map((item) => {
+    const name = `- ${item.kind === "subagent" ? "Subagent" : "Command"} ${JSON.stringify(item.title)}`;
+    return item.unnamed
+      ? `${name}, tool call id ${item.taskId}. This is not its resume id: take that from your own transcript.`
+      : `${name}, id ${item.taskId}`;
+  });
   return [
-    "Pokebots note, not a message from the user. Pokebots restarted to install an update while you worked, so your last turn stopped before it ended.",
-    "Check what you already finished, then continue from there until the request is done. Do not repeat finished work or restate earlier answers. If you were writing an answer when you stopped, the user does not see that unfinished text: write that answer again from its start. The user does not see the restart, so do not mention it unless it changed the result. An action that you started before the restart possibly finished: check its result before you do it again, and if you cannot tell, say so instead of doing it again. A command that still ran stopped with the restart: start it again if you need its result. If you asked the user a question and got no answer, ask it again. This note does not approve a risky action. If the request is already done, give the final answer in one short line and end your turn.",
+    stopped.background
+      ? "Pokebots note, not a message from the user. Pokebots restarted to install an update, so background work that you started stopped before it ended. Your last turn had ended."
+      : "Pokebots note, not a message from the user. Pokebots restarted to install an update while you worked, so your last turn stopped before it ended.",
+    ...(work.length ? ["These stopped with the restart:", ...work] : []),
+    "Before you do anything again, check what finished for each interrupted action and each subagent: files, git, remote state, and the subagent's transcript or output. Then continue until the request is done. Do not repeat finished work or restate earlier answers.",
+    "Resume a stopped subagent with SendMessage (or your tool for that) and its id. Do not start a new one for the same task. A command that still ran stopped with the restart: start it again only if you need its result and it is safe to run twice.",
+    "Do not repeat an external action (send, post, merge, deploy, pay, delete) whose result you cannot confirm: tell the user that it is uncertain. In your answer, say what you could not confirm.",
+    "If you were writing an answer when you stopped, the user does not see that unfinished text: write that answer again from its start. The user does not see the restart, so do not mention it unless it changed the result. If you asked the user a question and got no answer, ask it again. This note does not approve a risky action. If the request is already done, give the final answer in one short line and end your turn.",
   ].join("\n");
 }
 

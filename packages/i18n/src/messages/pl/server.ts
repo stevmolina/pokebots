@@ -370,9 +370,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Nie udało się wczytać strefy czasowej serwera.",
   "server.settings.turnLimit": "Czaty jednocześnie",
   "server.settings.turnLimitDescription":
-    "Ile czatów agentów może działać jednocześnie na tym serwerze. Więcej czatów zużywa więcej pamięci.",
+    "Tryb automatyczny zależy od wolnej pamięci, procesora i dysku. Liczba to twój własny limit jednoczesnych czatów.",
   "server.settings.turnLimitAutomatic": "Automatycznie ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automatycznie (bez limitu)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automatycznie",
   "server.settings.turnLimitUnlimited": "Bez limitu",
   "server.settings.turnLimitsLoadFailed": "Nie udało się wczytać limitów czatów tego serwera.",
   "server.settings.agentTaskLimit": "Równoległe czaty na agenta",
@@ -658,7 +658,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} pobiera każdą nową wersję Pokebots, gdy tylko się ukaże.",
   "server.update.autoInstallTitle": "Instaluj aktualizacje automatycznie",
   "server.update.autoInstallDescription":
-    "{name} instaluje aktualizacje z całego dnia razem, raz w nocy. Agenci kontynuują pracę po ponownym uruchomieniu, a członkowie łączą się ponownie automatycznie.",
+    "{name} instaluje aktualizacje z całego dnia razem. Zaczyna w nocy i czeka, aż nie będzie żadnej pracy w toku. Członkowie łączą się ponownie automatycznie.",
   "server.update.autoProvidersTitle": "Aktualizuj dostawców automatycznie",
   "server.update.autoProvidersDescription":
     "Gdy nowa wersja CLI dostawcy pobranego przez Pokebots jest gotowa, Pokebots ją instaluje. Trwający czat najpierw się kończy. Twoje własne CLI pozostają bez zmian.",
@@ -692,8 +692,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "Odrzuć i kontynuuj",
   "server.update.dialog.restartWaiting": "Restart czeka na: {reasons}.",
   "server.update.dialog.restartSoon": "Restart rozpocznie się za chwilę.",
-  "server.update.dialog.agentTime":
-    "Agenci mają 15 sekund na dokończenie. Potem serwer uruchomi się ponownie, a oni sami będą kontynuować.",
+  "server.update.dialog.agentTime": "Serwer wkrótce uruchomi się ponownie, a agenci sami będą kontynuować.",
   "server.update.dialog.restartRunning": "Uruchamianie Pokebots {version}…",
   "server.update.dialog.onlineStep": "Ponownie online",
   "server.update.dialog.waitIdle": "Poczekaj, aż agenci będą bezczynni",
@@ -722,6 +721,7 @@ export const messages = {
   "server.update.reason.updateOperation": "inny krok aktualizacji",
   "server.update.reason.initialization": "uruchomienie Pokebots",
   "server.update.reason.backup": "kopia zapasowa danych",
+  "server.update.reason.backgroundWork": "zadania w tle",
   "server.update.reason.other": "inną pracę",
   "server.restartNotice.waitingTitle": "{name} uruchomi się ponownie, aby zainstalować aktualizację",
   "server.restartNotice.waitingVersionTitle": "{name} uruchomi się ponownie, aby zainstalować Pokebots {version}",

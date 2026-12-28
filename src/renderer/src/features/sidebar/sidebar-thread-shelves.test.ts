@@ -32,11 +32,13 @@ function activity(phase: SidebarThreadActivity["phase"], eventAt = now - 1000, u
 }
 
 describe("Active thread shelves", () => {
-  it("keeps shelves in the same order and puts questions, failures and limits in Needs you", () => {
+  it("keeps shelves in the same order and puts questions and limits in Needs you", () => {
     expect(sidebarShelfOrder).toEqual(["pinned", "needs", "working", "done", "snoozed", "settled"]);
-    for (const phase of ["waiting", "failed", "limited"] as const) {
+    for (const phase of ["waiting", "limited"] as const) {
       expect(sidebarThreadShelf(activity(phase), {}, now)).toBe("needs");
     }
+    expect(sidebarThreadShelf(activity("failed"), {}, now)).toBe("done");
+    expect(sidebarThreadShelf(activity("failed", now, true), {}, now)).toBe("done");
     expect(sidebarThreadShelf(activity("working"), {}, now)).toBe("working");
     expect(sidebarThreadShelf(activity("waiting"), { pinned: true }, now)).toBe("pinned");
   });
@@ -61,7 +63,7 @@ describe("Active thread shelves", () => {
     expect(sidebarThreadShelf(activity("done", now, true), snoozed, now)).toBe("snoozed");
     expect(sidebarThreadShelf({ ...activity("working"), userAt: now }, snoozed, now)).toBe("working");
     expect(sidebarThreadShelf(activity("waiting", now), snoozed, now)).toBe("needs");
-    expect(sidebarThreadShelf(activity("failed", now), snoozed, now)).toBe("needs");
+    expect(sidebarThreadShelf(activity("failed", now), snoozed, now)).toBe("done");
     expect(sidebarThreadShelf(activity("done", now), snoozed, now + day)).toBe("done");
   });
 });
@@ -84,7 +86,7 @@ describe("A session moves through the shelves", () => {
   });
 
   it("keeps a session that needs the user out of Working and Done", () => {
-    for (const phase of ["waiting", "failed", "limited"] as const) {
+    for (const phase of ["waiting", "limited"] as const) {
       expect(sidebarThreadShelf(activity(phase, now), {}, now)).toBe("needs");
       expect(sidebarThreadShelf(activity(phase, now), { reopenedAt: now }, now)).toBe("needs");
       expect(sidebarThreadShelf({ ...activity(phase, now), startedAt: now }, {}, now)).toBe("needs");
@@ -193,7 +195,7 @@ describe("Snooze and Wake", () => {
   it("wakes early for a new user message and for a question, a failure or a limit that is newer", () => {
     expect(sidebarThreadShelf({ ...activity("done", now - 2000), userAt: now }, snoozed, now)).toBe("done");
     for (const phase of ["waiting", "failed", "limited"] as const) {
-      expect(sidebarThreadShelf(activity(phase, now), snoozed, now)).toBe("needs");
+      expect(sidebarThreadShelf(activity(phase, now), snoozed, now)).toBe(phase === "failed" ? "done" : "needs");
       expect(sidebarThreadShelf(activity(phase, now - 2000), snoozed, now)).toBe("snoozed");
       expect(sidebarStaleThreadPatch({ activity: activity(phase, now), ...snoozed, now })).toEqual({
         snoozed: undefined,

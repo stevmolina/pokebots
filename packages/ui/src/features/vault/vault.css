@@ -2,7 +2,7 @@
 
 .vault-panel {
   display: grid;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
   min-width: 0;
 }
 
@@ -20,15 +20,15 @@
 }
 
 .vault-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 /* Item logos. A site gets a letter tile: no icon is fetched from it. */
 .vault-letter {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 /* Card brands sit on light paper, as their artwork expects. */
@@ -38,10 +38,10 @@
   width: var(--integration-tile, 36px);
   height: calc(var(--integration-tile, 36px) * 2 / 3);
   place-items: center;
-  border: 1px solid var(--openbot-paper-border);
-  border-radius: var(--openbot-radius-xs);
-  background: var(--openbot-paper);
-  color: var(--openbot-paper-text);
+  border: 1px solid var(--pokebots-paper-border);
+  border-radius: var(--pokebots-radius-xs);
+  background: var(--pokebots-paper);
+  color: var(--pokebots-paper-text);
 }
 
 .vault-card-logo > svg {
@@ -55,37 +55,37 @@
   width: var(--integration-tile, 36px);
   height: var(--integration-tile, 36px);
   place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent-soft);
-  color: var(--openbot-accent-hover);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-semibold);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-hover);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .vault-avatar > svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 .vault-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--openbot-space-1);
+  margin-bottom: var(--pokebots-space-1);
 }
 
 .vault-count {
-  margin-inline-start: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  margin-inline-start: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .vault-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--openbot-space-3) var(--openbot-space-4);
+  gap: var(--pokebots-space-3) var(--pokebots-space-4);
 }
 
 .vault-wide {
@@ -100,7 +100,7 @@
 }
 
 .vault-fill-sites > .ui-label {
-  margin-block-end: var(--openbot-space-1-5);
+  margin-block-end: var(--pokebots-space-1-5);
   padding: 0;
 }
 
@@ -115,7 +115,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
 }
 
@@ -127,12 +127,12 @@
 
 .vault-secret .ui-input {
   flex: 1;
-  padding-inline-end: var(--openbot-space-8);
+  padding-inline-end: var(--pokebots-space-8);
 }
 
 .vault-secret .ui-icon-button {
   position: absolute;
-  inset-inline-end: var(--openbot-space-1);
+  inset-inline-end: var(--pokebots-space-1);
 }
 
 /* The search matches the tab bar beside it: same height, fill and text size, no border until focus. */
@@ -142,12 +142,12 @@
 
 .vault-toolbar .server-settings-search .ui-input {
   height: 100%;
-  border-color: var(--openbot-transparent);
-  font-size: var(--openbot-text-md);
+  border-color: var(--pokebots-transparent);
+  font-size: var(--pokebots-text-md);
 }
 
 .vault-toolbar .server-settings-search .ui-input:focus-visible {
-  border-color: var(--openbot-border-focus);
+  border-color: var(--pokebots-border-focus);
 }
 
 .vault-dialog.ui-confirm-dialog {
@@ -162,10 +162,10 @@
 
 .vault-dialog-header {
   display: flex;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
-  padding-block: var(--openbot-space-4) 0;
-  padding-inline: var(--openbot-space-6) var(--openbot-space-4);
+  padding-block: var(--pokebots-space-4) 0;
+  padding-inline: var(--pokebots-space-6) var(--pokebots-space-4);
 }
 
 /* An agent's request title can be long, so it wraps like the title of its chat card. */
@@ -173,8 +173,8 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -186,21 +186,21 @@
 
 .vault-dialog-body {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   min-height: 0;
   overflow-y: auto;
-  padding: var(--openbot-space-4) var(--openbot-space-6) var(--openbot-space-6);
+  padding: var(--pokebots-space-4) var(--pokebots-space-6) var(--pokebots-space-6);
 }
 
 /* The Payment accounts group above the saved cards. */
 .vault-link-accounts {
   display: grid;
-  gap: var(--openbot-space-2);
-  margin-bottom: var(--openbot-space-3);
+  gap: var(--pokebots-space-2);
+  margin-bottom: var(--pokebots-space-3);
 }
 
 .vault-group-label {
-  padding: 0 var(--openbot-space-3);
+  padding: 0 var(--pokebots-space-3);
 }
 
 .vault-link-logo > svg {
@@ -209,7 +209,7 @@
 }
 
 .ui-item-content > .vault-link-error {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 /* The chat card that asks for a Vault item. The frame is a UiBlockCard (ui-blocks.css). */
@@ -225,35 +225,35 @@
 /* Two-step codes: the live code of a login and the setup steps of its key. */
 
 .vault-two-step-digits {
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-lg);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-lg);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .vault-two-step-timer.ui-radial-progress {
-  width: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
 }
 
 .vault-two-step-code {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .vault-two-step-code[data-size="lg"] {
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   justify-content: center;
-  padding: var(--openbot-space-4) 0;
+  padding: var(--pokebots-space-4) 0;
 }
 
 .vault-two-step-code[data-size="lg"] .vault-two-step-digits {
-  font-size: var(--openbot-text-3xl);
+  font-size: var(--pokebots-text-3xl);
 }
 
 .vault-two-step-code[data-size="lg"] .vault-two-step-timer.ui-radial-progress {
-  width: var(--openbot-icon-lg, 20px);
+  width: var(--pokebots-icon-lg, 20px);
 }
 
 /* The code in a list row sits above the row's hit area, as the ⋯ menu does. */
@@ -262,31 +262,31 @@
   z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   height: auto;
-  border-radius: var(--openbot-radius-sm);
-  padding: var(--openbot-space-1) var(--openbot-space-2);
+  border-radius: var(--pokebots-radius-sm);
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
   color: inherit;
 }
 
 .vault-two-step-setup {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .vault-two-step-or {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-3);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .vault-two-step-or::before,
 .vault-two-step-or::after {
   flex: 1;
   height: 1px;
-  background: var(--openbot-border);
+  background: var(--pokebots-border);
   content: "";
 }
 

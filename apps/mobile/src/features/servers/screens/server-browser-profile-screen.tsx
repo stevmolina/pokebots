@@ -57,7 +57,7 @@ export function ServerBrowserProfileScreen() {
   const usage = useBrowserProfileUsage();
   const proxies = useServerBrowserProxies(serverId);
   const proxyChoices = useBrowserProxyChoices(proxies.list);
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   // The selector returns the stored list, so the page does not render again for a new copy.
   const allAgents = useMobileWorkspaceSelector((workspace) => workspace.agents);
   const agents = useMemo(() => allAgents.filter((agent) => agent.serverId === serverId), [allAgents, serverId]);

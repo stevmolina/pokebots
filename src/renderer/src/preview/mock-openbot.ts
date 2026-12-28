@@ -34,6 +34,7 @@ import {
   type AgentQueueWait,
   type AgentRuntimeSnapshot,
   type AgentStatus,
+  type AgentSteerWait,
   type AgentSubmission,
   type AgentTask,
   type AgentTasksSnapshot,
@@ -269,6 +270,7 @@ import { createMockHostUpdate, type MockHostUpdateOptions } from "./mock-host-up
 import { createMockHostedServers } from "./mock-hosted-servers";
 import { createMockLicense } from "./mock-license";
 import { createMockLinkAccount } from "./mock-link-account";
+import { createMockLocalAccess, type MockLocalAccessOptions } from "./mock-local-access";
 import { createMockMessaging } from "./mock-messaging";
 import { createMockOnePasswordConnector } from "./mock-onepassword-connector";
 import { createMockPasswordManagers } from "./mock-password-managers";
@@ -291,6 +293,7 @@ import { createShiplyMock, previewShiply, type ShiplyMockOptions } from "./shipl
 export interface MockOpenBotOptions
   extends MockProviderRuntimeOptions,
     MockVoiceOptions,
+    MockLocalAccessOptions,
     MockAuthOptions,
     MockBrowserOptions,
     MockTeamOptions,
@@ -334,6 +337,8 @@ export interface MockOpenBotOptions
   waits?: Record<string, AgentWait[]>;
   /** The messages that wait for their turn (`listQueueWaits`). */
   queueWaits?: AgentQueueWait[];
+  /** The steered messages that a running turn did not read yet (`listSteerWaits`). `sendSteerNow` ends one. */
+  steerWaits?: AgentSteerWait[];
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   tables?: SharedTable[];
@@ -536,6 +541,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let setupState = clone<AppSetupState>(
     options.setupState ?? { completed: true, preferredProvider: "codex", preferredModel: null },
   );
+  let steerWaits = clone(options.steerWaits ?? []);
   const grantedComputerUsePermissions = new Set<MacPermissionId>();
   // A dev server that an agent left running two hours ago, and one with no owner. Stop removes it.
   let backgroundProcesses: BackgroundProcess[] = [
@@ -1315,6 +1321,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   ): void {
     const snapshot = getSnapshot(event.agentId);
     snapshot.revision += 1;
+    // As on a host: a page read during the stream holds the text so far.
+    const message = snapshot.messages.findLast((entry) => entry.id === event.messageId);
+    if (message) message.text += event.delta;
     snapshots[event.agentId] = snapshot;
     emitAgentEvent({ ...event, type: "conversation-delta", revision: snapshot.revision });
   }
@@ -1657,6 +1666,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
     device: previewDevice(),
+    chatPulls: { run: async () => ({ write: false, error: null, pulls: [] }) },
     shiply: previewShiply(createShiplyMock(options.shiply), () => emitAgentEvent({ type: "shiply-changed" })),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),
@@ -2009,6 +2019,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     vault: createMockVault(),
     billing: createMockBilling(billingPlans),
     license: createMockLicense(),
+    localAccess: createMockLocalAccess(options),
     routineFeed: createMockRoutineFeed(),
     hostedServers: createMockHostedServers(billingPlans),
     customProviders: {
@@ -3251,6 +3262,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       }),
       // The preview keeps no saved chats: each chat loads from the mock data at once.
       readSavedConversationPage: async () => null,
+      readConversationPreview: async () => null,
       readConversationPage: async (input) => {
         if (!input.anchor || input.anchor.type === "latest") {
           emit(latestConversationListeners, input.agentId);
@@ -3608,6 +3620,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         }),
         omitted: [],
       }),
+      listSteerWaits: async () => ({ waits: structuredClone(steerWaits), now: new Date().toISOString() }),
+      sendSteerNow: async ({ deliveryId }) => {
+        steerWaits = steerWaits.filter((wait) => wait.deliveryId !== deliveryId);
+        emitAgentEvent({ type: "steer-waits-changed" });
+      },
       listQueueWaits: async () => ({
         waits: structuredClone(options.queueWaits ?? []),
         now: new Date().toISOString(),

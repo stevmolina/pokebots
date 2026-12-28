@@ -80,6 +80,7 @@ import {
   hasHistoryEntry,
   type KeepQueueBlocked,
   restoreWebContentsFocus,
+  tabDestroyed,
   toPublicTab,
 } from "./browser-host-tab";
 import { BrowserHintRequests, sessionBrowserUserAgent } from "./browser-identity";
@@ -876,19 +877,17 @@ export class BrowserHost {
         undefined,
         undefined,
         tabSession,
+        true,
       );
       if (stored.sharedThreadIds) tab.sharedThreadIds = new Set(stored.sharedThreadIds);
       this.#tabs.set(tab.id, tab);
-      this.#bindTabEvents(tab);
       tabs.push(tab);
     }
     this.#activeTabId = this.#tabs.has(state.activeTabId ?? "") ? state.activeTabId : (tabs[0]?.id ?? null);
+    // The active tab waits too: the panel wakes it when it shows, and a tool or a live view when it uses it.
+    for (const tab of tabs) tab.pendingRestore = () => loadSavedPage(tab);
     this.#syncAttachedView();
     this.#emitChanged();
-
-    for (const tab of tabs) tab.pendingRestore = () => loadSavedPage(tab);
-    const activeTab = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-    if (activeTab) yield* this.#wake(activeTab);
   }).bind(this);
 
   /**
@@ -939,7 +938,7 @@ export class BrowserHost {
    */
   #throttleHiddenTabs(): void {
     for (const tab of this.#tabs.values()) {
-      if (tab.closing || tab.contents.isDestroyed() || tab.contents.getBackgroundThrottling()) continue;
+      if (tab.closing || !tab.opened || tab.contents.isDestroyed() || tab.contents.getBackgroundThrottling()) continue;
       if (this.#viewShown(tab.view)) continue;
       if (this.#tabBusy(tab)) continue;
       tab.contents.setBackgroundThrottling(true);
@@ -1102,12 +1101,12 @@ export class BrowserHost {
   endControl(threadId: string, turnId: string): void {
     this.#controls.end(threadId, turnId);
     // A dialog that the turn did not answer stays open in Electron's box for a person.
-    for (const tab of this.#tabs.values()) tab.engine.handOffDialogs(threadId, turnId);
+    for (const tab of this.#tabs.values()) if (tab.opened) tab.engine.handOffDialogs(threadId, turnId);
   }
 
   clearControls(): void {
     this.#controls.clear();
-    for (const tab of this.#tabs.values()) tab.engine.handOffDialogs();
+    for (const tab of this.#tabs.values()) if (tab.opened) tab.engine.handOffDialogs();
   }
 
   /** Whether `openPrivate` opened this tab, or a popup of one: it holds a sign-in that is not for every member. */
@@ -1126,7 +1125,7 @@ export class BrowserHost {
 
   listTabs(): BrowserTab[] {
     return [...this.#tabs.values()]
-      .filter((tab) => !tab.closing && !tab.contents.isDestroyed())
+      .filter((tab) => !tab.closing && !tabDestroyed(tab))
       .map((tab) => {
         const publicTab = toPublicTab(tab);
         return this.#userControlTabIds.has(tab.id) ? { ...publicTab, userControl: true as const } : publicTab;
@@ -1136,7 +1135,7 @@ export class BrowserHost {
   /** The renderer process of each open tab, so the resource monitor can count tabs apart from windows. */
   tabProcessIds(): number[] {
     return [...this.#tabs.values()]
-      .filter((tab) => !tab.closing && !tab.contents.isDestroyed())
+      .filter((tab) => !tab.closing && tab.opened && !tab.contents.isDestroyed())
       .map((tab) => tab.contents.getOSProcessId())
       .filter((pid) => pid > 0);
   }
@@ -1350,7 +1349,7 @@ export class BrowserHost {
     const tabs = [...this.#tabs.values()].filter(
       (tab) =>
         !tab.closing &&
-        !tab.contents.isDestroyed() &&
+        !tabDestroyed(tab) &&
         tab.ownerThreadId === ownerThreadId &&
         (tab.ownerAgentId === null || tab.ownerAgentId === ownerAgentId),
     );
@@ -1547,7 +1546,7 @@ export class BrowserHost {
     const tabIds = [...this.#tabs.keys()];
     const closedIndex = tabIds.indexOf(tabId);
     const browserHadFocus = tab.focusedAtPageClose === true || this.#tabHasFocus();
-    this.#unmountView(tab.view);
+    if (tab.opened) this.#unmountView(tab.view);
     this.#releaseScriptedDocument(tab);
     this.#tabs.delete(tabId);
     // A popup that a private page opened without an opener is not its child, but it holds the same sign-in.
@@ -1574,14 +1573,14 @@ export class BrowserHost {
       if (active) {
         // An agent or a page can close the tab while the person types in the app.
         active.focusOnVisible = browserHadFocus;
-        yield* this.#wake(active);
+        if (this.#visible) yield* this.#wake(active);
       }
     }
     this.#syncAttachedView();
     this.#emitChanged();
     tab.closing = true;
     // An open dialog holds the tab queue until it closes.
-    tab.engine.releaseDialogs();
+    if (tab.opened) tab.engine.releaseDialogs();
     const destroy = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         const queueDrains = (milliseconds: number) =>
@@ -1595,19 +1594,19 @@ export class BrowserHost {
           });
           // The commands that wait for the page end with it, and the operations still queued see a closed tab.
           yield* browserSync(() => {
-            if (!tab.contents.isDestroyed()) tab.contents.close();
+            if (tab.opened && !tab.contents.isDestroyed()) tab.contents.close();
           });
           drained = yield* queueDrains(CLOSED_PAGE_DRAIN_MS);
         }
         yield* Effect.all(childDrains, { concurrency: "unbounded", discard: true });
         const discarded = yield* Effect.exit(this.#recorder.discard(tabId, "tab-closed"));
-        yield* tab.engine.destroy();
+        if (tab.opened) yield* tab.engine.destroy();
         // The scope waits for the queued operations. Neither the close nor the host shutdown waits for one
         // that never ends.
         if (drained) yield* Scope.close(tab.scope, Exit.void);
         else yield* Effect.forkDetach(Scope.close(tab.scope, Exit.void), { startImmediately: true });
         yield* browserSync(() => {
-          if (!tab.contents.isDestroyed()) tab.contents.close();
+          if (tab.opened && !tab.contents.isDestroyed()) tab.contents.close();
         });
         const privateSession = tab.privateSession;
         if (privateSession && ![...this.#tabs.values()].some((other) => other.privateSession === privateSession))
@@ -2158,9 +2157,9 @@ export class BrowserHost {
     }
   }
 
-  /** The tabs of one browser session. Popups use the session of their opener. */
+  /** The tabs of one browser session that have a page. Popups use the session of their opener. */
   #sessionTabs(target: Session): BrowserHostTab[] {
-    return [...this.#tabs.values()].filter((other) => this.#tabSession(other) === target);
+    return [...this.#tabs.values()].filter((other) => other.opened && this.#tabSession(other) === target);
   }
 
   /**
@@ -2282,9 +2281,7 @@ export class BrowserHost {
 
   /** Whether a page of the origin other than the tab's own is open in the session. */
   #originOpenElsewhere(target: Session, origin: string, tab: BrowserHostTab): boolean {
-    return [...this.#tabs.values()].some(
-      (other) => other !== tab && this.#tabSession(other) === target && frameOrigins(other.contents).includes(origin),
-    );
+    return this.#sessionTabs(target).some((other) => other !== tab && frameOrigins(other.contents).includes(origin));
   }
 
   #connectedTabs(tab: BrowserHostTab): Set<BrowserHostTab> {
@@ -2378,7 +2375,7 @@ export class BrowserHost {
     input: BrowserVisibilityInput,
   ) {
     const active = this.#activeTabId ? this.#tabs.get(this.#activeTabId) : undefined;
-    if (active) yield* this.#wake(active);
+    if (active && input.visible) yield* this.#wake(active);
     yield* browserSync(() => {
       const restoreRendererFocus = !input.visible && this.#attachedView?.webContents.isFocused();
       this.#visible = input.visible;
@@ -3187,7 +3184,9 @@ export class BrowserHost {
     const tabs = this.listTabs()
       .filter((tab) => this.#canUseToolTab(params, tab))
       .map((tab) => {
-        const engine = this.#tabs.get(tab.id)?.engine;
+        const hosted = this.#tabs.get(tab.id);
+        // A tab with no view has no page that could show a typed value.
+        const engine = hosted?.opened ? hosted.engine : undefined;
         return engine ? { ...tab, title: engine.scrubText(tab.title), url: engine.scrubText(tab.url) } : tab;
       });
     const activeTabId = tabs.some((tab) => tab.id === this.#activeTabId)
@@ -3545,6 +3544,10 @@ export class BrowserHost {
         for (const target of this.#persistentSessions()) target.flushStorageData();
         for (const tab of this.#tabs.values()) {
           tab.closing = true;
+          if (!tab.opened) {
+            drains.push(Scope.close(tab.scope, Exit.void));
+            continue;
+          }
           tab.engine.releaseDialogs();
           this.#unmountView(tab.view);
           drains.push(
@@ -3875,6 +3878,15 @@ export class BrowserHost {
     return target;
   }
 
+  /** The tabs that have a view. The others are restored tabs that nobody used since the start. */
+  #openedTabs(): BrowserHostTab[] {
+    return [...this.#tabs.values()].filter((tab) => tab.opened);
+  }
+
+  /**
+   * With `deferView`, the first read of `view`, `contents` or `engine` makes the view and binds its events.
+   * Code that goes through all tabs must check `opened` first, or it makes a view for each saved tab.
+   */
   #createTab(
     id: string,
     requestedUrl: string,
@@ -3884,23 +3896,49 @@ export class BrowserHost {
     popupOptions?: BrowserWindowConstructorOptions,
     privateSession?: Session,
     tabSession?: BrowserTabSession,
+    deferView = false,
   ): BrowserHostTab {
-    if (this.#destroying) throw new Error("BrowserHost is shutting down.");
-    const view = this.#createView(
-      popupOptions,
-      this.#tabSession({
-        ...(privateSession ? { privateSession } : {}),
-        ...(tabSession ? { tabSession } : {}),
-      }),
-    );
-    this.#mountView(view);
+    let page: Pick<BrowserHostTab, "view" | "contents" | "engine"> | undefined;
+    const openPage = () => {
+      if (page) return page;
+      if (this.#destroying) throw new Error("BrowserHost is shutting down.");
+      if (tab.closing) throw new Error("The browser tab is closed.");
+      const view = this.#createView(popupOptions, this.#tabSession(tab));
+      this.#mountView(view);
+      page = { view, contents: view.webContents, engine: new BrowserCdpEngine(view.webContents) };
+      if (deferView) {
+        this.#bindTabEvents(tab);
+        blockPinchZoom(page.contents, drivenByAgent(this.#controls.state(), tab));
+      }
+      return page;
+    };
     const diagnostics = new BrowserDiagnostics();
     const queue = Deferred.makeUnsafe<void>();
     Deferred.doneUnsafe(queue, Exit.void);
-    return {
+    const tab: BrowserHostTab = {
       id,
-      view,
-      contents: view.webContents,
+      get opened() {
+        return page !== undefined;
+      },
+      get view() {
+        return openPage().view;
+      },
+      set view(view) {
+        openPage().view = view;
+      },
+      get contents() {
+        return openPage().contents;
+      },
+      set contents(contents) {
+        openPage().contents = contents;
+      },
+      get engine() {
+        return openPage().engine;
+      },
+      set engine(engine) {
+        openPage().engine = engine;
+      },
+      viewSize: () => page?.view.getBounds() ?? this.#hiddenViewBounds(this.#window),
       popup: popupOptions !== undefined,
       ...(privateSession ? { privateSession } : {}),
       ...(tabSession ? { tabSession } : {}),
@@ -3913,7 +3951,6 @@ export class BrowserHost {
       pendingOperations: 0,
       focusOnVisible: false,
       environment,
-      engine: new BrowserCdpEngine(view.webContents),
       diagnostics,
       recording: false,
       captureGeneration: 0,
@@ -3923,6 +3960,8 @@ export class BrowserHost {
       viewContextMenu: null,
       lastUsedAt: Date.now(),
     };
+    if (!deferView) openPage();
+    return tab;
   }
 
   #createView(popupOptions: BrowserWindowConstructorOptions | undefined, tabSession: Session): WebContentsView {
@@ -3969,7 +4008,7 @@ export class BrowserHost {
       callback({});
     });
     target.webRequest.onCompleted((details) => {
-      const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
+      const tab = this.#openedTabs().find((candidate) => candidate.contents.id === details.webContentsId);
       if (tab && details.resourceType === "mainFrame")
         this.#noteProxyLoad(tab, details.statusCode === 407 ? "signIn" : null);
       if (!tab || tab.secret) return;
@@ -3984,7 +4023,7 @@ export class BrowserHost {
       if (details.statusCode >= 400) this.#emitChanged();
     });
     target.webRequest.onErrorOccurred((details) => {
-      const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
+      const tab = this.#openedTabs().find((candidate) => candidate.contents.id === details.webContentsId);
       const proxyError = PROXY_ERRORS.get(details.error);
       if (tab && details.resourceType === "mainFrame" && proxyError !== undefined) {
         const failure = this.#tabProxyFailure(tab, proxyError);
@@ -4011,7 +4050,7 @@ export class BrowserHost {
     );
     target.setPermissionCheckHandler((_webContents, permission) => isAllowedBrowserPermission(permission));
     target.on("will-download", (event, item, contents) => {
-      const tab = [...this.#tabs.values()].find((candidate) => candidate.contents === contents);
+      const tab = this.#openedTabs().find((candidate) => candidate.contents === contents);
       if (tab?.secret) {
         event.preventDefault();
         return;
@@ -4560,7 +4599,7 @@ export class BrowserHost {
    * acts on goes back to no zoom, and the person can pinch it again when the agent stops.
    */
   #syncAgentPinchZoom(state: BrowserControlState): void {
-    for (const tab of this.#tabs.values()) {
+    for (const tab of this.#openedTabs()) {
       if (!tab.contents.isDestroyed()) blockPinchZoom(tab.contents, drivenByAgent(state, tab));
     }
   }
@@ -4856,7 +4895,8 @@ export class BrowserHost {
       throw new Error("Browser inspection is protected during authentication. Use takeover.");
     if (this.#takeoverTabIds.has(tabId)) throw new Error(`Browser tab is under user takeover: ${tabId}`);
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
-    const engine = this.#tabs.get(tabId)?.engine;
+    const hosted = this.#tabs.get(tabId);
+    const engine = hosted?.opened ? hosted.engine : undefined;
     const dialog = engine?.dialog;
     // The page waits for its dialog, so every other tool would wait until its timeout.
     if (!dialog || dialogTool) return;
@@ -4923,8 +4963,9 @@ export class BrowserHost {
    */
   agentTab(tabId: string, agentId: string): { title: string; url: string } | null {
     const tab = this.#tabs.get(tabId);
-    if (!tab || tab.closing || tab.contents.isDestroyed() || tab.ownerAgentId !== agentId) return null;
+    if (!tab || tab.closing || tabDestroyed(tab) || tab.ownerAgentId !== agentId) return null;
     const { title, url } = toPublicTab(tab);
+    if (!tab.opened) return { title, url };
     return { title: tab.engine.scrubText(title), url: tab.engine.scrubText(url) };
   }
 
@@ -4991,13 +5032,13 @@ export class BrowserHost {
   /** Whether one of the browser's own tabs has focus. */
   #tabHasFocus(): boolean {
     const focusedContents = webContents.getFocusedWebContents();
-    return focusedContents !== null && [...this.#tabs.values()].some((tab) => tab.contents === focusedContents);
+    return focusedContents !== null && this.#openedTabs().some((tab) => tab.contents === focusedContents);
   }
 
   /** The app contents that has focus, unless it is one of the browser's own tabs. */
   #focusedContentsOutsideTabs(): WebContents | null {
     const focusedContents = webContents.getFocusedWebContents();
-    return focusedContents && ![...this.#tabs.values()].some((candidate) => candidate.contents === focusedContents)
+    return focusedContents && !this.#openedTabs().some((candidate) => candidate.contents === focusedContents)
       ? focusedContents
       : null;
   }
@@ -5133,9 +5174,7 @@ export class BrowserHost {
   }
 
   readonly #persistState = Effect.fn("BrowserHost.persistState")(function* (this: BrowserHost) {
-    const saved = [...this.#tabs.values()].filter(
-      (tab) => !tab.closing && !tab.contents.isDestroyed() && !tab.privateSession,
-    );
+    const saved = [...this.#tabs.values()].filter((tab) => !tab.closing && !tabDestroyed(tab) && !tab.privateSession);
     const state: StoredBrowserStateV2 = {
       version: 2,
       activeTabId: saved.some((tab) => tab.id === this.#activeTabId) ? this.#activeTabId : (saved[0]?.id ?? null),

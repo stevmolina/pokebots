@@ -1,4 +1,5 @@
 import { HOME_MACHINE_ID } from "@pokebots/contracts/ipc";
+import { SESSION_RUNNER_NO_THREAD_LIMIT } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { buttonVariants, Check, ChevronDown, DropdownMenu, Laptop, Server, Sparkles } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
@@ -60,7 +61,7 @@ export interface ComposerRunOnProps {
   /** The id of the machine that the session runs on. Null means the home. */
   current: string | null;
   /** A draft can choose Auto. A started chat shows the machine Auto chose. */
-  auto?: { mode: "draft"; selected: boolean; onChoose: () => void } | { mode: "pinned" } | undefined;
+  auto?: { mode: "draft"; selected: boolean; onChoose: () => void } | { mode: "pinned"; waiting?: boolean } | undefined;
   /** A turn of the session runs: the session cannot move now. */
   busy: boolean;
   /** The session has no message yet, so a choice only sets where it starts. */
@@ -103,7 +104,8 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
   const removed = () => !autoSelected() && props.current !== null && current() === undefined;
   const machineChecked = (machine: RunOnMachine) => !autoSelected() && !autoPinned() && isCurrent(machine);
   const autoLabel = () => {
-    if (!autoPinned()) return t("composer.runOn.auto");
+    if (props.auto?.mode !== "pinned" || (props.auto.waiting && props.current === null))
+      return t("composer.runOn.auto");
     const machine = current()?.name || props.current || t("composer.runOn.home");
     return t("composer.runOn.autoMachine", { machine });
   };
@@ -133,6 +135,10 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
   };
   const space = (bytes: number | null) => (bytes === null ? "–" : format.fileSize(bytes));
   const cpu = (percent: number | null) => (percent === null ? "–" : format.percent(percent / 100));
+  const chats = ({ runningThreads, maxThreads }: RunOnLoad) =>
+    maxThreads >= SESSION_RUNNER_NO_THREAD_LIMIT
+      ? t("composer.runOn.running", { count: runningThreads })
+      : t("composer.runOn.threads", { running: runningThreads, max: maxThreads });
   const hasSpace = () =>
     props.machines.some(
       ({ online, load }) => online && load && (load.memoryAvailableBytes !== null || load.diskFreeBytes !== null),
@@ -279,9 +285,7 @@ export function ComposerRunOn(props: ComposerRunOnProps) {
                           <span>{t("composer.runOn.cpu", { value: cpu(load().cpuPercent) })}</span>
                           <span>{t("composer.runOn.memoryFree", { value: space(load().memoryAvailableBytes) })}</span>
                           <span>{t("composer.runOn.diskFree", { value: space(load().diskFreeBytes) })}</span>
-                          <span>
-                            {t("composer.runOn.threads", { running: load().runningThreads, max: load().maxThreads })}
-                          </span>
+                          <span>{chats(load())}</span>
                         </span>
                       )}
                     </Show>

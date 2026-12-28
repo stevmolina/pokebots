@@ -32,10 +32,12 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "./agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "./agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CAPABILITY } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
@@ -110,8 +112,11 @@ import { CONNECTORS_CAPABILITY } from "./connectors-v1";
 import { CONTEXT_COMPACT_CAPABILITY } from "./context-compact-v1";
 import { CONTEXT_RESET_CAPABILITY } from "./context-reset-v1";
 import { TEAM_CONTEXT_USAGE_CAPABILITY } from "./context-usage-v1";
+import { CONVERSATION_DELTA_TYPE_CAPABILITY } from "./conversation-delta-type-v1";
 import { CONVERSATION_FILE_SEARCH_CAPABILITY } from "./conversation-file-search-v1";
+import { CONVERSATION_PAGE_DELTA_CAPABILITY } from "./conversation-page-delta-v1";
 import { CONVERSATION_PAGE_REUSE_CAPABILITY } from "./conversation-page-reuse-v1";
+import { CONVERSATION_PREVIEW_CAPABILITY } from "./conversation-preview-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "./conversation-unread-from-v1";
 import { CRM_CAPABILITY } from "./crm-v1";
 import { CUSTOM_AGENTS_CAPABILITY } from "./custom-agents-v1";
@@ -166,6 +171,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "./message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "./message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "./message-queue-only-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "./mistral-code-sign-in-v1";
+import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "./mobile-connection-metrics-v1";
 import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
@@ -196,6 +202,7 @@ import { PROVIDERS_SIGN_IN_V3_CAPABILITY } from "./providers-v3";
 import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
+import { PULLS_CAPABILITY } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
@@ -399,10 +406,12 @@ export {
   AGENT_QUEUE_WAITS_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
+  AGENT_STEER_WAITS_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_SUBAGENTS_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
   AGENT_TASKS_CAPABILITY,
+  AGENT_TASKS_SUMMARIES_CAPABILITY,
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_THREAD_BRANCHES_CAPABILITY,
   AGENT_THREAD_FILES_CAPABILITY,
@@ -949,6 +958,13 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ATTACHMENT_POSTER_CAPABILITY, POKEBOTS],
   [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
   [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
+  [PULLS_CAPABILITY, V10],
+  [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
+  [AGENT_STEER_WAITS_CAPABILITY, V10],
+  [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],
+  [MOBILE_CONNECTION_METRICS_CAPABILITY, V10],
+  [CONVERSATION_PAGE_DELTA_CAPABILITY, V10],
+  [CONVERSATION_PREVIEW_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

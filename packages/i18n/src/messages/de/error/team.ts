@@ -87,6 +87,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported": "Diese Verbindung kann nicht zeigen, warum eine Routine pausiert ist.",
   "error.team.activeQueuesUnsupported": "Diese Verbindung kann die Warteschlangen aller Agenten nicht anzeigen.",
   "error.team.queueWaitsUnsupported": "Diese Verbindung kann die wartenden Nachrichten nicht anzeigen.",
+  "error.team.steerWaitsUnsupported": "Diese Verbindung kann eine wartende Nachricht nicht sofort senden.",
   "error.team.routinesOnceUnsupported": "Diese Verbindung kann keine Routinen speichern, die einmal laufen.",
   "error.team.routineRunCommandUnsupported": "Diese Verbindung kann den Ausführungsbefehl einer Routine nicht liefern.",
   "error.team.threadQueueUnsupported": "Diese Verbindung kann die Warteschlange eines Nebenthreads nicht anzeigen.",

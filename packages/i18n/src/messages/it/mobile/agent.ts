@@ -774,6 +774,7 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Caricamento del file delle istruzioni…",
   "mobile.agent.instructionsFile.unsupported":
     "Questo host non può modificare il file delle istruzioni da un dispositivo remoto.",
+  "mobile.agent.runOn.running": { one: "{count} in esecuzione", other: "{count} in esecuzione" },
   "mobile.agent.runOn.title": "Esegui su",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Sceglie un computer quando invii il primo messaggio.",

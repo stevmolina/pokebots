@@ -20,6 +20,10 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   isCompactRpcKey,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { isLatestAgentPage, isPageTag } from "@pokebots/contracts/team-protocol/conversation-page-reuse-v1";
 import {
   BROWSER_SIGN_IN_CAPABILITY,
@@ -136,6 +140,7 @@ import { Context, Deferred, Effect, Exit, Fiber, Layer, ManagedRuntime } from "e
 import type * as Ws from "ws";
 import type { VerifiedRemoteSessionTicket } from "./central-auth-manager";
 import { contentDispositionFileName } from "./content-disposition";
+import { pageChanges, pageTagOf, SentConversationPages, sentPage } from "./conversation-page-delta";
 import { type DevicePeerAuthStep, noteDevicePeerAuthenticated, noteDevicePeerAuthFailed } from "./device-peer-log";
 import {
   decodeRemoteDesktopSignalBinary,
@@ -144,6 +149,7 @@ import {
   encodeRemoteDesktopSignalControl,
 } from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import { COMPRESSED_REPLY_HEADER } from "./team-api/conversation-preview";
 import { JSON_LIMIT } from "./team-api/request-helpers";
 import type { InternalTeamApiResponse, TeamApiInternalDispatch } from "./team-api-server";
 import type { TeamStore } from "./team-store";
@@ -253,6 +259,7 @@ export class TeamWebRtcHostPeer {
   #sessionReady: Deferred.Deferred<void, RemoteWorkflowError> | null = null;
   // compact-rpc-v1: the capability lists that this connection named by key, kept in arrival order.
   readonly #capabilityLists = new Map<string, { capabilities: string[]; absent: string[] | undefined }>();
+  readonly #sentPages = new SentConversationPages();
   #pendingConnection: IncomingConnection | null = null;
   #peerBinding: { localFingerprint: string; remoteFingerprint: string } | null = null;
   #sessionBinding: { localFingerprint: string; remoteFingerprint: string } | null = null;
@@ -521,6 +528,7 @@ export class TeamWebRtcHostPeer {
       this.#sessionPreparation = null;
       this.#sessionReady = null;
       this.#capabilityLists.clear();
+      this.#sentPages.clear();
       this.#pendingConnection = null;
       this.#peerBinding = null;
       this.#peerCapabilities.clear();
@@ -814,7 +822,7 @@ export class TeamWebRtcHostPeer {
       const payload = request.payload;
       const resultBody =
         payload.compressResponse || payload.pageTag !== undefined
-          ? yield* Effect.promise(() => rpcBody(answer, payload))
+          ? yield* Effect.promise(() => rpcBody(answer, payload, this.#sentPages))
           : answer;
       const result = withRpcTimingHeaders(resultBody, Math.max(0, performance.now() - startedAt));
       return { version: 2, type: "response", requestId: request.requestId, result } as const;
@@ -1020,6 +1028,7 @@ export class TeamWebRtcHostPeer {
         "OpenBot-Protocol-Version": String(protocol),
         "OpenBot-App-Version": this.#appVersion,
         ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+        ...(input.compressResponse ? { [COMPRESSED_REPLY_HEADER]: "1" } : {}),
       };
       const filteredCapabilities = new Set<string>();
       for (const capability of peerCapabilities) {
@@ -1132,6 +1141,7 @@ export class TeamWebRtcHostPeer {
       "OpenBot-Capabilities": forwarded.capabilities.join(","),
       ...(forwarded.absent.length ? { [TEAM_ABSENT_CAPABILITIES_HEADER]: forwarded.absent.join(",") } : {}),
       ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+      ...(input.compressResponse ? { [COMPRESSED_REPLY_HEADER]: "1" } : {}),
     };
     return yield* Effect.acquireUseRelease(
       HostPeerTransport.use((transport) =>
@@ -1252,6 +1262,7 @@ export class TeamWebRtcHostPeer {
           frame = withUiBlockAutoAnswers(frame, event);
         if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
         if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
+        if (this.#peerCapabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY)) frame = withDeltaItemType(frame, event);
       } catch {
         return;
       }
@@ -1499,6 +1510,7 @@ export class TeamWebRtcHostPeer {
     this.#sessionPreparation = null;
     this.#sessionReady = null;
     this.#capabilityLists.clear();
+    this.#sentPages.clear();
     this.#authenticationCompletion = null;
     if (endLogicalSession && closingSessionId) {
       // Invalidate local access immediately. Remote logout must not delay the next handshake.
@@ -1542,7 +1554,10 @@ interface HttpRequestPayload {
   capabilitiesKey?: string;
   /** compact-rpc-v1 */
   compressResponse?: boolean;
+  /** conversation-page-reuse-v1 */
   pageTag?: string;
+  /** conversation-page-delta-v1 */
+  pageDelta?: boolean;
   /** The baseline capabilities that a protocol 10 peer does not serve. Released hosts ignore it. */
   absent?: string[];
 }
@@ -1603,6 +1618,7 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
         value.capabilities.every(isString))) &&
     (value.capabilitiesKey === undefined || isCompactRpcKey(value.capabilitiesKey)) &&
     (value.pageTag === undefined || value.pageTag === "" || isPageTag(value.pageTag)) &&
+    (value.pageDelta === undefined || typeof value.pageDelta === "boolean") &&
     (value.compressResponse === undefined || typeof value.compressResponse === "boolean") &&
     (value.absent === undefined ||
       (Array.isArray(value.absent) &&
@@ -1615,7 +1631,11 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
 
 // Always authorize and project for the requesting member first. Revision alone cannot distinguish
 // a thread switch, a deletion, or a change in the fields that this client is allowed to see.
-async function rpcBody(answer: TeamProtocolV2Json, request: HttpRequestPayload): Promise<TeamProtocolV2Json> {
+async function rpcBody(
+  answer: TeamProtocolV2Json,
+  request: HttpRequestPayload,
+  sentPages: SentConversationPages,
+): Promise<TeamProtocolV2Json> {
   if (
     request.pageTag !== undefined &&
     isLatestAgentPage(request.method, request.path) &&
@@ -1631,11 +1651,17 @@ async function rpcBody(answer: TeamProtocolV2Json, request: HttpRequestPayload):
     const { readState, ...page } = answer.body;
     const text = JSON.stringify(page);
     if (text.length >= COMPACT_RPC_MIN_COMPRESSED_BYTES) {
-      const pageTag = createHash("sha256").update(text).digest("base64url");
+      const pageTag = pageTagOf(text);
       if (request.pageTag === pageTag)
         return { status: 200, samePage: pageTag, body: readState === undefined ? {} : { readState } };
-      const full = request.compressResponse ? await compressedRpcResult(answer) : answer;
-      if (full && typeof full === "object" && !Array.isArray(full)) return { ...full, pageTag };
+      const next = sentPage(page);
+      const base = request.pageDelta && request.pageTag ? sentPages.get(request.pageTag) : undefined;
+      const changes = base ? pageChanges(answer.body, next, base) : null;
+      sentPages.remember(pageTag, next);
+      const result = changes ? { status: 200, body: changes } : answer;
+      const sent = request.compressResponse ? await compressedRpcResult(result) : result;
+      if (sent && typeof sent === "object" && !Array.isArray(sent))
+        return { ...sent, pageTag, ...(changes ? { basePage: request.pageTag } : {}) };
     }
   }
   return request.compressResponse ? compressedRpcResult(answer) : answer;

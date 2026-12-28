@@ -8,7 +8,7 @@ import { useText } from "@/shared/lib/text";
 
 export default function MemoryChangesLayout() {
   const { t } = useText();
-  const background = String(useCSSVariable("--openbot-bg-sheet"));
+  const background = String(useCSSVariable("--pokebots-bg-sheet"));
   return (
     <Stack
       screenOptions={(props) => ({

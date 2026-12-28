@@ -203,6 +203,7 @@ export const messages = {
   "composer.runOn.memoryFree": "内存 {value}",
   "composer.runOn.diskFree": "磁盘 {value}",
   "composer.runOn.threads": "对话 {running}/{max}",
+  "composer.runOn.running": { one: "{count} 个运行中", other: "{count} 个运行中" },
   "composer.runOn.freeSpace": "内存和磁盘显示可用空间。",
   "composer.runOn.whatMoves": "会迁移哪些内容？",
   "composer.runOn.sendOnHomeBody": "该计算机上的文件会留在原处。要将此聊天移到此服务器并发送消息吗？",

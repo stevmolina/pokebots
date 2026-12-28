@@ -8,8 +8,12 @@ export type HostMemoryLevel = "ok" | "low" | "critical";
 
 export interface HostMemory {
   level(): HostMemoryLevel;
-  /** The most agent turns that run at the same time on this machine. */
-  turnLimit(): number;
+  /**
+   * How many more turns can start now with the free memory, CPU and disk, less the turns that just
+   * started. 0 while one of them is under pressure. Infinity when nothing can be read. It counts
+   * resources, never chats. Absent: never limited.
+   */
+  startRoom?(): number;
   /**
    * The most turns with no person's message that the CPU and memory pressure allow now, or null for
    * no such limit. It falls under pressure and comes back one turn at a time. Absent: never limited.

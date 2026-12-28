@@ -13,6 +13,7 @@ import type {
   AgentQueueWait,
   AgentRuntimeSnapshot,
   AgentStatus,
+  AgentSteerWaits,
   AgentWaitsSnapshot,
   AttachmentSummary,
   AvatarImageInput,
@@ -50,6 +51,7 @@ import type {
   RespondToPromptInput,
   Routine,
   RoutineRun,
+  SendSteerNowInput,
   ServerNotificationLevel,
   SetAgentHiddenInput,
   SetAgentNotificationLevelInput,
@@ -129,6 +131,10 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import {
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
+import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-usage-limit-v1";
@@ -185,6 +191,10 @@ import {
   CONVERSATION_FILE_SEARCH_ROUTES,
   decodeConversationFileSearchResponse,
 } from "@pokebots/contracts/team-protocol/conversation-file-search-v1";
+import {
+  conversationPreviewOf,
+  conversationPreviewPath,
+} from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import {
   CONVERSATION_UNREAD_FROM_CAPABILITY,
   CONVERSATION_UNREAD_FROM_ROUTE,
@@ -260,6 +270,7 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
 import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
+import { hostGivesPreviews, previewBytes } from "@pokebots/team-client/conversation-preview";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import {
   type IntegrationAudience,
@@ -459,6 +470,8 @@ export interface WebWorkspaceRuntime {
   disconnect(): Promise<void>;
   listAgents(): Promise<ClientAgentSummary[]>;
   conversation(agentId: string, before?: string): Promise<ConversationPage>;
+  /** The newest messages that fit a few kilobytes, or null from a host without `conversation-preview-v1`. */
+  conversationPreview?: (agentId: string) => Promise<ConversationPage | null>;
   /** The page of an agent's conversation around one message, or the newest page from an older host. */
   conversationAround?: (agentId: string, messageId: string, limit?: number) => Promise<ConversationPage>;
   /** Marks this member's messages from the agent read through `throughMessageId`, or all when it is null. */
@@ -519,6 +532,10 @@ export interface WebWorkspaceRuntime {
   activeQueues(agentIds: string[]): Promise<AgentActiveQueues>;
   /** The messages that wait for their turn, on a host with `agent-queue-waits-v1`. */
   queueWaits(): Promise<{ waits: AgentQueueWait[]; now: string }>;
+  /** The steered messages that a running turn did not read yet, on a host with `agent-steer-waits-v1`. */
+  steerWaits(): Promise<AgentSteerWaits>;
+  /** Ends the running step, so the agent reads a waiting message now, on a host with `agent-steer-waits-v1`. */
+  sendSteerNow(input: SendSteerNowInput): Promise<void>;
   editQueue(input: EditQueuedMessageInput): Promise<QueueSnapshot>;
   cancelQueued(input: CancelQueuedMessageInput): Promise<void>;
   steerQueued(input: SteerQueuedMessageInput): Promise<void>;
@@ -649,7 +666,7 @@ export interface WebRuntimeEvents {
   hostAgentsChanged?(hostId: string, agents: ClientAgentSummary[]): void;
   hostBackgroundWork?(hostId: string, work: AgentRuntimeSnapshot["backgroundWork"]): void;
   /** A host that this tab has not opened revoked its session. */
-  hostSessionRevoked?(): void;
+  hostSessionRevoked?(hostId: string): void;
   /** Another tab took the host that this tab has open. The runtime closes it after this call. */
   hostTaken?(hostId: string): void;
   /** An event of a host this tab has not opened that a notification can show. */
@@ -978,7 +995,7 @@ export function createWebWorkspaceRuntime(
         onState: (hostId, state) => events.hostState?.(hostId, state),
         onAgentsChanged: (hostId, agents) => events.hostAgentsChanged?.(hostId, agents),
         onBackgroundWork: (hostId, work) => events.hostBackgroundWork?.(hostId, work),
-        onSessionRevoked: () => events.hostSessionRevoked?.(),
+        onSessionRevoked: (hostId) => events.hostSessionRevoked?.(hostId),
         // Without a listener, the status connections read no agent list.
         ...(events.hostNotice
           ? {
@@ -1817,6 +1834,10 @@ export function createWebWorkspaceRuntime(
       const query = new URLSearchParams({ limit: "50", ...(before ? { before } : {}) });
       return decodeWebConversationPage(await request("GET", `${TEAM_API_ROUTES.agent.conversationPage(id)}?${query}`));
     },
+    async conversationPreview(id) {
+      if (!hostGivesPreviews(capabilities)) return null;
+      return decodeWebConversationPage(await request("GET", conversationPreviewPath(id, previewBytes())));
+    },
     async conversationAround(id, messageId, limit = 50) {
       if (!capabilities.includes("conversation-pagination"))
         return decodeWebConversationSnapshot(await request("GET", TEAM_API_ROUTES.agent.conversation(id)));
@@ -1985,6 +2006,8 @@ export function createWebWorkspaceRuntime(
     queue: (id) => teamApi("GET", TEAM_API_ROUTES.agent.queue(id), (value) => queueSnapshot(id, value)),
     activeQueues: (agentIds) => teamApi("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, { agentIds }),
     queueWaits: () => teamApi("GET", AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
+    steerWaits: () => teamApi("GET", AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse),
+    sendSteerNow: (input) => teamApi("POST", AGENT_STEER_WAITS_ROUTES.sendNow, () => undefined, { ...input }),
     editQueue: ({ agentId, ...edit }) =>
       teamApi("POST", TEAM_API_ROUTES.agent.queueEdit(agentId), (value) => queueSnapshot(agentId, value), edit),
     cancelQueued: (input) =>
@@ -2582,9 +2605,11 @@ function decodeWebConversationPage(value: unknown): ConversationPage {
     if (!isConversationMessage(message)) throw new Error(currentText().t("error.remote.invalidData"));
     references[id] = message;
   }
+  const preview = conversationPreviewOf(value);
   return {
     ...value,
     references,
+    ...(preview ? { preview } : {}),
     pageInfo: {
       hasOlder: value.pageInfo.hasOlder,
       olderCursor: value.pageInfo.olderCursor,

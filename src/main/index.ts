@@ -88,6 +88,7 @@ import { browserIpcHandlers } from "./ipc/browser-handlers";
 import { channelBridgeIpcHandlers } from "./ipc/channel-bridge-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
+import { chatPullsHandlers } from "./ipc/chat-pulls-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
 import { customAgentIpcHandlers } from "./ipc/custom-agent-handlers";
@@ -104,6 +105,7 @@ import { independentIpcHandlers } from "./ipc/independent-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { licenseIpcHandlers } from "./ipc/license-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
+import { localAccessIpcHandlers } from "./ipc/local-access-handlers";
 import { localServerIpcHandlers } from "./ipc/local-server-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
@@ -941,6 +943,7 @@ function registerIpcHandlers({
   updatePreferenceFile,
   requestedUpdate,
   idleRestart,
+  resumeAgentsAfterRestart,
   approvalAutomation,
   agentAdminSettings,
   agentHostSettings,
@@ -1008,12 +1011,14 @@ function registerIpcHandlers({
   sharedRooms,
   agentComputer,
   shiply,
+  chatPulls,
   passwordManagers,
   vault,
   billing,
   license,
   hostedServers,
   localServers,
+  localAccess,
   routineFeed,
   events,
   customProviderChanges,
@@ -1173,11 +1178,13 @@ function registerIpcHandlers({
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...sharedRoomsIpcHandlers({ getSharedRooms: () => sharedRooms, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
+    ...chatPullsHandlers(chatPulls, remoteServers),
     ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
     ...licenseIpcHandlers({ license }),
+    ...localAccessIpcHandlers({ localAccess }),
     ...routineFeedIpcHandlers({ routineFeed }),
     ...eventsIpcHandlers({ events, remoteServers }),
     ...hostedServerIpcHandlers({ hostedServers }),
@@ -1217,6 +1224,7 @@ function registerIpcHandlers({
       updatePreferenceFile,
       requestedUpdate,
       idleRestart,
+      resumeAgentsAfterRestart,
       usePokebotsUpdateJob: usesPokebotsUpdateJob(app.getPath("exe")),
     }),
     ...notificationIpcHandlers({
@@ -2103,16 +2111,20 @@ if (!hasSingleInstanceLock) {
         // The automatic install switch approves one build each night, when nobody uses this computer.
         const night = createNightWindow();
         let approvedTonight: string | null = null;
-        const poll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness)) {
+        const inUse = () => powerMonitor.getSystemIdleTime() < NIGHT_IDLE_SECONDS;
+        // Faster than the status poll: the user waits for this quit. With no request it only reads one file.
+        const quitPoll = setInterval(() => {
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness, inUse)) {
             // `before-quit` starts the shutdown before `quit` returns.
             quitIntoUpdate({
               resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
               quit: () => app.quit(),
               quitStarted: () => shutdownStarted,
             });
-            return;
           }
+        }, 1_000);
+        quitPoll.unref();
+        const poll = setInterval(() => {
           const next = pokebotsUpdateStatus(currentVersion);
           if (
             !shutdownStarted &&
@@ -2120,16 +2132,15 @@ if (!hasSingleInstanceLock) {
             next.availableVersion !== approvedTonight &&
             built.requestedUpdate.snapshot().autoInstall &&
             night.isOpen() &&
-            powerMonitor.getSystemIdleTime() >= NIGHT_IDLE_SECONDS
+            !inUse()
           ) {
             approvedTonight = next.availableVersion;
-            approvePokebotsUpdate().catch((error) =>
+            approvePokebotsUpdate({ automatic: true }).catch((error) =>
               logger.warn("The nightly update was not approved:", toLogValue(error)),
             );
           }
-          if (!shutdownStarted && next.phase === "installing") {
-            retryPokebotsUpdateWhenIdle(built.describeRestartReadiness);
-          }
+          // An automatic approval that waits shows "ready", so the job decides whether a retry is due.
+          if (!shutdownStarted) retryPokebotsUpdateWhenIdle(built.describeRestartReadiness, inUse);
           if (
             next.phase === previous.phase &&
             next.availableVersion === previous.availableVersion &&
@@ -2140,7 +2151,10 @@ if (!hasSingleInstanceLock) {
           forwardUpdateStatus(next);
         }, 3_000);
         poll.unref();
-        app.once("will-quit", () => clearInterval(poll));
+        app.once("will-quit", () => {
+          clearInterval(quitPoll);
+          clearInterval(poll);
+        });
       } else {
         updater.on("status", forwardUpdateStatus);
       }
@@ -2175,6 +2189,7 @@ if (!hasSingleInstanceLock) {
         powerMonitor.on("resume", () => built.messaging.resume());
         powerMonitor.on("resume", renewHostSignal);
         teardown.push(0, "routine wake", () => childRoutineWake.dispose());
+        Effect.runFork(built.checkSkillWorkspaces);
         void runCauseEffect(built.agentInitialization.start()).catch((error) => {
           logger.error("Unable to initialize the local agent backend:", toLogValue(error));
         });
@@ -2322,6 +2337,7 @@ if (!hasSingleInstanceLock) {
       built.startup?.rendererLoaded();
       // After the first window, so the new process does not compete with the start for the CPU.
       Effect.runFork(built.prewarmAgentDatabase);
+      Effect.runFork(built.checkSkillWorkspaces);
       // After the load: `sendToRenderer` drops events aimed at a window that is still loading.
       await Effect.runPromise(remoteServers.startEventConnections());
       if (!rendererlessServer) {

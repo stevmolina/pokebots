@@ -52,6 +52,22 @@ expired handle cannot answer a later provider request. Pending details are not t
 snapshot budget. The HTTP boundary redacts outgoing values. Browser takeovers and secret questions
 are notices only and direct the person to OpenBot. Messages and routine runs share the rate limit.
 
+## Local access
+
+`src/main/local-access-server.ts` is another loopback listener, for a program on this computer that
+manages the agents, such as Bot OS. It runs only while its switch in Settings > General is on, and never
+on a headless host. [docs/local-access.md](../local-access.md) has the files, the checks and the allowed
+requests. It gives an allowed request to `TeamApiServer.handleLocalAccess`, which runs the Team API routes
+with `LOCAL_ACCESS_PRINCIPAL`: an administrator with no member in `TeamStore`, no session and no seat. The
+request context has `localAccess: true`, and a route that goes further than the switch promises checks it:
+`workspace-files` stays in the workspace, and an import does not change a library skill. So it works with
+no account and while the Team API is stopped. The Team API port does not know the token, because requests
+of remote members reach that port from `127.0.0.1` too.
+
+An agent could read that token. `setUnreadableFolders` (`src/backend/unreadable-folders.ts`) names its
+folder, and the macOS process sandbox and the Claude sandbox deny reads there to a Workspace only agent. The
+Codex sandbox policy cannot deny a read, so a Codex agent is not covered.
+
 ## Scheduled routine changes
 
 The agent scheduler reads the due list once per pass. It reads each routine again before it starts
@@ -711,6 +727,21 @@ derive the chat state with `chatRun` and `taskQueueStatus` (`packages/team-clien
 needs the user, usage limit, working, starting, queued, failed, done. A queued chat stays in Working.
 `scripts/queue-wait-status-e2e.ts` checks it.
 
+A message that is steered into a running Claude turn can also wait. Claude reads a steer only between
+two steps, so a long command holds it. `ClaudeAgentClient` keeps the steers that the CLI did not read
+yet, from `command_lifecycle`, and sends each change to `TurnLifecycle`. `AgentService.listSteerWaits`
+gives them, and the event `steer-waits-changed` tells that they changed. The list is live state: it is
+not in the database or in the stored message. A client shows "Waiting for the current step" and
+**Send now** under a message that waits for more than 2 seconds.
+
+**Send now** (`AgentService.sendSteerNow`) interrupts the running step, not the chat. The CLI keeps its
+own queue at an interrupt, and its receipt names the messages that it still holds. The stopped turn ends
+as interrupted, and those messages move to the next turn (`MailboxStore.carrySteers`). A message that the
+CLI does not hold, because it read the message just before the interrupt, gives no receipt (an older
+CLI) or ended, goes to the front of the queue (`requeueUnreadSteers`). So no message is lost, and none
+shows two times. The interrupt also ends the background work of Claude, as Stop does.
+`scripts/claude-steer-wait-e2e.ts` checks each case, and `scripts/steer-wait-ui-e2e.ts` checks the screens.
+
 A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
 an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
 background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message
@@ -986,6 +1017,61 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 `scripts/session-runner-isolation-e2e.ts` and `scripts/session-runner-pause-e2e.ts` test the runner, the switch,
 the isolation between servers and the restart into an update. Run them with `bun run test:session-runner`,
 `test:session-runner-switch`, `test:session-runner-isolation` and `test:session-runner-pause`.
+
+## Claude subagent cards
+
+An `Agent` call of the main agent starts a card in its turn. `SendMessage` can resume a finished or
+stopped subagent. The call alone does not start a card: the message can go to a subagent that runs
+(the CLI queues it) or to an unknown id (`success: false`, with no error flag). The CLI confirms a
+resumption with `task_started` for that agent id, or with `resumedAgentId` in the result. The new run
+gets a new card in the turn that resumed it, and the old card keeps its end.
+
+- The agent id is the CLI `task_id`. It stays for each run, and each run has a new `run_id`. A late or
+  repeated frame of an earlier run changes nothing.
+- The title and agent type come from the first run. After a restart, the CLI sends them in
+  `task_started` from its own saved settings, so the host stores no map and the Team API does not
+  change. With no description, the card takes the summary of the message.
+- The messages of a resumed subagent name the first `Agent` call in `parent_tool_use_id`. The client
+  routes them by `agent_id`.
+- When the Claude process closes, each running card ends as stopped, with a text that the process
+  ended.
+- `ClaudeAgentClient.runningBackgroundWork` lists the live background subagents and commands from the
+  last `background_tasks_changed` level. The `taskId` of a subagent is the id that `SendMessage` takes.
+
+`bun run test:claude-subagent-resume` checks these cases.
+
+## Recovery after an update restart
+
+A restart into an update stops turns, and the subagents and commands that run in the background.
+
+1. **Checkpoint.** Just before the quit, `AgentService.restartSnapshot` lists each chat with a turn or
+   background work, and `agent-resume-file.ts` writes `agent-resume.json` (atomic, mode 0600): ids and
+   titles, no prompt and no output. `version` is 1, so an older app after a rollback still continues the
+   cut turns. A second restart during a recovery merges the entries.
+   Just before the agent service stops for an update, it adds any work that started since the first
+   checkpoint. If this last write fails, the first checkpoint stays in place.
+2. **Recovery.** The next start counts the read and keeps the file. A cut turn goes back to the queue. A
+   chat whose turn had ended gets one continuation too: the completed request goes back to the queue in the
+   same provider session. Both get a note that names the stopped subagents and commands, and tells the agent
+   to check what finished and not to repeat an external action that it cannot confirm. The host replays no
+   tool call. The chat shows no new message, and each stopped subagent card says that the update stopped it.
+3. **Once.** An entry leaves the file when the database holds its continuation under a key of the checkpoint
+   and the chat, so a repeated start cannot queue it twice.
+4. **Limits.** Nothing continues after a Stop, after 24 hours, or after 3 starts that did not settle it.
+   Background work also does not continue when its session is gone or its provider needs a sign-in. The chat
+   then says that the work did not continue. The same notice appears for an active turn missing from
+   both the checkpoint and the queue. An older request in that chat stays complete.
+
+A crash or an ordinary quit writes no checkpoint. `hasActiveWork` reports `background-work` while a chat
+has only background work, so an automatic update waits for it. `bun run test:update-agent-recovery` checks
+these rules.
+
+**Runners of a joined server.** A runner reports active work while one of its sessions has background
+work, so its automatic update waits. A manual update does not. When a runner pauses for an update, the
+home reads what runs in its sessions before it unloads them (`BootRecovery.continueRunnerWork`), and
+queues the same one continuation, with no checkpoint file. The drain holds it until the runner returns.
+The home does not know the id that resumes a runner's Claude subagent, so the note gives the tool call id
+and says so. `bun run test:session-runner-pause` checks these rules.
 
 ## Deleted chat messages
 

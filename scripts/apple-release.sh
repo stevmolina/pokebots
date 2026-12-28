@@ -109,14 +109,19 @@ case "${1:-}" in
     [[ ! -e "$app/PlugIns" && ! -e "$app/Extensions" ]] || { echo "An app extension needs its own profile"; exit 1; }
     security cms -D -i "$POKEBOTS_IOS_PROFILE" -o export/profile.plist
     [[ $(plutil -extract Entitlements.application-identifier raw export/profile.plist) == "$team.xyz.pokebots.mobile" ]]
-    # The profile grants only the basic rights. A new right (push, app groups) needs a new profile.
-    own=$(plutil -convert json -o - Pokebots/Pokebots.entitlements)
-    [[ $own == '{}' ]] || { echo "The profile does not cover these entitlements: $own"; exit 1; }
+    # The generated app and its App Store profile must both request production push.
+    cp Pokebots/Pokebots.entitlements export/requested.entitlements
+    [[ $(plutil -extract aps-environment raw export/requested.entitlements) == production ]]
+    [[ $(plutil -extract Entitlements.aps-environment raw export/profile.plist) == production ]]
+    plutil -remove aps-environment export/requested.entitlements
+    own=$(plutil -convert json -o - export/requested.entitlements)
+    [[ $own == '{}' ]] || { echo "Unexpected app entitlements: $own"; exit 1; }
     plutil -create xml1 export/app.entitlements
     plutil -insert application-identifier -string "$team.xyz.pokebots.mobile" export/app.entitlements
     plutil -insert 'com\.apple\.developer\.team-identifier' -string "$team" export/app.entitlements
     plutil -insert get-task-allow -bool false export/app.entitlements
     plutil -insert beta-reports-active -bool true export/app.entitlements
+    plutil -insert aps-environment -string production export/app.entitlements
     cp "$POKEBOTS_IOS_PROFILE" "$app/embedded.mobileprovision"
     sign=(codesign --force --timestamp --generate-entitlement-der --keychain "$POKEBOTS_KEYCHAIN" --sign "Apple Distribution: Steven Molina ($team)")
     for item in "$app"/Frameworks/*; do "${sign[@]}" "$item"; done
@@ -124,6 +129,9 @@ case "${1:-}" in
     codesign --verify --deep --strict "$app"
     codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
     codesign -dv --verbose=4 "$app" 2>&1 | grep -F 'Authority=Apple Distribution'
+    signed_push=$(codesign -d --entitlements :- "$app" | plutil -extract aps-environment raw -)
+    [[ $signed_push == production ]]
+    echo "Verified signed aps-environment: $signed_push"
     (cd export && ditto -c -k --norsrc --keepParent Payload Pokebots.ipa)
     ;;
   ios-upload)

@@ -105,6 +105,7 @@ export const messages = {
     "Aperçu limité aux {rows} premières lignes et aux {columns} premières colonnes.",
   "mobile.chat.copyFailedMessage": "Veuillez réessayer.",
   "mobile.chat.message.copyFailed": "Impossible de copier le message",
+  "mobile.chat.message.startLoading": "Le début de ce message est en cours de chargement.",
   "mobile.chat.question.answerCancelled": "Annulé",
   "mobile.chat.question.answerExpired": "Expiré",
   "mobile.chat.question.answerSkipped": "Ignoré",

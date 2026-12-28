@@ -215,6 +215,8 @@ export function WorkspaceConversation(props: {
     failedModels,
     queues,
     queueWaits,
+    steerWaits,
+    sendSteerNow,
   } = useTurns();
   const {
     activeMessages,
@@ -878,6 +880,8 @@ export function WorkspaceConversation(props: {
         olderError={activeAgent() ? (conversations[activeAgent()?.id ?? ""]?.olderError ?? null) : null}
         queue={activeQueue()}
         queueWaits={queueWaits()}
+        steerWaits={steerWaits()}
+        onSendSteerNow={sendSteerNow}
         browserTabs={browserTabs()}
         activeBrowserTabId={activeBrowserTabId()}
         browserVisibilitySuspended={browserVisibilitySuspended()}

@@ -17,7 +17,7 @@ const meta = {
   title: "Conversation/MCP sign-in",
   component: McpSignInCard,
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <McpSignInCard {...args} />
     </main>
   ),
@@ -76,7 +76,7 @@ export const DirectSignIn: Story = {
       },
     };
     return (
-      <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+      <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
         <McpSignInCard
           name={row.name}
           address="https://mcp.firecrawl.dev/v2/mcp-oauth"
@@ -164,7 +164,7 @@ export const WebDirectSignIn: Story = {
       },
     });
     return (
-      <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+      <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
         <McpSignInCard
           name={row.name}
           address={row.url}

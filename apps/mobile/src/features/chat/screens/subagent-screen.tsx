@@ -149,7 +149,7 @@ export function SubagentScreen() {
             <SubagentStatusIcon status={subagent.status} colors={colors} size={20} />
           </View>
           <Typography.Heading type="h4" className="min-w-0 flex-1" selectable>
-            {subagent.title}
+            {text.sourceText(subagent.title)}
           </Typography.Heading>
         </View>
         <Typography.Paragraph type="body-sm" style={{ color: colors.muted, marginLeft: 30 }}>
@@ -201,7 +201,7 @@ export function SubagentScreen() {
             <TriangleAlert size={15} color={colors.danger} />
           </View>
           <Typography.Paragraph type="body-sm" selectable className="min-w-0 flex-1" style={{ color: colors.danger }}>
-            {subagent.error}
+            {text.sourceText(subagent.error)}
           </Typography.Paragraph>
         </View>
       ) : null}

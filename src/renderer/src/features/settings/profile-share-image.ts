@@ -69,14 +69,14 @@ function shareColors(): ShareColors {
     return value;
   };
   return {
-    surface: token("--openbot-paper"),
-    text: token("--openbot-paper-text"),
-    muted: token("--openbot-paper-text-muted"),
-    border: token("--openbot-paper-border"),
-    accent: token("--openbot-accent"),
-    accentSoft: token("--openbot-accent-soft"),
-    logo: token("--openbot-logo-production"),
-    logoEye: token("--openbot-logo-production-eye"),
+    surface: token("--pokebots-paper"),
+    text: token("--pokebots-paper-text"),
+    muted: token("--pokebots-paper-text-muted"),
+    border: token("--pokebots-paper-border"),
+    accent: token("--pokebots-accent"),
+    accentSoft: token("--pokebots-accent-soft"),
+    logo: token("--pokebots-logo-production"),
+    logoEye: token("--pokebots-logo-production-eye"),
   };
 }
 

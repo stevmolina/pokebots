@@ -764,6 +764,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runOn.memoryFree": "{value} RAM available",
   "mobile.agent.runOn.diskFree": "{value} disk free",
   "mobile.agent.runOn.threads": "{running}/{max} chats",
+  "mobile.agent.runOn.running": { one: "{count} running", other: "{count} running" },
   "mobile.agent.runOn.busySuggest": "{machine} is busy. Move to {target}?",
   "mobile.agent.runOn.offlineSendTitle": "{machine} is offline.",
   "mobile.agent.runOn.removedSendTitle": "This machine is no longer available.",

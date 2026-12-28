@@ -174,7 +174,7 @@ export const messages = {
     "Agentavatars bewegen hun gezicht terwijl de agents werken en rusten. Als dit uitstaat, blijven de gezichten stil en zweven de figuren op het welkomstscherm en het lege startscherm niet meer.",
   "mobile.settings.animations.textReveal": "Antwoorden animeren",
   "mobile.settings.animations.textRevealFooter":
-    "Een antwoord verschijnt woord voor woord en de ballon groeit vloeiend mee. Als dit uitstaat, wordt de tekst getoond zodra die binnenkomt.",
+    "Nieuwe woorden van een antwoord vervagen in beeld en de ballon groeit vloeiend mee. Als dit uitstaat, verschijnt de tekst zonder animatie.",
   "mobile.settings.animations.searchTransitions": "Zoekresultaten animeren",
   "mobile.settings.animations.searchTransitionsFooter":
     "Zoekresultaten en zoekberichten faden in en uit met een korte vervaging als ze veranderen. Als beweging beperkt is, faden ze alleen. Als dit uitstaat, veranderen ze direct.",

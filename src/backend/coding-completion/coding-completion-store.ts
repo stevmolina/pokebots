@@ -74,6 +74,7 @@ const WorkSchema = Schema.Struct({
       number: Schema.Int,
       status: Schema.NullOr(StatusSchema),
       source: Schema.Literals(["person", "opened", "agent"]),
+      confirmed: Schema.optionalKey(Schema.Literal(true)),
       addedAt: Schema.Finite,
       waitingSince: NullableTime,
     }),

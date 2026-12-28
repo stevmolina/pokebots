@@ -102,6 +102,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} bu mesajı başlamadan önce iptal etti. Mesajı yeniden gönderin.",
   "error.agent.toolLoopStopped":
     "{provider} başarısız bir adımı birçok kez tekrarladı, bu yüzden Pokebots bu turu durdurdu. Mesajı yeniden gönderin veya başka bir model seçin.",
+  "error.agent.subagentStoppedByUpdate": "Güncelleme bu alt aracıyı durdurdu.",
   "error.agent.answerCutOff": "Ajan yanıtını bitirmeden durdu, bu yüzden yanıt eksik. Mesajı yeniden gönderin.",
   "error.agent.compactionConnectionLost":
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin, ardından devam etmek için bir mesaj gönderin.",
@@ -198,7 +199,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     '"Yalnızca çalışma alanı" erişimli bir bot yalnızca kendi sunucusunda çalışır. Önce bot ayarlarında "Tam erişim" seçeneğini seçin.',
   "error.agent.autoUnavailable":
-    "Otomatik seçim için hazır makine yok. Bir makine seçin veya daha sonra tekrar deneyin. Yerel dosyalar ilk makinede kalır.",
+    "Hiçbir makine bunu otomatik olarak çalıştıramıyor. Sağlayıcıda oturum açıldığını kontrol edin veya bir makine seçin. Yerel dosyalar ilk makinede kalır.",
   "error.agent.runnerUnknown": "Bu sunucu o makineyi tanımıyor.",
   "error.agent.runnerNoProvider": "{machine}, {provider} çalıştıramaz. Başka bir model veya başka bir makine seç.",
   "error.agent.runnerRefused": "Bilgisayar bu oturumu çalıştırmadı: {reason}",

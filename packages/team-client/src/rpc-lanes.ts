@@ -6,6 +6,7 @@ import {
   AGENT_MEMORY_SELECTION_PAGE_ROUTE,
 } from "@pokebots/contracts/team-protocol/agent-memories-v1";
 import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
@@ -25,6 +26,7 @@ import { BROWSER_PROXIES_ROUTES } from "@pokebots/contracts/team-protocol/browse
 import { CHANNEL_PICTURE_ROUTES } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@pokebots/contracts/team-protocol/conversation-file-search-v1";
+import { isConversationPreviewPath } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
@@ -83,6 +85,7 @@ const BULK_POST_PATHS: ReadonlySet<string> = new Set([
   AGENT_TASKS_ROUTES.read,
   AGENT_TASKS_ROUTES.list,
   AGENT_TASKS_SUMMARY_ROUTES.summary,
+  AGENT_TASKS_SUMMARIES_ROUTES.list,
   AGENT_WORKERS_ROUTES.list,
   AGENT_THREAD_LINEAGE_ROUTES.list,
   AGENT_THREAD_PURPOSE_ROUTES.list,
@@ -160,6 +163,8 @@ export function isBulkRpcPath(path: string, method = "GET"): boolean {
   const verb = method.toUpperCase();
   const pathname = routePathname(path);
   if (verb === "GET") {
+    // A preview is small, and the reader waits for it: it must not queue behind the full page.
+    if (isConversationPreviewPath(path)) return false;
     return BULK_GET_PATHS.has(pathname) || BULK_GET_PATTERNS.some((pattern) => pattern.test(pathname));
   }
   if (verb === "POST") {

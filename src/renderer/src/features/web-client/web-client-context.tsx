@@ -8,6 +8,7 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AgentStatus,
+  AgentSteerWait,
   AttachmentSummary,
   BrowserControlState,
   BrowserTab,
@@ -36,6 +37,7 @@ import type {
 import {
   canAdministerServer,
   localQueueWaits,
+  localSteerWaits,
   openExchangesOutside,
   queueWaitsFromQueues,
   withModelSources,
@@ -46,6 +48,7 @@ import {
   type AgentActiveQueues,
 } from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import {
   AGENT_COLORS_CAPABILITY,
   AGENT_HIDDEN_CAPABILITY,
@@ -60,6 +63,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/mes
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
+import { settledPreview } from "@pokebots/team-client/conversation-preview";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
 import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
@@ -83,10 +87,12 @@ import {
 } from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { duplicateSection as duplicateSectionWith } from "@pokebots/ui/features/sidebar/duplicate-section";
+import { forgetSidebarRows } from "@pokebots/ui/features/sidebar/sidebar-chat-memory";
 import { currentText } from "@pokebots/ui/text";
-import { errorReference, type UserErrorDetails } from "@pokebots/user-errors";
-import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
+import { errorReference, referenceFrom, type UserErrorDetails } from "@pokebots/user-errors";
+import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
+import { noteAgentEvent, noteChatContent, noteChatOpen, noteChatOpenFailed } from "../../visible-timing";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -121,7 +127,7 @@ import {
   saveAgentPicture,
 } from "./web-agent-pictures";
 import { recordWebConnection } from "./web-connection-log";
-import { readCachedConversationPage, writeCachedConversationPage } from "./web-conversation-cache";
+import { createWebConversationCache, deleteSavedConversationPages } from "./web-conversation-cache";
 import type { WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
 import { WebHostOtherTabError, type WebHostState } from "./web-host-lock";
@@ -164,6 +170,11 @@ function emitSlowWebUiAction(
 
 interface WebConversation {
   page: ConversationPage | null;
+  /**
+   * The newest messages that fit a few kilobytes, shown until the first page comes. It is apart from
+   * `page`, so no cache, read mark, older read or streamed text takes it for the chat.
+   */
+  preview?: ConversationPage | undefined;
   /** The originals that a host page says are deleted, by id. */
   missingReferences?: Record<string, true>;
   draft: string;
@@ -247,6 +258,8 @@ interface WebWorkspaceState {
   queues: Record<string, QueueSnapshot>;
   /** The waiting messages that a host with `agent-queue-waits-v1` gave. */
   queueWaits: AgentQueueWait[];
+  /** The steered messages that a running turn did not read yet, from a host with `agent-steer-waits-v1`. */
+  steerWaits: AgentSteerWait[];
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
   prompts: Array<Extract<AgentEvent, { type: "prompt" }>>;
   /** The latest progress detail of each agent's running turn. */
@@ -262,6 +275,10 @@ interface WebWorkspaceState {
    */
   backgroundWork: Record<string, number>;
   hostBackgroundWork: Record<string, AgentRuntimeSnapshot["backgroundWork"]>;
+  /** The running turn of each agent's own chat, from the runtime snapshot. Null until the host sends one. */
+  activeTurns: Record<string, string> | null;
+  /** The failed last turn of each agent's own chat, from the runtime snapshot. Null until the host sends one. */
+  failedTurns: Record<string, string> | null;
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -367,6 +384,7 @@ export function createWebWorkspace(
     lastMainMessageAt: {},
     queues: {},
     queueWaits: [],
+    steerWaits: [],
     approvals: [],
     prompts: [],
     progress: {},
@@ -375,6 +393,8 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     hostBackgroundWork: {},
+    activeTurns: null,
+    failedTurns: null,
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -416,6 +436,9 @@ export function createWebWorkspace(
   });
   // Every progress line of the newest turns, by turn, for the steps under the activity line.
   const [stepLines, setStepLines] = createSignal<TurnStepLines>({});
+  /** The page of each chat that is not open. A closed chat loses its page when the cache drops it. */
+  const conversationCache = createWebConversationCache();
+  deleteSavedConversationPages();
   let generation = 0;
   let selectedId: string | null = null;
   let hostId: string | null = null;
@@ -448,10 +471,14 @@ export function createWebWorkspace(
   const queueListPending = new Set<string>();
   let queueWaitsRunning: number | null = null;
   let queueWaitsAgain = false;
+  let steerWaitsRunning: number | null = null;
+  let steerWaitsAgain = false;
   let queueListRunning: number | null = null;
   const readWrites = new Map<string, Promise<void>>();
-  /** The conversation reads in flight by agent, and the deltas that wait for them to finish. */
+  /** The latest-page reads in flight by agent. An older page never changes the live end of the chat. */
   const conversationReads = new Map<string, number>();
+  /** The preview reads in flight, by agent, with the generation that started them. */
+  const previewReads = new Map<string, number>();
   const olderConversationReads = new Map<string, number>();
   /** The latest-page reads in flight, by agent. See `loadLatest`. */
   const latestReads = new Map<string, { generation: number; opened: number | null; promise: Promise<void> }>();
@@ -461,9 +488,21 @@ export function createWebWorkspace(
   let prefetching: string | null = null;
   /** The newest read around a message for each agent. A newer jump or a return to the latest messages wins. */
   const aroundReads = new Map<string, number>();
-  /** The deltas that wait for the next frame, or for a read, with the generation that they came in. */
-  type QueuedDelta = { event: ConversationDeltaEvent; generation: number };
+  /**
+   * The deltas that wait for the next frame, or that came during a latest-page read, with the generation
+   * that they came in. `applied`: the loaded chat already shows it. See `applyLatestDeltas`.
+   */
+  type QueuedDelta = { event: ConversationDeltaEvent; generation: number; applied?: boolean };
   const heldDeltas = new Map<string, QueuedDelta[]>();
+  /**
+   * The last latest page of each agent, with its connection and the open that its read started in (null
+   * for a chat that was not open). Text that streamed after the page moves the chat on.
+   */
+  const latestPages = new Map<string, { generation: number; opened: number | null; revision: number }>();
+  const latestPage = (id: string) => {
+    const page = latestPages.get(id);
+    return page?.generation === generation ? page : undefined;
+  };
   let queuedDeltas: QueuedDelta[] = [];
   let cancelDeltaFrame: (() => void) | undefined;
   const hostEventListeners = new Set<(event: AgentEvent | TeamRealtimeEvent) => void>();
@@ -614,7 +653,9 @@ export function createWebWorkspace(
     {
       accountChanged: props.onSessionCheck,
       accessDenied(id, error) {
-        if (!disposed && id === hostId) blockAccess(error);
+        if (disposed) return;
+        if (id === hostId) blockAccess(error);
+        else forgetHostChats(id);
       },
       hostNotice(id, event, agents) {
         if (disposed) return;
@@ -638,7 +679,11 @@ export function createWebWorkspace(
             draft.hostBackgroundWork[id] = work;
           });
       },
-      hostSessionRevoked: () => void retryHosts(),
+      hostSessionRevoked(id) {
+        // The access of this account can be different now, so its chats load again when the host opens.
+        forgetHostChats(id);
+        void retryHosts();
+      },
       hostTaken(id) {
         if (disposed || id !== hostId) return;
         // The user moved the host to another tab. This tab waits for "Use here" and does not reconnect.
@@ -694,7 +739,6 @@ export function createWebWorkspace(
           if (update.state !== "online") {
             draft.approvals = [];
             draft.contextStates = {};
-            draft.backgroundWork = {};
             draft.threadContextStates = {};
             draft.prompts = [];
             draft.progress = {};
@@ -763,6 +807,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           loadQueueWaits();
+          loadSteerWaits();
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
             draft.lastMainMessageAt = Object.fromEntries(
@@ -792,6 +837,12 @@ export function createWebWorkspace(
               (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
             );
             draft.hostBackgroundWork[id] = event.snapshot.backgroundWork;
+            draft.activeTurns = Object.fromEntries(
+              event.snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId]),
+            );
+            draft.failedTurns = Object.fromEntries(
+              event.snapshot.failedTurns.map((turn) => [turn.agentId, turn.turnId]),
+            );
             // A host without `agent-background-work-v1` sends no list, so its chats show no waiting line.
             draft.backgroundWork = Object.fromEntries(
               (event.snapshot.backgroundWork ?? []).map((work) => [
@@ -830,14 +881,18 @@ export function createWebWorkspace(
             appendTurnStepLine(current, event.turnId, cleanAgentMessageText(event.detail), event.error),
           );
         } else if (event.type === "turn-started") {
+          noteAgentEvent(event);
           setState((draft) => {
             delete draft.progress[event.agentId];
           });
         } else if (event.type === "conversation-delta") {
+          noteAgentEvent(event);
           applyDelta(event);
         } else if (event.type === "turn-completed") {
+          noteAgentEvent(event);
           setState((draft) => {
             if (draft.progress[event.agentId]?.turnId === event.turnId) delete draft.progress[event.agentId];
+            if (draft.activeTurns?.[event.agentId] === event.turnId) delete draft.activeTurns[event.agentId];
             // The host closes each question that ends with its turn with `agent-input-resolved` before
             // this event. A question that is still here outlives its turn, and the user can answer it
             // later; the Team API does not mark it (#11440).
@@ -899,6 +954,7 @@ export function createWebWorkspace(
           loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
         }
         if (event.type === "queue-waits-changed") loadQueueWaits();
+        if (event.type === "steer-waits-changed") loadSteerWaits();
         if (event.type === "queue-changed") {
           const { snapshot } = event;
           queueRevisions.set(snapshot.agentId, (queueRevisions.get(snapshot.agentId) ?? 0) + 1);
@@ -1200,6 +1256,44 @@ export function createWebWorkspace(
       if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
     });
   }
+  /** Drops everything that this tab keeps of a host that is not open and whose access changed. */
+  function forgetHostChats(id: string): void {
+    conversationCache.keepAgents(id, []);
+    hostSnapshots.delete(id);
+    forgetSidebarRows((serverId) => serverId === id);
+  }
+  /** Keeps the newest page of a chat of the open host, and releases the pages that no longer fit. */
+  function cachePage(id: string, page: ConversationPage): void {
+    const openHostId = hostId;
+    if (!openHostId) return;
+    releasePages(
+      conversationCache.put(openHostId, id, page).flatMap((chat) => (chat.hostId === openHostId ? [chat.agentId] : [])),
+    );
+  }
+  /** Removes the pages of closed chats. A draft stays, and the chat loads again when it opens. */
+  function releasePages(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    setState((draft) => {
+      for (const id of ids) {
+        const item = draft.conversations[id];
+        if (item && id !== selectedId) item.page = null;
+      }
+    });
+  }
+  /** A closed chat as the cache has it. It reads its latest page when it opens, so it stays trimmed. */
+  function cachedConversation(cacheHostId: string, id: string, kept?: WebConversation): WebConversation {
+    const page = conversationCache.peek(cacheHostId, id);
+    const preview = page ? undefined : kept?.preview;
+    return {
+      page,
+      preview,
+      missingReferences: missingReplyOriginals(page ?? preview ?? { messages: [], references: {} }),
+      draft: kept?.draft ?? "",
+      attachments: kept?.attachments ?? [],
+      loading: false,
+      trimmed: true,
+    };
+  }
   function reconcileAgents(agents: ClientAgentSummary[]): void {
     const ids = new Set(agents.map((agent) => agent.id));
     const nextSelected = selectedId && ids.has(selectedId) ? selectedId : null;
@@ -1227,6 +1321,7 @@ export function createWebWorkspace(
         ),
       };
     });
+    if (hostId) releasePages(conversationCache.keepAgents(hostId, agents));
   }
   /** The connect to the saved server that the page starts beside its first server list read. */
   let earlyConnect: Promise<void> | null = null;
@@ -1262,6 +1357,9 @@ export function createWebWorkspace(
           props.accountId,
           hosts.map((host) => host.hostId),
         );
+        conversationCache.keepHosts(hosts.map((host) => host.hostId));
+        forgetSidebarRows((serverId) => !hosts.some((host) => host.hostId === serverId));
+        for (const id of hostSnapshots.keys()) if (!hosts.some((host) => host.hostId === id)) hostSnapshots.delete(id);
         keepCachedWorkflows(
           props.accountId,
           hosts.map((host) => host.hostId),
@@ -1291,9 +1389,12 @@ export function createWebWorkspace(
             draft.lastMainMessageAt = {};
             draft.queues = {};
             draft.queueWaits = [];
+            draft.steerWaits = [];
             draft.approvals = [];
             draft.contextStates = {};
             draft.backgroundWork = {};
+            draft.activeTurns = null;
+            draft.failedTurns = null;
             draft.threadContextStates = {};
             draft.prompts = [];
             draft.progress = {};
@@ -1422,6 +1523,7 @@ export function createWebWorkspace(
       deleteRemoteWorkspaceFrame(props.accountId, hostId);
       void deleteSavedServerPictures(props.accountId, hostId);
       deleteCachedWorkflows(hostId);
+      forgetHostChats(hostId);
     }
     generation += 1;
     selectedId = null;
@@ -1435,10 +1537,13 @@ export function createWebWorkspace(
       draft.lastMainMessageAt = {};
       draft.queues = {};
       draft.queueWaits = [];
+      draft.steerWaits = [];
       draft.selectedId = null;
       draft.approvals = [];
       draft.contextStates = {};
       draft.backgroundWork = {};
+      draft.activeTurns = null;
+      draft.failedTurns = null;
       draft.threadContextStates = {};
       draft.prompts = [];
       draft.progress = {};
@@ -1544,6 +1649,9 @@ export function createWebWorkspace(
       chatColors: typeof state.chatColors;
       memberId: typeof state.memberId;
       queues: typeof state.queues;
+      backgroundWork: typeof state.backgroundWork;
+      activeTurns: typeof state.activeTurns;
+      failedTurns: typeof state.failedTurns;
       hiddenIds: typeof state.hiddenIds;
     }
   >();
@@ -1557,10 +1665,18 @@ export function createWebWorkspace(
     const previousHostId = hostId;
     const sameHost = previousHostId === host.hostId;
     if (!sameHost && previousHostId && state.workspaceLoaded && state.agents.length > 0) {
+      const open = selectedId ? state.conversations[selectedId] : undefined;
+      if (selectedId && open?.page && !open.around) {
+        // The trim writes to the page, so it gets its own.
+        const closed = { ...open, page: { ...snapshot(open.page) } };
+        trimToLatestPage(closed);
+        conversationCache.put(previousHostId, selectedId, closed.page);
+      }
       const savedConversations: typeof state.conversations = {};
       for (const [id, conv] of Object.entries(state.conversations)) {
         savedConversations[id] = {
-          page: conv.page,
+          // The cache has the pages, with one limit for all hosts.
+          page: null,
           draft: conv.draft,
           attachments: [...conv.attachments],
           loading: false,
@@ -1583,6 +1699,9 @@ export function createWebWorkspace(
         },
         memberId: state.memberId,
         queues: { ...state.queues },
+        backgroundWork: { ...state.backgroundWork },
+        activeTurns: state.activeTurns && { ...state.activeTurns },
+        failedTurns: state.failedTurns && { ...state.failedTurns },
         hiddenIds: [...state.hiddenIds],
       });
     }
@@ -1600,6 +1719,17 @@ export function createWebWorkspace(
       (targetAgentId ? cached?.agents.find((agent) => agent.id === targetAgentId) : undefined) ??
       cached?.agents.find((agent) => agent.id === cached.selectedId) ??
       cached?.agents[0];
+    const cachedConversations: typeof state.conversations = {};
+    for (const [id, kept] of Object.entries(cached?.conversations ?? {})) {
+      const item = cachedConversation(host.hostId, id, kept);
+      const readState = cached?.reads[id];
+      if (item.page && readState) item.page.readState = readState;
+      cachedConversations[id] = item;
+    }
+    if (cachedSelected) {
+      const opened = cachedConversations[cachedSelected.id] ?? cachedConversation(host.hostId, cachedSelected.id);
+      cachedConversations[cachedSelected.id] = { ...opened, loading: !opened.page };
+    }
     const previousSelected =
       targetAgentId ?? (sameHost ? selectedId : null) ?? cachedSelected?.id ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
@@ -1627,18 +1757,10 @@ export function createWebWorkspace(
         draft.agentsFromFrame = false;
         draft.frameChannels = [];
         draft.selectedId = cachedSelected?.id ?? null;
-        draft.conversations = cached.conversations;
-        if (cachedSelected && !draft.conversations[cachedSelected.id]?.page) {
-          const cachedPage = readCachedConversationPage(props.accountId, host.hostId, cachedSelected.id);
-          draft.conversations[cachedSelected.id] = {
-            page: cachedPage,
-            draft: draft.conversations[cachedSelected.id]?.draft ?? "",
-            attachments: draft.conversations[cachedSelected.id]?.attachments ?? [],
-            loading: !cachedPage,
-          };
-        }
+        draft.conversations = cachedConversations;
         draft.queues = cached.queues;
         draft.queueWaits = [];
+        draft.steerWaits = [];
         draft.hiddenIds = cached.hiddenIds;
         draft.sidebarLayout = cached.sidebarLayout;
         draft.userHiddenAgents = cached.userHiddenAgents;
@@ -1671,6 +1793,7 @@ export function createWebWorkspace(
           draft.conversations = {};
           draft.queues = {};
           draft.queueWaits = [];
+          draft.steerWaits = [];
           draft.hiddenIds = [];
         }
         if (!keepWorkspace) {
@@ -1687,11 +1810,16 @@ export function createWebWorkspace(
           draft.presence = null;
         }
       }
-      if (!sameHost) draft.lastMainMessageAt = {};
+      if (!sameHost) {
+        draft.lastMainMessageAt = {};
+        // The same host keeps its last known work until its first snapshot, so a reconnect moves no chat.
+        draft.backgroundWork = cached?.backgroundWork ?? {};
+        draft.activeTurns = cached?.activeTurns ?? null;
+        draft.failedTurns = cached?.failedTurns ?? null;
+      }
       draft.hostRestart = plannedRestarts.onConnected(host.hostId);
       draft.approvals = [];
       draft.contextStates = {};
-      draft.backgroundWork = {};
       draft.threadContextStates = {};
       draft.prompts = [];
       draft.takeovers = [];
@@ -1787,13 +1915,8 @@ export function createWebWorkspace(
           );
           if (frameSelected) {
             draft.selectedId = frameSelected.id;
-            const cachedPage = readCachedConversationPage(props.accountId, host.hostId, frameSelected.id);
-            draft.conversations[frameSelected.id] ??= {
-              page: cachedPage,
-              draft: "",
-              attachments: [],
-              loading: !cachedPage,
-            };
+            const opened = cachedConversation(host.hostId, frameSelected.id);
+            draft.conversations[frameSelected.id] ??= { ...opened, loading: !opened.page };
           }
         });
         markRemoteSync("workspace-frame");
@@ -1832,6 +1955,9 @@ export function createWebWorkspace(
         if (unblocked) draft.recovery = null;
         draft.capabilities = capabilities;
         draft.agents = agents;
+        // An agent that left while this host was closed takes its chat with it.
+        const listed = new Set(agents.map((agent) => agent.id));
+        for (const id of Object.keys(draft.conversations)) if (!listed.has(id)) delete draft.conversations[id];
         draft.hostAgents[host.hostId] = agents;
         draft.agentsLoaded = true;
         draft.agentsFromFrame = false;
@@ -1843,6 +1969,7 @@ export function createWebWorkspace(
         draft.otherTab = false;
         draft.status = "online";
       });
+      releasePages(conversationCache.keepAgents(host.hostId, agents));
       syncedAt = Date.now();
       markRemoteSync("workspace-ready");
       if (gateTiming.startedAt > 0) {
@@ -1909,6 +2036,7 @@ export function createWebWorkspace(
       // The other queues only give the sidebar its marks.
       loadQueues(agents.flatMap((agent) => (agent.id === first?.id ? [] : [agent.id])));
       loadQueueWaits();
+      loadSteerWaits();
     } catch (error) {
       releaseFirstScreen();
       if (disposed || current !== generation) return;
@@ -2038,9 +2166,30 @@ export function createWebWorkspace(
       });
   }
 
+  /** Shows the newest messages of a chat with no page yet, while the page loads. */
+  function loadPreview(id: string): void {
+    const read = runtime.conversationPreview;
+    const current = generation;
+    if (!read || previewReads.get(id) === current) return;
+    previewReads.set(id, current);
+    void settledPreview(() => read(id)).then((answer) => {
+      if (previewReads.get(id) === current) previewReads.delete(id);
+      if (!answer || answer.agentId !== id || disposed || current !== generation) return;
+      const preview = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
+      setState((draft) => {
+        const item = draft.conversations[id];
+        if (!item || item.page) return;
+        item.preview = preview;
+        item.missingReferences = missingReplyOriginals(preview);
+        noteChatContent(id, preview.messages, "early");
+      });
+    });
+  }
+
   /** `quiet`: an early read in the background. Its failure leaves the conversation as it is. */
   async function load(id: string, older = false, quiet = false) {
     const current = generation;
+    const opened = selectedId === id ? openCount : null;
     const previous = state.conversations[id];
     // The cursor of a trimmed conversation is after a gap until a latest read gives the host's cursor.
     // When that read failed, the next older load reads the latest page again.
@@ -2051,7 +2200,9 @@ export function createWebWorkspace(
     const before = older ? (previous?.page?.pageInfo.olderCursor ?? undefined) : undefined;
     if (older && (!before || olderConversationReads.get(id) === current)) return;
     if (older) olderConversationReads.set(id, current);
-    conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
+    if (!older) conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
+    // Before the page: on a slow link, a preview after it is of no use.
+    if (!older && !previous?.page && (selectedId === id || prefetching === id)) loadPreview(id);
     if (older) {
       setState((draft) => {
         const item = draft.conversations[id];
@@ -2059,15 +2210,21 @@ export function createWebWorkspace(
       });
     }
     try {
-      const page = await runtime.conversation(id, before);
+      const answer = await runtime.conversation(id, before);
       if (disposed || current !== generation) return;
-      if (page.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
-      if (!older && state.host) writeCachedConversationPage(props.accountId, state.host.hostId, id, page);
+      if (answer.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      const page = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
+      if (!older) noteChatContent(id, page.messages, "early");
+      // False when the agent left during the read, or when the loaded page is newer.
+      let accepted = false;
       setState((draft) => {
         const item = draft.conversations[id];
         if (!item) return;
         const old = item.page?.threadId === page.threadId ? item.page : null;
-        if (old && page.revision < old.revision) return;
+        // Text that streamed during the read can move the chat past the page. The page is still newer than
+        // the last one, and the text after it follows below. A page from before the last one adds nothing.
+        const behind = old !== null && page.revision < old.revision;
+        if (!older && behind && page.revision < (latestPage(id)?.revision ?? old.revision)) return;
         // A trim or a latest read during this older read moved the cursor, so this page is not next.
         if (older && (item.trimmed || old?.pageInfo.olderCursor !== before)) return;
         // A trimmed conversation can be behind the host by more than one page, so its kept messages go.
@@ -2090,6 +2247,7 @@ export function createWebWorkspace(
         // A latest page that does not meet the loaded messages, after a long time with no connection,
         // replaces them: joined end to end, the two would hide the messages between with no sign.
         const pageIds = new Set(page.messages.map((message) => message.id));
+        const loadedIds = new Set((old?.messages ?? []).map((message) => message.id));
         const apart =
           merge === "latest" &&
           !around &&
@@ -2099,17 +2257,30 @@ export function createWebWorkspace(
           ...page,
           messages: around
             ? windowedSnapshotMessages(old?.messages ?? [], page.messages, { mode: "around", capped: true })
-            : mergeConversationPage(old?.messages ?? [], page.messages, apart ? "replace" : merge),
+            : mergeConversationPage(
+                old?.messages ?? [],
+                // The loaded copy of a message holds the text that streamed since, so an older page keeps it.
+                older ? page.messages.filter((message) => !loadedIds.has(message.id)) : page.messages,
+                apart ? "replace" : merge,
+              ),
           references: merge === "replace" ? page.references : { ...old?.references, ...page.references },
           pageInfo: merge === "latest" && !apart ? (old?.pageInfo ?? page.pageInfo) : page.pageInfo,
           // An older page has the thread's current revision but not its newest messages. The loaded
-          // newest messages keep their revision, so a delta held during this read still applies.
+          // newest messages keep their revision, so a delta that came during this read still applies.
           revision: older && old ? old.revision : page.revision,
+          ...(older && old ? { activeTurnId: old.activeTurnId } : {}),
         };
+        if (!older) {
+          latestPages.set(id, { generation, opened, revision: page.revision });
+          // The page of a read from before the open can miss text that streamed before the open. The text
+          // that came since then waits for the read of the open, or it would show with a gap.
+          if (opened === openCount) applyLatestDeltas(item, page.revision, heldDeltas.get(id) ?? [], pageIds);
+        }
         item.missingReferences = {
           ...(merge === "replace" ? {} : item.missingReferences),
           ...missingReplyOriginals(page),
         };
+        item.preview = undefined;
         if (!older && page.readState) draft.reads[id] = page.readState;
         // A conversation that closed during this read stays trimmed: it gets no new messages until it opens.
         if (!older && draft.selectedId === id) item.trimmed = false;
@@ -2117,11 +2288,22 @@ export function createWebWorkspace(
         item.loading = false;
         item.error = null;
         item.olderError = null;
+        accepted = true;
       });
+      if (accepted && !older) cachePage(id, page);
       if (!older)
         for (const messageId of openExchangesOutside(state.conversations[id]?.page?.messages ?? [], page.messages))
           refreshOpenExchange(id, messageId);
     } catch (error) {
+      if (!older && !disposed && current === generation && hostId && isRefusedRead(error)) {
+        conversationCache.forget(hostId, id);
+        setState((draft) => {
+          const item = draft.conversations[id];
+          if (!item) return;
+          item.page = null;
+          item.preview = undefined;
+        });
+      }
       // A failed early read must not show an error over the page that the open read loads.
       if (!quiet && !disposed && current === generation && !blockAccess(error))
         setState((draft) => {
@@ -2143,19 +2325,79 @@ export function createWebWorkspace(
           });
         }
       }
-      const reads = (conversationReads.get(id) ?? 1) - 1;
-      if (reads > 0) conversationReads.set(id, reads);
-      else {
-        conversationReads.delete(id);
-        const held = heldDeltas.get(id) ?? [];
-        heldDeltas.delete(id);
-        // The held deltas came before the queued ones, so they apply first.
-        if (held.length > 0) {
-          queuedDeltas = [...held, ...queuedDeltas];
-          cancelDeltaFrame ??= onNextFrame(flushDeltas);
-        }
-      }
+      if (!older) finishLatestRead(id);
     }
+  }
+  /** After the last latest-page read, the text that no page took applies, such as after a failed read. */
+  function finishLatestRead(id: string) {
+    const reads = (conversationReads.get(id) ?? 1) - 1;
+    if (reads > 0) {
+      conversationReads.set(id, reads);
+      return;
+    }
+    conversationReads.delete(id);
+    const held = heldDeltas.get(id);
+    heldDeltas.delete(id);
+    if (disposed || !held?.some((entry) => !entry.applied)) return;
+    let otherThread = false;
+    setState((draft) => {
+      const item = draft.conversations[id];
+      if (!item?.page) return;
+      const { threadId } = item.page;
+      otherThread = held.some((entry) => entry.generation === generation && entry.event.threadId !== threadId);
+      applyLatestDeltas(item, latestPage(id)?.revision ?? -1, held);
+    });
+    if (otherThread && id === selectedId) void refresh();
+  }
+  /**
+   * Applies the text that came during a latest-page read. `pageIds` are the messages that a page at
+   * `revision` just wrote: they take each later piece again. All other messages take only the pieces
+   * that they do not show, so no text is lost and none shows two times.
+   */
+  function applyLatestDeltas(
+    item: WebConversation,
+    revision: number,
+    entries: readonly QueuedDelta[],
+    pageIds?: ReadonlySet<string>,
+  ) {
+    const value = item.page;
+    if (!value) return;
+    const shown = new Set(value.messages.map((message) => message.id));
+    for (const entry of entries) {
+      const { event } = entry;
+      if (entry.generation !== generation || event.threadId !== value.threadId || event.revision <= revision) continue;
+      // A message that the page dropped and does not hold comes back with all of its text.
+      if (entry.applied && !pageIds?.has(event.messageId) && shown.has(event.messageId)) {
+        value.revision = Math.max(value.revision, event.revision);
+        continue;
+      }
+      appendDelta(item, event);
+      entry.applied = true;
+    }
+  }
+  function appendDelta(item: WebConversation, event: ConversationDeltaEvent) {
+    const value = item.page;
+    if (!value) return;
+    // The streamed message is at the end of the page.
+    const message = value.messages.findLast((entry) => entry.id === event.messageId);
+    if (message) {
+      message.text += event.delta;
+      message.status = "streaming";
+      if (event.itemType) message.itemType ??= event.itemType;
+    } else if (item.around) return;
+    else
+      value.messages.push({
+        id: event.messageId,
+        turnId: event.turnId,
+        author: "assistant",
+        source: "assistant",
+        text: event.delta,
+        createdAt: event.createdAt,
+        status: "streaming",
+        ...(event.itemType ? { itemType: event.itemType } : {}),
+      });
+    value.revision = Math.max(value.revision, event.revision);
+    value.activeTurnId = event.turnId;
   }
   /**
    * Queues streamed text for the selected conversation. Each frame applies the queued text in one
@@ -2167,57 +2409,44 @@ export function createWebWorkspace(
     cancelDeltaFrame ??= onNextFrame(flushDeltas);
   }
   /**
-   * Appends the queued text to the selected conversation without a read. A delta that arrives during
-   * a read waits for it: the page read may already hold the text, and its revision tells which
-   * deltas are newer. A delta for another thread asks for a read.
+   * Appends the queued text to the selected conversation without a read. During a latest-page read, text
+   * of a loaded message still shows at once, and the page takes each piece that is newer than itself
+   * (`applyLatestDeltas`). Text of a new message with no type waits for the page, which says whether it is
+   * an answer or a step, and so does all text until the first page of this open. A delta for another thread asks for a read.
    */
   function flushDeltas() {
     cancelDeltaFrame?.();
     cancelDeltaFrame = undefined;
     const queued = queuedDeltas;
     queuedDeltas = [];
-    const ready: ConversationDeltaEvent[] = [];
-    for (const entry of queued) {
-      const { event } = entry;
-      // A new connection or a closed chat reads its conversation again.
-      if (disposed || entry.generation !== generation || event.agentId !== selectedId) continue;
-      if (conversationReads.has(event.agentId)) {
-        const held = heldDeltas.get(event.agentId);
-        if (held) held.push(entry);
-        else heldDeltas.set(event.agentId, [entry]);
-      } else ready.push(event);
-    }
+    // A new connection or a closed chat reads its conversation again.
+    const ready = queued.filter(
+      (entry) => !disposed && entry.generation === generation && entry.event.agentId === selectedId,
+    );
     if (ready.length === 0) return;
     let otherThread = false;
     // The checks read the draft: a page that a read just wrote is not visible outside it until a flush.
     setState((draft) => {
-      for (const event of ready) {
+      for (const entry of ready) {
+        const { event } = entry;
+        const reading = conversationReads.has(event.agentId);
+        if (reading) {
+          const held = heldDeltas.get(event.agentId);
+          if (held) held.push(entry);
+          else heldDeltas.set(event.agentId, [entry]);
+        }
         const item = draft.conversations[event.agentId];
         const value = item?.page;
         if (!value) continue;
         if (value.threadId !== event.threadId) {
-          otherThread = true;
+          otherThread ||= !reading;
           continue;
         }
         if (event.revision <= value.revision) continue;
-        // The streamed message is at the end of the page.
-        const message = value.messages.findLast((entry) => entry.id === event.messageId);
-        if (message) {
-          message.text += event.delta;
-          message.status = "streaming";
-        } else if (item.around) continue;
-        else
-          value.messages.push({
-            id: event.messageId,
-            turnId: event.turnId,
-            author: "assistant",
-            source: "assistant",
-            text: event.delta,
-            createdAt: event.createdAt,
-            status: "streaming",
-          });
-        value.revision = event.revision;
-        value.activeTurnId = event.turnId;
+        if (reading && latestPage(event.agentId)?.opened !== openCount) continue;
+        if (reading && !event.itemType && !value.messages.some((message) => message.id === event.messageId)) continue;
+        appendDelta(item, event);
+        entry.applied = true;
       }
     });
     if (otherThread) void refresh();
@@ -2330,6 +2559,32 @@ export function createWebWorkspace(
       }
     })();
   }
+  /** Reads the steered messages that wait on a running step. A call during a read waits for one more read. */
+  function loadSteerWaits(): void {
+    if (!state.capabilities.includes(AGENT_STEER_WAITS_CAPABILITY)) return;
+    if (steerWaitsRunning === generation) {
+      steerWaitsAgain = true;
+      return;
+    }
+    const current = generation;
+    steerWaitsRunning = current;
+    void (async () => {
+      try {
+        do {
+          steerWaitsAgain = false;
+          const read = await runtime.steerWaits();
+          if (disposed || current !== generation) return;
+          setState((draft) => {
+            draft.steerWaits = localSteerWaits(read);
+          });
+        } while (steerWaitsAgain);
+      } catch {
+        // The next event or connect reads them again.
+      } finally {
+        if (steerWaitsRunning === current) steerWaitsRunning = null;
+      }
+    })();
+  }
   /** Sends one queue change for the selected agent. The host then sends the new queue as an event. */
   function changeQueue(change: (agentId: string) => Promise<void>) {
     const id = selectedId;
@@ -2340,43 +2595,46 @@ export function createWebWorkspace(
     });
   }
   async function select(id: string) {
-    const startedAt = performance.now();
     const current = generation;
+    if (selectedId !== id) noteChatOpen(id);
     selectedId = id;
     openCount += 1;
     if (partialQueues.has(id)) loadQueue(id);
     if (state.status === "online" && state.host)
       saveRemoteWorkspaceFrame(props.accountId, state.host.hostId, { selectedAgentId: id });
+    const openHostId = hostId;
+    if (openHostId) conversationCache.viewed(openHostId, id);
+    const left: { id: string; page: ConversationPage }[] = [];
     setState((draft) => {
       const previous = draft.selectedId;
       if (previous && previous !== id) {
         const closed = draft.conversations[previous];
-        if (closed) trimToLatestPage(closed);
+        if (closed) closed.preview = undefined;
+        if (closed?.around && openHostId) {
+          // A part around an older message is not the newest page, so the chat goes back to that one.
+          Object.assign(closed, cachedConversation(openHostId, previous, closed), { around: false });
+        } else if (closed?.page) {
+          trimToLatestPage(closed);
+          left.push({ id: previous, page: snapshot(closed.page) });
+        }
       }
       draft.selectedId = id;
       const existing = draft.conversations[id];
-      const cachedPage =
-        !existing?.page && state.host ? readCachedConversationPage(props.accountId, state.host.hostId, id) : null;
-      draft.conversations[id] ??= {
-        page: cachedPage,
-        draft: "",
-        attachments: [],
-        loading: !cachedPage,
-        ...(cachedPage ? { trimmed: true } : {}),
-      };
-      if (cachedPage && !draft.conversations[id].page) {
-        draft.conversations[id].page = cachedPage;
-        draft.conversations[id].trimmed = true;
-      }
+      if (!existing?.page && openHostId) draft.conversations[id] = cachedConversation(openHostId, id, existing);
+      draft.conversations[id] ??= { page: null, draft: "", attachments: [], loading: true };
       draft.conversations[id].loading = !draft.conversations[id].page;
       draft.conversations[id].error = null;
+      const page = draft.conversations[id].page;
+      if (page) noteChatContent(id, page.messages, "kept");
     });
+    for (const closed of left) cachePage(closed.id, closed.page);
     try {
       await loadLatest(id, false);
       if (!disposed && current === generation && selectedId === id) {
-        emitSlowWebUiAction("open-agent", startedAt, performance.now() - startedAt);
+        noteChatContent(id, state.conversations[id]?.page?.messages ?? [], "fresh");
       }
     } catch (error) {
+      noteChatOpenFailed(id);
       if (disposed || current !== generation) return;
       report(error);
     }
@@ -2522,6 +2780,7 @@ export function createWebWorkspace(
       receiveChatColors(chatColors);
       loadQueues(agents.map((agent) => agent.id));
       loadQueueWaits();
+      loadSteerWaits();
       loadReads();
       if (!selectedId && agents[0]) await select(agents[0].id);
       await refresh();
@@ -2776,6 +3035,9 @@ export function createWebWorkspace(
     window.addEventListener("blur", pageFocus);
     return () => {
       disposed = true;
+      conversationCache.clear();
+      hostSnapshots.clear();
+      forgetSidebarRows();
       plannedRestarts.dispose();
       generation += 1;
       cancelDeltaFrame?.();
@@ -2854,6 +3116,8 @@ export function createWebWorkspace(
         }),
       );
     },
+    sendSteerNow: ({ agentId, deliveryId, turnId }: AgentSteerWait) =>
+      runtime.sendSteerNow({ agentId, deliveryId, expectedTurnId: turnId }),
     reorderQueue: (deliveryIds: string[]) => changeQueue((agentId) => runtime.reorderQueue({ agentId, deliveryIds })),
     async updateQueued(
       deliveryId: string,
@@ -2893,7 +3157,10 @@ export function createWebWorkspace(
       if (state.status !== "online" || !remove || !state.capabilities.includes(MESSAGE_DELETE_CAPABILITY))
         throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
       const current = generation;
+      const deletedHostId = hostId;
       await remove({ kind: "agent", agentId, messageId });
+      // Also after a reconnect or a change of host: the message is gone on the host that had it.
+      if (!disposed && deletedHostId) conversationCache.deleteMessage(deletedHostId, agentId, messageId);
       if (disposed || current !== generation) return;
       // Text that waits for a frame or a read must not add the deleted message again.
       const kept = (entry: QueuedDelta) => entry.event.agentId !== agentId || entry.event.messageId !== messageId;
@@ -3052,8 +3319,10 @@ export function createWebWorkspace(
       if (!state.agents.some((agent) => agent.id === agentId)) return;
       const current = generation;
       const wasSelected = selectedId === agentId;
+      const deletedHostId = hostId;
       try {
         await runtime.deleteAgent(agentId);
+        if (deletedHostId) conversationCache.forget(deletedHostId, agentId);
         preferences.removePinnedSidebarItemEverywhere({ kind: "agent", id: agentId });
         if (disposed || current !== generation) return;
         const agents = await runtime.listAgents();
@@ -3128,9 +3397,10 @@ export function createWebWorkspace(
         if (readAround && state.capabilities.includes("conversation-pagination")) {
           const request = (aroundReads.get(id) ?? 0) + 1;
           aroundReads.set(id, request);
-          const page = await readAround(id, messageId);
+          const answer = await readAround(id, messageId);
           if (disposed || current !== generation || selectedId !== id || aroundReads.get(id) !== request) return false;
           if (loaded()) return true;
+          const page = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
           if (page.agentId !== id || !page.messages.some((message) => message.id === messageId)) return false;
           setState((draft) => {
             const item = draft.conversations[id];
@@ -3265,6 +3535,12 @@ export function createWebWorkspace(
 
 /** A focus within this time after a full read of an online host does not read it again. */
 const FOCUS_RESYNC_MS = 30_000;
+
+/** The host says that this account cannot read the chat, or that the chat is gone. */
+function isRefusedRead(error: unknown): boolean {
+  const reference = errorReference(error);
+  return reference === referenceFrom("http", 403) || reference === referenceFrom("http", 404);
+}
 
 /** The agent whose conversation an event changes, for the events that can change it. */
 function changedConversation(event: AgentEvent | TeamRealtimeEvent): string | undefined {

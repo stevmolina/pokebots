@@ -22,6 +22,7 @@ import {
 } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import { agentForOwnChat, agentForThread, sessionPlacementOf, threadRuntime } from "../agent-tasks/thread-runtime";
+import { sessionRunOn, threadAwaitsAuto } from "../agent-threads/session-placement";
 import type { ChannelService } from "../channel-service";
 import type { CodingTurnBlock } from "../coding-completion/coding-chats";
 import { deliverySender } from "../conversation-snapshots";
@@ -30,6 +31,8 @@ import { channelLane, type DeliveryContext, laneChannelId, type MailboxStore, ME
 import type { MessagingThreads } from "../messaging/messaging-threads";
 import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
+import { RunnerFullError } from "../session-runner/remote-session-client";
+import type { AutoPlacement } from "../session-runner/session-runner-port";
 import {
   BRAIN_START_CONTEXT_WAIT_MS,
   type BrainStartContextSource,
@@ -71,7 +74,7 @@ import {
 } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import type { DeliveryStart } from "./turn-lifecycle";
-import { TurnSlots } from "./turn-slots";
+import { type LaneMachine, TurnSlots } from "./turn-slots";
 import type { ThreadAccount, UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, workspaceWritableRoots } from "./workspace-sandbox";
 
@@ -205,6 +208,16 @@ export interface DrainHooks {
   requestStarts?(context: DeliveryContext): void;
   /** The criteria of open coding work for this chat, when its provider session does not have them. */
   codingBlock?(agentId: string, taskId: string | null, providerThreadId: string): CodingTurnBlock | null;
+  /** Where the first turn of a task that waits for Auto can start now. No side effects. */
+  autoPlacement(agentId: string, taskId: string): AutoPlacement;
+  /** Saves the machine that Auto chose, just before the first turn of the task starts. */
+  commitAutoPlacement(agentId: string, taskId: string, runOn: string | null): void;
+  /** How many more turns can start on this runner now. */
+  runnerStartRoom(runOn: string): number;
+  /** Tells the host of a turn that starts on this machine (null is this server). Returns the release. */
+  reserveHostTurn(runOn: string | null): () => void;
+  /** The runner answered that it runs as many turns as it allows. */
+  turnRefusedAsFull(runOn: string): void;
 }
 
 /** The tasks of the agents, as the drain reads them. */
@@ -378,6 +391,8 @@ export class DrainScheduler {
     this.#messaging = options.messaging;
     this.#slots = new TurnSlots({
       budget: () => this.#memory.turnBudget(),
+      machine: (key) => this.#machineOf(laneOf(key)),
+      room: (runOn) => (runOn === null ? this.#memory.startRoom() : this.#hooks.runnerStartRoom(runOn)),
       agentId: (key) => laneOf(key).agentId,
       runsForPerson: (key) => {
         const { agentId, taskId } = laneOf(key);
@@ -406,9 +421,10 @@ export class DrainScheduler {
       isWaiting: (key) => {
         const lane = laneOf(key);
         return (
+          // The hold checks scan sibling threads. An empty queue never competes for a slot.
+          this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null &&
           this.#mayStartNow(lane) &&
-          this.#memory.mayDrain(lane.agentId) &&
-          this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null
+          this.#memory.mayDrain(this.#machineOf(lane))
         );
       },
       head: (key) => {
@@ -426,6 +442,49 @@ export class DrainScheduler {
           );
       },
     });
+  }
+
+  /** The Auto answer for the task of this lane while it waits for a machine, or null. */
+  #autoPlacement(lane: Lane): AutoPlacement | null {
+    const taskId = laneTaskId(lane);
+    // A lane with nothing queued asks for no machine.
+    if (taskId === null || !this.#mailbox.nextQueued(lane.agentId, taskId) || !this.#awaitsAuto(taskId)) return null;
+    return this.#hooks.autoPlacement(lane.agentId, taskId);
+  }
+
+  /** The chats and tasks whose turn starts now. One that waits for Auto has no machine to count on. */
+  startingThreads(): { agentId: string; threadId: string | null }[] {
+    return [...this.#drainingLanes].flatMap((key): { agentId: string; threadId: string | null }[] => {
+      const lane = laneOf(key);
+      const taskId = laneTaskId(lane);
+      if (taskId === null) return lane.taskId === null ? [{ agentId: lane.agentId, threadId: null }] : [];
+      const threadId = this.#tasks.threadId(taskId);
+      return threadId === null || threadAwaitsAuto(this.#store.database, threadId)
+        ? []
+        : [{ agentId: lane.agentId, threadId }];
+    });
+  }
+
+  #awaitsAuto(taskId: string): boolean {
+    const threadId = this.#tasks.threadId(taskId);
+    return threadId !== null && threadAwaitsAuto(this.#store.database, threadId);
+  }
+
+  /** The machine whose resources the next turn of this lane uses, as `startDelivery` places it. */
+  #machineOf(lane: Lane): LaneMachine {
+    const { agentId, taskId } = lane;
+    // Channel and messaging turns always run on this server.
+    if (taskId === MESSAGING_LANE || laneChannelId(taskId) !== null) return null;
+    if (taskId === null) {
+      const head = this.#mailbox.nextQueued(agentId, null);
+      // So does a routine run in its own session.
+      if (head && this.#runsInOwnSession(head)) return null;
+      return sessionRunOn(this.#store.database, agentId, null);
+    }
+    const auto = this.#autoPlacement(lane);
+    if (auto) return auto.state === "ready" ? auto.runOn : undefined;
+    const threadId = this.#tasks.threadId(taskId);
+    return threadId === null ? null : sessionRunOn(this.#store.database, agentId, threadId);
   }
 
   #fromPerson(delivery: QueueDelivery, lane: string | null): boolean {
@@ -590,8 +649,10 @@ export class DrainScheduler {
     }
     // No turn starts on a provider that waits for a sign-in, so its messages wait for the sign-in
     // rather than fail (#4326). The provider runtime schedules the drain again when it is signed in.
+    // A task that waits for Auto can go to a machine that is signed in, so this server's sign-in does not hold it.
     if (
       laneAgent &&
+      !(ownTaskId !== null && this.#awaitsAuto(ownTaskId)) &&
       this.#providers.signInRequired(providerForAgent(laneAgent)) &&
       this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery)
     )
@@ -657,7 +718,7 @@ export class DrainScheduler {
     const lane = { agentId, taskId };
     if (!this.#mailbox.nextQueued(agentId, taskId)) return null;
     // In the order of the drain. `#heldByMachine` is not called here: it records the lane as waiting.
-    const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
+    const heldByMachine = !this.#memory.mayDrain(this.#machineOf(lane)) || this.#slotWaiters.has(laneKey(lane));
     return this.#heldBy(lane) ?? this.#providerHold(agentId, taskId) ?? (heldByMachine ? "machine" : null);
   }
 
@@ -698,10 +759,15 @@ export class DrainScheduler {
   #waitReason(lane: Lane): AgentQueueWaitReason | null {
     const hold = this.#heldBy(lane) ?? this.#providerHold(lane.agentId, laneTaskId(lane));
     switch (hold) {
-      case null:
-        if (!this.#memory.mayDrain(lane.agentId)) return "low-memory";
+      case null: {
+        const auto = this.#autoPlacement(lane);
+        if (auto?.state === "offline") return "other";
+        if (auto?.state === "unavailable") return "sign-in";
+        if (auto?.state === "busy") return "server-full";
+        if (!this.#memory.mayDrain(this.#machineOf(lane))) return "low-memory";
         if (!this.#slotWaiters.has(laneKey(lane))) return null;
         return this.#slots.agentShareFull(laneKey(lane)) ? "agent-busy" : "server-full";
+      }
       case "usage-limit":
       case "sign-in":
         return hold;
@@ -832,8 +898,11 @@ export class DrainScheduler {
     for (const taskId of this.#hooks.pendingRuntimeTaskIds(agentId))
       this.#hooks.followPendingTaskRuntime(agentId, taskId);
     if (movingAgent) return;
-    for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
-      if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
+    // One read of each lane for all of them: many waiting chats would otherwise read each other again.
+    this.#slots.round(() => {
+      for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
+        if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
+    });
   }
 
   /** True when a move for a usage limit started: the move schedules the agent again when it ends. */
@@ -952,12 +1021,16 @@ export class DrainScheduler {
    * about the memory, and a lane held by the slots waits for the next free slot.
    */
   #heldByMachine(lane: Lane): boolean {
-    if (!this.#memory.mayDrain(lane.agentId)) {
+    if (!this.#memory.mayDrain(this.#machineOf(lane))) {
       if (this.#mailbox.nextQueued(lane.agentId, lane.taskId)) this.#memory.held(lane.agentId);
       return true;
     }
     const key = laneKey(lane);
-    if (this.#slots.mayStart(key)) return false;
+    const startedAt = performance.now();
+    const mayStart = this.#slots.mayStart(key);
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= 500) logger.warn("Slow turn slot check.", { durationMs, mayStart });
+    if (mayStart) return false;
     this.#slotWaiters.add(key);
     return true;
   }
@@ -1012,7 +1085,7 @@ export class DrainScheduler {
       // is still in memory. Otherwise its deliveries end as their last turn did, and the drain runs again.
       // One that a restart into an update stopped keeps its mark in the database, and always runs.
       const planNote = context.planContinuation?.restarted
-        ? restartContinuationPrompt()
+        ? restartContinuationPrompt(context.planContinuation)
         : context.planContinuation?.queued
           ? this.#planContinuation.claim(
               agentId,
@@ -1072,6 +1145,16 @@ export class DrainScheduler {
           this.#usageLimits.runtimeTryStarted(
             agentForThread(this.#store.database, owner, this.#tasks.threadId(taskId)),
           );
+      }
+      // Right before the start reads the placement, so a person can choose a machine until now.
+      const auto = this.#autoPlacement(lane);
+      if (auto && ownTaskId !== null) {
+        // The answer can differ from the one of the check above.
+        if (auto.state !== "ready") {
+          this.#slotWaiters.add(key);
+          return;
+        }
+        this.#hooks.commitAutoPlacement(agentId, ownTaskId, auto.runOn);
       }
       yield* this.startDelivery(context, planNote ?? undefined);
     }).pipe(
@@ -1175,9 +1258,13 @@ export class DrainScheduler {
     // lands in that wait closes the session and drops the routing to it, and the turn that arrives
     // afterwards runs where no completion can be delivered, holding the queue of this agent.
     let releaseRuntimeRefresh: () => void = () => {};
-    // Synchronously, before the first await, so the next drain already counts this turn's memory.
+    // Channel and messaging work, and a routine run in its own session in the chat, stay on this server.
+    const placedThread = taskId === null ? null : this.#tasks.threadId(taskId);
+    const staysHome = channelDelivery || messagingDelivery || (taskId === null ? ownSession : placedThread === null);
+    const runOn = staysHome ? null : sessionRunOn(this.#store.database, delivery.recipientAgentId, placedThread);
+    // Synchronously, before the first await, so the next drain already counts this turn's resources.
     // Released in the `finally` when no turn starts: a start that fails uses no provider memory.
-    const releaseReservation = this.#memory.reserveTurn();
+    const releaseReservation = this.#reserveTurn(runOn);
     let turnMayRun = false;
     // The provider process, or its account check, did not start. Nothing reached the model.
     let providerStartFailed = false;
@@ -1676,6 +1763,14 @@ export class DrainScheduler {
             this.scheduleDrain(delivery.recipientAgentId);
             return;
           }
+          // The runner filled up after the check of its room. Nothing ran, so the messages wait.
+          if (error instanceof RunnerFullError && runOn !== null) {
+            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+            this.#hooks.turnRefusedAsFull(runOn);
+            this.#slotWaiters.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
+            return;
+          }
           // The provider started a turn of its own after the check above, or the start found the
           // agent's provider signed out. Nothing ran, and `mayDrain` holds the messages until that turn
           // ends or the provider is signed in again.
@@ -1879,6 +1974,16 @@ export class DrainScheduler {
       ),
     );
   }, Effect.uninterruptible);
+
+  /** Counts a turn that starts now against the resources of its machine. Returns the release. */
+  #reserveTurn(runOn: string | null): () => void {
+    const releaseMemory = runOn === null ? this.#memory.reserveTurn() : null;
+    const releaseHost = this.#hooks.reserveHostTurn(runOn);
+    return () => {
+      releaseMemory?.();
+      releaseHost();
+    };
+  }
 
   /** Sends the agent that asked the note that its request failed. A failed note does not stop the drain. */
   #answerFailedRequest(deliveryId: string, agentId: string): Effect.Effect<void> {

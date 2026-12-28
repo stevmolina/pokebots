@@ -1,7 +1,8 @@
 import type { AgentProviderRef } from "@pokebots/contracts/agent-providers";
-import { isNarrationItemId, showsNarration } from "@pokebots/contracts/conversation-narration";
+import { isNarrationItemId, showsNarration, streamingAnswerWaits } from "@pokebots/contracts/conversation-narration";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { formatMessageTime } from "../../app-message-projection";
+import { isTurnAnswer } from "./turn-steps";
 
 /**
  * The narration of a `thinking` row as rows of their own, in order. A row is still a step of the
@@ -33,6 +34,90 @@ export function narrationRows(thinking: AgentMessage, provider: AgentProviderRef
     });
   }
   return rows;
+}
+
+/** Agent text that the host still writes. A plan, the subagents, a card and an image show while they run. */
+export function streamsText(message: AgentMessage): boolean {
+  return (
+    message.author === "agent" &&
+    message.streaming === true &&
+    message.kind === "text" &&
+    !message.imageGeneration &&
+    !message.videoGeneration
+  );
+}
+
+/** When each turn of a channel got its first answer. */
+export function channelAnswerTimes(messages: readonly AgentMessage[]): ReadonlyMap<string, string> {
+  const times = new Map<string, string>();
+  for (const message of messages)
+    if (
+      message.turnId &&
+      message.createdAt &&
+      message.body.trim() &&
+      isTurnAnswer(message) &&
+      !times.has(message.turnId)
+    )
+      times.set(message.turnId, message.createdAt);
+  return times;
+}
+
+/**
+ * The progress updates of a channel member's turn. A channel folds the text that a member writes after
+ * its answer into the steps, such as a "Done." (channel-service). It is not progress, so it stays in
+ * the steps. A file that the agent attaches while it works has no text and does not end the turn.
+ */
+export function channelNarrationRows(
+  thinking: AgentMessage,
+  provider: AgentProviderRef | undefined,
+  answerTimes: ReadonlyMap<string, string>,
+): AgentMessage[] {
+  const answeredAt = thinking.turnId ? answerTimes.get(thinking.turnId) : undefined;
+  return narrationRows(thinking, provider).filter(
+    (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,
+  );
+}
+
+/**
+ * The rows of a thread beside a "natural" chat, with the progress updates of the chat (`scroll-store`):
+ * an agent's side thread keeps a turn's updates together, except those written after a steer. In a
+ * thread of a channel, members work at the same time, so each update goes where its time puts it.
+ * Text that the host still writes waits as it does in the chat (`streamingAnswerWaits`).
+ */
+export function threadProgressRows(
+  messages: readonly AgentMessage[],
+  thread: {
+    /** The provider that wrote a thinking row, which tells its narration from its thinking. */
+    provider: (thinking: AgentMessage) => AgentProviderRef | undefined;
+    /** Whether the host can still write this message. */
+    writtenNow: (message: AgentMessage) => boolean;
+    channel: boolean;
+  },
+): AgentMessage[] {
+  const answerTimes = thread.channel ? channelAnswerTimes(messages) : undefined;
+  const turns: AgentMessage[][] = [];
+  const listed = messages.flatMap((message) => {
+    if (message.kind !== "thinking") return [message];
+    if (answerTimes) {
+      turns.push(channelNarrationRows(message, thread.provider(message), answerTimes));
+      return [];
+    }
+    // The view draws the steps row only for a finished turn with no answer. It stays under the updates.
+    const rows = [...narrationRows(message, thread.provider(message)), message];
+    turns.push(rows);
+    return rows;
+  });
+  const placed = thread.channel ? placeTurnRowsByTime(listed, turns) : placeUpdatesAfterSteers(listed, turns);
+  // A channel gets each message from its host in full, so text with no type there is an answer.
+  const untyped = thread.channel ? "agentMessage" : undefined;
+  return placed.filter(
+    (row) =>
+      !(
+        streamsText(row) &&
+        thread.writtenNow(row) &&
+        streamingAnswerWaits({ itemType: row.itemType ?? untyped, text: row.body })
+      ),
+  );
 }
 
 /**

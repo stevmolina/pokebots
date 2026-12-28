@@ -121,7 +121,7 @@ design when the app changes. Delete a concept or prototype story when its decisi
 Use `lucide-solid` icons, and reuse a suitable one before adding an inline SVG or a local icon
 component — document the exception next to any custom icon. The `:root` properties in
 `packages/brand/src/tokens.css` are the palette, shared with the web and mobile apps: use the
-closest semantic `--openbot-*` token, including opacity variants, instead of a colour literal, and
+closest semantic `--pokebots-*` token, including opacity variants, instead of a colour literal, and
 add a token only for a new semantic role — there, not in a renderer stylesheet. A token whose dark
 value does not read on a light canvas also needs a value in `tokens-light.css`; a surface that stays
 light in both themes uses the `paper-*` tokens, not the inverted `*-on-light` ones. Keep compatibility

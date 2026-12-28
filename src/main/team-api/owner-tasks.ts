@@ -15,6 +15,10 @@ export function withoutOwnerTasks(snapshot: AgentTasksSnapshot, hidden: Hidden):
 export function memberAgentTasks(tasks: TeamApiAgentTasks, hidden: Hidden): TeamApiAgentTasks {
   return {
     listTasks: (agentId) => withoutOwnerTasks(tasks.listTasks(agentId), hidden),
+    taskLists: () => {
+      const list = tasks.taskLists();
+      return (agentId) => withoutOwnerTasks(list(agentId), hidden);
+    },
     launchedTaskIds: () => tasks.launchedTaskIds(),
     orphanTaskIds: (agentId) => tasks.orphanTaskIds(agentId),
     listTaskReads: (...input) => tasks.listTaskReads(...input).filter((read) => !hidden(read.taskId)),

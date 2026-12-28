@@ -367,12 +367,20 @@ export class AgentTasks implements TaskLanes {
   }
 
   snapshot(agentId: string): AgentTasksSnapshot {
+    return this.snapshots()(agentId);
+  }
+
+  /**
+   * Reads the lists of many agents in one go. The scan of all deliveries for the awaited requests runs once,
+   * so use the result at once and do not keep it.
+   */
+  snapshots(): (agentId: string) => AgentTasksSnapshot {
     const awaited = this.#mailbox.awaitedThreadRequests();
-    return {
+    return (agentId) => ({
       agentId,
       tasks: this.#listed(agentId).map((task) => this.#publicTask(task, awaited)),
       limit: this.limit(agentId),
-    };
+    });
   }
 
   /**

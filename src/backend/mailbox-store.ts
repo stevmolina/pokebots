@@ -40,6 +40,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { isAutomaticSender } from "./agent/automatic-senders";
+import type { StoppedWork } from "./agent/restart-checkpoint";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -210,6 +211,10 @@ interface PlanContinuationMarker {
    * needs nothing from memory, so it also runs after one more restart and before other messages.
    */
   restarted?: true;
+  /** With `restarted`: the subagents and commands that stopped with the restart, for the note. */
+  work?: StoppedWork[];
+  /** With `restarted`: the turn had ended, and only its background work stopped. */
+  background?: true;
 }
 
 interface StoredDelivery {
@@ -256,6 +261,7 @@ interface ConversationIndexEntry {
  * the main thread of a busy server busy (#11884).
  */
 interface ConversationIndex {
+  version: number;
   state: StoredState;
   messages: StoredMessage[];
   deliveries: StoredDelivery[];
@@ -443,6 +449,7 @@ export class MailboxStore {
    * A change that waits to be saved has row marks, so no index of it is kept.
    */
   #keptConversationIndex: ConversationIndex | undefined;
+  #conversationIndexes = 0;
   /**
    * O(1) lookup index of all drafts, message attachments, and generated attachments in `#state`,
    * invalidated whenever `#persist` or `#clearChanges` runs (and bypassed if unsaved attachment
@@ -1500,6 +1507,17 @@ export class MailboxStore {
     });
   }
 
+  /** The text and the attachments of all messages that wait in one lane: one turn can take several. */
+  queuedWork(agentId: string, taskId: string | null): { text: string; attachments: number } {
+    const messages = this.#messagesById();
+    const waiting = this.#queuedFor(agentId).filter((delivery) => this.#laneOf(delivery, messages) === taskId);
+    const read = waiting.map((delivery) => this.#requireMessage(delivery.messageId, messages));
+    return {
+      text: read.map((message) => message.text).join("\n"),
+      attachments: read.reduce((count, message) => count + message.attachments.length, 0),
+    };
+  }
+
   /** The queued deliveries of one lane, without those that wait for their automatic plan continuation. */
   laneQueuedIds(agentId: string, taskId: string | null): string[] {
     const messages = this.#messagesById();
@@ -2073,12 +2091,24 @@ export class MailboxStore {
   }
 
   /**
+   * Names the saved mailbox state: two calls that give the same version have the same messages,
+   * deliveries, queue positions and reactions. Null while a change waits to be saved.
+   */
+  conversationVersion(): number | null {
+    return this.#hasUnsavedChanges() ? null : this.#conversationIndex().version;
+  }
+
+  #hasUnsavedChanges(): boolean {
+    return Object.values(this.#changes).some((keys) => keys.size > 0);
+  }
+
+  /**
    * The index of the current mailbox state. A change that is not saved yet can still be undone, so
    * the store keeps an index only while no change waits.
    */
   #conversationIndex(): ConversationIndex {
     const state = this.#state;
-    const unsaved = Object.values(this.#changes).some((keys) => keys.size > 0);
+    const unsaved = this.#hasUnsavedChanges();
     const kept = this.#keptConversationIndex;
     if (
       !unsaved &&
@@ -2094,7 +2124,9 @@ export class MailboxStore {
       deliveries.push(delivery);
       deliveriesByMessage.set(delivery.messageId, deliveries);
     }
+    this.#conversationIndexes += 1;
     const index: ConversationIndex = {
+      version: this.#conversationIndexes,
       state,
       messages: state.messages,
       deliveries: state.deliveries,
@@ -3822,6 +3854,75 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  /**
+   * The steers of a turn that a person interrupted so that they run now, which the provider answers in
+   * the turn `nextTurnId`. They leave the interrupted turn before it ends, so its end does not end them.
+   */
+  carrySteers = Effect.fn("MailboxStore.carrySteers")(function* (
+    this: MailboxStore,
+    agentId: string,
+    turnId: string,
+    nextTurnId: string,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    yield* this.#updateSteersOf(agentId, turnId, deliveryIds, (delivery) => {
+      Object.assign(delivery, { status: "running", turnId: nextTurnId, error: null });
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  /** The steers that an interrupted turn did not read, at the front of the queue in the order they came. */
+  requeueUnreadSteers = Effect.fn("MailboxStore.requeueUnreadSteers")(function* (
+    this: MailboxStore,
+    agentId: string,
+    turnId: string,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    const first = Math.min(
+      0,
+      ...this.#state.deliveries
+        .filter((delivery) => delivery.recipientAgentId === agentId && delivery.status === "queued")
+        .map((delivery) => delivery.queueOrder),
+    );
+    yield* this.#updateSteersOf(agentId, turnId, deliveryIds, (delivery, index) => {
+      Object.assign(delivery, {
+        status: "queued",
+        turnId: null,
+        error: null,
+        queueOrder: first - deliveryIds.length + index,
+      });
+      delete delivery.steeredAt;
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  /** Changes the steers of this turn that did not end yet, and saves them together. */
+  #updateSteersOf(
+    agentId: string,
+    turnId: string,
+    deliveryIds: readonly string[],
+    update: (delivery: StoredDelivery, index: number) => void,
+  ): Effect.Effect<void, StoredStateFailure> {
+    return Effect.try({
+      try: () => {
+        let changed = false;
+        for (const [index, deliveryId] of deliveryIds.entries()) {
+          const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
+          if (
+            delivery?.recipientAgentId !== agentId ||
+            delivery.turnId !== turnId ||
+            delivery.steeredAt === undefined ||
+            (delivery.status !== "starting" && delivery.status !== "running")
+          )
+            continue;
+          update(delivery, index);
+          this.#changes.deliveryIds.add(delivery.id);
+          changed = true;
+        }
+        if (changed) this.#persist("delivery.updated");
+      },
+      catch: (cause) => new StoredStateFailure({ cause }),
+    });
+  }
+
   /** Says why a message sent to steer waits in the queue. A message that has left the queue keeps its state. */
   markSteerFallback = Effect.fn("MailboxStore.markSteerFallback")(function* (
     this: MailboxStore,
@@ -3925,26 +4026,67 @@ export class MailboxStore {
 
   /**
    * A delivery whose turn a restart into an update stopped, back at its place in the queue, so the agent
-   * continues by itself. As `requeueForPlan`, the queue shows it as running.
+   * continues by itself. As `requeueForPlan`, the queue shows it as running. With `background`, the
+   * delivery had completed, and the background work of its turn stopped. `key` records the continuation.
    */
   requeueForRestart = Effect.fn("MailboxStore.requeueForRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
     turnId: string,
+    options: { key?: string; work?: readonly StoppedWork[]; background?: true } = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const turnIds = this.#state.deliveries.find((candidate) => candidate.id === deliveryId)?.planContinuation
-        ?.turnIds;
-      yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
+      const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
+      // Before the update, so that its write stores the key too.
+      if (options.key && delivery) this.#state.idempotency[options.key] = delivery.messageId;
+      const turnIds = delivery?.planContinuation?.turnIds;
+      const work = options.work?.map(({ kind, taskId, toolUseId, title, unnamed }) => ({
+        kind,
+        taskId,
+        toolUseId,
+        title,
+        ...(unnamed ? { unnamed } : {}),
+      }));
+      yield* this.#updateDeliveryEffect(deliveryId, options.background ? ["completed"] : ["starting", "running"], {
         status: "queued",
         turnId: null,
         error: null,
-        planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true, restarted: true },
+        planContinuation: {
+          turnIds: [...new Set([...(turnIds ?? []), turnId])],
+          queued: true,
+          restarted: true,
+          ...(work?.length ? { work } : {}),
+          ...(options.background ? { background: true as const } : {}),
+        },
       });
     } catch (cause) {
+      if (options.key) delete this.#state.idempotency[options.key];
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  /** Whether `requeueForRestart` stored a continuation with this key. */
+  restartContinued(key: string): boolean {
+    return this.#state.idempotency[key] !== undefined;
+  }
+
+  /** The completed delivery of this agent to continue: one of a turn in `turnIds`, else the newest that `matches`. */
+  lastCompletedDelivery(
+    agentId: string,
+    turnIds: readonly string[],
+    matches: (deliveryId: string) => boolean,
+  ): { id: string; turnId: string } | null {
+    const completed = this.#state.deliveries.flatMap((delivery) =>
+      delivery.recipientAgentId === agentId && delivery.status === "completed" && delivery.turnId
+        ? [{ id: delivery.id, turnId: delivery.turnId, createdAt: delivery.createdAt }]
+        : [],
+    );
+    completed.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const found =
+      completed.find((delivery) => turnIds.includes(delivery.turnId) && matches(delivery.id)) ??
+      completed.find((delivery) => matches(delivery.id));
+    return found ? { id: found.id, turnId: found.turnId } : null;
+  }
 
   /**
    * Ends the deliveries of this lane that wait for an automatic plan continuation that will not run:

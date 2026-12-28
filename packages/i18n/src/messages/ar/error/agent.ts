@@ -92,6 +92,7 @@ export const messages = {
   "error.agent.promptCancelled": "ألغى {provider} هذه الرسالة قبل أن تبدأ. أرسل الرسالة مرة أخرى.",
   "error.agent.toolLoopStopped":
     "كرر {provider} خطوة فاشلة مرات كثيرة، لذلك أوقف Pokebots هذا الدور. أرسل الرسالة مرة أخرى، أو اختر نموذجًا آخر.",
+  "error.agent.subagentStoppedByUpdate": "أوقف التحديث هذا الوكيل الفرعي.",
   "error.agent.answerCutOff": "توقف الوكيل قبل أن ينهي إجابته، لذلك الإجابة غير كاملة. أرسل الرسالة مرة أخرى.",
   "error.agent.compactionConnectionLost":
     "توقف الاتصال أثناء ضغط الوكيل لسياقه، لذلك توقفت المهمة. تحقق من اتصالك بالإنترنت، ثم أرسل رسالة للمتابعة.",
@@ -192,7 +193,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "يعمل البوت ذو وصول «مساحة العمل فقط» على خادمه فقط. اختر «وصول كامل» في إعدادات البوت أولًا.",
   "error.agent.autoUnavailable":
-    "لا يوجد جهاز جاهز للاختيار التلقائي. اختر جهازًا أو أعد المحاولة لاحقًا. تبقى الملفات المحلية على الجهاز الأصلي.",
+    "لا يمكن لأي جهاز تشغيل هذا بالوضع التلقائي. تحقّق من تسجيل الدخول إلى المزوّد، أو اختر جهازًا. تبقى الملفات المحلية على الجهاز الأصلي.",
   "error.agent.runnerUnknown": "هذا الخادم لا يعرف ذلك الجهاز.",
   "error.agent.runnerNoProvider": "لا يمكن لـ {machine} تشغيل {provider}. اختر نموذجًا آخر أو جهازًا آخر.",
   "error.agent.runnerRefused": "لم يشغّل الكمبيوتر هذه الجلسة: {reason}",

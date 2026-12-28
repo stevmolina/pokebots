@@ -142,7 +142,7 @@ export function RoutineWebhookTrigger({
 }) {
   const { t } = useText();
   const { copied, copy } = useCopy();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const [eventsOpen, setEventsOpen] = useState(false);
   const update = (id: string, change: Partial<FilterDraft>) =>
     onFiltersChange(filters.map((item) => (item.id === id ? { ...item, ...change } : item)));

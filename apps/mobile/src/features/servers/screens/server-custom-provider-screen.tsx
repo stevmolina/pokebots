@@ -157,7 +157,7 @@ function CustomProviderPresets({
   customAgents: boolean;
 }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <SettingsContent>
       <Stack.Screen options={{ title: t("mobile.server.customProviders.add") }} />

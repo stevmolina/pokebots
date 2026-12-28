@@ -772,7 +772,7 @@ export const ChatComposer = memo(function ChatComposer({
   // The card opens above the bar, so the plus stays in view. It turns into a close mark on the
   // card's own progress, so a dismissal turns it back frame by frame.
   // The bar shows no ring, so the plus warns when the context nears its limit. The menu row gives the number.
-  const [warningColor, dangerColor] = useCSSVariable(["--openbot-warning", "--openbot-danger"]);
+  const [warningColor, dangerColor] = useCSSVariable(["--pokebots-warning", "--pokebots-danger"]);
   const contextAlert =
     contextMeter && !contextMeter.compacting && (contextMeter.level === "warning" || contextMeter.level === "danger")
       ? contextMeter

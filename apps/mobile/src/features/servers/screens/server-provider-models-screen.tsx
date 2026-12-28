@@ -33,7 +33,7 @@ const END_DISTANCE = 600;
  */
 export function ServerProviderModelsScreen() {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const [foreground, muted] = useThemeColor(["foreground", "muted"]);
   const params = useLocalSearchParams<{ serverId: string; provider: string }>();
   const serverId = params.serverId;

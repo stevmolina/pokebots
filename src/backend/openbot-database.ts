@@ -16,7 +16,11 @@ import type {
 import { AgentHistoryQueries, type AgentHistorySelection } from "./database/agent-history-queries";
 import { type AgentModelChange, AgentRoster } from "./database/agent-roster";
 import { AgentUsage } from "./database/agent-usage";
-import { type ConversationMarkerExclusions, ConversationQueries } from "./database/conversation-queries";
+import {
+  type ConversationMarkerExclusions,
+  type ConversationPageOptions,
+  ConversationQueries,
+} from "./database/conversation-queries";
 import { ConversationWriter } from "./database/conversation-writer";
 import { DatabaseCore, type DatabaseCoreOptions, type OrchestrationEventInput } from "./database/database-core";
 import { deletedThreadMessageIds, threadMessageIds } from "./database/deleted-thread-messages";
@@ -238,6 +242,10 @@ export class OpenBotDatabase {
     return this.#conversations.readConversationRevision(agentId, threadId);
   }
 
+  conversationVersion(agentId: string, threadId: string | null): string | null {
+    return this.#conversations.conversationVersion(agentId, threadId);
+  }
+
   readConversationRuntime(
     agentId: string,
     threadId: string | null,
@@ -290,7 +298,7 @@ export class OpenBotDatabase {
     threadId: string | null,
     anchor: ConversationPageAnchor = { type: "latest" },
     requestedLimit = 50,
-    options: ConversationMarkerExclusions = {},
+    options: ConversationPageOptions = {},
   ): ConversationPage {
     return this.#conversations.readConversationPage(agentId, threadId, anchor, requestedLimit, options);
   }

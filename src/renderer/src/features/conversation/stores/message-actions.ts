@@ -135,6 +135,10 @@ export function createMessageActions(deps: MessageActionsDeps) {
     if (!text && !message.attachments?.length) return false;
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
+    if (message.partial) {
+      deps.setComposerError(t("chat.preview.copyLater"), target);
+      return false;
+    }
     try {
       if (message.attachments?.length)
         await copyMessageWithAttachments(

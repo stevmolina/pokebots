@@ -87,6 +87,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} 在开始处理前取消了这条消息。请重新发送消息。",
   "error.agent.toolLoopStopped":
     "{provider} 多次重复了一个失败的步骤，因此 Pokebots 停止了该轮次。请重新发送消息，或选择其他模型。",
+  "error.agent.subagentStoppedByUpdate": "更新停止了此子智能体。",
   "error.agent.answerCutOff": "智能体在完成回答之前停止了，因此回答不完整。请重新发送消息。",
   "error.agent.compactionConnectionLost":
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，然后发送消息以继续。",
@@ -178,7 +179,8 @@ export const messages = {
   "error.agent.runnerNotAllowed":
     "此电脑无法运行此机器人的会话。只有拥有该电脑的成员可以选择它，且仅限于该成员是唯一成员的服务器。",
   "error.agent.runnerNeedsFullAccess": "“仅工作区”访问的机器人只在它的服务器上运行。请先在机器人设置中选择“完全访问”。",
-  "error.agent.autoUnavailable": "没有可供自动选择的机器。请选择一台机器或稍后重试。本地文件会保留在原来的机器上。",
+  "error.agent.autoUnavailable":
+    "没有机器能以自动方式运行。请检查是否已登录服务商，或选择一台机器。本地文件会保留在原来的机器上。",
   "error.agent.runnerUnknown": "此服务器不认识该机器。",
   "error.agent.runnerNoProvider": "{machine} 无法运行 {provider}。请选择其他模型或其他机器。",
   "error.agent.runnerRefused": "该电脑未运行此会话：{reason}",

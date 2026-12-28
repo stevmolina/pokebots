@@ -2,7 +2,7 @@
    agent chat's size and optical offset, so the two indicators only differ in how many faces they
    hold. */
 .agent-activity-content.channel-activity-content {
-  padding-inline-start: var(--openbot-space-0-5);
+  padding-inline-start: var(--pokebots-space-0-5);
 }
 
 .channel-activity-faces {
@@ -12,18 +12,18 @@
 }
 .channel-activity-faces .agent-activity-avatar {
   transition:
-    transform var(--openbot-duration-overlay) var(--openbot-ease-out),
-    opacity var(--openbot-duration-overlay) var(--openbot-ease-out),
-    margin-inline-end var(--openbot-duration-overlay) var(--openbot-ease-in-out);
+    transform var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    opacity var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    margin-inline-end var(--pokebots-duration-overlay) var(--pokebots-ease-in-out);
 }
 .channel-activity-faces .agent-activity-avatar + .agent-activity-avatar {
-  margin-inline-start: calc(-1 * var(--openbot-space-2));
+  margin-inline-start: calc(-1 * var(--pokebots-space-2));
 }
 /* A member that stops while others work: its face shrinks to its lower edge, as the whole line's face
    does on exit, and its stacked width (32px less the 8px overlap) closes, so the faces after it slide
    into its place. */
 .channel-activity-faces .channel-activity-face-leaving {
-  margin-inline-end: calc(-1 * var(--openbot-space-6));
+  margin-inline-end: calc(-1 * var(--pokebots-space-6));
   opacity: 0;
   transform: translateY(4px) scale(0.6);
 }
@@ -37,16 +37,16 @@
 .channel-activity-names {
   flex: 0 1 auto;
   min-width: 0;
-  margin-inline-start: var(--openbot-space-2);
+  margin-inline-start: var(--pokebots-space-2);
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .channel-activity-name {
-  color: var(--channel-activity-name-color, var(--openbot-text-muted));
+  color: var(--channel-activity-name-color, var(--pokebots-text-muted));
 }
 /* In a narrow pane, long names end in an ellipsis before the short label wraps. */
 .channel-activity-content .agent-activity-label {
@@ -60,15 +60,15 @@
   position: relative;
   max-height: 35dvh;
   overflow-y: auto;
-  margin: calc(-1 * var(--openbot-space-6)) var(--openbot-space-3) calc(-1 * var(--openbot-radius-lg));
-  border-radius: var(--openbot-radius-lg) var(--openbot-radius-lg) var(--openbot-radius-md) var(--openbot-radius-md);
+  margin: calc(-1 * var(--pokebots-space-6)) var(--pokebots-space-3) calc(-1 * var(--pokebots-radius-lg));
+  border-radius: var(--pokebots-radius-lg) var(--pokebots-radius-lg) var(--pokebots-radius-md) var(--pokebots-radius-md);
   /* A quiet card, not a colored bar: 6 % ink, a hairline, and the one ink color for the text. */
-  background: color-mix(in srgb, var(--openbot-text-primary) 6%, var(--openbot-bg-canvas));
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
-  -webkit-backdrop-filter: blur(var(--openbot-space-3));
-  backdrop-filter: blur(var(--openbot-space-3));
-  padding-bottom: var(--openbot-radius-lg);
-  color: var(--openbot-text-primary);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 6%, var(--pokebots-bg-canvas));
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--pokebots-text-primary) 12%, transparent);
+  -webkit-backdrop-filter: blur(var(--pokebots-space-3));
+  backdrop-filter: blur(var(--pokebots-space-3));
+  padding-bottom: var(--pokebots-radius-lg);
+  color: var(--pokebots-text-primary);
 }
 
 /* Under the waiting block, the panel covers that block's lower edge, as the queue does, instead of
@@ -81,13 +81,13 @@
 .channel-paused-task {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
   justify-content: space-between;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 .channel-paused-task + .channel-paused-task {
-  border-top: 0.5px solid color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
+  border-top: 0.5px solid color-mix(in srgb, var(--pokebots-text-primary) 12%, transparent);
 }
 .channel-paused-task-text {
   min-width: 0;
@@ -96,27 +96,27 @@
 .channel-paused-task-subject {
   margin: 0;
   overflow: hidden;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .channel-paused-task-reason {
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 .channel-paused-task-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
 }
 .channel-paused-task-actions .ui-button {
-  background: var(--openbot-bg-surface);
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-surface);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--pokebots-text-primary) 12%, transparent);
+  color: var(--pokebots-text-primary);
 }
 .channel-paused-task-actions .ui-button:hover {
-  background: var(--openbot-bg-control-hover);
+  background: var(--pokebots-bg-control-hover);
 }

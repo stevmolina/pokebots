@@ -1,7 +1,9 @@
+// It can serve a built Storybook itself: `--static-root=storybook-static`.
 // Checks that the reader can scroll away from a reply that is still arriving, and from new messages
 // that arrive in a burst, in a running Storybook that renders the real agent chat and channel chat
 // against the preview mock. Read-only. Pass the URL that `bun run storybook` reports:
-// `bun scripts/chat-scroll-streaming-e2e.ts --storybook=http://localhost:6006 [--stories=burst,channel]`.
+// `bun scripts/chat-scroll-streaming-e2e.ts --storybook=http://localhost:6006 [--stories=burst,channel]
+// [--browser-executable=<path>]`.
 // The chat must follow new content while the reader is at the bottom, also after a sideways swipe, stay
 // at the bottom across growth while a turn runs, hold still after a short scroll up and after a long
 // one, follow again when the reader goes back to the bottom, hold still after a scroll up with the
@@ -10,14 +12,17 @@
 // control above the view, as Tab or a screen reader makes, must hold the chat still. A focus that
 // returns to a control above the view without a scroll, as a closed dialog or menu gives it, must not
 // stop the follow.
+// The reader-control checks also hold a frame for 400ms after the input, as a busy computer does, and grow
+// the chat before the browser reports the scroll. They cover a small move back down, a code block that
+// scrolls inside the chat, older pages, a late picture, a resize, and the side thread of an agent.
 // It checks histories of 40 rows, which the chats draw whole, and of 120, which they virtualize.
 // Writes .openbot-build/chat-scroll-streaming-e2e/report.json and one screenshot per story.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { chromium, type Page } from "playwright-core";
 
-const OUT = resolve(import.meta.dirname, "../.openbot-build/chat-scroll-streaming-e2e");
+const OUT = resolve(import.meta.dirname, `../.openbot-build/chat-scroll-streaming-e2e${process.env.OUT_SUFFIX ?? ""}`);
 const SCROLL = ".conversation-scroll";
 const AGENT_COMPOSER = ".composer [contenteditable='true']";
 const REPLY = '[data-chat-search-message="reading-history-reply"]';
@@ -49,15 +54,30 @@ const STORIES: StoryCase[] = [
   { id: "conversation-channel--reply-burst-while-reading-history", composer: AGENT_COMPOSER },
   { id: "conversation-channel--reply-burst-while-reading-long-history", composer: AGENT_COMPOSER },
 ];
-/* Enough growth for several reveal steps of a reply, several resizes of the thinking line, or several new rows. */
+/* Enough growth for several additions to a reply, several resizes of the thinking line, or several new rows. */
 const GROWTH = 400;
 const TOLERANCE = 2;
-const storybook = option("storybook");
-assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports.");
+/* The most frames in a row that a chat can be away from the bottom while it glides to a new message. */
+const GLIDE_FRAMES = 12;
+const staticRoot = option("static-root");
+const server = staticRoot ? serveStatic(resolve(staticRoot)) : undefined;
+const storybook = option("storybook") ?? server?.url.origin;
+assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook` reports, or --static-root=<dir>.");
 const filters = option("stories")?.split(",");
 
 function option(name: string): string | undefined {
   return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+}
+
+function serveStatic(root: string) {
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = resolve(root, `.${new URL(request.url).pathname}`);
+      return path.startsWith(root + sep) ? new Response(Bun.file(path)) : new Response(null, { status: 404 });
+    },
+  });
 }
 
 interface Position {
@@ -100,10 +120,11 @@ interface StoryResult {
 
 interface Report {
   stories: Record<string, StoryResult>;
+  readerControl: Record<string, Partial<HoldResult> & { error?: string }>;
   passed: boolean;
 }
 
-const report: Report = { stories: {}, passed: false };
+const report: Report = { stories: {}, readerControl: {}, passed: false };
 
 /* The anchor is the given element, or the row with this index. */
 function position(page: Page, story: StoryCase, anchorIndex?: string): Promise<Position> {
@@ -152,29 +173,32 @@ async function waitForGrowth(page: Page, story: StoryCase): Promise<void> {
 }
 
 /*
- * An input, then the scroll event that moves the chat in its direction. A scroll event that the chat's
- * own follow queued before the input can arrive first.
+ * An input, then the first frame in which the chat has moved in its direction.
  */
 async function scrollWith(page: Page, up: boolean, input: () => Promise<void>): Promise<void> {
-  // The renderer can still be busy with a reply. Wait until it has installed the listener
+  // The renderer can still be busy with a reply. Wait until it watches the position
   // before sending the input, or the scroll can finish before the test starts watching.
   const ready = await page.evaluateHandle(
     ({ scrollSelector, towardTop }) => {
       const scroll = document.querySelector<HTMLElement>(scrollSelector);
       if (!scroll) throw new Error("The conversation is missing.");
       const from = scroll.scrollTop;
+      // The position of each frame, not the scroll event: an event that an earlier scroll queued can take this one's.
       const scrolled = new Promise<void>((resolve, reject) => {
-        const abort = setTimeout(() => {
-          scroll.removeEventListener("scroll", onScroll);
-          reject(new Error(`No scroll from ${from}. Position is ${scroll.scrollTop}.`));
-        }, 15_000);
-        const onScroll = () => {
-          if (towardTop ? scroll.scrollTop >= from : scroll.scrollTop <= from) return;
-          scroll.removeEventListener("scroll", onScroll);
-          clearTimeout(abort);
-          resolve();
+        const end = performance.now() + 15_000;
+        let last = from;
+        const step = () => {
+          // The chat can follow new content before it gets the input, so each frame compares with the one
+          // before. Content that gets shorter moves the chat up too, but leaves it at the bottom.
+          const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop;
+          const moved = scroll.scrollTop - last;
+          last = scroll.scrollTop;
+          if (towardTop ? moved < 0 && remaining > 2 : moved > 0) resolve();
+          else if (performance.now() > end)
+            reject(new Error(`No scroll from ${from}. Position is ${scroll.scrollTop}.`));
+          else requestAnimationFrame(step);
         };
-        scroll.addEventListener("scroll", onScroll);
+        requestAnimationFrame(step);
       });
       return { scrolled };
     },
@@ -256,14 +280,17 @@ async function assertStaysAtBottom(page: Page, story: StoryCase): Promise<Bottom
   assert.ok(grew && samples.length >= 2, `${story.id}: the chat did not grow at the bottom.`);
   let maxRemaining = 0;
   let minScrollTopDelta = 0;
+  let framesAway = 0;
   for (let index = 1; index < samples.length; index += 1) {
     const previous = samples[index - 1];
     const current = samples[index];
     if (!previous || !current) continue;
     maxRemaining = Math.max(maxRemaining, current.remaining);
     minScrollTopDelta = Math.min(minScrollTopDelta, current.scrollTop - previous.scrollTop);
+    // A glide to a new message covers its distance in frames, also when the frames are slow.
+    framesAway = current.remaining > 80 ? framesAway + 1 : 0;
     assert.ok(
-      current.remaining <= 80 || previous.remaining <= 80,
+      framesAway <= GLIDE_FRAMES,
       `${story.id}: the chat left the bottom while a turn ran (remaining ${current.remaining}).`,
     );
     assert.ok(current.scrollTop + TOLERANCE >= previous.scrollTop, `${story.id}: the chat jumped up while a turn ran.`);
@@ -322,7 +349,7 @@ async function newMessageCount(page: Page): Promise<number> {
 
 async function openStory(page: Page, story: StoryCase): Promise<void> {
   await page.goto(`${storybook}/iframe.html?id=${story.id}&viewMode=story`);
-  await page.locator(`${SCROLL} [data-index]`).first().waitFor();
+  await page.locator(`${SCROLL} .virtual-chat-row`).first().waitFor();
 }
 
 async function checkStory(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
@@ -402,26 +429,264 @@ async function checkRailJump(page: Page, story: StoryCase, result: StoryResult):
   assertHolds(story.id, "a jump with the scroll rail", result.railJump);
 }
 
-mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
-const smoothBrowser = await chromium.launch({ channel: "chrome" });
-try {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
-  const smoothPage = await smoothBrowser.newPage({ viewport: { width: 1200, height: 860 } });
-  for (const story of STORIES.filter(
-    (candidate) => !filters || filters.some((filter) => candidate.id.includes(filter)),
-  )) {
-    const result: StoryResult = {};
-    report.stories[story.id] = result;
-    // Each story is checked, so one run shows every chat that fails.
-    try {
-      await checkStory(page, story, result);
-      await checkRailJump(smoothPage, story, result);
-    } catch (cause) {
-      result.error = cause instanceof Error ? cause.message : String(cause);
+const READER_STORY: StoryCase = {
+  id: "conversation-conversation--reader-control-while-streaming",
+  anchor: REPLY,
+};
+const THREAD_STORY: StoryCase = { id: "conversation-conversation--reader-control-in-thread", anchor: REPLY };
+const CODE = `${SCROLL} [data-chat-search-message="reader-control-code"] .message-code-scroll`;
+
+/* Holds the page for 400ms in the next input, so the scroll event comes later than it does on a free computer. */
+function stallNextInput(page: Page, type: "wheel" | "keydown"): Promise<void> {
+  return page.evaluate((type) => {
+    addEventListener(
+      type,
+      () => {
+        const end = performance.now() + 400;
+        while (performance.now() < end);
+      },
+      { once: true, passive: true },
+    );
+  }, type);
+}
+
+/* New content that arrives in the task after the input, before the browser reports the scroll. */
+function growOnNextWheel(page: Page): Promise<void> {
+  return page.evaluate((selector) => {
+    const last = [...document.querySelectorAll<HTMLElement>(`${selector} [data-chat-search-message]`)].at(-1);
+    if (!last) throw new Error("The conversation has no rows.");
+    addEventListener(
+      "wheel",
+      () => {
+        last.style.paddingBottom = `${(Number.parseFloat(last.style.paddingBottom) || 0) + 120}px`;
+      },
+      { once: true, passive: true },
+    );
+  }, SCROLL);
+}
+
+const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
+
+function anchorTop(page: Page, selector: string): Promise<number> {
+  return page.evaluate((selector) => {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error(`${selector} is missing.`);
+    return element.getBoundingClientRect().top;
+  }, selector);
+}
+
+async function centreMouse(page: Page): Promise<{ x: number; y: number }> {
+  const box = await page.locator(SCROLL).boundingBox();
+  assert.ok(box, "The conversation has no box.");
+  const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(centre.x, centre.y);
+  return centre;
+}
+
+async function settle(page: Page, frames = 20): Promise<void> {
+  await page.evaluate(
+    (frames) =>
+      new Promise<void>((done) => {
+        const step = (left: number) => (left === 0 ? done() : requestAnimationFrame(() => step(left - 1)));
+        step(frames);
+      }),
+    frames,
+  );
+}
+
+interface ReaderCheck {
+  story: StoryCase;
+  name: string;
+  /* The reply is too far below to be on the page, so it cannot grow. The scroll checks the place itself. */
+  replyAway?: boolean;
+  /* Leaves the reader at a place. The chat must hold it while the reply grows. */
+  scroll: (page: Page) => Promise<void>;
+}
+
+const codeScrollTop = (page: Page) => page.locator(CODE).evaluate((element) => element.scrollTop);
+
+/* A click and a key, not the wheel: a browser keeps sending a wheel to the part that the last one scrolled. */
+async function pageUp(page: Page): Promise<void> {
+  const { x, y } = await centreMouse(page);
+  await page.mouse.click(x, y);
+  await scrollWith(page, true, () => page.keyboard.press("PageUp"));
+}
+
+/* Puts a message at a distance from the top of the view, after the reader left the bottom. */
+async function showAtTop(page: Page, selector: string): Promise<void> {
+  await pageUp(page);
+  await page.locator(selector).evaluate((element) => element.scrollIntoView({ block: "start" }));
+  await settle(page);
+}
+
+const SHARED_SCROLLS: Array<[string, ReaderCheck["scroll"]]> = [
+  ["a short scroll up", (page) => page.mouse.wheel(0, -40)],
+  [
+    "a scroll up on a busy page",
+    async (page) => {
+      await stallNextInput(page, "wheel");
+      await page.mouse.wheel(0, -40);
+    },
+  ],
+  [
+    "a scroll up as content arrives",
+    async (page) => {
+      await growOnNextWheel(page);
+      await page.mouse.wheel(0, -40);
+    },
+  ],
+  [
+    "a small move back down",
+    async (page) => {
+      await wheel(page, -40);
+      await wheel(page, 4);
+    },
+  ],
+];
+
+const READER_CHECKS: ReaderCheck[] = [
+  ...[READER_STORY, THREAD_STORY].flatMap((story) =>
+    SHARED_SCROLLS.map(([name, scroll]): ReaderCheck => ({ story, name, scroll })),
+  ),
+  {
+    story: READER_STORY,
+    name: "Page Up on a busy page",
+    scroll: async (page) => {
+      const { x, y } = await centreMouse(page);
+      await page.mouse.click(x, y);
+      await stallNextInput(page, "keydown");
+      await page.keyboard.press("PageUp");
+    },
+  },
+  {
+    story: READER_STORY,
+    name: "a smaller window",
+    scroll: async (page) => {
+      await wheel(page, -300);
+      await page.setViewportSize({ width: 1000, height: 700 });
+    },
+  },
+  {
+    story: READER_STORY,
+    name: "a code block that scrolls",
+    scroll: async (page) => {
+      await showAtTop(page, CODE);
+      await page.locator(CODE).hover({ position: { x: 60, y: 60 } });
+      const before = await position(page, READER_STORY);
+      await page.mouse.wheel(0, 200);
+      await settle(page);
+      assert.ok((await codeScrollTop(page)) > 0, "The code block did not scroll.");
+      assert.equal((await position(page, READER_STORY)).scrollTop, before.scrollTop, "The chat moved with the code.");
+    },
+  },
+  {
+    story: READER_STORY,
+    name: "a picture above that loads",
+    scroll: async (page) => {
+      const row = '[data-chat-search-message="reading-history-36"]';
+      await showAtTop(page, row);
+      const before = await anchorTop(page, row);
+      await page.evaluate(() => window.dispatchEvent(new Event("reader-control-picture")));
+      await page.waitForFunction(() => {
+        const picture = document.querySelector('[data-chat-search-message="reader-control-picture"] img');
+        if (!(picture instanceof HTMLImageElement)) return false;
+        // Chrome does not load a lazy picture that has no height above the view.
+        picture.loading = "eager";
+        return picture.getBoundingClientRect().height > 100;
+      });
+      await settle(page);
+      const moved = (await anchorTop(page, row)) - before;
+      assert.ok(Math.abs(moved) <= TOLERANCE, `The message moved by ${moved}px when the picture loaded.`);
+    },
+  },
+  {
+    story: READER_STORY,
+    name: "an older page that loads",
+    replyAway: true,
+    scroll: async (page) => {
+      const row = '[data-chat-search-message="reading-history-2"]';
+      // The Home key goes to the first message, and the chat then asks for the page before it.
+      await pageUp(page);
+      await page.keyboard.press("Home");
+      await page.locator(row).waitFor();
+      await settle(page, 5);
+      const before = await anchorTop(page, row);
+      assert.equal(await page.locator('[data-chat-search-message^="older-"]').count(), 0, "The page loaded too early.");
+      await page.waitForFunction(() => document.querySelectorAll('[data-chat-search-message^="older-"]').length > 0);
+      await settle(page);
+      const moved = (await anchorTop(page, row)) - before;
+      assert.ok(Math.abs(moved) <= TOLERANCE, `The message moved by ${moved}px when the older page loaded.`);
+    },
+  },
+];
+
+const readerCheckKey = ({ story, name }: Pick<ReaderCheck, "story" | "name">) => `${story.id.split("--")[1]}: ${name}`;
+
+/* Each check opens its own page at the bottom, so the checks do not depend on each other. */
+async function checkReaderControl({ story, name, replyAway, scroll }: ReaderCheck): Promise<void> {
+  const key = readerCheckKey({ story, name });
+  const page = await browser.newPage({ viewport });
+  try {
+    await openStory(page, story);
+    await centreMouse(page);
+    await assertFollows(page, story, "new content before the scroll");
+    await scroll(page);
+    await settle(page);
+    if (replyAway) {
+      report.readerControl[key] = { after: await position(page, story) };
+      return;
     }
+    const hold = await holds(page, story, async () => undefined);
+    report.readerControl[key] = hold;
+    assert.ok(hold.after.distanceFromBottom > GROWTH, "The chat went back to the bottom.");
+    assert.ok(Math.abs(hold.scrollTopMoved) <= TOLERANCE, "The chat moved.");
+    assert.ok(Math.abs(hold.anchorMoved) <= TOLERANCE, "The content moved.");
+  } catch (cause) {
+    report.readerControl[key] = { ...report.readerControl[key], error: `${key}: ${errorText(cause)}` };
+  } finally {
+    await page.screenshot({ path: resolve(OUT, `${key.replaceAll(/[^a-z]+/gi, "-")}.png`) });
+    await page.close();
   }
-  const failures = Object.values(report.stories).flatMap((result) => (result.error ? [result.error] : []));
+}
+
+mkdirSync(OUT, { recursive: true });
+const executablePath = option("browser-executable");
+const chrome = executablePath ? { executablePath } : process.env.CI ? {} : { channel: "chrome" };
+const browser = await chromium.launch({ ...chrome, args: ["--disable-smooth-scrolling"] });
+const smoothBrowser = await chromium.launch(chrome);
+const viewport = { width: 1200, height: 860 };
+const selected = (name: string) => !filters || filters.some((filter) => name.includes(filter));
+
+async function checkFollowStory(story: StoryCase): Promise<void> {
+  const page = await browser.newPage({ viewport });
+  const smoothPage = await smoothBrowser.newPage({ viewport });
+  const result: StoryResult = {};
+  report.stories[story.id] = result;
+  // Each story is checked, so one run shows every chat that fails.
+  try {
+    await checkStory(page, story, result);
+    await checkRailJump(smoothPage, story, result);
+  } catch (cause) {
+    result.error = errorText(cause);
+  } finally {
+    await page.close();
+    await smoothPage.close();
+  }
+}
+
+try {
+  const checks = [
+    ...READER_CHECKS.filter((check) => selected(readerCheckKey(check))).map((check) => () => checkReaderControl(check)),
+    ...STORIES.filter(({ id }) => selected(id)).map((story) => () => checkFollowStory(story)),
+  ];
+  // Two at a time: each page paints a chat that grows, and a third one slows the frames of the others.
+  const worker = async () => {
+    for (let check = checks.shift(); check; check = checks.shift()) await check();
+  };
+  await Promise.all([worker(), worker()]);
+  const failures = [...Object.values(report.stories), ...Object.values(report.readerControl)].flatMap((result) =>
+    result.error ? [result.error] : [],
+  );
   report.passed = failures.length === 0;
   assert.equal(failures.length, 0, failures.join("\n"));
 } finally {
@@ -429,4 +694,5 @@ try {
   process.stdout.write(`${JSON.stringify(report)}\n`);
   await browser.close();
   await smoothBrowser.close();
+  await server?.stop(true);
 }

@@ -74,7 +74,7 @@ export interface McpOAuthProxyOptions {
    * or this machine holds no token for it. A removed, turned-off or signed-out server is refused
    * at once, with no list of routes to keep current.
    */
-  target: (route: string) => Effect.Effect<McpOAuthProxyTarget | null, McpOperationError>;
+  target: (route: string, agentKey: string | null) => Effect.Effect<McpOAuthProxyTarget | null, McpOperationError>;
   /** A new token after the server refused `rejected`, or `null`. See `McpOAuth.refreshAccessToken`. */
   refresh: (url: string, rejected: string) => Effect.Effect<string | null, McpOperationError>;
   /**
@@ -321,7 +321,7 @@ export class McpOAuthProxy {
     controller: AbortController,
     start: { answered: boolean },
   ): Effect.fn.Return<void, McpOperationError> {
-    const target = yield* this.#options.target(route);
+    const target = yield* this.#options.target(route, agentKey);
     if (!target) return refuseRequests(response, method, read, sourceText("error.backend.mcpOAuthSignInNeeded"));
     const client = this.#options.client;
     const body = read && client ? yield* mcpSync(() => withClientInfo(read, request, client, agentKey)) : read;

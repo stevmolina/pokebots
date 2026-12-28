@@ -370,9 +370,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Sunucunun saat dilimi yüklenemedi.",
   "server.settings.turnLimit": "Aynı anda sohbetler",
   "server.settings.turnLimitDescription":
-    "Bu sunucuda aynı anda kaç ajan sohbetinin çalışabileceği. Daha fazla sohbet daha fazla bellek kullanır.",
+    "Otomatik, boş belleğe, işlemciye ve diske göre belirlenir. Sayı, aynı anda çalışan sohbetler için sizin sınırınızdır.",
   "server.settings.turnLimitAutomatic": "Otomatik ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Otomatik (sınırsız)",
+  "server.settings.turnLimitAutomaticUnlimited": "Otomatik",
   "server.settings.turnLimitUnlimited": "Sınırsız",
   "server.settings.turnLimitsLoadFailed": "Bu sunucunun sohbet sınırları yüklenemedi.",
   "server.settings.agentTaskLimit": "Ajan başına paralel sohbetler",
@@ -613,7 +613,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name}, Pokebots'un her yeni sürümü çıktığında indirir.",
   "server.update.autoInstallTitle": "Güncellemeleri otomatik olarak yükle",
   "server.update.autoInstallDescription":
-    "{name}, bir günün güncellemelerini gecede bir kez birlikte yükler. Ajanları yeniden başlatmadan sonra devam eder ve üyeler otomatik olarak tekrar bağlanır.",
+    "{name}, bir günün güncellemelerini birlikte yükler. Yükleme gece başlar ve çalışan iş kalmayana kadar bekler. Üyeler otomatik olarak tekrar bağlanır.",
   "server.update.autoProvidersTitle": "Sağlayıcıları otomatik güncelle",
   "server.update.autoProvidersDescription":
     "Pokebots'un indirdiği bir sağlayıcı CLI'sinin yeni sürümü hazır olduğunda Pokebots onu yükler. Devam eden bir sohbet önce biter. Kendi CLI'leriniz olduğu gibi kalır.",
@@ -648,8 +648,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "Reddet ve devam et",
   "server.update.dialog.restartWaiting": "Bitmesi beklenen işler: {reasons}.",
   "server.update.dialog.restartSoon": "Yeniden başlatma birazdan başlıyor.",
-  "server.update.dialog.agentTime":
-    "Ajanların bitirmek için 15 saniyesi var. Sonra sunucu yeniden başlar ve ajanlar kendiliğinden devam eder.",
+  "server.update.dialog.agentTime": "Sunucu birazdan yeniden başlar ve ajanlar kendiliğinden devam eder.",
   "server.update.dialog.restartRunning": "Pokebots {version} başlatılıyor…",
   "server.update.dialog.onlineStep": "Tekrar çevrim içi",
   "server.update.dialog.waitIdle": "Ajanlar boşta olana kadar bekle",
@@ -681,6 +680,7 @@ export const messages = {
   "server.update.reason.updateOperation": "başka bir güncelleme adımı",
   "server.update.reason.initialization": "Pokebots'un başlatılması",
   "server.update.reason.backup": "verilerin yedeklenmesi",
+  "server.update.reason.backgroundWork": "arka plan görevleri",
   "server.update.reason.other": "diğer çalışmalar",
   // Katılınan bir sunucu bir güncellemeye yeniden başladığında her üyeye bir bildirim. {name} sunucudur.
   "server.restartNotice.waitingTitle": "{name}, bir güncellemeyi yüklemek için yeniden başlatılacak",

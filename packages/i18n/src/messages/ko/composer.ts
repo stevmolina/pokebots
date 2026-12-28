@@ -209,6 +209,7 @@ export const messages = {
   "composer.runOn.memoryFree": "RAM {value}",
   "composer.runOn.diskFree": "디스크 {value}",
   "composer.runOn.threads": "채팅 {running}/{max}",
+  "composer.runOn.running": { other: "{count}개 실행 중" },
   "composer.runOn.freeSpace": "RAM과 디스크의 여유 공간입니다.",
   "composer.runOn.whatMoves": "무엇이 이동하나요?",
   "composer.runOn.sendOnHomeBody": "파일은 해당 컴퓨터에 남습니다. 이 채팅을 이 서버로 옮기고 메시지를 보내시겠습니까?",

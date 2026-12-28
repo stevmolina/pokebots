@@ -7,58 +7,58 @@
  * through a clear frame. A browser tab, an iframe or a canvas stays opaque: CSS cannot make a native
  * view clear. */
 :root[data-openbot-window-glass] {
-  --window-glass-frame: color-mix(in srgb, var(--openbot-bg-frame) 20%, transparent);
-  --window-glass-card: color-mix(in srgb, var(--openbot-bg-canvas) 30%, transparent);
+  --window-glass-frame: color-mix(in srgb, var(--pokebots-bg-frame) 20%, transparent);
+  --window-glass-card: color-mix(in srgb, var(--pokebots-bg-canvas) 30%, transparent);
 
   /* The root resolves these from the solid tokens, and from a theme palette's inline tokens. */
-  --window-glass-canvas: color-mix(in srgb, var(--openbot-bg-canvas) 25%, transparent);
-  --window-glass-sidebar: color-mix(in srgb, var(--openbot-bg-sidebar) 25%, transparent);
-  --window-glass-frame-fill: color-mix(in srgb, var(--openbot-bg-frame) 30%, transparent);
-  --window-glass-sheet: color-mix(in srgb, var(--openbot-bg-sheet) 35%, transparent);
-  --window-glass-sheet-inset: color-mix(in srgb, var(--openbot-bg-sheet-inset) 25%, transparent);
-  --window-glass-grouped: color-mix(in srgb, var(--openbot-bg-grouped) 35%, transparent);
-  --window-glass-surface: color-mix(in srgb, var(--openbot-bg-surface) 35%, transparent);
-  --window-glass-surface-raised: color-mix(in srgb, var(--openbot-bg-surface-raised) 40%, transparent);
-  --window-glass-control: color-mix(in srgb, var(--openbot-bg-control) 35%, transparent);
-  --window-glass-control-hover: color-mix(in srgb, var(--openbot-bg-control-hover) 45%, transparent);
-  --window-glass-control-active: color-mix(in srgb, var(--openbot-bg-control-active) 55%, transparent);
-  --window-glass-tabs-bar: color-mix(in srgb, var(--openbot-tabs-bar-bg) 35%, transparent);
-  --window-glass-tabs-pill: color-mix(in srgb, var(--openbot-tabs-pill-bg) 45%, transparent);
+  --window-glass-canvas: color-mix(in srgb, var(--pokebots-bg-canvas) 25%, transparent);
+  --window-glass-sidebar: color-mix(in srgb, var(--pokebots-bg-sidebar) 25%, transparent);
+  --window-glass-frame-fill: color-mix(in srgb, var(--pokebots-bg-frame) 30%, transparent);
+  --window-glass-sheet: color-mix(in srgb, var(--pokebots-bg-sheet) 35%, transparent);
+  --window-glass-sheet-inset: color-mix(in srgb, var(--pokebots-bg-sheet-inset) 25%, transparent);
+  --window-glass-grouped: color-mix(in srgb, var(--pokebots-bg-grouped) 35%, transparent);
+  --window-glass-surface: color-mix(in srgb, var(--pokebots-bg-surface) 35%, transparent);
+  --window-glass-surface-raised: color-mix(in srgb, var(--pokebots-bg-surface-raised) 40%, transparent);
+  --window-glass-control: color-mix(in srgb, var(--pokebots-bg-control) 35%, transparent);
+  --window-glass-control-hover: color-mix(in srgb, var(--pokebots-bg-control-hover) 45%, transparent);
+  --window-glass-control-active: color-mix(in srgb, var(--pokebots-bg-control-active) 55%, transparent);
+  --window-glass-tabs-bar: color-mix(in srgb, var(--pokebots-tabs-bar-bg) 35%, transparent);
+  --window-glass-tabs-pill: color-mix(in srgb, var(--pokebots-tabs-pill-bg) 45%, transparent);
 
   /* The solid values, for the floating surfaces that open inside the window. */
-  --window-solid-canvas: var(--openbot-bg-canvas);
-  --window-solid-sidebar: var(--openbot-bg-sidebar);
-  --window-solid-frame: var(--openbot-bg-frame);
-  --window-solid-sheet: var(--openbot-bg-sheet);
-  --window-solid-sheet-inset: var(--openbot-bg-sheet-inset);
-  --window-solid-grouped: var(--openbot-bg-grouped);
-  --window-solid-surface: var(--openbot-bg-surface);
-  --window-solid-surface-raised: var(--openbot-bg-surface-raised);
-  --window-solid-control: var(--openbot-bg-control);
-  --window-solid-control-hover: var(--openbot-bg-control-hover);
-  --window-solid-control-active: var(--openbot-bg-control-active);
-  --window-solid-tabs-bar: var(--openbot-tabs-bar-bg);
-  --window-solid-tabs-pill: var(--openbot-tabs-pill-bg);
+  --window-solid-canvas: var(--pokebots-bg-canvas);
+  --window-solid-sidebar: var(--pokebots-bg-sidebar);
+  --window-solid-frame: var(--pokebots-bg-frame);
+  --window-solid-sheet: var(--pokebots-bg-sheet);
+  --window-solid-sheet-inset: var(--pokebots-bg-sheet-inset);
+  --window-solid-grouped: var(--pokebots-bg-grouped);
+  --window-solid-surface: var(--pokebots-bg-surface);
+  --window-solid-surface-raised: var(--pokebots-bg-surface-raised);
+  --window-solid-control: var(--pokebots-bg-control);
+  --window-solid-control-hover: var(--pokebots-bg-control-hover);
+  --window-solid-control-active: var(--pokebots-bg-control-active);
+  --window-solid-tabs-bar: var(--pokebots-tabs-bar-bg);
+  --window-solid-tabs-pill: var(--pokebots-tabs-pill-bg);
 }
 
 /* A token that the root derives from a surface token resolves there, so the window sets it again. */
 :root[data-openbot-window-glass] .app-window {
-  --openbot-bg-canvas: var(--window-glass-canvas);
-  --openbot-bg-sidebar: var(--window-glass-sidebar);
-  --openbot-bg-frame: var(--window-glass-frame-fill);
-  --openbot-bg-sheet: var(--window-glass-sheet);
-  --openbot-bg-sheet-inset: var(--window-glass-sheet-inset);
-  --openbot-bg-grouped: var(--window-glass-grouped);
-  --openbot-bg-surface: var(--window-glass-surface);
-  --openbot-bg-surface-raised: var(--window-glass-surface-raised);
-  --openbot-bg-control: var(--window-glass-control);
-  --openbot-bg-control-hover: var(--window-glass-control-hover);
-  --openbot-bg-control-active: var(--window-glass-control-active);
-  --openbot-tabs-bar-bg: var(--window-glass-tabs-bar);
-  --openbot-tabs-pill-bg: var(--window-glass-tabs-pill);
-  --openbot-queue-surface: var(--openbot-bg-surface);
-  --background: var(--openbot-bg-canvas);
-  --surface: var(--openbot-bg-surface);
+  --pokebots-bg-canvas: var(--window-glass-canvas);
+  --pokebots-bg-sidebar: var(--window-glass-sidebar);
+  --pokebots-bg-frame: var(--window-glass-frame-fill);
+  --pokebots-bg-sheet: var(--window-glass-sheet);
+  --pokebots-bg-sheet-inset: var(--window-glass-sheet-inset);
+  --pokebots-bg-grouped: var(--window-glass-grouped);
+  --pokebots-bg-surface: var(--window-glass-surface);
+  --pokebots-bg-surface-raised: var(--window-glass-surface-raised);
+  --pokebots-bg-control: var(--window-glass-control);
+  --pokebots-bg-control-hover: var(--window-glass-control-hover);
+  --pokebots-bg-control-active: var(--window-glass-control-active);
+  --pokebots-tabs-bar-bg: var(--window-glass-tabs-bar);
+  --pokebots-tabs-pill-bg: var(--window-glass-tabs-pill);
+  --pokebots-queue-surface: var(--pokebots-bg-surface);
+  --background: var(--pokebots-bg-canvas);
+  --surface: var(--pokebots-bg-surface);
 }
 
 /* A popper, a menu, a tooltip, a drag preview or a control that hangs over other content covers that
@@ -96,28 +96,28 @@
     .sidebar-person-drag-preview,
     .sidebar-section-drag-preview
   ) {
-  --openbot-bg-canvas: var(--window-solid-canvas);
-  --openbot-bg-sidebar: var(--window-solid-sidebar);
-  --openbot-bg-frame: var(--window-solid-frame);
-  --openbot-bg-sheet: var(--window-solid-sheet);
-  --openbot-bg-sheet-inset: var(--window-solid-sheet-inset);
-  --openbot-bg-grouped: var(--window-solid-grouped);
-  --openbot-bg-surface: var(--window-solid-surface);
-  --openbot-bg-surface-raised: var(--window-solid-surface-raised);
-  --openbot-bg-control: var(--window-solid-control);
-  --openbot-bg-control-hover: var(--window-solid-control-hover);
-  --openbot-bg-control-active: var(--window-solid-control-active);
-  --openbot-tabs-bar-bg: var(--window-solid-tabs-bar);
-  --openbot-tabs-pill-bg: var(--window-solid-tabs-pill);
-  --openbot-queue-surface: var(--openbot-bg-surface);
-  --background: var(--openbot-bg-canvas);
-  --surface: var(--openbot-bg-surface);
+  --pokebots-bg-canvas: var(--window-solid-canvas);
+  --pokebots-bg-sidebar: var(--window-solid-sidebar);
+  --pokebots-bg-frame: var(--window-solid-frame);
+  --pokebots-bg-sheet: var(--window-solid-sheet);
+  --pokebots-bg-sheet-inset: var(--window-solid-sheet-inset);
+  --pokebots-bg-grouped: var(--window-solid-grouped);
+  --pokebots-bg-surface: var(--window-solid-surface);
+  --pokebots-bg-surface-raised: var(--window-solid-surface-raised);
+  --pokebots-bg-control: var(--window-solid-control);
+  --pokebots-bg-control-hover: var(--window-solid-control-hover);
+  --pokebots-bg-control-active: var(--window-solid-control-active);
+  --pokebots-tabs-bar-bg: var(--window-solid-tabs-bar);
+  --pokebots-tabs-pill-bg: var(--window-solid-tabs-pill);
+  --pokebots-queue-surface: var(--pokebots-bg-surface);
+  --background: var(--pokebots-bg-canvas);
+  --surface: var(--pokebots-bg-surface);
 }
 
 /* A badge on the corner of an avatar or a bubble covers that corner, so its disc is solid. Its ring
  * stays clear, as the surface around it is. */
 :root[data-openbot-window-glass] .app-window :is(.agent-row-agent-status, .ui-bubble-reactions) {
-  --openbot-bg-surface: var(--window-solid-surface);
+  --pokebots-bg-surface: var(--window-solid-surface);
 }
 
 :root[data-openbot-window-glass] body {
@@ -238,7 +238,7 @@
     .trace-row[data-parent],
     .trace-axis-row
   ) {
-  backdrop-filter: blur(var(--openbot-space-4));
+  backdrop-filter: blur(var(--pokebots-space-4));
 }
 
 /* The panels over the composer go under its top edge. The composer is clear here, so the part under
@@ -250,11 +250,11 @@
 /* A diagram node covers the grid and the connections under it, so the nodes stay solid on the clear
  * board. */
 :root[data-openbot-window-glass] .app-window .diagram-board-viewport {
-  --openbot-bg-surface: var(--window-solid-surface);
-  --openbot-bg-surface-raised: var(--window-solid-surface-raised);
-  --openbot-bg-control: var(--window-solid-control);
-  --openbot-bg-control-hover: var(--window-solid-control-hover);
-  --openbot-bg-control-active: var(--window-solid-control-active);
+  --pokebots-bg-surface: var(--window-solid-surface);
+  --pokebots-bg-surface-raised: var(--window-solid-surface-raised);
+  --pokebots-bg-control: var(--window-solid-control);
+  --pokebots-bg-control-hover: var(--window-solid-control-hover);
+  --pokebots-bg-control-active: var(--window-solid-control-active);
 }
 
 /* A workflow node covers the connections and the nodes under it, so the node cards stay solid on the
@@ -263,7 +263,7 @@
   --wfn-glass: color-mix(in srgb, var(--window-solid-surface-raised) 75%, transparent);
   --wfn-card: var(--window-solid-canvas);
   --wfn-field: var(--window-solid-surface-raised);
-  --wfn-port: color-mix(in srgb, var(--openbot-text-primary) 10%, var(--window-solid-canvas));
+  --wfn-port: color-mix(in srgb, var(--pokebots-text-primary) 10%, var(--window-solid-canvas));
 }
 
 :root[data-openbot-window-glass][data-openbot-color-scheme="light"] .app-window .wfn-stage {
@@ -274,13 +274,13 @@
 /* The surfaces in a bubble with a chat colour are clear here, so the tint of the bubble shows through them
  * already. They keep the clear values; a mix with the chat colour would tint them twice. */
 :root[data-openbot-window-glass] .app-window .ui-bubble.message-bubble-colored > .ui-bubble-content {
-  --openbot-bg-canvas: var(--window-glass-canvas);
-  --openbot-bg-sidebar: var(--window-glass-sidebar);
-  --openbot-bg-surface: var(--window-glass-surface);
-  --openbot-bg-surface-raised: var(--window-glass-surface-raised);
-  --openbot-bg-control: var(--window-glass-control);
-  --openbot-bg-control-hover: var(--window-glass-control-hover);
-  --openbot-bg-control-active: var(--window-glass-control-active);
+  --pokebots-bg-canvas: var(--window-glass-canvas);
+  --pokebots-bg-sidebar: var(--window-glass-sidebar);
+  --pokebots-bg-surface: var(--window-glass-surface);
+  --pokebots-bg-surface-raised: var(--window-glass-surface-raised);
+  --pokebots-bg-control: var(--window-glass-control);
+  --pokebots-bg-control-hover: var(--window-glass-control-hover);
+  --pokebots-bg-control-active: var(--window-glass-control-active);
 }
 
 /* A chat colour is solid, so a mix with the clear surface would make the bubble less clear than the

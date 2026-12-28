@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread)-'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -758,6 +758,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-turn-context
 
+      - name: Run the Claude live text E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-live-text
+
       - name: Run the Claude late steer E2E test
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-late-steer
@@ -1011,6 +1015,7 @@ jobs:
             .openbot-build/claude-usage-resume-e2e/
             .openbot-build/claude-background-hold-e2e/
             .openbot-build/claude-turn-context-e2e/
+            .openbot-build/claude-live-text-e2e/
             .openbot-build/claude-late-steer-e2e/
             .openbot-build/claude-foreign-session-e2e/
             .openbot-build/provider-session-reuse-e2e/
@@ -1562,6 +1567,43 @@ jobs:
           path: .openbot-build/chat-table-thread/
           if-no-files-found: ignore
 
+      # A channel draws its rows with the same view, so its stories run only by hand.
+      - name: Check that the chat keeps the reader's place
+        run: bun scripts/chat-scroll-streaming-e2e.ts --static-root=storybook-static --stories=reader-control,conversation-conversation
+
+      - name: Upload chat scroll proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-scroll-streaming
+          path: .openbot-build/chat-scroll-streaming-e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Check that an answer shows as it arrives
+        run: bun scripts/show-answers-e2e.ts --static-root=storybook-static
+
+      - name: Upload live answer proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: show-answers
+          path: .openbot-build/show-answers-e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Check that the web and phone client show changed messages
+        run: bun scripts/mobile-reconnect-e2e.ts --page-changes
+
+      - name: Upload changed messages proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-changes
+          path: .openbot-build/mobile-reconnect-e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
       - name: Check the Artifact composer
         run: bun scripts/artifact-composer-e2e.ts --static-root=storybook-static
 
@@ -1571,6 +1613,19 @@ jobs:
         with:
           name: artifact-composer-e2e
           path: .openbot-build/artifact-composer-e2e/
+          if-no-files-found: ignore
+
+      # `--no-proof` leaves out the runs with one part broken: each builds the renderer again.
+      - name: Check that a chat never opens blank
+        run: bash .github/scripts/ci-retry.sh "Saved chats E2E" bun scripts/saved-chats-e2e.ts --no-proof
+
+      - name: Upload saved chats proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: saved-chats
+          path: .openbot-build/saved-chats/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # A pull request that fails `Check` or `Catalogs and ratchets` cannot merge, and the other jobs

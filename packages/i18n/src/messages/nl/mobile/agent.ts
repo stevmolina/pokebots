@@ -774,6 +774,7 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Instructiebestand laden…",
   "mobile.agent.instructionsFile.unsupported":
     "Deze host kan het instructiebestand niet bewerken vanaf een extern apparaat.",
+  "mobile.agent.runOn.running": { one: "{count} actief", other: "{count} actief" },
   "mobile.agent.runOn.title": "Uitvoeren op",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Kiest een computer wanneer je het eerste bericht verstuurt.",

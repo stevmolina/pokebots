@@ -18,6 +18,7 @@ import type { listBackgroundProcesses, stopBackgroundProcess } from "../backgrou
 import type { BrowserProfileService } from "../browser-profile-service";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { ChannelBridgeService } from "../channel-bridge-service";
+import type { ChatPulls } from "../chat-pulls";
 import type { ClaudeAiToolsControl } from "../claude-ai-tools-preference-store";
 import type { ClaudeCompactWindowControl } from "../claude-compact-window-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
@@ -196,6 +197,8 @@ type TeamApiAgentMethods = Pick<
   | "listQueue"
   | "listActiveQueues"
   | "listQueueWaits"
+  | "listSteerWaits"
+  | "sendSteerNow"
   | "acknowledgeFailedTurn"
   | "setMessageReaction"
   | "deleteConversationMessage"
@@ -445,6 +448,7 @@ export type TeamApiAgentTasks = Pick<
   AgentService,
   | "listAgents"
   | "listTasks"
+  | "taskLists"
   | "launchedTaskIds"
   | "orphanTaskIds"
   | "readTask"
@@ -977,6 +981,7 @@ export interface TeamApiOptions {
   /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */
   deviceView?: TeamApiDeviceView | undefined;
   /** Present, so the host advertises `shiply-v1`: each member links their own Shiply account. */
+  chatPulls?: Pick<ChatPulls, "run"> | undefined;
   shiply?: TeamApiShiply | undefined;
   remoteScreen?: TeamApiRemoteScreen | undefined;
   /** The roles that may control this computer through remote desktop. Every member when not set. */

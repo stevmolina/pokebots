@@ -64,6 +64,7 @@ export const BACKGROUND_READ_POST_PATHS: ReadonlySet<string> = new Set([
   MODEL_STEERING_ROUTES.list,
   AGENT_TASKS_ROUTES.list,
   "/v1/agent-tasks/summary",
+  "/v1/agent-tasks/summaries",
   "/v1/agent-threads/branches",
   "/v1/agent-thread-requests/list",
   "/v1/agent-thread-runtime/list",

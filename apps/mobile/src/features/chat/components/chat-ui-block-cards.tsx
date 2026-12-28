@@ -76,7 +76,7 @@ export function choiceBlockOf(prompt: ConversationQuestionPrompt, uiBlock: Conve
 
 /** The text of a question. An agent can write Markdown in it, such as a link. */
 export function QuestionText({ question, variant }: { question: string; variant: "title" | "body" | "secondary" }) {
-  const secondaryColor = useCSSVariable("--openbot-text-secondary");
+  const secondaryColor = useCSSVariable("--pokebots-text-secondary");
   return (
     <ChatMarkdown
       body={question}

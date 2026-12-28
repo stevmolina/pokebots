@@ -43,6 +43,7 @@ import { useLayout } from "../../layout";
 import { useLogoColorChoice } from "../../logo-color";
 import { ChatBackdropSetting } from "./ChatBackdropSetting";
 import { ExternalLinkSelect } from "./ExternalLinkSelect";
+import { LocalAccessRow } from "./LocalAccessRow";
 import { MotionSwitches } from "./MotionSwitches";
 
 const interfaceSizeOptions = [...APP_INTERFACE_SIZES];
@@ -67,6 +68,8 @@ interface SettingsGeneralTabProps {
   onUpdateSettings: (patch: Partial<GeneralSettingsValue>) => void;
   /** The chat color of the account, or null for none. */
   chatColor: AvatarColor | null;
+  /** True while the app shows a server that is not this computer. */
+  joinedServer: boolean;
   onSetChatColor: (color: AvatarColor | null) => Promise<void>;
 }
 
@@ -154,6 +157,11 @@ export function SettingsGeneralTab(props: SettingsGeneralTabProps) {
               label={i18n.t("settings.analytics.title")}
               description={i18n.t("settings.analytics.description")}
             />
+            {/* Local only: a program proves itself with a file on this computer, and it reaches the
+                agents of this computer. On a joined server the row would name the wrong agents. */}
+            <Show when={!props.joinedServer}>
+              <LocalAccessRow />
+            </Show>
           </ItemGroup>
         </SettingsSection>
       </Show>

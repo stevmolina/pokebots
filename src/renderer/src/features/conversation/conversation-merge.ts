@@ -43,10 +43,13 @@ export function mergeConversationPage<Message extends { id: string }>(
 /**
  * The originals that the replies of a host page quote and that the host no longer has. A page
  * sends each quoted original that is not on it among its references, so an original that is in
- * neither was deleted. A live message comes with no references, so only a page can tell.
+ * neither was deleted. A live message comes with no references, so only a page can tell. A preview
+ * names the originals that it left out for their size.
  */
-export function missingReplyOriginals(page: Pick<ConversationPage, "messages" | "references">): Record<string, true> {
-  const pageIds = new Set(page.messages.map((message) => message.id));
+export function missingReplyOriginals(
+  page: Pick<ConversationPage, "messages" | "references" | "preview">,
+): Record<string, true> {
+  const pageIds = new Set([...page.messages.map((message) => message.id), ...(page.preview?.trimmed ?? [])]);
   const missing: Record<string, true> = {};
   for (const { replyToMessageId } of page.messages) {
     if (replyToMessageId && !pageIds.has(replyToMessageId) && !(replyToMessageId in page.references)) {

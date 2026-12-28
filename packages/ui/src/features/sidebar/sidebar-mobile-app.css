@@ -6,25 +6,25 @@
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  gap: var(--openbot-space-2);
-  margin: var(--openbot-space-2) var(--openbot-space-3);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  padding: var(--openbot-space-3);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-2);
+  margin: var(--pokebots-space-2) var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
+  padding: var(--pokebots-space-3);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .sidebar-mobile-app-dismiss {
-  margin-inline-end: calc(var(--openbot-space-1) * -1);
-  color: var(--openbot-text-muted);
+  margin-inline-end: calc(var(--pokebots-space-1) * -1);
+  color: var(--pokebots-text-muted);
 }
 
 .sidebar-mobile-app-body {
   margin: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .sidebar-mobile-app > .ui-button {
@@ -36,15 +36,15 @@
 
 /* The storage card uses the same card. At "full" the card uses the danger tone, and the ring follows the level. */
 .sidebar-storage[data-level="full"] {
-  border-color: var(--openbot-danger-border);
-  background: var(--openbot-danger-soft);
+  border-color: var(--pokebots-danger-border);
+  background: var(--pokebots-danger-soft);
 }
 
 .sidebar-storage-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .sidebar-storage-row > .sidebar-mobile-app-dismiss {
@@ -56,18 +56,18 @@
 }
 
 .sidebar-storage-percent {
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
   line-height: 1;
 }
 
 .sidebar-storage-text {
   display: grid;
   min-width: 0;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 
 .sidebar-storage-text > strong {
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
 }

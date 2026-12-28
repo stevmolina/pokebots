@@ -63,10 +63,12 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/a
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-ui-blocks-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
@@ -91,6 +93,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-user-control-v1";
+import { teamProtocolCapabilityLimit } from "@pokebots/contracts/team-protocol/capability-limits";
 import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHAT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_AI_TOOLS_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-ai-tools-v1";
@@ -100,6 +103,10 @@ import { CLAUDE_USER_SETUP_CAPABILITY } from "@pokebots/contracts/team-protocol/
 import { CODEX_API_KEY_CAPABILITY } from "@pokebots/contracts/team-protocol/codex-api-key-v1";
 import { COMPUTER_LIVE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-live-view-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
+import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import {
   AGENT_ADMIN_CAPABILITY,
@@ -262,6 +269,10 @@ import { MCP_MANY_SERVERS_CAPABILITY } from "@pokebots/contracts/team-protocol/m
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@pokebots/contracts/team-protocol/mistral-code-sign-in-v1";
+import {
+  MOBILE_CONNECTION_METRICS_CAPABILITY,
+  MOBILE_CONNECTION_METRICS_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { MODEL_STEERING_CAPABILITY } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { type OptionalTeamEvent, optionalTeamEvent } from "@pokebots/contracts/team-protocol/optional-events";
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
@@ -273,6 +284,7 @@ import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_USE_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_V8_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v8";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   TEAM_REASONING_EFFORTS_CAPABILITY,
   withLegacyReasoningEfforts,
@@ -360,10 +372,12 @@ import { agentAccessLevel } from "./agent-access-store";
 import { readRecordedRequestBytes } from "./http-body";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
+import { LOCAL_ACCESS_CAPABILITY, LOCAL_ACCESS_PRINCIPAL } from "./local-access";
 import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
 import { agentEventThread, withoutSettledThreads, withoutThreads } from "./shared-room-events";
+import { agentTasksWireSnapshot } from "./team-api/agent-tasks-summary";
 import { isClientUse } from "./team-api/client-use";
 import type {
   TeamApiAgentTasks,
@@ -396,6 +410,7 @@ import {
   requestCapabilities,
   requestCapabilityListsV10,
   requestProtocol,
+  requireOwner,
   stringField,
 } from "./team-api/request-helpers";
 import { routeAcpRegistry } from "./team-api/route-acp-registry";
@@ -428,7 +443,9 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentQueueWaits } from "./team-api/route-agent-queue-waits";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
-import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentSteerWaits } from "./team-api/route-agent-steer-waits";
+import { routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentTasksSummaries } from "./team-api/route-agent-tasks-summaries";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeAgentThreadPurpose } from "./team-api/route-agent-thread-purpose";
@@ -459,6 +476,7 @@ import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
+import { routeChatPulls } from "./team-api/route-chat-pulls";
 import { routeClaudeAiTools } from "./team-api/route-claude-ai-tools";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
@@ -588,6 +606,7 @@ const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
 
 const logger = createOpenBotLogger("team-api-server");
+const deviceLogger = createOpenBotLogger("device-peer");
 const slowCallLogger = createOpenBotLogger("slow-call");
 
 type AccessMember = Pick<TeamMemberSummary, "id" | "role">;
@@ -1535,7 +1554,17 @@ export class TeamApiServer {
     };
   }
 
-  async #handle(request: IncomingMessage, response: ServerResponse) {
+  /**
+   * Runs a request of the local access listener on the same routes as a signed-in request, as
+   * `LOCAL_ACCESS_PRINCIPAL`. The listener has already checked the token, the origin and the path. This
+   * method takes no credential, so only the listener may call it: no request of the Team API port, of the
+   * WebRTC gateway or of `dispatchInternalRequest` gets here. It needs no started API and no account.
+   */
+  async handleLocalAccess(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    await this.#handle(request, response, true);
+  }
+
+  async #handle(request: IncomingMessage, response: ServerResponse, localAccess = false) {
     const startedAt = performance.now();
     startHttpResponseTiming(response, startedAt);
     const method = request.method ?? "GET";
@@ -1581,10 +1610,15 @@ export class TeamApiServer {
       // a browser fetching the viewer sends neither protocol headers nor a bearer token. It is not a
       // route in the table; the gateway decides for itself which paths are its own.
       if (method === "GET" && url.pathname === TEAM_API_ROUTES.compatibility) {
-        return this.#json(response, 200, this.#protocolSupport(requestProtocol(request)));
+        const support = this.#protocolSupport(requestProtocol(request));
+        return this.#json(
+          response,
+          200,
+          localAccess ? withLocalAccessCapability(support, requestProtocol(request)) : support,
+        );
       }
 
-      if (this.#options.remoteScreen?.handlesHttp(url)) {
+      if (!localAccess && this.#options.remoteScreen?.handlesHttp(url)) {
         await runCauseEffect(this.#options.remoteScreen.handleHttp(request, response, url));
         return;
       }
@@ -1592,103 +1626,25 @@ export class TeamApiServer {
       const protocolIssue = this.#protocolIssue(request);
       if (protocolIssue) return this.#json(response, protocolIssue.status, protocolIssue.body);
 
-      // The six unauthenticated routes stay here rather than moving to a module of their own. They
-      // sit astride the auth gate below, so a module holding them would need a context without a
-      // member while every other module needs one with a member - two shapes of the same type, to
-      // save sixty lines that have not changed in the life of the file.
-      if (method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
-        const challenge = url.searchParams.get("challenge");
-        return this.#json(
-          response,
-          200,
-          challenge ? this.#options.store.getIdentityProof(challenge) : this.#options.store.getIdentity(),
-        );
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.invitationPreview) {
-        const body = await readJson(request);
-        return this.#json(
-          response,
-          200,
-          this.#options.store.previewInvite(stringField(body, "inviteToken", false, INPUT_LIMITS.identifier)),
-        );
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
-        const body = await readJson(request);
-        this.#checkRate(request, stringField(body, "username", false, 64));
-        const result = await runCauseEffect(
-          this.#options.store.acceptInvite(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            stringField(body, "username", false, 64),
-            stringField(body, "password", false, 256),
-          ),
-        );
-        return this.#json(response, 201, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
-        const body = await readJson(request);
-        const identity = this.#options.store.getIdentity();
-        const user = identity
-          ? await (this.#options.redeemCentralTicket
-              ? runCauseEffect(
-                  this.#options.redeemCentralTicket(
-                    stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
-                    identity.serverId,
-                  ),
-                )
-              : undefined)
-          : null;
-        if (!user) return this.#json(response, 401, { error: sourceText("error.team.signInRequired") });
-        this.#checkRate(request, user.email);
-        const result = await runCauseEffect(
-          this.#options.store.acceptInviteWithAccount(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            user,
-          ),
-        );
-        return this.#json(response, 201, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.login) {
-        const body = await readJson(request);
-        this.#checkRate(request, stringField(body, "username", false, 64));
-        const result = await runCauseEffect(
-          this.#options.store.login(
-            stringField(body, "username", false, 64),
-            stringField(body, "password", false, 256),
-          ),
-        );
-        return this.#json(response, 200, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.account) {
-        const body = await readJson(request);
-        const identity = this.#options.store.getIdentity();
-        const user = identity
-          ? await (this.#options.redeemCentralTicket
-              ? runCauseEffect(
-                  this.#options.redeemCentralTicket(
-                    stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
-                    identity.serverId,
-                  ),
-                )
-              : undefined)
-          : null;
-        if (!user) return this.#json(response, 401, { error: sourceText("error.team.signInRequired") });
-        this.#checkRate(request, user.email);
-        return this.#json(response, 200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
-      }
-
-      // A paired runner dials out with its runner token, not a member token: its routes run above
-      // the member gate and never reach a member route. Anything they do not answer falls through.
-      if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled") return;
-
-      // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
-      // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
-      const token = bearerToken(request.headers.authorization);
-      const authenticated = token ? this.#options.store.authenticateSession(token) : null;
-      if (!authenticated || !token) {
-        return this.#json(response, 401, { error: sourceText("error.team.authenticationRequired") });
-      }
-      if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
+      // The local access principal has no session, so its requests are not client use either.
+      const signedIn = localAccess ? LOCAL_ACCESS_SESSION : await this.#signedIn(request, response, method, url);
+      if (!signedIn) return;
+      const { token, ...authenticated } = signedIn;
+      if (!localAccess && isClientUse(method, url.pathname))
+        this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
+      if (method === "POST" && url.pathname === MOBILE_CONNECTION_METRICS_ROUTES.report) {
+        requireOwner(context.member);
+        if (context.protocol < TEAM_PROTOCOL_V10 || !context.capabilities.has(MOBILE_CONNECTION_METRICS_CAPABILITY))
+          return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
+        // readJson projects only the fixed fields of the side protocol. Keep one sample per
+        // line under the logger's size limit. Skip the agent roster on this diagnostic path.
+        const { device, samples } = await readJson(request);
+        if (Array.isArray(samples)) {
+          for (const sample of samples) deviceLogger.info("Mobile connection", toLogValue({ device, sample }));
+        }
+        return this.#json(response, 200, {});
+      }
       const agentTasks = this.#agentTasksFor(context);
       const hiddenThread = this.#hiddenThread(context.member);
       // Before `hidden`: the response projection must see the agents that the roster sends.
@@ -1696,7 +1652,9 @@ export class TeamApiServer {
         await runCauseEffect(this.#options.agentsReady());
       }
       // A member also gets the agents that the roles close to them as hidden.
-      const hidden = this.hiddenAgentIds(context.protocol, context.capabilities, context.member);
+      // The agents are read once for this check and for the reads that follow it with no wait.
+      const checkedAgents = this.#options.agents.listAgents();
+      const hidden = this.#hiddenAgentIdsOf(checkedAgents, context.protocol, context.capabilities, context.member);
       // Every protocol gets the projection, also with no hidden agent: a provider status row, a
       // model or an auth state of a local-only provider can be in the response.
       const responseRoute = this.#responseRoutes.get(response);
@@ -1777,6 +1735,7 @@ export class TeamApiServer {
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
+      if ((await routeChatPulls(context, this.#options.chatPulls, hidden)) === "handled") return;
       if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeAgentComputer(
@@ -1878,11 +1837,13 @@ export class TeamApiServer {
       if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden, hiddenThread)) === "handled")
         return;
       if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentTasksSummaries(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
       const hiddenTask = (agentId: string, taskId: string) =>
         agentTasks?.listTasks(agentId).tasks.some((task) => task.id === taskId && hiddenThread(task.threadId)) ?? false;
       if ((await routeAgentQueueWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
+      if ((await routeAgentSteerWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
       if ((await routeAgentThreadQueue(context, agentTasks, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWorkers(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadLineage(context, agentTasks, hidden)) === "handled") return;
@@ -2012,7 +1973,7 @@ export class TeamApiServer {
         "handled"
       )
         return;
-      if ((await this.#routeAgents(context)) === "handled") return;
+      if ((await this.#routeAgents(context, checkedAgents)) === "handled") return;
 
       // The only 404 in the Team API.
       return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
@@ -2078,6 +2039,114 @@ export class TeamApiServer {
         (this.#options.logger ?? slowCallLogger).warn("Slow Team API call", toServerSlowRpcLogData(slow));
       }
     }
+  }
+
+  /**
+   * The session of a Team API request. Null when the request is answered here: by a route that needs no
+   * session, or with a 401.
+   */
+  async #signedIn(
+    request: IncomingMessage,
+    response: ServerResponse,
+    method: string,
+    url: URL,
+  ): Promise<TeamApiSession | null> {
+    const answer = (status: number, value: object | null): null => {
+      this.#json(response, status, value);
+      return null;
+    };
+    // The six unauthenticated routes stay here rather than moving to a module of their own. They
+    // sit astride the auth gate below, so a module holding them would need a context without a
+    // member while every other module needs one with a member - two shapes of the same type, to
+    // save sixty lines that have not changed in the life of the file.
+    if (method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
+      const challenge = url.searchParams.get("challenge");
+      return answer(
+        200,
+        challenge ? this.#options.store.getIdentityProof(challenge) : this.#options.store.getIdentity(),
+      );
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.invitationPreview) {
+      const body = await readJson(request);
+      return answer(
+        200,
+        this.#options.store.previewInvite(stringField(body, "inviteToken", false, INPUT_LIMITS.identifier)),
+      );
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
+      const body = await readJson(request);
+      this.#checkRate(request, stringField(body, "username", false, 64));
+      const result = await runCauseEffect(
+        this.#options.store.acceptInvite(
+          stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
+          stringField(body, "username", false, 64),
+          stringField(body, "password", false, 256),
+        ),
+      );
+      return answer(201, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
+      const body = await readJson(request);
+      const identity = this.#options.store.getIdentity();
+      const user = identity
+        ? await (this.#options.redeemCentralTicket
+            ? runCauseEffect(
+                this.#options.redeemCentralTicket(
+                  stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
+                  identity.serverId,
+                ),
+              )
+            : undefined)
+        : null;
+      if (!user) return answer(401, { error: sourceText("error.team.signInRequired") });
+      this.#checkRate(request, user.email);
+      const result = await runCauseEffect(
+        this.#options.store.acceptInviteWithAccount(
+          stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
+          user,
+        ),
+      );
+      return answer(201, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.login) {
+      const body = await readJson(request);
+      this.#checkRate(request, stringField(body, "username", false, 64));
+      const result = await runCauseEffect(
+        this.#options.store.login(stringField(body, "username", false, 64), stringField(body, "password", false, 256)),
+      );
+      return answer(200, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.account) {
+      const body = await readJson(request);
+      const identity = this.#options.store.getIdentity();
+      const user = identity
+        ? await (this.#options.redeemCentralTicket
+            ? runCauseEffect(
+                this.#options.redeemCentralTicket(
+                  stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
+                  identity.serverId,
+                ),
+              )
+            : undefined)
+        : null;
+      if (!user) return answer(401, { error: sourceText("error.team.signInRequired") });
+      this.#checkRate(request, user.email);
+      return answer(200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
+    }
+
+    // A paired runner dials out with its runner token, not a member token: its routes run above
+    // the member gate and never reach a member route. Anything they do not answer falls through.
+    if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled")
+      return null;
+
+    // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
+    // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
+    const token = bearerToken(request.headers.authorization);
+    const authenticated = token ? this.#options.store.authenticateSession(token) : null;
+    if (!authenticated || !token) {
+      return answer(401, { error: sourceText("error.team.authenticationRequired") });
+    }
+    return { ...authenticated, token };
   }
 
   // One method per module, so the dispatcher above reads as a list of domains and the wiring of
@@ -2149,9 +2218,10 @@ export class TeamApiServer {
     });
   }
 
-  #routeAgents(context: TeamApiRequestContext): Promise<RouteOutcome> {
+  #routeAgents(context: TeamApiRequestContext, checkedAgents: readonly AgentSummary[]): Promise<RouteOutcome> {
     return routeAgents(context, {
       agents: this.#options.agents,
+      checkedAgents,
       skills: this.#options.skills,
       sidebarLayout: this.#options.sidebarLayout,
       libraryFolders: this.#options.libraryFolders,
@@ -2270,7 +2340,10 @@ export class TeamApiServer {
       const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
         ? withUiBlockVaultRequests(answered, visible)
         : answered;
-      return capabilities.has(SKILL_LEARNING_CAPABILITY) ? withSkillSuggestionNames(withVault, visible) : withVault;
+      const withNames = capabilities.has(SKILL_LEARNING_CAPABILITY)
+        ? withSkillSuggestionNames(withVault, visible)
+        : withVault;
+      return capabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY) ? withDeltaItemType(withNames, visible) : withNames;
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);
   }
@@ -3562,6 +3635,7 @@ export class TeamApiServer {
           return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
+        if (capability === PULLS_CAPABILITY) return this.#options.chatPulls !== undefined;
         if (capability === SHIPLY_CAPABILITY) return this.#options.shiply !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;
@@ -3605,6 +3679,7 @@ export class TeamApiServer {
         // The chat colour route uses the agent operations and the member list, which every host has.
         if (capability === CHAT_COLORS_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_TASKS_SUMMARIES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_WORKERS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3614,6 +3689,9 @@ export class TeamApiServer {
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         // The read uses the agent operations, which every host has.
         if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
+        if (capability === MOBILE_CONNECTION_METRICS_CAPABILITY) return true;
+        // The read and the action use the agent operations, which every host has.
+        if (capability === AGENT_STEER_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY) return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -3856,7 +3934,7 @@ export class TeamApiServer {
     response: ServerResponse,
     url: URL,
     token: string,
-    authenticated: { member: TeamMemberSummary; sessionId: string; sessionExpiresAt: string },
+    authenticated: Omit<TeamApiSession, "token">,
   ): TeamApiRequestContext {
     return {
       request,
@@ -3866,6 +3944,8 @@ export class TeamApiServer {
       protocol: requestProtocol(request),
       capabilities: requestCapabilities(request),
       member: authenticated.member,
+      // The object itself, and not its ID: a stored member can have the same ID.
+      localAccess: authenticated.member === LOCAL_ACCESS_SESSION.member,
       token,
       sessionId: authenticated.sessionId,
       sessionExpiresAt: authenticated.sessionExpiresAt,
@@ -3874,6 +3954,27 @@ export class TeamApiServer {
       empty: (status) => this.#empty(response, status),
     };
   }
+}
+
+interface TeamApiSession {
+  member: TeamMemberSummary;
+  token: string;
+  sessionId: string;
+  sessionExpiresAt: string;
+}
+
+/** No token and no session: a lookup of either finds nothing, and the session has always ended. */
+const LOCAL_ACCESS_SESSION: TeamApiSession = {
+  member: { ...LOCAL_ACCESS_PRINCIPAL },
+  token: "",
+  sessionId: "",
+  sessionExpiresAt: LOCAL_ACCESS_PRINCIPAL.createdAt,
+};
+
+/** Adds the name of the local access listener. It takes the last place of a list that is already full. */
+function withLocalAccessCapability<Support extends TeamProtocolSupportV1>(support: Support, protocol: number): Support {
+  const limit = teamProtocolCapabilityLimit(protocol);
+  return { ...support, capabilities: [...support.capabilities.slice(0, limit - 1), LOCAL_ACCESS_CAPABILITY] };
 }
 
 /** A session that has ended stays until it is old, so the map keeps one entry for each recent session. */
@@ -3924,6 +4025,7 @@ function eventProtocol(capabilities: ReadonlySet<string>): 1 | 4 | 5 | 6 | 7 | 8
 
 /** The capabilities that `#encodeProviderEvent` reads, besides the protocol. */
 const EVENT_ENCODING_CAPABILITIES = [
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
   TEAM_REASONING_EFFORTS_CAPABILITY,
   "browser-secret-handoff",
   BROWSER_SIGN_IN_CAPABILITY,
@@ -3971,6 +4073,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     return "channel-chats-v1";
   if (event.type === "agent-session-settings-changed") return AGENT_SESSION_SETTINGS_CAPABILITY;
   if (event.type === "queue-waits-changed") return AGENT_QUEUE_WAITS_CAPABILITY;
+  if (event.type === "steer-waits-changed") return AGENT_STEER_WAITS_CAPABILITY;
   if (event.type === "message-pins-changed") return MESSAGE_PINS_CAPABILITY;
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;

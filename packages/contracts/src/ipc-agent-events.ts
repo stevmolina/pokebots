@@ -163,10 +163,13 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      /** The type of the message. Absent while the host does not know it, and from a host before `conversation-delta-type-v1`. */
+      itemType?: string;
     }
   | { type: "queue-invalidated"; agentId: string }
   | { type: "queue-changed"; snapshot: QueueSnapshot }
   | { type: "queue-waits-changed" }
+  | { type: "steer-waits-changed" }
   /** Local only: the Team API has no wait events, so a remote server never sends one. */
   | { type: "waits-changed"; snapshot: AgentWaitsSnapshot }
   /** The Team API sends the three task events below only to a peer with `agent-tasks-v1`, in this shape. */
@@ -183,6 +186,8 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      /** As in `conversation-delta`. The Team API does not send it. */
+      itemType?: string;
     }
   | {
       type: "turn-progress";
@@ -378,13 +383,15 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isIdentifier(value.itemType))
       );
     case "queue-invalidated":
       return isIdentifier(value.agentId);
     case "queue-changed":
       return isQueueSnapshot(value.snapshot);
     case "queue-waits-changed":
+    case "steer-waits-changed":
       return true;
     case "waits-changed":
       return isAgentWaitsSnapshot(value.snapshot);
@@ -401,7 +408,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isIdentifier(value.itemType))
       );
     case "turn-progress":
       return (

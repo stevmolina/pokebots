@@ -1,4 +1,5 @@
 import type { AgentProviderRef } from "./agent-providers";
+import type { AgentExchangeSummary } from "./ipc";
 
 /**
  * The ids of the text an agent writes between its steps (its narration), beside its thinking:
@@ -37,4 +38,73 @@ export function showsNarration(text: string, shown: Set<string>): boolean {
   if ((key.match(CONTENT_CHARACTER)?.length ?? 0) < 2 || shown.has(key)) return false;
   shown.add(key);
   return true;
+}
+
+/** The ids of a turn's thinking: Codex `rs_<hex>`, Claude `<turn>:reasoning`, and the ACP agents and Pi. */
+const THINKING_ITEM_ID = /^rs_|:(?:reasoning|thought(?::\d+)?|thinking:\d+)$/u;
+
+/** Whether an item is the agent's thinking, which never shows as a message. */
+export function isThinkingItemId(id: string): boolean {
+  return THINKING_ITEM_ID.test(id);
+}
+
+/** The whole answers that tell the host to show nothing, in small letters. The host removes them when they end. */
+const SILENT_ANSWERS = ["no_reply", "[[no-update]]", "[silent]"];
+
+/**
+ * Whether the start of an answer can still become one that the host does not show: a silent marker, or
+ * a placeholder with no letter or digit. An answer that goes on in another way shows from then on.
+ */
+export function mayBecomeSilentAnswer(text: string): boolean {
+  const start = text.trim().toLowerCase();
+  if (SILENT_ANSWERS.some((marker) => marker.startsWith(start))) return true;
+  return start.search(CONTENT_CHARACTER) < 0;
+}
+
+/**
+ * Whether the text of a streaming agent message waits until the message is complete. An answer shows as
+ * it arrives. This text waits:
+ * - A progress note, which enters as one message.
+ * - A message with no `itemType`. A text event has none, so until a page describes the message, it can be
+ *   thinking or a note.
+ * - The start of an answer that the host can still remove.
+ *
+ * Claude, Pi, OpenCode and Antigravity name a note only when the next step starts. Until then its text
+ * is an answer here and shows as it arrives, so a note can look like an answer for a moment. In the
+ * Natural style it then stays as a note; in the Classic style it moves to the steps.
+ */
+export function streamingAnswerWaits(message: { itemType?: string | undefined; text: string }): boolean {
+  return message.itemType === undefined || message.itemType === "commentary" || mayBecomeSilentAnswer(message.text);
+}
+
+/**
+ * The turns whose answer the host can still make quiet: only a routine run or a teammate started them,
+ * and no message from a person joined. Their answers fold under the row that started the turn, so the
+ * text waits until the turn ends. A teammate's reply to this agent is for the person who asked, except
+ * when the request came from a turn of this kind.
+ */
+export function possiblyQuietTurns<
+  Message extends {
+    turnId?: string | undefined;
+    routine?: object | undefined;
+    exchange?: AgentExchangeSummary | undefined;
+  },
+>(messages: readonly Message[], fromPerson: (message: Message) => boolean): Set<string> {
+  const quiet = new Set<string>();
+  const forPerson = new Set<string>();
+  const requestTurns = new Map<string, string>();
+  for (const message of messages) {
+    const { turnId, exchange } = message;
+    if (!turnId) continue;
+    if (message.routine) quiet.add(turnId);
+    else if (exchange?.direction === "outgoing") requestTurns.set(exchange.messageId, turnId);
+    else if (exchange) {
+      const requestTurn = exchange.replyToMessageId ? requestTurns.get(exchange.replyToMessageId) : undefined;
+      const fromQuietTurn = requestTurn !== undefined && quiet.has(requestTurn) && !forPerson.has(requestTurn);
+      if (!exchange.replyToMessageId || fromQuietTurn) quiet.add(turnId);
+      else forPerson.add(turnId);
+    } else if (fromPerson(message)) forPerson.add(turnId);
+  }
+  for (const turnId of forPerson) quiet.delete(turnId);
+  return quiet;
 }

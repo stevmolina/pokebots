@@ -6,11 +6,24 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
   root check policy: lint changed files and run one relevant test file, one check at a time.
 - Do not run whole-workspace or parallel type checks, including the full mobile project. CI runs
   them. Use one test worker where supported and report what remains unverified.
-- Builds, packaging, signing, deployment, EAS commands, simulator or emulator runs, and native
-  development clients require an explicit user request. Do not start them as routine checks.
-- For a requested iOS check, use a Limrun cloud iPhone
-  ([`limrun-ios`](../../.agents/skills/limrun-ios/SKILL.md)), not a local simulator. That skill
-  lists the exceptions.
+- Local builds, packaging, signing, deployment, EAS commands, local simulator or emulator runs, and
+  native development clients require an explicit user request. Do not start them as routine checks.
+- Check a change of the phone app on a cloud device before you say that it works. Use Shiply
+  (`shiply --help`). The developer approved paid devices with no spending limit, so do not ask
+  for each one. Use the cheapest device that can
+  prove the change:
+  1. Logic, stores and lists: the test scripts, with no device.
+  2. The web client at a phone width: a free Linux browser. This is not a phone check.
+  3. Behavior that is the same on both platforms: one Android emulator.
+  4. An iPhone only for iOS behavior, and only for that part: native chrome, Live Activities,
+     widgets, the keyboard, notifications.
+- Prepare the build and the steps before you book, check several changes in one session, and release
+  the device at once. Shiply counts the time that you book, not the time that you use.
+  After two failed bookings, find the cause before you book again.
+- For live JavaScript on a cloud iPhone, use
+  [`limrun-ios`](../../.agents/skills/limrun-ios/SKILL.md). Shiply installs a finished app from a
+  public link and cannot connect to Metro.
+- When no device can run the change, say so in the PR and say what is not tested.
 
 ## Design system and native chrome
 

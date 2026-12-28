@@ -37,7 +37,7 @@ export function RoomPeopleField({
 }) {
   const { t } = useText();
   const { channelStore } = useMobileWorkspaceActions();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const [focused, setFocused] = useState(false);
   const query = text.trim();
   const contacts = useQuery({

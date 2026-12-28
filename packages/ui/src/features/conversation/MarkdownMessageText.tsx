@@ -12,7 +12,7 @@ import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { Button, Checkbox } from "@pokebots/ui";
 import { Dynamic } from "@solidjs/web";
 import { Marked, type Token, type Tokens, type TokensList } from "marked";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { textDirection } from "../../content-direction";
 import { useText } from "../../text";
@@ -22,13 +22,7 @@ import { CodePreview } from "./CodePreview";
 import type { MessageCodeBlock } from "./DataTable";
 import { MathFormula } from "./MathFormula";
 import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
-import {
-  sameStreamingTailOffsets,
-  streamingTailInside,
-  streamingTailOffsets,
-  streamingTrailReach,
-  useStreamingReveal,
-} from "./streamingReveal";
+import { TextCache } from "./text-cache";
 
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   showCitationFooter?: boolean;
@@ -53,10 +47,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   loadedImageNames?: ReadonlySet<string> | undefined;
 };
 
-type MarkdownContentProps = Omit<
-  MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter"
-> & {
+type MarkdownContentProps = Omit<MarkdownMessageTextProps, "body" | "showCitationFooter" | "streaming"> & {
   fileDirectory: FileDirectoryContext | null;
   streamingMessage?: boolean | undefined;
   /** The text of a link label. A folder path there stays code, so no button sits inside the link. */
@@ -192,29 +183,8 @@ const LEXER_CACHE_LIMIT = 200;
  */
 const LEXER_CACHE_CHARACTERS = 2 * 1024 * 1024;
 
-/** Keeps the newest entries, within a count and a character budget. */
-class LexerCache<T> {
-  readonly #entries = new Map<string, T>();
-  #characters = 0;
-
-  get(body: string): T | undefined {
-    return this.#entries.get(body);
-  }
-
-  set(body: string, tokens: T): void {
-    if (body.length > LEXER_CACHE_CHARACTERS || this.#entries.has(body)) return;
-    this.#entries.set(body, tokens);
-    this.#characters += body.length;
-    for (const oldest of this.#entries.keys()) {
-      if (this.#entries.size <= LEXER_CACHE_LIMIT && this.#characters <= LEXER_CACHE_CHARACTERS) break;
-      this.#entries.delete(oldest);
-      this.#characters -= oldest.length;
-    }
-  }
-}
-
-const lexerCache = new LexerCache<TokensList>();
-const inlineLexerCache = new LexerCache<Token[]>();
+const lexerCache = new TextCache<TokensList>(LEXER_CACHE_LIMIT, LEXER_CACHE_CHARACTERS);
+const inlineLexerCache = new TextCache<Token[]>(LEXER_CACHE_LIMIT, LEXER_CACHE_CHARACTERS);
 
 function lexBlockTokens(body: string, cache: boolean): TokensList {
   if (!cache) return markdown.lexer(body);
@@ -330,7 +300,6 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
         linkDefinitions={JSON.stringify(shownTokens().links)}
         content={contentProps()}
         streaming={props.streaming}
-        streamingTailAfter={props.streamingTailAfter}
       />
       <Show when={props.showCitationFooter !== false && (props.citations?.length ?? 0) > 0}>
         <RichMessageText {...contentProps()} body="" />
@@ -339,9 +308,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   );
 }
 
-export function MarkdownInlineText(
-  props: Omit<MarkdownMessageTextProps, "showCitationFooter" | "streaming" | "streamingTailAfter">,
-) {
+export function MarkdownInlineText(props: Omit<MarkdownMessageTextProps, "showCitationFooter" | "streaming">) {
   const tokens = createMemo(() => lexInlineTokens(props.body));
   const contentProps = (): MarkdownContentProps => ({
     imagesAsLinks: props.imagesAsLinks,
@@ -367,30 +334,26 @@ export function MarkdownInlineText(
 }
 
 interface RenderedToken {
+  /** The identity of the block. A block that only grows keeps it, so its element stays mounted. */
+  key: object;
   token: Token;
   streaming: boolean;
 }
 
 /**
- * The characters of the streaming body after each token, so each text node fades the words
- * revealed in it. A memo compared by value, so the blocks with no fade do not update on each step.
+ * Whether a streaming block of the same kind only got more text. Each update of an answer adds text to its
+ * last block. A new element for that block makes the browser match the styles of the whole chat again.
  */
-function createTailOffsets(tokens: () => readonly { raw: string }[], after: () => number | undefined) {
-  const trail = useStreamingReveal();
-  return createMemo(
-    () =>
-      streamingTailOffsets(
-        tokens().map((token) => token.raw.length),
-        after(),
-        streamingTrailReach(trail?.() ?? []),
-      ),
-    { equals: sameStreamingTailOffsets },
+function blockGrew(earlier: Token, token: Token): boolean {
+  if (!token.raw.startsWith(earlier.raw.trimEnd())) return false;
+  if (tokenIs(earlier, "paragraph")) return tokenIs(token, "paragraph");
+  if (tokenIs(earlier, "text")) return tokenIs(token, "text") && !earlier.tokens === !token.tokens;
+  return (
+    tokenIs(earlier, "list") &&
+    tokenIs(token, "list") &&
+    earlier.ordered === token.ordered &&
+    earlier.start === token.start
   );
-}
-
-/** The characters after the children of `token`, from the characters after `token`. */
-function tailInside(token: Token, children: readonly Token[] | undefined, after: number | undefined) {
-  return children ? streamingTailInside(token.raw, children, after) : after;
 }
 
 function MarkdownBlocks(props: {
@@ -402,10 +365,8 @@ function MarkdownBlocks(props: {
   linkDefinitions?: string;
   content: MarkdownContentProps;
   streaming?: boolean | undefined;
-  streamingTailAfter?: number | undefined;
 }) {
   const tokens = createMemo(() => props.tokens);
-  const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   // A streaming reply gives new tokens for the whole body on each revealed word. Keeping the
   // earlier item for a token with the same source keeps its block mounted, so only the growing
   // tail renders again.
@@ -417,31 +378,25 @@ function MarkdownBlocks(props: {
     const items = values.map((token, index) => {
       const streaming = props.streaming === true && index === streamingTokenIndex;
       const earlier = earlierItems[index];
-      return earlier?.token.raw === token.raw && earlier.token.type === token.type && earlier.streaming === streaming
-        ? earlier
-        : { token, streaming };
+      if (!earlier || earlier.token.type !== token.type || earlier.streaming !== streaming)
+        return { key: {}, token, streaming };
+      if (earlier.token.raw === token.raw) return earlier;
+      return { key: streaming && blockGrew(earlier.token, token) ? earlier.key : {}, token, streaming };
     });
     return { linkDefinitions, items };
   });
   return (
-    <For each={renderedTokens().items}>
-      {(item, index) => (
-        <MarkdownBlock
-          token={item.token}
-          content={props.content}
-          streaming={item.streaming}
-          streamingTailAfter={tailAfter()[index()]}
-        />
-      )}
+    <For each={renderedTokens().items} keyed={(item) => item.key}>
+      {(item) => <MarkdownBlock token={item().token} content={props.content} streaming={item().streaming} />}
     </For>
   );
 }
 
 function MarkdownBlock(props: {
+  /** A paragraph, a list or a text can grow while it is mounted (`blockGrew`). */
   token: Token;
   content: MarkdownContentProps;
   streaming?: boolean;
-  streamingTailAfter?: number | undefined;
 }) {
   const token = props.token;
   switch (token.type) {
@@ -453,26 +408,17 @@ function MarkdownBlock(props: {
       const level = headingLevel(token.depth);
       return (
         <Dynamic component={`h${level}`} class="message-markdown-heading" data-level={level} dir="auto">
-          <MarkdownInline
-            tokens={token.tokens}
-            content={props.content}
-            streaming={props.streaming}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-          />
+          <MarkdownInline tokens={token.tokens} content={props.content} streaming={props.streaming} />
         </Dynamic>
       );
     }
     case "paragraph": {
       if (!tokenIs(token, "paragraph")) return token.raw;
+      const paragraph = () => (tokenIs(props.token, "paragraph") ? props.token : token);
       return (
-        <Show when={!paragraphOnlyShownLocalImages(token.tokens, props.content)}>
+        <Show when={!paragraphOnlyShownLocalImages(paragraph().tokens, props.content)}>
           <p dir="auto">
-            <MarkdownInline
-              tokens={token.tokens}
-              content={props.content}
-              streaming={props.streaming}
-              streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-            />
+            <MarkdownInline tokens={paragraph().tokens} content={props.content} streaming={props.streaming} />
           </p>
         </Show>
       );
@@ -485,19 +431,18 @@ function MarkdownBlock(props: {
             tokens={token.tokens}
             content={props.content}
             streaming={props.streaming === true && !containerClosesFinalNestedTable(token)}
-            streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
           />
         </blockquote>
       );
     }
     case "list": {
       if (!tokenIs(token, "list")) return token.raw;
+      const list = () => (tokenIs(props.token, "list") ? props.token : token);
       return (
         <MarkdownList
-          token={token}
+          token={list()}
           content={props.content}
-          streaming={props.streaming === true && !containerClosesFinalNestedTable(token)}
-          streamingTailAfter={props.streamingTailAfter}
+          streaming={props.streaming === true && !containerClosesFinalNestedTable(list())}
         />
       );
     }
@@ -542,78 +487,57 @@ function MarkdownBlock(props: {
       );
     case "text": {
       if (!tokenIs(token, "text")) return token.raw;
+      const text = () => (tokenIs(props.token, "text") ? props.token : token);
       return token.tokens ? (
-        <MarkdownInline
-          tokens={token.tokens}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={tailInside(token, token.tokens, props.streamingTailAfter)}
-        />
+        <MarkdownInline tokens={text().tokens ?? []} content={props.content} streaming={props.streaming} />
       ) : (
-        <RichText
-          body={token.text}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={props.streamingTailAfter}
-        />
+        <RichText body={text().text} content={props.content} streaming={props.streaming} />
       );
     }
     default:
-      return (
-        <RichText
-          body={token.raw}
-          content={props.content}
-          streaming={props.streaming}
-          streamingTailAfter={props.streamingTailAfter}
-        />
-      );
+      return <RichText body={token.raw} content={props.content} streaming={props.streaming} />;
   }
 }
 
-function MarkdownList(props: {
-  token: Tokens.List;
-  content: MarkdownContentProps;
-  streaming?: boolean;
-  streamingTailAfter?: number | undefined;
-}) {
+function MarkdownList(props: { token: Tokens.List; content: MarkdownContentProps; streaming?: boolean }) {
   const items = createMemo(() => props.token.items);
-  const tailAfter = createTailOffsets(items, () =>
-    streamingTailInside(props.token.raw, props.token.items, props.streamingTailAfter),
-  );
-  const renderedItems = createMemo(() => {
+  // An item with the same source keeps its element, and so does the last item while its text grows.
+  const renderedItems = createMemo<{ key: object; item: Tokens.ListItem; streaming: boolean }[]>((previous = []) => {
     const values = items();
-    return values.map((item, index) => ({
-      item,
-      streaming: props.streaming === true && index === values.length - 1,
-    }));
+    return values.map((item, index) => {
+      const streaming = props.streaming === true && index === values.length - 1;
+      const earlier = previous[index];
+      if (
+        !earlier ||
+        earlier.streaming !== streaming ||
+        earlier.item.task !== item.task ||
+        earlier.item.loose !== item.loose
+      )
+        return { key: {}, item, streaming };
+      if (earlier.item.raw === item.raw) return earlier;
+      const grew = streaming && item.raw.startsWith(earlier.item.raw.trimEnd());
+      return { key: grew ? earlier.key : {}, item, streaming };
+    });
   });
   const list = () => (
-    <For each={renderedItems()}>
-      {(renderedItem, index) => {
+    <For each={renderedItems()} keyed={(renderedItem) => renderedItem.key}>
+      {(renderedItem) => {
+        const children = createMemo(() => renderedItem().item.tokens.filter((child) => child.type !== "checkbox"));
         const blocks = () => (
-          <MarkdownBlocks
-            tokens={renderedItem.item.tokens.filter((child) => child.type !== "checkbox")}
-            content={props.content}
-            streaming={renderedItem.streaming}
-            streamingTailAfter={tailInside(
-              renderedItem.item,
-              renderedItem.item.tokens.filter((child) => child.type !== "checkbox"),
-              tailAfter()[index()],
-            )}
-          />
+          <MarkdownBlocks tokens={children()} content={props.content} streaming={renderedItem().streaming} />
         );
         return (
-          <li class={renderedItem.item.task ? "message-markdown-task" : undefined} dir="auto">
-            <Show when={renderedItem.item.task}>
+          <li class={renderedItem().item.task ? "message-markdown-task" : undefined} dir="auto">
+            <Show when={renderedItem().item.task}>
               <Checkbox
                 class="message-markdown-checkbox"
-                checked={renderedItem.item.checked === true}
+                checked={renderedItem().item.checked === true}
                 disabled
-                aria-label={renderedItem.item.text}
+                aria-label={renderedItem().item.text}
               />
             </Show>
             {/* A task item is a row. One body keeps its text, code and nested lists in one column. */}
-            <Show when={renderedItem.item.task} fallback={blocks()}>
+            <Show when={renderedItem().item.task} fallback={blocks()}>
               <div class="message-markdown-task-body">{blocks()}</div>
             </Show>
           </li>
@@ -687,63 +611,76 @@ function MarkdownTable(props: { token: Tokens.Table; content: MarkdownContentPro
   );
 }
 
-function MarkdownInline(props: {
-  tokens: Token[];
-  content: MarkdownContentProps;
-  streaming?: boolean | undefined;
-  streamingTailAfter?: number | undefined;
-}) {
+interface RenderedInlineToken {
+  /** The identity of the token. Plain text keeps it when its words change. */
+  key: object;
+  token: Token;
+  directory: FileDirectoryContext | null;
+  streaming: boolean;
+  semanticTag: string | null;
+  precedesSemanticTag: boolean;
+}
+
+const plainText = (token: Token): boolean => tokenIs(token, "text") && !token.tokens;
+
+function shownText(item: RenderedInlineToken): string {
+  const text = tokenIs(item.token, "text") ? item.token.text : item.token.raw;
+  return item.precedesSemanticTag ? text.slice(0, -1) : text;
+}
+
+function MarkdownInline(props: { tokens: Token[]; content: MarkdownContentProps; streaming?: boolean | undefined }) {
   const { t } = useText();
   const tokens = createMemo(() => repairEscapedLocalFileLinkTokens(props.tokens));
-  const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
-  const renderedTokens = createMemo(() => {
+  // A token with the same source keeps its element, and plain text takes its new words in place.
+  const renderedTokens = createMemo<RenderedInlineToken[]>((previous = []) => {
     const values = tokens();
+    const directory = props.content.fileDirectory;
     const markerTokenIndexes =
       props.streaming === true ? incompleteEmphasisMarkerTokenIndexes(values) : new Set<number>();
-    return values.map((token, index) => ({
-      token,
-      streaming: markerTokenIndexes.has(index),
-      semanticTag: index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null,
-      precedesSemanticTag: textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null,
-    }));
+    return values.map((token, index) => {
+      const item: RenderedInlineToken = {
+        key: {},
+        token,
+        directory,
+        streaming: markerTokenIndexes.has(index),
+        semanticTag: index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null,
+        precedesSemanticTag: textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null,
+      };
+      const earlier = previous[index];
+      if (earlier?.token.type !== token.type || earlier.directory !== directory) return item;
+      if (plainText(earlier.token) && plainText(token)) return { ...item, key: earlier.key };
+      return earlier.token.raw === token.raw &&
+        earlier.streaming === item.streaming &&
+        earlier.semanticTag === item.semanticTag
+        ? earlier
+        : item;
+    });
   });
   return (
-    <For each={renderedTokens()}>
-      {(item, index) => {
+    <For each={renderedTokens()} keyed={(item) => item.key}>
+      {(current) => {
+        const item = untrack(current);
         const token = item.token;
-        const after = () => tailAfter()[index()];
         switch (token.type) {
           case "strong":
             if (!tokenIs(token, "strong")) return token.raw;
             return (
               <strong>
-                <MarkdownInline
-                  tokens={token.tokens}
-                  content={props.content}
-                  streamingTailAfter={tailInside(token, token.tokens, after())}
-                />
+                <MarkdownInline tokens={token.tokens} content={props.content} />
               </strong>
             );
           case "em":
             if (!tokenIs(token, "em")) return token.raw;
             return (
               <em>
-                <MarkdownInline
-                  tokens={token.tokens}
-                  content={props.content}
-                  streamingTailAfter={tailInside(token, token.tokens, after())}
-                />
+                <MarkdownInline tokens={token.tokens} content={props.content} />
               </em>
             );
           case "del":
             if (!tokenIs(token, "del")) return token.raw;
             return (
               <del>
-                <MarkdownInline
-                  tokens={token.tokens}
-                  content={props.content}
-                  streamingTailAfter={tailInside(token, token.tokens, after())}
-                />
+                <MarkdownInline tokens={token.tokens} content={props.content} />
               </del>
             );
           case "codespan": {
@@ -779,7 +716,7 @@ function MarkdownInline(props: {
           case "link": {
             if (!tokenIs(token, "link")) return token.raw;
             if (item.semanticTag) {
-              return <RichText body={item.semanticTag} content={props.content} streamingTailAfter={after()} />;
+              return <RichText body={item.semanticTag} content={props.content} />;
             }
             const url = safeBrowserUrl(token.href);
             const { shared: sharedPath, workspace: workspacePath } = linkFileTargets(writtenLinkTarget(token));
@@ -797,7 +734,6 @@ function MarkdownInline(props: {
                   <MarkdownInline
                     tokens={token.tokens}
                     content={{ ...props.content, onOpenImage: undefined, linkLabel: true }}
-                    streamingTailAfter={tailInside(token, token.tokens, after())}
                   />
                 )}
               </MessageLink>
@@ -816,7 +752,7 @@ function MarkdownInline(props: {
                 onOpen={props.content.onOpenWorkspaceFile}
               />
             ) : (
-              <RichText body={token.text} content={props.content} streamingTailAfter={after()} />
+              <RichText body={token.text} content={props.content} />
             );
           }
           case "image": {
@@ -842,9 +778,7 @@ function MarkdownInline(props: {
                 <Show when={!localImageShownAsAttachment(token, props.content)}>
                   <Show
                     when={!props.content.excerpt && !props.content.streamingMessage}
-                    fallback={
-                      <RichText body={token.text || token.raw} content={props.content} streamingTailAfter={after()} />
-                    }
+                    fallback={<RichText body={token.text || token.raw} content={props.content} />}
                   >
                     <Show
                       when={props.content.document}
@@ -891,38 +825,26 @@ function MarkdownInline(props: {
             return token.raw;
           case "escape": {
             if (!tokenIs(token, "escape")) return token.raw;
-            return <RichText body={token.text} content={props.content} streamingTailAfter={after()} />;
+            return <RichText body={token.text} content={props.content} />;
           }
           case "text": {
             if (!tokenIs(token, "text")) return token.raw;
             return token.tokens ? (
-              <MarkdownInline
-                tokens={token.tokens}
-                content={props.content}
-                streaming={item.streaming}
-                streamingTailAfter={tailInside(token, token.tokens, after())}
-              />
+              <MarkdownInline tokens={token.tokens} content={props.content} streaming={item.streaming} />
             ) : (
-              <RichText
-                body={item.precedesSemanticTag ? token.text.slice(0, -1) : token.text}
-                content={props.content}
-                streaming={item.streaming}
-                streamingTailAfter={after()}
-              />
+              <RichText body={shownText(current())} content={props.content} streaming={current().streaming} />
             );
           }
           case "attachmentTag": {
             if (!tokenIs(token, "attachmentTag")) return token.raw;
             // A file that the message does not hold shows only its name, as on mobile.
             const held = props.content.attachments?.some((attachment) => attachment.id === token.attachmentId);
-            return (
-              <RichText body={held ? token.raw : token.text} content={props.content} streamingTailAfter={after()} />
-            );
+            return <RichText body={held ? token.raw : token.text} content={props.content} />;
           }
           case "checkbox":
             return null;
           default:
-            return <RichText body={token.raw} content={props.content} streamingTailAfter={after()} />;
+            return <RichText body={token.raw} content={props.content} />;
         }
       }}
     </For>
@@ -1031,18 +953,12 @@ function MarkdownImage(props: {
   );
 }
 
-function RichText(props: {
-  body: string;
-  content: MarkdownContentProps;
-  streaming?: boolean | undefined;
-  streamingTailAfter?: number | undefined;
-}) {
+function RichText(props: { body: string; content: MarkdownContentProps; streaming?: boolean | undefined }) {
   return (
     <RichMessageText
       {...props.content}
       body={props.streaming ? hideIncompleteEmphasisMarker(props.body) : props.body}
       showCitationFooter={false}
-      streamingTailAfter={props.streamingTailAfter}
     />
   );
 }

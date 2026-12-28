@@ -12,6 +12,7 @@ import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
+  isClaudeStopHookFeedback,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
 import {
@@ -289,6 +290,7 @@ async function buildIndex(
           text.length > 0 &&
           !isClaudeInterruptMarker(text) &&
           !isClaudeCompactionSummary(text) &&
+          !(parsed.isMeta === true && isClaudeStopHookFeedback(text)) &&
           !messageHasToolResult(parsed.message)
             ? 1
             : 0;

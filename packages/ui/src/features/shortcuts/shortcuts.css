@@ -1,23 +1,23 @@
 /* The shortcut sheet: one dialog, the filter on top, the groups in columns that fold to one on a
    narrow window. It sits on the surface and the ring of global search, so both read as one family. */
 .shortcut-sheet-overlay {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--pokebots-layer-dialog) + 1);
 }
 
 /* The content is a sibling of the overlay, not its child, so it centers itself on the window. */
 .ui-dialog-content.shortcut-sheet {
   position: fixed;
-  z-index: calc(var(--openbot-layer-dialog) + 2);
-  top: max(var(--openbot-space-6), calc((100dvh - min(680px, 100dvh - 2 * var(--openbot-space-6))) / 2));
+  z-index: calc(var(--pokebots-layer-dialog) + 2);
+  top: max(var(--pokebots-space-6), calc((100dvh - min(680px, 100dvh - 2 * var(--pokebots-space-6))) / 2));
   inset-inline: 0;
   display: flex;
-  width: min(760px, calc(100vw - 2 * var(--openbot-space-6)));
-  max-height: min(680px, calc(100dvh - 2 * var(--openbot-space-6)));
+  width: min(760px, calc(100vw - 2 * var(--pokebots-space-6)));
+  max-height: min(680px, calc(100dvh - 2 * var(--pokebots-space-6)));
   margin-inline: auto;
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  animation: shortcut-sheet-in var(--openbot-duration-normal) var(--openbot-ease-out);
+  animation: shortcut-sheet-in var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 @keyframes shortcut-sheet-in {
@@ -31,9 +31,9 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding-block: var(--openbot-space-3) 0;
-  padding-inline: var(--openbot-space-4) var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
+  padding-block: var(--pokebots-space-3) 0;
+  padding-inline: var(--pokebots-space-4) var(--pokebots-space-2);
 }
 
 .shortcut-sheet-head h2 {
@@ -43,38 +43,38 @@
 
 .shortcut-sheet-mark {
   display: inline-grid;
-  width: var(--openbot-control-sm);
-  height: var(--openbot-control-sm);
+  width: var(--pokebots-control-sm);
+  height: var(--pokebots-control-sm);
   place-items: center;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-secondary);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-secondary);
 }
 
 .shortcut-sheet-mark > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .shortcut-sheet-filter {
   display: flex;
-  height: var(--openbot-control-lg);
+  height: var(--pokebots-control-lg);
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin: var(--openbot-space-3) var(--openbot-space-4) 0;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control-active);
-  padding-inline: var(--openbot-space-3);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-2);
+  margin: var(--pokebots-space-3) var(--pokebots-space-4) 0;
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control-active);
+  padding-inline: var(--pokebots-space-3);
+  color: var(--pokebots-text-muted);
 }
 
 .shortcut-sheet-filter > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .shortcut-sheet-filter .shortcut-sheet-input {
@@ -87,8 +87,8 @@
   background: transparent;
   padding: 0;
   box-shadow: none;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
 }
 
 .shortcut-sheet-filter .shortcut-sheet-input:focus {
@@ -98,31 +98,31 @@
 }
 
 .shortcut-sheet-filter .shortcut-sheet-input::placeholder {
-  color: var(--openbot-text-placeholder);
+  color: var(--pokebots-text-placeholder);
 }
 
 .shortcut-sheet-body {
   min-height: 0;
   flex: 1;
   columns: 2 300px;
-  column-gap: var(--openbot-space-6);
+  column-gap: var(--pokebots-space-6);
   overflow-y: auto;
-  padding: var(--openbot-space-4);
+  padding: var(--pokebots-space-4);
 }
 
 .shortcut-sheet-group {
   break-inside: avoid;
-  margin-bottom: var(--openbot-space-4);
+  margin-bottom: var(--pokebots-space-4);
 }
 
 .shortcut-sheet-group-title {
-  margin: 0 0 var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  letter-spacing: var(--openbot-tracking-wide);
-  line-height: var(--openbot-leading-sm);
+  margin: 0 0 var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
+  letter-spacing: var(--pokebots-tracking-wide);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .shortcut-sheet-list {
@@ -134,57 +134,57 @@
 
 .shortcut-sheet-row {
   display: flex;
-  min-height: var(--openbot-control-sm);
+  min-height: var(--pokebots-control-sm);
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
-  padding: var(--openbot-space-1) var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
-  transition: background var(--openbot-duration-hover) var(--openbot-ease-out);
+  gap: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+  transition: background var(--pokebots-duration-hover) var(--pokebots-ease-out);
 }
 
 .shortcut-sheet-row:hover {
-  background: var(--openbot-bg-control-hover);
+  background: var(--pokebots-bg-control-hover);
 }
 
 .shortcut-sheet-label {
   min-width: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .shortcut-sheet-chords {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .shortcut-sheet-or {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .shortcut-sheet-empty {
   margin: 0;
-  padding: var(--openbot-space-6) var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  padding: var(--pokebots-space-6) var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-align: center;
 }
 
 .shortcut-sheet-foot {
   display: flex;
-  height: var(--openbot-control-lg);
+  height: var(--pokebots-control-lg);
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-2);
-  border-top: 1px solid var(--openbot-border);
-  padding: 0 var(--openbot-space-4);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-2);
+  border-top: 1px solid var(--pokebots-border);
+  padding: 0 var(--pokebots-space-4);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /* The caps of one chord sit close together, as on the key row of a menu. Key glyphs such as ⌘ and ↑
@@ -192,23 +192,23 @@
 .shortcut-keys {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   direction: ltr;
 }
 
 .shortcut-keys .ui-kbd {
   border: 0;
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-secondary);
-  font-family: var(--openbot-font-sans);
-  font-weight: var(--openbot-weight-medium);
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-secondary);
+  font-family: var(--pokebots-font-sans);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 /* A control's name with its keys, in a tooltip. */
 .shortcut-label {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .shortcut-label .ui-kbd {
@@ -222,24 +222,24 @@
 .shortcut-peek-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--openbot-layer-tooltip);
+  z-index: var(--pokebots-layer-tooltip);
   display: grid;
   place-items: center;
-  padding: var(--openbot-space-6);
-  background: var(--openbot-dialog-overlay);
+  padding: var(--pokebots-space-6);
+  background: var(--pokebots-dialog-overlay);
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
   transition:
-    opacity var(--openbot-duration-fast) var(--openbot-ease-out),
-    visibility 0s linear var(--openbot-duration-fast);
+    opacity var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    visibility 0s linear var(--pokebots-duration-fast);
 }
 
 .shortcut-peek-backdrop[data-open] {
   opacity: 1;
   visibility: visible;
   transition:
-    opacity var(--openbot-duration-normal) var(--openbot-ease-out),
+    opacity var(--pokebots-duration-normal) var(--pokebots-ease-out),
     visibility 0s;
 }
 
@@ -249,14 +249,14 @@
   max-height: 100%;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-control);
+  border-radius: var(--pokebots-radius-xl);
+  background: var(--pokebots-bg-control);
   box-shadow:
-    0 0 0 1px var(--openbot-dialog-ring),
-    var(--openbot-shadow-dialog);
-  color: var(--openbot-text-primary);
+    0 0 0 1px var(--pokebots-dialog-ring),
+    var(--pokebots-shadow-dialog);
+  color: var(--pokebots-text-primary);
   transform: translateY(-4px) scale(0.98);
-  transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+  transition: transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .shortcut-peek-backdrop[data-open] .shortcut-peek {
@@ -267,28 +267,28 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-3) var(--openbot-space-4) 0;
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4) 0;
 }
 
 .shortcut-peek-body {
   min-height: 0;
   flex: 1;
   columns: 3 280px;
-  column-gap: var(--openbot-space-6);
+  column-gap: var(--pokebots-space-6);
   overflow: hidden;
-  padding: var(--openbot-space-4);
+  padding: var(--pokebots-space-4);
 }
 
 .shortcut-peek-row {
   display: flex;
-  min-height: var(--openbot-control-sm);
+  min-height: var(--pokebots-control-sm);
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-0-5) var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-0-5) var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -308,13 +308,13 @@
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .shortcut-recorder-row {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .shortcut-recorder-field.ui-button {
@@ -323,14 +323,14 @@
 }
 
 .shortcut-recorder[data-recording] .shortcut-recorder-field.ui-button {
-  border-color: var(--openbot-border-focus);
-  color: var(--openbot-text-muted);
+  border-color: var(--pokebots-border-focus);
+  color: var(--pokebots-text-muted);
 }
 
 .shortcut-recorder-hint {
   max-width: 320px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-align: end;
 }

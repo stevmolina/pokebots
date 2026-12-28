@@ -32,7 +32,7 @@ const GRID = { top: 222, gap: 6 };
 const TILES = { top: 548, height: 96, gap: 16, radius: 20 };
 /** The opacity of each heatmap level; level 0 is the text colour, the others the accent. */
 const LEVEL_ALPHA = [0.07, 0.32, 0.55, 0.78, 1] as const;
-/** `--openbot-accent-soft`: the accent at this opacity, behind the initials. */
+/** `--pokebots-accent-soft`: the accent at this opacity, behind the initials. */
 const ACCENT_SOFT_ALPHA = 0.16;
 
 export interface ProfileShareColors {

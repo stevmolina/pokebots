@@ -99,7 +99,7 @@ const TRIGGER_DEFAULTS: Partial<Record<WorkflowTriggerType, Record<string, strin
 export function WorkflowTriggerScreen() {
   const { t } = useText();
   const { nodeId } = useLocalSearchParams<{ nodeId: string }>();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const draft = useWorkflowDraft((state) => state.draft);
   const { setFields, setSchedule, setTriggerProblem } = useWorkflowDraft.getState();
   const node = draft?.graph.nodes.find((item) => item.id === nodeId);

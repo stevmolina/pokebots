@@ -190,9 +190,8 @@ export function activeThreadSettle(activity: SidebarThreadActivity, settledAt: n
  * The shelf of a chat: its pin, its snooze, then its `chatState`. On a host that decides
  * (`serverDecides`), Done stays Done until the host settles it. On another host, Done ends by time.
  *
- * The shelves differ from `chatState`: a settle of the user also hides a chat that waits or works, and a
- * chat that failed or hit a limit stays in Needs you after the user read it. There is no shelf for a
- * quiet chat: it shows in Done or, when it never had a turn, in Settled.
+ * The shelves differ from `chatState`: a settle of the user also hides a chat that waits or works. There is
+ * no shelf for a quiet chat: it shows in Done or, when it never had a turn, in Settled.
  */
 export function sidebarThreadShelf(
   activity: SidebarThreadActivity,
@@ -208,12 +207,14 @@ export function sidebarThreadShelf(
       ? "user"
       : undefined;
   if (settled === "user") return "settled";
-  const state = chatState({ phase: activity.phase, unread: activity.unread, endedSeen: false, settled });
+  const state = chatState({ phase: activity.phase, unread: activity.unread, settled });
   if (state === "needsYou") return "needs";
   if (state === "working" || state === "settled") return state;
   if (state === "doneUnread") return "done";
   const recent = serverDecides || Math.max(activity.eventAt, reopenedAt ?? 0) > now - RECENT;
-  return recent && (activity.phase === "done" || reopenedAt !== undefined) ? "done" : "settled";
+  return recent && (activity.phase === "done" || activity.phase === "failed" || reopenedAt !== undefined)
+    ? "done"
+    : "settled";
 }
 
 /**

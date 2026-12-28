@@ -217,6 +217,7 @@ export const messages = {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} disco",
   "composer.runOn.threads": "{running}/{max} chats",
+  "composer.runOn.running": { one: "{count} em execução", other: "{count} em execução" },
   "composer.runOn.freeSpace": "RAM e disco mostram o espaço livre.",
   "composer.runOn.whatMoves": "O que é movido?",
   "composer.runOn.sendOnHomeBody":

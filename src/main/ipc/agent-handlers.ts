@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentQueueWaits } from "@pokebots/contracts/ipc";
+import type { AgentQueueWaits, AgentSteerWaits } from "@pokebots/contracts/ipc";
 import { AGENT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -46,6 +46,7 @@ import {
 } from "@pokebots/contracts/team-protocol/thread-settlement-v1";
 import { WORKSPACE_BOOTSTRAP_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-bootstrap-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/workspace-only-process-limit-v1";
+import { AgentThreadLists } from "@pokebots/team-client/agent-thread-lists";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
 // An agent's core surface: status, agents, conversations, the queue and the prompts
 // a turn can raise. Memories, routines and attachments are their own registrars.
@@ -56,6 +57,7 @@ import {
   type AgentSessionPlacements,
   type AgentTaskInput,
   type AgentTaskReadState,
+  type AgentTasksSnapshot,
   AUTO_MACHINE_ID,
   analyticsQuery,
   artifactRequestText,
@@ -125,6 +127,16 @@ import {
   AGENT_QUEUE_WAITS_ROUTES,
   decodeAgentQueueWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
+import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
+import {
+  AGENT_TASKS_SUMMARIES_CAPABILITY,
+  AGENT_TASKS_SUMMARIES_ROUTES,
+  decodeAgentTasksSummaries,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -342,6 +354,7 @@ import {
   parseSearchConversationFiles,
   parseSearchConversationMessages,
   parseSendMessage,
+  parseSendSteerNow,
   parseSetAgentAvatar,
   parseSetChannelImage,
   parseSetMessagePinned,
@@ -374,8 +387,6 @@ const modelLogger = createOpenBotLogger("provider-models");
 const colorLogger = createOpenBotLogger("agent-colors");
 /** A create on a joined server whose answer got lost sends its id again and gets the first agent. */
 const createOperationId = retryOperationIds(randomUUID);
-/** One-shot handoff TTL for task reads bundled into `POST /v1/agent-tasks/summary`. */
-const SUMMARY_TASK_READS_TTL_MS = 5_000;
 const accountLogger = createOpenBotLogger("provider-accounts");
 
 /** A joined server without `agent-tasks-v1`, or a task request that it cannot carry, fails with a reason. */
@@ -577,9 +588,143 @@ export function agentIpcHandlers({
       return agent;
     }
   };
-  const summaryTaskReads = new Map<string, { reads: AgentTaskReadState[]; fetchedAt: number }>();
+  /** The threads of one agent on the released routes, for a server without `agent-tasks-summaries-v1`. */
+  const readRemoteTaskList = (
+    serverId: string,
+    agentId: string,
+  ): Promise<{ snapshot: AgentTasksSnapshot; reads?: AgentTaskReadState[] }> => {
+    const init = { method: "POST", body: { agentId } } as const;
+    const withPending = (snapshot: AgentTasksSnapshot) =>
+      remoteServers.supportsCapability(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+        ? remoteServers.request(
+            serverId,
+            AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
+            (value) => withPendingThreadRuntimes(snapshot, value),
+            init,
+          )
+        : Effect.succeed(snapshot);
+    // Only a thread that an agent started has a purpose, so another list needs no read.
+    const withPurposes = (snapshot: AgentTasksSnapshot) =>
+      remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY) &&
+      snapshot.tasks.some((task) => task.origin === "agent")
+        ? remoteServers
+            .request(
+              serverId,
+              AGENT_THREAD_PURPOSE_ROUTES.list,
+              (value) => withAgentThreadPurposes(snapshot, value),
+              init,
+            )
+            .pipe(
+              // The threads show as chats until the next read. Without this, the agent had no thread list.
+              Effect.catch(() => Effect.succeed(snapshot)),
+            )
+        : Effect.succeed(snapshot);
+    if (remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY)) {
+      return runCauseEffect(
+        Effect.gen(function* () {
+          const summary = yield* remoteServers.request(
+            serverId,
+            AGENT_TASKS_SUMMARY_ROUTES.summary,
+            decodeRemoteAgentTasksSummary,
+            init,
+          );
+          const { snapshot, reads } = mergeAgentTasksSummary(summary);
+          return { snapshot: yield* withPending(yield* withPurposes(snapshot)), reads };
+        }),
+      );
+    }
+    const branched = remoteServers.supportsCapability(serverId, AGENT_THREAD_BRANCHES_CAPABILITY);
+    const queued = remoteServers.supportsCapability(serverId, AGENT_THREAD_QUEUE_CAPABILITY);
+    const requested = remoteServers.supportsCapability(serverId, AGENT_THREAD_REQUESTS_CAPABILITY);
+    const withRuntime = remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY);
+    return runCauseEffect(
+      Effect.gen(function* () {
+        // All five read-only queries take `{ agentId }` and do not depend on each other;
+        // running them concurrently turns a 5-RTT serial waterfall into 1 RTT.
+        const [initialSnapshot, links, requests, runtimes, queues] = yield* Effect.all(
+          [
+            remoteServers.request(serverId, AGENT_TASKS_ROUTES.list, decodeRemoteAgentTasks, init),
+            branched
+              ? remoteServers.request(
+                  serverId,
+                  AGENT_THREAD_BRANCHES_ROUTES.list,
+                  decodeRemoteAgentThreadBranches,
+                  init,
+                )
+              : Effect.succeed(null),
+            requested
+              ? remoteServers.request(
+                  serverId,
+                  AGENT_THREAD_REQUESTS_ROUTES.list,
+                  decodeRemoteAgentThreadRequests,
+                  init,
+                )
+              : Effect.succeed(null),
+            withRuntime
+              ? remoteServers.request(serverId, AGENT_THREAD_RUNTIME_ROUTES.list, decodeRemoteAgentThreadRuntimes, init)
+              : Effect.succeed(null),
+            queued
+              ? remoteServers.request(serverId, AGENT_THREAD_QUEUE_ROUTES.list, decodeRemoteAgentThreadQueues, init)
+              : Effect.succeed(null),
+          ],
+          { concurrency: "unbounded" },
+        );
+        let snapshot = initialSnapshot;
+        if (links) snapshot = withAgentThreadBranches(snapshot, links.branches);
+        // Read after the list, so that each listed worker has them. Only a thread that an agent
+        // started can have a parent chat.
+        const started = snapshot.tasks.filter((task) => task.origin === "agent");
+        const [workers, lineage] = yield* Effect.all(
+          [
+            started.some((task) => task.activeTurnId) &&
+            remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY)
+              ? remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init)
+              : Effect.succeed(null),
+            started.length > 0 && remoteServers.supportsCapability(serverId, AGENT_THREAD_LINEAGE_CAPABILITY)
+              ? remoteServers.request(serverId, AGENT_THREAD_LINEAGE_ROUTES.list, decodeRemoteAgentThreadLineage, init)
+              : Effect.succeed(null),
+          ],
+          { concurrency: "unbounded" },
+        );
+        if (workers) snapshot = withAgentWorkers(snapshot, workers);
+        if (lineage) snapshot = withAgentThreadLineage(snapshot, lineage);
+        if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
+        // A thread that picked its own model shows it; one that follows its agent shows none.
+        if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
+        snapshot = yield* withPurposes(snapshot);
+        return { snapshot: yield* withPending(queues ? withAgentThreadQueues(snapshot, queues) : snapshot) };
+      }),
+    );
+  };
+  const remoteThreadLists = new Map<string, AgentThreadLists>();
+  /** The thread lists of one joined server, which reads the lists of many agents in one request. */
+  const threadListsOf = (serverId: string): AgentThreadLists => {
+    const known = remoteThreadLists.get(serverId);
+    if (known) return known;
+    const lists = new AgentThreadLists({
+      paged: () => remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARIES_CAPABILITY),
+      readsWithList: () => remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY),
+      readsAfterList: true,
+      page: (body) =>
+        runCauseEffect(
+          remoteServers.request(serverId, AGENT_TASKS_SUMMARIES_ROUTES.list, decodeAgentTasksSummaries, {
+            method: "POST",
+            body: { ...body },
+          }),
+        ),
+      list: (agentId) => readRemoteTaskList(serverId, agentId),
+      reads: (agentId) =>
+        runCauseEffect(
+          remoteServers.request(serverId, AGENT_THREAD_READS_ROUTES.list, decodeRemoteTaskReadStates, {
+            method: "POST",
+            body: { agentId },
+          }),
+        ),
+    });
+    remoteThreadLists.set(serverId, lists);
+    return lists;
+  };
   const watchedSenders = new Set<number>();
-  const taskReadsKey = (serverId: string, agentId: string) => `${serverId}\0${agentId}`;
   return {
     agent: {
       getStatus: scopedQueryHandler({
@@ -1287,6 +1432,11 @@ export function agentIpcHandlers({
         remote: ({ agentId, taskId }, serverId) =>
           runCauseEffect(remoteServers.readSavedConversationPage(agentId, taskId ?? null, serverId)),
       }),
+      readConversationPreview: scopedHandler(parseAgentId, {
+        // Local only: this computer reads the full page of its own chats at once.
+        local: async () => null,
+        remote: (agentId, serverId) => runCauseEffect(remoteServers.readConversationPreview(agentId, serverId)),
+      }),
       openMessageLink: scopedHandler(parseOpenMessageLink, {
         local: async ({ url }) => {
           await openHttpLink(url, openExternal);
@@ -1543,6 +1693,16 @@ export function agentIpcHandlers({
           return { waits: queueWaitsFromQueues(queues), now: new Date().toISOString(), live: false };
         },
       }),
+      // An older host does not say what waits, so its chats show no status and no action.
+      listSteerWaits: scopedQueryHandler({
+        local: (): AgentSteerWaits => ({ waits: service.listSteerWaits(), now: new Date().toISOString() }),
+        remote: async (serverId): Promise<AgentSteerWaits> =>
+          remoteServers.supportsCapability(serverId, AGENT_STEER_WAITS_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse),
+              )
+            : { waits: [], now: new Date().toISOString() },
+      }),
       // A joined server has open waits through `agent-waits-v1`. An older host has no route for them, so
       // the composer shows none there and keeps working.
       listWaits: scopedHandler(parseAgentId, {
@@ -1613,124 +1773,7 @@ export function agentIpcHandlers({
         remote: (agentId, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_TASKS_CAPABILITY))
             return { agentId, tasks: [], limit: 1 };
-          const init = { method: "POST", body: { agentId } } as const;
-          const withPending = (snapshot: import("@pokebots/contracts/ipc").AgentTasksSnapshot) =>
-            remoteServers.supportsCapability(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
-              ? remoteServers.request(
-                  serverId,
-                  AGENT_THREAD_PENDING_RUNTIME_ROUTES.list,
-                  (value) => withPendingThreadRuntimes(snapshot, value),
-                  init,
-                )
-              : Effect.succeed(snapshot);
-          // Only a thread that an agent started has a purpose, so another list needs no read.
-          const withPurposes = (snapshot: import("@pokebots/contracts/ipc").AgentTasksSnapshot) =>
-            remoteServers.supportsCapability(serverId, AGENT_THREAD_PURPOSE_CAPABILITY) &&
-            snapshot.tasks.some((task) => task.origin === "agent")
-              ? remoteServers
-                  .request(
-                    serverId,
-                    AGENT_THREAD_PURPOSE_ROUTES.list,
-                    (value) => withAgentThreadPurposes(snapshot, value),
-                    init,
-                  )
-                  .pipe(
-                    // The threads show as chats until the next read. Without this, the agent had no thread list.
-                    Effect.catch(() => Effect.succeed(snapshot)),
-                  )
-              : Effect.succeed(snapshot);
-          if (remoteServers.supportsCapability(serverId, AGENT_TASKS_SUMMARY_CAPABILITY)) {
-            return runCauseEffect(
-              remoteServers
-                .request(serverId, AGENT_TASKS_SUMMARY_ROUTES.summary, decodeRemoteAgentTasksSummary, init)
-                .pipe(
-                  Effect.map((summary) => {
-                    const { snapshot, reads } = mergeAgentTasksSummary(summary);
-                    summaryTaskReads.set(taskReadsKey(serverId, agentId), { reads, fetchedAt: Date.now() });
-                    return snapshot;
-                  }),
-                  Effect.flatMap(withPurposes),
-                  Effect.flatMap(withPending),
-                ),
-            );
-          }
-          const branched = remoteServers.supportsCapability(serverId, AGENT_THREAD_BRANCHES_CAPABILITY);
-          const queued = remoteServers.supportsCapability(serverId, AGENT_THREAD_QUEUE_CAPABILITY);
-          const requested = remoteServers.supportsCapability(serverId, AGENT_THREAD_REQUESTS_CAPABILITY);
-          const withRuntime = remoteServers.supportsCapability(serverId, AGENT_THREAD_RUNTIME_CAPABILITY);
-          return runCauseEffect(
-            Effect.gen(function* () {
-              // All five read-only queries take `{ agentId }` and do not depend on each other;
-              // running them concurrently turns a 5-RTT serial waterfall into 1 RTT.
-              const [initialSnapshot, links, requests, runtimes, queues] = yield* Effect.all(
-                [
-                  remoteServers.request(serverId, AGENT_TASKS_ROUTES.list, decodeRemoteAgentTasks, init),
-                  branched
-                    ? remoteServers.request(
-                        serverId,
-                        AGENT_THREAD_BRANCHES_ROUTES.list,
-                        decodeRemoteAgentThreadBranches,
-                        init,
-                      )
-                    : Effect.succeed(null),
-                  requested
-                    ? remoteServers.request(
-                        serverId,
-                        AGENT_THREAD_REQUESTS_ROUTES.list,
-                        decodeRemoteAgentThreadRequests,
-                        init,
-                      )
-                    : Effect.succeed(null),
-                  withRuntime
-                    ? remoteServers.request(
-                        serverId,
-                        AGENT_THREAD_RUNTIME_ROUTES.list,
-                        decodeRemoteAgentThreadRuntimes,
-                        init,
-                      )
-                    : Effect.succeed(null),
-                  queued
-                    ? remoteServers.request(
-                        serverId,
-                        AGENT_THREAD_QUEUE_ROUTES.list,
-                        decodeRemoteAgentThreadQueues,
-                        init,
-                      )
-                    : Effect.succeed(null),
-                ],
-                { concurrency: "unbounded" },
-              );
-              let snapshot = initialSnapshot;
-              if (links) snapshot = withAgentThreadBranches(snapshot, links.branches);
-              // Read after the list, so that each listed worker has them. Only a thread that an agent
-              // started can have a parent chat.
-              const started = snapshot.tasks.filter((task) => task.origin === "agent");
-              const [workers, lineage] = yield* Effect.all(
-                [
-                  started.some((task) => task.activeTurnId) &&
-                  remoteServers.supportsCapability(serverId, AGENT_WORKERS_CAPABILITY)
-                    ? remoteServers.request(serverId, AGENT_WORKERS_ROUTES.list, decodeRemoteAgentWorkers, init)
-                    : Effect.succeed(null),
-                  started.length > 0 && remoteServers.supportsCapability(serverId, AGENT_THREAD_LINEAGE_CAPABILITY)
-                    ? remoteServers.request(
-                        serverId,
-                        AGENT_THREAD_LINEAGE_ROUTES.list,
-                        decodeRemoteAgentThreadLineage,
-                        init,
-                      )
-                    : Effect.succeed(null),
-                ],
-                { concurrency: "unbounded" },
-              );
-              if (workers) snapshot = withAgentWorkers(snapshot, workers);
-              if (lineage) snapshot = withAgentThreadLineage(snapshot, lineage);
-              if (requests) snapshot = withAgentThreadRequests(snapshot, requests);
-              // A thread that picked its own model shows it; one that follows its agent shows none.
-              if (runtimes) snapshot = withAgentThreadRuntimes(snapshot, runtimes);
-              snapshot = yield* withPurposes(snapshot);
-              return yield* withPending(queues ? withAgentThreadQueues(snapshot, queues) : snapshot);
-            }),
-          );
+          return threadListsOf(serverId).listTasks(agentId);
         },
       }),
       readTask: scopedHandler(parseAgentTask, {
@@ -1976,41 +2019,31 @@ export function agentIpcHandlers({
       }),
       deleteTask: scopedHandler(parseAgentTask, {
         local: (parsed) => runCauseEffect(service.deleteTask(parsed)),
-        remote: (parsed, serverId) => {
-          summaryTaskReads.delete(taskReadsKey(serverId, parsed.agentId));
-          return remoteThreadRequest(serverId, AGENT_THREADS_ROUTES.delete, agentTaskBody(parsed));
-        },
+        remote: (parsed, serverId) =>
+          threadListsOf(serverId).change(parsed.agentId, async () =>
+            remoteThreadRequest(serverId, AGENT_THREADS_ROUTES.delete, agentTaskBody(parsed)),
+          ),
       }),
       // A joined server keeps the member's read marks through `agent-thread-reads-v1`. A server
       // without it has no marks, so no thread shows as unread.
       listTaskReads: scopedHandler(parseAgentId, {
         local: (agentId) => host.listAgentTaskReads(agentId),
-        remote: (agentId, serverId) => {
+        remote: async (agentId, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_READS_CAPABILITY)) return [];
-          const key = taskReadsKey(serverId, agentId);
-          const cached = summaryTaskReads.get(key);
-          if (cached) {
-            summaryTaskReads.delete(key);
-            if (Date.now() - cached.fetchedAt <= SUMMARY_TASK_READS_TTL_MS) return cached.reads;
-          }
-          return runCauseEffect(
-            remoteServers.request(serverId, AGENT_THREAD_READS_ROUTES.list, decodeRemoteTaskReadStates, {
-              method: "POST",
-              body: { agentId },
-            }),
-          );
+          return [...(await threadListsOf(serverId).listTaskReads(agentId))];
         },
       }),
       markTaskRead: scopedHandler(parseMarkAgentTaskRead, {
         local: (parsed) => host.markAgentTaskRead(parsed),
         remote: (parsed, serverId) => {
-          summaryTaskReads.delete(taskReadsKey(serverId, parsed.agentId));
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_READS_CAPABILITY)) taskRemoteUnsupported();
-          return runCauseEffect(
-            remoteServers.request(serverId, AGENT_THREAD_READS_ROUTES.mark, decodeRemoteTaskReadState, {
-              method: "POST",
-              body: { agentId: parsed.agentId, taskId: parsed.taskId, throughMessageId: parsed.throughMessageId },
-            }),
+          return threadListsOf(serverId).change(parsed.agentId, () =>
+            runCauseEffect(
+              remoteServers.request(serverId, AGENT_THREAD_READS_ROUTES.mark, decodeRemoteTaskReadState, {
+                method: "POST",
+                body: { agentId: parsed.agentId, taskId: parsed.taskId, throughMessageId: parsed.throughMessageId },
+              }),
+            ),
           );
         },
       }),
@@ -2043,6 +2076,20 @@ export function agentIpcHandlers({
               body: { deliveryId: parsed.deliveryId, expectedTurnId: parsed.expectedTurnId },
             }),
           ),
+      }),
+      sendSteerNow: scopedHandler(parseSendSteerNow, {
+        local: (parsed) => runCauseEffect(service.sendSteerNow(parsed)),
+        remote: async (parsed, serverId) => {
+          // The chat shows the action only for a wait that this host listed.
+          if (!remoteServers.supportsCapability(serverId, AGENT_STEER_WAITS_CAPABILITY))
+            throw new Error(sourceText("error.team.steerWaitsUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, AGENT_STEER_WAITS_ROUTES.sendNow, decodeVoid, {
+              method: "POST",
+              body: { ...parsed },
+            }),
+          );
+        },
       }),
       editQueuedMessage: scopedHandler(parseQueueEdit, {
         local: ({ agentId, ...input }) =>

@@ -215,6 +215,7 @@ export const messages = {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} schijf",
   "composer.runOn.threads": "{running}/{max} chats",
+  "composer.runOn.running": { one: "{count} actief", other: "{count} actief" },
   "composer.runOn.freeSpace": "RAM en schijf tonen de vrije ruimte.",
   "composer.runOn.whatMoves": "Wat verhuist er?",
   "composer.runOn.sendOnHomeBody":

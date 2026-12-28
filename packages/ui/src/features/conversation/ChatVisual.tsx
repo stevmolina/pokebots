@@ -35,25 +35,25 @@ import {
 
 /** The page variables and the app tokens that give their values. */
 const THEME_TOKENS: ReadonlyArray<readonly [`--${string}`, string]> = [
-  ["--foreground", "--openbot-text-primary"],
-  ["--muted-foreground", "--openbot-text-muted"],
-  ["--muted", "--openbot-bg-surface"],
-  ["--card", "--openbot-bg-surface"],
-  ["--card-foreground", "--openbot-text-primary"],
-  ["--border", "--openbot-border-strong"],
-  ["--accent", "--openbot-accent-text"],
-  ["--destructive", "--openbot-danger-text"],
-  ["--success", "--openbot-success-text"],
+  ["--foreground", "--pokebots-text-primary"],
+  ["--muted-foreground", "--pokebots-text-muted"],
+  ["--muted", "--pokebots-bg-surface"],
+  ["--card", "--pokebots-bg-surface"],
+  ["--card-foreground", "--pokebots-text-primary"],
+  ["--border", "--pokebots-border-strong"],
+  ["--accent", "--pokebots-accent-text"],
+  ["--destructive", "--pokebots-danger-text"],
+  ["--success", "--pokebots-success-text"],
   // The storage hues were checked together for colour-vision separation; the two series hues follow.
-  ["--chart-1", "--openbot-chart-storage-workspaces"],
-  ["--chart-2", "--openbot-chart-storage-files"],
-  ["--chart-3", "--openbot-chart-storage-chats"],
-  ["--chart-4", "--openbot-chart-storage-downloads"],
-  ["--chart-5", "--openbot-chart-series-codex"],
-  ["--chart-6", "--openbot-chart-series-grok"],
-  ["--radius", "--openbot-radius-lg"],
-  ["--font-sans", "--openbot-font-sans"],
-  ["--font-mono", "--openbot-font-mono"],
+  ["--chart-1", "--pokebots-chart-storage-workspaces"],
+  ["--chart-2", "--pokebots-chart-storage-files"],
+  ["--chart-3", "--pokebots-chart-storage-chats"],
+  ["--chart-4", "--pokebots-chart-storage-downloads"],
+  ["--chart-5", "--pokebots-chart-series-codex"],
+  ["--chart-6", "--pokebots-chart-series-grok"],
+  ["--radius", "--pokebots-radius-lg"],
+  ["--font-sans", "--pokebots-font-sans"],
+  ["--font-mono", "--pokebots-font-mono"],
 ];
 
 /** The theme at the place of an element. The page shows the chat through its transparent canvas. */

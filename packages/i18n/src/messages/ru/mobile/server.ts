@@ -252,7 +252,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "Ожидание перезапуска агента.",
   "mobile.server.threads.hold.usageLimit": "Ожидание сброса лимита использования у провайдера.",
-  "mobile.server.threads.hold.serverBusy": "Ожидание. Хост выполняет столько ходов, сколько позволяет его память.",
+  "mobile.server.threads.hold.serverBusy": "Ожидание. Хост занят. Запуск, когда освободятся ресурсы.",
   "mobile.server.threads.hold.agentBusy": "Ожидание завершения другой работы этого агента.",
   "mobile.server.threads.hold.oneTurn": "Ожидание. Провайдер этого агента выполняет один ход за раз.",
   "mobile.server.threads.offline": "Подключитесь к этому серверу, чтобы увидеть его чаты.",

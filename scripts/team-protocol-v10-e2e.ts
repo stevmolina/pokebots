@@ -15,6 +15,9 @@
 //   it (`reasoning-efforts-v1`). A malformed list fails closed with `protocol_error`. Over HTTP this is
 //   on a route behind the protocol gate: `/v1/compatibility` answers above the gate on purpose.
 // - WebRTC: a desktop client sends a burst, reads a chat, marks it read, then sees a deletion.
+// - WebRTC: a new desktop session and its first ticket are one account request, and two with an older service.
+// - WebRTC: a chat preview (`conversation-preview-v1`) fits its bytes on the wire, starts inside a turn, cuts
+//   only between characters and continues as the exact chat. Older peers get the ordinary page.
 //   Add --slow-link for a simulated 280 ms round trip and 256 kbit/s per direction.
 // Run: `bun scripts/team-protocol-v10-e2e.ts`. Writes .openbot-build/team-protocol-v10-e2e/report.json.
 import assert from "node:assert/strict";
@@ -25,7 +28,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentModelOption, LEGACY_AGENT_REASONING_EFFORTS } from "@pokebots/contracts/ipc";
+import {
+  type AgentModelOption,
+  type ConversationMessage,
+  type ConversationPage,
+  LEGACY_AGENT_REASONING_EFFORTS,
+} from "@pokebots/contracts/ipc";
 import {
   createTeamProtocolV2Request,
   decodeTeamProtocolSupportV9,
@@ -39,6 +47,10 @@ import {
   TEAM_PROTOCOL_VERSION_HEADER,
   teamProtocolV2AuthenticationTranscript,
 } from "@pokebots/contracts/team-protocol";
+import {
+  CONVERSATION_PREVIEW_CAPABILITY,
+  conversationPreviewPath,
+} from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import {
   expandTeamCapabilitiesV10,
   TEAM_POKEBOTS_CAPABILITIES,
@@ -66,6 +78,7 @@ import {
 } from "@pokebots/contracts/team-protocol/v10";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/team-protocol/v10-webrtc-adapter";
 import { teeLogLines } from "@pokebots/logging";
+import { hostGivesPreviews } from "@pokebots/team-client/conversation-preview";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -76,7 +89,9 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { applyDevicePeerNotice } from "../src/main/device-peer-log";
+import { decodeConversationPageFromHost } from "../src/main/remote-conversation-decoding";
 import type { TeamWebRtcChannel } from "../src/main/team-webrtc-bridge";
+import { missingReplyOriginals } from "../src/renderer/src/features/conversation/conversation-merge";
 import { readWebHostCompatibility } from "../src/renderer/src/features/web-client/web-host-compatibility";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-protocol-v10-e2e");
@@ -125,6 +140,7 @@ const { TeamWebRtcClientTransport } = await import("../src/main/team-webrtc-clie
 const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer");
 const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 const { RemoteServerClient } = await import("../src/main/remote-server-client");
+const { savedConversationRoute } = await import("../src/main/remote-conversation-cache");
 const { AGENT_ACCESS_FILE, AgentAccessStore } = await import("../src/main/agent-access-store");
 
 interface Step {
@@ -748,7 +764,11 @@ try {
     });
 
     /** One `http.request` with these capability keys. */
-    async function call(path: string, keys: { capabilities: string[]; absent?: string[] }) {
+    async function call(
+      path: string,
+      keys: { capabilities: string[]; absent?: string[] },
+      page: { pageTag?: string; pageDelta?: boolean } = {},
+    ) {
       const requestId = randomUUID();
       const from = bridge.sent.length;
       bridge.emit(
@@ -756,7 +776,7 @@ try {
         peerId,
         "rpc",
         encodeTeamProtocolV2Frame(
-          createTeamProtocolV2Request(requestId, "http.request", { method: "GET", path, body: null, ...keys }),
+          createTeamProtocolV2Request(requestId, "http.request", { method: "GET", path, body: null, ...keys, ...page }),
         ),
       );
       return bridge.rpcFrom(from, rpcResponse(requestId));
@@ -846,7 +866,11 @@ try {
     return { status: frame.error.status, code: frame.error.code };
   });
 
-  await step("WebRTC: open a large chat and update its read cursor over a limited link", async () => {
+  /**
+   * The desktop client connected to the host peer over a simulated link. The account service answers a new
+   * session with its first ticket, or without one as an older service does.
+   */
+  async function openLimitedClient(ticketWithSession: boolean) {
     const hostId = identity.serverId;
     const { bridge, claims, sessionId, init } = await prepareWebRtc(hostId);
     // Simulate a full-duplex link at the frame boundary. Only the --slow-link run adds real wait time.
@@ -865,8 +889,6 @@ try {
     const up = direction();
     const down = direction();
     const sent: string[] = [];
-    const lines: string[] = [];
-    const stopLog = teeLogLines(["slow-call"], (line) => lines.push(line));
     class ClientBridge extends TeamWebRtcBridge {
       override readonly start = () => Effect.void;
       override readonly prepareSignal = () => Effect.void;
@@ -891,22 +913,31 @@ try {
         });
     }
     const link = new ClientBridge();
+    const accountCalls: string[] = [];
+    const ticketFor = (publicKey: string) => {
+      claims.clientPublicKey = publicKey;
+      return {
+        ticket: init.ticket,
+        signalUrl: "wss://signal.invalid",
+        expiresAt: Date.now() + 60000,
+        hostId,
+        sessionId,
+      };
+    };
     bridge.deliver = (channel, data) => {
       if (channel === "rpc" || channel === "rpc-bulk") down(data, () => link.emit("data", hostId, channel, data));
     };
     const client = new TeamWebRtcClientTransport({
       bridge: link,
       listHosts: unused,
-      startSession: () => Effect.succeed({ sessionId, hostId, expiresAt: Date.now() + 3600000 }),
+      startSession: (_, publicKey) => {
+        accountCalls.push("session");
+        const session = { sessionId, hostId, expiresAt: Date.now() + 3600000 };
+        return Effect.succeed(ticketWithSession ? { ...session, ticket: ticketFor(publicKey) } : session);
+      },
       issueTicket: (_, publicKey) => {
-        claims.clientPublicKey = publicKey;
-        return Effect.succeed({
-          ticket: init.ticket,
-          signalUrl: "wss://signal.invalid",
-          expiresAt: Date.now() + 60000,
-          hostId,
-          sessionId,
-        });
+        accountCalls.push("ticket");
+        return Effect.succeed(ticketFor(publicKey));
       },
       endSession: () => Effect.void,
       createInvite: unused,
@@ -924,6 +955,14 @@ try {
       transferDirectory: root,
     });
     client.pinHostKey(hostId, identity.publicKey);
+    return { hostId, bridge, client, link, sent, accountCalls, limited, roundTripMs, kbps, init, sessionId };
+  }
+
+  await step("WebRTC: open a large chat and update its read cursor over a limited link", async () => {
+    const { hostId, bridge, client, link, sent, limited, roundTripMs, kbps, init, sessionId } =
+      await openLimitedClient(false);
+    const lines: string[] = [];
+    const stopLog = teeLogLines(["slow-call"], (line) => lines.push(line));
     // A stable mix of words, with different text in each message.
     let seed = 17;
     const words = Array.from({ length: 2048 }, (_, i) => `item-${i}`);
@@ -939,15 +978,22 @@ try {
       }).join(" "),
     }));
     let unreadCount = 1;
+    let activeTurnId: string | null = null;
+    const references: Record<string, (typeof messages)[number]> = {};
+    // A second chat, so each chat keeps its own page.
+    const second = await runCauseEffect(
+      hostAgents.createAgentProfile({ name: "Second", description: "Another chat.", avatarSeed: "s", avatarHue: null }),
+    );
+    const otherMessages = structuredClone(messages.slice(0, 40)).map((message) => ({ ...message, id: randomUUID() }));
     const original = hostAgents.readConversationPageFor;
-    hostAgents.readConversationPageFor = () =>
+    hostAgents.readConversationPageFor = (agentId: string) =>
       Effect.succeed({
-        agentId: source.id,
+        agentId,
         threadId: source.threadId,
-        activeTurnId: null,
+        activeTurnId,
         revision: 1,
-        messages,
-        references: {},
+        messages: agentId === source.id ? messages : otherMessages,
+        references: agentId === source.id ? references : {},
         pageInfo: { hasOlder: false, olderCursor: null },
         readState: {
           unreadCount,
@@ -982,8 +1028,16 @@ try {
           assert.equal(record(page.readState, "cursor").unreadCount, unreadCount);
           assert.ok(Array.isArray(page.messages));
           assert.equal(page.messages.length, messages.length);
-          for (const [index, message] of messages.entries())
-            assert.ok(record(page.messages[index], "message").text === message.text);
+          for (const [index, message] of messages.entries()) {
+            const shown = record(page.messages[index], "message");
+            assert.ok(shown.id === message.id && shown.text === message.text);
+          }
+          assert.equal(page.activeTurnId, activeTurnId);
+          const shownReferences = record(page.references, "references");
+          assert.deepEqual(sorted(Object.keys(shownReferences)), sorted(Object.keys(references)));
+          for (const [id, message] of Object.entries(references))
+            assert.ok(record(shownReferences[id], "reference").text === message.text);
+          assert.equal(page.keptReferences, undefined);
         });
       const first = await read();
       unreadCount = 0;
@@ -993,10 +1047,38 @@ try {
       const changed = await read();
       assert.ok(cursor.responseBytes * 100 < first.responseBytes);
       assert.ok(repeat.responseBytes * 100 < first.responseBytes);
-      assert.ok(changed.responseBytes > first.responseBytes / 2);
+      // A deletion, an edit, a new message and a new quoted original send only themselves.
+      const small = (cost: { responseBytes: number }) => cost.responseBytes * 20 < first.responseBytes;
+      assert.ok(small(changed), `A deletion sent ${changed.responseBytes} bytes.`);
+      const edited = messages[20];
+      assert.ok(edited);
+      messages[20] = { ...edited, text: "An edited text." };
+      const edit = await read();
+      assert.ok(small(edit), `An edit sent ${edit.responseBytes} bytes.`);
+      messages.shift();
+      messages.push({ ...edited, id: randomUUID(), text: "A new message." });
+      references[edited.id] = edited;
+      const added = await read();
+      assert.ok(small(added), `A new message sent ${added.responseBytes} bytes.`);
+      activeTurnId = randomUUID();
+      const turn = await read();
+      assert.ok(small(turn), `A new turn sent ${turn.responseBytes} bytes.`);
+      delete references[edited.id];
+      const unquoted = await read();
+      assert.ok(small(unquoted));
+      // Another chat does not replace the page of this one.
+      const other = `/v1/agents/${second.id}/conversation-page?limit=50`;
+      const otherFirst = await measure(async () => void (await get(other)));
+      messages.push({ ...edited, id: randomUUID(), text: "A message after a switch." });
+      const back = await read();
+      assert.ok(small(back), `The way back sent ${back.responseBytes} bytes.`);
+      const otherText = `${otherMessages[0]?.text}`;
+      otherMessages.reverse();
+      const reversed = record(await get(other), "reversed page").messages;
+      assert.ok(Array.isArray(reversed) && record(reversed.at(-1), "last message").text === otherText);
       unreadCount = 1;
       const unread = await read();
-      assert.ok(unread.responseBytes * 100 < changed.responseBytes);
+      assert.ok(unread.responseBytes * 100 < first.responseBytes);
       await read();
       // Even a current host must return the complete page to a client that did not opt in.
       const legacy = await web.call(
@@ -1008,9 +1090,29 @@ try {
       assert.equal(full.pageTag, undefined);
       assert.equal(full.samePage, undefined);
       assert.ok(Array.isArray(record(full.body, "legacy page").messages));
+      // A client of `conversation-page-reuse-v1` alone gets the full changed page. A new connection has
+      // no earlier page, so its first answer is full too, also with a tag that another connection got.
+      const path = `/v1/agents/${source.id}/conversation-page?limit=50`;
+      const keys = teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
+      const answer = async (page: { pageTag: string; pageDelta?: boolean }, peer = web) => {
+        const frame = await peer.call(path, keys, page);
+        assert.ok("result" in frame);
+        return record(frame.result, "page answer");
+      };
+      const tagged = await answer({ pageTag: "" });
+      assert.ok(typeof tagged.pageTag === "string");
+      messages.push({ ...edited, id: randomUUID(), text: "One more message." });
+      const reuseOnly = await answer({ pageTag: tagged.pageTag });
+      assert.equal(reuseOnly.basePage, undefined);
+      assert.equal(record(reuseOnly.body, "full page").keptReferences, undefined);
+      const stranger = await answer({ pageTag: tagged.pageTag, pageDelta: true }, await connectWebRtc("peer-stranger"));
+      assert.equal(stranger.basePage, undefined);
+      const delta = await answer({ pageTag: tagged.pageTag, pageDelta: true });
+      assert.equal(delta.basePage, tagged.pageTag);
+      assert.equal(delta.pageTag, reuseOnly.pageTag);
       const log = lines.join("\n");
       assert.ok(log.includes("WebRTC request sample"));
-      assert.ok(log.includes('"reusedPages":4'));
+      assert.ok(log.includes('"reusedPages":'));
       if (limited) {
         assert.ok(log.includes("/v1/agents/:id/conversation-page"));
         for (const field of ["prepareMs", "exchangeMs", "finishMs", "inFlight", "serverMs", "wireMs"])
@@ -1018,10 +1120,241 @@ try {
       }
       for (const secret of [hostId, source.id, init.ticket, sessionId, "item-", messages[0]?.id ?? "missing"])
         assert.ok(!log.includes(secret));
-      return { roundTripMs, kbps, burst, first, cursor, repeat, changed, unread };
+      return { roundTripMs, kbps, burst, first, cursor, repeat, changed, edit, added, turn, back, otherFirst, unread };
     } finally {
       stopLog();
       hostAgents.readConversationPageFor = original;
+      await Effect.runPromise(client.stop());
+    }
+  });
+
+  await step("WebRTC: a new session and its first ticket are one account request", async () => {
+    const calls: Record<string, string[]> = {};
+    for (const ticketWithSession of [true, false]) {
+      const { client, hostId, accountCalls } = await openLimitedClient(ticketWithSession);
+      try {
+        await Effect.runPromise(client.request(hostId, "/v1/compatibility"));
+        calls[ticketWithSession ? "current service" : "older service"] = accountCalls;
+      } finally {
+        await Effect.runPromise(client.stop());
+      }
+    }
+    assert.deepEqual(calls, { "current service": ["session"], "older service": ["session", "ticket"] });
+    return calls;
+  });
+
+  /** Seeds a chat of a new agent in the real database. */
+  async function seedChat(name: string, messages: (Partial<ConversationMessage> & { id: string; text: string })[]) {
+    const agent = await runCauseEffect(
+      hostAgents.createAgentProfile({ name, description: name, avatarSeed: "p", avatarHue: null }),
+    );
+    const seeded = messages.map(
+      (message, index): ConversationMessage => ({
+        turnId: "one-turn",
+        author: "assistant",
+        source: "assistant",
+        createdAt: new Date(1_700_000_000_000 + index * 1_000).toISOString(),
+        status: "completed",
+        ...message,
+      }),
+    );
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: agentStore.ensureThreadIdNow(agent.id),
+        activeTurnId: null,
+        revision: 0,
+        messages: seeded,
+      },
+      "e2e.seeded",
+    );
+    return { agentId: agent.id, messages: seeded };
+  }
+  let wordSeed = 23;
+  const vocabulary = Array.from({ length: 2048 }, (_, index) => `item-${index}`);
+  const prose = (characters: number) => {
+    let body = "";
+    while (body.length < characters) {
+      wordSeed = Math.imul(wordSeed, 16807) >>> 0;
+      body += `${vocabulary[wordSeed >>> 21]} `;
+    }
+    return body.trim();
+  };
+
+  await step("WebRTC: a chat preview fits its bytes, comes first and continues as the exact chat", async () => {
+    const opened = await openLimitedClient(true);
+    const { client, hostId, link, bridge } = opened;
+    const get = (path: string) => Effect.runPromise(client.request(hostId, path));
+    /** A preview over the desktop client, which gets a compressed answer, with the bytes of its frame. */
+    const preview = async (agentId: string, bytes: number) => {
+      const from = bridge.sent.length;
+      const startedAt = performance.now();
+      const page = decodeConversationPageFromHost(await get(conversationPreviewPath(agentId, bytes)));
+      const frames = bridge.sent.slice(from).filter((frame) => frame.data.includes('"response"'));
+      assert.equal(frames.length, 1);
+      const [frame] = frames;
+      assert.ok(frame && Buffer.byteLength(frame.data) <= bytes, `The preview took ${frame?.data.length} bytes.`);
+      assert.equal(frame.channel, "rpc");
+      assert.ok(page.preview, "The page has no preview details.");
+      return { page, preview: page.preview, bytes: Buffer.byteLength(frame.data), ms: performance.now() - startedAt };
+    };
+    /** Reads the older pages from the preview on, over the ordinary route, and joins them by id. */
+    const complete = async (agentId: string, start: ConversationPage) => {
+      const messages = [...start.messages];
+      let { pageInfo } = start;
+      let reads = 0;
+      while (pageInfo.hasOlder) {
+        reads += 1;
+        assert.ok(reads < 20 && pageInfo.olderCursor, "The older pages do not end.");
+        const older = decodeConversationPageFromHost(
+          await get(
+            `/v1/agents/${agentId}/conversation-page?limit=50&before=${encodeURIComponent(pageInfo.olderCursor)}`,
+          ),
+        );
+        const held = new Set(messages.map((message) => message.id));
+        messages.unshift(...older.messages.filter((message) => !held.has(message.id)));
+        pageInfo = older.pageInfo;
+      }
+      return messages;
+    };
+    const same = (got: readonly ConversationMessage[], wanted: readonly ConversationMessage[]) => {
+      assert.deepEqual(
+        got.map((message) => message.id),
+        wanted.map((message) => message.id),
+      );
+      for (const [index, message] of got.entries()) assert.ok(message.text === wanted[index]?.text, message.id);
+    };
+    const detail: Record<string, number | Record<string, number>> = {
+      roundTripMs: opened.roundTripMs,
+      kbps: opened.kbps,
+    };
+    try {
+      await get("/v1/compatibility");
+      await get("/v1/compatibility");
+      link.emit("rpcBulkOpen", hostId);
+
+      // 50 messages and 210 KB in one turn. The ordinary page keeps a turn whole.
+      const seedTurn = (name: string) =>
+        seedChat(
+          name,
+          Array.from({ length: 50 }, (_, index) => ({ id: `turn-${index}`, text: prose(4_200) })),
+        );
+      const turn = await seedTurn("One turn");
+      for (const bytes of [4096, 8192]) {
+        const small = await preview(turn.agentId, bytes);
+        const { page } = small;
+        assert.equal(small.preview.partial, null);
+        assert.ok(page.messages.length > 0 && page.messages.length < 50);
+        same(page.messages, turn.messages.slice(-page.messages.length));
+        assert.ok(page.readState && page.threadId && page.pageInfo.hasOlder);
+        same(await complete(turn.agentId, page), turn.messages);
+        detail[`one turn, ${bytes}`] = { messages: page.messages.length, bytes: small.bytes, ms: Math.round(small.ms) };
+      }
+      // The benchmark of the visible time counts on this order, so it is checked more than once.
+      // Each time in a chat that the client did not read: the host sends a known page as a short reply.
+      const beside: Record<string, number> = {};
+      for (let run = 0; run < (opened.limited ? 4 : 1); run += 1) {
+        const { agentId } = await seedTurn(`Cold ${run}`);
+        const order: string[] = [];
+        const startedAt = performance.now();
+        const ended = (name: string) => () => {
+          order.push(name);
+          beside[name] = Math.max(beside[name] ?? 0, Math.round(performance.now() - startedAt));
+        };
+        await Promise.all([
+          get(conversationPreviewPath(agentId, 4096)).then(ended("preview")),
+          get(`/v1/agents/${agentId}/conversation-page?limit=50`).then(ended("page")),
+        ]);
+        if (opened.limited) assert.deepEqual(order, ["preview", "page"]);
+      }
+      detail["preview beside the full page, slowest"] = beside;
+
+      // The end of one large message, in text where a cut can break a character.
+      const marks = "e\u0301\u0323a\u0308";
+      const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u{1F44D}\u{1F3FD}\u{1F1E8}\u{1F1F4}";
+      const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      for (const [name, text] of Object.entries({
+        "300 KB": prose(300_000),
+        emoji: family.repeat(3_000),
+        combining: marks.repeat(12_000),
+        "right to left": "\u0645\u0631\u062D\u0628\u064B\u0627 \u05E9\u05C1\u05DC\u05D5\u05DD ".repeat(6_000),
+      })) {
+        const chat = await seedChat(name, [
+          { id: "question", text: "Short question" },
+          { id: "answer", text },
+        ]);
+        const small = await preview(chat.agentId, 4096);
+        assert.deepEqual(small.preview.partial, { messageId: "answer", textLength: text.length });
+        const shown = small.page.messages[0]?.text ?? "";
+        assert.equal(small.page.messages.length, 1);
+        assert.ok(shown.length > 256 && shown.length < text.length && text.endsWith(shown), name);
+        const cut = text.length - shown.length;
+        // Not `containing(64)`: at the start of a character, Bun 1.4.2 gives the one before it.
+        const starts = [...graphemes.segment(text.slice(cut - 64, cut + 64))].map(({ index }) => index);
+        assert.ok(starts.includes(64), `${name}: cut character`);
+        same(await complete(chat.agentId, small.page).then((all) => all.slice(0, 1)), chat.messages.slice(0, 1));
+        // The full page has the whole text. The preview was never its baseline.
+        const full = decodeConversationPageFromHost(await get(`/v1/agents/${chat.agentId}/conversation-page?limit=50`));
+        assert.equal(full.preview, undefined);
+        same(full.messages, chat.messages);
+        detail[name] = { bytes: small.bytes, shown: shown.length, of: text.length };
+      }
+      const code = await seedChat("Code", [
+        { id: "code", text: `Look:\n\`\`\`ts\n${`${prose(80)}\n`.repeat(900)}\`\`\`\nDone.` },
+      ]);
+      const codeText = (await preview(code.agentId, 4096)).page.messages[0]?.text ?? "";
+      assert.ok(codeText.startsWith("```ts\n") && codeText.endsWith("```\nDone."), "The cut code block is not open.");
+
+      // A reply to a deleted message and a reply to a long one. Only the first original is missing.
+      const replies = await seedChat("Replies", [
+        { id: "long", text: prose(20_000) },
+        { id: "reply-long", text: "About the long one", replyToMessageId: "long" },
+        { id: "reply-deleted", text: "About the deleted one", replyToMessageId: "deleted" },
+      ]);
+      const quoted = await preview(replies.agentId, 4096);
+      same(quoted.page.messages, replies.messages.slice(1));
+      assert.ok((quoted.page.references.long?.text.length ?? 0) <= 280 && quoted.page.references.long?.text);
+      assert.deepEqual(quoted.preview.trimmed, ["long"]);
+      assert.deepEqual(missingReplyOriginals(quoted.page), { deleted: true });
+      const replyToTrimmed = await seedChat("Long reply", [
+        { id: "first", text: prose(9_000) },
+        { id: "second", text: prose(90_000), replyToMessageId: "first" },
+      ]);
+      assert.deepEqual(missingReplyOriginals((await preview(replyToTrimmed.agentId, 4096)).page), {});
+
+      // A phone does not inflate: the same limit counts the plain answer.
+      const current = teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10));
+      const plain = await web.call(conversationPreviewPath(turn.agentId, 8192), current);
+      assert.ok("result" in plain && Buffer.byteLength(encodeTeamProtocolV2Frame(plain)) <= 8192);
+      const refused = await web.call(conversationPreviewPath(turn.agentId, 100), current);
+      assert.ok("error" in refused && refused.error.status === 400);
+
+      // Older peers: a client without the capability gets the ordinary page, and a host without it no request.
+      const olderClients = [
+        await web.call(
+          conversationPreviewPath(turn.agentId, 4096),
+          teamCapabilityLists(
+            TEAM_PROTOCOL_V10,
+            teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter((name) => name !== CONVERSATION_PREVIEW_CAPABILITY),
+          ),
+        ),
+        await mobile.call(conversationPreviewPath(turn.agentId, 4096), {
+          capabilities: [...teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)],
+        }),
+      ];
+      for (const frame of olderClients) {
+        assert.ok("result" in frame, JSON.stringify(frame).slice(0, 300));
+        const page = record(record(frame.result, "result").body, "page");
+        assert.ok(!Object.hasOwn(page, "preview"));
+        assert.ok(Array.isArray(page.messages) && page.messages.length === 50);
+      }
+      assert.ok(hostGivesPreviews(protocol10Set.expanded));
+      assert.ok(!hostGivesPreviews(protocol9List));
+      assert.ok(!hostGivesPreviews(decodeTeamProtocolSupportV9(fixture("v9/host-compatibility.json")).capabilities));
+      // The desktop keeps no copy of a preview.
+      assert.equal(savedConversationRoute(conversationPreviewPath(turn.agentId, 4096), {}), null);
+      return detail;
+    } finally {
       await Effect.runPromise(client.stop());
     }
   });

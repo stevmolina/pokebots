@@ -8,6 +8,7 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   compressedRpcResult,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import { addDeltaItemType } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import {
   decodeTeamProtocolSupportExpanded,
   teamCapabilitiesForProtocol,
@@ -134,9 +135,14 @@ interface TeamWebRtcClientTransportEvents {
 interface TeamWebRtcClientTransportOptions {
   bridge: TeamWebRtcBridge;
   listHosts: () => Effect.Effect<RemoteHostSummary[], CentralAuthOperationError>;
+  /** Starts a session, with its first ticket in the same answer when the account service can give one. */
   startSession: (
     hostId: string,
-  ) => Effect.Effect<{ sessionId: string; hostId: string; expiresAt: number }, CentralAuthOperationError>;
+    clientPublicKey: string,
+  ) => Effect.Effect<
+    { sessionId: string; hostId: string; expiresAt: number; ticket?: RemoteConnectionBootstrap | null },
+    CentralAuthOperationError
+  >;
   issueTicket: (
     sessionId: string,
     clientPublicKey: string,
@@ -358,7 +364,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         ? {
             ...options,
             listHosts: () => Effect.delay(options.listHosts(), roundTrip),
-            startSession: (hostId) => Effect.delay(options.startSession(hostId), roundTrip),
+            startSession: (hostId, key) => Effect.delay(options.startSession(hostId, key), roundTrip),
             issueTicket: (sessionId, key) => Effect.delay(options.issueTicket(sessionId, key), roundTrip),
           }
         : options;
@@ -804,7 +810,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                 ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
                 ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
                 ...(bodyTransferId ? { bodyTransferId } : {}),
-                ...(pageRead && active === this.#active.get(hostId) ? { pageTag: pageRead.pageTag } : {}),
+                ...(pageRead && active === this.#active.get(hostId) ? pageRead.fields : {}),
                 ...(init.contentType ? { contentType: init.contentType } : {}),
                 // compact-rpc-v1: a host that advertises it sends a large JSON body deflated. A host
                 // without it never gets the field.
@@ -929,7 +935,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           exchange.resBytes,
           serverMs,
           rpcStatus,
-          isDynamicRecord(envelope) && envelope.samePage !== undefined,
+          isDynamicRecord(envelope) && (envelope.samePage !== undefined || envelope.basePage !== undefined),
         );
         // The answer names the file of this request. The watch removes the other files that it took.
         watch?.end(
@@ -973,7 +979,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // request failure, so the host stays healthy and reconnectable while talking nonsense.
         const status = envelope.status;
         const wireBody = pageRead
-          ? yield* remoteDecode(() => pageRead.restore(status, receivedBody, envelope.pageTag, envelope.samePage)).pipe(
+          ? yield* remoteDecode(() => pageRead.restore(status, receivedBody, envelope)).pipe(
               Effect.mapError(
                 () =>
                   new RemoteWorkflowError({
@@ -1470,42 +1476,40 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     const clientPublicKey = clientKeys.publicKey.trim();
     let sessionId = existingSessionId;
     let startedNewSession = false;
-    const bootstrap = yield* Effect.gen({ self: this }, function* () {
-      if (!sessionId) {
-        const session = yield* this.#options.startSession(hostId).pipe(toRemoteWorkflowError);
-        sessionId = session.sessionId;
-        active.sessionId = sessionId;
-        active.expiresAt = session.expiresAt;
-        startedNewSession = true;
-        yield* this.#assertCurrentEffect(hostId, active, sessionId);
-        connectTrace?.mark(hostId, "session");
-      } else connectTrace?.mark(hostId, "session", storedSession ? "stored" : "reused");
-      const ticketSessionId = sessionId;
-      return yield* Effect.gen({ self: this }, function* () {
+    const ticketFor = (ticketSessionId: string) =>
+      Effect.gen({ self: this }, function* () {
         const ticket = yield* this.#options.issueTicket(ticketSessionId, clientPublicKey).pipe(toRemoteWorkflowError);
         yield* this.#assertCurrentEffect(hostId, active, ticketSessionId);
         connectTrace?.mark(hostId, "ticket");
         return ticket;
-      }).pipe(
+      });
+    const startNewSession = () =>
+      Effect.gen({ self: this }, function* () {
+        const session = yield* this.#options.startSession(hostId, clientPublicKey).pipe(toRemoteWorkflowError);
+        sessionId = session.sessionId;
+        active.sessionId = session.sessionId;
+        active.expiresAt = session.expiresAt;
+        startedNewSession = true;
+        yield* this.#assertCurrentEffect(hostId, active, session.sessionId);
+        connectTrace?.mark(hostId, "session");
+        // An older account service answers the session alone.
+        if (!session.ticket) return yield* ticketFor(session.sessionId);
+        connectTrace?.mark(hostId, "ticket");
+        return session.ticket;
+      });
+    const bootstrap = yield* Effect.gen({ self: this }, function* () {
+      if (!existingSessionId) return yield* startNewSession();
+      connectTrace?.mark(hostId, "session", storedSession ? "stored" : "reused");
+      return yield* ticketFor(existingSessionId).pipe(
         Effect.catch((failure) =>
           Effect.gen({ self: this }, function* () {
             // Only an ended session is replaced. Other failures keep it for the next ticket request.
-            if (!existingSessionId || !isEndedSessionError(failure.cause)) return yield* failure;
+            if (!isEndedSessionError(failure.cause)) return yield* failure;
             yield* this.#options
               .endSession(existingSessionId)
               .pipe(toRemoteWorkflowError)
               .pipe(Effect.catch(() => Effect.void));
-            const session = yield* this.#options.startSession(hostId).pipe(toRemoteWorkflowError);
-            sessionId = session.sessionId;
-            active.sessionId = sessionId;
-            active.expiresAt = session.expiresAt;
-            startedNewSession = true;
-            yield* this.#assertCurrentEffect(hostId, active, session.sessionId);
-            const ticket = yield* this.#options
-              .issueTicket(session.sessionId, clientPublicKey)
-              .pipe(toRemoteWorkflowError);
-            yield* this.#assertCurrentEffect(hostId, active, session.sessionId);
-            return ticket;
+            return yield* startNewSession();
           }),
         ),
       );
@@ -2144,6 +2148,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       if (decoded.status === "known") {
         // The frozen event codec leaves the skill name of a skill question out; the wire frame has it.
         if (this.#sendsSkillSuggestionNames(hostId)) addSkillSuggestionNames(decoded.event, frame.payload);
+        addDeltaItemType(decoded.event, frame.payload);
         this.emit("event", hostId, decoded.event);
       }
       this.#lastEventSequence.set(hostId, frame.sequence);

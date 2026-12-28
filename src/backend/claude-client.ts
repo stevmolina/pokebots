@@ -47,6 +47,7 @@ import {
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./agent/provider-diagnostics";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import { PENDING_STEERS_METHOD } from "./agent/steer-waits";
 import {
   endSubagentTurn,
   foldClaudeSubagentCall,
@@ -58,6 +59,7 @@ import {
   type SubagentChange,
   type SubagentState,
   stopSubagents,
+  subagentFor,
 } from "./agent/subagent-updates";
 import { claudeBridgedToolName, DIRECT_BROWSER_TOOL_DEFINITIONS, visibleToolDefinitions } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
@@ -65,6 +67,7 @@ import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
+  type ProviderBackgroundWork,
   ProviderTurnActiveError,
   RequestTimeoutError,
 } from "./agent-client";
@@ -80,6 +83,7 @@ import {
 import { readClaudeStoredSignIn } from "./claude-stored-sign-in";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
+  claudeDeniedReads,
   claudeExcludedWriteMessage,
   claudeHomeSkillPlugin,
   claudeWorkspaceHooks,
@@ -99,6 +103,7 @@ import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
+  isClaudeStopHookFeedback,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
@@ -478,8 +483,13 @@ interface ActiveTurn {
   id: string;
   itemId: string;
   reasoningItemId: string;
-  /** Text held back from the reader until a step boundary or the end of the turn classifies it. */
+  /** Text that no step boundary or end of the turn has classified yet as narration or as the answer. */
   text: string;
+  /**
+   * Whether `text` shows as it arrives. It is `stopped` after a complete message changed text that was
+   * sent: the completed item then carries the whole text.
+   */
+  textStream: "none" | "live" | "stopped";
   /** Every assistant character this turn has produced, which is what a repeat is measured against. */
   seenText: string;
   /** What the narration already took, which the answer can no longer be rewritten over. */
@@ -551,6 +561,40 @@ interface ActiveTurn {
   hostRequests: number;
   /** The user stopped the turn. Its stop ends it, also when the CLI does not answer (`#closeIfStopIgnored`). */
   stopRequested: boolean;
+  /**
+   * The steers that the CLI did not read yet, by message uuid, with their deliveries. The CLI reads a
+   * steer only between two steps, so a long command holds it.
+   */
+  pendingSteers: Map<string, string>;
+  /** Set while an interrupt ends this turn so that its waiting steers run now (`#interruptForSteer`). */
+  steerInterrupt: SteerInterrupt | null;
+  /** The turn runs the steers that the interrupt of the turn before it left in the queue of the CLI. */
+  runsSteers: boolean;
+}
+
+interface SteerInterrupt {
+  /** The steers that waited when the interrupt was sent, by message uuid, with their deliveries. */
+  waiting: ReadonlyMap<string, string>;
+  /** The steers that the CLI still holds after the interrupt. Null from a CLI that does not say it. */
+  receipt: Deferred.Deferred<readonly string[] | null>;
+}
+
+/** What happens to the steers of a turn that ends: message uuids, with their deliveries. */
+interface EndedTurnSteers {
+  /** The CLI runs them next, in one turn. */
+  carried: ReadonlyMap<string, string>;
+  /** The CLI does not run them, so they go back to the queue. */
+  unread: ReadonlyMap<string, string>;
+}
+
+const NO_STEERS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The item ID of the open text segment of a turn. An answer that streamed keeps this ID, so the import
+ * of the session history finds the answer by it (`storedClaudeAnswer`).
+ */
+function textSegmentId(turn: ActiveTurn): string {
+  return `${turn.id}:narration:${turn.narrationCount}`;
 }
 
 interface ThreadRuntime {
@@ -587,13 +631,24 @@ interface ThreadRuntime {
   subagents: SubagentState;
   /** Background subagents and commands that outlive their turn. Stopping the process ends them (#1870). */
   backgroundTasks: number;
+  /** The last `background_tasks_changed` level: the live tasks, without the ambient ones. */
+  liveTasks: { taskId: string; type: string; description: string }[];
+  /** The tool call of each live task, from `task_started`. */
+  taskToolUses: Map<string, string>;
+  /** The foreground tasks that a subagent runs inside itself. Their end wakes no turn of the CLI. */
+  subagentOwnTasks: Set<string>;
   /**
    * The background work ended while no turn ran, and the CLI starts a turn of its own to answer its
    * result. Until that turn begins, closing the query loses the result (#10743).
    */
   awaitsResultTurn: boolean;
-  /** The turn that started each background subagent or command that still works, by CLI task id. */
+  /**
+   * The turn that started each background subagent or command that still works, by CLI run id, or by
+   * task id for a CLI with no run ids. A resumed subagent keeps its task id and gets a new run id.
+   */
   taskTurns: Map<string, string>;
+  /** The runs that ended. A late or repeated end of one wakes no turn. */
+  endedRuns: Set<string>;
   /**
    * The turns that started the background work that ended while no turn ran, null for work of no known
    * turn. The turn that the CLI then starts to answer the results continues them (#10847).
@@ -615,6 +670,8 @@ interface ThreadRuntime {
    * after the turn's last request. Its history names the turn by that uuid (#3365).
    */
   nextTurnId: string | null;
+  /** The CLI sends `command_lifecycle`, so it says itself when it reads a message. */
+  reportsCommands: boolean;
   /** The message the stream sends now, and the thinking block key of each of its content indexes. */
   streamMessage: { id: string | null; thinkingBlocks: Map<number, string> };
   /** The `--mcp-config` file of this query until the CLI has read it. See `writeClaudeMcpConfig`. */
@@ -655,6 +712,8 @@ const CLAUDE_BACKGROUND_QUIET_RELEASE_MS = 30 * 60_000;
  * the stop otherwise holds the agent's queue until OpenBot restarts (#6348).
  */
 const CLAUDE_STOP_CONFIRM_MS = 10_000;
+/** How long the end of an interrupted turn waits for the receipt, which the CLI sends before that end. */
+const STEER_RECEIPT_MS = 2_000;
 
 /**
  * How long a turn can send nothing, with no tool call or compaction open, before OpenBot ends it. A
@@ -681,9 +740,6 @@ const TAKEN_PROMPT_LIMIT = 1_000;
  */
 const SKIPPED_PROMPT_RETRIES = MAX_RUNS + 1;
 
-/** The start of the user message in which Claude Code gives a blocking Stop hook's reason to the model. */
-const CLAUDE_STOP_HOOK_FEEDBACK = "Stop hook feedback:\n";
-
 interface ClaudeStreamMessage {
   type: string;
   parent_tool_use_id?: string | null;
@@ -692,6 +748,8 @@ interface ClaudeStreamMessage {
   uuid?: string;
   session_id?: string;
   subtype?: string;
+  /** A subagent's message: the agent that wrote it, which a resumption keeps. */
+  agent_id?: unknown;
   result?: string;
   errors?: string[];
   terminal_reason?: string;
@@ -713,6 +771,10 @@ interface ClaudeStreamMessage {
   /** The details of `api_error`, such as the `rate_limit_info` of a usage limit. */
   api_error_params?: unknown;
   rate_limit_info?: unknown;
+  /** `task_started`: a task that a subagent started. */
+  owned_by_subagent?: unknown;
+  is_backgrounded?: unknown;
+  tool_use_id?: unknown;
   /** `background_tasks_changed`: every live background task. */
   tasks?: unknown;
   /** `task_started`, `task_updated` and `task_notification`: the CLI's id of the background task. */
@@ -998,6 +1060,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     this.#running = false;
     const runtimes = this.#threads.clear();
+    for (const runtime of runtimes) this.#endSubagentsWithProcess(runtime);
     for (const runtime of runtimes) {
       runtime.input.close();
       runtime.query.close();
@@ -1059,6 +1122,30 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #endSubagentsWithProcess(runtime: ThreadRuntime): void {
+    const reason = sourceText("status.agent.subagentProcessEnded");
+    for (const change of stopSubagents(runtime.subagents, new Date().toISOString(), undefined, reason))
+      this.#emitSubagents(runtime, change);
+  }
+
+  runningBackgroundWork(threadId: string): ProviderBackgroundWork[] {
+    const runtime = this.#threads.get(threadId);
+    if (!runtime) return [];
+    return runtime.liveTasks.flatMap(({ taskId, type, description }) => {
+      if (type !== "local_agent" && type !== "local_bash") return [];
+      const kind = type === "local_agent" ? ("subagent" as const) : ("command" as const);
+      const cardId = runtime.subagents.aliases.get(taskId);
+      return [
+        {
+          kind,
+          taskId,
+          toolUseId: cardId ?? runtime.taskToolUses.get(taskId) ?? null,
+          title: subagentFor(runtime.subagents, cardId)?.title ?? description,
+        },
+      ];
+    });
+  }
+
   /** Tells the lifecycle that the thread's background work started or ended, so the chat shows that the agent waits. */
   #emitBackgroundWork(runtime: ThreadRuntime): void {
     this.emit("notification", {
@@ -1105,8 +1192,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     yield* removeClaudeQueryFile(runtime.mcpConfigFile);
     yield* removeClaudeQueryFile(runtime.settingsFile);
     // A background subagent ends with the process (#1870).
-    for (const change of stopSubagents(runtime.subagents, new Date().toISOString()))
-      this.#emitSubagents(runtime, change);
+    this.#endSubagentsWithProcess(runtime);
+    runtime.liveTasks = [];
     if (runtime.backgroundTasks > 0) {
       runtime.backgroundTasks = 0;
       this.#emitBackgroundWork(runtime);
@@ -1211,6 +1298,70 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  /**
+   * Ends the running step so that the CLI reads the waiting steers now. The interrupt keeps the queue of
+   * the CLI, and its receipt names the messages that still wait there. Returns false, and stops nothing,
+   * when the CLI read the steer already.
+   */
+  readonly #interruptForSteer = Effect.fn("ClaudeAgentClient.interruptForSteer")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    turn: ActiveTurn,
+    deliveryId: string,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    if (![...turn.pendingSteers.values()].includes(deliveryId)) return false;
+    if (turn.steerInterrupt) return true;
+    // A Stop ends the turn already.
+    if (turn.stopRequested) return false;
+    const interrupt: SteerInterrupt = {
+      waiting: new Map(turn.pendingSteers),
+      receipt: Deferred.makeUnsafe<readonly string[] | null>(),
+    };
+    turn.steerInterrupt = interrupt;
+    turn.stopRequested = true;
+    yield* this.#closeIfStopIgnored(runtime, turn);
+    // A CLI that ends rejects the request before its query ends. That end, or the close of a CLI that
+    // ignores the stop, puts the steers back in the queue, so the request itself has nothing to report.
+    const answer = yield* providerCall(() => runtime.query.interrupt()).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude did not answer the interrupt for a steer.", {
+            threadId: runtime.id,
+            error: redactText(String(failure.cause)),
+          });
+          return null;
+        }),
+      ),
+    );
+    const queued = isRecord(answer) && Array.isArray(answer.still_queued) ? answer.still_queued.filter(isString) : null;
+    yield* Deferred.succeed(interrupt.receipt, queued);
+    return true;
+  });
+
+  /** What the end of an interrupted turn does with its steers. Null when no interrupt for a steer ran. */
+  readonly #steersAfterInterrupt = Effect.fn("ClaudeAgentClient.steersAfterInterrupt")(function* (
+    turn: ActiveTurn,
+    interrupted: boolean,
+  ) {
+    const interrupt = turn.steerInterrupt;
+    if (!interrupt) return null;
+    const queued = yield* Deferred.await(interrupt.receipt).pipe(
+      Effect.timeoutOrElse({ duration: STEER_RECEIPT_MS, orElse: () => Effect.succeed(null) }),
+    );
+    const carried = new Map<string, string>();
+    const unread = new Map<string, string>();
+    for (const [messageId, deliveryId] of turn.pendingSteers) {
+      // A steer that came after the interrupt is not in the receipt, and the CLI holds it too.
+      const kept = queued !== null && (queued.includes(messageId) || !interrupt.waiting.has(messageId));
+      (kept ? carried : unread).set(messageId, deliveryId);
+    }
+    // The CLI read the steer just before the interrupt, which then stopped its answer.
+    if (interrupted)
+      for (const [messageId, deliveryId] of interrupt.waiting)
+        if (!turn.pendingSteers.has(messageId)) unread.set(messageId, deliveryId);
+    return { carried, unread, closes: queued === null && turn.pendingSteers.size > 0 };
+  });
+
   readonly request = Effect.fn("ClaudeAgentClient.request")(function* <T>(
     this: ClaudeAgentClient,
     method: string,
@@ -1296,8 +1447,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const runtime = yield* providerSync(() => this.#requireThread(threadId));
         const turn = runtime.activeTurn;
         const stopped = turn && turn.id === getString(params, "turnId") ? turn : null;
+        const steerId = getString(params, "steerId");
+        if (steerId) {
+          const interrupted = stopped !== null && (yield* this.#interruptForSteer(runtime, stopped, steerId));
+          return yield* providerSync(() => decoder({ interrupted }));
+        }
         if (stopped) {
           stopped.stopRequested = true;
+          // A Stop also ends the steers that an earlier interrupt wanted to run.
+          stopped.steerInterrupt = null;
           yield* this.#closeIfStopIgnored(runtime, stopped);
         }
         yield* providerCall(() => runtime.query.interrupt()).pipe(
@@ -1850,7 +2008,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...this.#sdkLaunch,
           ...(this.#sdkLaunch.spawnClaudeCodeProcess || !PROVIDER_PROCESS_GROUP
             ? {}
-            : { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) }),
+            : {
+                spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr, threadId),
+              }),
           ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
           ...(appliedEffort ? { effort: appliedEffort } : {}),
           ...(resume ? { resume: threadId } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
@@ -1862,7 +2022,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(Object.keys(extraArgs).length ? { extraArgs } : {}),
           ...(config.profileGeneration
             ? { tools: [] }
-            : { disallowedTools: [...CLAUDE_NATIVE_SCHEDULING, ...CLAUDE_DUPLICATE_TOOLS, ...CLAUDE_HOST_TOOLS] }),
+            : {
+                disallowedTools: [
+                  ...CLAUDE_NATIVE_SCHEDULING,
+                  ...CLAUDE_DUPLICATE_TOOLS,
+                  ...CLAUDE_HOST_TOOLS,
+                  ...(config.workspaceOnly ? claudeDeniedReads() : []),
+                ],
+              }),
           settingSources,
           // The MCP panel is the only door. Without this, Claude merges project `.mcp.json`, user
           // settings, plugin and agent-frontmatter servers into the record above, so two computers
@@ -1945,14 +2112,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       plan: newClaudePlanState(),
       subagents: newSubagentState(),
       backgroundTasks: 0,
+      liveTasks: [],
+      taskToolUses: new Map(),
+      subagentOwnTasks: new Set(),
       awaitsResultTurn: false,
       taskTurns: new Map(),
+      endedRuns: new Set(),
       endedTaskTurns: [],
       subagentLimit: null,
       lastOutputAt: Date.now(),
       answered: false,
       promptIds: (resume && this.#takenPrompts.get(threadId)) || new Set<string>(),
       nextTurnId: null,
+      reportsCommands: false,
       streamMessage: { id: null, thinkingBlocks: new Map<number, string>() },
       mcpConfigFile,
       settingsFile,
@@ -2082,12 +2254,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       : new Error("The Claude thread already has an active turn.");
   }
 
-  #beginTurn(runtime: ThreadRuntime, turnId: string, unprompted: boolean): ActiveTurn {
+  #beginTurn(
+    runtime: ThreadRuntime,
+    turnId: string,
+    unprompted: boolean,
+    steers: ReadonlyMap<string, string> = NO_STEERS,
+  ): ActiveTurn {
     const turn: ActiveTurn = {
       id: turnId,
       itemId: `${turnId}:assistant`,
       reasoningItemId: `${turnId}:reasoning`,
       text: "",
+      textStream: "none",
       seenText: "",
       publishedText: "",
       lastNarration: null,
@@ -2110,17 +2288,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       sandboxBlockedWarned: false,
       unprompted,
       prompt: null,
-      messageIds: new Set<string>(),
+      messageIds: new Set(steers.keys()),
       promptStarted: false,
       lastActivityAt: Date.now(),
       stalled: false,
       hostRequests: 0,
       stopRequested: false,
+      pendingSteers: new Map(steers),
+      steerInterrupt: null,
+      runsSteers: steers.size > 0,
     };
     // A turn that answers background work that ended continues the turns that started it. Work of an
     // unknown turn continues none, so the lifecycle does not take the turn as quiet.
     const continues =
-      unprompted && !runtime.endedTaskTurns.includes(null) ? runtime.endedTaskTurns.filter(isString) : [];
+      unprompted && steers.size === 0 && !runtime.endedTaskTurns.includes(null)
+        ? runtime.endedTaskTurns.filter(isString)
+        : [];
     runtime.endedTaskTurns = [];
     if (!unprompted) runtime.subagentLimit = null;
     runtime.activeTurn = turn;
@@ -2139,8 +2322,58 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(continues.length > 0 ? { continues } : {}),
       },
     });
+    if (steers.size > 0) this.#emitPendingSteers(runtime, turn);
     return turn;
   }
+
+  #emitPendingSteers(runtime: ThreadRuntime, turn: ActiveTurn): void {
+    this.emit("notification", {
+      method: PENDING_STEERS_METHOD,
+      params: { threadId: runtime.id, turnId: turn.id, deliveryIds: [...turn.pendingSteers.values()] },
+    });
+  }
+
+  /** The CLI read these messages, or ended them. */
+  #steersRead(runtime: ThreadRuntime, messageIds: Iterable<string>): void {
+    const turn = runtime.activeTurn;
+    if (!turn || turn.pendingSteers.size === 0) return;
+    let changed = false;
+    for (const messageId of messageIds) changed = turn.pendingSteers.delete(messageId) || changed;
+    if (changed) this.#emitPendingSteers(runtime, turn);
+  }
+
+  /** Finds the steers that a frame of the main agent shows as read. */
+  #observeSteers(runtime: ThreadRuntime, message: ClaudeStreamMessage): void {
+    const turn = runtime.activeTurn;
+    if (!turn || turn.pendingSteers.size === 0) return;
+    if (message.type !== "result" && (message.parent_tool_use_id !== null || !isReplyFrame(message))) return;
+    this.#steersRead(runtime, takenMessageIds(message));
+    // An older CLI does not report its messages. Its next request after the steps ended reads all steers.
+    const startsReply =
+      message.type === "assistant" || (isRecord(message.event) && message.event.type === "message_start");
+    if (!runtime.reportsCommands && message.type !== "result" && startsReply && turn.toolCalls.size === 0)
+      this.#steersRead(runtime, [...turn.pendingSteers.keys()]);
+  }
+
+  /** The CLI ended the steers of this turn with no answer, so no result comes for the turn. */
+  readonly #steerLifecycle = Effect.fn("ClaudeAgentClient.steerLifecycle")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    uuid: unknown,
+    state: unknown,
+  ) {
+    const turn = runtime.activeTurn;
+    if (!turn || !isString(uuid) || (state !== "started" && state !== "completed" && state !== "cancelled")) return;
+    const deliveryId = turn.pendingSteers.get(uuid);
+    if (deliveryId === undefined) return;
+    if (state === "started") turn.promptStarted = true;
+    this.#steersRead(runtime, [uuid]);
+    if (turn.runsSteers && !turn.promptStarted && turn.pendingSteers.size === 0)
+      yield* this.#completeTurn(runtime, "interrupted", null, {
+        carried: NO_STEERS,
+        unread: new Map([[uuid, deliveryId]]),
+      });
+  });
 
   /**
    * Holds the plan's refusal of a subagent's request. When all background subagents stop on the limit,
@@ -2181,7 +2414,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const clientId = getString(params, "clientUserMessageId");
     const messageId = promptUuid(runtime, clientId);
     takePrompt(runtime, messageId);
-    runtime.activeTurn.messageIds.add(messageId);
+    const turn = runtime.activeTurn;
+    turn.messageIds.add(messageId);
     runtime.input.push({
       type: "user",
       message: { role: "user", content: readInputText(params) },
@@ -2189,7 +2423,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       uuid: messageId,
       session_id: threadId,
     });
-    return { turnId: runtime.activeTurn.id };
+    if (clientId) {
+      turn.pendingSteers.set(messageId, clientId);
+      this.#emitPendingSteers(runtime, turn);
+    }
+    return { turnId: turn.id };
   });
 
   /**
@@ -2255,7 +2493,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ),
       );
       if (this.#running && this.#threads.get(runtime.id) === runtime) {
-        this.#fail(new Error("Claude session stream ended unexpectedly."));
+        yield* this.#endFailedQuery(runtime, new ClaudeStreamEndedError());
       }
     } catch (caught) {
       if (!this.#running || this.#threads.get(runtime.id) !== runtime) return;
@@ -2295,6 +2533,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // The ended query sends no result for its open tool calls.
     for (const [toolCallId, { name }] of turn.toolCalls) this.#emitToolCall(runtime, toolCallId, name, true);
     turn.toolCalls.clear();
+    if (turn.stopRequested && error instanceof ClaudeStreamEndedError) {
+      yield* this.#completeTurn(runtime, "interrupted", null);
+      return;
+    }
     yield* this.#completeTurn(runtime, "failed", error);
   });
 
@@ -2320,7 +2562,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (runtime.activeTurn) runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
     runtime.answered = true;
     if (message.type === "command_lifecycle") {
+      runtime.reportsCommands = true;
       yield* this.#promptLifecycle(runtime, message.command_uuid, message.state);
+      yield* this.#steerLifecycle(runtime, message.command_uuid, message.state);
       return;
     }
     // A frame of a background subagent does not show that the CLI took the turn's message.
@@ -2330,6 +2574,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       (message.type === "stream_event" || message.type === "assistant")
     )
       runtime.activeTurn.promptStarted = true;
+    this.#observeSteers(runtime, message);
     if (message.type === "assistant") {
       // Each content block repeats its request's message; the last copy has the final count.
       const id = getString(message.message, "id");
@@ -2391,9 +2636,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     if (message.type === "system" && message.subtype === "background_tasks_changed") {
       const before = runtime.backgroundTasks;
-      runtime.backgroundTasks = Array.isArray(message.tasks)
-        ? message.tasks.filter((task) => !(isRecord(task) && task.ambient === true)).length
-        : 0;
+      const tasks = Array.isArray(message.tasks)
+        ? message.tasks.filter((task) => !(isRecord(task) && task.ambient === true))
+        : [];
+      runtime.backgroundTasks = tasks.length;
+      runtime.liveTasks = tasks.flatMap((task) =>
+        isRecord(task) && isString(task.task_id)
+          ? [
+              {
+                taskId: task.task_id,
+                type: isString(task.task_type) ? task.task_type : "",
+                description: isString(task.description) ? task.description : "",
+              },
+            ]
+          : [],
+      );
       // Claude Code 2.1.322 sends the first level after the Bash or Agent call with `run_in_background`, before
       // its tool result, so before the result of that turn. The level that ends the work comes with no turn.
       // With no turn, a level holds or frees the idle timer. When the work ends, the CLI starts a turn of its
@@ -2413,10 +2670,20 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // own also goes to that turn, which then continues its turn too. A person's turn decides by itself.
     if (message.type === "system" && message.subtype?.startsWith("task_") && isString(message.task_id)) {
       const turn = runtime.activeTurn;
-      if (message.subtype === "task_started" && turn) runtime.taskTurns.set(message.task_id, turn.id);
-      else if (message.subtype === "task_notification") {
-        const origin = runtime.taskTurns.get(message.task_id) ?? null;
-        runtime.taskTurns.delete(message.task_id);
+      const run = isString(message.run_id) ? message.run_id : message.task_id;
+      if (message.subtype === "task_started") {
+        if (isString(message.tool_use_id)) runtime.taskToolUses.set(message.task_id, message.tool_use_id);
+        if (message.owned_by_subagent === true && message.is_backgrounded === false)
+          runtime.subagentOwnTasks.add(message.task_id);
+        else if (turn) runtime.taskTurns.set(run, turn.id);
+      } else if (
+        message.subtype === "task_notification" &&
+        !runtime.subagentOwnTasks.delete(message.task_id) &&
+        !runtime.endedRuns.has(run)
+      ) {
+        if (isString(message.run_id)) runtime.endedRuns.add(run);
+        const origin = runtime.taskTurns.get(run) ?? null;
+        runtime.taskTurns.delete(run);
         if (!turn) {
           runtime.endedTaskTurns.push(origin);
           // The turn that the CLI starts to answer this end gets an ID that the history import makes too.
@@ -2434,7 +2701,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       }
     }
     if (message.type === "system" && message.subtype?.startsWith("task_")) {
-      this.#emitSubagents(runtime, foldClaudeTaskMessage(runtime.subagents, message, new Date().toISOString()));
+      const change = foldClaudeTaskMessage(
+        runtime.subagents,
+        message,
+        new Date().toISOString(),
+        runtime.activeTurn?.id ?? null,
+      );
+      // A run that the CLI resumed with no turn: its end continues the turn that shows its card.
+      if (change && message.subtype === "task_started" && !runtime.activeTurn && isString(message.task_id))
+        runtime.taskTurns.set(isString(message.run_id) ? message.run_id : message.task_id, change.turnId);
+      this.#emitSubagents(runtime, change);
       return;
     }
     if (message.type === "system" && message.subtype === "compact_boundary") {
@@ -2507,7 +2783,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       } else if (event && isRecord(event) && event.type === "content_block_delta" && isRecord(delta)) {
         if (delta.type === "text_delta" && isString(delta.text)) {
           this.#outputTurn(runtime);
-          this.#bufferText(runtime, delta.text);
+          this.#appendText(runtime, delta.text, true);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
           this.#outputTurn(runtime);
           this.#appendThinking(runtime, this.#streamThinkingBlock(runtime, event.index, false), delta.thinking);
@@ -2520,7 +2796,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (message.error === "rate_limit") this.#holdSubagentLimit(runtime, message);
       this.#emitSubagents(
         runtime,
-        foldClaudeSubagentMessage(runtime.subagents, message.parent_tool_use_id, message.uuid, message.message),
+        foldClaudeSubagentMessage(
+          runtime.subagents,
+          message.parent_tool_use_id,
+          message.uuid,
+          message.message,
+          message.agent_id,
+        ),
       );
       return;
     }
@@ -2602,7 +2884,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       /* A blocking Stop hook gives its reason to Claude in this message, and Claude writes the reply
          again with no tool call between. The blocked text is not the answer. It stays the answer only
          when no redo comes, as when the hook also ends the turn. */
-      if (!message.parent_tool_use_id && messageText(message.message).startsWith(CLAUDE_STOP_HOOK_FEEDBACK))
+      if (!message.parent_tool_use_id && isClaudeStopHookFeedback(messageText(message.message)))
         turn.stopHookBlocked = true;
       for (const { id: toolCallId, text, isError } of messageToolResults(message.message)) {
         // A subagent's task ids are its own, so only the main agent's results name a plan task.
@@ -2688,9 +2970,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.terminal_reason === "aborted_tools" ||
       errors.some((error) => /interrupt|abort/i.test(error));
     const turn = runtime.activeTurn;
+    if (interrupted && turn) {
+      queryLogger.info("Claude reported an interrupted turn.", {
+        threadId: runtime.id,
+        turnId: turn.id,
+        stopRequested: turn.stopRequested,
+        ...(message.terminal_reason === "aborted_streaming" || message.terminal_reason === "aborted_tools"
+          ? { terminalReason: message.terminal_reason }
+          : {}),
+      });
+    }
     /* The CLI can first end a turn of its own, such as for a background task's notification. The
        message's turn goes on, and its own result ends it (#9812). A stop ends the turn at once. */
-    if (turn?.prompt && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
+    if ((turn?.prompt || turn?.runsSteers) && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
       queryLogger.info("Claude ended a turn of its own before the message's turn.", { threadId: runtime.id });
       return;
     }
@@ -2746,10 +3038,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
-      if (!turn.seenText && fallback && !apiError) this.#bufferText(runtime, fallback);
+      if (!turn.seenText && fallback && !apiError) this.#appendText(runtime, fallback, false);
     }
     const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
-    yield* this.#completeTurn(runtime, status, errors.length > 0 ? errors.join("\n") : apiError ? fallback : null);
+    const steers = turn ? yield* this.#steersAfterInterrupt(turn, interrupted) : null;
+    // A CLI that names no waiting messages can still run them. It closes, so each steer runs one time.
+    // Out of the pool before the turn ends, as in `#endFailedQuery`.
+    if (steers?.closes)
+      yield* runtime.config.persistSession
+        ? this.#threads.releaseNow(runtime)
+        : Effect.forkIn(this.#threads.close(runtime), this.#scope, { startImmediately: true });
+    yield* this.#completeTurn(
+      runtime,
+      status,
+      errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+      steers ?? undefined,
+    );
     // A local SDK control request reads context; it does not send a user turn or call a model.
     // Run outside the stream consumer so the result cannot block the queue or the SDK reader.
     const contextRequest = ++runtime.contextRequest;
@@ -2974,14 +3278,44 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  /* Claude cannot say which text is its answer while the text arrives: the narration before a tool
-     call reads the same as the reply that ends the turn. Hold it here instead of streaming it into
-     the answer item, where every word of it drew a chat bubble that the end of the turn rewrote. */
-  #bufferText(runtime: ThreadRuntime, delta: string): void {
+  /**
+   * Add text to the open segment, which shows as it arrives.
+   *
+   * Claude cannot say which text is its answer while the text arrives: the narration before a tool
+   * call reads the same as the reply that ends the turn. Each segment therefore streams under an item
+   * ID of its own, with no phase, and its completed item names what it was. The message keeps its ID,
+   * so it does not move or draw again. Text that no delta gave waits for the completed item.
+   */
+  #appendText(runtime: ThreadRuntime, delta: string, streamed: boolean): void {
     const turn = runtime.activeTurn;
     if (!turn || !delta) return;
     turn.text += delta;
     turn.seenText += delta;
+    let shown = delta;
+    if (streamed && turn.textStream === "none" && turn.text.trim()) {
+      turn.textStream = "live";
+      shown = turn.text;
+      this.emit("notification", {
+        method: "item/started",
+        params: {
+          threadId: runtime.id,
+          turnId: turn.id,
+          item: { id: textSegmentId(turn), type: "agentMessage" },
+        },
+      });
+    }
+    if (turn.textStream !== "live") return;
+    this.emit("notification", {
+      method: "item/agentMessage/delta",
+      params: { threadId: runtime.id, turnId: turn.id, itemId: textSegmentId(turn), delta: shown },
+    });
+  }
+
+  /** Put the open segment right. The text already sent is wrong, so nothing is added to it. */
+  #rewriteText(turn: ActiveTurn, text: string): void {
+    if (text === turn.text) return;
+    turn.text = text;
+    if (turn.textStream === "live") turn.textStream = "stopped";
   }
 
   /**
@@ -2996,12 +3330,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn) return;
     if (completeText.startsWith(turn.seenText)) {
-      this.#bufferText(runtime, completeText.slice(turn.seenText.length));
+      this.#appendText(runtime, completeText.slice(turn.seenText.length), false);
       return;
     }
     if (completeText.length === 0) return;
     if (completeText.startsWith(turn.publishedText)) {
-      turn.text = completeText.slice(turn.publishedText.length);
+      this.#rewriteText(turn, completeText.slice(turn.publishedText.length));
       turn.seenText = completeText;
       return;
     }
@@ -3028,7 +3362,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     last.text = corrected;
     turn.publishedText = `${prefix}${corrected}`;
     // Whatever the correction did not take is the answer's again, so the two stay in step.
-    turn.text = completeText.slice(prefix.length + corrected.length);
+    this.#rewriteText(turn, completeText.slice(prefix.length + corrected.length));
     turn.seenText = completeText;
     this.emit("notification", {
       method: "item/completed",
@@ -3049,12 +3383,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#flushNarration(runtime);
   }
 
-  /** Publish held text as the thinking disclosure, which is what a step boundary proves it was. */
+  /** Complete the open segment as narration, which is what a step boundary proves it was. */
   #flushNarration(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
     if (!turn?.text) return;
     const text = turn.text;
-    const id = `${turn.id}:narration:${turn.narrationCount}`;
+    const id = textSegmentId(turn);
     this.emit("notification", {
       method: "item/completed",
       params: {
@@ -3066,7 +3400,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turn.lastNarration = { id, text };
     turn.narrationCount += 1;
     turn.publishedText += text;
-    turn.text = turn.text.slice(text.length);
+    turn.text = "";
+    turn.textStream = "none";
   }
 
   readonly #completeTurn = Effect.fn("ClaudeAgentClient.completeTurn")(function* (
@@ -3074,9 +3409,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime: ThreadRuntime,
     status: string,
     error: unknown,
+    endedSteers?: EndedTurnSteers,
   ) {
     const turn = runtime.activeTurn;
     if (!turn) return;
+    // The query ended before the result of the interrupted turn, and its queue ended with it.
+    const steers = endedSteers ?? {
+      carried: NO_STEERS,
+      unread: turn.steerInterrupt ? new Map([...turn.steerInterrupt.waiting, ...turn.pendingSteers]) : NO_STEERS,
+    };
+    const [nextTurnId] = steers.carried.keys();
     if (runtime.compacting && status !== "completed") {
       runtime.compacting = false;
       this.emit("notification", {
@@ -3099,7 +3441,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       params: {
         threadId: runtime.id,
         turnId: turn.id,
-        item: { id: turn.itemId, type: "agentMessage", text: turn.text },
+        // An answer that showed as it arrived keeps the ID that it showed under.
+        item: {
+          id: turn.textStream === "none" ? turn.itemId : textSegmentId(turn),
+          type: "agentMessage",
+          text: turn.text,
+        },
       },
     });
     if (status === "failed" && error) {
@@ -3117,7 +3464,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       // A crash of the CLI that no rule names, as Claude Code 2.1.327 with a Bun panic on Windows
       // (#12175). The message keeps the CLI text for the classifiers of the turn's end, such as a
       // refused session, and that end continues the turn once, as after a provider exit.
-      const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
+      // An established stream can close without a result even if the CLI exits with code zero.
+      const exited =
+        (runtime.answered && error instanceof ClaudeStreamEndedError) ||
+        (message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown");
       this.emit("notification", {
         method: "error",
         params: {
@@ -3132,7 +3482,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 ? { causeCode: "billing" }
                 : turn.stalled
                   ? { causeCode: "stalled" }
-                  : crashed
+                  : exited
                     ? { causeCode: "provider_exited" }
                     : {}),
         },
@@ -3141,9 +3491,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#emitSubagents(runtime, endSubagentTurn(runtime.subagents, turn.id, new Date().toISOString()));
     this.emit("notification", {
       method: "turn/completed",
-      params: { threadId: runtime.id, turn: { id: turn.id, status } },
+      params: {
+        threadId: runtime.id,
+        turn: { id: turn.id, status },
+        ...(nextTurnId === undefined
+          ? {}
+          : { carriedSteers: { turnId: nextTurnId, deliveryIds: [...steers.carried.values()] } }),
+        ...(steers.unread.size > 0 ? { unreadSteers: [...steers.unread.values()] } : {}),
+      },
     });
     runtime.activeTurn = null;
+    // The CLI runs these messages next, so their turn starts here and no other message comes between.
+    if (nextTurnId !== undefined) {
+      this.#beginTurn(runtime, nextTurnId, true, steers.carried);
+      return;
+    }
     yield* this.#threads.markIdle(runtime);
   });
 
@@ -3654,6 +4016,12 @@ function claudeTurnError(error: unknown, apiKey: boolean, claudeAccount: boolean
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
 }
 
+class ClaudeStreamEndedError extends Error {
+  constructor() {
+    super("Claude session stream ended unexpectedly.");
+  }
+}
+
 /**
  * The SDK's error for a CLI process that exited with a code other than 0 or that a signal ended. The
  * SDK marks it with `errorClass`, also inside the error that adds the stderr. A Stop ends the process
@@ -3772,6 +4140,7 @@ class ClaudeStderrTail {
 function spawnClaudeProcessGroup(
   { command, args, cwd, env, signal }: SpawnOptions,
   stderr: ClaudeStderrTail,
+  threadId: string,
 ): SpawnedProcess {
   const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   endProcessGroupOnExit(child);
@@ -3783,7 +4152,16 @@ function spawnClaudeProcessGroup(
   const abort = () => child.kill();
   const release = () => signal.removeEventListener("abort", abort);
   signal.addEventListener("abort", abort, { once: true });
-  child.once("exit", release);
+  child.once("exit", (code, exitSignal) => {
+    release();
+    queryLogger.info("A Claude CLI process ended.", {
+      threadId,
+      pid: child.pid,
+      code,
+      signal: exitSignal,
+      abortRequested: signal.aborted,
+    });
+  });
   child.once("error", release);
   if (signal.aborted) abort();
   return child;
@@ -4105,14 +4483,23 @@ function takePrompt(runtime: ThreadRuntime, uuid: string): void {
   }
 }
 
+/** The messages that the turn of this frame took, as the CLI names them. */
+function takenMessageIds(message: ClaudeStreamMessage): string[] {
+  const listed = Array.isArray(message.user_message_uuids) ? message.user_message_uuids.filter(isString) : [];
+  return listed.length > 0 ? listed : message.user_message_uuid ? [message.user_message_uuid] : [];
+}
+
+function isReplyFrame(message: ClaudeStreamMessage): boolean {
+  return message.type === "stream_event" || message.type === "assistant";
+}
+
 /**
  * Whether a result ends a turn that did not take any of the turn's messages. The result names the
  * messages that its turn took. A background task's notification that made no model request names
  * none, and ends with no text.
  */
 function isOtherTurnResult(message: ClaudeStreamMessage, messageIds: ReadonlySet<string>): boolean {
-  const listed = Array.isArray(message.user_message_uuids) ? message.user_message_uuids.filter(isString) : [];
-  const taken = listed.length > 0 ? listed : message.user_message_uuid ? [message.user_message_uuid] : [];
+  const taken = takenMessageIds(message);
   if (taken.length > 0) return !taken.some((uuid) => messageIds.has(uuid));
   return (
     isRecord(message.origin) &&

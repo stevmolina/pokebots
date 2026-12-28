@@ -11,20 +11,20 @@
   height: 14px;
   flex: 0 0 auto;
   margin-inline-start: auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--chat-color-value);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--openbot-text-primary) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pokebots-text-primary) 18%, transparent);
 }
 
 /* While the popup is open, a ring marks the dot that it came from. */
 .chat-color-dot.chat-color-dot-open {
-  outline: 1px solid color-mix(in srgb, var(--openbot-text-primary) 40%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--pokebots-text-primary) 40%, transparent);
   outline-offset: 2px;
 }
 
 /* The own row: the dot sits where a select shows its value text, before the name. */
 .chat-color-own-trigger .chat-color-dot {
-  margin-inline: 0 var(--openbot-space-2);
+  margin-inline: 0 var(--pokebots-space-2);
 }
 
 .chat-color-own-trigger .ui-select-value {
@@ -40,13 +40,13 @@
 .chat-color-popover {
   --chat-color-shift: -6px;
   position: fixed;
-  z-index: var(--openbot-layer-popover);
-  padding: var(--openbot-space-3);
+  z-index: var(--pokebots-layer-popover);
+  padding: var(--pokebots-space-3);
   border-radius: var(--ui-menu-radius);
   background: var(--ui-menu-bg);
   box-shadow: 0 0 0 1px var(--ui-menu-edge);
-  color: var(--openbot-text-primary);
-  animation: chat-color-popover-in var(--openbot-duration-normal) var(--openbot-ease-out) both;
+  color: var(--pokebots-text-primary);
+  animation: chat-color-popover-in var(--pokebots-duration-normal) var(--pokebots-ease-out) both;
 }
 
 @keyframes chat-color-popover-in {
@@ -71,19 +71,19 @@
 }
 
 .chat-color-picker {
-  --chat-color-edge: color-mix(in srgb, var(--openbot-text-primary) 11%, transparent);
-  --chat-color-edge-hover: color-mix(in srgb, var(--openbot-text-primary) 20%, transparent);
-  --chat-color-inset: inset 0 0 0 1px color-mix(in srgb, var(--openbot-color-picker-dark) 10%, transparent);
+  --chat-color-edge: color-mix(in srgb, var(--pokebots-text-primary) 11%, transparent);
+  --chat-color-edge-hover: color-mix(in srgb, var(--pokebots-text-primary) 20%, transparent);
+  --chat-color-inset: inset 0 0 0 1px color-mix(in srgb, var(--pokebots-color-picker-dark) 10%, transparent);
   position: relative;
   display: grid;
   width: 264px;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .chat-color-picker-row {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 /* The area, the hue and the fields are left to right in each language, as the color models are. */
@@ -94,7 +94,7 @@
 }
 
 .chat-color-picker-row.chat-color-picker-fields {
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 /* Saturation and brightness */
@@ -102,10 +102,10 @@
 .chat-color-picker-area {
   position: relative;
   height: 160px;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
   background:
-    linear-gradient(to top, var(--openbot-color-picker-dark), transparent),
-    linear-gradient(to right, var(--openbot-color-picker-light), var(--chat-color-pure));
+    linear-gradient(to top, var(--pokebots-color-picker-dark), transparent),
+    linear-gradient(to right, var(--pokebots-color-picker-light), var(--chat-color-pure));
   cursor: crosshair;
   touch-action: none;
 }
@@ -132,7 +132,7 @@
   left: calc(var(--chat-color-x) * 1%);
   width: 18px;
   height: 18px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: transparent;
   outline: 0;
   pointer-events: auto;
@@ -151,7 +151,7 @@
 }
 
 .chat-color-picker-thumb:focus-visible {
-  outline: 2px solid var(--openbot-text-primary);
+  outline: 2px solid var(--pokebots-text-primary);
   outline-offset: 2px;
 }
 
@@ -159,10 +159,10 @@
 .chat-color-picker-thumb-dot {
   position: absolute;
   inset: 0;
-  border: 3px solid var(--openbot-color-picker-light);
+  border: 3px solid var(--pokebots-color-picker-light);
   border-radius: inherit;
   background: var(--chat-color-value);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--openbot-color-picker-dark) 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pokebots-color-picker-dark) 12%, transparent);
   transition: scale var(--chat-color-press-duration) var(--chat-color-press-ease);
 }
 
@@ -181,17 +181,17 @@
   margin-left: -20px;
   transform: rotate(var(--chat-color-tilt));
   transform-origin: 50% 130%;
-  transition: transform 220ms var(--openbot-ease-out);
+  transition: transform 220ms var(--pokebots-ease-out);
   animation: chat-color-loupe-lift var(--chat-color-lift-duration) var(--chat-color-lift-ease) both;
 }
 
 .chat-color-picker-loupe-drop {
   position: absolute;
   inset: 0;
-  border: 3px solid var(--openbot-color-picker-light);
-  border-radius: var(--openbot-radius-pill) var(--openbot-radius-pill) var(--openbot-radius-pill) 0;
+  border: 3px solid var(--pokebots-color-picker-light);
+  border-radius: var(--pokebots-radius-pill) var(--pokebots-radius-pill) var(--pokebots-radius-pill) 0;
   background: var(--chat-color-value);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--openbot-color-picker-dark) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pokebots-color-picker-dark) 10%, transparent);
   rotate: -45deg;
 }
 
@@ -209,8 +209,8 @@
   position: relative;
   height: 14px;
   flex: 1 1 auto;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-color-picker-spectrum);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-color-picker-spectrum);
   cursor: pointer;
   touch-action: none;
 }
@@ -226,35 +226,35 @@
 .chat-color-picker-icon-button,
 .chat-color-picker-format {
   display: inline-grid;
-  height: var(--openbot-control-lg);
+  height: var(--pokebots-control-lg);
   flex: 0 0 auto;
   place-items: center;
   border: 1px solid var(--chat-color-edge);
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
   outline: 0;
   background: transparent;
   padding: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   transition:
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    border-color var(--openbot-duration-hover) var(--openbot-ease-out),
+    color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    border-color var(--pokebots-duration-hover) var(--pokebots-ease-out),
     scale var(--chat-color-press-duration) var(--chat-color-press-ease);
 }
 
 .chat-color-picker-icon-button {
-  width: var(--openbot-control-lg);
+  width: var(--pokebots-control-lg);
 }
 
 .chat-color-picker-format {
   width: 48px;
   overflow: hidden;
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .chat-color-picker-icon-button:hover,
 .chat-color-picker-format:hover {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .chat-color-picker-icon-button:active {
@@ -264,7 +264,7 @@
 .chat-color-picker-icon-button:focus-visible,
 .chat-color-picker-format:focus-visible {
   border-color: var(--chat-color-edge-hover);
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .chat-color-picker-icon-button > svg {
@@ -293,25 +293,25 @@
 .chat-color-picker-hex-hash {
   position: absolute;
   top: 50%;
-  left: var(--openbot-space-3);
+  left: var(--pokebots-space-3);
   translate: 0 -50%;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-lg);
   pointer-events: none;
 }
 
 .chat-color-picker-field {
   width: 100%;
-  height: var(--openbot-control-lg);
+  height: var(--pokebots-control-lg);
   min-width: 0;
   border: 1px solid var(--chat-color-edge);
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
   outline: 0;
   background: transparent;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
   font-variant-numeric: tabular-nums;
-  transition: border-color var(--openbot-duration-hover) var(--openbot-ease-out);
+  transition: border-color var(--pokebots-duration-hover) var(--pokebots-ease-out);
 }
 
 .chat-color-picker-field:focus-visible {
@@ -319,13 +319,13 @@
 }
 
 .chat-color-picker-field.chat-color-picker-hex-input {
-  padding: 0 var(--openbot-space-3) 0 var(--openbot-space-6);
-  font-family: var(--openbot-font-mono);
+  padding: 0 var(--pokebots-space-3) 0 var(--pokebots-space-6);
+  font-family: var(--pokebots-font-mono);
   text-transform: uppercase;
 }
 
 .chat-color-picker-field.chat-color-picker-hex-input::placeholder {
-  color: var(--openbot-text-placeholder);
+  color: var(--pokebots-text-placeholder);
   text-transform: none;
 }
 
@@ -333,7 +333,7 @@
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 /* The channel letter sits in the field, as the # of the hex field, so the row keeps its height. */
@@ -344,28 +344,28 @@
 }
 
 .chat-color-picker-field.chat-color-picker-channel-input {
-  padding: 0 var(--openbot-space-2) 0 var(--openbot-space-6);
+  padding: 0 var(--pokebots-space-2) 0 var(--pokebots-space-6);
 }
 
 .chat-color-picker-channel-label {
   position: absolute;
   top: 50%;
-  left: var(--openbot-space-3);
+  left: var(--pokebots-space-3);
   translate: 0 -50%;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
   pointer-events: none;
 }
 
 .chat-color-picker-swatch {
-  width: var(--openbot-control-lg);
-  height: var(--openbot-control-lg);
+  width: var(--pokebots-control-lg);
+  height: var(--pokebots-control-lg);
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
   background: var(--chat-color-value);
   box-shadow: var(--chat-color-inset);
-  transition: background-color 150ms var(--openbot-ease-out);
+  transition: background-color 150ms var(--pokebots-ease-out);
 }
 
 /* Presets. The ring hops between them (see Presets in the picker). */
@@ -376,8 +376,8 @@
   display: grid;
   grid-template-columns: repeat(6, 24px);
   justify-content: space-between;
-  row-gap: var(--openbot-space-2);
-  padding: var(--openbot-space-1) var(--openbot-space-0-5) 0;
+  row-gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-1) var(--pokebots-space-0-5) 0;
 }
 
 .chat-color-picker-preset {
@@ -385,7 +385,7 @@
   height: 24px;
   flex: 0 0 auto;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   outline: 0;
   background: var(--chat-color-value);
   box-shadow: var(--chat-color-inset);
@@ -399,7 +399,7 @@
 }
 
 .chat-color-picker-preset:focus-visible {
-  outline: 2px solid var(--openbot-text-primary);
+  outline: 2px solid var(--pokebots-text-primary);
   outline-offset: 3px;
 }
 
@@ -409,11 +409,11 @@
   left: -3px;
   width: 30px;
   height: 30px;
-  border: 2px solid color-mix(in srgb, var(--openbot-text-primary) 70%, transparent);
-  border-radius: var(--openbot-radius-pill);
+  border: 2px solid color-mix(in srgb, var(--pokebots-text-primary) 70%, transparent);
+  border-radius: var(--pokebots-radius-pill);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .chat-color-picker-preset-ring[data-visible="true"] {
@@ -428,10 +428,10 @@
     linear-gradient(
       to top right,
       transparent calc(50% - 1px),
-      var(--openbot-text-muted) calc(50% - 1px) calc(50% + 1px),
+      var(--pokebots-text-muted) calc(50% - 1px) calc(50% + 1px),
       transparent calc(50% + 1px)
     ),
-    var(--openbot-bg-control);
+    var(--pokebots-bg-control);
   box-shadow: inset 0 0 0 1px var(--chat-color-edge, var(--ui-menu-edge));
 }
 

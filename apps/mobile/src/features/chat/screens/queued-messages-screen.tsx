@@ -25,7 +25,7 @@ function QueuePosition({ label }: { label: string }) {
 
 function UploadRow({ pending }: { pending: QueuedUpload }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const uploading = pending.total > 0 && pending.progress < pending.total;
   return (
     <SettingsRow

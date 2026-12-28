@@ -71,7 +71,7 @@ export function ChatBackdropSection({ dark }: { dark: boolean }) {
   const photo = useChatBackdrop((state) => state.photo);
   const seeThrough = useMessageColor((state) => state.seeThrough);
   const messageColorReady = useMessageColor((state) => state.ready);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const [error, setError] = useState<string | null>(null);
 
   const fail = () => {

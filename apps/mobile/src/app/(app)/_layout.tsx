@@ -85,7 +85,7 @@ function AuthenticatedStack() {
   const chatAnimation = useSplitLayout() ? "fade" : pushAnimation;
   const { t } = useText();
   const background = useThemeColor("background");
-  const sheetBackground = String(useCSSVariable("--openbot-bg-sheet") ?? background);
+  const sheetBackground = String(useCSSVariable("--pokebots-bg-sheet") ?? background);
   // iOS shows the native bar over a chat and the browser, so its bar items morph with the items of the
   // screen under it. The screen fills the bar with Back, the title and the buttons. Android draws them.
   const nativeBarOptions = {
@@ -737,6 +737,18 @@ function AuthenticatedStack() {
         }}
       />
       <Stack.Screen
+        name="pull-request-edit"
+        // The header comes from the route's `_layout.tsx`, as for the section form.
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="thread-rename"
         // The header comes from the route's `_layout.tsx`, as for the section form.
         listeners={refocusNameField}
@@ -841,6 +853,8 @@ function AuthenticatedStack() {
       />
       <Stack.Screen name="server-rooms" options={largeTitlePage} />
       <Stack.Screen name="server-tasks" options={largeTitlePage} />
+      <Stack.Screen name="pull-requests" options={largeTitlePage} />
+      <Stack.Screen name="pull-request" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/index" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/workflow" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/runs" options={largeTitlePage} />

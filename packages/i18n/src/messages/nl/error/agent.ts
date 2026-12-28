@@ -112,6 +112,7 @@ export const messages = {
     "{provider} heeft dit bericht geannuleerd voordat het begon. Stuur het bericht opnieuw.",
   "error.agent.toolLoopStopped":
     "{provider} herhaalde een mislukte stap vele keren, dus Pokebots heeft deze beurt gestopt. Stuur het bericht opnieuw of kies een ander model.",
+  "error.agent.subagentStoppedByUpdate": "De update heeft deze subagent gestopt.",
   "error.agent.answerCutOff":
     "De agent stopte voordat het antwoord klaar was, dus het antwoord is niet volledig. Stuur het bericht opnieuw.",
   "error.agent.compactionConnectionLost":
@@ -219,7 +220,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Een bot met toegang ‘Alleen werkruimte’ draait alleen op zijn server. Kies eerst ‘Volledige toegang’ in de botinstellingen.",
   "error.agent.autoUnavailable":
-    "Er is geen machine beschikbaar voor automatische selectie. Kies een machine of probeer het later opnieuw. Lokale bestanden blijven op de oorspronkelijke machine.",
+    "Geen machine kan dit automatisch uitvoeren. Controleer of je bij de aanbieder bent aangemeld of kies een machine. Lokale bestanden blijven op de oorspronkelijke machine.",
   "error.agent.runnerUnknown": "Deze server kent die machine niet.",
   "error.agent.runnerNoProvider":
     "{machine} kan {provider} niet uitvoeren. Kies een ander model of een andere machine.",

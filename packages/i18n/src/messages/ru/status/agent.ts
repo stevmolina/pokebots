@@ -119,6 +119,8 @@ export const messages = {
   "status.agent.planStopped":
     "Агент остановился, в плане остались незавершённые шаги. Отправьте сообщение, чтобы продолжить.",
   "status.agent.compactionContinues": "Соединение прервалось, пока агент сжимал контекст. Агент продолжает.",
+  "status.agent.updateWorkNotResumed":
+    "Обновление остановило фоновую работу, которая не продолжилась сама. Отправьте сообщение, чтобы продолжить её.",
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
   "status.agent.updateRestartContinues": "Pokebots перезапустился, чтобы установить обновление. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",
@@ -129,4 +131,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "Ваш агент {bot} передал просьбу другого человека в комнате {room}, и {agent} хочет сделать это. Ничего не запустится без вашего одобрения.",
   "status.agent.sharedRoomResult": "Этот результат {agent} видите только вы. Поделиться им в комнате {room}?",
+  "status.agent.subagentResumed": "Возобновлённый субагент",
+  "status.agent.subagentProcessEnded": "Процесс Claude завершился раньше, чем этот субагент закончил работу.",
 } as const satisfies PartialTranslation<typeof source>;

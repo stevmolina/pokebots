@@ -28,6 +28,7 @@ import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { SharedRoomsRequest, SharedRoomsResult } from "./shared-rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
+import type { PullInput, PullResult } from "./team-protocol/pulls-v1";
 import type {
   ShiplyApproveInput,
   ShiplyControlInput,
@@ -462,6 +463,7 @@ import type {
 import type { IntegrationStatus } from "./ipc-integration-status";
 import type { LibraryFolderAction, LibraryFoldersSnapshot } from "./ipc-library-folders";
 import type { LinkAccountStatus } from "./ipc-link-account";
+import type { LocalAccessStatus } from "./ipc-local-access";
 import type { MachineAlertSettings, MachineMetrics } from "./ipc-machine-resources";
 import type {
   AgentPublicationPreview,
@@ -642,6 +644,7 @@ import type {
   SubmitSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
+import type { AgentSteerWaits, SendSteerNowInput } from "./ipc-steer-waits";
 import type {
   ClearStorageInput,
   DeleteStoredFileInput,
@@ -1799,6 +1802,7 @@ export const IPC_ENDPOINTS = {
   },
   // Shiply devices of the person who asks (`shiply-v1` on a joined server). A change arrives as the
   // `shiply-changed` agent event of that server, the local server included.
+  chatPulls: { run: scopedRequest<PullInput, PullResult, "required">()("chat-pulls:run") },
   shiply: {
     status: scopedQuery<ShiplyStatus, "required">()("shiply:status"),
     linkStart: scopedQuery<ShiplyStatus, "required">()("shiply:link-start"),
@@ -1934,6 +1938,10 @@ export const IPC_ENDPOINTS = {
   // The account's Stripe subscription. The main process gets the Checkout or Portal URL from the
   // account server and opens it in the browser, so the renderer never sends a URL.
   // The iCalendar feed of this computer's routines. `create` also replaces the URL of a feed that is on.
+  localAccess: {
+    get: request<undefined, LocalAccessStatus>()("local-access:get"),
+    setEnabled: request<boolean, LocalAccessStatus>()("local-access:set-enabled"),
+  },
   routineFeed: {
     get: request<undefined, RoutineFeed>()("routine-feed:get"),
     create: request<undefined, RoutineFeed>()("routine-feed:create"),
@@ -2142,6 +2150,9 @@ export const IPC_ENDPOINTS = {
     readSavedConversationPage: scopedRequest<ReadSavedConversationPageInput, ConversationPage | null>()(
       "agent:read-saved-conversation-page",
     ),
+    // The newest messages of a joined server's chat that fit a few kilobytes, to show while the full page
+    // is on its way. Null when the server cannot give one, or when this computer has a copy to show.
+    readConversationPreview: scopedRequest<string, ConversationPage | null>()("agent:read-conversation-preview"),
     searchConversationMessages: scopedRequest<SearchConversationMessagesInput, ConversationSearchPage>()(
       "agent:search-conversation-messages",
     ),
@@ -2176,6 +2187,7 @@ export const IPC_ENDPOINTS = {
     // `agent-active-queues-v1`; null when the host does not have it, and the caller reads each queue.
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
     listQueueWaits: scopedQuery<AgentQueueWaits>()("agent:list-queue-waits"),
+    listSteerWaits: scopedQuery<AgentSteerWaits>()("agent:list-steer-waits"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
     // The pins of all chats of an agent. A joined server takes both through `message-pins-v1`.
@@ -2214,6 +2226,7 @@ export const IPC_ENDPOINTS = {
     acknowledgeFailedTurn: scopedRequest<AcknowledgeFailedTurnInput, void>()("agent:acknowledge-failed-turn"),
     cancelQueuedMessage: scopedRequest<CancelQueuedMessageInput, void>()("agent:cancel-queued-message"),
     steerQueuedMessage: scopedRequest<SteerQueuedMessageInput, void>()("agent:steer-queued-message"),
+    sendSteerNow: scopedRequest<SendSteerNowInput, void>()("agent:send-steer-now"),
     editQueuedMessage: scopedRequest<EditQueuedMessageInput, QueueSnapshot>()("agent:edit-queued-message"),
     updateQueuedMessage: scopedRequest<UpdateQueuedMessageInput, void>()("agent:update-queued-message"),
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),
@@ -2843,12 +2856,14 @@ export const IPC_GROUP_PATHS = {
   independent: "independent",
   agentComputer: "agentComputer",
   device: "device",
+  chatPulls: "chatPulls",
   shiply: "shiply",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",
   linkAccount: "linkAccount",
   vault: "vault",
   hostedSites: "hostedSites",
+  localAccess: "localAccess",
   routineFeed: "routineFeed",
   routineFlows: "routineFlows",
   workflows: "workflows",

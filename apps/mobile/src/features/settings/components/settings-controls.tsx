@@ -23,7 +23,7 @@ export function SettingsPicker<T extends string | number>({
   label,
   onChange,
 }: SettingsPickerProps<T>) {
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const selected = options.find((option) => option.value === value);
   // A menu picker draws its value in the primary colour, so the menu has its own gray label.
   return (

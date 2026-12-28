@@ -91,6 +91,8 @@ const config: KnipConfig = {
       entry: [
         // Each file in scripts/ is a command that package.json, CI or another script runs.
         "scripts/**/*.ts",
+        // The page that scripts/web-client-perf-chat-page.ts builds from a path.
+        "src/renderer/src/preview/bench-chat-visible.tsx",
         "tools/**/*.ts",
         // The prototype skill builds its stories on this helper. No story on main uses it, because
         // prototype stories are deleted after the decision (.agents/skills/prototype/SKILL.md).

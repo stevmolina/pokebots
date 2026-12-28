@@ -226,7 +226,7 @@ function Fixture() {
             phase:
               title === "Finished" ? ("done" as const) : title === "Build" ? ("working" as const) : ("failed" as const),
             eventAt: now - (index + 1) * 10000,
-            // A failure stays in Working until the member reads it.
+            // A failure is in Done, read or not.
             unread: title !== "Finished" && title !== "Build",
           },
         })),

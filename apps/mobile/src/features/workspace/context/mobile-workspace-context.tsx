@@ -53,6 +53,7 @@ import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/br
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
 import { CONNECTORS_CAPABILITY } from "@pokebots/contracts/team-protocol/connectors-v1";
+import { conversationPreviewPath } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import {
   AGENT_HIDDEN_WORK_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
@@ -90,6 +91,7 @@ import {
   MESSAGE_QUEUE_ONLY_CAPABILITY,
   MESSAGE_QUEUE_ONLY_ROUTE,
 } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
+import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -142,6 +144,7 @@ import {
   remoteRecoveryMessage,
   runTeamEffect,
 } from "@pokebots/team-client";
+import { hostGivesPreviews, previewBytes, settledPreview } from "@pokebots/team-client/conversation-preview";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
@@ -198,6 +201,7 @@ import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
 import { forgetHostPosters } from "@/features/chat/model/host-video-posters";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { noteAgentEvent } from "@/features/chat/model/visible-timing";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import { usePushNotifications } from "@/features/push-notifications/use-push-notifications";
@@ -369,9 +373,9 @@ const NO_AGENTS: MobileAgent[] = [];
  */
 const FIRST_CONNECTION_WAIT_MS = 5_000;
 /**
- * How often streamed text reaches an open chat. Each change makes the chat do its work over all of
- * its messages, and a reply shows its words at their own pace (`useReplyPlayback`), so a change on
- * each frame costs the phone much and shows nothing more.
+ * The shortest time between two changes of an open chat by streamed text. Each change makes the chat do
+ * its work over all of its messages, and a host sends the text of a reply each 100 ms. Text that comes
+ * after a pause does not wait.
  */
 const STREAM_FLUSH_MS = 100;
 const EMPTY_SERVER: MobileServer = {
@@ -539,14 +543,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   );
   const activeServerIdRef = useRef(activeServerId);
   activeServerIdRef.current = activeServerId;
-  const conversationStore = useMemo(
-    () =>
-      new MobileConversationStore((flush) => {
-        const timer = setTimeout(flush, STREAM_FLUSH_MS);
-        return () => clearTimeout(timer);
-      }),
-    [],
-  );
+  const conversationStore = useMemo(() => {
+    let flushedAt = 0;
+    return new MobileConversationStore((flush) => {
+      const timer = setTimeout(
+        () => {
+          flushedAt = Date.now();
+          flush();
+        },
+        Math.min(STREAM_FLUSH_MS, Math.max(0, flushedAt + STREAM_FLUSH_MS - Date.now())),
+      );
+      return () => clearTimeout(timer);
+    });
+  }, []);
   useEffect(() => () => conversationStore.dispose(), [conversationStore]);
   const workspaceCache = useMemo(() => {
     // In render, before the effects of the drawer and the cache read below, so the drawer values of
@@ -1308,6 +1317,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadConversation = useCallback(
     async (agentId: string, serverId = activeServerIdRef.current, refresh = false, attach = false) => {
       const generation = loadGeneration.current;
+      const isCurrent = () =>
+        generation === loadGeneration.current && Boolean(serverId) && !removedServers.current.has(serverId ?? "");
+      // Sent before the full page, so a slow connection shows the newest messages while the rest arrives.
+      if (
+        serverId &&
+        conversationStore.wantsPreview(agentId) &&
+        hostGivesPreviews(serverCapabilities.current.get(serverId))
+      )
+        void settledPreview(() =>
+          request("GET", conversationPreviewPath(agentId, previewBytes()), decodeConversationPage, undefined, serverId),
+        ).then((preview) => {
+          if (preview?.agentId === agentId && isCurrent()) conversationStore.applyPreview(preview);
+        });
       const page = await conversationStore.loadLatest(
         agentId,
         () =>
@@ -1318,7 +1340,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             undefined,
             serverId,
           ),
-        () => generation === loadGeneration.current && Boolean(serverId) && !removedServers.current.has(serverId ?? ""),
+        isCurrent,
         refresh,
         attach,
       );
@@ -1448,8 +1470,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       // delivered every event or reset, which asks for a full load. The compatibility read checks
       // the path; a dead path fails it, and the next attempt loads all.
       if (context.check && kept) {
-        await compatibilityRead;
+        const { support, negotiated } = await compatibilityRead;
         if (!context.isCurrent()) return;
+        if (!negotiated.update && support.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
+          context.metricsReady = context.stage;
         // The background stopped the chat reads that were running, and an open chat reads its page again.
         loadOpenChats(
           serverId,
@@ -1618,6 +1642,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         client,
         context,
       );
+      if (compatibility.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
+        context.metricsReady = context.stage;
       context.stage = "connection";
     },
     [
@@ -2010,6 +2036,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ) {
         void refreshConversationReads(serverId).catch(() => undefined);
       }
+      noteAgentEvent(event);
       if (event.type === "agents-changed") {
         replaceServerAgents(serverId, event.agents.map(remoteAgentOf));
       } else if (event.type === "conversation") {
@@ -3159,7 +3186,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               Signal socket, and the account service and Signal take several at a time. */}
           {servers.map((server) => (
             <ServerConnection
-              key={server.id}
+              key={JSON.stringify([server.id, server.membershipId, server.role === "owner"])}
+              owner={server.role === "owner"}
               hostId={server.id}
               publicKey={server.publicKey}
               active={foreground}

@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "Changer de discussion : {title}",
   "conversation.chats.othersAsk": "D’autres discussions ont besoin de vous ou ont de nouvelles réponses",
   "conversation.chats.bringBack": "Rouvrir",
-  "conversation.chats.state.interrupted": "Interrompue",
   "conversation.sessions.new": "Nouvelle discussion",
   "conversation.sessions.main": "Discussion principale",
   "conversation.sessions.actions": "Actions pour {title}",
@@ -150,8 +149,7 @@ export const messages = {
   "conversation.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
   "conversation.threads.hold.usageLimit":
     "En attente de la réinitialisation de la limite d’utilisation du fournisseur.",
-  "conversation.threads.hold.serverBusy":
-    "En attente. Cet ordinateur exécute autant de tours que sa mémoire le permet.",
+  "conversation.threads.hold.serverBusy": "En attente. Cet ordinateur est occupé. Départ dès qu’il y a de la place.",
   "conversation.threads.hold.agentBusy": "En attente de la fin d’un autre travail de cet agent.",
   "conversation.threads.hold.oneTurn": "En attente. Le fournisseur de cet agent exécute un seul tour à la fois.",
   "conversation.sidePanel.closePanel": "Fermer le panneau",

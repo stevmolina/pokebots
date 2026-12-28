@@ -39,6 +39,7 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   compressedRpcResult,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import { addDeltaItemType } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@pokebots/contracts/team-protocol/optional-events";
 import {
@@ -2155,7 +2156,9 @@ export function createRemoteTeamPeer(
           utf8ByteLength(data),
           serverMs,
           rpcStatus,
-          "result" in frame && isDynamicRecord(frame.result) && frame.result.samePage !== undefined,
+          "result" in frame &&
+            isDynamicRecord(frame.result) &&
+            (frame.result.samePage !== undefined || frame.result.basePage !== undefined),
         );
         // The host's code names its operation. Its text stays the message, as before.
         if ("error" in frame)
@@ -2175,9 +2178,9 @@ export function createRemoteTeamPeer(
           );
         } else {
           const status = frame.result.status;
-          const { pageTag, samePage } = frame.result;
+          const answer = frame.result;
           const restore = (body: TeamProtocolV2Json) =>
-            pending.pageRead ? pending.pageRead.restore(status, body, pageTag, samePage) : body;
+            pending.pageRead ? pending.pageRead.restore(status, body, answer) : body;
           const compressed = compressedRpcResult(frame.result);
           if (compressed) {
             // The body inflates beside this chain, so the frames behind it do not wait for the stream.
@@ -2247,6 +2250,7 @@ export function createRemoteTeamPeer(
         return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
       state.lastEventSequence = frame.sequence;
       if (decoded.status === "known") {
+        addDeltaItemType(decoded.event, frame.payload);
         // The frozen event codec leaves the automatic answer and the Vault request of a block, and the
         // skill name of a skill question, out; the wire frame has them.
         if (sendsBlockExtensions(state)) {
@@ -2467,7 +2471,7 @@ export function createRemoteTeamPeer(
                   ...(bodyTransferId && upload ? { bodyTransferId, contentType: upload.mimeType } : {}),
                   ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
                   ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
-                  ...(pageRead ? { pageTag: pageRead.pageTag } : {}),
+                  ...(pageRead ? pageRead.fields : {}),
                   ...(state.compactRpc && canInflateResponses() ? { compressResponse: true } : {}),
                 },
               }),

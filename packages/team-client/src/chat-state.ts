@@ -78,7 +78,7 @@ export function queueElapsed(since: string, now: number): string {
 export interface ChatRunInput {
   /** The chat waits for an approval, an answer or a takeover. */
   needsUser?: boolean | undefined;
-  /** A provider usage limit holds the chat. */
+  /** A provider usage limit holds the agent. It counts only while a message of this chat waits for it. */
   limited?: boolean | undefined;
   /** A turn runs, or other live work of the chat: background work or a routine run. */
   working?: boolean | undefined;
@@ -100,14 +100,15 @@ export interface ChatRun {
 
 /**
  * The one rule for what the work of a chat does now, for the sidebar, the chat and the phone:
- * needs the member, usage limit, working, starting, queued, failed, done. Pending work is never done.
+ * needs the member, usage limit, working, starting, queued, failed, done. Pending work is never done, and a
+ * limit that holds no message of the chat does not change it: its last turn ended.
  */
 export function chatRun(input: ChatRunInput): ChatRun {
   const without = (phase: ChatPhase): ChatRun => ({ phase, queue: null });
   if (input.needsUser) return without("waiting");
-  if (input.limited) return without("limited");
-  if (input.working || input.deliveries?.some((delivery) => delivery.status === "running")) return without("working");
   const queue = queueStatus(input);
+  if (input.limited && queue) return without("limited");
+  if (input.working || input.deliveries?.some((delivery) => delivery.status === "running")) return without("working");
   if (queue) return { phase: "working", queue };
   if (input.failed) return without("failed");
   return without(input.done ? "done" : "idle");
@@ -154,9 +155,8 @@ export function chatActivity(activity: string | null | undefined): ChatActivity 
 
 /**
  * What a chat is for the member now. When several apply, the first one in this order counts:
- * - `needsYou`: it waits for an approval, an answer or a takeover, or its last turn failed or
- *   hit a usage limit and the member did not see that yet. A stopped turn (a Stop, a restart, or a
- *   parent agent that stopped its worker) asks nothing of the member, so it is `doneUnread`.
+ * - `needsYou`: it waits for an approval, an answer or a takeover, or a usage limit holds its work. A turn that
+ *   failed or stopped is over and asks nothing, so its chat is `doneUnread` or `quiet`; its row shows the failure.
  * - `working`: a turn runs or waits to start, or the chat waits for work that comes later, such as a
  *   routine run or another agent, and nothing waits for the member.
  * - `doneUnread`: the last turn finished after the member last opened the chat.
@@ -169,7 +169,10 @@ export function chatActivity(activity: string | null | undefined): ChatActivity 
  */
 export type ChatState = "needsYou" | "working" | "doneUnread" | "quiet" | "settled";
 
-/** What the work of a chat does now, before the read mark and the settlement count. */
+/**
+ * What the work of a chat does now, before the read mark and the settlement count. `limited`: a usage limit
+ * holds work that waits.
+ */
 export type ChatPhase = "waiting" | "limited" | "working" | "failed" | "interrupted" | "done" | "idle";
 
 /** Who settled a chat: the member, or the host after the idle time or at a merge. */
@@ -180,11 +183,6 @@ export interface ChatStateInput {
   phase: ChatPhase;
   /** The chat has output that the member did not read. */
   unread: boolean;
-  /**
-   * The member saw that the turn failed, was interrupted or hit a limit. Without it, a chat with no
-   * unread output counts as seen. Give it when the client knows better: a failed turn can have no output.
-   */
-  endedSeen?: boolean | undefined;
   /**
    * Who settled the chat, from `chatSettledBy`. On a host without `thread-settlement-v1`, give `user`
    * while the settle of this device is not older than the activity of the chat.
@@ -212,7 +210,8 @@ export const CHAT_DONE_MS = 24 * 60 * 60_000;
 
 /**
  * The one rule for the state of a chat. Pins and snoozes are not states: a client that shows them
- * places those chats itself.
+ * places those chats itself. The read mark only separates `doneUnread` from `quiet`, which share a section,
+ * so a click on a chat never moves it.
  */
 export function chatState(input: ChatStateInput): ChatState {
   // An archived chat has no turn and no request, and its unread output does not bring it back.
@@ -222,12 +221,16 @@ export function chatState(input: ChatStateInput): ChatState {
   // The host wakes the chat when the member writes in it.
   if (input.settled === "user") return "settled";
   if (input.phase === "working") return "working";
-  const ended = input.phase === "failed" || input.phase === "limited";
-  if (ended && !(input.endedSeen ?? !input.unread)) return "needsYou";
+  if (input.phase === "limited") return "needsYou";
   // A verified PR close can settle a completed chat before the owner reads it.
   if (input.settled === "pullRequest" && input.phase === "done") return "settled";
   if (input.unread) return "doneUnread";
   return input.settled ? "settled" : "quiet";
+}
+
+/** The last turn of a chat at rest failed. Its row in Done shows that, read or not. */
+export function chatFailed(chat: Pick<ChatStateInput, "phase">, state: ChatState): boolean {
+  return chat.phase === "failed" && (state === "doneUnread" || state === "quiet");
 }
 
 /** Who settled the chat, from the state that its host keeps. Undefined for a chat that is not settled. */
@@ -349,9 +352,9 @@ export interface ChatListRow<T> {
  * client shows a section with its label from `chatListText` and hides a section that has no chat.
  */
 export interface ChatListSections<T> {
-  /** The chats that need the member, then a new chat with no message, then the chats that work. */
+  /** The chats that wait for the member or a limit, then a new chat with no message, then the chats that work. */
   working: ChatListRow<T>[];
-  /** The chats that finished, read or not. */
+  /** The chats that finished or failed, read or not. */
   done: ChatListRow<T>[];
   /** All settled chats. A client shows them `SETTLED_PAGE_SIZE` at a time. */
   settled: ChatListRow<T>[];

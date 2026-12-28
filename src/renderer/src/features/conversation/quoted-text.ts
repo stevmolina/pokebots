@@ -1,9 +1,14 @@
 import { type FileQuoteTarget, fileQuoteId } from "@pokebots/contracts/chat-tag-references";
 import type { AgentProfile } from "@pokebots/ui/data";
+import {
+  clearTextHighlight,
+  showTextHighlight,
+  type TextHighlight,
+} from "@pokebots/ui/features/conversation/text-highlight";
 import { findChatSearchMatches } from "./chat-search";
 import type { SidebarFilePreview } from "./conversation-types";
 
-const QUOTE_HIGHLIGHT = "openbot-quote-target";
+const QUOTE_HIGHLIGHT: TextHighlight = { name: "openbot-quote-target", mark: "data-quote-highlight" };
 
 let releaseHighlight: AbortController | undefined;
 let stopFileQuoteWatch: (() => void) | undefined;
@@ -177,9 +182,7 @@ function sourceLineOffset(source: string, line: number): number {
 }
 
 function markQuotedRange(range: Range, document: Document): void {
-  const registry = globalThis.CSS?.highlights;
-  if (!registry) return;
-  registry.set(QUOTE_HIGHLIGHT, new Highlight(range));
+  if (!showTextHighlight(QUOTE_HIGHLIGHT, [range])) return;
   releaseHighlight = new AbortController();
   listenForRelease(document, releaseHighlight.signal, clearQuotedTextHighlight);
 }
@@ -199,5 +202,5 @@ function listenForRelease(document: Document, signal: AbortSignal, release: () =
 export function clearQuotedTextHighlight(): void {
   releaseHighlight?.abort();
   releaseHighlight = undefined;
-  globalThis.CSS?.highlights?.delete(QUOTE_HIGHLIGHT);
+  clearTextHighlight(QUOTE_HIGHLIGHT);
 }

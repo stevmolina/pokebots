@@ -61,7 +61,7 @@ function ChoiceRows({
   format: (value: string) => string;
   onChoose: (value: string) => void;
 }) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return options.map((option) => (
     <SettingsRow
       key={option}

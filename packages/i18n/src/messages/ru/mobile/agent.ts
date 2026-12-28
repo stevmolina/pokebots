@@ -844,6 +844,12 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Загрузка файла инструкций…",
   "mobile.agent.instructionsFile.unsupported":
     "Этот хост не может редактировать файл инструкций с удалённого устройства.",
+  "mobile.agent.runOn.running": {
+    one: "Выполняется: {count}",
+    few: "Выполняется: {count}",
+    many: "Выполняется: {count}",
+    other: "Выполняется: {count}",
+  },
   "mobile.agent.runOn.title": "Запуск на",
   "mobile.agent.runOn.auto": "Авто",
   "mobile.agent.runOn.autoDescription": "Выбирает компьютер при отправке первого сообщения.",

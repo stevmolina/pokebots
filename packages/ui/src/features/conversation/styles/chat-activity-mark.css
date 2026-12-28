@@ -2,16 +2,16 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  inline-size: var(--openbot-icon-sm);
-  block-size: var(--openbot-icon-sm);
-  color: var(--openbot-accent);
+  inline-size: var(--pokebots-icon-sm);
+  block-size: var(--pokebots-icon-sm);
+  color: var(--pokebots-accent);
   cursor: help;
 }
 
 .chat-activity-mark > svg {
   display: block;
-  inline-size: var(--openbot-icon-sm);
-  block-size: var(--openbot-icon-sm);
+  inline-size: var(--pokebots-icon-sm);
+  block-size: var(--pokebots-icon-sm);
   stroke-width: 1.7;
   pointer-events: none;
 }

@@ -8,7 +8,7 @@
 
   position: fixed;
   /* Under the dock, so the dock comes out of the strip and covers it. */
-  z-index: calc(var(--openbot-layer-dropdown) - 1);
+  z-index: calc(var(--pokebots-layer-dropdown) - 1);
   top: 50%;
   right: 0;
   width: calc(var(--agent-dock-strip-width) + 22px * var(--agent-dock-strip-near));
@@ -19,22 +19,22 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--openbot-radius-pill) 0 0 var(--openbot-radius-pill);
-  background: var(--window-solid-frame, var(--openbot-bg-frame));
+  border-radius: var(--pokebots-radius-pill) 0 0 var(--pokebots-radius-pill);
+  background: var(--window-solid-frame, var(--pokebots-bg-frame));
   opacity: 0;
   pointer-events: none;
   transform: translateY(-50%);
   /* The strip stays a moment while the dock comes out over it. */
   transition:
-    width var(--openbot-duration-fast) var(--openbot-ease-out),
-    height var(--openbot-duration-fast) var(--openbot-ease-out),
-    opacity var(--openbot-duration-fast) var(--openbot-ease-out) var(--openbot-duration-fast);
+    width var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    height var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    opacity var(--pokebots-duration-fast) var(--pokebots-ease-out) var(--pokebots-duration-fast);
 }
 
 .agent-dock-strip[data-side="left"] {
   right: auto;
   left: 0;
-  border-radius: 0 var(--openbot-radius-pill) var(--openbot-radius-pill) 0;
+  border-radius: 0 var(--pokebots-radius-pill) var(--pokebots-radius-pill) 0;
 }
 
 /* The strip comes back after the dock is in the edge. */
@@ -43,18 +43,18 @@
   pointer-events: auto;
   cursor: pointer;
   transition:
-    width var(--openbot-duration-fast) var(--openbot-ease-out),
-    height var(--openbot-duration-fast) var(--openbot-ease-out),
-    opacity var(--openbot-duration-fast) var(--openbot-ease-out) var(--openbot-duration-normal);
+    width var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    height var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    opacity var(--pokebots-duration-fast) var(--pokebots-ease-out) var(--pokebots-duration-normal);
 }
 
 /* Over the shared button: the strip keeps the dock fill on hover, and has the dock focus line. */
 .agent-dock-strip:hover:not(:disabled):not([data-disabled]) {
-  background: var(--window-solid-frame, var(--openbot-bg-frame));
+  background: var(--window-solid-frame, var(--pokebots-bg-frame));
 }
 
 .agent-dock-strip:focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--pokebots-border-focus);
   outline-offset: 1px;
   box-shadow: none;
 }
@@ -65,11 +65,11 @@
   position: absolute;
   inset: 0 -4px;
   content: "";
-  background: var(--openbot-wash-front);
+  background: var(--pokebots-wash-front);
   opacity: 0;
   pointer-events: none;
   translate: 0 110%;
-  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .agent-dock-strip[data-asks]::after {

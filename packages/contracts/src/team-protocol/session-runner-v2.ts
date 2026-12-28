@@ -98,6 +98,12 @@ export interface SessionRunnerReadiness {
   github: boolean;
 }
 
+/**
+ * The `maxThreads` of a runner whose owner set no limit. The field is required, and released homes compare
+ * it with `runningThreads`, so it is a number that no runner reaches. A home reads it or more as no limit.
+ */
+export const SESSION_RUNNER_NO_THREAD_LIMIT = 999;
+
 /** The load of a runner. Each measure is null while the runner has not measured it yet. */
 export interface SessionRunnerLoad {
   cpuPercent: number | null;

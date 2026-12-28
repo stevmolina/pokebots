@@ -1,0 +1,88 @@
+[
+  {
+    "repository": "demo/chat",
+    "number": 1,
+    "title": "Adjust chat spacing",
+    "url": "https://github.com/demo/chat/pull/1",
+    "state": "open",
+    "draft": false,
+    "author": "demo",
+    "head": "demo",
+    "base": "main",
+    "createdAt": "2026-12-28T01:06:01Z",
+    "updatedAt": "2026-12-28T01:06:01Z",
+    "mergedAt": null,
+    "mergedBy": null,
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
+    "mergeable": "clean",
+    "autoMerge": false,
+    "labels": [],
+    "body": "Sample changes for the chat view.",
+    "checks": [
+      {
+        "name": "Test",
+        "state": "passed",
+        "startedAt": null,
+        "completedAt": null,
+        "url": ""
+      }
+    ],
+    "files": [
+      {
+        "path": "src/chat.ts",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-const gap = 2;\n+const gap = 4;"
+      }
+    ],
+    "commits": [],
+    "comments": [],
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+    "repository": "demo/chat",
+    "number": 2,
+    "title": "Update the build tools",
+    "url": "https://github.com/demo/chat/pull/2",
+    "state": "open",
+    "draft": false,
+    "author": "demo",
+    "head": "demo",
+    "base": "main",
+    "createdAt": "2026-12-28T04:31:26Z",
+    "updatedAt": "2026-12-28T04:31:27Z",
+    "mergedAt": null,
+    "mergedBy": null,
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
+    "mergeable": "clean",
+    "autoMerge": false,
+    "labels": [],
+    "body": "Sample changes for the chat view.",
+    "checks": [
+      {
+        "name": "Test",
+        "state": "failed",
+        "startedAt": null,
+        "completedAt": null,
+        "url": ""
+      }
+    ],
+    "files": [
+      {
+        "path": "src/chat.ts",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-const gap = 2;\n+const gap = 4;"
+      }
+    ],
+    "commits": [],
+    "comments": [],
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+]

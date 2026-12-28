@@ -15,6 +15,7 @@ import {
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "../protocol";
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
 import { isRunnerRequestMethod, withoutHomeValues } from "./runner-requests";
+import { RUNNER_FULL_MESSAGE } from "./session-runner-port";
 
 // The home end of one session that runs on a runner (`session-runner-v1`): an `AgentClient` whose
 // requests go to the member's desktop app and whose notifications and provider requests come back from
@@ -37,6 +38,9 @@ export class SessionRunnerCallFailed extends Error {
   }
 }
 
+/** The runner runs as many turns as its owner allows. Nothing ran, so the turn waits. */
+export class RunnerFullError extends Error {}
+
 /** The runner restarts into an update and comes back, so the turns of this session wait for it. */
 export class RunnerAwayError extends ProviderStoppedError {}
 
@@ -49,6 +53,7 @@ function localError(providerName: string, method: string, error: unknown, thread
   if (kind === "session-busy") return new ProviderSessionBusyError(providerName);
   if (kind === "turn-active") return new ProviderTurnActiveError(providerName);
   if (kind === "missing-session") return new MissingClaudeSessionError(threadId ?? "unknown");
+  if (kind === "refused" && message === RUNNER_FULL_MESSAGE) return new RunnerFullError(message);
   return new Error(message);
 }
 

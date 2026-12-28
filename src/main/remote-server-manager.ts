@@ -112,6 +112,10 @@ import {
   COMPUTER_ACTIVITY_CAPABILITY,
   COMPUTER_ACTIVITY_ROUTES,
 } from "@pokebots/contracts/team-protocol/computer-activity-v1";
+import {
+  CONVERSATION_PREVIEW_CAPABILITY,
+  conversationPreviewPath,
+} from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import { TEAM_MEMBER_LEAVE_CAPABILITY, type TeamCurrentCapability } from "@pokebots/contracts/team-protocol/current";
 import { DEVICE_VIEW_ROUTES, decodeDeviceViewSession } from "@pokebots/contracts/team-protocol/device-view-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@pokebots/contracts/team-protocol/focus-use-v1";
@@ -153,6 +157,7 @@ import {
   type WorkspaceBootstrap,
 } from "@pokebots/contracts/team-protocol/workspace-bootstrap-v1";
 import { sourceText } from "@pokebots/i18n/source";
+import { previewBytes } from "@pokebots/team-client/conversation-preview";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { followHostKeyHandovers } from "@pokebots/team-client/host-key-handover";
 import {
@@ -164,7 +169,7 @@ import {
 } from "@pokebots/team-client/hosted-server-wake";
 import { PLANNED_RESTART_WINDOW_MS, PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
 import { retryOperationIds } from "@pokebots/team-client/retry-operation-id";
-import { Deferred, Effect, Exit, Layer, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Result, Scope, Semaphore } from "effect";
 import type { CentralAuthOperationError } from "./central-auth-effects";
 import { ComputerActivityReport } from "./computer-activity-report";
 import type { ConnectionDrop } from "./connection-drop-log";
@@ -197,7 +202,7 @@ import {
   savedConversationPage,
   savedConversationRoster,
   savedConversationRoute,
-  savedThreadList,
+  savedThreadLists,
 } from "./remote-conversation-cache";
 import {
   decodeConversationPageFromHost,
@@ -401,6 +406,10 @@ function savedCopy(taskId: string | null, page: ConversationPage): SavedCopy {
   return { agentId, taskId, threadId, revision, newestMessageId: messages.at(-1)?.id ?? null };
 }
 
+function previewKey(serverId: string, agentId: string): string {
+  return JSON.stringify([serverId, agentId]);
+}
+
 /** The host answered that the chat is gone or not for this person. A thread that is gone has no status of its own. */
 function isMissingChat(cause: unknown): boolean {
   return (
@@ -434,6 +443,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #pictures: RemotePictureCache;
   /** The newest page of each chat of joined servers that this computer read. */
   readonly #conversations: RemoteConversationCache;
+  /** The chat previews that are not sent yet. The full page of the same chat goes after them. */
+  readonly #previewsToSend = new Map<string, Deferred.Deferred<void>>();
   /** Compares those copies with their hosts, so a delete on another device reaches them. */
   readonly #freshness: RemoteConversationFreshness;
   /** The downloads that `stopAttachmentDownload` can end, by server and attachment. */
@@ -2392,12 +2403,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     );
   }
 
-  /** `answer` is a list of the side threads of one agent, from a request or an event. */
+  /** `answer` has the side threads of one or more agents, from a request or an event. */
   #keepSavedThreadsOf(serverId: string, answer: unknown): void {
-    const list = savedThreadList(answer);
-    if (!list) return;
-    if (list.complete) this.#background(this.#conversations.keepThreads(serverId, list.agentId, list.taskIds));
-    else this.#conversations.forgetThreadList(serverId, list.agentId);
+    for (const list of savedThreadLists(answer)) {
+      if (list.complete) this.#background(this.#conversations.keepThreads(serverId, list.agentId, list.taskIds));
+      else this.#conversations.forgetThreadList(serverId, list.agentId);
+    }
   }
 
   #savedCopies(serverId: string): Effect.Effect<SavedCopyEntry[]> {
@@ -2581,11 +2592,47 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     limit = 50,
     serverId = this.#store.activeServerId,
   ): Effect.Effect<ConversationPage, RemoteWorkflowError> {
-    return this.request(
+    const read = this.request(
       serverId,
       `${TEAM_API_ROUTES.agent.conversationPage(agentId)}${pageQuery(anchor, limit)}`,
       decodeConversationPageFromHost,
     );
+    return Effect.suspend(() => {
+      const preview = anchor.type === "latest" ? this.#previewsToSend.get(previewKey(serverId, agentId)) : undefined;
+      return preview ? Deferred.await(preview).pipe(Effect.andThen(read)) : read;
+    });
+  }
+
+  /**
+   * The small preview of a chat (`conversation-preview-v1`), or null when this server gives none or this
+   * computer has a copy to show. The page read that follows waits until this request is sent: on a slow
+   * link, a preview after the full page is of no use.
+   */
+  readConversationPreview(
+    agentId: string,
+    serverId = this.#store.activeServerId,
+  ): Effect.Effect<ConversationPage | null> {
+    return Effect.suspend(() => {
+      const account = this.#copyAccount();
+      if (!account || !this.supportsCapability(serverId, CONVERSATION_PREVIEW_CAPABILITY)) return Effect.succeed(null);
+      const key = previewKey(serverId, agentId);
+      const sent = Deferred.makeUnsafe<void>();
+      this.#previewsToSend.set(key, sent);
+      const release = Effect.sync(() => {
+        if (this.#previewsToSend.get(key) === sent) this.#previewsToSend.delete(key);
+        Deferred.doneUnsafe(sent, Effect.void);
+      });
+      return Effect.gen({ self: this }, function* () {
+        if (yield* this.#conversations.hasCopy({ account, serverId, agentId, taskId: null })) return null;
+        const request = yield* Effect.forkChild(
+          this.request(serverId, conversationPreviewPath(agentId, previewBytes(true)), decodeConversationPageFromHost),
+          { startImmediately: true },
+        );
+        yield* release;
+        // The full read reports a failure.
+        return yield* Fiber.join(request).pipe(Effect.catch(() => Effect.succeed(null)));
+      }).pipe(Effect.ensuring(release));
+    });
   }
 
   searchAgentConversationMessages(

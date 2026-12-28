@@ -18,7 +18,9 @@ import { AGENT_PLAN_CARD_ROUTES } from "@pokebots/contracts/team-protocol/agent-
 import { AGENT_PUBLISH_ROUTES } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_STEER_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_LIMIT_ROUTES } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_THREAD_LINEAGE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PURPOSE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_WAITS_ROUTES } from "@pokebots/contracts/team-protocol/agent-waits-v1";
@@ -48,6 +50,7 @@ import { LOCAL_SERVERS_ROUTES } from "@pokebots/contracts/team-protocol/local-se
 import { MACHINE_RESOURCES_ROUTES } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { MEMORY_REVIEW_ROUTES } from "@pokebots/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { MOBILE_CONNECTION_METRICS_ROUTES } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { PENDING_APPROVAL_ROUTES } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -113,6 +116,8 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   ROUTINE_PAUSE_REASONS_ROUTES.list,
   AGENT_ACTIVE_QUEUES_ROUTES.list,
   AGENT_QUEUE_WAITS_ROUTES.read,
+  AGENT_STEER_WAITS_ROUTES.read,
+  AGENT_TASKS_SUMMARIES_ROUTES.list,
   AGENT_THREAD_LINEAGE_ROUTES.list,
   AGENT_THREAD_PURPOSE_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
@@ -129,6 +134,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   PROMPT_CACHE_TTL_ROUTES.settings,
   CLAUDE_COMPACT_WINDOW_ROUTES.settings,
   PROVIDER_ENVIRONMENT_ROUTES.settings,
+  MOBILE_CONNECTION_METRICS_ROUTES.report,
   MODEL_VISIBILITY_ROUTES.settings,
   MODEL_VISIBILITY_ROUTES.listing,
   MODEL_STEERING_ROUTES.list,

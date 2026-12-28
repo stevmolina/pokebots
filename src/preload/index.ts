@@ -120,6 +120,7 @@ import {
   decodeWebhookSecret,
   decodeWebhookTestResult,
 } from "@pokebots/contracts/ipc-events";
+import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   decodeAgentComputerAllowanceFromMain,
@@ -146,6 +147,7 @@ import {
   decodeHostDefaultProviderFromMain,
   decodeHostProviderAccountsFromMain,
   decodeIndependentResponse,
+  decodeLocalAccessStatus,
   decodeMemories,
   decodeMemory,
   decodeMemorySelection,
@@ -316,6 +318,7 @@ import {
   decodeReadStates,
   decodeReceipt,
   decodeSavedConversationPage,
+  decodeSteerWaits,
   decodeTaskConversation,
   decodeTaskPage,
   decodeTaskWindow,
@@ -752,6 +755,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   readConversation: decodeConversation,
   readConversationPage: decodeConversationPageFromMain,
   readSavedConversationPage: decodeSavedConversationPage,
+  readConversationPreview: decodeSavedConversationPage,
   searchConversationMessages: decodeConversationSearchPageFromMain,
   openMessageLink: decodeMcpSignInRelayPage,
   pasteMessageLink: decodeVoid,
@@ -767,6 +771,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   listQueue: decodeQueue,
   listActiveQueues: decodeActiveQueues,
   listQueueWaits: decodeQueueWaits,
+  listSteerWaits: decodeSteerWaits,
   listWaits: decodeWaits,
   listPinnedMessages: decodePinnedMessages,
   setMessagePinned: decodePinnedMessages,
@@ -793,6 +798,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   acknowledgeFailedTurn: decodeVoid,
   cancelQueuedMessage: decodeVoid,
   steerQueuedMessage: decodeVoid,
+  sendSteerNow: decodeVoid,
   editQueuedMessage: decodeQueue,
   updateQueuedMessage: decodeVoid,
   reorderQueue: decodeVoid,
@@ -1259,6 +1265,7 @@ const openbotApi: OpenBotDesktopApi = {
     machines: decodeAgentComputerMachineListFromMain,
     liveView: decodeComputerLiveViewFromMain,
   }),
+  chatPulls: bridgeGroup(IPC_ENDPOINTS.chatPulls, { run: decodePullResult }),
   shiply: bridgeGroup(IPC_ENDPOINTS.shiply, {
     status: decodeShiplyStatusFromMain,
     linkStart: decodeShiplyStatusFromMain,
@@ -1324,6 +1331,10 @@ const openbotApi: OpenBotDesktopApi = {
     removeMachine: decodeOnePasswordMachines,
     setAutomaticMachines: decodeOnePasswordMachines,
     machinesChanged: decodeOnePasswordMachines,
+  }),
+  localAccess: bridgeGroup(IPC_ENDPOINTS.localAccess, {
+    get: decodeLocalAccessStatus,
+    setEnabled: decodeLocalAccessStatus,
   }),
   routineFeed: bridgeGroup(IPC_ENDPOINTS.routineFeed, {
     get: decodeRoutineFeed,

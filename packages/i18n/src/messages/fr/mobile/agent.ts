@@ -787,6 +787,7 @@ export const messages = {
   "mobile.agent.instructionsFile.loading": "Chargement du fichier d’instructions…",
   "mobile.agent.instructionsFile.unsupported":
     "Cet hôte ne peut pas modifier le fichier d’instructions depuis un appareil distant.",
+  "mobile.agent.runOn.running": { one: "{count} en cours", other: "{count} en cours" },
   "mobile.agent.runOn.title": "Exécuter sur",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Choisit une machine quand vous envoyez le premier message.",

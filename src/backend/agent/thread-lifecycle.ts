@@ -137,6 +137,13 @@ const NO_CODEX_OWN_SERVERS: CodexOwnServers = { disabled: {}, transports: {}, re
  */
 const RUNTIME_RELOADED_ON_RESUME: ReadonlySet<AgentProvider> = new Set(["claude", "codex"]);
 /**
+ * Why `refreshAllAgentRuntimes` runs. `revoked`: a session holds access that it must not have, so it
+ * closes at once. `changed`: tools were added or are different. `unavailable`: tools cannot be used
+ * for now and can return. The last two wait for background work, as a skill change does.
+ */
+export type RuntimeRefreshReason = "revoked" | "changed" | "unavailable";
+
+/**
  * Of those, the providers whose reload waits for the background work of a finished turn. A Claude
  * reload closes the process with its background subagents and commands (#8484). A Codex background
  * terminal, such as a dev server, can run without end, and a refresh before this change did not wait
@@ -209,6 +216,8 @@ export interface ThreadLifecycleHooks {
 }
 
 export interface ThreadLifecycleOptions {
+  /** Returns when the workspace holds the files that a session reads as it starts, such as the bundled skills. */
+  prepareWorkspace?: (agent: AgentSummary) => Effect.Effect<void>;
   /** A channel that people on other servers read: its threads get no memories of the agent. */
   sharedRoomChannel?: (channelId: string) => boolean;
   homeAgentRules?: () => HomeAgentRulesPreference;
@@ -285,6 +294,7 @@ export class ThreadLifecycle {
   readonly #memories: AgentMemories;
   readonly #compaction: ContextCompaction;
   readonly #hooks: ThreadLifecycleHooks;
+  readonly #prepareWorkspace: (agent: AgentSummary) => Effect.Effect<void>;
   readonly #sharedRoomChannel: (channelId: string) => boolean;
   readonly #mcpServers: McpServerSource;
   readonly #mcpToolRuntimes: McpToolRuntimeSource | undefined;
@@ -329,10 +339,15 @@ export class ThreadLifecycle {
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #pendingRuntimeRefreshes = new Set<string>();
   /**
-   * The marks of `#pendingRuntimeRefreshes` that an MCP set change wrote. They do not wait for
-   * background work: a revoked server or a signed-out account must leave the session at once.
+   * The marks of `#pendingRuntimeRefreshes` that removed access. They do not wait for background
+   * work: a revoked server or a signed-out account must leave the session at once.
    */
-  readonly #mcpRuntimeRefreshes = new Set<string>();
+  readonly #revokedRuntimeRefreshes = new Set<string>();
+  /**
+   * The marks that exist only because tools are unavailable for now, so `restoreUnavailableRuntimes`
+   * can drop them. Any other reason for the mark removes the agent from this set.
+   */
+  readonly #unavailableRuntimeRefreshes = new Set<string>();
   /**
    * How many starts of each agent are in flight: a provider session, or a turn on one.
    *
@@ -352,6 +367,7 @@ export class ThreadLifecycle {
 
   constructor(options: ThreadLifecycleOptions) {
     this.#store = options.store;
+    this.#prepareWorkspace = options.prepareWorkspace ?? (() => Effect.void);
     this.#sharedRoomChannel = options.sharedRoomChannel ?? (() => false);
     this.#mailbox = options.mailbox;
     this.#conversation = options.conversation;
@@ -401,6 +417,7 @@ export class ThreadLifecycle {
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
+    this.#unavailableRuntimeRefreshes.delete(agentId);
     this.#pendingRuntimeRefreshes.add(agentId);
     yield* this.applyPendingRuntimeRefresh(agent);
   }, Effect.uninterruptible).bind(this);
@@ -414,16 +431,53 @@ export class ThreadLifecycle {
    * runtime refresh is what applies the new set before the next turn without losing the public
    * thread or its history - the same mechanism an installed skill uses. An agent that is mid-turn
    * keeps its mark, and the drain scheduler spends it when that turn ends.
+   *
+   * `reason` says whether a running background task must end at once (`revoked`) or can finish
+   * first. A function gives the reason of each agent. A caller that gives none removes access.
    */
   readonly refreshAllAgentRuntimes = Effect.fn("ThreadLifecycle.refreshAllAgentRuntimes")(function* (
     this: ThreadLifecycle,
+    reason: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason) | undefined,
   ) {
+    const agents = this.#store.list();
+    // All marks first, so that a change that arrives during a close sees each one.
+    for (const { id } of agents) {
+      const own = typeof reason === "function" ? reason(id) : (reason ?? "revoked");
+      if (own !== "unavailable") this.#unavailableRuntimeRefreshes.delete(id);
+      else if (!this.#pendingRuntimeRefreshes.has(id)) this.#unavailableRuntimeRefreshes.add(id);
+      if (own === "revoked") this.#revokedRuntimeRefreshes.add(id);
+      this.#pendingRuntimeRefreshes.add(id);
+    }
+    for (const agent of agents) yield* this.applyPendingRuntimeRefresh(agent);
+  }, Effect.uninterruptible).bind(this);
+
+  /**
+   * The tools that were `unavailable` are back. A mark that still waits for this reason alone is
+   * dropped, so its sessions stay as they are. An agent whose sessions were refreshed in the mean
+   * time, or that is new, is marked to get the tools again.
+   */
+  readonly restoreUnavailableRuntimes = Effect.fn("ThreadLifecycle.restoreUnavailableRuntimes")(function* (
+    this: ThreadLifecycle,
+  ) {
+    const changed = new Set<string>();
+    for (const { id } of this.#store.list()) {
+      if (this.#unavailableRuntimeRefreshes.delete(id)) this.#pendingRuntimeRefreshes.delete(id);
+      else if (!this.#pendingRuntimeRefreshes.has(id)) changed.add(id);
+    }
     for (const agent of this.#store.list()) {
+      if (!changed.has(agent.id)) continue;
       this.#pendingRuntimeRefreshes.add(agent.id);
-      this.#mcpRuntimeRefreshes.add(agent.id);
       yield* this.applyPendingRuntimeRefresh(agent);
     }
   }, Effect.uninterruptible).bind(this);
+
+  /**
+   * A provider read the MCP set of this agent to start a session. During an `unavailable` time that
+   * session lacks the tools, so the mark must stay after they return.
+   */
+  keepRuntimeRefresh(agentId: string): void {
+    this.#unavailableRuntimeRefreshes.delete(agentId);
+  }
 
   consumePendingHandoff(threadId: string): string | undefined {
     return this.#pendingHandoffs.get(threadId);
@@ -555,7 +609,8 @@ export class ThreadLifecycle {
   dispose(): void {
     this.#pendingHandoffs.clear();
     this.#pendingRuntimeRefreshes.clear();
-    this.#mcpRuntimeRefreshes.clear();
+    this.#revokedRuntimeRefreshes.clear();
+    this.#unavailableRuntimeRefreshes.clear();
     this.#codexReloads.clear();
     this.#pendingStarts.clear();
     this.#pendingMainStarts.clear();
@@ -848,6 +903,7 @@ export class ThreadLifecycle {
   ) {
     const agent = owner;
     yield* checkAgentFolders(agent);
+    yield* this.#prepareWorkspace(agent);
     // One reading of the MCP set for the request and for the manifest below. Read twice, a change
     // that lands while the provider answers would be recorded as what this session was given, and
     // `hasCurrentTools` would then accept a session that never got it.
@@ -1807,6 +1863,7 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(owner.id, externalThreadId);
     const agent = owner;
     yield* checkAgentFolders(agent);
+    yield* this.#prepareWorkspace(agent);
     const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     return {
@@ -2048,7 +2105,10 @@ export class ThreadLifecycle {
   ) {
     const settingsIdentity = sessionSettingsIdentity(agent);
     const resets = this.#store.list().find((candidate) => candidate.id === agent.id)?.sessionSettingResets;
-    if (resets?.includes(settingsIdentity)) this.#pendingRuntimeRefreshes.add(agent.id);
+    if (resets?.includes(settingsIdentity)) {
+      this.#unavailableRuntimeRefreshes.delete(agent.id);
+      this.#pendingRuntimeRefreshes.add(agent.id);
+    }
     if (!this.#pendingRuntimeRefreshes.has(agent.id)) return;
     // A compaction is a provider turn that deliberately keeps no conversation turn id, so the busy
     // check below reads its thread as idle. Its completion arrives on the routing this refresh
@@ -2075,19 +2135,20 @@ export class ThreadLifecycle {
     const waitsForBackground =
       reloadProvider !== null &&
       RELOAD_WAITS_FOR_BACKGROUND.has(reloadProvider) &&
-      !this.#mcpRuntimeRefreshes.has(agent.id);
+      !this.#revokedRuntimeRefreshes.has(agent.id);
     for (const threadId of threadIds) {
       // A running turn owns its provider session, so the refresh waits for it. The mark stays, and
       // the next drain of this agent refreshes the thread that was busy this time. A reload closes
       // the process, which also ends the background subagents and commands of a finished turn, so
-      // a skill or setting change waits for them in the same way (#8484). An MCP change does not.
+      // a skill or setting change waits for them in the same way (#8484). A revocation does not.
       if (this.#activeTurnOf(agent.id, threadId) || (waitsForBackground && (yield* this.#runsBackgroundWork(threadId))))
         deferred = true;
       else yield* this.#refreshThreadRuntime(threadId, reloadProvider);
     }
     if (!deferred) {
       this.#pendingRuntimeRefreshes.delete(agent.id);
-      this.#mcpRuntimeRefreshes.delete(agent.id);
+      this.#revokedRuntimeRefreshes.delete(agent.id);
+      this.#unavailableRuntimeRefreshes.delete(agent.id);
       this.#store.clearSessionSettingReset(agent.id, settingsIdentity);
     }
   }, Effect.uninterruptible).bind(this);

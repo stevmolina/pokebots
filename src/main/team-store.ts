@@ -1074,6 +1074,7 @@ export class TeamStore {
           continue;
         }
         this.#deleteRemoteSession(tokenHash);
+        this.#noteIntegrationRevocation(session.member.id);
         closed.push(session.sessionId);
       }
       yield* this.#persistEffect();
@@ -1113,6 +1114,32 @@ export class TeamStore {
       sessionExpiresAt,
     });
     return { member: structuredClone(member), sessionToken, sessionExpiresAt };
+  }
+
+  /**
+   * Members whose integration grant a person or the account service removed. A lapse and a lost
+   * connection are not here. A new grant clears the entry.
+   */
+  readonly #revokedIntegrationMembers = new Set<string>();
+  /** Runs when a member is added to `#revokedIntegrationMembers`, so the host acts at once. */
+  onIntegrationGrantRevoked: (() => void) | null = null;
+
+  integrationGrantRevoked(memberId: string): boolean {
+    return this.#revokedIntegrationMembers.has(memberId);
+  }
+
+  /** The account service refused the grant of a session before its end. */
+  revokeIntegrationGrant(sessionId: string, grant: string): void {
+    for (const session of this.#remoteSessions.values()) {
+      if (session.sessionId !== sessionId || session.integrationGrant?.value !== grant) continue;
+      this.#clearIntegrationGrant(session);
+      this.#noteIntegrationRevocation(session.member.id);
+    }
+  }
+
+  #noteIntegrationRevocation(memberId: string): void {
+    this.#revokedIntegrationMembers.add(memberId);
+    this.onIntegrationGrantRevoked?.();
   }
 
   closeRemoteSession(sessionId: string): void {
@@ -1170,6 +1197,7 @@ export class TeamStore {
         }, expiry - Date.now());
         timer.unref();
         session.integrationGrant = { value, expiresAt: expiry, timer };
+        this.#revokedIntegrationMembers.delete(session.member.id);
         return expiry;
       },
     };
@@ -1514,7 +1542,10 @@ export class TeamStore {
       const state = yield* remoteDecode(() => this.#requireState());
       const tokenHash = hashToken(token);
       const remote = this.#remoteSessions.get(tokenHash);
-      if (remote) this.#clearIntegrationGrant(remote);
+      if (remote) {
+        this.#clearIntegrationGrant(remote);
+        this.#noteIntegrationRevocation(remote.member.id);
+      }
       state.sessions = state.sessions.filter((candidate) => !safeTextEqual(candidate.tokenHash, tokenHash));
       yield* this.#persistEffect();
     },
@@ -1603,7 +1634,9 @@ export class TeamStore {
     function* (this: TeamStore, sessionId: string): Effect.fn.Return<void, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       state.sessions = state.sessions.filter((session) => session.id !== sessionId);
+      const revoked = [...this.#remoteSessions.values()].find((session) => session.sessionId === sessionId);
       this.closeRemoteSession(sessionId);
+      if (revoked) this.#noteIntegrationRevocation(revoked.member.id);
       yield* this.#persistEffect();
     },
     Effect.provide(TeamStoreFiles.layer),

@@ -4,32 +4,32 @@
  * own surfaces over it.
  *
  * A color that makes text hard to read is made darker in Dark and lighter in Light. In Dark, an OKLCH
- * lightness of at most 0.30 keeps `--openbot-text-muted` at about 4.5:1; the default canvas is 0.22.
- * In Light, at least 0.95 keeps `--openbot-text-muted` at about 4.5:1; the default canvas is 0.97.
+ * lightness of at most 0.30 keeps `--pokebots-text-muted` at about 4.5:1; the default canvas is 0.22.
+ * In Light, at least 0.95 keeps `--pokebots-text-muted` at about 4.5:1; the default canvas is 0.97.
  * The chroma limit keeps each hue at that lightness in sRGB. A color out of sRGB is clipped, and the
  * clip makes it lighter: the most saturated sRGB color at hue 29 gave 3.6:1 in Dark. The presets are
  * under the limit. `readableChatBackground` in `@pokebots/brand/chat-colors` applies the same limits on
  * mobile; keep the two the same. */
 :root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark] {
-  --chat-background: oklch(from var(--openbot-chat-background-dark) min(l, 0.3) min(c, 0.05) h);
+  --chat-background: oklch(from var(--pokebots-chat-background-dark) min(l, 0.3) min(c, 0.05) h);
 }
 
 :root[data-openbot-color-scheme="light"][data-openbot-chat-background-light] {
-  --chat-background: oklch(from var(--openbot-chat-background-light) max(l, 0.95) min(c, 0.02) h);
+  --chat-background: oklch(from var(--pokebots-chat-background-light) max(l, 0.95) min(c, 0.02) h);
 }
 
 :root[data-openbot-color-scheme="dark"][data-openbot-chat-background-dark]
   :is(.conversation-panel:not(.window-page), .direct-conversation),
 :root[data-openbot-color-scheme="light"][data-openbot-chat-background-light]
   :is(.conversation-panel:not(.window-page), .direct-conversation) {
-  --openbot-bg-canvas: var(--chat-background);
-  --openbot-bg-canvas-clear: oklch(from var(--chat-background) l c h / 0);
+  --pokebots-bg-canvas: var(--chat-background);
+  --pokebots-bg-canvas-clear: oklch(from var(--chat-background) l c h / 0);
 }
 
 /* The light scroll edge fades into the canvas; the dark one does not use the canvas. */
 :root[data-openbot-color-scheme="light"][data-openbot-chat-background-light]
 :is(.conversation-panel:not(.window-page), .direct-conversation) {
-  --openbot-scroll-edge-overlay: oklch(from var(--chat-background) l c h / 0.72);
+  --pokebots-scroll-edge-overlay: oklch(from var(--chat-background) l c h / 0.72);
 }
 
 /* The transparent window keeps its blur: the color is a tint, as the default canvas is there. */
@@ -39,7 +39,7 @@
 :root[data-openbot-window-glass][data-openbot-color-scheme="light"][data-openbot-chat-background-light]
   .app-window
   :is(.conversation-panel:not(.window-page), .direct-conversation) {
-  --openbot-bg-canvas: color-mix(in srgb, var(--chat-background) 25%, transparent);
+  --pokebots-bg-canvas: color-mix(in srgb, var(--chat-background) 25%, transparent);
 }
 
 /* In the window, the pane is transparent over the card that the agent list shares, and its header is
@@ -57,9 +57,9 @@
     position: absolute;
     z-index: -1;
     inset: var(--left-header-height) 0 0;
-    border-start-end-radius: calc(var(--openbot-radius-card) - 1px);
-    border-end-end-radius: calc(var(--openbot-radius-card) - 1px);
-    background: var(--openbot-bg-canvas);
+    border-start-end-radius: calc(var(--pokebots-radius-card) - 1px);
+    border-end-end-radius: calc(var(--pokebots-radius-card) - 1px);
+    background: var(--pokebots-bg-canvas);
     content: "";
     pointer-events: none;
   }

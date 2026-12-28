@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { AgentBrowserProfile } from "@pokebots/contracts/ipc";
 import { redactText } from "@pokebots/logging";
+import { Effect } from "effect";
 import { app, BrowserWindow, session, type WebContents, webContents } from "electron";
 import { z } from "zod";
 import { BrowserHost } from "../src/backend/browser-host";
@@ -158,6 +159,8 @@ async function main(): Promise<void> {
     // A key that is not a key drops the tab.
     saved.tabs.push(
       { id: "legacy-tab", url: page("legacy"), ownerThreadId: "thread-a", ownerAgentId: "agent-a" },
+      { id: "closed-tab", url: page("closed"), ownerThreadId: "thread-c", ownerAgentId: "agent-c" },
+      { id: "unused-tab", url: page("unused"), ownerThreadId: "thread-c", ownerAgentId: "agent-c" },
       {
         id: "malformed-tab",
         url: page("malformed"),
@@ -170,6 +173,8 @@ async function main(): Promise<void> {
 
     browser = new BrowserHost(newWindow(), join(fixtureRoot, "downloads"), statePath, hostOptions);
     const second = browser;
+    const contentsCount = () => webContents.getAllWebContents().length;
+    const windowContents = contentsCount();
     await runCauseEffect(second.restore());
     const restoredIds = second.listTabs().map((tab) => tab.id);
     assert(restoredIds.includes("legacy-tab"), "The legacy tab was not restored.");
@@ -178,6 +183,51 @@ async function main(): Promise<void> {
     assert(!restoredIds.includes(f.id), "A tab of a deleted profile was restored.");
     assert(restoredIds.includes(d.id) && restoredIds.includes(e.id), "A tab of a named profile was not restored.");
     recordCases("deleted-profile-drops-tab");
+
+    phase("first-use");
+    // Nothing that reads the tabs makes a view: the list, the calls at the end of a turn, a hidden panel.
+    const callTool = (tool: string, args: { tabId?: string }) =>
+      runCauseEffect(
+        second.handleDynamicTool({
+          threadId: "thread-c",
+          turnId: "turn-c",
+          callId: `call-${tool}`,
+          ownerAgentId: "agent-c",
+          namespace: "browser",
+          tool,
+          arguments: args,
+        }),
+      );
+    const listed = await callTool("list_tabs", {});
+    assert(JSON.stringify(listed).includes(page("unused")), "The tab list of the agent has no address.");
+    second.endControl("thread-c", "turn-c");
+    second.clearControls();
+    await runCauseEffect(second.setVisible({ visible: false }));
+    assert.equal(second.agentTab("unused-tab", "agent-c")?.url, page("unused"));
+    assert.deepEqual(second.tabProcessIds(), []);
+    assert.equal(contentsCount(), windowContents, "A restored tab got a view before its first use.");
+    recordCases("restored-tabs-have-no-view-before-first-use");
+    await runCauseEffect(second.close("closed-tab"));
+    assert(!second.listTabs().some((tab) => tab.id === "closed-tab"));
+    assert.equal(contentsCount(), windowContents, "The close of an unused tab made a view.");
+    recordCases("unused-restored-tab-closes-without-a-view");
+    const snapshot = await callTool("snapshot", { tabId: c.id });
+    assert(
+      snapshot.success && JSON.stringify(snapshot).includes("Fixture"),
+      "The first agent tool did not read the page.",
+    );
+    assert.equal(contentsCount(), windowContents + 1);
+    recordCases("first-agent-tool-opens-the-restored-tab");
+    let frames = 0;
+    const stopView = await runCauseEffect(
+      second.startView(shared.id, () => {
+        frames += 1;
+      }),
+    );
+    while (frames === 0) await new Promise((resolve) => setTimeout(resolve, 20));
+    await Effect.runPromise(stopView());
+    assert.equal(contentsCount(), windowContents + 2);
+    recordCases("first-live-view-opens-the-restored-tab");
     const reload = async (tabId: string, url: string) => {
       const loaded = loadedContents(second, url);
       await runCauseEffect(second.loadUrl(tabId, url));
@@ -221,6 +271,12 @@ async function main(): Promise<void> {
     assert.equal((await partitionCookies("agent-a")).length, 1);
     assert.deepEqual(await readValues(contentsFor(page("shared-restored"))), values("c"));
     recordCases("clear-profile-clears-only-that-profile");
+
+    // The next start still has the tab that nobody used in this one.
+    await runCauseEffect(second.destroy());
+    browser = undefined;
+    const kept = storedStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
+    assert.equal(kept.tabs.find((tab) => tab.id === "unused-tab")?.url, page("unused"));
 
     const report = {
       status: "passed",

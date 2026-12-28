@@ -264,6 +264,11 @@ export interface AgentTasksOptions {
    */
   runtimeSettable: () => boolean;
   refreshPendingRuntime?: () => boolean;
+  /**
+   * The port reads the lists of many agents in one request (`agent-tasks-summaries-v1`), so all
+   * background reads start together.
+   */
+  listsPaged?: () => boolean;
   /** The server says what an agent made each thread for: this computer, or the `agent-thread-purpose-v1` routes. */
   purposed?: () => boolean;
   /**
@@ -305,7 +310,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     placeable,
   } = options;
   const scopeIsCurrent = createScopeGuard();
-  const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
+  const backgroundReads = createBackgroundReads(() =>
+    untrack(() => options.listsPaged?.()) ? Number.POSITIVE_INFINITY : BACKGROUND_LIST_READS,
+  );
   onCleanup(backgroundReads.clear);
   const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
   const [state, setState] = createStore<AgentTasksState>({ conversations: {}, saved: {}, history: {} });
@@ -681,6 +688,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       if (existing) {
         existing.text += event.delta;
         existing.status = "streaming";
+        if (event.itemType) existing.itemType ??= event.itemType;
         return;
       }
       conversation.messages.push({
@@ -690,6 +698,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         text: event.delta,
         createdAt: event.createdAt,
         status: "streaming",
+        ...(event.itemType ? { itemType: event.itemType } : {}),
       });
     });
   }
@@ -706,6 +715,14 @@ export function createAgentTasks(options: AgentTasksOptions) {
     const before = stored ? untrack(() => taskUnreadKey(stored)) : undefined;
     const turns = stored ? untrack(() => taskTurnKey(stored)) : undefined;
     const staleQueue = applySnapshot(snapshot);
+    // Auto can choose the machine after the start, when a queued thread gets room. The event does not name it.
+    const startedWithNoRunner = snapshot.tasks.some(
+      (task) =>
+        task.state !== "queued" &&
+        stored?.tasks.some((old) => old.id === task.id && old.state === "queued") &&
+        untrack(() => placements.runOn(snapshot.agentId, task.id)) === null,
+    );
+    if (startedWithNoRunner && untrack(autoPlaceable)) void placements.refreshAfterChange(snapshot.agentId);
     // The event leaves out the model changes that wait. A turn that starts or ends can apply one.
     const readsPending =
       snapshot.agentId === activeAgentId() &&
