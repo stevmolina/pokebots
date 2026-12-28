@@ -3,17 +3,20 @@
 //
 // It drives the web client in the `Web/Workspace/LongConversation` story, whose mock host writes a reply
 // step by step (`src/renderer/src/preview/bench-web-runtime.ts`). Pass a running or a built Storybook:
-// `bun scripts/show-answers-e2e.ts --storybook=<url> [--browser-executable=<path>] [--label=after]`
+// `bun scripts/show-answers-e2e.ts --storybook=<url> [--browser-executable=<path>] [--label=after]`,
+// or `--static-root=<dir>` in place of `--storybook` for the folder of a built Storybook. CI does this.
 // With `--label=before`, the script reports the failed checks and does not fail, to measure an older version.
 // Writes .openbot-build/show-answers-e2e/<label>.json and screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { chromium, type Page } from "playwright-core";
 
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
-const storybook = option("storybook")?.replace(/\/$/, "");
-assert.ok(storybook, "Pass --storybook=<url>.");
+const staticRoot = option("static-root");
+const server = staticRoot ? serveStatic(resolve(staticRoot)) : undefined;
+const storybook = option("storybook")?.replace(/\/$/, "") ?? server?.url.origin;
+assert.ok(storybook, "Pass --storybook=<url> or --static-root=<dir>.");
 const label = option("label") ?? "after";
 assert.match(label, /^[a-z0-9-]+$/, "The label is lower case letters, digits and hyphens.");
 const executablePath = option("browser-executable");
@@ -26,6 +29,17 @@ const GAP_MS = 60;
 const MARKDOWN_EVENTS = 100;
 /** The words that arrive, one event each 100 ms as from a host, after the long answer. */
 const WORD_EVENTS = 100;
+
+function serveStatic(root: string) {
+  return Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const path = resolve(root, `.${new URL(request.url).pathname}`);
+      return path.startsWith(root + sep) ? new Response(Bun.file(path)) : new Response(null, { status: 404 });
+    },
+  });
+}
 
 interface Bench {
   calls: Record<string, number>;
@@ -453,7 +467,9 @@ async function checkReads(page: Page, style: Style): Promise<void> {
 }
 
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+const browser = await chromium.launch(
+  executablePath ? { executablePath } : process.env.CI ? {} : { channel: "chrome" },
+);
 let failure: string | undefined;
 try {
   for (const style of STYLES) {
@@ -479,6 +495,7 @@ try {
   failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
   await browser.close();
+  await server?.stop(true);
 }
 const passed = failure === undefined && checks.every((entry) => entry.passed);
 const report = {
