@@ -858,7 +858,7 @@ export class CodingCompletion {
   }
 
   #actComplete(work: CodingWork, chat: CodingChat, idle: boolean): Effect.Effect<void> {
-    const reported = idle && reportsResult(work, chat.lastReply);
+    const reported = chat.status === "completed" && reportsResult(work, chat.lastReply);
     if (work.state === "needs-user") {
       if (work.question?.code === "report" && !reported) {
         this.#showQuestion(work);
@@ -908,7 +908,12 @@ export class CodingCompletion {
       // An answer from the future is from before a clock change.
       chat.lastReply && chat.lastReply.at <= now ? chat.lastReply.at : 0,
     );
-    const exhausted = attempts >= this.#limits.attempts || spent;
+    // A stalled check or release needs recovery, even after the first three attempts.
+    // Keep the overall wake budget so a broken integration cannot spin forever.
+    const recovering =
+      attempts >= this.#limits.attempts &&
+      (reason === "checks-failed" || reason === "waiting-checks" || reason === "deployment" || reason === "report");
+    const exhausted = spent || (attempts >= this.#limits.attempts && !recovering);
     const delay = this.#delays[exhausted ? 0 : Math.min(attempts, this.#delays.length - 1)] ?? 0;
     if (now - lastTurn < delay) return Effect.void;
     if (exhausted) {
@@ -956,7 +961,7 @@ export class CodingCompletion {
       if (!reported) return;
       // The after-merge steps can open one more pull request. Then the work continues.
       if (codeBlockers(reported).length > 0) this.#again = true;
-      else this.#finish(id);
+      else if (chat?.status === "completed" && reportsResult(reported, chat.lastReply)) this.#finish(id);
     }
   }
 

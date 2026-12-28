@@ -18,8 +18,8 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - Only GitHub proves a merge. The text of an agent never does.
 - GitHub can say "blocked" for a moment after the checks. A missing review becomes a question only after 10 minutes on the same commit. Requested changes are work for the agent.
 - When the budget of GitHub reads ends in a sweep, the work that waited longest goes first in the next one. A read that the budget stopped starts no timer, no wake and no question.
-- After the merge, the owner reports the result to the person. Then the chat is done.
-- Three wakes without progress give one question in Needs You with the reason. A question of the agent in the same chat comes first.
+- After the merge, the owner must send a completed reply that names the pull requests and their result. A completed turn alone is insufficient. A report that says TestFlight is pending or installation is unverified keeps the owner working.
+- Failed checks, stalled checks, missing deployment evidence and unfinished reports continue after three attempts, up to the existing limit of 24 wakes per message. Other blockers give one question after three wakes without progress. A question of the agent in the same chat comes first.
 - Stop, and Skip on such a question, pause the work. The next message of the person continues it. A restart is not a Stop, and neither is "Send now" on a queued message.
 - "Don't code yet", "stop, I will do it myself" and similar words pause it too. Then only a request to go on continues it: a new coding request, "merge it", "go ahead", "continue" or "yes".
 - A message that is canceled in the queue ends its request, or gives open work back its state before the message. An edited one is read again.

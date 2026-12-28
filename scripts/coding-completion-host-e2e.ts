@@ -681,17 +681,23 @@ async function child(root: string, policy: boolean): Promise<void> {
     await say(local, "The header looks a bit off. Keep it local.");
     await idle(local, 1);
     check("local work stays local", !work(local), wakes(local).length);
-    const opener = await agent("Opener", () => [
-      { edits: "src/header.tsx" },
-      { opens: link(10) },
-      { text: "I changed the header." },
-    ]);
+    let reports = 0;
+    const opener = await agent("Opener", ({ text }) => {
+      if (text.includes("GitHub confirms")) {
+        reports += 1;
+        return [
+          { text: reports === 1 ? "Merged #10. TestFlight is pending." : "Merged #10. Verified the installed build." },
+        ];
+      }
+      return [{ edits: "src/header.tsx" }, { opens: link(10) }, { text: "I changed the header." }];
+    });
     set(10, { checks: "pending" });
     await say(opener, "The header looks a bit off");
     await until("the work of the pull request", () => work(opener)?.pullRequests.length === 1);
     check("a pull request without a request starts work and holds the chat", inWorking(opener), work(opener)?.criteria);
     merge(10);
     await until("the report", () => work(opener)?.state === "done");
+    check("a pending release requires another report", reports === 2, reports);
   }
 
   /** The host restarts while GitHub still runs the checks of one chat and another one waits for a person. */
