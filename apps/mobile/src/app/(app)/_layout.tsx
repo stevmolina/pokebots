@@ -737,6 +737,18 @@ function AuthenticatedStack() {
         }}
       />
       <Stack.Screen
+        name="pull-request-edit"
+        // The header comes from the route's `_layout.tsx`, as for the section form.
+        options={{
+          contentStyle: { backgroundColor: sheetBackground },
+          headerShown: false,
+          scrollEdgeEffects: { top: "hidden", bottom: "soft" },
+          presentation: "formSheet",
+          sheetAllowedDetents: [0.85],
+          sheetGrabberVisible: true,
+        }}
+      />
+      <Stack.Screen
         name="thread-rename"
         // The header comes from the route's `_layout.tsx`, as for the section form.
         listeners={refocusNameField}
@@ -841,6 +853,8 @@ function AuthenticatedStack() {
       />
       <Stack.Screen name="server-rooms" options={largeTitlePage} />
       <Stack.Screen name="server-tasks" options={largeTitlePage} />
+      <Stack.Screen name="pull-requests" options={largeTitlePage} />
+      <Stack.Screen name="pull-request" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/index" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/workflow" options={largeTitlePage} />
       <Stack.Screen name="server-workflows/runs" options={largeTitlePage} />

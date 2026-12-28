@@ -1,7 +1,7 @@
+import type { PullRequest } from "@pokebots/team-client/pull-request-types";
 import { Button } from "../../button";
 import type { AgentProfile } from "../../data";
 import { PullRequestFace, PullRequestStatus } from "./PullRequestParts";
-import type { PullRequest } from "./pull-request-types";
 
 /** A pull request that a message links, as a live card under the message. A click opens it beside the chat. */
 export function PullRequestCard(props: {

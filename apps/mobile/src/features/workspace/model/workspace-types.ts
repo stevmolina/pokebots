@@ -218,6 +218,7 @@ import type { AttachmentPoster } from "@pokebots/contracts/team-protocol/attachm
 import type { ServerAppearance } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import type { IntegrationProfile } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
+import type { PullInput, PullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import type { AgentComputerPort } from "@pokebots/team-client/agent-computer";
@@ -739,6 +740,8 @@ export interface MobileWorkspaceContextValue {
   /** Calls Rooms directly using the signed-in Pokebots session (or falls back to the host when direct Rooms is unavailable). */
   roomsRequest: (input: RoomsRequest, serverId: string, profile?: IntegrationProfile) => Promise<RoomsResult>;
   agentComputer: AgentComputerPort;
+  /** Reads or changes the pull requests of the chats, on a host with `chat-pulls-v1`. */
+  pullRequests: (input: PullInput, serverId: string) => Promise<PullResult>;
   /** The member's own Shiply devices, from a host with `shiply-v1`. */
   shiply: ShiplyPort;
   loadVault: (serverId: string) => Promise<VaultState>;
@@ -1224,6 +1227,8 @@ export interface MobileWorkspaceContextValue {
    * a chat card's machine, and it answers only for a machine that the member may open.
    */
   servesComputerLiveView: (serverId: string) => boolean;
+  /** True when the host advertises `chat-pulls-v1`: a linked pull request has a card and a page. */
+  canViewPullRequests: (serverId: string) => boolean;
   /** True when the host advertises `shiply-v1`: each member links and uses their own Shiply devices. */
   canUseShiply: (serverId: string) => boolean;
   /** True when mobile calls Rooms directly with its own Pokebots session token (no host proxy or second sign-in). */
@@ -1491,6 +1496,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUsePokebotsIntegrations"
   | "servesComputerLiveView"
   | "canUseShiply"
+  | "canViewPullRequests"
   | "canUseRooms"
   | "canBridgeChannels"
   | "canShareRooms"

@@ -1,4 +1,4 @@
-import { diffLines, pullRequestKeysIn, pullRequestMedia } from "@pokebots/ui/features/pull-requests/pull-request-model";
+import { diffLines, pullRequestKeysIn, pullRequestMedia } from "@pokebots/team-client/pull-request-model";
 import { expect, it, vi } from "vitest";
 import { cardMessages, liveSource } from "./pull-requests-port";
 

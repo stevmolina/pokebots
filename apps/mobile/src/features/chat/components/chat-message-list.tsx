@@ -8,6 +8,8 @@ import type { AttachmentSummary, BrowserTakeoverRequest } from "@pokebots/contra
 import { markdownInlinePlainText, markdownPlainText } from "@pokebots/contracts/markdown-preview-text";
 import type { RoomThreadLine } from "@pokebots/contracts/room-threads";
 import { roomAuthorPicture, type SharedRoomPerson, sharedRoomFace } from "@pokebots/contracts/shared-rooms";
+import { pullRequestKeysIn, withoutCardLinks } from "@pokebots/team-client/pull-request-model";
+import type { PullRequestStore } from "@pokebots/team-client/pull-request-store";
 import { useIsFocused } from "expo-router";
 import { Button, Spinner, Typography } from "heroui-native";
 import CircleX from "lucide-react-native/icons/circle-x";
@@ -94,6 +96,9 @@ import {
 import type { TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { CalmBubbleContext } from "@/features/design-preview/model/calm-look";
 import { readableOn } from "@/features/onboarding/model/onboarding-colors";
+import { PullRequestCards } from "@/features/pull-requests/components/pull-request-cards";
+import { useKnownPullRequests, usePullRequestStore } from "@/features/pull-requests/model/pull-request-stores";
+import type { PullRequestChat } from "@/features/pull-requests/model/use-ask-in-chat";
 import { RoomThreadRow } from "@/features/rooms-shared/components/room-thread-row";
 import { useChatBackdrop } from "@/features/settings/model/chat-backdrop";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
@@ -308,6 +313,11 @@ function ChatBubble({
 
 interface ChatMessageListProps {
   target: ChatTarget;
+  /**
+   * Shows a live card for each pull request that the agent links. It names the side thread, or null for
+   * the agent's own chat, so a question about the pull request comes back to it. Unset: no cards.
+   */
+  pullRequestTaskId?: string | null;
   /** The color under the messages: the chat background, or the base color of the backdrop. */
   bubbleSurface: string;
   /**
@@ -506,6 +516,8 @@ interface MessageRowShared {
   listWidth: number;
   /** The agent of an agent chat. A workspace file that a message of no agent names is in its workspace. */
   fileAgentId: string | undefined;
+  /** The live cards of linked pull requests. Null where the host or the chat has none. */
+  pulls: { store: PullRequestStore; chat: PullRequestChat; agent: MobileAgent | undefined } | null;
   /** Opens the subagents of a turn in their sheet. Unset where no sheet can show them. */
   composerShowsSubagents: boolean;
   openSubagents: ((messageId: string) => void) | undefined;
@@ -842,6 +854,15 @@ const MessageRow = memo(function MessageRow({
   const fileAgentId = message.kind !== "message" ? undefined : message.speaker ? speaker?.id : shared.fileAgentId;
   const fileBody = message.kind === "message" ? message.body : "";
   const finishedBody = message.kind !== "message" || !isStreamingReply(message);
+  // A pull request that the host knows has a live card under the message, in place of the link at the end
+  // of a line. Copy and Select text keep the link.
+  const pulls = message.kind === "message" && message.author === "agent" && finishedBody ? shared.pulls : null;
+  const pullKeys = useMemo(() => (pulls ? pullRequestKeysIn(fileBody) : NO_PULLS), [pulls, fileBody]);
+  const knownPulls = useKnownPullRequests(pulls?.store ?? null, pullKeys);
+  const shownBody = useMemo(
+    () => (knownPulls.size > 0 ? withoutCardLinks(fileBody, (key) => knownPulls.has(key)) : fileBody),
+    [knownPulls, fileBody],
+  );
   // A table stands out of the bubble, between the bubbles of the text around it, as the screen is too
   // narrow for a table in a bubble. While the reader selects text, the message is one bubble again,
   // so the selectable text can cover it.
@@ -901,7 +922,7 @@ const MessageRow = memo(function MessageRow({
     upload ? uploadProgressAt(files.indexOf(attachment), upload.completed, upload.current) : undefined;
   const markdownProps = {
     agents,
-    body: fileBody,
+    body: shownBody,
     finished: finishedBody,
     selectable: message.kind === "message" && message.author === "user" && !bubble,
     color: textColor,
@@ -1135,7 +1156,7 @@ const MessageRow = memo(function MessageRow({
             </Button.Label>
           </Button>
         ) : null}
-        {message.body.trim() ? (
+        {(selecting ? fileBody : shownBody).trim() ? (
           tableOutside && !selecting ? (
             <ChatFileActionsContext value={openMessageFile}>
               <ChatMarkdown
@@ -1249,6 +1270,7 @@ const MessageRow = memo(function MessageRow({
           {withReactions}
         </ChatMessageGesture>
       )}
+      {pulls && pullKeys.length > 0 ? <PullRequestCards {...pulls} keys={pullKeys} /> : null}
       {message.author === "user" && message.status === "failed" ? <TurnFailure reason={message.failureReason} /> : null}
       {outbox ? <ChatOutboxStatus status={outbox} /> : null}
       {messageActions.open && shared.screenReaderEnabled ? (
@@ -1623,10 +1645,12 @@ function sameListProps(previous: ChatMessageListProps, next: ChatMessageListProp
 const NO_APPROVALS: readonly PendingApproval[] = [];
 const NO_BROWSER_REQUESTS: readonly BrowserTakeoverRequest[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_PULLS: readonly string[] = [];
 const NO_CHANNELS: readonly { id: string; name: string }[] = [];
 
 export const ChatMessageList = memo(function ChatMessageList({
   bubbleSurface,
+  pullRequestTaskId,
   upload,
   outboxStatuses,
   target,
@@ -2029,6 +2053,19 @@ export const ChatMessageList = memo(function ChatMessageList({
   const listWidth = columnWidth - insets.left - insets.right - LIST_PADDING * 2;
   const messageFiles = useMessageFileOpener(target.serverId);
   const roomPeople = target.kind === "channel" ? target.room?.people : undefined;
+  const pullStore = usePullRequestStore(target.serverId);
+  const pullAgent = target.kind === "agent" ? agentsById.get(target.id) : undefined;
+  const pulls = useMemo<MessageRowShared["pulls"]>(
+    () =>
+      pullStore && pullRequestTaskId !== undefined && target.kind === "agent"
+        ? {
+            store: pullStore,
+            chat: { serverId: target.serverId, agentId: target.id, taskId: pullRequestTaskId ?? undefined },
+            agent: pullAgent,
+          }
+        : null,
+    [pullStore, pullRequestTaskId, target.kind, target.serverId, target.id, pullAgent],
+  );
   const shared = useMemo<MessageRowShared>(
     () => ({
       agents,
@@ -2066,6 +2103,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       branchPoints: shownBranchPoints,
       listWidth,
       fileAgentId: target.kind === "agent" ? target.id : undefined,
+      pulls,
       openSubagents: onOpenSubagents,
       composerShowsSubagents,
       openMemoryChanges: onOpenMemoryChanges,
@@ -2108,6 +2146,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       shownBranchPoints,
       listWidth,
       target.id,
+      pulls,
       onOpenSubagents,
       composerShowsSubagents,
       onOpenMemoryChanges,

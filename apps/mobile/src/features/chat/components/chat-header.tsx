@@ -120,6 +120,9 @@ export const ChatHeader = memo(function ChatHeader({
   // The pins of the agent's chats, on a host with `message-pins-v1`. A channel has no pins.
   const pinsEnabled = useMessagePinsEnabled(target.serverId);
   const pinsShown = plainChat && target.kind === "agent" && pinsEnabled;
+  // The pull requests that the chats link, on a host with `chat-pulls-v1`.
+  const pullsEnabled = useMobileWorkspaceSelector((current) => current.canViewPullRequests(target.serverId));
+  const pullsShown = plainChat && target.kind === "agent" && pullsEnabled;
   const attention = plainChat && target.kind === "channel" && needsAction;
   // A question about the agent's chat that stays out of it, on a host with `side-question-v1`.
   const sideQuestionEnabled = useMobileWorkspaceSelector((current) => current.canAskSideQuestion(target.serverId));
@@ -240,6 +243,10 @@ export const ChatHeader = memo(function ChatHeader({
     void haptics.impact("soft");
     router.push({ pathname: "/pinned-messages", params: { agentId: target.id, serverId: target.serverId } });
   };
+  const openPulls = () => {
+    void haptics.impact("soft");
+    router.push({ pathname: "/pull-requests", params: { agentId: target.id, serverId: target.serverId } });
+  };
   const goBack = () => {
     void haptics.impact("soft");
     onBack();
@@ -250,6 +257,7 @@ export const ChatHeader = memo(function ChatHeader({
   // Android shows the title in the warning color.
   const browserAction: MenuAction = { id: "browser", title: t("mobile.browser.open"), image: "globe" };
   const pinsAction: MenuAction = { id: "pins", title: t("mobile.chat.pins.title"), image: "pin" };
+  const pullsAction: MenuAction = { id: "pulls", title: t("pulls.name"), image: "arrow.triangle.pull" };
   const sideQuestionAction: MenuAction = {
     id: "side-question",
     title: t("mobile.chat.sideQuestion.title"),
@@ -293,6 +301,7 @@ export const ChatHeader = memo(function ChatHeader({
     ...(newRoomShown ? [newRoomAction] : []),
     ...(inviteShown ? [inviteAction] : []),
     ...(pinsShown ? [pinsAction] : []),
+    ...(pullsShown ? [pullsAction] : []),
     ...(sideQuestionShown
       ? [{ id: "side-question-section", title: "", displayInline: true, subactions: [sideQuestionAction] }]
       : []),
@@ -313,6 +322,7 @@ export const ChatHeader = memo(function ChatHeader({
       });
     else if (id === "browser") openBrowser();
     else if (id === "pins") openPins();
+    else if (id === "pulls") openPulls();
     else if (id === "side-question") openSideQuestion();
   };
   const moreLabel = attention

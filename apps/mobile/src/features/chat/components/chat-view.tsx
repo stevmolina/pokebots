@@ -1454,6 +1454,7 @@ export function ChatView({
               ) : null}
               <CalmBubbleContext.Provider value={calmColors.agentBubble}>
                 <ChatMessageList
+                  pullRequestTaskId={target.kind === "agent" ? null : undefined}
                   bubbleSurface={String(chatBackground)}
                   // Only an agent's chat has the swipe: it is off in a channel. Every chat has the pull.
                   swipeGesture={target.kind === "agent" ? swipeForwardGesture : undefined}
