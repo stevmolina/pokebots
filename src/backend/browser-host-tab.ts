@@ -20,6 +20,13 @@ export interface BrowserPreviewPage {
 
 export interface BrowserHostTab {
   id: string;
+  /**
+   * False for a tab restored from disk that nobody used since the start. It has no native view: the first
+   * read of `view`, `contents` or `engine` makes it, so code that goes through all tabs checks this first.
+   */
+  readonly opened: boolean;
+  /** The size of the view, or the size that the view of a tab with `opened` false gets. */
+  viewSize: () => { width: number; height: number };
   view: WebContentsView;
   /** WebContentsView clears its property after native destruction. Keep the handle for cleanup. */
   contents: WebContents;
@@ -175,15 +182,21 @@ export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean 
   return history.canGoToOffset(offset) && Boolean(history.getEntryAtIndex(history.getActiveIndex() + offset)?.url);
 }
 
+/** True when the native page of the tab is gone. A tab with no view yet still has its page to load. */
+export function tabDestroyed(tab: BrowserHostTab): boolean {
+  return tab.opened && tab.contents.isDestroyed();
+}
+
 export function toPublicTab(tab: BrowserHostTab): BrowserTab {
+  const size = tab.environment.viewport.mode === "fill" ? tab.viewSize() : null;
   const environment =
-    tab.environment.viewport.mode === "fill"
+    size !== null
       ? {
           ...tab.environment,
           viewport: {
             ...tab.environment.viewport,
-            width: tab.view.getBounds().width,
-            height: tab.view.getBounds().height,
+            width: size.width,
+            height: size.height,
           },
         }
       : tab.environment;
@@ -193,16 +206,16 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
     // app loads it again and looks up saved logins with it.
     title: tab.secret
       ? "Secure authentication"
-      : restoredTabTitle(tab) || tab.engine.scrubText(tab.contents.getTitle()) || "New tab",
+      : restoredTabTitle(tab) || (tab.opened && tab.engine.scrubText(tab.contents.getTitle())) || "New tab",
     url: tab.secret?.origin ?? currentTabUrl(tab),
-    loading: tab.opening === true || tab.contents.isLoading(),
+    loading: tab.opening === true || (tab.opened && tab.contents.isLoading()),
     ownerThreadId: tab.ownerThreadId,
     ownerAgentId: tab.ownerAgentId,
     environment,
     recording: tab.recording,
     diagnosticErrorCount: tab.diagnostics.errorCount,
-    canGoBack: hasHistoryEntry(tab.contents, -1),
-    canGoForward: hasHistoryEntry(tab.contents, 1),
+    canGoBack: tab.opened && hasHistoryEntry(tab.contents, -1),
+    canGoForward: tab.opened && hasHistoryEntry(tab.contents, 1),
     ...(tab.openerTabId ? { openerTabId: tab.openerTabId } : {}),
     ...(tab.popupFailure ? { popupFailure: tab.popupFailure } : {}),
   };
@@ -223,6 +236,7 @@ function restoredTabTitle(tab: BrowserHostTab): string | null {
 }
 
 export function currentTabUrl(tab: BrowserHostTab): string {
+  if (!tab.opened) return tab.requestedUrl;
   const currentUrl = tab.contents.getURL();
   return isPersistableBrowserUrl(currentUrl) ? currentUrl : tab.requestedUrl;
 }
