@@ -2257,6 +2257,15 @@ These actions do not remove agents, their memories, or linked conversations. Cha
 desktop clients and a host uses the existing host transport. The account API and Signal service do
 not store channel chats or make routing decisions. This feature adds no mobile chat interface.
 
+## Mobile connection diagnostics
+
+When you own a server, the mobile app sends that server the results of its own connection
+attempts after it connects. The app holds up to 16 recent results in memory for each server.
+The server records them in its rotating main log. A result contains the device category,
+time, duration, attempt number, stage, outcome, a fixed reason, and flags for a foreground
+return, cached data and blocked access. It contains no chat text, error text, device ID,
+address, or information about other servers. This report goes directly to your server.
+
 ## Mobile queue drafts
 
 A phone stores the text and attachment references of an active queue edit in its secure local

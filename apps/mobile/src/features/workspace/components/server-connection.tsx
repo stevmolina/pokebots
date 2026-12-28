@@ -1,3 +1,7 @@
+import {
+  MOBILE_CONNECTION_METRICS_ROUTES,
+  type MobileConnectionSample,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import {
   createRemoteConnectionRecovery,
@@ -14,10 +18,12 @@ import {
 } from "@pokebots/team-client/remote-peer";
 import { errorReference } from "@pokebots/user-errors/reference";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { MobileConnectionAnalytics } from "@/features/analytics/connection";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
 import { recordMobileConnection } from "@/features/workspace/model/connection-log-store";
+import { connectionFailureReason, connectionMetrics } from "@/features/workspace/model/connection-metrics";
 import { FOREGROUND_ATTEMPT_MS, finishForegroundAttempt } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache } from "@/features/workspace/model/peer-hints";
 import { QUIET_RESUME_MS, quietDropFromOnline } from "@/features/workspace/model/quiet-window";
@@ -51,6 +57,8 @@ export interface ServerConnectionHandle {
 export interface ServerLoadContext {
   isCurrent(): boolean;
   stage: RemoteConnectionStage;
+  /** Only set by the compatibility read of this attempt. */
+  metricsReady?: RemoteConnectionStage;
   /**
    * The first attempt after a return to the app with an online connection. When the peer kept that
    * connection, its event stream continued, and a check of the path is enough: no full load.
@@ -62,6 +70,7 @@ interface Props {
   hostId: string;
   publicKey: string;
   active: boolean;
+  owner: boolean;
   directory: RemoteTeamDirectoryClient;
   /** The connection hints that the phone keeps for each server. */
   peerHints: PeerHintCache | null;
@@ -89,6 +98,7 @@ export const ServerConnection = memo(function ServerConnection({
   hostId,
   publicKey,
   active,
+  owner,
   directory,
   peerHints,
   hasWorkspace,
@@ -105,6 +115,21 @@ export const ServerConnection = memo(function ServerConnection({
   const controller = useRef<ReturnType<typeof createRemoteConnectionRecovery> | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const [metrics] = useState(() =>
+    owner
+      ? connectionMetrics(
+          Platform.OS === "ios"
+            ? Platform.isPad
+              ? "ipad"
+              : "iphone"
+            : Platform.OS === "android"
+              ? "android"
+              : "other",
+        )
+      : null,
+  );
+  // offline() records the loss synchronously, independently of a pending connection attempt.
+  const interruption = useRef<MobileConnectionSample["reason"] | null>(null);
   const generation = useRef(0);
   const foregroundDeadline = useRef<number | null>(null);
   const [analytics] = useState(() => new MobileConnectionAnalytics(mobileAnalytics));
@@ -179,7 +204,12 @@ export const ServerConnection = memo(function ServerConnection({
         }
         const error = referencedError(update.message ?? sourceText("error.remote.desktopOffline"), update.reference);
         if (update.code === "protocol_error") controller.current?.suspend(error);
-        else controller.current?.offline(error);
+        else {
+          const reason = connectionFailureReason(error);
+          interruption.current = update.code ?? (reason === "failed" ? "transport_lost" : reason);
+          controller.current?.offline(error);
+          interruption.current = null;
+        }
       }
       if (update.resync) controller.current?.refresh();
     },
@@ -190,6 +220,8 @@ export const ServerConnection = memo(function ServerConnection({
     if (!client) return;
     let disposed = false;
     let cachedAtAttemptStart = false;
+    let foregroundReturn = false;
+    let failureReason: MobileConnectionSample["reason"] = "failed";
     let failure: RemoteConnectionFailure | null = null;
     let loggedStatus = "";
     let context: ServerLoadContext = { stage: "connection", isCurrent: () => false, check: false };
@@ -206,6 +238,8 @@ export const ServerConnection = memo(function ServerConnection({
         const started = Date.now();
         supportLog.add("info", "connection", `${hostId} attempt ${attempt} started${check ? ", check" : ""}`);
         cachedAtAttemptStart = hasWorkspace(hostId);
+        failureReason = "failed";
+        foregroundReturn = foregroundDeadline.current !== null;
         const loading = load(hostId, publicKey, client, initiatingContext);
         const expiresAt = foregroundDeadline.current;
         if (!check) foregroundDeadline.current = null;
@@ -213,6 +247,7 @@ export const ServerConnection = memo(function ServerConnection({
           expiresAt === null
             ? loading
             : finishForegroundAttempt(loading, expiresAt, initiatingContext.isCurrent, () => {
+                failureReason = "foreground_timeout";
                 foregroundDeadline.current = null;
                 generation.current += 1;
                 // Cancel the bridge commands and close the old peer before retrying.
@@ -226,7 +261,10 @@ export const ServerConnection = memo(function ServerConnection({
             supportLog.add("info", "connection", `${hostId} attempt ${attempt} loaded (${Date.now() - started} ms)`);
           },
           (error) => {
-            if (initiatingContext.isCurrent()) finish("failed", initiatingContext.stage);
+            if (initiatingContext.isCurrent()) {
+              failureReason = connectionFailureReason(error);
+              finish("failed", initiatingContext.stage);
+            }
             const reference = errorReference(error);
             supportLog.add(
               "warn",
@@ -267,19 +305,36 @@ export const ServerConnection = memo(function ServerConnection({
         }
         lastStatus.current = { status, failure };
         onStatus(hostId, status, failure, resuming.current);
+        // Recovery emits the successful record before this status. No report is on the load path.
+        if (status.phase === "online" && context.metricsReady && context.isCurrent())
+          void metrics?.flush(async (report) => {
+            await client.fetchRaw("POST", MOBILE_CONNECTION_METRICS_ROUTES.report, report);
+          });
       },
       undefined,
       true,
       {
         client: "mobile",
         serverId: hostId,
-        onRecord: (record) =>
-          recordMobileConnection(
+        onRecord: (record) => {
+          const sample =
             record.result === "online"
               ? { ...record, blocked: !cachedAtAttemptStart, cached: cachedAtAttemptStart }
-              : record,
-          ),
-        trigger: () => (inactiveSince.current !== null ? "foreground_return" : "unknown"),
+              : record;
+          recordMobileConnection(sample);
+          if (!metrics || disposed) return;
+          if (interruption.current) {
+            metrics.record(sample, "connection", interruption.current, interruption.current === "resume_reset");
+            return;
+          }
+          const reason =
+            record.result === "online" ? "ready" : record.result === "failed" ? failureReason : "background";
+          metrics.record(sample, context.metricsReady ?? context.stage, reason, foregroundReturn);
+        },
+        trigger: () =>
+          (interruption.current ? interruption.current === "resume_reset" : foregroundReturn)
+            ? "foreground_return"
+            : "unknown",
         blocked: () => activeRef.current && !hasWorkspace(hostId),
         cached: () => activeRef.current && hasWorkspace(hostId),
       },
@@ -294,7 +349,7 @@ export const ServerConnection = memo(function ServerConnection({
       controller.current = null;
       register(hostId, null);
     };
-  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart, hasWorkspace, endResume]);
+  }, [client, hostId, publicKey, register, load, onStatus, analytics, quietStart, hasWorkspace, endResume, metrics]);
 
   useEffect(() => {
     const returned = active && inactiveSince.current !== null;
@@ -321,7 +376,11 @@ export const ServerConnection = memo(function ServerConnection({
       // After this long the peer replaces its connection when it becomes active, so the first attempt
       // shows that it connects instead of an online server whose requests fail. In the quiet time
       // the server still shows online, and its requests wait for the new connection.
-      if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
+      if (Date.now() - inactiveSince.current >= lostAfterMs.current) {
+        interruption.current = "resume_reset";
+        controller.current?.offline();
+        interruption.current = null;
+      }
       inactiveSince.current = null;
     }
     controller.current?.setActive(active);

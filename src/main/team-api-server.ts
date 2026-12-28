@@ -269,6 +269,10 @@ import { MCP_MANY_SERVERS_CAPABILITY } from "@pokebots/contracts/team-protocol/m
 import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@pokebots/contracts/team-protocol/mistral-code-sign-in-v1";
+import {
+  MOBILE_CONNECTION_METRICS_CAPABILITY,
+  MOBILE_CONNECTION_METRICS_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { MODEL_STEERING_CAPABILITY } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { type OptionalTeamEvent, optionalTeamEvent } from "@pokebots/contracts/team-protocol/optional-events";
 import { POKEBOTS_INTEGRATIONS_CAPABILITY } from "@pokebots/contracts/team-protocol/pokebots-integrations-v1";
@@ -406,6 +410,7 @@ import {
   requestCapabilities,
   requestCapabilityListsV10,
   requestProtocol,
+  requireOwner,
   stringField,
 } from "./team-api/request-helpers";
 import { routeAcpRegistry } from "./team-api/route-acp-registry";
@@ -601,6 +606,7 @@ const requireModule = createRequire(import.meta.url);
 const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
 
 const logger = createOpenBotLogger("team-api-server");
+const deviceLogger = createOpenBotLogger("device-peer");
 const slowCallLogger = createOpenBotLogger("slow-call");
 
 type AccessMember = Pick<TeamMemberSummary, "id" | "role">;
@@ -1627,6 +1633,18 @@ export class TeamApiServer {
       if (!localAccess && isClientUse(method, url.pathname))
         this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
+      if (method === "POST" && url.pathname === MOBILE_CONNECTION_METRICS_ROUTES.report) {
+        requireOwner(context.member);
+        if (context.protocol < TEAM_PROTOCOL_V10 || !context.capabilities.has(MOBILE_CONNECTION_METRICS_CAPABILITY))
+          return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
+        // readJson projects only the fixed fields of the side protocol. Keep one sample per
+        // line under the logger's size limit. Skip the agent roster on this diagnostic path.
+        const { device, samples } = await readJson(request);
+        if (Array.isArray(samples)) {
+          for (const sample of samples) deviceLogger.info("Mobile connection", toLogValue({ device, sample }));
+        }
+        return this.#json(response, 200, {});
+      }
       const agentTasks = this.#agentTasksFor(context);
       const hiddenThread = this.#hiddenThread(context.member);
       // Before `hidden`: the response projection must see the agents that the roster sends.
@@ -3671,6 +3689,7 @@ export class TeamApiServer {
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         // The read uses the agent operations, which every host has.
         if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
+        if (capability === MOBILE_CONNECTION_METRICS_CAPABILITY) return true;
         // The read and the action use the agent operations, which every host has.
         if (capability === AGENT_STEER_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.

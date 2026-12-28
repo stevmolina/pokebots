@@ -44,6 +44,11 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
+import {
+  MOBILE_CONNECTION_METRICS_CAPABILITY,
+  MOBILE_CONNECTION_METRICS_LIMIT,
+  MOBILE_CONNECTION_METRICS_ROUTES,
+} from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import {
   decodeTeamProtocolV2Json,
@@ -52,9 +57,14 @@ import {
   type TeamProtocolV2Json,
 } from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
+import { teeLogLines } from "@pokebots/logging";
+import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { connectionMetrics } from "../apps/mobile/src/features/workspace/model/connection-metrics";
+import { finishForegroundAttempt } from "../apps/mobile/src/features/workspace/model/connection-waits";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { isClientUse } from "../src/main/team-api/client-use";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/queue-wait-status-e2e");
@@ -400,6 +410,92 @@ try {
   const invite = await runCauseEffect(team.createInvite("member"));
   await call(TEAM_API_ROUTES.join.server, 201, undefined, { inviteToken: invite.token, ...member });
   const memberToken = await login(member);
+
+  // A timed-out tablet can report the failed attempt only once it is back online.
+  const metricsPath = MOBILE_CONNECTION_METRICS_ROUTES.report;
+  assert.equal(isClientUse("POST", metricsPath), false);
+  const lines: string[] = [];
+  const stopLog = teeLogLines(["device-peer"], (line) => {
+    if (line.includes("Mobile connection")) lines.push(line);
+  });
+  const metrics = connectionMetrics("ipad");
+  const ready = Promise.withResolvers<void>();
+  let expired = false;
+  const recovery = createRemoteConnectionRecovery(
+    async () => {
+      if (!expired)
+        await finishForegroundAttempt(
+          new Promise<void>(() => {}),
+          Date.now(),
+          () => true,
+          () => {
+            expired = true;
+          },
+        );
+    },
+    () => {},
+    (status) => {
+      if (status.phase === "online") ready.resolve();
+    },
+    undefined,
+    true,
+    {
+      client: "mobile",
+      serverId: "never-send-this-host-id",
+      onRecord(record) {
+        metrics.record(
+          record,
+          "agents",
+          record.result === "online" ? "ready" : "foreground_timeout",
+          record.result !== "online",
+        );
+      },
+    },
+  );
+  try {
+    recovery.setActive(true);
+    await ready.promise;
+    assert.equal(lines.length, 0);
+    let accepted = 0;
+    await metrics.flush(async (body) => {
+      const response = await request(metricsPath, ownerToken, body);
+      accepted = response.status;
+    });
+    assert.equal(accepted, 200);
+    assert.equal(lines.length, 2);
+    assert.match(lines[0] ?? "", /"reason":"foreground_timeout"/u);
+    assert.match(lines[1] ?? "", /"reason":"ready"/u);
+    assert.ok(lines.every((line) => line.includes('"device":"ipad"') && line.includes('"stage":"agents"')));
+    assert.ok(lines.every((line) => !/serverHash|errorCode|never-send-this-host-id/u.test(line)));
+    const reportBody = { device: "ipad", samples: [] };
+    // Bypass the client encoder. The host must still discard extra text before logging.
+    const sample = {
+      result: "interrupted",
+      stage: "connection",
+      reason: "resume_reset",
+      foregroundReturn: true,
+      durationMs: 0,
+      attempt: 0,
+      blocked: false,
+      cached: true,
+      endedAtMs: Date.now(),
+      message: "must-stay-on-device",
+    };
+    assert.equal((await request(metricsPath, ownerToken, { ...reportBody, samples: [sample] })).status, 200);
+    assert.match(lines[2] ?? "", /"reason":"resume_reset"/u);
+    assert.ok(!lines[2]?.includes("must-stay-on-device"));
+    assert.equal((await request(metricsPath, memberToken, reportBody)).status, 403);
+    const unsupported = capabilities.filter((capability) => capability !== MOBILE_CONNECTION_METRICS_CAPABILITY);
+    assert.equal((await request(metricsPath, ownerToken, reportBody, unsupported)).status, 404);
+    assert.equal((await request(metricsPath, ownerToken, { ...reportBody, device: "private text" })).status, 400);
+    const overflow = Array.from({ length: MOBILE_CONNECTION_METRICS_LIMIT + 1 }, () => sample);
+    assert.equal((await request(metricsPath, ownerToken, { ...reportBody, samples: overflow })).status, 400);
+    assert.equal(lines.length, 3);
+    report.checks.mobileConnectionMetrics = { accepted, samples: lines.length, ownerOnly: true };
+  } finally {
+    recovery.dispose();
+    stopLog();
+  }
 
   const profile = (name: string) =>
     runCauseEffect(
