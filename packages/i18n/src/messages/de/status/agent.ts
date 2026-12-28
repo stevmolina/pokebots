@@ -122,6 +122,8 @@ export const messages = {
     "Der Agent hat mit offenen Schritten im Plan aufgehört. Sende eine Nachricht, damit er weitermacht.",
   "status.agent.compactionContinues":
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Der Agent macht weiter.",
+  "status.agent.updateWorkNotResumed":
+    "Das Update hat Hintergrundarbeit angehalten, die nicht von selbst weitergelaufen ist. Sende eine Nachricht, um sie fortzusetzen.",
   "status.agent.providerExitContinues":
     "Der Agent hat aufgehört, bevor seine Antwort fertig war. Der Agent macht weiter.",
   "status.agent.updateRestartContinues":

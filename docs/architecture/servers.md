@@ -1992,21 +1992,17 @@ lose, such as a file transfer (`manualRestartBlockers` in `update-readiness.ts`)
 also not for a file transfer. The snapshot reports `when-idle`, because the mode list of
 `host-update-v1` is frozen. A client falls back to `when-idle` for a host without the capability.
 
-Before an install, also the install button of the desktop app, `agent-resume-file.ts` writes `agent-resume.json`, and the agent service keeps
-the messages of the running turns open in place of marking them failed. The next start reads the mark
-once (24 h at most). `boot-recovery.ts` then sends each stopped turn again with a note that tells the
-agent to check what it finished before it continues. The chat shows nothing about the restart: a cut answer
-is removed, and the agent writes it again from its start. In a channel, that text becomes a step of the
-turn. A turn that
-waited for an approval asks again. A command that ran, such as a build, stopped with the restart. Work
-that an agent left in the background after its turn ended does not start again. A crash has no mark, so
-its turns stay interrupted. `bun run test:update-resume` and `bun run test:update-all-servers` check both
-parts.
+Before an install, also the install button of the desktop app, `agent-resume-file.ts` writes the checkpoint
+`agent-resume.json`, and the agent service keeps the messages of the running turns open in place of marking
+them failed. See [Recovery after an update restart](agents.md#recovery-after-an-update-restart).
+`bun run test:update-resume`, `bun run test:update-agent-recovery` and `bun run test:update-all-servers` check
+these parts.
 
 An approved update of the desktop app follows the same rule. `pokebots-update-job.ts` lets the job copy the
 app while the agents work. The app reads the request of the job every second and quits at once, with the
-mark set. Each server on this computer gets a `continue-turns` command and writes its own mark. A quit that
-does not start takes the mark back. Turns that this computer runs for a joined server continue too, when
+checkpoint written. Each server on this computer gets a `continue-turns` command and writes its own checkpoint.
+It reports an agent with only background work as working, so this app does not install on its own over it. A quit
+that does not start takes the checkpoint back. Turns that this computer runs for a joined server continue too, when
 that server has `session-runner-pause-v1`. A server without it would fail them, so they hold the quit as
 before.
 

@@ -40,6 +40,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { isAutomaticSender } from "./agent/automatic-senders";
+import type { StoppedWork } from "./agent/restart-checkpoint";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -210,6 +211,10 @@ interface PlanContinuationMarker {
    * needs nothing from memory, so it also runs after one more restart and before other messages.
    */
   restarted?: true;
+  /** With `restarted`: the subagents and commands that stopped with the restart, for the note. */
+  work?: StoppedWork[];
+  /** With `restarted`: the turn had ended, and only its background work stopped. */
+  background?: true;
 }
 
 interface StoredDelivery {
@@ -3925,26 +3930,67 @@ export class MailboxStore {
 
   /**
    * A delivery whose turn a restart into an update stopped, back at its place in the queue, so the agent
-   * continues by itself. As `requeueForPlan`, the queue shows it as running.
+   * continues by itself. As `requeueForPlan`, the queue shows it as running. With `background`, the
+   * delivery had completed, and the background work of its turn stopped. `key` records the continuation.
    */
   requeueForRestart = Effect.fn("MailboxStore.requeueForRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
     turnId: string,
+    options: { key?: string; work?: readonly StoppedWork[]; background?: true } = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const turnIds = this.#state.deliveries.find((candidate) => candidate.id === deliveryId)?.planContinuation
-        ?.turnIds;
-      yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
+      const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
+      // Before the update, so that its write stores the key too.
+      if (options.key && delivery) this.#state.idempotency[options.key] = delivery.messageId;
+      const turnIds = delivery?.planContinuation?.turnIds;
+      const work = options.work?.map(({ kind, taskId, toolUseId, title, unnamed }) => ({
+        kind,
+        taskId,
+        toolUseId,
+        title,
+        ...(unnamed ? { unnamed } : {}),
+      }));
+      yield* this.#updateDeliveryEffect(deliveryId, options.background ? ["completed"] : ["starting", "running"], {
         status: "queued",
         turnId: null,
         error: null,
-        planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true, restarted: true },
+        planContinuation: {
+          turnIds: [...new Set([...(turnIds ?? []), turnId])],
+          queued: true,
+          restarted: true,
+          ...(work?.length ? { work } : {}),
+          ...(options.background ? { background: true as const } : {}),
+        },
       });
     } catch (cause) {
+      if (options.key) delete this.#state.idempotency[options.key];
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  /** Whether `requeueForRestart` stored a continuation with this key. */
+  restartContinued(key: string): boolean {
+    return this.#state.idempotency[key] !== undefined;
+  }
+
+  /** The completed delivery of this agent to continue: one of a turn in `turnIds`, else the newest that `matches`. */
+  lastCompletedDelivery(
+    agentId: string,
+    turnIds: readonly string[],
+    matches: (deliveryId: string) => boolean,
+  ): { id: string; turnId: string } | null {
+    const completed = this.#state.deliveries.flatMap((delivery) =>
+      delivery.recipientAgentId === agentId && delivery.status === "completed" && delivery.turnId
+        ? [{ id: delivery.id, turnId: delivery.turnId, createdAt: delivery.createdAt }]
+        : [],
+    );
+    completed.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const found =
+      completed.find((delivery) => turnIds.includes(delivery.turnId) && matches(delivery.id)) ??
+      completed.find((delivery) => matches(delivery.id));
+    return found ? { id: found.id, turnId: found.turnId } : null;
+  }
 
   /**
    * Ends the deliveries of this lane that wait for an automatic plan continuation that will not run:

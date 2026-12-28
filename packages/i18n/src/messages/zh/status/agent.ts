@@ -142,6 +142,7 @@ export const messages = {
   "status.agent.planContinues": "计划还有未完成的步骤。助手继续工作（{current}/{limit}）。",
   "status.agent.planStopped": "助手已停止，但计划还有未完成的步骤。发送消息即可继续。",
   "status.agent.compactionContinues": "助手压缩上下文时连接中断。助手将继续工作。",
+  "status.agent.updateWorkNotResumed": "更新停止了后台工作，且未自动继续。发送消息即可继续。",
   "status.agent.providerExitContinues": "助手在完成回答前停止了。助手将继续工作。",
   "status.agent.updateRestartContinues": "Pokebots 已重启以安装更新。助手将继续工作。",
   "status.agent.branchTitle": "分支聊天",

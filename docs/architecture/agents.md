@@ -1009,6 +1009,36 @@ gets a new card in the turn that resumed it, and the old card keeps its end.
 
 `bun run test:claude-subagent-resume` checks these cases.
 
+## Recovery after an update restart
+
+A restart into an update stops turns, and the subagents and commands that run in the background.
+
+1. **Checkpoint.** Just before the quit, `AgentService.restartSnapshot` lists each chat with a turn or
+   background work, and `agent-resume-file.ts` writes `agent-resume.json` (atomic, mode 0600): ids and
+   titles, no prompt and no output. `version` is 1, so an older app after a rollback still continues the
+   cut turns. A second restart during a recovery merges the entries.
+2. **Recovery.** The next start counts the read and keeps the file. A cut turn goes back to the queue. A
+   chat whose turn had ended gets one continuation too: the completed request goes back to the queue in the
+   same provider session. Both get a note that names the stopped subagents and commands, and tells the agent
+   to check what finished and not to repeat an external action that it cannot confirm. The host replays no
+   tool call. The chat shows no new message, and each stopped subagent card says that the update stopped it.
+3. **Once.** An entry leaves the file when the database holds its continuation under a key of the checkpoint
+   and the chat, so a repeated start cannot queue it twice.
+4. **Limits.** Nothing continues after a Stop, after 24 hours, or after 3 starts that did not settle it.
+   Background work also does not continue when its session is gone or its provider needs a sign-in. The chat
+   then says that the work did not continue.
+
+A crash or an ordinary quit writes no checkpoint. `hasActiveWork` reports `background-work` while a chat
+has only background work, so an automatic update waits for it. `bun run test:update-agent-recovery` checks
+these rules.
+
+**Runners of a joined server.** A runner reports active work while one of its sessions has background
+work, so its automatic update waits. A manual update does not. When a runner pauses for an update, the
+home reads what runs in its sessions before it unloads them (`BootRecovery.continueRunnerWork`), and
+queues the same one continuation, with no checkpoint file. The drain holds it until the runner returns.
+The home does not know the id that resumes a runner's Claude subagent, so the note gives the tool call id
+and says so. `bun run test:session-runner-pause` checks these rules.
+
 ## Deleted chat messages
 
 `AgentService.deleteConversationMessage` (`src/backend/agent/message-deletion.ts`) deletes one shown

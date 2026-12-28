@@ -117,6 +117,8 @@ export const messages = {
   "status.agent.planStopped": "El agente se detuvo con pasos pendientes en su plan. Envía un mensaje para continuar.",
   "status.agent.compactionContinues":
     "La conexión se detuvo mientras el agente compactaba su contexto. El agente continúa.",
+  "status.agent.updateWorkNotResumed":
+    "La actualización detuvo un trabajo en segundo plano que no continuó por sí solo. Envía un mensaje para continuarlo.",
   "status.agent.providerExitContinues": "El agente se detuvo antes de terminar su respuesta. El agente continúa.",
   "status.agent.updateRestartContinues": "Pokebots se reinició para instalar una actualización. El agente continúa.",
   "status.agent.branchTitle": "Chat ramificado",

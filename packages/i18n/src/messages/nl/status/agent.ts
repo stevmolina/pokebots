@@ -156,6 +156,8 @@ export const messages = {
   "status.agent.planStopped": "De agent is gestopt met open stappen in het plan. Stuur een bericht om verder te gaan.",
   "status.agent.compactionContinues":
     "De verbinding viel weg terwijl de agent zijn context comprimeerde. De agent gaat verder.",
+  "status.agent.updateWorkNotResumed":
+    "De update heeft achtergrondwerk gestopt dat niet vanzelf verderging. Stuur een bericht om het te hervatten.",
   "status.agent.providerExitContinues": "De agent stopte voordat zijn antwoord klaar was. De agent gaat verder.",
   "status.agent.updateRestartContinues":
     "Pokebots is opnieuw gestart om een update te installeren. De agent gaat verder.",

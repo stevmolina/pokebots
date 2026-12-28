@@ -117,6 +117,8 @@ export const messages = {
     "プランに未完了のステップを残してエージェントが停止しました。続けるにはメッセージを送信してください。",
   "status.agent.compactionContinues":
     "エージェントがコンテキストを圧縮している間に接続が切れました。エージェントは続行します。",
+  "status.agent.updateWorkNotResumed":
+    "アップデートで停止したバックグラウンド作業は自動では再開されませんでした。続けるにはメッセージを送信してください。",
   "status.agent.providerExitContinues": "エージェントは回答を終える前に停止しました。エージェントは続行します。",
   "status.agent.updateRestartContinues":
     "Pokebots はアップデートをインストールするために再起動しました。エージェントは続行します。",

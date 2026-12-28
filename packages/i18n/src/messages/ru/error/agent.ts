@@ -103,6 +103,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} отменил это сообщение до его начала. Отправьте сообщение ещё раз.",
   "error.agent.toolLoopStopped":
     "{provider} много раз повторил неудачный шаг, поэтому Pokebots остановил этот ход. Отправьте сообщение ещё раз или выберите другую модель.",
+  "error.agent.subagentStoppedByUpdate": "Обновление остановило этого субагента.",
   "error.agent.answerCutOff":
     "Агент остановился, не закончив ответ, поэтому ответ неполный. Отправьте сообщение ещё раз.",
   "error.agent.compactionConnectionLost":

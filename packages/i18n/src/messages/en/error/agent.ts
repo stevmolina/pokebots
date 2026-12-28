@@ -102,6 +102,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.promptCancelled": "{provider} cancelled this message before it started. Send the message again.",
   "error.agent.toolLoopStopped":
     "{provider} repeated a failed step many times, so Pokebots stopped this turn. Send the message again, or choose another model.",
+  "error.agent.subagentStoppedByUpdate": "The update stopped this subagent.",
   "error.agent.answerCutOff":
     "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.",
   "error.agent.compactionConnectionLost":
