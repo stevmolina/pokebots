@@ -9,8 +9,8 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 - Local builds, packaging, signing, deployment, EAS commands, local simulator or emulator runs, and
   native development clients require an explicit user request. Do not start them as routine checks.
 - Check a change of the phone app on a cloud device before you say that it works. Use Shiply
-  (`shiply --help`). The developer approved paid devices up to the limits that the Shiply server
-  enforces ($10 a day, $20 a month), so do not ask for each one. Use the cheapest device that can
+  (`shiply --help`). The developer approved paid devices with no spending limit, so do not ask
+  for each one. Use the cheapest device that can
   prove the change:
   1. Logic, stores and lists: the test scripts, with no device.
   2. The web client at a phone width: a free Linux browser. This is not a phone check.
@@ -18,7 +18,8 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
   4. An iPhone only for iOS behavior, and only for that part: native chrome, Live Activities,
      widgets, the keyboard, notifications.
 - Prepare the build and the steps before you book, check several changes in one session, and release
-  the device at once. The limit counts the time that you book, not the time that you use.
+  the device at once. Shiply counts the time that you book, not the time that you use.
+  After two failed bookings, find the cause before you book again.
 - For live JavaScript on a cloud iPhone, use
   [`limrun-ios`](../../.agents/skills/limrun-ios/SKILL.md). Shiply installs a finished app from a
   public link and cannot connect to Metro.
