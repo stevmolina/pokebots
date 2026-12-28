@@ -158,8 +158,12 @@ export function pullRequestGroups(pulls: readonly PullRequest[]): { id: PullRequ
     if (pull.state !== "open") return "done";
     return tone === "ready" || tone === "trouble" ? "you" : "working";
   };
+  // The list grows as cards load, so the order comes from the pull requests: the latest news first.
+  const at = (pull: PullRequest) => Date.parse(pull.mergedAt ?? pull.updatedAt);
+  // Hermes, the engine of the phone app, has no `toSorted`.
+  const latest = [...pulls].sort((a, b) => at(b) - at(a) || b.number - a.number);
   return (["you", "working", "done"] as const)
-    .map((id) => ({ id, items: pulls.filter((pull) => groupOf(pull) === id) }))
+    .map((id) => ({ id, items: latest.filter((pull) => groupOf(pull) === id) }))
     .filter((group) => group.items.length > 0);
 }
 

@@ -51,7 +51,9 @@ export function PullRequestCommentBar({ onSend }: { onSend: (body: string) => Pr
             className="size-12 items-center justify-center"
             onPress={() => void send()}
           >
-            <View className={`size-8 items-center justify-center rounded-full ${ready ? "bg-accent" : ""}`}>
+            <View className="size-8 items-center justify-center">
+              {/* Android keeps square corners when a mounted view gets its first background, so the circle mounts new. */}
+              {ready ? <View className="absolute inset-0 rounded-full bg-accent" /> : null}
               <ArrowUp size={18} color={ready ? onAccent : muted} strokeWidth={2.2} />
             </View>
           </Pressable>

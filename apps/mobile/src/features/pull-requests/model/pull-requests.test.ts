@@ -206,3 +206,11 @@ it("keeps the known pull requests when the list cannot be read", async () => {
   expect(store.state().items.size).toBe(1);
   expect(store.state().status).toBe("limited");
 });
+
+it("puts the latest news first in a group, in any order of arrival", () => {
+  const older = sample({ number: 1, updatedAt: "2026-12-28T05:00:00Z" });
+  const newer = sample({ number: 2, updatedAt: "2026-12-28T06:00:00Z" });
+  const numbers = (pulls: Pull[]) => pullRequestGroups(pulls).map((group) => group.items.map((pull) => pull.number));
+  expect(numbers([older, newer])).toEqual([[2, 1]]);
+  expect(numbers([newer, older])).toEqual([[2, 1]]);
+});

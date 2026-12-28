@@ -181,7 +181,7 @@ function MenuItem({ action, colors, onPressAction }: ItemProps) {
       <SubMenu isDisabled={attributes?.disabled}>
         <SubMenu.Trigger textValue={title}>
           {icon}
-          <Typography.Paragraph className="flex-1" weight="medium" numberOfLines={1} style={{ color }}>
+          <Typography.Paragraph className="flex-1" weight="medium" numberOfLines={2} style={{ color }}>
             {title}
           </Typography.Paragraph>
           <SubMenu.TriggerIndicator iconProps={{ color: colors.muted }} />

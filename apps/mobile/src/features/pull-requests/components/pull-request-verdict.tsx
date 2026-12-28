@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { View } from "react-native";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";
+import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { confirmMerge } from "../model/confirm-merge";
@@ -64,7 +65,8 @@ export function PullRequestVerdict({
   return (
     <View className="items-center gap-1 px-5 pb-3">
       <View
-        className="items-center gap-3 pt-2 pb-1"
+        // The Android bar fades out below itself, so the bot starts lower there.
+        className={`items-center gap-3 pb-1 ${isAndroid ? "pt-6" : "pt-2"}`}
         onLayout={(event) => onTitleLayout(event.nativeEvent.layout.height)}
       >
         <PullRequestFace pull={pull} agent={agent} size={84} />
