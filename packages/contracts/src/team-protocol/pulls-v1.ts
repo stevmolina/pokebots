@@ -38,12 +38,12 @@ function sha(v: unknown) {
 }
 export type PullInput =
   | { action: "list" }
-  | { action: "detail" | "files" | "disable"; key: string }
+  | { action: "summary" | "detail" | "files" | "disable"; key: string }
   | { action: "comment"; key: string; body: string }
   | { action: "merge" | "enable"; key: string; sha: string; method: "squash" | "rebase" | "merge" };
 export function decodePullInput(value: unknown): PullInput {
   const v = record(value);
-  const action = choice(v.action, "list", "detail", "files", "merge", "enable", "disable", "comment");
+  const action = choice(v.action, "list", "summary", "detail", "files", "merge", "enable", "disable", "comment");
   if (action === "list") return { action };
   const key = pullKey(v.key);
   if (action === "comment") return { action, key, body: text(v.body, 60000).trim() || invalid() };

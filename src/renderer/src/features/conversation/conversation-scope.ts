@@ -40,7 +40,7 @@ import {
 } from "solid-js";
 import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
-import { cardMessages, liveSource, preview } from "../pull-requests/pull-requests-port";
+import { cardMessages, liveSource } from "../pull-requests/pull-requests-port";
 import { actionToast } from "../../action-toast";
 import { toAgentMessage } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
@@ -678,7 +678,6 @@ export function createConversationViewScope(props: ConversationProps) {
     return server && (server.kind === "local" || serverSupportsCapability(server, PULLS_CAPABILITY)) ? server.id : null;
   });
   const pullRequestSource = createMemo(() => {
-    if (preview()) return preview();
     const id = targetPullServer();
     const call = props.runtime
       ? props.runtime.chatPulls

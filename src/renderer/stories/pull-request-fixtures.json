@@ -1,358 +1,88 @@
 [
   {
-    "repository": "stevmolina/pokebots",
-    "number": 822,
-    "title": "Let Bot OS on this computer manage your bots",
-    "url": "https://github.com/stevmolina/pokebots/pull/822",
+    "repository": "demo/chat",
+    "number": 1,
+    "title": "Adjust chat spacing",
+    "url": "https://github.com/demo/chat/pull/1",
     "state": "open",
     "draft": false,
-    "author": "stevmolina",
-    "head": "feat/local-bot-access",
+    "author": "demo",
+    "head": "demo",
     "base": "main",
     "createdAt": "2026-12-28T01:06:01Z",
     "updatedAt": "2026-12-28T01:06:01Z",
     "mergedAt": null,
     "mergedBy": null,
-    "additions": 2878,
-    "deletions": 142,
-    "changedFiles": 56,
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
     "mergeable": "clean",
     "autoMerge": false,
     "labels": [],
-    "body": "## Linked issue\n\nRequested directly for the Pokebots fork.\n\n## Type of change\n\n- [x] New feature or change to existing behavior (needs an approved issue)\n\n## What changed\n\n**Settings > General** has a new switch: \"Let Bot OS on this computer manage my bots\". It is off by default. Bot OS is a separate program that keeps one bot the same in several apps. Until now it needed an invite and a signed-in account.\n\nSurfaces touched: renderer (Settings row, 15 languages), IPC contracts and `mock-openbot.ts`, the Team API routes for imports and workspace files, the Claude and macOS sandboxes, documentation. There is no migration.\n\nThe switch is for this computer only. It does not show for a joined ser",
+    "body": "Sample changes for the chat view.",
     "checks": [
       {
-        "name": "Detect changed areas",
+        "name": "Test",
         "state": "passed",
-        "startedAt": "2026-12-28T01:06:11Z",
-        "completedAt": "2026-12-28T01:06:21Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52199704506/job/161418424074"
-      },
-      {
-        "name": "Release notes",
-        "state": "passed",
-        "startedAt": "2026-12-28T01:06:12Z",
-        "completedAt": "2026-12-28T01:06:24Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52199704426/job/161418423515"
-      },
-      {
-        "name": "Check",
-        "state": "passed",
-        "startedAt": "2026-12-28T01:06:32Z",
-        "completedAt": "2026-12-28T01:09:22Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52199704506/job/161418528472"
+        "startedAt": null,
+        "completedAt": null,
+        "url": ""
       }
     ],
     "files": [
       {
-        "path": "PRIVACY.md",
+        "path": "src/chat.ts",
         "status": "modified",
-        "additions": 12,
-        "deletions": 0,
-        "patch": "@@ -183,6 +183,18 @@ secrets in API responses. Secret questions and browser takeovers return notices\n completed in OpenBot. OpenBot does not send these API responses to the account service or analytics.\n A script can send the data elsewhere under its own configuration.\n \n+## Local access for Bot OS\n+\n+**Let Bot OS on this computer manage my bots** is off by default. While it is on, programs that run as\n+the same OS user can read a local token and use a loopback API. They can read the agents, the"
-      },
-      {
-        "path": "changelog.d/feat-local-bot-access.md",
-        "status": "added",
-        "additions": 7,
-        "deletions": 0,
-        "patch": "@@ -0,0 +1,7 @@\n+### Added\n+\n+- Let Bot OS on this computer manage your bots. **Settings > General** has a switch for it, off by\n+  default. While it is on, programs on this computer that run as you can read and change the bots, their\n+  instructions, memories, skills and routines, and read their chats and files, with or without an\n+  account. Your own bots can be such programs too: each bot with Full access, and a ChatGPT bot also with\n+  Workspace only access."
-      },
-      {
-        "path": "docs/architecture/agents.md",
-        "status": "modified",
-        "additions": 16,
-        "deletions": 0,
-        "patch": "@@ -52,6 +52,22 @@ expired handle cannot answer a later provider request. Pending details are not t\n snapshot budget. The HTTP boundary redacts outgoing values. Browser takeovers and secret questions\n are notices only and direct the person to OpenBot. Messages and routine runs share the rate limit.\n \n+## Local access\n+\n+`src/main/local-access-server.ts` is another loopback listener, for a program on this computer that\n+manages the agents, such as Bot OS. It runs only while its switch in Settings"
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-const gap = 2;\n+const gap = 4;"
       }
     ],
-    "commits": [
-      {
-        "sha": "d7dcb47",
-        "title": "Add a loopback API for programs on this computer",
-        "at": "2026-12-28T00:44:32Z"
-      },
-      {
-        "sha": "ef2ce9b",
-        "title": "Add the Bot OS switch to Settings > General",
-        "at": "2026-12-28T00:44:32Z"
-      },
-      {
-        "sha": "13ebda6",
-        "title": "Check the local access listener over real HTTP",
-        "at": "2026-12-28T00:44:32Z"
-      }
-    ],
-    "comments": []
+    "commits": [],
+    "comments": [],
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   {
-    "repository": "stevmolina/pokebots",
-    "number": 825,
-    "title": "Update the build and test tools",
-    "url": "https://github.com/stevmolina/pokebots/pull/825",
+    "repository": "demo/chat",
+    "number": 2,
+    "title": "Update the build tools",
+    "url": "https://github.com/demo/chat/pull/2",
     "state": "open",
     "draft": false,
-    "author": "stevmolina",
-    "head": "deps/build-tools-dec",
+    "author": "demo",
+    "head": "demo",
     "base": "main",
     "createdAt": "2026-12-28T04:31:26Z",
     "updatedAt": "2026-12-28T04:31:27Z",
     "mergedAt": null,
     "mergedBy": null,
-    "additions": 256,
-    "deletions": 178,
-    "changedFiles": 5,
-    "mergeable": "blocked",
+    "additions": 1,
+    "deletions": 1,
+    "changedFiles": 1,
+    "mergeable": "clean",
     "autoMerge": false,
-    "labels": ["dependencies", "no-changelog"],
-    "body": "## Linked issue\n\nNone. This is the build tools part of the Dependabot PR #653 (now #813).\n\n## Type of change\n\n- [x] Small improvement or alignment, with no change to how a feature works\n\n## What changed\n\nTools that build and test the code. Users see no change.\n\n| Package | From | To |\n| --- | --- | --- |\n| `typescript` | 7.0.2 | 7.1.2 |\n| `knip` | 6.42.1 | 6.58.0 |\n| `playwright-core` | 1.64.1 | 1.65.1 |\n| `e2e`, `@e2e-dev/web` | 0.23.0, 0.15.5 | 0.26.1, 0.17.2 |\n| `jsdom` | 30.0.1 | 30.1.3 |\n| `wrangler` | 4.152.0 | 4.176.1 |\n| `@cloudflare/vite-plugin` | 1.65.0 | 1.72.4 |\n| `@cloudflare/workers-types` | 5.20261023.1 | 5.20261217.1 |\n\nThe new knip finds two exports that no other file uses. ",
+    "labels": [],
+    "body": "Sample changes for the chat view.",
     "checks": [
       {
-        "name": "Release notes",
-        "state": "cancelled",
-        "startedAt": "2026-12-28T04:31:31Z",
-        "completedAt": "2026-12-28T04:31:31Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52224770832/job/161498720526"
-      },
-      {
-        "name": "Detect changed areas",
-        "state": "passed",
-        "startedAt": "2026-12-28T04:31:37Z",
-        "completedAt": "2026-12-28T04:31:46Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52224770964/job/161498722023"
-      },
-      {
-        "name": "Release notes",
-        "state": "passed",
-        "startedAt": "2026-12-28T04:31:39Z",
-        "completedAt": "2026-12-28T04:31:53Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52224771866/job/161498727590"
+        "name": "Test",
+        "state": "failed",
+        "startedAt": null,
+        "completedAt": null,
+        "url": ""
       }
     ],
     "files": [
       {
-        "path": "apps/auth-api/package.json",
+        "path": "src/chat.ts",
         "status": "modified",
         "additions": 1,
         "deletions": 1,
-        "patch": "@@ -42,7 +42,7 @@\n     \"effect\": \"catalog:\"\n   },\n   \"devDependencies\": {\n-    \"@cloudflare/vite-plugin\": \"1.65.0\",\n+    \"@cloudflare/vite-plugin\": \"1.72.4\",\n     \"@cloudflare/workers-types\": \"catalog:\",\n     \"@solidjs/vite-plugin\": \"catalog:\",\n     \"@tailwindcss/vite\": \"catalog:\","
-      },
-      {
-        "path": "apps/auth-api/src/routes/app-preview.lazy.tsx",
-        "status": "modified",
-        "additions": 1,
-        "deletions": 1,
-        "patch": "@@ -15,7 +15,7 @@ const OpenBotPlayground = lazy(() =>\n \n export const Route = createLazyFileRoute(\"/app-preview\")({ component: AppPreviewPage });\n \n-export function AppPreviewPage() {\n+function AppPreviewPage() {\n   const [mounted, setMounted] = createSignal(false);\n   onSettled(() => {\n     setMounted(true);"
-      },
-      {
-        "path": "bun.lock",
-        "status": "modified",
-        "additions": 245,
-        "deletions": 167,
-        "patch": ""
+        "patch": "@@ -1 +1 @@\n-const gap = 2;\n+const gap = 4;"
       }
     ],
-    "commits": [
-      {
-        "sha": "0d358d6",
-        "title": "Update the build and test tools",
-        "at": "2026-12-28T04:25:32Z"
-      }
-    ],
-    "comments": []
-  },
-  {
-    "repository": "stevmolina/pokebots",
-    "number": 813,
-    "title": "Bump the compatible-updates group across 1 directory with 95 updates",
-    "url": "https://github.com/stevmolina/pokebots/pull/813",
-    "state": "open",
-    "draft": false,
-    "author": "dependabot",
-    "head": "dependabot/bun/compatible-updates-7490b22358",
-    "base": "main",
-    "createdAt": "2026-12-27T23:05:17Z",
-    "updatedAt": "2026-12-28T03:32:31Z",
-    "mergedAt": null,
-    "mergedBy": null,
-    "additions": 1167,
-    "deletions": 717,
-    "changedFiles": 6,
-    "mergeable": "blocked",
-    "autoMerge": false,
-    "labels": ["dependencies", "javascript"],
-    "body": "Bumps the compatible-updates group with 95 updates in the / directory:\n\n| Package | From | To |\n| --- | --- | --- |\n| [@1password/sdk](https://github.com/1Password/onepassword-sdk-js/tree/HEAD/client) | `0.5.0` | `0.6.0` |\n| [@anthropic-ai/claude-agent-sdk](https://github.com/anthropics/claude-agent-sdk-typescript) | `0.3.309` | `0.3.358` |\n| [@limrun/api](https://github.com/limrun-inc/typescript-sdk) | `0.85.0` | `0.106.1` |\n| [@modelcontextprotocol/client](https://github.com/modelcontextprotocol/typescript-sdk) | `2.4.0` | `2.6.0` |\n| [@modelcontextprotocol/sdk](https://github.com/modelcontextprotocol/typescript-sdk) | `1.32.1` | `1.32.3` |\n| [@muse-code/sdk](https://github.com/meta-models",
-    "checks": [
-      {
-        "name": "Release notes",
-        "state": "failed",
-        "startedAt": "2026-12-28T03:32:42Z",
-        "completedAt": "2026-12-28T03:32:54Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52217615520/job/161475798269"
-      },
-      {
-        "name": "Detect changed areas",
-        "state": "passed",
-        "startedAt": "2026-12-28T03:32:41Z",
-        "completedAt": "2026-12-28T03:32:51Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52217615529/job/161475798044"
-      },
-      {
-        "name": "Check",
-        "state": "failed",
-        "startedAt": "2026-12-28T03:32:59Z",
-        "completedAt": "2026-12-28T03:33:35Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52217615529/job/161475908311"
-      }
-    ],
-    "files": [],
-    "commits": [
-      {
-        "sha": "4511b53",
-        "title": "Bump the compatible-updates group across 1 directory with 95 updates",
-        "at": "2026-12-28T03:32:28Z"
-      }
-    ],
-    "comments": []
-  },
-  {
-    "repository": "stevmolina/pokebots",
-    "number": 824,
-    "title": "Reduce repeated chat transfers and measure delays on slow connections",
-    "url": "https://github.com/stevmolina/pokebots/pull/824",
-    "state": "merged",
-    "draft": false,
-    "author": "stevmolina",
-    "head": "perf/slow-network",
-    "base": "main",
-    "createdAt": "2026-12-28T03:11:38Z",
-    "updatedAt": "2026-12-28T03:18:12Z",
-    "mergedAt": "2026-12-28T03:18:10Z",
-    "mergedBy": "stevmolina",
-    "additions": 884,
-    "deletions": 124,
-    "changedFiles": 23,
-    "mergeable": "blocked",
-    "autoMerge": false,
-    "labels": [],
-    "body": "## Linked issue\n\nReported during slow-network testing. No linked issue.\n\n## Type of change\n\n- [x] Bug fix\n- [x] Small improvement or alignment, with no change to how a feature works\n\n## What changed\n\nDesktop, web and mobile can reuse a page on a joined server when the authorized page still matches. The host checks each request and sends the current read position. The optional protocol 10 capability needs both ends to update. Older clients continue to receive full pages. Desktop sends the feature list once per ordered channel during a burst. Mobile uses the existing task summary and skips extra reads for empty lists.\n\nLocal diagnostics separate preparation, exchange, host and completion times",
-    "checks": [
-      {
-        "name": "Detect changed areas",
-        "state": "passed",
-        "startedAt": "2026-12-28T03:11:48Z",
-        "completedAt": "2026-12-28T03:11:58Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52215000531/job/161467432583"
-      },
-      {
-        "name": "Release notes",
-        "state": "passed",
-        "startedAt": "2026-12-28T03:11:48Z",
-        "completedAt": "2026-12-28T03:12:00Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52215000481/job/161467432285"
-      },
-      {
-        "name": "Check",
-        "state": "passed",
-        "startedAt": "2026-12-28T03:12:05Z",
-        "completedAt": "2026-12-28T03:15:20Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52215000531/job/161467545831"
-      }
-    ],
-    "files": [
-      {
-        "path": "PRIVACY.md",
-        "status": "modified",
-        "additions": 7,
-        "deletions": 2,
-        "patch": "@@ -550,8 +550,13 @@ another account signs in, when the server leaves your list, and when the server\n you delete messages, clear a chat, or delete a side thread or an agent, the app deletes that copy too.\n When this happens on another device, the app changes or deletes the copy after the server tells it, usually\n in less than a minute, or after the app connects to that server again. **While the app cannot reach the server, a\n-message that was deleted on another device can still show in the copy."
-      },
-      {
-        "path": "apps/mobile/changelog.d/slow-network.md",
-        "status": "added",
-        "additions": 3,
-        "deletions": 0,
-        "patch": "@@ -0,0 +1,3 @@\n+### Changed\n+\n+- The chat list uses fewer requests. Update the server too for smaller transfers when you read a chat again."
-      },
-      {
-        "path": "apps/mobile/src/features/workspace/components/remote-team-transport.tsx",
-        "status": "modified",
-        "additions": 13,
-        "deletions": 7,
-        "patch": "@@ -13,6 +13,7 @@ import { sourceText } from \"@pokebots/i18n/source\";\n import type { RemoteTeamDirectoryClient } from \"@pokebots/team-client\";\n import { runTeamEffect } from \"@pokebots/team-client\";\n import { bytesToBase64 } from \"@pokebots/team-client/base64\";\n+import { hashServerId } from \"@pokebots/team-client/connection-log\";\n import {\n   createRemoteCommandMailbox,\n   type RemoteDownloadProgress,\n@@ -27,7 +28,9 @@ import {\n   type RemoteUploadProgress,\n } from \"@pokebots/team-client/remote-"
-      }
-    ],
-    "commits": [
-      {
-        "sha": "f31ad53",
-        "title": "Reduce repeated chat transfers and measure delays on slow connections",
-        "at": "2026-12-28T03:11:21Z"
-      }
-    ],
-    "comments": []
-  },
-  {
-    "repository": "stevmolina/pokebots",
-    "number": 823,
-    "title": "Change reasoning effort with Shift+↑ and Shift+↓ in an empty chat",
-    "url": "https://github.com/stevmolina/pokebots/pull/823",
-    "state": "merged",
-    "draft": false,
-    "author": "stevmolina",
-    "head": "feat/effort-keys",
-    "base": "main",
-    "createdAt": "2026-12-28T02:56:39Z",
-    "updatedAt": "2026-12-28T03:04:19Z",
-    "mergedAt": "2026-12-28T03:04:18Z",
-    "mergedBy": "stevmolina",
-    "additions": 91,
-    "deletions": 13,
-    "changedFiles": 9,
-    "mergeable": "blocked",
-    "autoMerge": true,
-    "labels": [],
-    "body": "## Linked issue\nRequested by Steven for Pokebots. [Reference clip](https://x.com/jinjingliang/status/2137232792761372993)\n\n## Type of change\n- [x] New keyboard shortcut\n\n## What changed\nShift+↑ and Shift+↓ move one level within the active model’s supported efforts. The shortcut stops at either end. It uses the current chat or side thread picker. A draft keeps normal text selection. The model chip shows the animated effort where space permits.\n\nDesktop and web use the same control on local and joined servers. Native mobile is unchanged.\n\n## Verification\n- [x] Changed files passed check:paths. Four existing CSS specificity warnings refer to unchanged rules.\n- [x] The new composer-caret-e2e cas",
-    "checks": [
-      {
-        "name": "Detect changed areas",
-        "state": "passed",
-        "startedAt": "2026-12-28T02:58:22Z",
-        "completedAt": "2026-12-28T02:58:33Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52213275145/job/161462094057"
-      },
-      {
-        "name": "Release notes",
-        "state": "passed",
-        "startedAt": "2026-12-28T02:57:53Z",
-        "completedAt": "2026-12-28T02:58:05Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52213275120/job/161461919359"
-      },
-      {
-        "name": "Check",
-        "state": "passed",
-        "startedAt": "2026-12-28T02:58:39Z",
-        "completedAt": "2026-12-28T03:01:18Z",
-        "url": "https://github.com/stevmolina/pokebots/actions/runs/52213275145/job/161462208266"
-      }
-    ],
-    "files": [],
-    "commits": [
-      {
-        "sha": "a61fd2b",
-        "title": "Change reasoning effort with Shift and the arrow keys in an empty com…",
-        "at": "2026-12-28T02:52:38Z"
-      },
-      {
-        "sha": "ad9ff9d",
-        "title": "Check effort limits and draft selection in the desktop and web composers",
-        "at": "2026-12-28T02:55:07Z"
-      },
-      {
-        "sha": "9f837f7",
-        "title": "Put the effort shortcut under Added in the release notes",
-        "at": "2026-12-28T02:57:39Z"
-      }
-    ],
-    "comments": []
+    "commits": [],
+    "comments": [],
+    "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   }
 ]

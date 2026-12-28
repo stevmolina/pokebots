@@ -64,7 +64,7 @@ export type PullRequestMergeMethod = "squash" | "merge" | "rebase";
 export interface PullRequestSource {
   write?: () => boolean;
   status?: () => "loading" | "offline" | "limited" | "access" | "signin" | "changed" | "refused" | "uncertain" | null;
-  watch?: (key: string) => () => void;
+  watch?: (key: string, card?: boolean) => () => void;
   files?: (key: string) => Promise<void>;
   list: () => readonly PullRequest[];
   find: (key: string) => PullRequest | undefined;

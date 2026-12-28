@@ -4,18 +4,13 @@ import type { PullRequestSource } from "@pokebots/ui/features/pull-requests/pull
 import { createSignal } from "solid-js";
 
 type Pull = PullResult["pulls"][number];
-type Read = "list" | "detail" | "files";
-const [preview, setPreview] = createSignal<PullRequestSource | null>(null);
-export { preview };
-export function setPullRequestSource(source: PullRequestSource | null) {
-  setPreview(() => source);
-}
-
+type Read = "summary" | "list" | "detail" | "files";
 export function liveSource(call: (input: PullInput) => Promise<PullResult>): PullRequestSource {
   const [items, setItems] = createSignal(new Map<string, Pull>());
   const [write, setWrite] = createSignal(false);
   const [status, setStatus] = createSignal<PullResult["error"] | "loading">(null);
   const watches = new Map<string, number>();
+  const details = new Set<string>();
   const pending = new Map<string, Promise<void>>();
   let timer: number | undefined;
   let generation = 0;
@@ -25,19 +20,19 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
     const current = pending.get(id);
     if (current) return current;
     const version = generation;
-    if (!key || !items().has(key)) setStatus("loading");
+    if (mode !== "summary") setStatus("loading");
     const task = Promise.resolve().then(async () => {
       try {
         const result = await call(decodePullInput(mode === "list" ? { action: "list" } : { action: mode, key }));
         if (version !== generation) return;
-        setWrite(result.write);
+        if (mode !== "summary") setWrite(result.write && !result.error);
         const next = new Map(items());
         if (result.error === "access" && key) next.delete(key);
         for (const pull of result.pulls) {
           const k = pullRequestKey(pull);
           if (key && k !== key) continue;
           const old = next.get(k);
-          if (mode === "list" && old?.sha === pull.sha && watches.has(k)) continue;
+          if ((mode === "list" || mode === "summary") && old && details.has(k)) continue;
           if (mode === "detail" && old?.sha === pull.sha) pull.files = old.files;
           next.set(k, pull);
         }
@@ -46,9 +41,9 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
             if (!watches.has(k) && !result.pulls.some((p) => pullRequestKey(p) === k)) next.delete(k);
         for (const k of next.keys()) if (next.size > 60 && !watches.has(k)) next.delete(k);
         setItems(next);
-        setStatus(result.error);
+        if (mode !== "summary") setStatus(result.error);
       } catch {
-        if (version === generation) setStatus("offline");
+        if (version === generation && mode !== "summary") setStatus("offline");
       } finally {
         if (version === generation) pending.delete(id);
       }
@@ -67,19 +62,21 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
           : !key && [...items().values()].some((x) => x.state === "open" && x.mergeable === "blocked"))
       )
         continue;
-      void read(key, key ? "detail" : "list");
+      void read(key, key ? (details.has(key) ? "detail" : "summary") : "list");
     }
   }
   const focus = () => refresh();
-  function watch(key: string) {
+  function watch(key: string, card = false) {
+    if (key && !card) details.add(key);
     if (!watches.size) {
       window.addEventListener("focus", focus);
       document.addEventListener("visibilitychange", focus);
       timer = window.setInterval(() => refresh(true), 45000);
     }
     watches.set(key, (watches.get(key) ?? 0) + 1);
-    void read(key, key ? "detail" : "list");
+    void read(key, key ? (details.has(key) ? "detail" : "summary") : "list");
     return () => {
+      if (!card) details.delete(key);
       const n = (watches.get(key) ?? 1) - 1;
       if (n) watches.set(key, n);
       else watches.delete(key);

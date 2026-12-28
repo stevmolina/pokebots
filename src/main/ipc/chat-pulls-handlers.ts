@@ -8,11 +8,11 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ChatPulls } from "../chat-pulls";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
-import type { ShiplyIpcDependencies } from "./shiply-handlers";
+import type { RemoteServerManager } from "../remote-server-manager";
 
 export function chatPullsHandlers(
   service: ChatPulls,
-  servers: ShiplyIpcDependencies["remoteServers"],
+  servers: Pick<RemoteServerManager, "supportsCapability" | "request">,
 ): Pick<IpcGroupHandlers, "chatPulls"> {
   return {
     chatPulls: {

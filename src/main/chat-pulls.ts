@@ -92,7 +92,8 @@ export class ChatPulls {
         }
       } else {
         if (!keys.has(input.key)) throw new Problem("access");
-        if (input.action === "detail" || input.action === "files")
+        if (input.action === "summary") result.pulls.push(await this.#read(input.key, "list"));
+        else if (input.action === "detail" || input.action === "files")
           result.pulls.push(await this.#read(input.key, input.action));
         else {
           if (!write) throw new Problem("access");

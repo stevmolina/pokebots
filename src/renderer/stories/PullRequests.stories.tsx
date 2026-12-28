@@ -1,29 +1,14 @@
 import type { ConversationMessage } from "@pokebots/contracts/ipc";
-import { pullRequestKey } from "@pokebots/ui/features/pull-requests/pull-request-model";
-import type { PullRequest } from "@pokebots/ui/features/pull-requests/pull-request-types";
-import { createSignal, onCleanup } from "solid-js";
+import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { App } from "../src/App";
-import { setPullRequestSource } from "../src/features/pull-requests/pull-requests-port";
+
 import { LEFT_PANEL_COLLAPSED_STORAGE_KEY } from "../src/layout-constants";
 import { STORY_AGENT_SUMMARIES, STORY_SNAPSHOTS } from "./fixtures";
 import { PrototypeApp } from "./prototype-support";
 import recorded from "./pull-request-fixtures.json";
 
-/** Pull requests of stevmolina/pokebots, read from GitHub on 2026-12-28. Changes stay in this page. */
-const RECORDED = (recorded as PullRequest[]).map((pull) =>
-  // `?running` shows the state before the check failed. No recorded pull request was in it.
-  pull.number === 825 && new URLSearchParams(window.location.search).has("running")
-    ? {
-        ...pull,
-        checks: pull.checks.map((check) =>
-          check.state === "failed" ? { ...check, state: "running" as const } : check,
-        ),
-      }
-    : pull,
-);
-
-const REPO = "https://github.com/stevmolina/pokebots/pull";
+const REPO = "https://github.com/demo/chat/pull";
 const message = (id: string, author: "user" | "assistant", text: string, createdAt: string): ConversationMessage => ({
   id,
   author,
@@ -33,19 +18,19 @@ const message = (id: string, author: "user" | "assistant", text: string, created
   status: "completed",
 });
 
-/** The chat is sample text. The pull requests in it are real. */
+/** The chat and pull requests use sample data. */
 const MESSAGES = [
-  message("pr-1", "user", "Where are we with the Bot OS switch and the tool updates?", "2026-12-28T04:36:00.000Z"),
+  message("pr-1", "user", "Where are we with the spacing change and the tool updates?", "2026-12-28T04:36:00.000Z"),
   message(
     "pr-2",
     "assistant",
-    `Here is the Bot OS switch: [Let Bot OS manage your bots](${REPO}/822)`,
+    `Here is the spacing change: [Adjust chat spacing](${REPO}/1)`,
     "2026-12-28T04:36:20.000Z",
   ),
   message(
     "pr-3",
     "assistant",
-    `And the tool update: [Update the build and test tools](${REPO}/825)`,
+    `And the tool update: [Update the build and test tools](${REPO}/2)`,
     "2026-12-28T04:36:40.000Z",
   ),
 ];
@@ -61,38 +46,27 @@ const AGENTS = STORY_AGENT_SUMMARIES.map((agent) =>
     : agent,
 );
 
-const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export function PullRequestApp() {
   window.localStorage.setItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY, "false");
-  const [pulls, setPulls] = createSignal<readonly PullRequest[]>(RECORDED);
-  const change = (key: string, update: (pull: PullRequest) => PullRequest) =>
-    setPulls((list) => list.map((pull) => (pullRequestKey(pull) === key ? update(pull) : pull)));
-  setPullRequestSource({
-    list: pulls,
-    find: (key) => pulls().find((pull) => pullRequestKey(pull) === key),
-    merge: async (key) => {
-      await pause(900);
-      const now = new Date().toISOString();
-      change(key, (pull) => ({ ...pull, state: "merged", mergedAt: now, mergedBy: "stevmolina" }));
-    },
-    setAutoMerge: async (key, on) => {
-      await pause(300);
-      change(key, (pull) => ({ ...pull, autoMerge: on }));
-    },
-    comment: async (key, body) => {
-      change(key, (pull) => ({
-        ...pull,
-        comments: [...pull.comments, { author: "stevmolina", body, at: new Date().toISOString() }],
-      }));
-    },
-  });
-  onCleanup(() => {
-    setPullRequestSource(null);
-  });
+  const data = decodePullResult({ pulls: recorded, write: true, error: null });
   const chief = STORY_SNAPSHOTS.chief;
   return (
     <PrototypeApp
+      setup={(mock) => {
+        mock.api.chatPulls.run = async (input) => {
+          if (input.action === "list") return data;
+          const pull = data.pulls.find((p) => `${p.repository}#${p.number}` === input.key);
+          if (!pull) return { ...data, pulls: [], error: "access" };
+          if (input.action === "merge") {
+            pull.state = "merged";
+            pull.mergedAt = new Date().toISOString();
+          }
+          if (input.action === "enable" || input.action === "disable") pull.autoMerge = input.action === "enable";
+          if (input.action === "comment")
+            pull.comments.push({ author: "demo", body: input.body, at: new Date().toISOString() });
+          return { ...data, pulls: [{ ...pull }] };
+        };
+      }}
       options={{
         agents: AGENTS,
         queues: {},

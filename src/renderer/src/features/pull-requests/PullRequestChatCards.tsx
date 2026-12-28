@@ -16,7 +16,7 @@ export function PullRequestChatCards(props: {
   createEffect(
     () => [props.source, keys()] as const,
     ([source, ids]) => {
-      const stops = ids.map((key) => source?.watch?.(key));
+      const stops = ids.map((key) => source?.watch?.(key, true));
       return () => {
         for (const stop of stops) stop?.();
       };
