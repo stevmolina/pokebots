@@ -497,6 +497,8 @@ export const messages = {
   "chat.activity.workingIn": "正在 {channel} 中工作",
   "chat.actions.reactionFailed": "无法更新回应，请重试。",
   "chat.actions.copyFailed": "无法复制消息。",
+  "chat.preview.startLoading": "正在加载此消息的开头。",
+  "chat.preview.copyLater": "此消息仍在加载。请在加载完成后复制。",
   "chat.unread.markReadFailed": "无法标为已读。",
   "chat.suggestion.installNamed": "安装 {name}",
   "chat.suggestion.install": "安装",

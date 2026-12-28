@@ -19,6 +19,7 @@
     "./remote-recovery": "./src/remote-recovery.ts",
     "./connection-log": "./src/connection-log.ts",
     "./conversation-page-reuse": "./src/conversation-page-reuse.ts",
+    "./conversation-preview": "./src/conversation-preview.ts",
     "./request-id": "./src/request-id.ts",
     "./sync-marks": "./src/sync-marks.ts",
     "./retry-operation-id": "./src/retry-operation-id.ts",

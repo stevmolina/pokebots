@@ -755,6 +755,7 @@ const agentGroup = bridgeGroup(IPC_ENDPOINTS.agent, {
   readConversation: decodeConversation,
   readConversationPage: decodeConversationPageFromMain,
   readSavedConversationPage: decodeSavedConversationPage,
+  readConversationPreview: decodeSavedConversationPage,
   searchConversationMessages: decodeConversationSearchPageFromMain,
   openMessageLink: decodeMcpSignInRelayPage,
   pasteMessageLink: decodeVoid,

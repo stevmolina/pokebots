@@ -3,6 +3,7 @@ import { serverInstallEvent } from "@pokebots/contracts/hosted-servers";
 import type {
   ClientAgentSummary,
   ConversationMessage,
+  ConversationPreview,
   ConversationSearchPage,
   QueueDeliveryStatus,
 } from "@pokebots/contracts/ipc";
@@ -198,6 +199,12 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     ...(message.trace === undefined ? {} : { trace: message.trace }),
     ...(status === undefined ? {} : { status }),
   };
+}
+
+/** `message` as a preview of its chat shows it: a message with only its end says so in its text. */
+export function inPreview(message: AgentMessage, preview: ConversationPreview): AgentMessage {
+  if (message.id !== preview.partial?.messageId) return message;
+  return { ...message, partial: true, body: `_${currentText().t("chat.preview.startLoading")}_\n\n${message.body}` };
 }
 
 /**

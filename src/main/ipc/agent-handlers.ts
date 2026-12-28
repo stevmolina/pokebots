@@ -1432,6 +1432,11 @@ export function agentIpcHandlers({
         remote: ({ agentId, taskId }, serverId) =>
           runCauseEffect(remoteServers.readSavedConversationPage(agentId, taskId ?? null, serverId)),
       }),
+      readConversationPreview: scopedHandler(parseAgentId, {
+        // Local only: this computer reads the full page of its own chats at once.
+        local: async () => null,
+        remote: (agentId, serverId) => runCauseEffect(remoteServers.readConversationPreview(agentId, serverId)),
+      }),
       openMessageLink: scopedHandler(parseOpenMessageLink, {
         local: async ({ url }) => {
           await openHttpLink(url, openExternal);

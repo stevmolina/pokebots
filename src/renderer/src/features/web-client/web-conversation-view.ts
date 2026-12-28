@@ -9,7 +9,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { createEffect, createMemo, createProjection, createSignal, mapArray } from "solid-js";
-import { toAgentMessage, toAgentMessages } from "../../app-message-projection";
+import { inPreview, toAgentMessage, toAgentMessages } from "../../app-message-projection";
 import type { createRemoteAgentAdmin } from "../agents/remote-agent-admin";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import type { PromptAnswerOptions } from "../conversation/conversation-types";
@@ -114,9 +114,14 @@ export function createWebConversationView(options: {
       questions: message.questionPrompt.questions,
     };
   });
-  const storedMessages = () => workspace.conversation()?.page?.messages ?? [];
-  const row = (message: ConversationMessage) =>
-    withoutPreviewUrls(toAgentMessage(message, workspace.state.selectedId ?? undefined));
+  /** The page of the chat, or its preview while the first page loads. */
+  const shownPage = () => workspace.conversation()?.page ?? workspace.conversation()?.preview;
+  const storedMessages = () => shownPage()?.messages ?? [];
+  const row = (message: ConversationMessage) => {
+    const converted = withoutPreviewUrls(toAgentMessage(message, workspace.state.selectedId ?? undefined));
+    const preview = shownPage()?.preview;
+    return preview ? inPreview(converted, preview) : converted;
+  };
   /**
    * One row per stored message, each in its own memo: a stream chunk changes the text of one message,
    * and only that message is converted again.
@@ -135,7 +140,7 @@ export function createWebConversationView(options: {
    */
   const messages = createProjection<AgentMessage[]>(
     () => {
-      const page = workspace.conversation()?.page;
+      const page = shownPage();
       const conversation = page ? `${page.agentId}:${page.threadId ?? ""}` : undefined;
       if (options.paused?.() && conversation !== undefined && conversation === shownConversation) return;
       shownConversation = conversation;
@@ -159,7 +164,7 @@ export function createWebConversationView(options: {
   });
   /** The replied-to messages that are not on the loaded pages. The host sends them with each page. */
   const messageReferences = createMemo(() => {
-    const page = workspace.conversation()?.page;
+    const page = shownPage();
     if (!page) return {};
     return Object.fromEntries(
       Object.entries(page.references).map(([id, reference]) => [

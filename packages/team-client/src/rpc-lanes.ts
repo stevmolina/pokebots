@@ -26,6 +26,7 @@ import { BROWSER_PROXIES_ROUTES } from "@pokebots/contracts/team-protocol/browse
 import { CHANNEL_PICTURE_ROUTES } from "@pokebots/contracts/team-protocol/channel-picture-v1";
 import { CHANNEL_ROUTES } from "@pokebots/contracts/team-protocol/channels-v1";
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@pokebots/contracts/team-protocol/conversation-file-search-v1";
+import { isConversationPreviewPath } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@pokebots/contracts/team-protocol/instance-transfer-v1";
@@ -162,6 +163,8 @@ export function isBulkRpcPath(path: string, method = "GET"): boolean {
   const verb = method.toUpperCase();
   const pathname = routePathname(path);
   if (verb === "GET") {
+    // A preview is small, and the reader waits for it: it must not queue behind the full page.
+    if (isConversationPreviewPath(path)) return false;
     return BULK_GET_PATHS.has(pathname) || BULK_GET_PATTERNS.some((pattern) => pattern.test(pathname));
   }
   if (verb === "POST") {

@@ -116,6 +116,7 @@ import { CONVERSATION_DELTA_TYPE_CAPABILITY } from "./conversation-delta-type-v1
 import { CONVERSATION_FILE_SEARCH_CAPABILITY } from "./conversation-file-search-v1";
 import { CONVERSATION_PAGE_DELTA_CAPABILITY } from "./conversation-page-delta-v1";
 import { CONVERSATION_PAGE_REUSE_CAPABILITY } from "./conversation-page-reuse-v1";
+import { CONVERSATION_PREVIEW_CAPABILITY } from "./conversation-preview-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "./conversation-unread-from-v1";
 import { CRM_CAPABILITY } from "./crm-v1";
 import { CUSTOM_AGENTS_CAPABILITY } from "./custom-agents-v1";
@@ -963,6 +964,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],
   [MOBILE_CONNECTION_METRICS_CAPABILITY, V10],
   [CONVERSATION_PAGE_DELTA_CAPABILITY, V10],
+  [CONVERSATION_PREVIEW_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

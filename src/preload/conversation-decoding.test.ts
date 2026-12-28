@@ -43,8 +43,15 @@ describe("saved conversation page decoding", () => {
     expect(decodeSavedConversationPage(null)).toBeNull();
   });
 
+  it("keeps the marks of a partial preview", () => {
+    const preview = { partial: { messageId: "message-1", textLength: 9_000 }, trimmed: ["message-1"] };
+    expect(decodeSavedConversationPage({ ...page, preview })).toEqual({ ...page, preview });
+  });
+
   it("rejects a page with parts that are not valid", () => {
     for (const invalid of [
+      { ...page, preview: { partial: null } },
+      { ...page, preview: { partial: { messageId: "message-1", textLength: "9000" }, trimmed: [] } },
       undefined,
       "page",
       { ...page, agentId: 1 },

@@ -70,7 +70,26 @@ export class MobileConversationStore {
   /** True when the chat already holds `revision` of `threadId` (any thread when omitted), so a page read adds nothing. */
   holdsRevision(agentId: string, revision: number, threadId?: string | null) {
     const entry = this.get(agentId);
-    return Boolean(entry && entry.revision >= revision && (threadId === undefined || entry.threadId === threadId));
+    return Boolean(
+      entry && !entry.preview && entry.revision >= revision && (threadId === undefined || entry.threadId === threadId),
+    );
+  }
+
+  /** True for a chat that opens with nothing to show, so a preview is worth its request. */
+  wantsPreview(agentId: string) {
+    return this.isObserved(agentId) && !this.get(agentId) && !this.#loads.has(agentId);
+  }
+
+  /** Shows the newest messages while the full page loads. After that page, or without a read of it, it is dropped. */
+  applyPreview(page: ConversationPage) {
+    if (!page.preview || this.get(page.agentId) || !this.#loads.has(page.agentId)) return;
+    this.#publish(page.agentId, { ...page, olderLoading: false, olderError: false, detached: false });
+  }
+
+  /** The loaded messages of a chat. A preview is not a loaded chat: the next page replaces it. */
+  #loaded(agentId: string) {
+    const entry = this.get(agentId);
+    return entry?.preview ? undefined : entry;
   }
 
   /** A new connection can have missed events, so each chat loads again before it counts as current. */
@@ -140,7 +159,8 @@ export class MobileConversationStore {
     this.#liveDeltas.clear();
     this.#olderLoads.clear();
     for (const [id, entry] of this.#entries) {
-      if (entry.olderLoading) this.#publish(id, { ...entry, olderLoading: false }, false);
+      if (entry.preview) this.remove(id);
+      else if (entry.olderLoading) this.#publish(id, { ...entry, olderLoading: false }, false);
     }
   }
 
@@ -187,14 +207,14 @@ export class MobileConversationStore {
 
   /** Shows a chat from the phone's cache. A chat that is already loaded stays. */
   restore(page: ConversationPage) {
-    if (this.get(page.agentId)) return;
+    if (this.#loaded(page.agentId)) return;
     this.applyPage(page);
     this.#cached.add(page.agentId);
   }
 
   /** The chat as the phone keeps it: the last latest page and the messages after it. */
   cachedPage(agentId: string): ConversationPage | undefined {
-    const current = this.get(agentId);
+    const current = this.#loaded(agentId);
     const entry = current && !current.detached ? this.#trim(agentId, current) : undefined;
     if (!entry) return undefined;
     const { olderLoading: _loading, olderError: _error, detached: _detached, ...page } = entry;
@@ -204,7 +224,7 @@ export class MobileConversationStore {
   /** `attach` lets a latest page replace a window around a searched message. */
   applyPage(page: ConversationPage, cursor?: string, attach = false) {
     if (cursor) this.flush();
-    const current = this.get(page.agentId);
+    const current = this.#loaded(page.agentId);
     if (cursor && (!current || current.threadId !== page.threadId || current.pageInfo.olderCursor !== cursor)) return;
     const live = cursor ? undefined : this.#liveDeltas.get(page.agentId);
     if (!cursor && current && page.revision < (live?.base ?? current.revision) && !this.#cached.has(page.agentId))
@@ -281,7 +301,7 @@ export class MobileConversationStore {
   /** Puts the host's copy of one loaded message in place, from a page around it. The window stays as it is. */
   replaceMessage(page: ConversationPage, messageId: string) {
     this.flush();
-    const current = this.get(page.agentId);
+    const current = this.#loaded(page.agentId);
     const message = page.messages.find((candidate) => candidate.id === messageId);
     if (!current || !message || current.threadId !== page.threadId || page.revision < current.revision) return;
     const index = current.messages.findIndex((candidate) => candidate.id === messageId);
@@ -299,7 +319,7 @@ export class MobileConversationStore {
     // A reader who left the chat does not need it, and the next one opens at the latest message.
     if (!this.isObserved(page.agentId)) return;
     this.flush();
-    const current = this.get(page.agentId);
+    const current = this.#loaded(page.agentId);
     const indices =
       current && !current.detached && current.threadId === page.threadId ? this.#indices.get(page.agentId) : undefined;
     const overlap = indices ? page.messages.findIndex((message) => indices.has(message.id)) : -1;
@@ -353,6 +373,8 @@ export class MobileConversationStore {
           if (this.#loads.get(agentId) === load) {
             this.#loads.delete(agentId);
             this.#liveDeltas.delete(agentId);
+            // The full page did not come, so the chat has no messages that it can keep up to date.
+            if (this.get(agentId)?.preview) this.remove(agentId);
             // The held deltas apply after the page, also when the page is older than the window and changes nothing.
             if (this.#deltas.has(agentId)) this.flush();
           }
@@ -363,7 +385,7 @@ export class MobileConversationStore {
   }
 
   async loadOlder(agentId: string, read: ReadPage, isCurrent: () => boolean) {
-    const current = this.get(agentId);
+    const current = this.#loaded(agentId);
     const cursor = current?.pageInfo.olderCursor;
     if (!current || current.olderLoading || !current.pageInfo.hasOlder || !cursor) return;
     const token = Symbol();
@@ -423,7 +445,7 @@ export class MobileConversationStore {
         live.applied.push(...deltas);
         this.#liveDeltas.set(agentId, live);
       }
-      if (!current || !indices) continue;
+      if (!current || current.preview || !indices) continue;
       let revision = current.revision;
       let threadId = current.threadId;
       let activeTurnId = current.activeTurnId;

@@ -174,7 +174,7 @@ export class RemoteConversationCache {
     return Effect.forEach(
       updates,
       ({ ticket, page }) =>
-        this.#hasCopy(ticket.key).pipe(
+        this.hasCopy(ticket.key).pipe(
           Effect.flatMap((has) => {
             const write = has ? this.save(ticket, page) : Effect.void;
             return now ? Effect.void : write;
@@ -184,7 +184,8 @@ export class RemoteConversationCache {
     );
   }
 
-  #hasCopy(key: SavedConversationKey): Effect.Effect<boolean> {
+  /** Whether there is a copy of this chat, without a read of it. */
+  hasCopy(key: SavedConversationKey): Effect.Effect<boolean> {
     if (this.#memory.has(memoryKey(key))) return Effect.succeed(true);
     if (!this.#canPersist()) return Effect.succeed(false);
     const file = join(this.#serverDirectory(hash(key.account), key.serverId), fileName(key));

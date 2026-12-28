@@ -747,6 +747,8 @@ export const messages = {
   "chat.activity.workingIn": "يعمل في {channel}",
   "chat.actions.reactionFailed": "تعذّر تحديث التفاعل. حاول مرة أخرى.",
   "chat.actions.copyFailed": "تعذّر نسخ الرسالة.",
+  "chat.preview.startLoading": "يجري تحميل بداية هذه الرسالة.",
+  "chat.preview.copyLater": "لا تزال هذه الرسالة قيد التحميل. انسخها عند اكتمالها.",
   "chat.unread.markReadFailed": "تعذّر تعليم الرسائل كمقروءة.",
   "chat.suggestion.installNamed": "تثبيت {name}",
   "chat.suggestion.install": "تثبيت",

@@ -124,6 +124,8 @@ export type ChatMessage =
       mine?: boolean;
       superseded?: boolean;
       body: string;
+      /** The body is only the end of the text: the rest is still loading. */
+      partial?: true;
       streaming: boolean;
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null;

@@ -178,6 +178,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "تقتصر المعاينة على أول {rows} صف و{columns} عمود.",
   "mobile.chat.copyFailedMessage": "حاول مرة أخرى.",
   "mobile.chat.message.copyFailed": "تعذّر نسخ الرسالة",
+  "mobile.chat.message.startLoading": "يجري تحميل بداية هذه الرسالة.",
   "mobile.chat.question.answerCancelled": "ملغاة",
   "mobile.chat.question.answerExpired": "منتهية الصلاحية",
   "mobile.chat.question.answerSkipped": "تم التخطي",

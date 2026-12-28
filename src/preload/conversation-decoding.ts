@@ -64,6 +64,7 @@ import {
   type AgentActiveQueues,
   decodeAgentActiveQueues,
 } from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
+import { conversationPreviewOf } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 
 export function decodeAttachmentDownloadProgress(value: unknown): AttachmentDownloadProgress {
   const progress = decodeRecord(value, "attachment download progress");
@@ -124,6 +125,7 @@ export function decodeConversationPageFromMain(value: unknown): ConversationPage
     throw new Error("Invalid conversation page response.");
   }
   const pageInfo = decodeRecord(value.pageInfo, "conversation page info");
+  const preview = conversationPreviewOf(value);
   return {
     agentId: value.agentId,
     threadId: nullableString(value, "threadId"),
@@ -137,6 +139,7 @@ export function decodeConversationPageFromMain(value: unknown): ConversationPage
       ...optionalHistoryExtent(pageInfo),
     },
     ...(value.readState === undefined ? {} : { readState: decodeReadState(value.readState) }),
+    ...(preview ? { preview } : {}),
   };
 }
 

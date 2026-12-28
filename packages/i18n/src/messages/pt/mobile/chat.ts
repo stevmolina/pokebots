@@ -103,6 +103,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "Prévia limitada às primeiras {rows} linhas e {columns} colunas.",
   "mobile.chat.copyFailedMessage": "Tente novamente.",
   "mobile.chat.message.copyFailed": "Não foi possível copiar a mensagem",
+  "mobile.chat.message.startLoading": "O início desta mensagem está carregando.",
   "mobile.chat.question.answerCancelled": "Cancelada",
   "mobile.chat.question.answerExpired": "Expirada",
   "mobile.chat.question.answerSkipped": "Ignorada",

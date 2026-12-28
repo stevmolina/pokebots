@@ -399,7 +399,7 @@ import { ChannelService } from "./channel-service";
 import type { BundledProviderExecutables } from "./cli";
 import { CodingChats, type CodingCompletionSetup, isCodingSender } from "./coding-completion/coding-chats";
 import type { CodingChat, CodingHost } from "./coding-completion/types";
-import type { ConversationMarkerExclusions } from "./conversation-read-store";
+import type { ConversationMarkerExclusions, ConversationPageOptions } from "./conversation-read-store";
 import type { CrmHandle } from "./crm/crm";
 import { HistoryReferenceUnavailable } from "./database/agent-history-queries";
 import type { ProviderSession } from "./database/provider-sessions";
@@ -7157,7 +7157,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     memberId: string,
     anchor?: ConversationPageAnchor,
     limit?: number,
-    options?: ConversationMarkerExclusions,
+    options?: ConversationPageOptions,
   ): Effect.Effect<ConversationPage, AgentLifecycleFailed> {
     return this.#reader
       .readPageFor(agentId, memberId, anchor, limit, options)

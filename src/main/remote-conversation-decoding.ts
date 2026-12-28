@@ -24,6 +24,7 @@ import {
   requiredString,
 } from "@pokebots/contracts/ipc-decoding";
 import { isString } from "@pokebots/contracts/runtime-values";
+import { conversationPreviewOf } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 
 export function decodeDirectMessage(value: unknown): DirectMessage {
   const record = decodeRecord(value, "direct message");
@@ -122,6 +123,7 @@ export function decodeConversationWithReadState(value: unknown): ConversationWit
 
 export function decodeConversationPageFromHost(value: unknown): ConversationPage {
   const record = decodeRecord(value, "agent conversation page");
+  const preview = conversationPreviewOf(record);
   return {
     agentId: requiredString(record, "agentId"),
     threadId: nullableString(record, "threadId"),
@@ -131,6 +133,7 @@ export function decodeConversationPageFromHost(value: unknown): ConversationPage
     references: decodeConversationReferencesFromHost(record.references),
     pageInfo: decodePageInfo(record.pageInfo),
     ...(record.readState === undefined ? {} : { readState: decodeConversationReadState(record.readState) }),
+    ...(preview ? { preview } : {}),
   };
 }
 

@@ -126,6 +126,8 @@ export function MobileChatView({
     memberId,
     accountUserId,
   });
+  // On a slow connection, the end of a long message shows before its start. It has no actions until then.
+  const partialId = conversation?.preview?.partial?.messageId;
   const projected = useMemo(
     () =>
       withQuestionContext(
@@ -137,8 +139,16 @@ export function MobileChatView({
           conversation?.activeTurnId,
         ),
         conversation?.activeTurnId,
+      ).map((message) =>
+        message.kind === "message" && message.id === partialId
+          ? {
+              ...message,
+              partial: true as const,
+              body: `_${t("mobile.chat.message.startLoading")}_\n\n${message.body}`,
+            }
+          : message,
       ),
-    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates],
+    [conversation?.messages, conversation?.activeTurnId, memberId, accountUserId, progressUpdates, partialId, t],
   );
   const references = useMemo(
     () => projectChatMessages(Object.values(conversation?.references ?? {}), memberId, accountUserId),
@@ -327,7 +337,8 @@ export function MobileChatView({
     () => ({ messages: conversation?.messages ?? [], activeTurnId: conversation?.activeTurnId ?? null }),
     [conversation?.messages, conversation?.activeTurnId],
   );
-  const latest = latestReadBoundaryMessage(conversation?.messages ?? []);
+  // A preview marks nothing as read: the full page does that when it arrives.
+  const latest = latestReadBoundaryMessage(conversation?.preview ? [] : (conversation?.messages ?? []));
   const latestId = latest?.id;
   // After Mark unread, the open chat does not read itself again until the reader leaves it, as on
   // desktop. A message sheet covers the chat but does not leave it, so its focus loss keeps the hold.

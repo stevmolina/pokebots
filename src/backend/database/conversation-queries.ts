@@ -48,9 +48,13 @@ export interface ConversationMarkerExclusions {
   excludeSettingLinks?: boolean;
 }
 
-/** `older: "exists"` leaves `olderCount` and `oldestAt` out of the page, so the read counts no older row. */
+/**
+ * `older: "exists"` leaves `olderCount` and `oldestAt` out of the page, so the read counts no older row.
+ * `splitTurns` gives a latest page of exactly `limit` rows, also when it starts inside a turn.
+ */
 export interface ConversationPageOptions extends ConversationMarkerExclusions {
   older?: "exists";
+  splitTurns?: boolean;
 }
 
 /** The most counts of older rows kept, over all threads. */
@@ -690,7 +694,7 @@ export class ConversationQueries {
     threadId: string,
     anchor: ConversationPageAnchor,
     limit: number,
-    exclusions: ConversationMarkerExclusions,
+    exclusions: ConversationPageOptions,
   ): DynamicRecord[] {
     const rows = this.#conversationPageKeys(threadId, anchor, limit, exclusions);
     if (rows.length === 0) return [];
@@ -712,7 +716,7 @@ export class ConversationQueries {
     threadId: string,
     anchor: ConversationPageAnchor,
     limit: number,
-    exclusions: ConversationMarkerExclusions,
+    exclusions: ConversationPageOptions,
   ): DynamicRecord[] {
     const routineFilter = conversationMarkerSqlFilter(exclusions);
     if (anchor.type === "latest") {
@@ -724,8 +728,9 @@ export class ConversationQueries {
              WHERE 1 = 1 ${routineFilter}
              ORDER BY ${ORDER_KEY_DESC} LIMIT ?`,
           )
-          .all(threadId, PAGE_MESSAGE_LIMIT + 1),
+          .all(threadId, exclusions.splitTurns ? limit : PAGE_MESSAGE_LIMIT + 1),
       );
+      if (exclusions.splitTurns) return rows.reverse();
       return wholeGroups(rows, limit, PAGE_MESSAGE_LIMIT).reverse();
     }
     if (anchor.type === "before") {

@@ -663,6 +663,8 @@ export const messages = {
   "chat.activity.workingIn": "Работает в канале {channel}",
   "chat.actions.reactionFailed": "Не удалось обновить реакцию. Повторите попытку.",
   "chat.actions.copyFailed": "Не удалось скопировать сообщение.",
+  "chat.preview.startLoading": "Начало этого сообщения загружается.",
+  "chat.preview.copyLater": "Это сообщение ещё загружается. Скопируйте его, когда оно загрузится полностью.",
   "chat.unread.markReadFailed": "Не удалось отметить сообщения прочитанными.",
   "chat.suggestion.installNamed": "Установить {name}",
   "chat.suggestion.install": "Установить",

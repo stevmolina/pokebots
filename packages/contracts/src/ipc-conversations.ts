@@ -89,6 +89,16 @@ export interface ReadSavedConversationPageInput {
   taskId?: string | undefined;
 }
 
+/**
+ * What a bounded preview of the newest messages leaves out (`conversation-preview-v1`). `partial` is
+ * the one message whose text is only its end. `trimmed` names the messages and quoted originals whose
+ * large side fields or text are missing.
+ */
+export interface ConversationPreview {
+  partial: { messageId: string; textLength: number } | null;
+  trimmed: string[];
+}
+
 export interface ConversationPage {
   agentId: string;
   threadId: string | null;
@@ -98,6 +108,8 @@ export interface ConversationPage {
   references: Record<string, ConversationMessage>;
   pageInfo: ConversationPageInfo;
   readState?: ConversationReadState;
+  /** Set only on a preview. It is for display: it is not a complete page. */
+  preview?: ConversationPreview;
 }
 
 /** A link in an agent's conversation that the user opened. */

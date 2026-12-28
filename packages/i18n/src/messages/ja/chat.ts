@@ -483,6 +483,8 @@ export const messages = {
   "chat.activity.workingIn": "{channel} で作業しています",
   "chat.actions.reactionFailed": "リアクションを更新できませんでした。もう一度お試しください。",
   "chat.actions.copyFailed": "メッセージをコピーできませんでした。",
+  "chat.preview.startLoading": "このメッセージの先頭を読み込んでいます。",
+  "chat.preview.copyLater": "このメッセージはまだ読み込み中です。完了してからコピーしてください。",
   "chat.unread.markReadFailed": "メッセージを既読にできませんでした。",
   "chat.suggestion.installNamed": "{name} をインストール",
   "chat.suggestion.install": "インストール",

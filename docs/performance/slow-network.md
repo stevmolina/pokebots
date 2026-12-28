@@ -75,6 +75,43 @@ chat as above, one run of `bun scripts/team-protocol-v10-e2e.ts --slow-link` for
   on pointer down and another on selection before the first finishes. An in-flight
   page cannot validate a second request yet.
 
+## Chat preview
+
+A chat that the device has no copy of shows its newest messages before its full page
+(`conversation-preview-v1`). The contract is in
+`packages/contracts/src/team-protocol/conversation-preview-v1.ts`, and the host part in
+`src/main/team-api/conversation-preview.ts`.
+
+- The limit counts the encoded reply on the wire. Desktop and web ask for 4 KiB, which takes 128 ms at
+  256 kbit/s after the round trip. The phone cannot decompress a reply, so it asks for 8 KiB.
+- The preview goes on the fast channel, just before the request of the full page. There is no extra round
+  trip. The full page arrives later by about the time of the preview.
+- The client shows a preview no sooner than 150 ms after its request. On a fast link the full page is there
+  first, so the chat has no second step. A chat with a copy on the device asks for no preview.
+- When the newest message alone is too large, the preview has the end of its text. A chat opens at its
+  bottom, so that is the part that the person sees, and it does not move when the start arrives. The
+  message has a note, and it has no copy action until it is complete.
+- A preview is for display only. No cache, read mark, older-page read or streamed text uses it.
+- Side threads do not have a preview yet.
+
+`bun scripts/team-protocol-v10-e2e.ts --slow-link` checks the size, the order and the text over the real
+Team API and transport. The `cold` cases of the benchmark below use a preview, and `cold.olderHost` has a
+host that gives none. `clickToFull` is the time until the client has the full page.
+
+Milliseconds from the click to readable text, p50 / p95, for a chat with no copy. GitHub runners measured d9c0d97ed and
+this change one after the other in the same job on 2026-12-28. No text failed to show.
+
+| Chat | Before | After | Openings |
+| --- | ---: | ---: | ---: |
+| Desktop, slow, typical page | 731 / 744 | 492 / 506 | 120 |
+| Desktop, slow, large page | 2,366 / 2,379 | 450 / 455 | 60 |
+| Desktop, local, typical page | 79 / 91 | 79 / 93 | 120 |
+| Web client, slow, typical page | 727 / 748 | 437 / 448 | 120 |
+| Web client, slow, large page | 2,351 / 2,387 | 365 / 369 | 60 |
+| Web client, local, typical page | 177 / 192 | 180 / 193 | 120 |
+
+The full page arrives about 100 to 125 ms later than from a host that gives no preview.
+
 ## Visible time benchmark
 
 This benchmark measures what a person sees: the time from a click to readable text, and the time

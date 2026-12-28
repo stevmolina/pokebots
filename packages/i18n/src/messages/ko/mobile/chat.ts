@@ -102,6 +102,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "미리보기는 처음 {rows}행, {columns}열까지만 표시해요.",
   "mobile.chat.copyFailedMessage": "다시 시도해 주세요.",
   "mobile.chat.message.copyFailed": "메시지를 복사할 수 없어요",
+  "mobile.chat.message.startLoading": "이 메시지의 앞부분을 불러오는 중입니다.",
   "mobile.chat.question.answerCancelled": "취소됨",
   "mobile.chat.question.answerExpired": "만료됨",
   "mobile.chat.question.answerSkipped": "건너뜀",

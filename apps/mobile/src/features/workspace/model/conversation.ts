@@ -1,6 +1,7 @@
 import type { ConversationPage, ConversationSearchPage, QueuedMessageReceipt } from "@pokebots/contracts/ipc";
 import { type ConversationMessage, type ConversationSnapshot, isConversationMessage } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
+import { conversationPreviewOf } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 
 function decodeConversation(value: unknown): ConversationSnapshot {
   if (
@@ -41,12 +42,14 @@ export function decodeConversationPage(value: unknown): ConversationPage {
   ) {
     throw new Error("The server returned an invalid conversation page.");
   }
+  const preview = conversationPreviewOf(value);
   return {
     ...snapshot,
     pageInfo: { hasOlder: value.pageInfo.hasOlder, olderCursor: value.pageInfo.olderCursor },
     references: Object.fromEntries(
       Object.entries(value.references).map(([id, message]) => [id, decodeConversationMessage(message)]),
     ),
+    ...(preview ? { preview } : {}),
   };
 }
 

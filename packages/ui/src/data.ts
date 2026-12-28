@@ -276,6 +276,8 @@ export interface AgentMessage {
   turnId?: string | undefined;
   author: "you" | "agent";
   body: string;
+  /** Only the end of the message is here yet. It is not copied as the complete message. */
+  partial?: true | undefined;
   time: string;
   createdAt?: string;
   streaming?: boolean;

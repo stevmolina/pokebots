@@ -192,6 +192,10 @@ import {
   decodeConversationFileSearchResponse,
 } from "@pokebots/contracts/team-protocol/conversation-file-search-v1";
 import {
+  conversationPreviewOf,
+  conversationPreviewPath,
+} from "@pokebots/contracts/team-protocol/conversation-preview-v1";
+import {
   CONVERSATION_UNREAD_FROM_CAPABILITY,
   CONVERSATION_UNREAD_FROM_ROUTE,
 } from "@pokebots/contracts/team-protocol/conversation-unread-from-v1";
@@ -266,6 +270,7 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { runTeamEffect } from "@pokebots/team-client";
 import { base64ToBytes, bytesToBase64 } from "@pokebots/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@pokebots/team-client/browser-view";
+import { hostGivesPreviews, previewBytes } from "@pokebots/team-client/conversation-preview";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import {
   type IntegrationAudience,
@@ -465,6 +470,8 @@ export interface WebWorkspaceRuntime {
   disconnect(): Promise<void>;
   listAgents(): Promise<ClientAgentSummary[]>;
   conversation(agentId: string, before?: string): Promise<ConversationPage>;
+  /** The newest messages that fit a few kilobytes, or null from a host without `conversation-preview-v1`. */
+  conversationPreview?: (agentId: string) => Promise<ConversationPage | null>;
   /** The page of an agent's conversation around one message, or the newest page from an older host. */
   conversationAround?: (agentId: string, messageId: string, limit?: number) => Promise<ConversationPage>;
   /** Marks this member's messages from the agent read through `throughMessageId`, or all when it is null. */
@@ -1827,6 +1834,10 @@ export function createWebWorkspaceRuntime(
       const query = new URLSearchParams({ limit: "50", ...(before ? { before } : {}) });
       return decodeWebConversationPage(await request("GET", `${TEAM_API_ROUTES.agent.conversationPage(id)}?${query}`));
     },
+    async conversationPreview(id) {
+      if (!hostGivesPreviews(capabilities)) return null;
+      return decodeWebConversationPage(await request("GET", conversationPreviewPath(id, previewBytes())));
+    },
     async conversationAround(id, messageId, limit = 50) {
       if (!capabilities.includes("conversation-pagination"))
         return decodeWebConversationSnapshot(await request("GET", TEAM_API_ROUTES.agent.conversation(id)));
@@ -2594,9 +2605,11 @@ function decodeWebConversationPage(value: unknown): ConversationPage {
     if (!isConversationMessage(message)) throw new Error(currentText().t("error.remote.invalidData"));
     references[id] = message;
   }
+  const preview = conversationPreviewOf(value);
   return {
     ...value,
     references,
+    ...(preview ? { preview } : {}),
     pageInfo: {
       hasOlder: value.pageInfo.hasOlder,
       olderCursor: value.pageInfo.olderCursor,

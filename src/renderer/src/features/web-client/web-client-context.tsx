@@ -63,6 +63,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "@pokebots/contracts/team-protocol/mes
 import { SIDEBAR_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/sidebar-pins-v1";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
+import { settledPreview } from "@pokebots/team-client/conversation-preview";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
 import { WAKE_RECONNECT_DELAY_MS } from "@pokebots/team-client/hosted-server-wake";
 import { PlannedRestartWindow } from "@pokebots/team-client/planned-restart-window";
@@ -169,6 +170,11 @@ function emitSlowWebUiAction(
 
 interface WebConversation {
   page: ConversationPage | null;
+  /**
+   * The newest messages that fit a few kilobytes, shown until the first page comes. It is apart from
+   * `page`, so no cache, read mark, older read or streamed text takes it for the chat.
+   */
+  preview?: ConversationPage | undefined;
   /** The originals that a host page says are deleted, by id. */
   missingReferences?: Record<string, true>;
   draft: string;
@@ -471,6 +477,8 @@ export function createWebWorkspace(
   const readWrites = new Map<string, Promise<void>>();
   /** The latest-page reads in flight by agent. An older page never changes the live end of the chat. */
   const conversationReads = new Map<string, number>();
+  /** The preview reads in flight, by agent, with the generation that started them. */
+  const previewReads = new Map<string, number>();
   const olderConversationReads = new Map<string, number>();
   /** The latest-page reads in flight, by agent. See `loadLatest`. */
   const latestReads = new Map<string, { generation: number; opened: number | null; promise: Promise<void> }>();
@@ -1275,9 +1283,11 @@ export function createWebWorkspace(
   /** A closed chat as the cache has it. It reads its latest page when it opens, so it stays trimmed. */
   function cachedConversation(cacheHostId: string, id: string, kept?: WebConversation): WebConversation {
     const page = conversationCache.peek(cacheHostId, id);
+    const preview = page ? undefined : kept?.preview;
     return {
       page,
-      missingReferences: page ? missingReplyOriginals(page) : {},
+      preview,
+      missingReferences: missingReplyOriginals(page ?? preview ?? { messages: [], references: {} }),
       draft: kept?.draft ?? "",
       attachments: kept?.attachments ?? [],
       loading: false,
@@ -2156,6 +2166,26 @@ export function createWebWorkspace(
       });
   }
 
+  /** Shows the newest messages of a chat with no page yet, while the page loads. */
+  function loadPreview(id: string): void {
+    const read = runtime.conversationPreview;
+    const current = generation;
+    if (!read || previewReads.get(id) === current) return;
+    previewReads.set(id, current);
+    void settledPreview(() => read(id)).then((answer) => {
+      if (previewReads.get(id) === current) previewReads.delete(id);
+      if (!answer || answer.agentId !== id || disposed || current !== generation) return;
+      const preview = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
+      setState((draft) => {
+        const item = draft.conversations[id];
+        if (!item || item.page) return;
+        item.preview = preview;
+        item.missingReferences = missingReplyOriginals(preview);
+        noteChatContent(id, preview.messages, "early");
+      });
+    });
+  }
+
   /** `quiet`: an early read in the background. Its failure leaves the conversation as it is. */
   async function load(id: string, older = false, quiet = false) {
     const current = generation;
@@ -2171,6 +2201,8 @@ export function createWebWorkspace(
     if (older && (!before || olderConversationReads.get(id) === current)) return;
     if (older) olderConversationReads.set(id, current);
     if (!older) conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
+    // Before the page: on a slow link, a preview after it is of no use.
+    if (!older && !previous?.page && (selectedId === id || prefetching === id)) loadPreview(id);
     if (older) {
       setState((draft) => {
         const item = draft.conversations[id];
@@ -2248,6 +2280,7 @@ export function createWebWorkspace(
           ...(merge === "replace" ? {} : item.missingReferences),
           ...missingReplyOriginals(page),
         };
+        item.preview = undefined;
         if (!older && page.readState) draft.reads[id] = page.readState;
         // A conversation that closed during this read stays trimmed: it gets no new messages until it opens.
         if (!older && draft.selectedId === id) item.trimmed = false;
@@ -2266,7 +2299,9 @@ export function createWebWorkspace(
         conversationCache.forget(hostId, id);
         setState((draft) => {
           const item = draft.conversations[id];
-          if (item) item.page = null;
+          if (!item) return;
+          item.page = null;
+          item.preview = undefined;
         });
       }
       // A failed early read must not show an error over the page that the open read loads.
@@ -2574,6 +2609,7 @@ export function createWebWorkspace(
       const previous = draft.selectedId;
       if (previous && previous !== id) {
         const closed = draft.conversations[previous];
+        if (closed) closed.preview = undefined;
         if (closed?.around && openHostId) {
           // A part around an older message is not the newest page, so the chat goes back to that one.
           Object.assign(closed, cachedConversation(openHostId, previous, closed), { around: false });

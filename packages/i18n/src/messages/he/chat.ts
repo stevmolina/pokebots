@@ -553,6 +553,8 @@ export const messages = {
   "chat.activity.workingIn": "עובד ב-{channel}",
   "chat.actions.reactionFailed": "לא ניתן היה לעדכן את התגובה. יש לנסות שוב.",
   "chat.actions.copyFailed": "לא ניתן היה להעתיק את ההודעה.",
+  "chat.preview.startLoading": "תחילת ההודעה נטענת.",
+  "chat.preview.copyLater": "ההודעה עדיין נטענת. אפשר להעתיק אותה כשהיא מלאה.",
   "chat.unread.markReadFailed": "לא ניתן היה לסמן את ההודעות כנקראו.",
   "chat.suggestion.installNamed": "התקנת {name}",
   "chat.suggestion.install": "התקנה",
