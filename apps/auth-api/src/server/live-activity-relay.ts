@@ -259,21 +259,23 @@ function isSeconds(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-let shared: { config: ApnsConfig; sender: ApnsRelaySender } | null = null;
+const fetchFromWorker: Fetch = (input, init) => fetch(input, init);
+let shared: { config: ApnsConfig; fetch: Fetch; sender: ApnsRelaySender } | null = null;
 
 /** One sender for each key, so the key import and the provider token are reused. */
-export function sharedApnsSender(config: ApnsConfig): ApnsRelaySender {
+export function sharedApnsSender(config: ApnsConfig, send: Fetch = fetchFromWorker): ApnsRelaySender {
   if (
     shared &&
     shared.config.privateKey === config.privateKey &&
     shared.config.keyId === config.keyId &&
     shared.config.teamId === config.teamId &&
     shared.config.topic === config.topic &&
-    shared.config.origin === config.origin
+    shared.config.origin === config.origin &&
+    shared.fetch === send
   ) {
     return shared.sender;
   }
-  const sender = new ApnsRelaySender(config, (input, init) => fetch(input, init));
-  shared = { config, sender };
+  const sender = new ApnsRelaySender(config, send);
+  shared = { config, fetch: send, sender };
   return sender;
 }

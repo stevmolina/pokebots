@@ -79,15 +79,18 @@ function withoutIosShareTarget(plugins) {
 }
 
 /** @param {import('expo/config').ExpoConfig} config */
-function personalIosConfig(config) {
+function singleTargetIosConfig(config, enablePush = false) {
   const pokebots = (process.env[BRAND_NAME_ENV] ?? "Pokebots") === "Pokebots";
   const branded = pokebots ? pokebotsConfig(config) : config;
   const plugins = (withoutIosShareTarget(branded.plugins) ?? [])
-    .filter((plugin) => !PERSONAL_DROPPED_PLUGINS.has(Array.isArray(plugin) ? plugin[0] : plugin))
+    .filter((plugin) => {
+      const name = Array.isArray(plugin) ? plugin[0] : plugin;
+      return (enablePush && name === "expo-notifications") || !PERSONAL_DROPPED_PLUGINS.has(name);
+    })
     // The other app icons are the OpenBot logo colors, so the Pokebots build has its one icon.
     .filter((plugin) => !(pokebots && plugin === "./plugins/with-app-icons"));
   const { appleTeamId: _team, associatedDomains: _domains, ...ios } = branded.ios ?? {};
-  return withoutPushEntitlement({
+  const singleTarget = {
     ...branded,
     name: process.env[PERSONAL_NAME_ENV] || config.name,
     ios: {
@@ -97,7 +100,8 @@ function personalIosConfig(config) {
     plugins,
     updates: { ...config.updates, enabled: false },
     extra: { ...branded.extra, personalBuild: true },
-  });
+  };
+  return enablePush ? singleTarget : withoutPushEntitlement(singleTarget);
 }
 
 // Metro signs the manifest for an app that has the update certificate, with a private key that only the
@@ -146,7 +150,7 @@ module.exports = ({ config }) => {
     if (!buildNumber || !/^[1-9]\d{0,8}$/.test(buildNumber)) throw new Error("Invalid TestFlight build number");
     if (process.env[PERSONAL_ENV] || process.env[BRAND_NAME_ENV]) throw new Error("Unexpected build overrides");
     // Use the single-target build until the extensions have their own provisioning profiles.
-    const { owner: _owner, android: _android, ...base } = personalIosConfig(config);
+    const { owner: _owner, android: _android, ...base } = singleTargetIosConfig(config, true);
     return {
       ...base,
       name: "Pokebots",
@@ -154,7 +158,13 @@ module.exports = ({ config }) => {
       scheme: "pokebots",
       platforms: ["ios"],
       version: "1.0.0",
-      ios: { ...base.ios, appleTeamId: "XH364AH8HH", bundleIdentifier: "xyz.pokebots.mobile", buildNumber },
+      ios: {
+        ...base.ios,
+        appleTeamId: "XH364AH8HH",
+        bundleIdentifier: "xyz.pokebots.mobile",
+        buildNumber,
+        entitlements: { ...base.ios?.entitlements, "aps-environment": "production" },
+      },
       extra: { router: {}, brand: "pokebots", personalBuild: false, testFlight: true },
       updates: { enabled: false },
       plugins: base.plugins?.filter((item) => {
@@ -166,7 +176,7 @@ module.exports = ({ config }) => {
     };
   }
   if (process.env.POKEBOTS_ANDROID_APK === "1") return androidApkConfig(config);
-  if (process.env[PERSONAL_ENV] === "1") return personalIosConfig(withFirebase);
+  if (process.env[PERSONAL_ENV] === "1") return singleTargetIosConfig(withFirebase);
   const runtimeVersion = process.env.POKEBOTS_LIMRUN_IOS_RUNTIME_VERSION;
   // Match the installed iOS dev client without calculating a fingerprint for each manifest request.
   const ios = runtimeVersion ? { ...withFirebase.ios, runtimeVersion } : withFirebase.ios;
