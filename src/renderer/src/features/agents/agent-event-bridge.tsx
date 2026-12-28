@@ -24,6 +24,7 @@ import { useProviders } from "../../providers";
 import { queueAfterTurnCompleted } from "../../queue-reconciliation";
 import { useTurns } from "../../turns";
 import { useUiErrors } from "../../ui-errors";
+import { noteAgentEvent } from "../../visible-timing";
 import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useBrowserTabs } from "../browser/browser-context";
@@ -202,6 +203,7 @@ export function AgentEventBridge() {
     ) {
       flushConversationDeltas();
     }
+    noteAgentEvent(event);
     switch (event.type) {
       case "status": {
         const previousKey = providerReadinessKey(agentStatus());

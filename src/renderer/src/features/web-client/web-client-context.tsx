@@ -88,6 +88,7 @@ import { currentText } from "@pokebots/ui/text";
 import { errorReference, referenceFrom, type UserErrorDetails } from "@pokebots/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
+import { noteAgentEvent, noteChatContent, noteChatOpen, noteChatOpenFailed } from "../../visible-timing";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
 import {
@@ -862,12 +863,15 @@ export function createWebWorkspace(
             appendTurnStepLine(current, event.turnId, cleanAgentMessageText(event.detail), event.error),
           );
         } else if (event.type === "turn-started") {
+          noteAgentEvent(event);
           setState((draft) => {
             delete draft.progress[event.agentId];
           });
         } else if (event.type === "conversation-delta") {
+          noteAgentEvent(event);
           applyDelta(event);
         } else if (event.type === "turn-completed") {
+          noteAgentEvent(event);
           setState((draft) => {
             if (draft.progress[event.agentId]?.turnId === event.turnId) delete draft.progress[event.agentId];
             if (draft.activeTurns?.[event.agentId] === event.turnId) delete draft.activeTurns[event.agentId];
@@ -2162,6 +2166,7 @@ export function createWebWorkspace(
       if (disposed || current !== generation) return;
       if (answer.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
       const page = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
+      if (!older) noteChatContent(id, page.messages, "early");
       // False when the agent left during the read, or when the loaded page is newer.
       let accepted = false;
       setState((draft) => {
@@ -2513,8 +2518,8 @@ export function createWebWorkspace(
     });
   }
   async function select(id: string) {
-    const startedAt = performance.now();
     const current = generation;
+    if (selectedId !== id) noteChatOpen(id);
     selectedId = id;
     openCount += 1;
     if (partialQueues.has(id)) loadQueue(id);
@@ -2541,14 +2546,17 @@ export function createWebWorkspace(
       draft.conversations[id] ??= { page: null, draft: "", attachments: [], loading: true };
       draft.conversations[id].loading = !draft.conversations[id].page;
       draft.conversations[id].error = null;
+      const page = draft.conversations[id].page;
+      if (page) noteChatContent(id, page.messages, "kept");
     });
     for (const closed of left) cachePage(closed.id, closed.page);
     try {
       await loadLatest(id, false);
       if (!disposed && current === generation && selectedId === id) {
-        emitSlowWebUiAction("open-agent", startedAt, performance.now() - startedAt);
+        noteChatContent(id, state.conversations[id]?.page?.messages ?? [], "fresh");
       }
     } catch (error) {
+      noteChatOpenFailed(id);
       if (disposed || current !== generation) return;
       report(error);
     }

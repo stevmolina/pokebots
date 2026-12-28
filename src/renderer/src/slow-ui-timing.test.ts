@@ -6,7 +6,7 @@ import {
 } from "@pokebots/team-client/slow-call-timing";
 import { describe, expect, it } from "vitest";
 import { connectionLogText, recordSlowWebDiagnostic } from "./features/web-client/connection-log";
-import { markUiActionStart, reportSlowUiAction, takeUiActionStart } from "./renderer-timing";
+import { reportSlowUiAction } from "./renderer-timing";
 
 describe("renderer click-to-paint slow-UI timing", () => {
   it("stays silent below the UI threshold and emits structured stage timings above it", () => {
@@ -73,12 +73,7 @@ describe("renderer click-to-paint slow-UI timing", () => {
     expect(paintMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("tracks pending click starts without storing user IDs and appends sanitized web diagnostics", () => {
-    const started = markUiActionStart("open-agent");
-    expect(started).toBeGreaterThan(0);
-    expect(takeUiActionStart("open-agent")).toBe(started);
-    expect(takeUiActionStart("open-agent")).toBeNull();
-
+  it("appends sanitized web diagnostics", () => {
     // Fast actions do not throw or emit warnings.
     reportSlowUiAction({ action: "switch-thread", totalMs: 42, dataMs: 30, paintMs: 12 });
 

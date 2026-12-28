@@ -16,9 +16,9 @@ import { useServers } from "./features/servers/servers-context";
 import { usePresence } from "./features/team/team-context";
 import { useWindowPage } from "./features/window/window-page-context";
 import { usePlatform } from "./platform";
-import { markUiActionStart } from "./renderer-timing";
 import { createScopeGuard } from "./scope-lifetime";
 import { createSimpleContext } from "./simple-context";
+import { noteChatOpen } from "./visible-timing";
 
 /**
  * Cross-domain open/select commands (agent chat, direct conversation, message focus, global
@@ -106,7 +106,7 @@ const Navigation = createSimpleContext({
       // otherwise stay hidden under it.
       channels.close();
       const previousAgentId = activeAgentId();
-      if (previousAgentId !== agentId) markUiActionStart("open-agent");
+      if (previousAgentId !== agentId) noteChatOpen(agentId);
       if (previousAgentId && previousAgentId !== agentId) pruneInactiveAgentHistory(previousAgentId);
       setAgentSetupOpen(false);
       setAgentSetupError(null);

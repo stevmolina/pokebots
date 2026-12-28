@@ -1,7 +1,7 @@
 import { itemTypeCountsAsUnread } from "@pokebots/contracts/conversation-read";
 import type { RespondToPromptInput } from "@pokebots/contracts/ipc";
 import { router, useIsFocused } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAgentSteers } from "@/features/agents/model/use-agent-steers";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -41,6 +41,7 @@ import { messageActionsOpen } from "../model/message-actions-sheet";
 import { useAgentMentionReferences } from "../model/use-agent-mention-references";
 import { useAgentMentionSkills } from "../model/use-agent-mention-skills";
 import { useProgressUpdates } from "../model/use-progress-updates";
+import { noteChatFresh, noteChatOpened, noteChatOpenFailed } from "../model/visible-timing";
 import { ChatSessionsTray } from "./chat-sessions-tray";
 import { MAIN_THREAD_ID, useChatThreadMenu } from "./chat-thread-menu";
 import { ChatView } from "./chat-view";
@@ -198,6 +199,10 @@ export function MobileChatView({
   const messages = useMemo(() => withFailureReasons(projected, queue.deliveries), [projected, queue.deliveries]);
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
+  useLayoutEffect(
+    () => noteChatOpened(agent.id, Boolean(conversationStore.get(agent.id)?.messages.length)),
+    [agent.id, conversationStore],
+  );
   // The message from search, until the chat shows it. `loaded` is set when its page is in the store.
   // Without one, a chat with unread messages opens at its NEW line (`unread`), as on desktop.
   const [focus, setFocus] = useState<{ messageId: string; loaded: boolean; unread: boolean } | null>(() =>
@@ -263,10 +268,12 @@ export function MobileChatView({
       if (messageId && request.current === id)
         setFocus((current) => (current?.messageId === messageId ? { ...current, loaded: true } : current));
       await readLatest();
+      noteChatFresh(agent.id, !conversationStore.get(agent.id)?.messages.length);
     };
     void load().catch(() => {
       if (request.current !== id) return;
       setHistoryLoadFailed(true);
+      noteChatOpenFailed(agent.id);
       // Show what the phone has rather than wait for a message that did not load.
       setFocus(null);
     });
