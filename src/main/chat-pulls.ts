@@ -62,13 +62,20 @@ export interface PullAccess {
 }
 export class ChatPulls {
   readonly #api: GitHubApi;
+  readonly #public: GitHubApi;
   readonly #reads = new Map<string, { until: number; value: Promise<unknown> }>();
   #until = 0;
   #budget = 0;
   constructor(
     options: GitHubApiOptions,
-    readonly known: (owner: boolean, visible: PullAccess["visible"]) => Set<string>,
+    readonly known: (owner: boolean, visible: PullAccess["visible"], requested?: string) => Map<string, boolean>,
   ) {
+    this.#public = new GitHubApi({
+      ...options,
+      connectionToken: () => Effect.succeed(null),
+      ghPath: null,
+      keepAccessOnRefusal: true,
+    });
     this.#api = new GitHubApi({ ...options, keepAccessOnRefusal: true });
   }
   async run(raw: PullInput, access: PullAccess): Promise<PullResult> {
@@ -76,13 +83,13 @@ export class ChatPulls {
     const { write } = access;
     const result: PullResult = { write, pulls: [], error: null };
     try {
-      const keys = this.known(access.owner, access.visible);
+      const keys = this.known(access.owner, access.visible, input.action === "list" ? undefined : input.key);
       if (input.action === "list") {
-        const list = [...keys].slice(0, 20);
+        const list = [...keys.keys()].slice(0, 20);
         for (let i = 0; i < list.length; i += 4) {
           const pulls = await Promise.all(
             list.slice(i, i + 4).map((key) =>
-              this.#read(key, "list").catch((e) => {
+              this.#read(key, "list", keys.get(key) === true).catch((e) => {
                 result.error = reason(e);
                 return null;
               }),
@@ -92,11 +99,13 @@ export class ChatPulls {
         }
       } else {
         if (!keys.has(input.key)) throw new Problem("access");
-        if (input.action === "summary") result.pulls.push(await this.#read(input.key, "list"));
+        if (input.action === "summary")
+          result.pulls.push(await this.#read(input.key, "list", keys.get(input.key) === true));
         else if (input.action === "detail" || input.action === "files")
-          result.pulls.push(await this.#read(input.key, input.action));
+          result.pulls.push(await this.#read(input.key, input.action, keys.get(input.key) === true));
         else {
           if (!write) throw new Problem("access");
+          if (!keys.get(input.key)) await this.#read(input.key, "list", false);
           this.#reads.clear();
           try {
             await this.#change(input);
@@ -110,35 +119,39 @@ export class ChatPulls {
     }
     return result;
   }
-  #get(path: string) {
+  #get(path: string, trusted = true) {
+    const cacheKey = trusted ? path : `public:${path}`;
+    const api = trusted ? this.#api : this.#public;
     const now = Date.now();
-    const cached = this.#reads.get(path);
+    const cached = this.#reads.get(cacheKey);
     if (cached && cached.until > now) return cached.value;
     if (now >= this.#until) {
       this.#api.beginSweep(60, 8);
+      this.#public.beginSweep(8, 8);
       this.#until = now + 60000;
       this.#budget = 60;
     }
-    if (this.#budget-- <= 0 || this.#api.signedInBudget <= 0) throw new Problem("limited");
-    const value = Effect.runPromise(this.#api.get(path, { maxBuffer: 8 * 1024 * 1024 })).then((answer) => body(answer));
+    if (this.#budget-- <= 0 || api.signedInBudget <= 0) throw new Problem("limited");
+    const value = Effect.runPromise(api.get(path, { maxBuffer: 8 * 1024 * 1024 })).then((answer) => body(answer));
     if (this.#reads.size >= 100) this.#reads.delete(this.#reads.keys().next().value ?? "");
-    this.#reads.set(path, { until: now + 20000, value });
+    this.#reads.set(cacheKey, { until: now + 20000, value });
     return value;
   }
-  async #read(key: string, mode: "list" | "detail" | "files"): Promise<Pull> {
+  async #read(key: string, mode: "list" | "detail" | "files", trusted: boolean): Promise<Pull> {
+    const get = (path: string) => this.#get(path, trusted);
     const [repository, id] = pullKey(key).split("#");
     const root = `repos/${repository}`,
       path = `${root}/pulls/${id}`;
-    const p = object(await this.#get(path));
+    const p = object(await get(path));
     const head = object(p.head),
       sha = string(head.sha);
     if (!/^[a-f0-9]{40}$/u.test(sha)) throw new Problem("offline");
     const detail = mode !== "list";
     const [checks, commits, comments, files] = await Promise.all([
-      detail ? this.#get(`${root}/commits/${sha}/check-runs?per_page=100`) : { check_runs: [] },
-      detail ? this.#get(`${path}/commits?per_page=100`) : [],
-      detail ? this.#get(`${root}/issues/${id}/comments?per_page=100`) : [],
-      mode === "files" ? this.#get(`${path}/files?per_page=100`) : [],
+      detail ? get(`${root}/commits/${sha}/check-runs?per_page=100`) : { check_runs: [] },
+      detail ? get(`${path}/commits?per_page=100`) : [],
+      detail ? get(`${root}/issues/${id}/comments?per_page=100`) : [],
+      mode === "files" ? get(`${path}/files?per_page=100`) : [],
     ]);
     let left = 400000;
     const clipped = (v: unknown) => {

@@ -13,14 +13,16 @@ const key = "demo/test#1",
   sha = "a".repeat(40);
 const access = { owner: true, write: true, visible: () => true };
 const change = { action: "merge", key, sha, method: "squash" } as const;
-function fixture(status = 200, drop = false) {
+function fixture(status = 200, drop = false, trusted = true) {
   const calls: string[] = [];
   const writes: string[] = [];
+  const authenticated: boolean[] = [];
   const service = new ChatPulls(
     {
       connectionToken: () => Effect.succeed("fixture"),
       fetch: async (url, init) => {
         calls.push(String(url));
+        authenticated.push(new Headers(init?.headers).has("authorization"));
         if (status !== 200) return new Response("", { status });
         if (init?.body) {
           writes.push(String(init.body));
@@ -46,9 +48,9 @@ function fixture(status = 200, drop = false) {
         return Response.json(String(url).includes("check-runs") ? { check_runs: [] } : []);
       },
     },
-    (_, visible) => new Set(visible("dev") ? [key] : []),
+    (_, visible) => new Map(visible("dev") ? [[key, trusted]] : []),
   );
-  return { calls, writes, service };
+  return { calls, writes, service, authenticated };
 }
 it("rejects malformed, unknown and unauthorized requests before fetching", async () => {
   const { calls, service } = fixture();
@@ -135,4 +137,11 @@ it("requires a negotiated capability and filters hidden agents on the host", asy
   expect(answers[1]).toMatchObject({ error: "access" });
   expect(calls).toHaveLength(0);
   request.destroy();
+});
+
+it("never sends host credentials for a link supplied by a member", async () => {
+  const { service, authenticated } = fixture(200, false, false);
+  const result = await service.run({ action: "summary", key }, { ...access, owner: false, write: false });
+  expect(result.error).toBeNull();
+  expect(authenticated).toEqual([false]);
 });

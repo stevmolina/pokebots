@@ -34,8 +34,8 @@ This view works independently of the settlement setting. Native phone support is
 
 The host uses its GitHub connection or signed-in GitHub CLI. Public reads can work
 without a sign-in. Credentials stay on the host. The list shows up to 20 links from
-visible open agent chats. For members and admins, the agent must have reported opening
-the pull request. Only the owner sees links from owner-only threads. Channels and
+visible open agent chats. For members and admins, plain links use public GitHub reads only. The agent must
+have reported opening a pull request before they can read it with the host account. Only the owner sees links from owner-only threads. Channels and
 external messages are excluded.
 
 Select a card to view checks, commits and comments. Open Changes for the file patches.

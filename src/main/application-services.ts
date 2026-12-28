@@ -4470,7 +4470,7 @@ export async function createApplicationServices({
     {
       connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
     },
-    (owner, visible) => service.chatPullKeys(owner, visible),
+    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
   );
   const host = new HostService({
     chatPulls,
