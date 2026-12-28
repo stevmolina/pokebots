@@ -11,7 +11,7 @@ import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/threa
 import { Sidebar } from "@pokebots/ui/features/sidebar/Sidebar";
 import { sidebarChannelWaits } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import { type SidebarPinnedItem, sidebarPinnedItemKey } from "@pokebots/ui/features/sidebar/sidebar-pins";
-import type { SidebarAgentThreads } from "@pokebots/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentThreads, SidebarAllMachines } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@pokebots/ui/features/team/TeamPersonAvatar";
 import { useText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
@@ -524,6 +524,27 @@ export function WorkspaceSidebar(props: {
     }
     return ids;
   });
+  // Sidebar rows share the same machine data between updates.
+  const allMachinesProps = createMemo<SidebarAllMachines | undefined>(() => {
+    const view = allMachinesSidebar();
+    return view
+      ? {
+          machines: allMachines.machines(),
+          activeServerId: activeServerId(),
+          filter: allMachines.filter(),
+          onFilterChange: allMachines.setFilter,
+          attention: roomRows.attention(view.attention),
+          agentServers: view.agentServers,
+          channelServers: roomRows.channelServers(),
+          sectionServers: view.sectionServers,
+          mutableServerIds: allMachinesMutableServerIds(),
+          foldersSupportedServerIds: allMachinesFoldersServerIds(),
+          onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
+          onRetry: allMachines.retry,
+          onCreateAgent: (serverId) => void createAgentOn(serverId),
+        }
+      : undefined;
+  });
   async function mutateSidebarLayoutForView(action: SidebarLayoutAction): Promise<void> {
     if (!allMachinesOn()) {
       await mutateSidebarLayout(action);
@@ -650,26 +671,7 @@ export function WorkspaceSidebar(props: {
               }
             : undefined
         }
-        allMachines={(() => {
-          const view = allMachinesSidebar();
-          return view
-            ? {
-                machines: allMachines.machines(),
-                activeServerId: activeServerId(),
-                filter: allMachines.filter(),
-                onFilterChange: allMachines.setFilter,
-                attention: roomRows.attention(view.attention),
-                agentServers: view.agentServers,
-                channelServers: roomRows.channelServers(),
-                sectionServers: view.sectionServers,
-                mutableServerIds: allMachinesMutableServerIds(),
-                foldersSupportedServerIds: allMachinesFoldersServerIds(),
-                onOpenAgent: (serverId, agentId) => void machineAgents.openAgent(serverId, agentId),
-                onRetry: allMachines.retry,
-                onCreateAgent: (serverId) => void createAgentOn(serverId),
-              }
-            : undefined;
-        })()}
+        allMachines={allMachinesProps()}
         agents={allMachinesSidebar()?.agents ?? agentList()}
         activeAgentId={activeAgentId()}
         showPeople={props.peopleEnabled && !allMachinesOn()}
