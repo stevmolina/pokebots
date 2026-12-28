@@ -13719,12 +13719,11 @@ async function runRouteChecks() {
       const pages = await readAll();
       const pageSizes = pages.map((page) => Buffer.byteLength(page.text));
       check(
-        "the pages cover each agent once, in order; the first page is small, no page is above its limit, and each page reads the shared lists once",
+        "the pages cover each agent once, in order; no page is above its limit, and each page reads the shared lists once",
         pages.length > 1 &&
           isDeepStrictEqual(pages.flatMap(idsOf), ids) &&
           pages.every((page) => list(field(page.body, "omitted")).length === 0) &&
-          (pageSizes[0] ?? 0) <= 16 * 1024 &&
-          pageSizes.every((size) => size <= 48 * 1024) &&
+          pageSizes.every((size) => size <= 16 * 1024) &&
           listReads === pages.length,
         { pages: pages.map(idsOf), pageSizes, listReads },
       );
@@ -13921,7 +13920,7 @@ async function runRouteChecks() {
       check(
         "for 40 agents the shared loader reads all lists and marks in a few pages, three changed agents in one request, and an older host one request for each agent",
         isDeepStrictEqual(afterIds, ids) &&
-          after.requests <= 5 &&
+          after.requests <= 8 &&
           after.requests === pages.length &&
           before.desktop.requests === 120 &&
           before.mobile.requests === 160 &&

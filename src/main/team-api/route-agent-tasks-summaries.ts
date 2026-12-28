@@ -19,10 +19,11 @@ import { readJson, stringArray, WEBRTC_FRAME_BODY_BUDGET } from "./request-helpe
 import { threadPurposes } from "./route-agent-thread-purpose";
 import { pendingThreadRuntimes } from "./route-agent-thread-runtime";
 
-/** The first page is small, so a slow link shows the first agents soon. */
-const FIRST_PAGE_BYTES = 16 * 1024;
-/** A chat read on the same channel waits behind one page at most. */
-const PAGE_BYTES = 48 * 1024;
+/**
+ * A chat read on the same channel waits behind one page at most, which is about half a second on a link of
+ * 256 kbit/s. A phone gets the page without compression.
+ */
+const PAGE_BYTES = 16 * 1024;
 
 /**
  * `agent-tasks-summaries-v1`: the thread lists of the agents that this peer can see, in pages. A client with
@@ -66,7 +67,7 @@ export async function routeAgentTasksSummaries(
   const listOf = tasks.taskLists();
   return json(
     200,
-    page(agentIds, cursor === null ? FIRST_PAGE_BYTES : PAGE_BYTES, (agentId): AgentTasksSummariesEntry => {
+    page(agentIds, PAGE_BYTES, (agentId): AgentTasksSummariesEntry => {
       const full = listOf(agentId);
       const canChat = agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank("chat");
       return {

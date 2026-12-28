@@ -825,7 +825,7 @@ agent. The host makes each entry with the function of `agent-tasks-summary-v1`, 
 member the same threads. An entry also has the purposes and the pending runtimes of the threads, when the
 member can send a message to the agent.
 
-- A page ends by its size: 16 KB for the first one, 48 KB for the next ones. `nextCursor` is the last
+- A page ends at 16 KB, so a chat read waits a short time behind it. `nextCursor` is the last
   agent of the page. An agent that is added, removed or hidden between two pages moves no other agent.
 - An agent whose entry does not fit in one WebRTC frame, or that the host cannot read, is in `omitted`.
   The client reads it on the released routes.
