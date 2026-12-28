@@ -82,11 +82,11 @@ export class CuaDriverDaemonClient {
    * The result is the tool's own structured payload, which is what the driver's command line
    * prints, so the readers above it see exactly what they saw before.
    */
-  listWindows(): Effect.Effect<unknown, CuaDriverFailure> {
+  listWindows(onScreenOnly = true): Effect.Effect<unknown, CuaDriverFailure> {
     return this.#request({
       method: "call",
       name: "list_windows",
-      args: { on_screen_only: true },
+      args: { on_screen_only: onScreenOnly },
       session_id: SESSION_ID,
       client_kind: "cli",
     }).pipe(Effect.map((result) => (isDynamicRecord(result) ? result.structuredContent : null)));
