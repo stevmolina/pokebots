@@ -564,10 +564,11 @@ When this happens on another device, the app changes or deletes the copy after t
 in less than a minute, or after the app connects to that server again. **While the app cannot reach the server, a
 message that was deleted on another device can still show in the copy.** The web client saves no chats to disk.
 
-During a WebRTC connection, desktop, web and mobile can hold one chat page in memory for up to
-one minute. The client sends the page tag back to the same server when it requests that page again.
-The server checks access and reads the page again. If only the read position changed, it can send
-just the new read position. The connection log can include request times, route types, sizes, counts
+During a WebRTC connection, desktop, web and mobile can hold the newest page of up to 12 chats in memory,
+each for up to five minutes. The client sends the page tag back to the same server when it requests that
+page again. The server checks access and reads the page again. Then it can send only the messages that
+changed, or just the new read position. For this, the server keeps hashes of the messages that it sent, in
+memory and until the connection ends. The connection log can include request times, route types, sizes, counts
 and a hash of the server ID. It does not include page tags or messages.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
