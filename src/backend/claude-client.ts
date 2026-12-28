@@ -2008,7 +2008,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...this.#sdkLaunch,
           ...(this.#sdkLaunch.spawnClaudeCodeProcess || !PROVIDER_PROCESS_GROUP
             ? {}
-            : { spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr) }),
+            : {
+                spawnClaudeCodeProcess: (options: SpawnOptions) => spawnClaudeProcessGroup(options, stderr, threadId),
+              }),
           ...(config.model ? { model: this.#sdkModel(config.model) } : {}),
           ...(appliedEffort ? { effort: appliedEffort } : {}),
           ...(resume ? { resume: threadId } : { sessionId: threadId, title: CLAUDE_SESSION_TITLE }),
@@ -2491,7 +2493,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ),
       );
       if (this.#running && this.#threads.get(runtime.id) === runtime) {
-        this.#fail(new Error("Claude session stream ended unexpectedly."));
+        yield* this.#endFailedQuery(runtime, new ClaudeStreamEndedError());
       }
     } catch (caught) {
       if (!this.#running || this.#threads.get(runtime.id) !== runtime) return;
@@ -2531,6 +2533,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     // The ended query sends no result for its open tool calls.
     for (const [toolCallId, { name }] of turn.toolCalls) this.#emitToolCall(runtime, toolCallId, name, true);
     turn.toolCalls.clear();
+    if (turn.stopRequested && error instanceof ClaudeStreamEndedError) {
+      yield* this.#completeTurn(runtime, "interrupted", null);
+      return;
+    }
     yield* this.#completeTurn(runtime, "failed", error);
   });
 
@@ -2964,6 +2970,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       message.terminal_reason === "aborted_tools" ||
       errors.some((error) => /interrupt|abort/i.test(error));
     const turn = runtime.activeTurn;
+    if (interrupted && turn) {
+      queryLogger.info("Claude reported an interrupted turn.", {
+        threadId: runtime.id,
+        turnId: turn.id,
+        stopRequested: turn.stopRequested,
+        ...(message.terminal_reason === "aborted_streaming" || message.terminal_reason === "aborted_tools"
+          ? { terminalReason: message.terminal_reason }
+          : {}),
+      });
+    }
     /* The CLI can first end a turn of its own, such as for a background task's notification. The
        message's turn goes on, and its own result ends it (#9812). A stop ends the turn at once. */
     if ((turn?.prompt || turn?.runsSteers) && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
@@ -3448,7 +3464,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       // A crash of the CLI that no rule names, as Claude Code 2.1.327 with a Bun panic on Windows
       // (#12175). The message keeps the CLI text for the classifiers of the turn's end, such as a
       // refused session, and that end continues the turn once, as after a provider exit.
-      const crashed = message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown";
+      // An established stream can close without a result even if the CLI exits with code zero.
+      const exited =
+        (runtime.answered && error instanceof ClaudeStreamEndedError) ||
+        (message === String(error) && claudeProcessExited(error) && classifyFailure(message) === "unknown");
       this.emit("notification", {
         method: "error",
         params: {
@@ -3463,7 +3482,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 ? { causeCode: "billing" }
                 : turn.stalled
                   ? { causeCode: "stalled" }
-                  : crashed
+                  : exited
                     ? { causeCode: "provider_exited" }
                     : {}),
         },
@@ -3997,6 +4016,12 @@ function claudeTurnError(error: unknown, apiKey: boolean, claudeAccount: boolean
   return CLAUDE_SANDBOX_UNAVAILABLE.test(text) ? sourceText("error.agent.claudeNoSandbox") : text;
 }
 
+class ClaudeStreamEndedError extends Error {
+  constructor() {
+    super("Claude session stream ended unexpectedly.");
+  }
+}
+
 /**
  * The SDK's error for a CLI process that exited with a code other than 0 or that a signal ended. The
  * SDK marks it with `errorClass`, also inside the error that adds the stderr. A Stop ends the process
@@ -4115,6 +4140,7 @@ class ClaudeStderrTail {
 function spawnClaudeProcessGroup(
   { command, args, cwd, env, signal }: SpawnOptions,
   stderr: ClaudeStderrTail,
+  threadId: string,
 ): SpawnedProcess {
   const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true });
   endProcessGroupOnExit(child);
@@ -4126,7 +4152,16 @@ function spawnClaudeProcessGroup(
   const abort = () => child.kill();
   const release = () => signal.removeEventListener("abort", abort);
   signal.addEventListener("abort", abort, { once: true });
-  child.once("exit", release);
+  child.once("exit", (code, exitSignal) => {
+    release();
+    queryLogger.info("A Claude CLI process ended.", {
+      threadId,
+      pid: child.pid,
+      code,
+      signal: exitSignal,
+      abortRequested: signal.aborted,
+    });
+  });
   child.once("error", release);
   if (signal.aborted) abort();
   return child;
