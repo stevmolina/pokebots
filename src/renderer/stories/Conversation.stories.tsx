@@ -3014,6 +3014,7 @@ export const TableWhileInThread: Story = {
           author: "agent",
           time: "10:01",
           kind: "text",
+          itemType: "final_answer",
           turnId: "sales-review",
           streaming: stage() < 2,
           body:
