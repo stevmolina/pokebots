@@ -3433,11 +3433,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#turn.earliestRunningTurnStartedAt();
   }
 
-  /** Whether an agent writes text to the user now, which a restart would cut in the middle. */
-  writingAnswer(): boolean {
-    return this.#turn.writingAnswer();
-  }
-
   /**
    * GitHub was connected, disconnected or expired. The same treatment as the Computer Use entry,
    * and the processes that read the `gh` and `git` variables only at spawn start again.

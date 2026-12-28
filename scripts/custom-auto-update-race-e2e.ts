@@ -12,13 +12,16 @@
 //   5. A run that finds "building" from a dead run says so and starts again.
 //   6. The app's job reader shows "Updates are off" for an unloaded or silent job, and its Retry
 //      loads the job again.
-//   7. A silent app needs a normal exit. A busy app starts one retry when work finishes.
+//   7. The real job script and the real job reader of the app, with a stand-in launchctl, ps, ditto,
+//      codesign and app: an install that the user asks for does not wait for busy agents, an automatic
+//      one waits for all work and for nobody at the Mac, a file transfer holds both, and a silent app
+//      needs a normal exit. A busy app starts one retry when it can restart.
 //
-// The temporary job runs a fake build that uses the real job script's lock, status and recovery
-// functions. macOS only. `bun scripts/custom-auto-update-race-e2e.ts`.
-// Writes .openbot-build/custom-auto-update-race-e2e/report.json.
+// Part 7 runs on Linux and macOS. The rest needs launchd (macOS): a temporary job runs a fake build that
+// uses the real job script's lock, status and recovery functions.
+// `bun run test:mac-update-job`. Writes .openbot-build/custom-auto-update-race-e2e/report.json.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
@@ -31,11 +34,7 @@ const out = join(repo, ".openbot-build", "custom-auto-update-race-e2e");
 const setupScript = join(repo, "scripts", "custom-auto-update-setup.sh");
 const jobScript = join(repo, "scripts", "custom-auto-update.sh");
 
-if (process.platform !== "darwin") {
-  process.stdout.write("This test needs launchd (macOS). Skipped.\n");
-  process.exit(0);
-}
-
+const mac = process.platform === "darwin";
 const label = `app.pokebots.autoupdate-e2e-${process.pid}`;
 const domain = `gui/${userInfo().uid}`;
 const service = `${domain}/${label}`;
@@ -162,7 +161,8 @@ async function startBuild(seconds: number): Promise<number> {
   return owner;
 }
 
-async function step(name: string, body: () => Promise<object>): Promise<void> {
+async function step(name: string, body: () => Promise<object>, anyPlatform = false): Promise<void> {
+  if (!anyPlatform && !mac) return;
   try {
     const detail = await body();
     steps.push({ name, passed: true, detail });
@@ -186,97 +186,167 @@ function stageApprovedBuild(directory: string, commit: string): void {
 }
 
 const idle: RestartReadiness = { safeToRestart: true, reasons: [] };
-const transferring: RestartReadiness = { safeToRestart: false, reasons: ["agent-turn", "file-transfer"] };
-const working: RestartReadiness = { safeToRestart: false, reasons: ["agent-turn", "session-runner"] };
+const busy = (...reasons: string[]): RestartReadiness => ({ safeToRestart: false, reasons });
+const working = busy("agent-turn", "queued-delivery", "routine-run", "background-work");
+const transferring = busy("agent-turn", "file-transfer");
+
+/** The real job script. Only what needs a Mac is a stand-in. `open` starts the stand-in app. */
+const macDriver = `#!/bin/bash
+source "${realJobCopy}"
+state="$POKEBOTS_AUTOUPDATE_STATE"
+export HOME="$state"
+setup_path() { :; }
+describe() { echo "test build"; }
+short() { echo test; }
+codesign() { return 0; }
+ditto() { touch "$state/copied"; cp -R "$1" "$2"; }
+open() { touch "$state/running"; }
+sleep() { [[ "$1" == 20 ]] || command sleep "$1"; }
+ps() {
+  echo "  123 $target/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
+  [[ ! -e "$state/running" ]] || echo "  $TEST_PID $target/Contents/MacOS/Pokebots"
+}
+eval "$(declare -f main | sed "s#/Applications/#$state/Applications/#g")"
+main
+`;
+
+async function checkInstalls() {
+  const directory = join(root, "install");
+  const driver = join(root, "mac-driver.sh");
+  writeFileSync(driver, macDriver);
+  const launchctl = join(root, "stand-in-launchctl");
+  writeFileSync(launchctl, `#!/bin/bash\n[[ "$1" != kickstart ]] || nohup bash "${driver}" >/dev/null 2>&1 &\n`);
+  chmodSync(launchctl, 0o755);
+  Object.assign(process.env, {
+    TEST_PID: String(process.pid),
+    POKEBOTS_REPO: root,
+    POKEBOTS_AUTOUPDATE_STATE: directory,
+  });
+  const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, launchctl });
+  const has = (name: string) => existsSync(join(directory, name));
+  let readiness = () => idle;
+  let inUse = false;
+  let responds = true;
+  let quitAt = 0;
+  // The app, with the same interval as `src/main/index.ts`.
+  const app = setInterval(() => {
+    if (responds && has("running") && job.shouldQuitForInstall(readiness, () => inUse)) {
+      quitAt = Date.now();
+      rmSync(join(directory, "running"));
+    }
+  }, 1_000);
+  const jobStatus = (): string => {
+    try {
+      return JSON.parse(readFileSync(join(directory, "status.json"), "utf8")).status;
+    } catch {
+      return "";
+    }
+  };
+  const runEnds = async (status: string) => {
+    await waitFor(`the job to report ${status}`, () => jobStatus() === status && !has("lock"), 30_000);
+  };
+  const reset = (commit: string) => {
+    rmSync(directory, { recursive: true, force: true });
+    mkdirSync(join(directory, "Applications"), { recursive: true });
+    stageApprovedBuild(directory, commit);
+    rmSync(join(directory, "approved-commit"));
+    writeFileSync(join(directory, "manual-updates"), "");
+    writeFileSync(join(directory, "running"), "");
+    quitAt = 0;
+    inUse = false;
+    responds = true;
+  };
+  const installed = async (commit: string) => {
+    await runEnds("installed");
+    assert.equal(readFileSync(join(directory, "installed-commit"), "utf8").trim(), commit);
+    assert.ok(has("running"), "The new app runs.");
+    assert.ok(!has("approved-commit") && !has("staged-commit"));
+  };
+  const waiting = async (commit: string) => {
+    await runEnds("waiting");
+    assert.equal(quitAt, 0);
+    assert.equal(readFileSync(join(directory, "approved-commit"), "utf8").trim(), commit);
+  };
+
+  try {
+    const commit = "a".repeat(40);
+    reset(commit);
+    readiness = () => working;
+    const askedAt = Date.now();
+    await job.approve();
+    await installed(commit);
+    const manualMs = quitAt - askedAt;
+    assert.ok(manualMs < 8_000, `The busy agents held the quit for ${manualMs} ms.`);
+
+    reset(commit);
+    await job.approve({ automatic: true });
+    await waiting(commit);
+    const held = job.status("0.0.0");
+    assert.equal(held.phase, "ready", "The user can still ask for the install.");
+    assert.equal(held.message, sourceText("status.update.waitingForWork"));
+    assert.equal(job.retryWhenIdle(readiness), false);
+    readiness = () => busy("background-work");
+    assert.equal(job.retryWhenIdle(readiness), false, "Background work alone holds it.");
+    readiness = () => idle;
+    inUse = true;
+    assert.equal(
+      job.retryWhenIdle(readiness, () => inUse),
+      false,
+      "A person at the Mac holds it.",
+    );
+    inUse = false;
+    assert.equal(job.retryWhenIdle(readiness), true);
+    await installed(commit);
+
+    // A click on Restart replaces the automatic approval.
+    reset(commit);
+    readiness = () => busy("background-work");
+    await job.approve({ automatic: true });
+    await waiting(commit);
+    rmSync(join(directory, "status.json"));
+    await job.approve();
+    await installed(commit);
+
+    reset(commit);
+    readiness = () => transferring;
+    await job.approve();
+    await waiting(commit);
+    assert.equal(job.status("0.0.0").phase, "installing");
+    assert.equal(job.retryWhenIdle(readiness), false, "The transfer holds it.");
+    assert.ok(!has("copied"));
+    readiness = () => working;
+    assert.equal(job.retryWhenIdle(readiness), true);
+    assert.equal(job.retryWhenIdle(readiness), false, "One retry for one reply.");
+    await installed(commit);
+
+    // A transfer that starts during the copy holds the quit.
+    reset(commit);
+    readiness = () => (has("copied") ? transferring : idle);
+    await job.approve();
+    await waiting(commit);
+    assert.ok(has("copied"));
+
+    reset(commit);
+    responds = false;
+    await job.approve();
+    await runEnds("restart_required");
+    assert.equal(job.status("0.0.0").message, sourceText("error.update.restartRequired"));
+    // The user quits the app: the next run installs.
+    rmSync(join(directory, "running"));
+    await job.check();
+    await installed(commit);
+    return { manualApprovalToQuitMs: manualMs };
+  } catch (error) {
+    if (has("update.log")) process.stdout.write(readFileSync(join(directory, "update.log"), "utf8"));
+    process.stdout.write(`${jobStatus()} quit=${quitAt > 0}\n`);
+    throw error;
+  } finally {
+    clearInterval(app);
+  }
+}
 
 try {
-  await step(
-    "work that a stop would lose holds an approved build, and running agents hold it for a short time",
-    async () => {
-      const directory = join(root, "install");
-      const agentTimeMs = 1_500;
-      const job = createPokebotsUpdateJob({ label, stateDirectory: directory, plist, agentTimeMs });
-      // Use the real lock, probes and swap in a temporary folder. The test process stands in
-      // for the running app. A marker simulates its exit, and the fake open clears the marker.
-      const exited = join(directory, "exited");
-      const copied = join(directory, "copied");
-      const script = `
-      source "$1"
-      state="$2"
-      export HOME="$state"
-      worktree="$state/repo"
-      target="$state/Test.app"
-      legacy_target="$state/Legacy.app"
-      ps() {
-        echo "  123 $target/Contents/Frameworks/Helper.app/Contents/MacOS/Helper"
-        if [[ ! -e "$state/exited" ]]; then echo "  $TEST_PID $target/Contents/MacOS/Test"; fi
-      }
-      codesign() { return 0; }
-      stage_bundle() { mkdir "$2" && touch "$state/copied"; }
-      open() { rm -f "$state/exited"; }
-      describe() { echo "test build"; }
-      sleep() { /bin/sleep 0.05; }
-      take_lock
-      if ask_app probe "$3"; then install_app "$3"; else defer_install "$3" "$?"; fi
-    `;
-      for (const mode of ["silent", "normal exit", "busy", "busy after copy", "idle", "agents work"]) {
-        const commit = (mode === "silent" || mode === "normal exit" ? "a" : mode === "agents work" ? "e" : "b").repeat(
-          40,
-        );
-        if (mode === "silent" || mode === "busy" || mode === "agents work") stageApprovedBuild(directory, commit);
-        if (mode === "normal exit") writeFileSync(exited, "");
-        rmSync(copied, { force: true });
-        const child = spawn("/bin/bash", ["-c", script, "test", realJobCopy, directory, commit], {
-          env: { ...process.env, TEST_PID: String(process.pid) },
-        });
-        let quits = 0;
-        const startedAt = Date.now();
-        let quitAfterMs = 0;
-        const poll = setInterval(() => {
-          if (mode === "silent" || existsSync(exited)) return;
-          const readiness = () => {
-            if (mode === "agents work") return working;
-            return mode === "idle" || (mode === "busy after copy" && !existsSync(copied)) ? idle : transferring;
-          };
-          if (job.shouldQuitForInstall(readiness)) {
-            quits += 1;
-            quitAfterMs = Date.now() - startedAt;
-            writeFileSync(exited, "");
-          }
-        }, 10);
-        const result = await new Promise((resolve) => child.once("close", resolve));
-        clearInterval(poll);
-        assert.equal(result, 0, mode);
-        const status = JSON.parse(readFileSync(join(directory, "status.json"), "utf8"));
-        const installed = mode === "idle" || mode === "normal exit" || mode === "agents work";
-        assert.equal(quits, mode === "idle" || mode === "agents work" ? 1 : 0, mode);
-        if (mode === "agents work") assert.ok(quitAfterMs >= agentTimeMs, `The agents got ${quitAfterMs} ms.`);
-        assert.equal(existsSync(copied), installed || mode === "busy after copy", mode);
-        for (const name of ["staged-commit", "approved-commit"]) {
-          if (installed) assert.ok(!existsSync(join(directory, name)));
-          else assert.equal(readFileSync(join(directory, name), "utf8"), commit);
-        }
-        if (installed) {
-          assert.equal(status.status, "installed", mode);
-          assert.equal(readFileSync(join(directory, "installed-commit"), "utf8").trim(), commit);
-        } else {
-          assert.equal(status.status, mode === "silent" ? "restart_required" : "waiting", mode);
-          const update = job.status("0.0.0");
-          assert.equal(update.phase, mode === "silent" ? "error" : "installing", mode);
-          assert.equal(
-            update.message,
-            sourceText(mode === "silent" ? "error.update.restartRequired" : "status.update.waitingForWork"),
-            mode,
-          );
-        }
-      }
-      return {
-        restartRequired: "silent",
-        deferred: ["busy", "busy after copy"],
-        installed: ["normal exit", "idle", "agents work"],
-      };
-    },
-  );
+  await step("the job installs with the app, its agents and its transfers", checkInstalls, true);
 
   await step("install the temporary job", async () => {
     const result = setup([]);

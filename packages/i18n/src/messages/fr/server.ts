@@ -614,7 +614,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} télécharge chaque nouvelle version d’Pokebots dès sa sortie.",
   "server.update.autoInstallTitle": "Installer les mises à jour automatiquement",
   "server.update.autoInstallDescription":
-    "{name} installe les mises à jour de la journée ensemble, une fois par nuit. Ses agents continuent après le redémarrage et les membres se reconnectent automatiquement.",
+    "{name} installe les mises à jour de la journée ensemble. L’installation commence la nuit et attend qu’aucun travail ne soit en cours. Les membres se reconnectent automatiquement.",
   "server.update.autoProvidersTitle": "Mettre à jour les fournisseurs automatiquement",
   "server.update.autoProvidersDescription":
     "Quand une nouvelle version d'un CLI de fournisseur téléchargé par Pokebots est prête, Pokebots l'installe. Une discussion en cours se termine d'abord. Vos propres CLI ne changent pas.",
@@ -646,8 +646,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "Refuser et continuer",
   "server.update.dialog.restartWaiting": "Le redémarrage attend la fin : {reasons}.",
   "server.update.dialog.restartSoon": "Le redémarrage commence dans un instant.",
-  "server.update.dialog.agentTime":
-    "Les agents ont 15 secondes pour terminer. Ensuite, le serveur redémarre et ils continuent seuls.",
+  "server.update.dialog.agentTime": "Le serveur redémarre sous peu et les agents continuent seuls.",
   "server.update.dialog.restartRunning": "Démarrage d’Pokebots {version}…",
   "server.update.dialog.onlineStep": "De nouveau en ligne",
   "server.update.dialog.waitIdle": "Attendre que les agents soient inactifs",
@@ -677,6 +676,7 @@ export const messages = {
   "server.update.reason.updateOperation": "une autre étape de mise à jour",
   "server.update.reason.initialization": "le démarrage d’Pokebots",
   "server.update.reason.backup": "la sauvegarde des données",
+  "server.update.reason.backgroundWork": "tâches en arrière-plan",
   "server.update.reason.other": "d’autres travaux",
   "server.restartNotice.waitingTitle": "{name} redémarre pour installer une mise à jour",
   "server.restartNotice.waitingVersionTitle": "{name} redémarre pour installer Pokebots {version}",

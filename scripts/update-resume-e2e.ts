@@ -1,24 +1,25 @@
-// Checks a `timed` update restart: running agents get a short time, the restart then stops them, and
-// each stopped turn continues by itself after it.
+// Checks the restart into an update: an install that a person asks for does not wait for agents, an
+// automatic one waits for all work, and each turn that the restart stops continues by itself after it.
 // Runs the real `RequestedUpdate` with an updater that installs nothing, and the real agent service on a
 // temporary profile with a fake Codex app-server and a fake OpenCode. A message with HOLD starts a turn
 // that never ends, so only the restart ends it. A turn that gets the restart note ends at once.
 // Checks:
-//   1. The schedule: agents work during the backup copy, get their time after it, and are then stopped.
-//      A file transfer still holds the restart. An idle server restarts at once. A failed install
-//      removes the resume mark.
+//   1. The schedule of a request: the copy runs while agents work, and the restart begins when it ends.
+//      A request before the download ends installs when it ends. A file transfer still holds it. A
+//      second click and a cancel stay correct. A failed install takes the resume mark back only when it
+//      stopped no work.
 //   2. The mark: it is used once, and an old or damaged one is not used.
 //   3. For each provider: the turn of an own chat, of a side thread and of a channel task that the restart
 //      stops continues one time in the same provider session, before a message that waits. The chat shows
 //      no line about the restart and no part of the answer that the restart cut.
-//      An answer that an agent writes holds the restart for a limited time.
 //   4. A turn that ended while the server stopped does not run again (Codex, whose history tells it).
 //   5. Control: a restart with no mark, as after a crash, leaves the turn interrupted.
-//   6. The Mac path, with the real update job of the app and the real service: an approved update waits 15
-//      seconds at most for a running turn, a file transfer holds it, a quit that does not start takes the
-//      mark back, and the stopped turn continues one time.
-//   7. The automatic install switch: it installs at night only, once, and stops busy agents after their
-//      time. A hosted server still installs when idle, at any hour.
+//   6. The Mac path, with the real update job of the app and the real service: an approved update quits
+//      at once during a running turn, a file transfer holds it, an automatic approval waits for all work,
+//      a quit that does not start takes the mark back, and the stopped turn continues one time.
+//      `custom-auto-update-race-e2e.ts` runs the job script itself.
+//   7. The automatic install switch: it starts at night only, once, and waits for agent turns and for
+//      background work with no limit. A hosted server installs when idle, at any hour.
 // `bun run test:update-resume`. Writes .openbot-build/update-resume-e2e/report.json.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -33,7 +34,7 @@ import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume 
 import { createNightWindow, type NightWindow, nightHourFrom } from "../src/main/night-window";
 import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
 import { RequestedUpdate } from "../src/main/requested-update";
-import { checkRestartReadiness, quitIntoUpdate } from "../src/main/update-readiness";
+import { checkRestartReadiness, installWithResumeMark, quitIntoUpdate } from "../src/main/update-readiness";
 import { type InstallPreparation, UpdateOperationFailure } from "../src/main/update-service";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/update-resume-e2e");
@@ -210,15 +211,16 @@ async function waitFor<T>(label: string, read: () => T | null | undefined | fals
 }
 
 /** A server with an update ready, whose copy and work the check controls. */
-function updateHost(options: {
-  agentTimeMs: number;
-  answerTimeMs?: number;
-  installFails?: boolean;
-  night?: NightWindow;
-  clientInUse?: () => boolean;
-}) {
-  const status: UpdateStatus = {
-    phase: "ready",
+function updateHost(
+  options: {
+    installFails?: "before-teardown" | "after-teardown";
+    night?: NightWindow;
+    clientInUse?: () => boolean;
+    phase?: UpdateStatus["phase"];
+  } = {},
+) {
+  let status: UpdateStatus = {
+    phase: options.phase ?? "ready",
     currentVersion: "0.74.0",
     availableVersion: "0.75.0",
     progress: null,
@@ -227,7 +229,7 @@ function updateHost(options: {
     errorCode: null,
   };
   const marks: boolean[] = [];
-  const state = { reasons: ["agent-turn"], writingAnswer: false, copies: 0, copyEnds: () => {}, installs: 0, marks };
+  const state = { reasons: ["agent-turn"], copies: 0, copyEnds: () => {}, installs: 0, marks };
   const updater = Object.assign(new EventEmitter(), {
     getStatus: () => status,
     checkForUpdates: () => Effect.succeed(status),
@@ -240,9 +242,11 @@ function updateHost(options: {
     installUpdate: () =>
       Effect.suspend(() => {
         state.installs += 1;
-        return options.installFails
-          ? Effect.fail(new UpdateOperationFailure({ cause: new Error("The installer did not start.") }))
-          : Effect.void;
+        if (!options.installFails) return Effect.void;
+        // As `UpdateService` does: only a failure after the teardown sets the error.
+        if (options.installFails === "after-teardown")
+          status = { ...status, phase: "error", errorCode: "install_failed" };
+        return Effect.fail(new UpdateOperationFailure({ cause: new Error("The installer did not start.") }));
       }),
     setScheduledRestart: () => undefined,
     getAutoDownload: () => true,
@@ -259,7 +263,6 @@ function updateHost(options: {
     describeReadiness: () => ({
       safeToRestart: state.reasons.length === 0,
       reasons: state.reasons,
-      writingAnswer: state.writingAnswer,
     }),
     preference,
     savePreference: (change) => Effect.succeed({ ...preference, ...change }),
@@ -267,13 +270,28 @@ function updateHost(options: {
     log: () => undefined,
     pollMs: 20,
     graceMs: 5,
-    agentTimeMs: options.agentTimeMs,
-    ...(options.answerTimeMs === undefined ? {} : { answerTimeMs: options.answerTimeMs }),
     ...(options.night ? { night: options.night } : {}),
     ...(options.clientInUse ? { clientInUse: options.clientInUse } : {}),
   });
-  return { state, update };
+  const download = (phase: UpdateStatus["phase"]) => {
+    status = { ...status, phase };
+    updater.emit("status", status);
+  };
+  return { state, update, updater, download };
 }
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** All the work that a person's install does not wait for. */
+const ALL_WORK = [
+  "agent-turn",
+  "queued-delivery",
+  "drain-task",
+  "routine-run",
+  "channel-work",
+  "provider-process",
+  "browser-control",
+  "background-work",
+];
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -452,7 +470,9 @@ async function checkProvider(provider: Provider) {
     for (const name of ["own chat", "side thread", "channel"]) {
       assert.equal(loggedTurns(`HOLD ${name} work ${provider}`).length, 1, `One ${name} turn before restart.`);
     }
-    await waitFor("the service to report the answer", () => first.service.writingAnswer());
+    await waitFor("the side thread to show the cut answer", () =>
+      first.service.readTask(threads.id, task.id).messages.some((message) => message.text.includes(CUT)),
+    );
     // The channel copies an answer of OpenCode only when a step of it ends.
     if (provider === "codex")
       await waitFor("the channel to show the cut answer", () =>
@@ -557,32 +577,36 @@ async function checkNight() {
     assert.deepEqual(["7", "0", "23", "24", "x", undefined].map(nightHourFrom), [7, 0, 23, 4, 4, 4]);
   });
 
-  await check("night: a ready update waits for the night, then busy agents hold it for their time only", async () => {
+  await check("night: a ready update waits for the night, then for all work with no limit", async () => {
     let open = false;
-    const { state, update } = updateHost({
-      agentTimeMs: 100,
-      night: { isOpen: () => open, msUntilNext: () => 50 },
-    });
+    const { state, update } = updateHost({ night: { isOpen: () => open, msUntilNext: () => 50 } });
     await runCauseEffect(update.setPreference({ autoInstall: true }));
-    await new Promise((done) => setTimeout(done, 200));
+    await pause(200);
     assert.equal(update.snapshot().restart, null, "Nothing is scheduled in the day.");
-    assert.equal(state.copies, 0);
     open = true;
-    await waitFor("the copy at night", () => state.copies === 1);
+    await waitFor("the copy to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
+    state.reasons = ["background-work"];
+    await waitFor("background work to hold it", () => update.snapshot().restart?.waitingFor[0] === "background-work");
+    state.reasons = ["file-transfer"];
+    await waitFor("a transfer to hold it", () => update.snapshot().restart?.waitingFor[0] === "file-transfer");
+    assert.equal(state.copies, 0);
+    assert.deepEqual(state.marks, []);
+    // The night ends while it waits: the restart stays, and runs at the first moment with no work.
+    open = false;
+    state.reasons = [];
+    await waitFor("the copy", () => state.copies === 1);
     state.copyEnds();
-    await waitFor("the restart at night", () => state.installs === 1);
-    assert.deepEqual(state.marks, [true], "The agents continue after it.");
+    await waitFor("the restart", () => state.installs === 1);
     await runCauseEffect(update.dispose());
   });
 
   await check("night: a hosted server installs in the day, when idle", async () => {
     const { state, update } = updateHost({
-      agentTimeMs: 20,
       night: { isOpen: () => false, msUntilNext: () => 60_000 },
       clientInUse: () => false,
     });
     await runCauseEffect(update.setPreference({ autoInstall: true }));
-    await new Promise((done) => setTimeout(done, 150));
+    await pause(150);
     assert.equal(state.copies, 0, "A busy server waits with no limit.");
     state.reasons = [];
     await waitFor("the copy", () => state.copies === 1);
@@ -599,29 +623,26 @@ async function checkMacUpdate() {
   mkdirSync(join(directory, "lock"), { recursive: true });
   const commit = "a".repeat(40);
   writeFileSync(join(directory, "lock", "pid"), String(process.pid));
-  for (const name of ["built-commit", "staged-commit", "approved-commit"]) writeFileSync(join(directory, name), commit);
+  for (const name of ["built-commit", "staged-commit"]) writeFileSync(join(directory, name), commit);
   const contents = join(directory, "offer", "Pokebots.app", "Contents");
   mkdirSync(join(contents, "MacOS"), { recursive: true });
   writeFileSync(join(contents, "Info.plist"), "<plist/>");
   writeFileSync(join(contents, "MacOS", "Pokebots"), "#!/bin/sh\n", { mode: 0o755 });
-  let clock = Date.now();
   const job = createPokebotsUpdateJob({
     label: "app.pokebots.update-resume-e2e",
     stateDirectory: directory,
     plist: join(directory, "none.plist"),
-    now: () => clock,
   });
-  let transfers = false;
-  let writingAnswer = false;
+  let extra: string[] | null = null;
+  let inUse = false;
   const readiness = () =>
     checkRestartReadiness({
-      agentWork: first.service.hasActiveWork(),
+      agentWork: extra ?? first.service.hasActiveWork(),
       hostBlockers: [],
       activeBrowserControls: 0,
-      activeFileTransfers: transfers,
+      activeFileTransfers: false,
       updaterBusy: false,
       initializationPending: false,
-      writingAnswer,
     });
   const resumeAgentsAfterRestart = (resume: boolean) => {
     first.service.continueTurnsAfterStop(resume);
@@ -630,34 +651,43 @@ async function checkMacUpdate() {
   };
   const work = await send(chat.id, "HOLD Mac work");
   await waitFor("the turn to run", () => current?.mailbox.getDelivery(work)?.delivery.turnId);
+  const ask = (command: "probe" | "quit") => {
+    const reply = installRequest(directory, commit, command);
+    const quit = job.shouldQuitForInstall(readiness, () => inUse);
+    return { quit, idle: reply.idle(), busy: reply.busy() };
+  };
+  const quits = { quit: true, idle: false, busy: false };
+  const held = { quit: false, idle: false, busy: true };
+  const ready = { quit: false, idle: true, busy: false };
 
-  await check(
-    "Mac: a running turn holds an approved update for 15 seconds, and a file transfer for longer",
-    async () => {
-      assert.equal(readiness().safeToRestart, false, "The real service reports its turn.");
-      const probe = installRequest(directory, commit, "probe");
-      assert.equal(job.shouldQuitForInstall(readiness), false);
-      assert.ok(probe.idle() && !probe.busy(), "The copy of the app starts while the agent works.");
-      const quit = installRequest(directory, commit, "quit");
-      clock += 14_900;
-      assert.equal(job.shouldQuitForInstall(readiness), false, "The agent has its time.");
-      assert.equal(quit.busy(), false, "The script keeps waiting.");
-      transfers = true;
-      clock += 100;
-      assert.equal(job.shouldQuitForInstall(readiness), false, "The transfer holds the quit.");
-      assert.equal(quit.busy(), true, "The script asks again later.");
-      transfers = false;
-      installRequest(directory, commit, "quit");
-      writingAnswer = true;
-      assert.equal(job.shouldQuitForInstall(readiness), false, "An answer that is being written holds the quit.");
-      writingAnswer = false;
-      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits when the answer is complete.");
-      writingAnswer = true;
-      clock += 40_000;
-      assert.equal(job.shouldQuitForInstall(readiness), true, "The app quits before the script stops waiting.");
-      writingAnswer = false;
-    },
-  );
+  await check("Mac: a running turn does not delay an update that the user approved", async () => {
+    await job.approve();
+    assert.equal(readiness().safeToRestart, false, "The real service reports its turn.");
+    assert.deepEqual(ask("probe"), ready, "The copy starts while the agent works.");
+    assert.deepEqual(ask("quit"), quits);
+    extra = ["agent-turn", "file-transfer"];
+    assert.deepEqual(ask("quit"), held, "A file transfer holds the quit.");
+    extra = null;
+  });
+
+  await check("Mac: an automatic approval waits for all work and for nobody at the Mac", async () => {
+    await job.approve({ automatic: true });
+    assert.deepEqual(ask("probe"), held, "The agent turn holds it.");
+    assert.deepEqual(ask("quit"), held);
+    extra = ["background-work"];
+    assert.deepEqual(ask("quit"), held, "Background work alone holds it.");
+    extra = ["agent-turn", "file-transfer"];
+    assert.deepEqual(ask("quit"), held, "A file transfer holds it.");
+    extra = [];
+    inUse = true;
+    assert.deepEqual(ask("quit"), held, "A person at the Mac holds it.");
+    inUse = false;
+    assert.deepEqual(ask("probe"), ready);
+    assert.deepEqual(ask("quit"), quits);
+    extra = null;
+    await job.approve();
+    assert.deepEqual(ask("quit"), quits, "A later approval of the user replaces the automatic one.");
+  });
 
   await check("Mac: a quit that does not start takes the mark back", async () => {
     const seen: boolean[] = [];
@@ -699,78 +729,105 @@ try {
   await writeFile(fakeOpenCode, FAKE_OPENCODE, { mode: 0o755 });
   const member = { id: "owner", name: "Owner" };
 
-  await check("agents work during the copy, get their time after it, then the restart stops them", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 400 });
-    await runCauseEffect(update.start(member, "timed"));
-    await waitFor("the copy to start", () => state.copies === 1);
-    assert.equal(update.snapshot().restart?.mode, "when-idle", "Released clients know this mode.");
-    assert.equal(state.installs, 0);
-    const copied = Date.now();
-    state.copyEnds();
-    await waitFor("the restart to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
-    assert.deepEqual(state.marks, []);
-    await waitFor("the restart", () => state.installs === 1);
-    const waitedMs = Date.now() - copied;
-    assert.ok(waitedMs >= 400, `The agents got ${waitedMs} ms.`);
-    assert.deepEqual(state.marks, [true], "The next start continues the stopped turns.");
-    assert.equal(state.copies, 1, "The copy runs one time.");
-    return { waitedMs };
+  await check("a manual restart begins when the copy ends, while agents work", async () => {
+    const stagedToRestartMs: Record<string, number> = {};
+    for (const mode of ["timed", "now"] as const) {
+      const { state, update } = updateHost();
+      state.reasons = [...ALL_WORK];
+      await runCauseEffect(update.start(member, mode));
+      await waitFor("the copy to start", () => state.copies === 1);
+      assert.equal(state.installs, 0);
+      const staged = Date.now();
+      state.copyEnds();
+      await waitFor("the restart", () => state.installs === 1, 2_000);
+      stagedToRestartMs[mode] = Date.now() - staged;
+      assert.deepEqual(state.marks, [true], "The next start continues the stopped turns.");
+      assert.equal(state.copies, 1, "The copy runs one time.");
+      await runCauseEffect(update.dispose());
+    }
+    return stagedToRestartMs;
   });
 
-  await check("a server that becomes idle restarts before the time ends", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 60_000 });
+  await check("a request before the download ends installs when it ends", async () => {
+    const { state, update, download } = updateHost({ phase: "downloading" });
     await runCauseEffect(update.start(member, "timed"));
-    await waitFor("the copy to start", () => state.copies === 1);
+    await pause(100);
+    assert.equal(state.copies, 0);
+    download("ready");
+    await waitFor("the copy to start", () => state.copies === 1, 2_000);
     state.copyEnds();
-    await waitFor("the restart to wait for the agent", () => update.snapshot().restart?.waitingFor[0] === "agent-turn");
-    state.reasons = [];
-    await waitFor("the restart", () => state.installs === 1);
+    await waitFor("the restart", () => state.installs === 1, 2_000);
+    await runCauseEffect(update.dispose());
   });
 
-  await check("an answer that is being written holds the restart until it ends", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 50 });
-    state.writingAnswer = true;
-    await runCauseEffect(update.start(member, "timed"));
-    await waitFor("the copy to start", () => state.copies === 1);
-    state.copyEnds();
-    await new Promise((done) => setTimeout(done, 400));
-    assert.equal(state.installs, 0, "The answer holds the restart.");
-    state.writingAnswer = false;
-    await waitFor("the restart", () => state.installs === 1);
-  });
-
-  await check("an answer that does not end holds the restart for a limited time", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 50, answerTimeMs: 200 });
-    state.writingAnswer = true;
-    await runCauseEffect(update.start(member, "timed"));
-    await waitFor("the copy to start", () => state.copies === 1);
-    const copied = Date.now();
-    state.copyEnds();
-    await waitFor("the restart", () => state.installs === 1);
-    const waitedMs = Date.now() - copied;
-    assert.ok(waitedMs >= 250, `The answer got ${waitedMs} ms.`);
-    return { waitedMs };
-  });
-
-  await check("a file transfer holds the restart after the time ended", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 50 });
+  await check("a file transfer holds a manual restart, and it is all that shows", async () => {
+    const early = updateHost();
+    early.state.reasons = ["agent-turn", "file-transfer"];
+    await runCauseEffect(early.update.start(member, "timed"));
+    assert.deepEqual(early.update.snapshot().restart?.waitingFor, ["file-transfer"]);
+    assert.equal(early.update.snapshot().restart?.mode, "when-idle", "Released clients know this mode.");
+    await pause(100);
+    assert.equal(early.state.copies, 0);
+    await runCauseEffect(early.update.dispose());
+    // A transfer that starts during the copy.
+    const { state, update } = updateHost();
     await runCauseEffect(update.start(member, "timed"));
     await waitFor("the copy to start", () => state.copies === 1);
     state.reasons = ["agent-turn", "file-transfer"];
     state.copyEnds();
-    await new Promise((done) => setTimeout(done, 400));
-    assert.equal(state.installs, 0, "The transfer holds the restart.");
+    await pause(100);
+    assert.equal(state.installs, 0);
+    assert.deepEqual(update.snapshot().restart?.waitingFor, ["file-transfer"]);
     state.reasons = ["agent-turn"];
-    await waitFor("the restart", () => state.installs === 1);
+    await waitFor("the restart", () => {
+      state.copyEnds();
+      return state.installs === 1;
+    });
+    await runCauseEffect(update.dispose());
   });
 
-  await check("a failed install removes the mark", async () => {
-    const { state, update } = updateHost({ agentTimeMs: 20, installFails: true });
-    await runCauseEffect(update.start(member, "timed"));
-    await waitFor("the copy to start", () => state.copies === 1);
-    state.copyEnds();
-    await waitFor("the failed install", () => state.marks.at(-1) === false);
-    assert.deepEqual(state.marks, [true, false]);
+  await check("a second click restarts one time, and a cancel during the copy stops it", async () => {
+    const twice = updateHost();
+    await runCauseEffect(twice.update.start(member, "timed"));
+    await runCauseEffect(twice.update.start(member, "timed"));
+    await waitFor("the copy to start", () => twice.state.copies === 1);
+    twice.state.copyEnds();
+    await waitFor("the restart", () => twice.state.installs === 1);
+    await pause(100);
+    assert.deepEqual([twice.state.copies, twice.state.installs], [1, 1]);
+    const cancelled = updateHost();
+    await runCauseEffect(cancelled.update.start(member, "timed"));
+    await waitFor("the copy to start", () => cancelled.state.copies === 1);
+    cancelled.update.cancel();
+    cancelled.state.copyEnds();
+    await pause(100);
+    assert.equal(cancelled.state.installs, 0);
+    assert.deepEqual(cancelled.state.marks, []);
+  });
+
+  await check("a failed install takes the mark back only when it stopped no work", async () => {
+    const marks: Record<string, boolean[]> = {};
+    for (const installFails of ["before-teardown", "after-teardown"] as const) {
+      // A member's request, and the install button of this computer.
+      const { state, update } = updateHost({ installFails });
+      await runCauseEffect(update.start(member, "timed"));
+      await waitFor("the copy to start", () => state.copies === 1);
+      state.copyEnds();
+      await waitFor("the failed install", () => update.snapshot().errorCode === "install_failed");
+      marks[`request ${installFails}`] = state.marks;
+      const local = updateHost({ installFails });
+      await assert.rejects(
+        runCauseEffect(installWithResumeMark(local.updater, (resume) => local.state.marks.push(resume))),
+      );
+      marks[`button ${installFails}`] = local.state.marks;
+    }
+    assert.deepEqual(marks, {
+      "request before-teardown": [true, false],
+      "button before-teardown": [true, false],
+      "request after-teardown": [true],
+      "button after-teardown": [true],
+    });
+    return marks;
   });
 
   await check("the mark is used one time, and an old or damaged one is not used", async () => {

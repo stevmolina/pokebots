@@ -942,6 +942,7 @@ function registerIpcHandlers({
   updatePreferenceFile,
   requestedUpdate,
   idleRestart,
+  resumeAgentsAfterRestart,
   approvalAutomation,
   agentAdminSettings,
   agentHostSettings,
@@ -1220,6 +1221,7 @@ function registerIpcHandlers({
       updatePreferenceFile,
       requestedUpdate,
       idleRestart,
+      resumeAgentsAfterRestart,
       usePokebotsUpdateJob: usesPokebotsUpdateJob(app.getPath("exe")),
     }),
     ...notificationIpcHandlers({
@@ -2106,16 +2108,20 @@ if (!hasSingleInstanceLock) {
         // The automatic install switch approves one build each night, when nobody uses this computer.
         const night = createNightWindow();
         let approvedTonight: string | null = null;
-        const poll = setInterval(() => {
-          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness)) {
+        const inUse = () => powerMonitor.getSystemIdleTime() < NIGHT_IDLE_SECONDS;
+        // Faster than the status poll: the user waits for this quit. With no request it only reads one file.
+        const quitPoll = setInterval(() => {
+          if (!shutdownStarted && shouldQuitForPokebotsUpdate(built.describeRestartReadiness, inUse)) {
             // `before-quit` starts the shutdown before `quit` returns.
             quitIntoUpdate({
               resumeAgentsAfterRestart: built.resumeAgentsAfterRestart,
               quit: () => app.quit(),
               quitStarted: () => shutdownStarted,
             });
-            return;
           }
+        }, 1_000);
+        quitPoll.unref();
+        const poll = setInterval(() => {
           const next = pokebotsUpdateStatus(currentVersion);
           if (
             !shutdownStarted &&
@@ -2123,16 +2129,15 @@ if (!hasSingleInstanceLock) {
             next.availableVersion !== approvedTonight &&
             built.requestedUpdate.snapshot().autoInstall &&
             night.isOpen() &&
-            powerMonitor.getSystemIdleTime() >= NIGHT_IDLE_SECONDS
+            !inUse()
           ) {
             approvedTonight = next.availableVersion;
-            approvePokebotsUpdate().catch((error) =>
+            approvePokebotsUpdate({ automatic: true }).catch((error) =>
               logger.warn("The nightly update was not approved:", toLogValue(error)),
             );
           }
-          if (!shutdownStarted && next.phase === "installing") {
-            retryPokebotsUpdateWhenIdle(built.describeRestartReadiness);
-          }
+          // An automatic approval that waits shows "ready", so the job decides whether a retry is due.
+          if (!shutdownStarted) retryPokebotsUpdateWhenIdle(built.describeRestartReadiness, inUse);
           if (
             next.phase === previous.phase &&
             next.availableVersion === previous.availableVersion &&
@@ -2143,7 +2148,10 @@ if (!hasSingleInstanceLock) {
           forwardUpdateStatus(next);
         }, 3_000);
         poll.unref();
-        app.once("will-quit", () => clearInterval(poll));
+        app.once("will-quit", () => {
+          clearInterval(quitPoll);
+          clearInterval(poll);
+        });
       } else {
         updater.on("status", forwardUpdateStatus);
       }

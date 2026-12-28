@@ -607,7 +607,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} scarica ogni nuova versione di Pokebots appena esce.",
   "server.update.autoInstallTitle": "Installa gli aggiornamenti automaticamente",
   "server.update.autoInstallDescription":
-    "{name} installa insieme gli aggiornamenti della giornata, una volta per notte. I suoi agenti continuano dopo il riavvio e i membri si riconnettono automaticamente.",
+    "{name} installa insieme gli aggiornamenti della giornata. Inizia di notte e attende che non ci sia lavoro in corso. I membri si riconnettono automaticamente.",
   "server.update.autoProvidersTitle": "Aggiorna i provider automaticamente",
   "server.update.autoProvidersDescription":
     "Quando è pronta una nuova versione di una CLI del provider scaricata da Pokebots, Pokebots la installa. Una chat in corso termina prima. Le tue CLI restano come sono.",
@@ -639,8 +639,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "Rifiuta e continua",
   "server.update.dialog.restartWaiting": "In attesa della fine di {reasons}.",
   "server.update.dialog.restartSoon": "Il riavvio inizia tra un momento.",
-  "server.update.dialog.agentTime":
-    "Gli agenti hanno 15 secondi per finire. Poi il server si riavvia e loro continuano da soli.",
+  "server.update.dialog.agentTime": "Il server si riavvia a breve e gli agenti continuano da soli.",
   "server.update.dialog.restartRunning": "Avvio di Pokebots {version}…",
   "server.update.dialog.onlineStep": "Di nuovo online",
   "server.update.dialog.waitIdle": "Attendi che gli agenti siano inattivi",
@@ -670,6 +669,7 @@ export const messages = {
   "server.update.reason.updateOperation": "un altro passaggio dell'aggiornamento",
   "server.update.reason.initialization": "l'avvio di Pokebots",
   "server.update.reason.backup": "il backup dei dati",
+  "server.update.reason.backgroundWork": "attività in background",
   "server.update.reason.other": "altro lavoro",
   "server.restartNotice.waitingTitle": "{name} si riavvia per installare un aggiornamento",
   "server.restartNotice.waitingVersionTitle": "{name} si riavvia per installare Pokebots {version}",

@@ -8150,7 +8150,7 @@ async function runRouteChecks() {
     await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: true }));
   }
 
-  // ---- An update that gives running agents a short time (host-update-timed-v1) ----
+  // ---- An update that does not wait for running agents (host-update-timed-v1) ----
   {
     const start = HOST_UPDATE_TIMED_ROUTES.start;
     const capabilities = [HOST_UPDATE_CAPABILITY, HOST_UPDATE_TIMED_CAPABILITY];

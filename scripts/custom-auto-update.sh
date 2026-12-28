@@ -84,6 +84,8 @@ main() {
   fi
   if [[ -n "$staged" ]] && [[ "$apply" == 1 || "$approved" == "$staged" ]]; then
     if [[ "$apply" == 1 ]]; then
+      # An approval by hand. The app's automatic one keeps `approved-automatically` and waits for all work.
+      rm -f "$state/approved-automatically"
       printf '%s\n' "$staged" >"$state/approved-commit"
     fi
     apply_offer "$staged"
@@ -207,7 +209,7 @@ build_and_serve_offer() {
       say "Installing the offered build $(short "$offer") while $(short "$commit") builds."
       apply_offer "$offer" || true
       case "$(status_field status)" in
-        waiting) next=$((SECONDS + 20)) ;;
+        waiting) next=$((SECONDS + 5)) ;;
         installed) write_status building "$commit" "Building $(describe "$commit")." ;;
         *) next=-1 ;;
       esac
@@ -552,7 +554,7 @@ app_pids() {
     index($0, app) == 1 || index($0, legacy) == 1 { print pid }'
 }
 
-# The app polls the lock every three seconds. It checks live work again before it quits,
+# The app reads the lock every second. It checks live work again before it quits,
 # even if the first probe passed. An older app cannot answer, so wait for a normal exit.
 # Return 1 only for a busy reply to this request and 2 for an unconfirmed state.
 ask_app() {
@@ -565,8 +567,9 @@ ask_app() {
   # Both checks share a token. Never use the first reply for the second check.
   rm -f "$state/lock/busy" "$state/lock/idle" || return 2
   printf '%s %s\n' "$action" "$token" >"$state/lock/install-request" || return 2
-  for ((i=0; i<limit; i++)); do
-    sleep 1
+  # `limit` is in seconds. A short step, so that a reply or an exit is seen at once.
+  for ((i=0; i<limit*5; i++)); do
+    sleep 0.2
     current="$(app_pids)" || return 2
     [[ -n "$current" ]] || return 0
     [[ "$current" == "$pid" ]] || return 2

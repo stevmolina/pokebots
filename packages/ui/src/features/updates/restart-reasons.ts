@@ -15,6 +15,7 @@ const RESTART_REASON_LABELS: Record<string, AppTextKey> = {
   "update-operation": "server.update.reason.updateOperation",
   initialization: "server.update.reason.initialization",
   backup: "server.update.reason.backup",
+  "background-work": "server.update.reason.backgroundWork",
 };
 
 /** A reason from a newer version has no label here yet. */

@@ -714,7 +714,7 @@ function hide(id: string, flow: Flow | undefined = flows[id]): void {
   }, 0);
 }
 
-/** The work that a timed restart gives a short time only. */
+/** A host before the immediate restart gives this work a short time in a timed restart. */
 const AGENT_WORK: ReadonlySet<string> = new Set([
   "agent-turn",
   "queued-delivery",

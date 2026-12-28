@@ -661,7 +661,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name}이(가) 새 Pokebots 버전이 나오면 다운로드해요.",
   "server.update.autoInstallTitle": "업데이트 자동 설치",
   "server.update.autoInstallDescription":
-    "{name}이(가) 하루 동안의 업데이트를 모아 매일 밤 한 번 설치해요. 에이전트는 다시 시작한 후 작업을 이어가고, 멤버는 자동으로 다시 연결돼요.",
+    "{name}이(가) 하루 동안의 업데이트를 모아 설치해요. 밤에 시작하고 실행 중인 작업이 없을 때까지 기다려요. 멤버는 자동으로 다시 연결돼요.",
   "server.update.autoProvidersTitle": "공급자 자동 업데이트",
   "server.update.autoProvidersDescription":
     "Pokebots가 다운로드한 공급자 CLI의 새 버전이 준비되면 Pokebots가 설치합니다. 진행 중인 채팅이 먼저 끝납니다. 직접 설치한 CLI는 그대로 유지됩니다.",
@@ -696,8 +696,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "거부하고 계속",
   "server.update.dialog.restartWaiting": "{reasons}이(가) 끝나기를 기다리는 중이에요.",
   "server.update.dialog.restartSoon": "곧 다시 시작돼요.",
-  "server.update.dialog.agentTime":
-    "에이전트는 15초 안에 작업을 마칠 수 있어요. 그다음 서버가 다시 시작하고 에이전트가 스스로 계속해요.",
+  "server.update.dialog.agentTime": "곧 서버가 다시 시작하고 에이전트가 스스로 계속해요.",
   "server.update.dialog.restartRunning": "Pokebots {version} 시작하는 중…",
   "server.update.dialog.onlineStep": "다시 온라인",
   "server.update.dialog.waitIdle": "에이전트가 대기 상태가 될 때까지 기다리기",
@@ -728,6 +727,7 @@ export const messages = {
   "server.update.reason.updateOperation": "다른 업데이트 단계",
   "server.update.reason.initialization": "Pokebots 시작",
   "server.update.reason.backup": "데이터 백업",
+  "server.update.reason.backgroundWork": "백그라운드 작업",
   "server.update.reason.other": "기타 작업",
   // A notice to every member when a joined server restarts into an update. {name} is the server.
   "server.restartNotice.waitingTitle": "업데이트를 설치하기 위해 {name}이(가) 다시 시작돼요",
