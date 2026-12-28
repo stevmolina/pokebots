@@ -219,10 +219,16 @@ async function stop() {
 }
 
 /** `resumeAgentsAfterRestart(true)` and the quit. */
-async function quitIntoUpdate() {
+function prepareUpdate() {
   const { service } = current();
-  writeAgentResume(resumeFile, service.restartSnapshot());
-  service.continueTurnsAfterStop(true);
+  const checkpoint = () => writeAgentResume(resumeFile, service.restartSnapshot());
+  const cancel = checkpoint();
+  service.continueTurnsAfterStop(true, checkpoint);
+  return cancel;
+}
+
+async function quitIntoUpdate() {
+  prepareUpdate();
   await stop();
 }
 
@@ -406,9 +412,19 @@ try {
   await check("background work in a side thread continues in its session", async () => {
     const agent = await createAgent("Side");
     const task = await runCauseEffect(current().service.startTask({ agentId: agent.id, text: "SPAWN side" }));
-    await waitFor("the side subagent", () => current().service.hasActiveWork().includes("background-work"));
-    await waitFor("the side turn to end", () => !busy(agent.id));
-    const sessionId = turns().at(-1)?.sessionId;
+    // A separate title query can see the same prompt. Only the session that owns the subagent counts.
+    const sessionId = await waitFor(
+      "the side session",
+      () =>
+        current()
+          .service.restartSnapshot()
+          .find((thread) => thread.agentId === agent.id && thread.work.some((work) => work.title === "Survey side"))
+          ?.sessionId,
+    );
+    await waitFor(
+      "the side turn to end",
+      () => !busy(agent.id) && current().service.readTask(agent.id, task.id).activeTurnId === null,
+    );
     const before = notes().length;
     await restart();
     await waitFor("the continuation", () => notes().length > before && !busy(agent.id));
@@ -530,6 +546,65 @@ try {
     await start();
     await waitFor("the continuation", () => notes().length > before && status(id) === "completed");
     assert.equal(existsSync(resumeFile), false);
+  });
+
+  await check("a cancelled update leaves no checkpoint at shutdown", async () => {
+    const cancel = prepareUpdate();
+    current().service.continueTurnsAfterStop(false);
+    cancel();
+    await stop();
+    assert.equal(existsSync(resumeFile), false);
+    await start();
+  });
+
+  await check("background work started after the checkpoint continues once", async () => {
+    const before = notes().length;
+    prepareUpdate();
+    const late = await background("Late work");
+    await stop();
+    await start();
+    await waitFor(
+      "the late background continuation",
+      () => notes().length > before && status(late.id) === "completed" && !existsSync(resumeFile),
+    );
+    assert.equal(notes().length, before + 1);
+    assert.equal(notes().at(-1)?.sessionId, late.sessionId);
+    assert.ok(notes().at(-1)?.text.includes("Survey Late-work"));
+  });
+
+  await check("a turn without a delivery after the checkpoint shows that it stopped", async () => {
+    const { id: agentId, threadId } = await createAgent("Late turn");
+    assert.ok(threadId);
+    const before = notes().length;
+    await quitIntoUpdate();
+
+    // Record a provider turn that reached SQLite after the checkpoint. It has no mailbox request.
+    const database = new OpenBotDatabase(userData);
+    try {
+      await runCauseEffect(database.initialize());
+      const turnId = crypto.randomUUID();
+      database.persistConversationChanges({
+        agentId,
+        threadId,
+        activeTurnId: turnId,
+        changedMessages: [],
+        eventType: "turn.started",
+        detail: { turnId },
+      });
+    } finally {
+      database.close();
+    }
+
+    await start();
+    const notices = await waitForAsync("the stopped turn notice and checkpoint settlement", async () => {
+      if (existsSync(resumeFile)) return undefined;
+      const notices = (await chat(agentId)).filter((message) => message.text.includes("did not continue by itself"));
+      return notices.length > 0 ? notices.length : undefined;
+    });
+    assert.equal(notices, 1);
+    assert.equal(current().database.readConversationRuntime(agentId, threadId).activeTurnId, null);
+    assert.equal(busy(agentId), false);
+    assert.equal(notes().length, before);
   });
 
   await check("the checkpoint of 50 chats takes less than 5 seconds", async () => {

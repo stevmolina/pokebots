@@ -1048,6 +1048,8 @@ A restart into an update stops turns, and the subagents and commands that run in
    background work, and `agent-resume-file.ts` writes `agent-resume.json` (atomic, mode 0600): ids and
    titles, no prompt and no output. `version` is 1, so an older app after a rollback still continues the
    cut turns. A second restart during a recovery merges the entries.
+   Just before the agent service stops for an update, it adds any work that started since the first
+   checkpoint. If this last write fails, the first checkpoint stays in place.
 2. **Recovery.** The next start counts the read and keeps the file. A cut turn goes back to the queue. A
    chat whose turn had ended gets one continuation too: the completed request goes back to the queue in the
    same provider session. Both get a note that names the stopped subagents and commands, and tells the agent
@@ -1057,7 +1059,8 @@ A restart into an update stops turns, and the subagents and commands that run in
    and the chat, so a repeated start cannot queue it twice.
 4. **Limits.** Nothing continues after a Stop, after 24 hours, or after 3 starts that did not settle it.
    Background work also does not continue when its session is gone or its provider needs a sign-in. The chat
-   then says that the work did not continue.
+   then says that the work did not continue. The same notice appears for an active turn missing from
+   both the checkpoint and the queue. An older request in that chat stays complete.
 
 A crash or an ordinary quit writes no checkpoint. `hasActiveWork` reports `background-work` while a chat
 has only background work, so an automatic update waits for it. `bun run test:update-agent-recovery` checks

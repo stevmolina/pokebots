@@ -5323,7 +5323,14 @@ export async function createApplicationServices({
    */
   const resumeAgentsAfterRestart = (resume: boolean): void => {
     returnsAfterUpdate = resume;
-    service.continueTurnsAfterStop(resume);
+    service.continueTurnsAfterStop(resume, () => {
+      try {
+        // Merge late work into the first checkpoint. Keep that checkpoint if the final read fails.
+        writeAgentResume(agentResumeFile, service.restartSnapshot());
+      } catch (error) {
+        logger.warn("The final agent resume checkpoint could not be written.", toLogValue(error));
+      }
+    });
     localServersForRestart?.continueTurnsAfterStop(resume);
     try {
       if (!resume) {
