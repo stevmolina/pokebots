@@ -34,9 +34,12 @@ function serveStatic(root: string) {
   return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       const path = resolve(root, `.${new URL(request.url).pathname}`);
-      return path.startsWith(root + sep) ? new Response(Bun.file(path)) : new Response(null, { status: 404 });
+      const file = path.startsWith(root + sep) ? Bun.file(path) : undefined;
+      // The story also asks for paths of the account service, which a folder does not have. A missing file
+      // in a response makes Bun end the script with an error code.
+      return file && (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
     },
   });
 }
