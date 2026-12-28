@@ -368,7 +368,7 @@ export class BootRecovery {
   });
 
   /** A line in the chat: work that the update stopped does not continue by itself. */
-  #showNotResumed(entry: RestartEntry): void {
+  #showNotResumed(entry: Pick<RestartEntry, "id" | "agentId" | "threadId" | "turnId">): void {
     if (!this.#store.list().some((agent) => agent.id === entry.agentId)) return;
     const snapshot = structuredClone(this.#conversation.ensureSnapshot(entry.agentId, entry.threadId));
     const line: ConversationMessage = {
@@ -783,6 +783,16 @@ export class BootRecovery {
       snapshot.activeTurnId = null;
       snapshot.revision = revision;
       this.#conversation.setSnapshot(agent.id, snapshot);
+      // A late provider turn can have neither a checkpoint entry nor an unresolved request.
+      // Report it once. An older completed request in the same chat may be unrelated.
+      if (turnId && resume?.fresh && !stoppedEntry && !abandoned.some((entry) => entry.threadId === agent.threadId)) {
+        this.#showNotResumed({
+          id: `${resume.checkpointId}:${agent.threadId}`,
+          agentId: agent.id,
+          threadId: agent.threadId,
+          turnId,
+        });
+      }
     }
     if (!resume) return;
     this.#resume = resume;

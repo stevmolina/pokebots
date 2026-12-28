@@ -901,6 +901,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #turnsContinueAfterStop = false;
+  #refreshUpdateCheckpoint: (() => void) | undefined;
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -7057,8 +7058,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Before a restart into an update: the turns that `stop` ends stay open in the database, so the next
    * start continues them. False puts back the usual stop, when that restart does not happen.
    */
-  continueTurnsAfterStop(resume: boolean): void {
+  continueTurnsAfterStop(resume: boolean, refreshCheckpoint?: () => void): void {
     this.#turnsContinueAfterStop = resume;
+    this.#refreshUpdateCheckpoint = resume ? refreshCheckpoint : undefined;
     if (!resume) this.#providers.updateRestartCancelled();
   }
 
@@ -7068,6 +7070,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
+    // Work can start after the update was requested. Record it before any provider is torn down.
+    const refresh = this.#refreshUpdateCheckpoint;
+    this.#refreshUpdateCheckpoint = undefined;
+    refresh?.();
     yield* this.#memoryReview.dispose();
     const channelStop = yield* Effect.forkChild(
       this.channels
