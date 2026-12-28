@@ -7,28 +7,9 @@ import {
   waitForNextPaint,
 } from "@pokebots/team-client/slow-call-timing";
 import { appPort } from "./app-port";
+import { takeVisibleTimings } from "./visible-timing";
 
 const slowUiLogger = createOpenBotLogger("slow-call");
-const pendingUiActionStarts = new Map<string, number>();
-
-/** Records the click/start timestamp (`performance.now()`) of a pending UI action without storing any IDs. */
-export function markUiActionStart(action: string): number {
-  const startedAt = performance.now();
-  pendingActionWrite(action, startedAt);
-  return startedAt;
-}
-
-function pendingActionWrite(action: string, startedAt: number): void {
-  pendingUiActionStarts.set(action, startedAt);
-}
-
-/** Consumes and returns the click/start timestamp of a pending UI action, if present. */
-export function takeUiActionStart(action: string): number | null {
-  const startedAt = pendingUiActionStarts.get(action);
-  if (startedAt === undefined) return null;
-  pendingUiActionStarts.delete(action);
-  return startedAt;
-}
 
 /** Logs a slow UI action breakdown when total duration exceeds the threshold. */
 export function reportSlowUiAction(input: SlowUiActionInput): void {
@@ -85,7 +66,8 @@ function isInputTiming(entry: PerformanceEntry): entry is PerformanceEventTiming
 }
 
 function report(workspaceReady: boolean): void {
-  if (!workspaceReady && longTasks === 0 && inputs === 0) return;
+  const visible = takeVisibleTimings();
+  if (!workspaceReady && longTasks === 0 && inputs === 0 && visible.length === 0) return;
   // The browser can time an input before the capture listener counts it.
   const delays = inputDelaysMs.slice(0, inputs);
   const payload = {
@@ -93,6 +75,7 @@ function report(workspaceReady: boolean): void {
     longTasks,
     inputs: Math.max(delays.length, inputs - droppedDelays),
     inputDelaysMs: delays,
+    ...(visible.length > 0 ? { visible } : {}),
   };
   longTasks = 0;
   inputs = 0;
@@ -105,7 +88,8 @@ function report(workspaceReady: boolean): void {
 
 /**
  * Counts long tasks and input delays of this window for the daily `system_resources` summary. Only
- * counts and delays leave the window: no event target, key or position.
+ * counts and delays leave the window: no event target, key or position. The waits of `visible-timing.ts`
+ * go with them, for the log of this computer only.
  */
 export function startRendererTiming(): void {
   if (started) return;

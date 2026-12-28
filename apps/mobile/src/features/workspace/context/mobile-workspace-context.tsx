@@ -198,6 +198,7 @@ import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
 import { forgetHostPosters } from "@/features/chat/model/host-video-posters";
 import { deleteServerSideQuestions } from "@/features/chat/model/side-questions";
+import { noteAgentEvent } from "@/features/chat/model/visible-timing";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import { usePushNotifications } from "@/features/push-notifications/use-push-notifications";
@@ -2015,6 +2016,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ) {
         void refreshConversationReads(serverId).catch(() => undefined);
       }
+      noteAgentEvent(event);
       if (event.type === "agents-changed") {
         replaceServerAgents(serverId, event.agents.map(remoteAgentOf));
       } else if (event.type === "conversation") {

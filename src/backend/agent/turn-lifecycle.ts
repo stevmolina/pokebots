@@ -95,6 +95,7 @@ import {
   teammateRequest,
   textAnswersOnly,
 } from "./routine-quiet-runs";
+import { SendStages } from "./send-stages";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
   endCodexChild,
@@ -564,6 +565,8 @@ export class TurnLifecycle {
   readonly #lastResults = new Map<string, { turnIds: readonly string[]; requests: readonly DeliveryContext[] }>();
   /** Recent delivery starts, including the process that accepted each batch. */
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
+  /** How long each user message waited for the stages of its reply, for the log of this computer. */
+  readonly sendStages = new SendStages();
   /** The timing of each finished turn, until host analytics takes it. */
   readonly #turnTimings = new Map<string, TurnTiming>();
   /** Running turns a provider plan refused, with the reset in epoch seconds when the provider gave it. */
@@ -846,6 +849,7 @@ export class TurnLifecycle {
 
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void {
     for (const id of deliveryIds) keepBounded(this.#deliveryStarts, id, start);
+    this.sendStages.pickedUp(deliveryIds);
   }
 
   deliveryClient(id: string, turnId: string | null): AgentClient | undefined {
@@ -1534,6 +1538,7 @@ export class TurnLifecycle {
     // Claude streams its thinking as message deltas on a commentary item, which is not an answer.
     const answers =
       notification.method === "item/agentMessage/delta" && delta.trim() !== "" && message.itemType !== "commentary";
+    if (answers) this.sendStages.firstText(turnId);
     this.#markProduced(turnId, answers, delta.trim() !== "");
     // A delta can come before its `item/started`, so it can start the step.
     this.#traces.observe(
@@ -1622,6 +1627,7 @@ export class TurnLifecycle {
             )?.delivery;
         const sentAt = starting ? Date.parse(starting.createdAt) : Number.NaN;
         const start = starting ? (this.#deliveryStarts.get(starting.id) ?? null) : null;
+        if (starting) this.sendStages.turnStarted(starting.id, turnId);
         // Keep the bounded start record. A process can exit before markRunning saves the turn id.
         this.#runningTurns.set(turnId, {
           client: source,
@@ -2460,6 +2466,7 @@ export class TurnLifecycle {
       this.#clearQuietEnd(turnId);
       const reportedFailure = this.#reportedFailures.get(turnId);
       this.#reportedFailures.delete(turnId);
+      this.sendStages.turnEnded(turnId);
       if (running) {
         this.#keepTurnTiming(turnId, running);
         // `waitMs` is OpenBot's part of a slow reply: the queue (a usage-limit hold included), the
@@ -3482,6 +3489,7 @@ export class TurnLifecycle {
     if (acted) running.acted = true;
     if (acted && !reaction) running.workedBesidesReaction = true;
     if (streamed) running.firstOutputAt ??= Date.now();
+    if (streamed) this.sendStages.firstOutput(turnId);
   }
 
   readonly #associateStartedTurn = Effect.fn("TurnLifecycle.associateStartedTurn")(function* (

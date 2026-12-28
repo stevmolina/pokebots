@@ -97,6 +97,7 @@ import {
 import type { OutboxDraft, OutboxStore } from "../model/outbox-store";
 import { queueReceiptMessages, queueRowsWithHeldEdit } from "../model/queue-edit-draft";
 import { retainConfirmedAttachments } from "../model/upload-chat-attachments";
+import { noteChatRows, noteChatVisible, noteSend } from "../model/visible-timing";
 import { voiceAccent, voicePalette } from "../model/voice-palette";
 import { rememberImageDimensions } from "./attachment-preview";
 import {
@@ -744,6 +745,18 @@ export function ChatView({
     catchingUp,
   );
   const atLatest = motion.atLatest;
+  const timedAgentId = target.kind === "agent" ? target.id : null;
+  const historyShown = motion.historyVisible && messages.length > 0;
+  useEffect(() => {
+    if (timedAgentId && historyShown) noteChatVisible(timedAgentId);
+  }, [timedAgentId, historyShown]);
+  useEffect(() => {
+    if (!timedAgentId || !historyShown) return;
+    noteChatRows(
+      outboxMessages.map((message) => message.clientMessageId),
+      messages.flatMap((message) => (message.kind === "message" && message.author === "agent" ? message.id : [])),
+    );
+  }, [timedAgentId, historyShown, outboxMessages, messages]);
   // The end of a window around a searched message is not the latest message.
   // `pin` is the button: the chat then also keeps the end in view while a reply grows. A sent
   // message takes its own place.
@@ -1183,7 +1196,7 @@ export function ChatView({
     void haptics.impact();
     setShowStarter(false);
     // The outbox keeps the message on this phone and sends it while the server is online.
-    return outbox.add(
+    const message = outbox.add(
       target.kind === "agent"
         ? { kind: "agent", serverId: target.serverId, agentId: target.id }
         : {
@@ -1206,6 +1219,8 @@ export function ChatView({
       },
       replaces,
     );
+    if (target.kind === "agent") noteSend(target.id, message.clientMessageId);
+    return message;
   }
 
   /** A card in the chat sends its text as a new message, as Continue after a sign-in on desktop. */

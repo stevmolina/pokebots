@@ -1,4 +1,4 @@
-// Measures the web client at `/app` in five phases and writes .openbot-build/<out>/report.json.
+// Measures the web client at `/app` in six phases and writes .openbot-build/<out>/report.json.
 //
 // - bundle: JS and CSS bytes (raw and gzip) of the chunks that `/app` loads, from the Vite manifest of
 //   the last `bun run api:build`, and the style rules in that CSS. `cssEveryElementRules` counts the
@@ -26,10 +26,16 @@
 //   last build or `--url`. It saves each element's computed style and a screenshot to `<out>/look/`.
 //   `--compare-look=<folder>` fails on any property that differs from that folder, except the ones in
 //   `--allow-look`. `signInSheetsOn` counts the sign-in stylesheets that are on.
+// - chat: how long a person waits for the text of a chat, in the web client and in the desktop renderer:
+//   click to readable text, click to the newest text of the host, and received text to painted text. See
+//   `web-client-perf-chat.ts`. It needs no Storybook and uses the Chromium of Playwright. `--samples` is the
+//   number of measurements for each case. `--reuse-build` measures the page of the last run again and adds
+//   the `--cases` to its report.
 //
 // `bun run perf:web [--runs=5] [--storybook=<url>] [--url=<preview url>] [--out=<folder>]
-//  [--compare=<old report.json>] [--phases=bundle,load,runtime,style,look] [--throttle=mobile|none]
-//  [--compare-look=<old out folder>/look] [--allow-look=<property>,...]`
+//  [--compare=<old report.json>] [--phases=bundle,load,runtime,style,look,chat] [--throttle=mobile|none]
+//  [--compare-look=<old out folder>/look] [--allow-look=<property>,...]
+//  [--samples=120] [--surfaces=web,desktop] [--reuse-build] [--cases=<part of a case name>,...]`
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -41,6 +47,7 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { type Browser, type BrowserContext, chromium, devices, type Page, type Route, webkit } from "playwright-core";
 import { type Spread, spread } from "./dev-automation/bench-stats";
 import { startRenderRecording } from "./dev-automation/render-metrics";
+import { buildChatPage, type ChatMetric, measureChat, parseChatMetrics } from "./web-client-perf-chat";
 
 const logger = createOpenBotLogger("web-client-perf-e2e");
 const ROOT = resolve(import.meta.dirname, "..");
@@ -73,6 +80,8 @@ interface Report {
   runs: number;
   throttle: string;
   metrics: Record<string, Spread>;
+  /** The `chat` phase, in milliseconds. */
+  chat?: Record<string, ChatMetric>;
 }
 
 function record(samples: Samples, key: string, value: number): void {
@@ -886,14 +895,28 @@ function parseReport(path: string): Report {
     runs: isNumber(parsed.runs) ? parsed.runs : 0,
     throttle: String(parsed.throttle ?? ""),
     metrics,
+    chat: parseChatMetrics(parsed.chat),
   };
+}
+
+/** The values that a comparison shows, by name. The `chat` phase gives its percentiles and failures. */
+function comparedValues(report: Report): Record<string, number> {
+  const values: Record<string, number> = {};
+  for (const [key, { median }] of Object.entries(report.metrics)) values[key] = median;
+  for (const [key, { p50, p95, failures }] of Object.entries(report.chat ?? {})) {
+    if (p50 !== null) values[`${key}.p50`] = p50;
+    if (p95 !== null) values[`${key}.p95`] = p95;
+    values[`${key}.failures`] = failures;
+  }
+  return values;
 }
 
 function comparison(before: Report, after: Report): string {
   const lines = ["| Metric | Before | After | Change |", "| --- | ---: | ---: | ---: |"];
-  for (const key of Object.keys({ ...before.metrics, ...after.metrics }).sort()) {
-    const old = before.metrics[key]?.median;
-    const now = after.metrics[key]?.median;
+  const [oldValues, newValues] = [comparedValues(before), comparedValues(after)];
+  for (const key of Object.keys({ ...oldValues, ...newValues }).sort()) {
+    const old = oldValues[key];
+    const now = newValues[key];
     const change =
       old === undefined || now === undefined
         ? "n/a"
@@ -922,6 +945,31 @@ if (phases.has("load") || phases.has("runtime") || phases.has("look")) {
   }
 }
 if (phases.has("style")) await measureStyle(samples);
+let chat: Record<string, ChatMetric> | undefined;
+if (phases.has("chat")) {
+  const chatSamples = Number(option("samples") ?? "120");
+  assert.ok(Number.isInteger(chatSamples) && chatSamples >= 1, "--samples takes a whole number, 1 or more.");
+  const surfaces = (option("surfaces") ?? "web,desktop")
+    .split(",")
+    .map((name) => (name === "desktop" ? ("desktop" as const) : ("web" as const)));
+  const reuseBuild = process.argv.includes("--reuse-build");
+  if (!reuseBuild) buildChatPage(OUT);
+  const browser = await chromium.launch(browserExecutable ? { executablePath: browserExecutable } : {});
+  try {
+    const measured = await measureChat(browser, {
+      out: OUT,
+      samples: chatSamples,
+      surfaces,
+      cases: option("cases")?.split(",") ?? [],
+      logger,
+    });
+    // A run over the same page adds its cases to the report, so a long run can go in parts.
+    const earlier = resolve(OUT, "report.json");
+    chat = { ...(reuseBuild && existsSync(earlier) ? parseReport(earlier).chat : {}), ...measured };
+  } finally {
+    await browser.close();
+  }
+}
 
 const metrics: Record<string, Spread> = {};
 for (const [key, values] of Object.entries(samples)) {
@@ -935,6 +983,7 @@ const report: Report = {
   runs,
   throttle,
   metrics,
+  ...(chat && { chat }),
 };
 mkdirSync(OUT, { recursive: true });
 writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

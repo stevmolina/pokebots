@@ -9061,6 +9061,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // The people whose request a message of the host continues. Only for `CODING_SENDER_ID`.
     requesterIds?: string[],
   ) {
+    const receivedAt = performance.now();
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
     );
@@ -9138,6 +9139,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    if (input.clientMessageId) this.#turn.sendStages.stored(input.clientMessageId, delivery.delivery.id, receivedAt);
     // Durable before the drain below can start the message.
     this.#coding.readRequest(delivery);
     const fromCodingHost = isCodingSender(sender);
