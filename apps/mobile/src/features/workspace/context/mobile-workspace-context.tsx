@@ -1460,6 +1460,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       context.stage = "connection";
       const { kept } = await client.connect(serverId, publicKey);
       if (!context.isCurrent()) return;
+      context.connectedAt = Date.now();
       context.stage = "compatibility";
       // A host of protocol 10 answers the first read as protocol 9, so the read can ask again.
       const compatibilityRead = readTeamHostCompatibility(
