@@ -32,6 +32,29 @@ The report is in `.openbot-build/team-protocol-v10-e2e/report.json`. Without the
 the same checks run without a rate limit. Run `bun scripts/mobile-task-requests-e2e.ts`
 for request counts in `.openbot-build/mobile-task-requests/report.json`.
 
+### Changed messages only
+
+With `conversation-page-delta-v1`, a changed page sends its changed messages, not the whole page. Same link and
+chat as above, one run of `bun scripts/team-protocol-v10-e2e.ts --slow-link` for each column:
+
+| Read the page after | Before | After | Bytes received before → after |
+| --- | ---: | ---: | ---: |
+| A deleted message | 2,302 ms | 339 ms | 63,581 → 625 |
+| An edited message | full page | 338 ms | full page → 796 |
+| A new message that quotes an old one | full page | 401 ms | full page → 2,301 |
+| A visit to another chat, and one new message | full page | 344 ms | full page → 832 |
+
+- The host reads, authorizes and projects the page for the member as before, on each request. Then it compares the
+  hash of each message with the page that it sent on this connection (`src/main/conversation-page-delta.ts`). It
+  keeps the hashes of 32 pages, and no text.
+- The client keeps the last page of 12 chats for each connection, 2 million characters at most, for 5 minutes
+  (`packages/team-client/src/conversation-page-reuse.ts`). Before, it kept one chat for 1 minute. A delete on this
+  device and the end of the connection clear them.
+- The client names the page that it holds, and applies changes to that page only. A new connection, a page that
+  the host does not remember, and an older peer get the full page. After an answer that does not fit, the client
+  drops its page and the next read is full.
+- A read still needs one round trip. The first open of a chat still needs the full page.
+
 ## What earlier checks missed
 
 - The benchmark in `scripts/perf-100x-e2e.ts` constructed one full capability list.

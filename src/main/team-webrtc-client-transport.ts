@@ -805,7 +805,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                 ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
                 ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
                 ...(bodyTransferId ? { bodyTransferId } : {}),
-                ...(pageRead && active === this.#active.get(hostId) ? { pageTag: pageRead.pageTag } : {}),
+                ...(pageRead && active === this.#active.get(hostId) ? pageRead.fields : {}),
                 ...(init.contentType ? { contentType: init.contentType } : {}),
                 // compact-rpc-v1: a host that advertises it sends a large JSON body deflated. A host
                 // without it never gets the field.
@@ -930,7 +930,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           exchange.resBytes,
           serverMs,
           rpcStatus,
-          isDynamicRecord(envelope) && envelope.samePage !== undefined,
+          isDynamicRecord(envelope) && (envelope.samePage !== undefined || envelope.basePage !== undefined),
         );
         // The answer names the file of this request. The watch removes the other files that it took.
         watch?.end(
@@ -974,7 +974,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         // request failure, so the host stays healthy and reconnectable while talking nonsense.
         const status = envelope.status;
         const wireBody = pageRead
-          ? yield* remoteDecode(() => pageRead.restore(status, receivedBody, envelope.pageTag, envelope.samePage)).pipe(
+          ? yield* remoteDecode(() => pageRead.restore(status, receivedBody, envelope)).pipe(
               Effect.mapError(
                 () =>
                   new RemoteWorkflowError({
