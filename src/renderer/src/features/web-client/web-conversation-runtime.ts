@@ -32,6 +32,12 @@ import {
   ROUTINE_RUN_COMMAND_ROUTES,
 } from "@pokebots/contracts/team-protocol/routine-run-command-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@pokebots/contracts/team-protocol/routines-once-v1";
+import {
+  decodePullResult,
+  PULLS_CAPABILITY,
+  PULLS_ROUTE,
+  type PullInput,
+} from "@pokebots/contracts/team-protocol/pulls-v1";
 import { SHIPLY_CAPABILITY } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { decodeSideQuestionResponse, SIDE_QUESTION_ROUTES } from "@pokebots/contracts/team-protocol/side-question-v1";
 import { SKILL_LEARNING_ROUTES } from "@pokebots/contracts/team-protocol/skill-learning-v1";
@@ -193,6 +199,9 @@ export function createWebConversationRuntime(
   const routinesOnceEnabled = () => hasCapability?.(ROUTINES_ONCE_CAPABILITY) === true;
   const routinePauseReasonsEnabled = () => hasCapability?.(ROUTINE_PAUSE_REASONS_CAPABILITY) === true;
   const webLiveVoice = useWebLiveVoice();
+  const pulls = adminRequest
+    ? (input: PullInput) => adminRequest()("POST", PULLS_ROUTE, decodePullResult, { ...input })
+    : undefined;
   const shiplyCalls = adminRequest && onHostEvent ? webShiplyCalls(adminRequest, onHostEvent) : undefined;
   const listeners = new Set<(event: AttachmentImportEvent) => void>();
   const attachmentMedia = createWebAttachmentMedia(
@@ -516,6 +525,9 @@ export function createWebConversationRuntime(
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     // The web runtime has the calls only while its host serves `device-view-v1`.
+    get chatPulls() {
+      return hasCapability?.(PULLS_CAPABILITY) === true ? pulls : undefined;
+    },
     get shiplyCalls() {
       return hasCapability?.(SHIPLY_CAPABILITY) === true ? shiplyCalls : undefined;
     },

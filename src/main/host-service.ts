@@ -155,6 +155,7 @@ interface HostServiceOptions {
   voiceDictionary?: ForwardedApiOptions["voiceDictionary"];
   agentComputer?: ForwardedApiOptions["agentComputer"];
   /** The Shiply links of the members, for `shiply-v1`. */
+  chatPulls?: ForwardedApiOptions["chatPulls"];
   shiply?: ForwardedApiOptions["shiply"];
   computerLiveView?: ForwardedApiOptions["computerLiveView"];
   computerAccountCredential?: ForwardedApiOptions["computerAccountCredential"];
@@ -557,6 +558,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.integrationStatus === undefined ? {} : { integrationStatus: options.integrationStatus }),
       ...(options.voiceDictionary === undefined ? {} : { voiceDictionary: options.voiceDictionary }),
       ...(options.agentComputer === undefined ? {} : { agentComputer: options.agentComputer }),
+      ...(options.chatPulls ? { chatPulls: options.chatPulls } : {}),
       ...(options.shiply === undefined ? {} : { shiply: options.shiply }),
       ...(options.computerLiveView === undefined ? {} : { computerLiveView: options.computerLiveView }),
       ...(options.computerAccountCredential === undefined

@@ -372,6 +372,7 @@ import {
 } from "./routine-result-decoding";
 import { decodeOptionalScreenPickerView, decodeScreenPickerView } from "./screen-picker-decoding";
 import { decodeSharedRoomsResultFromMain } from "./shared-rooms-decoding";
+import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   decodeShiplyControlFromMain,
   decodeShiplyDeviceListFromMain,
@@ -1259,6 +1260,7 @@ const openbotApi: OpenBotDesktopApi = {
     machines: decodeAgentComputerMachineListFromMain,
     liveView: decodeComputerLiveViewFromMain,
   }),
+  chatPulls: bridgeGroup(IPC_ENDPOINTS.chatPulls, { run: decodePullResult }),
   shiply: bridgeGroup(IPC_ENDPOINTS.shiply, {
     status: decodeShiplyStatusFromMain,
     linkStart: decodeShiplyStatusFromMain,

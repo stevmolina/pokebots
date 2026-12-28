@@ -278,6 +278,7 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { CodingCompletionHost } from "./coding-completion-host";
+import { ChatPulls } from "./chat-pulls";
 import { CodingGitHubReader } from "./coding-github";
 import { createComputerIdle } from "./computer-idle";
 import { computerLiveViewUrl } from "./computer-live-view";
@@ -908,6 +909,7 @@ export interface ApplicationServices {
   agentComputer: AgentComputerService;
   /** The Shiply links of the members of this computer. */
   shiply: ShiplyHost;
+  chatPulls: ChatPulls;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -4464,7 +4466,11 @@ export async function createApplicationServices({
     if (mimeType.startsWith("video/")) videoPosters.prepare(id);
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
+  const chatPulls = new ChatPulls({
+    connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+  }, (owner, visible) => service.chatPullKeys(owner, visible));
   const host = new HostService({
+    chatPulls,
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
@@ -6025,6 +6031,7 @@ export async function createApplicationServices({
     sharedRooms,
     agentComputer,
     shiply,
+    chatPulls,
     passwordManagers,
     vault,
     mailbox,

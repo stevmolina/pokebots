@@ -48,6 +48,7 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { PokebotsIntegrationRoutes } from "./route-pokebots-integrations";
+import type { ChatPulls } from "../chat-pulls";
 import type { ShiplyConversations, TeamApiShiply } from "./route-shiply";
 import type { TeamApiVoiceDictionary } from "./route-voice-dictionary";
 // What `TeamApiServer` needs from the rest of the main process, and nothing else.
@@ -977,6 +978,7 @@ export interface TeamApiOptions {
   /** Set only on a host that can show devices: its presence advertises `device-view-v1`. */
   deviceView?: TeamApiDeviceView | undefined;
   /** Present, so the host advertises `shiply-v1`: each member links their own Shiply account. */
+  chatPulls?: Pick<ChatPulls, "run"> | undefined;
   shiply?: TeamApiShiply | undefined;
   remoteScreen?: TeamApiRemoteScreen | undefined;
   /** The roles that may control this computer through remote desktop. Every member when not set. */

@@ -1657,6 +1657,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
     device: previewDevice(),
+    chatPulls: { run: async () => ({ write: false, error: null, pulls: [] }) },
     shiply: previewShiply(createShiplyMock(options.shiply), () => emitAgentEvent({ type: "shiply-changed" })),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),

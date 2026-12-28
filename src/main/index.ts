@@ -127,6 +127,7 @@ import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { screenPickerIpcHandlers } from "./ipc/screen-picker-handlers";
 import { sharedRoomsIpcHandlers } from "./ipc/shared-rooms-handlers";
 import { sharedTableIpcHandlers } from "./ipc/shared-table-handlers";
+import { chatPullsHandlers } from "./ipc/chat-pulls-handlers";
 import { shiplyIpcHandlers } from "./ipc/shiply-handlers";
 import { skillIpcHandlers } from "./ipc/skill-handlers";
 import { storageIpcHandlers } from "./ipc/storage-handlers";
@@ -1008,6 +1009,7 @@ function registerIpcHandlers({
   sharedRooms,
   agentComputer,
   shiply,
+  chatPulls,
   passwordManagers,
   vault,
   billing,
@@ -1173,6 +1175,7 @@ function registerIpcHandlers({
     ...channelBridgeIpcHandlers({ getBridge: () => channelBridge, actor: () => host.channelActor(), remoteServers }),
     ...sharedRoomsIpcHandlers({ getSharedRooms: () => sharedRooms, actor: () => host.channelActor(), remoteServers }),
     ...agentComputerIpcHandlers({ agentComputer, centralAuth, remoteServers }),
+    ...chatPullsHandlers(chatPulls, remoteServers),
     ...shiplyIpcHandlers({ shiply: shiply.service, conversations: service, member: shiply.member, remoteServers }),
     ...passwordManagersIpcHandlers({ passwordManagers, remoteServers, openExternal: openLink }),
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
