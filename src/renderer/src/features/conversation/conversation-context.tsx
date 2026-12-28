@@ -805,7 +805,13 @@ const Conversation = createSimpleContext({
           joined.messageId === event.messageId &&
           event.revision > joined.revision
         ) {
-          joined = { ...joined, revision: event.revision, delta: joined.delta + event.delta };
+          const itemType = event.itemType ?? joined.itemType;
+          joined = {
+            ...joined,
+            revision: event.revision,
+            delta: joined.delta + event.delta,
+            ...(itemType ? { itemType } : {}),
+          };
           continue;
         }
         if (joined) applyDeltaNow(joined);
@@ -861,6 +867,7 @@ const Conversation = createSimpleContext({
             ...existing,
             body: cleanAgentMessageText(rawBody),
             streaming: true,
+            itemType: existing.itemType ?? event.itemType,
           });
           return;
         }
@@ -880,6 +887,7 @@ const Conversation = createSimpleContext({
           streaming: true,
           animate,
           kind: "text",
+          itemType: event.itemType,
         });
         appended = true;
         conversation.messages = [...messages, message];

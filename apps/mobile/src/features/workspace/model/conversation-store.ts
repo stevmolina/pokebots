@@ -27,6 +27,7 @@ function deltaMessage(event: Delta, text: string): ConversationMessage {
     text,
     createdAt: event.createdAt,
     status: "streaming",
+    ...(event.itemType ? { itemType: event.itemType } : {}),
   };
 }
 
@@ -450,7 +451,13 @@ export class MobileConversationStore {
         } else {
           const message = messages[index];
           if (!message) throw new Error("The streamed message is missing.");
-          messages[index] = { ...message, text: message.text + text, status: "streaming" };
+          const itemType = message.itemType ?? event.itemType;
+          messages[index] = {
+            ...message,
+            text: message.text + text,
+            status: "streaming",
+            ...(itemType ? { itemType } : {}),
+          };
         }
       }
       if (added) {

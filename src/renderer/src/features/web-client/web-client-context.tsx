@@ -2327,6 +2327,7 @@ export function createWebWorkspace(
     if (message) {
       message.text += event.delta;
       message.status = "streaming";
+      if (event.itemType) message.itemType ??= event.itemType;
     } else if (item.around) return;
     else
       value.messages.push({
@@ -2337,6 +2338,7 @@ export function createWebWorkspace(
         text: event.delta,
         createdAt: event.createdAt,
         status: "streaming",
+        ...(event.itemType ? { itemType: event.itemType } : {}),
       });
     value.revision = Math.max(value.revision, event.revision);
     value.activeTurnId = event.turnId;
@@ -2353,8 +2355,8 @@ export function createWebWorkspace(
   /**
    * Appends the queued text to the selected conversation without a read. During a latest-page read, text
    * of a loaded message still shows at once, and the page takes each piece that is newer than itself
-   * (`applyLatestDeltas`). Text of a new message waits for the page, which says whether it is an answer
-   * or a step, and so does all text until the first page of this open. A delta for another thread asks for a read.
+   * (`applyLatestDeltas`). Text of a new message with no type waits for the page, which says whether it is
+   * an answer or a step, and so does all text until the first page of this open. A delta for another thread asks for a read.
    */
   function flushDeltas() {
     cancelDeltaFrame?.();
@@ -2386,7 +2388,7 @@ export function createWebWorkspace(
         }
         if (event.revision <= value.revision) continue;
         if (reading && latestPage(event.agentId)?.opened !== openCount) continue;
-        if (reading && !value.messages.some((message) => message.id === event.messageId)) continue;
+        if (reading && !event.itemType && !value.messages.some((message) => message.id === event.messageId)) continue;
         appendDelta(item, event);
         entry.applied = true;
       }

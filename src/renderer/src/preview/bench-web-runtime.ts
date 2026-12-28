@@ -50,6 +50,8 @@ interface WebBench {
    * `routine`, a routine run starts the turn. Gives the id of the message.
    */
   startReply: (itemType?: string, routine?: boolean) => Promise<string>;
+  /** Starts a reply that only text events tell of, as on a slow link whose page did not come yet. */
+  startUnread: (itemType: string) => string;
   write: (delta: string) => void;
   endReply: (status: "completed" | "interrupted") => Promise<void>;
 }
@@ -264,6 +266,16 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     return message.id;
   }
 
+  function startUnread(itemType: string): string {
+    replies += 1;
+    const turnId = `bench-reply-turn-${replies}`;
+    const threadId = mock.readConversationSnapshot(agentId).threadId ?? `thread-${agentId}`;
+    const message = replyMessage(`bench-reply-${replies}`, turnId, new Date().toISOString(), itemType);
+    reply = { threadId, turnId, message, text: "" };
+    mock.emitAgentEvent({ type: "turn-started", agentId, threadId, turnId });
+    return message.id;
+  }
+
   function write(delta: string): void {
     if (!reply) throw new Error("Call startReply first.");
     reply.text += delta;
@@ -275,6 +287,7 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
       messageId: message.id,
       delta,
       createdAt: message.createdAt,
+      ...(message.itemType ? { itemType: message.itemType } : {}),
     });
   }
 
@@ -343,6 +356,7 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     },
     readAgain: () => mock.emitAgentEvent({ type: "conversation", snapshot: mock.readConversationSnapshot(agentId) }),
     startReply,
+    startUnread,
     write,
     endReply,
   };

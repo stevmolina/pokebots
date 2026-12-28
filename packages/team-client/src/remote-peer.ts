@@ -39,6 +39,7 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   compressedRpcResult,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import { addDeltaItemType } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@pokebots/contracts/team-protocol/optional-events";
 import {
@@ -2247,6 +2248,7 @@ export function createRemoteTeamPeer(
         return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
       state.lastEventSequence = frame.sequence;
       if (decoded.status === "known") {
+        addDeltaItemType(decoded.event, frame.payload);
         // The frozen event codec leaves the automatic answer and the Vault request of a block, and the
         // skill name of a skill question, out; the wire frame has them.
         if (sendsBlockExtensions(state)) {

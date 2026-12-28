@@ -39,6 +39,7 @@ interface Bench {
   releaseLatest(): void;
   readAgain(): void;
   startReply(itemType?: string, routine?: boolean): Promise<string>;
+  startUnread(itemType: string): string;
   write(delta: string): void;
   endReply(status: "completed" | "interrupted"): Promise<void>;
 }
@@ -408,6 +409,25 @@ async function checkReads(page: Page, style: Style): Promise<void> {
   await end(page);
   const last = await drawnText(page, latest);
   check(`${style}: the final text after a slow read is exact`, last === "One two three four five", last);
+
+  for (const itemType of ["final_answer", "commentary"]) {
+    await page.evaluate(() => {
+      globalThis.showAnswersBench.holdLatest();
+      globalThis.showAnswersBench.readAgain();
+    });
+    const unread = await page.evaluate((type) => globalThis.showAnswersBench.startUnread(type), itemType);
+    await write(page, "Text before its page");
+    const early = await drawnText(page, unread);
+    if (itemType === "commentary")
+      check(`${style}: a note that comes before its page does not show`, early === "", early);
+    else check(`${style}: an answer shows before its page`, early === "Text before its page", early);
+    await page.evaluate("globalThis.showAnswersBench.releaseLatest(); globalThis.showAnswersBench.idle()");
+    await write(page, " and after.");
+    await end(page);
+    if (itemType === "commentary") continue;
+    const whole = await drawnText(page, unread);
+    check(`${style}: an answer from before its page is exact`, whole === "Text before its page and after.", whole);
+  }
 
   const older = await start(page, "final_answer");
   await write(page, "Alpha");

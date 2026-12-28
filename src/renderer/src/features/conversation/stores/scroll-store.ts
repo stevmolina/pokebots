@@ -320,8 +320,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const { held } = promptHold();
     const drawn = [
       ...placeRoutineRunTurns(summarizeRoutineRunMessages(shownMessages()), routineRunTurns(), openRoutineRuns()),
-      ...deps.pendingMessages(),
     ];
+    const pending = deps.pendingMessages();
+    // The answer can come before the page with the message that it answers. A turn that starts with
+    // agent text has no request in the chat yet, so the message that waits goes above that text.
+    const turnId = deps.props.channel ? undefined : deps.props.activeTurnId;
+    const first = turnId && pending.length ? drawn.findIndex((message) => message.turnId === turnId) : -1;
+    const beforeAnswer = drawn[first]?.author === "agent" && drawn[first]?.streaming === true;
+    drawn.splice(beforeAnswer ? first : drawn.length, 0, ...pending);
     return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
   });
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
