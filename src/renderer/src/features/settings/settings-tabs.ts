@@ -43,10 +43,17 @@ type SettingsRow = {
   descriptionKey?: AppTextKey;
   /** True: the row shows only on macOS. False: never on macOS. Missing: on each platform. */
   macOS?: boolean;
+  /** True: the row shows only while the app shows this computer, and not a joined server. */
+  thisComputer?: boolean;
 };
 
-/** False for a row that this platform does not show, so the search does not find it. */
-export function settingsRowShown(row: { macOS?: boolean }, platform: AppInfo["platform"] | undefined): boolean {
+/** False for a row that this window does not show, so the search does not find it. */
+export function settingsRowShown(
+  row: { macOS?: boolean; thisComputer?: boolean },
+  platform: AppInfo["platform"] | undefined,
+  joinedServer: boolean,
+): boolean {
+  if (row.thisComputer && joinedServer) return false;
   return row.macOS === undefined || row.macOS === (platform === "darwin");
 }
 
@@ -82,6 +89,11 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       },
       { titleKey: "settings.externalLinks.title", descriptionKey: "settings.externalLinks.description" },
       { titleKey: "settings.analytics.title", descriptionKey: "settings.analytics.description" },
+      {
+        titleKey: "settings.localAccess.title",
+        descriptionKey: "settings.localAccess.description",
+        thisComputer: true,
+      },
     ],
   },
   {

@@ -29,7 +29,7 @@ export async function routeAgentImport(
   agentImport: TeamApiAgentImport | undefined,
   newAgentHidden: () => boolean,
 ): Promise<RouteOutcome> {
-  const { method, url, capabilities, member, request, json } = context;
+  const { method, url, capabilities, member, localAccess, request, json } = context;
   const route = method === "POST" ? url.pathname : null;
   if (
     route === AGENT_IMPORT_V2_ROUTES.open ||
@@ -99,7 +99,9 @@ export async function routeAgentImport(
           actor: { id: member.id, name: member.name ?? "Team member" },
           // The service checks the zone and uses the host's own when it is not valid.
           ...(typeof body.timezone === "string" ? { timezone: body.timezone } : {}),
-          reviseSkills: canAdministerServer(member.role),
+          // The other agents of the server use the library too, and the local access switch gives no change to
+          // it: a skill that is already there is installed as it is.
+          reviseSkills: canAdministerServer(member.role) && !localAccess,
         }),
       ),
     409,

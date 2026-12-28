@@ -140,7 +140,7 @@ export function SettingsPage(props: { kind: SettingsKind }) {
   const searchRows = (): SearchRow[] => {
     const server = activeServer();
     const personal = SEARCH_ROWS.filter(
-      (row) => tabShown(row.tab) && settingsRowShown(row, platform.appInfo()?.platform),
+      (row) => tabShown(row.tab) && settingsRowShown(row, platform.appInfo()?.platform, server?.kind === "remote"),
     );
     if (!server) return personal;
     return [

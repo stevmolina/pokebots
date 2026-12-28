@@ -137,6 +137,7 @@ it("requires a negotiated capability and filters hidden agents on the host", asy
     url: new URL(PULLS_ROUTE, "https://example.org"),
     protocol: 10,
     capabilities: new Set(),
+    localAccess: false,
     member: { role: "member", id: "m", name: null, email: null, username: "m", disabled: false, createdAt: "" },
     agentLevel: () => "view",
     token: "",

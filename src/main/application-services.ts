@@ -205,6 +205,7 @@ import { sweepProviderTemp } from "../backend/provider-temp";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
 import { TeamChatStore } from "../backend/team-chat-store";
+import { setUnreadableFolders } from "../backend/unreadable-folders";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
 import {
@@ -382,6 +383,8 @@ import {
   setAboveAppsXWayland,
   usesX11Windows,
 } from "./linux-wayland-output";
+import { createLocalAccessPreferenceStore } from "./local-access";
+import { LocalAccessServer } from "./local-access-server";
 import { createCachedIntegrationCredential, currentIntegrationCredential } from "./local-integration-credential";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
@@ -664,6 +667,7 @@ const CLAUDE_COMPACT_WINDOW_PREFERENCE_FILE = "openbot-claude-compact-window-v1.
 const PROVIDER_ENVIRONMENT_PREFERENCE_FILE = "openbot-provider-environment-v1.json";
 const MODEL_VISIBILITY_PREFERENCE_FILE = "openbot-model-visibility-v1.json";
 const REMOTE_SESSION_REUSE_PREFERENCE_FILE = "openbot-remote-session-reuse-preference-v1.json";
+const LOCAL_ACCESS_PREFERENCE_FILE = "pokebots-local-access-v1.json";
 const EXTERNAL_LINK_PREFERENCE_FILE = "openbot-external-link-preference-v1.json";
 const REMOTE_NETWORK_ROUTE_PREFERENCE_FILE = "openbot-remote-network-route-v1.json";
 const REMOTE_CONTROL_POLICY_FILE = "openbot-remote-control-policy-v1.json";
@@ -780,6 +784,8 @@ const TEARDOWN_ORDER = {
   shiply: 89,
   /** Before the host, whose stop waits for its requests: those for a poster end now. */
   videoPosters: 89.5,
+  /** Before the host and the agent service: no local program changes an agent while they stop. */
+  localAccess: 89.75,
   host: 90,
   /** After the host and the device view: their sockets close before the helpers stop. */
   devices: 90.5,
@@ -1016,6 +1022,7 @@ export interface ApplicationServices {
   billing: BillingDesktopService;
   license: LicenseDesktopService;
   hostedServers: HostedServerDesktopService;
+  localAccess: LocalAccessServer;
   routineFeed: RoutineFeedServer;
   events: HostEventsService;
   eventsRuntime: HostEventsRuntime;
@@ -1927,6 +1934,9 @@ export async function createApplicationServices({
   const remoteSessionReuse = createRemoteSessionReusePreferenceStore(
     join(app.getPath("userData"), REMOTE_SESSION_REUSE_PREFERENCE_FILE),
   );
+  const localAccessPreference = createLocalAccessPreferenceStore(
+    join(app.getPath("userData"), LOCAL_ACCESS_PREFERENCE_FILE),
+  );
   const remoteNetworkRoute = createRemoteNetworkRoutePreferenceStore(
     join(app.getPath("userData"), REMOTE_NETWORK_ROUTE_PREFERENCE_FILE),
   );
@@ -1975,6 +1985,7 @@ export async function createApplicationServices({
       claudeCompactWindow.load(),
       providerEnvironment.load(),
       remoteSessionReuse.load(),
+      localAccessPreference.load(),
       externalLinkPreference.load(),
       remoteNetworkRoute.load(),
       remoteControlPolicy.load(),
@@ -4942,6 +4953,20 @@ export async function createApplicationServices({
         catch: (cause) => new RemoteWorkflowError({ cause }),
       }),
   });
+  const localAccessFolder = join(app.getPath("userData"), "local-access");
+  // Also while the switch is off: a provider that starts now still runs when the switch goes on.
+  setUnreadableFolders([localAccessFolder]);
+  // Listens only while the switch in Settings > General is on, with or without an account. A server has no
+  // user in front of it who could turn it on, so it never listens there.
+  const localAccess = new LocalAccessServer({
+    root: localAccessFolder,
+    preference: localAccessPreference,
+    available: !hostedServer && !serverModeEnvironment && !localServerChild,
+    serverName: "Pokebots",
+    handle: (request, response) => host.handleLocalAccess(request, response),
+  });
+  await Effect.runPromise(localAccess.clean());
+  teardown.push(TEARDOWN_ORDER.localAccess, "the local access server", () => Effect.runPromise(localAccess.stop()));
   shiplyOwnerHost = host;
   shiplyTeamOwner = () => teamStore.getOwnerMemberId();
   shiply.bridge.sync();
@@ -5734,12 +5759,15 @@ export async function createApplicationServices({
       // A client's agent list waits only until the agents are restored, not for the provider starts.
       // The providers start after the computer-use warm-up: it decides whether the MCP entry is
       // there, and a session made while it still probes would keep a command that it can stop.
-      yield* service.initialize({
-        continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
-        heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
-        rosterLoaded,
-        beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
-      });
+      yield* service
+        .initialize({
+          continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
+          heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
+          rosterLoaded,
+          beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
+        })
+        .pipe(Effect.tapError(() => Effect.sync(() => localAccess.unavailable())));
+      yield* localAccess.activate();
       yield* eventsRuntime.start();
       codingCompletion.start();
       roomsListener?.start();
@@ -6149,6 +6177,7 @@ export async function createApplicationServices({
     billing,
     license,
     hostedServers,
+    localAccess,
     routineFeed,
     events,
     eventsRuntime,

@@ -105,6 +105,7 @@ import { independentIpcHandlers } from "./ipc/independent-handlers";
 import { instanceTransferIpcHandlers } from "./ipc/instance-transfer-handlers";
 import { licenseIpcHandlers } from "./ipc/license-handlers";
 import { linkAccountIpcHandlers } from "./ipc/link-account-handlers";
+import { localAccessIpcHandlers } from "./ipc/local-access-handlers";
 import { localServerIpcHandlers } from "./ipc/local-server-handlers";
 import { macAutomationIpcHandlers } from "./ipc/mac-automation-handlers";
 import { marketplaceAgentIpcHandlers } from "./ipc/marketplace-agent-handlers";
@@ -1017,6 +1018,7 @@ function registerIpcHandlers({
   license,
   hostedServers,
   localServers,
+  localAccess,
   routineFeed,
   events,
   customProviderChanges,
@@ -1182,6 +1184,7 @@ function registerIpcHandlers({
     ...vaultIpcHandlers({ vault, getMainWindow: getDialogParent, translate: language.translate, remoteServers }),
     ...billingIpcHandlers({ billing }),
     ...licenseIpcHandlers({ license }),
+    ...localAccessIpcHandlers({ localAccess }),
     ...routineFeedIpcHandlers({ routineFeed }),
     ...eventsIpcHandlers({ events, remoteServers }),
     ...hostedServerIpcHandlers({ hostedServers }),

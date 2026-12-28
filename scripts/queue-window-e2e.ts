@@ -147,6 +147,7 @@ function requestContext(request: IncomingMessage, response: ServerResponse, url:
     protocol,
     capabilities,
     member,
+    localAccess: false,
     token: "token",
     agentLevel: () => "manage",
     sessionId: "session",

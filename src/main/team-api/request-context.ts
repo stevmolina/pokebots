@@ -31,6 +31,11 @@ export interface TeamApiRequestContext {
   readonly protocol: number;
   readonly capabilities: Set<string>;
   readonly member: TeamMemberSummary;
+  /**
+   * True for a request of the local access listener (`LOCAL_ACCESS_PRINCIPAL`). It has the admin role, but
+   * the switch promises less than an admin can do, so a route that goes further checks this.
+   */
+  readonly localAccess: boolean;
   readonly token: string;
   readonly sessionId: string;
   readonly sessionExpiresAt: string;

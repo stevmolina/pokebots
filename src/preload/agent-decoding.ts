@@ -42,6 +42,7 @@ import {
   isAgentStatus,
   isClientAgentModelOption,
   isClientAgentSummary,
+  isLocalAccessStatus,
   isProviderAccountId,
   isProviderAccountPool,
   isProviderAccountStatus,
@@ -71,6 +72,7 @@ export const decodeAutomationRunCommand = guardedDecoder(isString, "run command 
 export const decodeIndependentResponse = guardedDecoder(isString, "independent response");
 export const decodeSideQuestionAnswer = guardedDecoder(isString, "side question answer");
 export const decodeRoutineCalendar = guardedDecoder(isRoutineCalendar, "routine calendar response");
+export const decodeLocalAccessStatus = guardedDecoder(isLocalAccessStatus, "local access response");
 export const decodeRoutineFeed = guardedDecoder(isRoutineFeed, "routine feed response");
 
 /** A reply carrying nothing but the provider and a status, so an unexpected field cannot slip in. */

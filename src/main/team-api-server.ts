@@ -91,6 +91,7 @@ import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { BROWSER_PROFILES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@pokebots/contracts/team-protocol/browser-user-control-v1";
+import { teamProtocolCapabilityLimit } from "@pokebots/contracts/team-protocol/capability-limits";
 import { CHANNEL_BRIDGE_CAPABILITY } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
 import { CHAT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_AI_TOOLS_CAPABILITY } from "@pokebots/contracts/team-protocol/claude-ai-tools-v1";
@@ -365,6 +366,7 @@ import { agentAccessLevel } from "./agent-access-store";
 import { readRecordedRequestBytes } from "./http-body";
 import { LifecycleGate } from "./lifecycle-gate";
 import { listenLoopback } from "./listen-loopback";
+import { LOCAL_ACCESS_CAPABILITY, LOCAL_ACCESS_PRINCIPAL } from "./local-access";
 import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
@@ -1541,7 +1543,17 @@ export class TeamApiServer {
     };
   }
 
-  async #handle(request: IncomingMessage, response: ServerResponse) {
+  /**
+   * Runs a request of the local access listener on the same routes as a signed-in request, as
+   * `LOCAL_ACCESS_PRINCIPAL`. The listener has already checked the token, the origin and the path. This
+   * method takes no credential, so only the listener may call it: no request of the Team API port, of the
+   * WebRTC gateway or of `dispatchInternalRequest` gets here. It needs no started API and no account.
+   */
+  async handleLocalAccess(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    await this.#handle(request, response, true);
+  }
+
+  async #handle(request: IncomingMessage, response: ServerResponse, localAccess = false) {
     const startedAt = performance.now();
     startHttpResponseTiming(response, startedAt);
     const method = request.method ?? "GET";
@@ -1587,10 +1599,15 @@ export class TeamApiServer {
       // a browser fetching the viewer sends neither protocol headers nor a bearer token. It is not a
       // route in the table; the gateway decides for itself which paths are its own.
       if (method === "GET" && url.pathname === TEAM_API_ROUTES.compatibility) {
-        return this.#json(response, 200, this.#protocolSupport(requestProtocol(request)));
+        const support = this.#protocolSupport(requestProtocol(request));
+        return this.#json(
+          response,
+          200,
+          localAccess ? withLocalAccessCapability(support, requestProtocol(request)) : support,
+        );
       }
 
-      if (this.#options.remoteScreen?.handlesHttp(url)) {
+      if (!localAccess && this.#options.remoteScreen?.handlesHttp(url)) {
         await runCauseEffect(this.#options.remoteScreen.handleHttp(request, response, url));
         return;
       }
@@ -1598,102 +1615,12 @@ export class TeamApiServer {
       const protocolIssue = this.#protocolIssue(request);
       if (protocolIssue) return this.#json(response, protocolIssue.status, protocolIssue.body);
 
-      // The six unauthenticated routes stay here rather than moving to a module of their own. They
-      // sit astride the auth gate below, so a module holding them would need a context without a
-      // member while every other module needs one with a member - two shapes of the same type, to
-      // save sixty lines that have not changed in the life of the file.
-      if (method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
-        const challenge = url.searchParams.get("challenge");
-        return this.#json(
-          response,
-          200,
-          challenge ? this.#options.store.getIdentityProof(challenge) : this.#options.store.getIdentity(),
-        );
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.invitationPreview) {
-        const body = await readJson(request);
-        return this.#json(
-          response,
-          200,
-          this.#options.store.previewInvite(stringField(body, "inviteToken", false, INPUT_LIMITS.identifier)),
-        );
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
-        const body = await readJson(request);
-        this.#checkRate(request, stringField(body, "username", false, 64));
-        const result = await runCauseEffect(
-          this.#options.store.acceptInvite(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            stringField(body, "username", false, 64),
-            stringField(body, "password", false, 256),
-          ),
-        );
-        return this.#json(response, 201, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
-        const body = await readJson(request);
-        const identity = this.#options.store.getIdentity();
-        const user = identity
-          ? await (this.#options.redeemCentralTicket
-              ? runCauseEffect(
-                  this.#options.redeemCentralTicket(
-                    stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
-                    identity.serverId,
-                  ),
-                )
-              : undefined)
-          : null;
-        if (!user) return this.#json(response, 401, { error: sourceText("error.team.signInRequired") });
-        this.#checkRate(request, user.email);
-        const result = await runCauseEffect(
-          this.#options.store.acceptInviteWithAccount(
-            stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
-            user,
-          ),
-        );
-        return this.#json(response, 201, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.login) {
-        const body = await readJson(request);
-        this.#checkRate(request, stringField(body, "username", false, 64));
-        const result = await runCauseEffect(
-          this.#options.store.login(
-            stringField(body, "username", false, 64),
-            stringField(body, "password", false, 256),
-          ),
-        );
-        return this.#json(response, 200, result);
-      }
-      if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.account) {
-        const body = await readJson(request);
-        const identity = this.#options.store.getIdentity();
-        const user = identity
-          ? await (this.#options.redeemCentralTicket
-              ? runCauseEffect(
-                  this.#options.redeemCentralTicket(
-                    stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
-                    identity.serverId,
-                  ),
-                )
-              : undefined)
-          : null;
-        if (!user) return this.#json(response, 401, { error: sourceText("error.team.signInRequired") });
-        this.#checkRate(request, user.email);
-        return this.#json(response, 200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
-      }
-
-      // A paired runner dials out with its runner token, not a member token: its routes run above
-      // the member gate and never reach a member route. Anything they do not answer falls through.
-      if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled") return;
-
-      // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
-      // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
-      const token = bearerToken(request.headers.authorization);
-      const authenticated = token ? this.#options.store.authenticateSession(token) : null;
-      if (!authenticated || !token) {
-        return this.#json(response, 401, { error: sourceText("error.team.authenticationRequired") });
-      }
-      if (isClientUse(method, url.pathname)) this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
+      // The local access principal has no session, so its requests are not client use either.
+      const signedIn = localAccess ? LOCAL_ACCESS_SESSION : await this.#signedIn(request, response, method, url);
+      if (!signedIn) return;
+      const { token, ...authenticated } = signedIn;
+      if (!localAccess && isClientUse(method, url.pathname))
+        this.#recordClientUse(authenticated.sessionId, authenticated.member.id);
       const context = this.#requestContext(request, response, url, token, authenticated);
       const agentTasks = this.#agentTasksFor(context);
       const hiddenThread = this.#hiddenThread(context.member);
@@ -2087,6 +2014,114 @@ export class TeamApiServer {
         (this.#options.logger ?? slowCallLogger).warn("Slow Team API call", toServerSlowRpcLogData(slow));
       }
     }
+  }
+
+  /**
+   * The session of a Team API request. Null when the request is answered here: by a route that needs no
+   * session, or with a 401.
+   */
+  async #signedIn(
+    request: IncomingMessage,
+    response: ServerResponse,
+    method: string,
+    url: URL,
+  ): Promise<TeamApiSession | null> {
+    const answer = (status: number, value: object | null): null => {
+      this.#json(response, status, value);
+      return null;
+    };
+    // The six unauthenticated routes stay here rather than moving to a module of their own. They
+    // sit astride the auth gate below, so a module holding them would need a context without a
+    // member while every other module needs one with a member - two shapes of the same type, to
+    // save sixty lines that have not changed in the life of the file.
+    if (method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
+      const challenge = url.searchParams.get("challenge");
+      return answer(
+        200,
+        challenge ? this.#options.store.getIdentityProof(challenge) : this.#options.store.getIdentity(),
+      );
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.invitationPreview) {
+      const body = await readJson(request);
+      return answer(
+        200,
+        this.#options.store.previewInvite(stringField(body, "inviteToken", false, INPUT_LIMITS.identifier)),
+      );
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.server) {
+      const body = await readJson(request);
+      this.#checkRate(request, stringField(body, "username", false, 64));
+      const result = await runCauseEffect(
+        this.#options.store.acceptInvite(
+          stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
+          stringField(body, "username", false, 64),
+          stringField(body, "password", false, 256),
+        ),
+      );
+      return answer(201, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.join.account) {
+      const body = await readJson(request);
+      const identity = this.#options.store.getIdentity();
+      const user = identity
+        ? await (this.#options.redeemCentralTicket
+            ? runCauseEffect(
+                this.#options.redeemCentralTicket(
+                  stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
+                  identity.serverId,
+                ),
+              )
+            : undefined)
+        : null;
+      if (!user) return answer(401, { error: sourceText("error.team.signInRequired") });
+      this.#checkRate(request, user.email);
+      const result = await runCauseEffect(
+        this.#options.store.acceptInviteWithAccount(
+          stringField(body, "inviteToken", false, INPUT_LIMITS.identifier),
+          user,
+        ),
+      );
+      return answer(201, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.login) {
+      const body = await readJson(request);
+      this.#checkRate(request, stringField(body, "username", false, 64));
+      const result = await runCauseEffect(
+        this.#options.store.login(stringField(body, "username", false, 64), stringField(body, "password", false, 256)),
+      );
+      return answer(200, result);
+    }
+    if (method === "POST" && url.pathname === TEAM_API_ROUTES.auth.account) {
+      const body = await readJson(request);
+      const identity = this.#options.store.getIdentity();
+      const user = identity
+        ? await (this.#options.redeemCentralTicket
+            ? runCauseEffect(
+                this.#options.redeemCentralTicket(
+                  stringField(body, "accountTicket", false, INPUT_LIMITS.identifier),
+                  identity.serverId,
+                ),
+              )
+            : undefined)
+        : null;
+      if (!user) return answer(401, { error: sourceText("error.team.signInRequired") });
+      this.#checkRate(request, user.email);
+      return answer(200, await runCauseEffect(this.#options.store.loginWithAccount(user)));
+    }
+
+    // A paired runner dials out with its runner token, not a member token: its routes run above
+    // the member gate and never reach a member route. Anything they do not answer falls through.
+    if ((await routeSessionRunnerV2({ request, response, method, url }, this.#runnerV2Deps())) === "handled")
+      return null;
+
+    // The auth gate does not look at the path. An unknown route without a token is 401, not 404,
+    // and that is deliberate: answering 404 would let anyone map which endpoints this host has.
+    const token = bearerToken(request.headers.authorization);
+    const authenticated = token ? this.#options.store.authenticateSession(token) : null;
+    if (!authenticated || !token) {
+      return answer(401, { error: sourceText("error.team.authenticationRequired") });
+    }
+    return { ...authenticated, token };
   }
 
   // One method per module, so the dispatcher above reads as a list of domains and the wiring of
@@ -3870,7 +3905,7 @@ export class TeamApiServer {
     response: ServerResponse,
     url: URL,
     token: string,
-    authenticated: { member: TeamMemberSummary; sessionId: string; sessionExpiresAt: string },
+    authenticated: Omit<TeamApiSession, "token">,
   ): TeamApiRequestContext {
     return {
       request,
@@ -3880,6 +3915,8 @@ export class TeamApiServer {
       protocol: requestProtocol(request),
       capabilities: requestCapabilities(request),
       member: authenticated.member,
+      // The object itself, and not its ID: a stored member can have the same ID.
+      localAccess: authenticated.member === LOCAL_ACCESS_SESSION.member,
       token,
       sessionId: authenticated.sessionId,
       sessionExpiresAt: authenticated.sessionExpiresAt,
@@ -3888,6 +3925,27 @@ export class TeamApiServer {
       empty: (status) => this.#empty(response, status),
     };
   }
+}
+
+interface TeamApiSession {
+  member: TeamMemberSummary;
+  token: string;
+  sessionId: string;
+  sessionExpiresAt: string;
+}
+
+/** No token and no session: a lookup of either finds nothing, and the session has always ended. */
+const LOCAL_ACCESS_SESSION: TeamApiSession = {
+  member: { ...LOCAL_ACCESS_PRINCIPAL },
+  token: "",
+  sessionId: "",
+  sessionExpiresAt: LOCAL_ACCESS_PRINCIPAL.createdAt,
+};
+
+/** Adds the name of the local access listener. It takes the last place of a list that is already full. */
+function withLocalAccessCapability<Support extends TeamProtocolSupportV1>(support: Support, protocol: number): Support {
+  const limit = teamProtocolCapabilityLimit(protocol);
+  return { ...support, capabilities: [...support.capabilities.slice(0, limit - 1), LOCAL_ACCESS_CAPABILITY] };
 }
 
 /** A session that has ended stays until it is old, so the map keeps one entry for each recent session. */

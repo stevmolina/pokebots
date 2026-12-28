@@ -340,6 +340,11 @@ export const messages = {
     "Włączone: metadane użycia i niezawodności trafiają do samodzielnie hostowanej analityki Pokebots wraz z ID konta i adresem e-mail, a także strony odwiedzane przez Ciebie i Twoich agentów, użycie narzędzi i dzienne podsumowanie konfiguracji. Wyłączone: trafia tylko podstawowe użycie, takie jak tury i liczba tokenów, z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane.",
   "settings.analytics.webDescription":
     "Włączone: metadane użycia i niezawodności trafiają do samodzielnie hostowanej analityki Pokebots wraz z ID konta i adresem e-mail. Wyłączone: te same metadane trafiają tylko z losowym ID instalacji. Czaty, pliki i prompty nigdy nie są wysyłane. To ustawienie dotyczy tej przeglądarki.",
+  "settings.localAccess.title": "Pozwól Bot OS na tym komputerze zarządzać moimi botami",
+  "settings.localAccess.description":
+    "Włączone: programy działające na tym komputerze jako Ty mogą czytać czaty i pliki Twoich botów. Mogą też odczytywać i zmieniać boty oraz ich instrukcje, wspomnienia, umiejętności i rutyny. Nie potrzebują konta. Twoje boty też mogą być takimi programami, także niektóre boty z dostępem „Tylko obszar roboczy”. Wyłączone: programy nie mogą tego robić.",
+  "settings.localAccess.failed":
+    "Ustawienie jest włączone, ale programy nie mogą się połączyć. Wyłącz je i włącz ponownie.",
   "settings.tab.general.title": "Ogólne",
   "settings.tab.general.description": "Określ, jak działają czaty i co udostępnia Pokebots.",
   "settings.tab.agents.title": "Agenci",

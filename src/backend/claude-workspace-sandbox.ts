@@ -10,6 +10,7 @@ import { isMissingFileError } from "./file-errors";
 import { listHomeSkills, skillFolderNames } from "./home-skills";
 import { isPathInside } from "./path-containment";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
+import { unreadableFolders } from "./unreadable-folders";
 
 /**
  * Workspace only for Claude has two parts, because the Claude sandbox covers Bash and nothing else.
@@ -20,7 +21,8 @@ import { type ProviderClientOperationError, providerCall, providerFailure } from
  *   the roots and the temporary folders. Unlike `canUseTool`, a hook runs even when an allow rule in the user's Claude settings
  *   matches the tool, and `ask` then sends the write to `canUseTool`, which asks the user.
  *
- * Reads, the network and the MCP servers stay open, as the Access setting says. The folders that the
+ * Reads, the network and the MCP servers stay open, as the Access setting says, but not the reads of
+ * `unreadableFolders`: the sandbox denies them to Bash, and `claudeDeniedReads` to the file tools. The folders that the
  * user excluded are denied in both parts: the sandbox denies Bash writes there, and the hook denies a
  * file tool's write there with no question to the user.
  *
@@ -35,13 +37,31 @@ export function claudeWorkspaceSandbox(
   roots: readonly string[],
   excluded: readonly string[] = [],
 ): NonNullable<Settings["sandbox"]> {
+  const unreadable = unreadableFolders();
+  const denyWrite = [...excluded, ...unreadable];
   return {
     enabled: true,
     failIfUnavailable: true,
     autoAllowBashIfSandboxed: true,
     allowUnsandboxedCommands: false,
-    filesystem: { allowWrite: writableRoots(roots), ...(excluded.length ? { denyWrite: [...excluded] } : {}) },
+    filesystem: {
+      allowWrite: writableRoots(roots),
+      ...(denyWrite.length ? { denyWrite } : {}),
+      ...(unreadable.length ? { denyRead: [...unreadable] } : {}),
+    },
   };
+}
+
+/**
+ * The deny rules that close `unreadableFolders` for the file tools, which run outside the sandbox. A
+ * `Read` rule also covers Grep, Glob and an `@` path, and Claude checks the target of a link. A path that
+ * starts with `//` is absolute. The rule has the pattern characters of `.gitignore`, so they are escaped.
+ */
+export function claudeDeniedReads(): string[] {
+  return unreadableFolders().map((folder) => {
+    const path = folder.replaceAll("\\", "/").replace(/^([A-Za-z]):/u, "/$1");
+    return `Read(/${path.replace(/[*?[\]!#]/gu, "\\$&")}/**)`;
+  });
 }
 
 /**

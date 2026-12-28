@@ -46,6 +46,7 @@ export interface AppPort {
   license: OpenBotDesktopApi["license"];
   auth: CompanySignInCalls;
   hostedServers: OpenBotDesktopApi["hostedServers"];
+  localAccess: OpenBotDesktopApi["localAccess"];
   routineFeed: OpenBotDesktopApi["routineFeed"];
   events: OpenBotDesktopApi["events"];
   plugins: Pick<OpenBotDesktopApi["plugins"], "onOpenListing" | "takePendingListing">;

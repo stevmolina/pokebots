@@ -183,6 +183,18 @@ secrets in API responses. Secret questions and browser takeovers return notices 
 completed in OpenBot. OpenBot does not send these API responses to the account service or analytics.
 A script can send the data elsewhere under its own configuration.
 
+## Local access for Bot OS
+
+**Let Bot OS on this computer manage my bots** is off by default. While it is on, programs that run as
+the same OS user can read a local token and use a loopback API. They can read the agents, their chats
+and the files of their workspaces. They can also read and change the name, description, instructions,
+memories, skills and routines of the agents, and import agents. Your own agents are such programs too:
+one with Full access, and a ChatGPT agent also with Workspace only access, can read the token. No account
+is needed. Remote members cannot use this API and cannot change the switch. Pokebots does not send these
+API responses to the account service or analytics. A program that reads the data can send it elsewhere
+under its own configuration. [Local access](docs/local-access.md) lists the files, the checks and the
+requests, and says which agents can read the token.
+
 ## Agent and host usage
 
 The Usage view stores numeric token counts, activity counts, provider and model identifiers,
