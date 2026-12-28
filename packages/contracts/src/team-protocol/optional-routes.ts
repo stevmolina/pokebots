@@ -29,6 +29,7 @@ import { AGENT_QUEUE_TASK_CODECS } from "./agent-queue-task-v1";
 import { AGENT_QUEUE_WAITS_CODECS } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CODECS } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CODECS } from "./agent-speed-v1";
+import { AGENT_STEER_WAITS_CODECS } from "./agent-steer-waits-v1";
 import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
 import { AGENT_TASKS_SUMMARY_CODECS } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
@@ -322,6 +323,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_REQUESTS_CODECS,
   ...AGENT_ACTIVE_QUEUES_CODECS,
   ...AGENT_QUEUE_WAITS_CODECS,
+  ...AGENT_STEER_WAITS_CODECS,
   ...AGENT_USAGE_LIMIT_CODECS,
   ...AGENT_PENDING_RUNTIME_CODECS,
   ...HERMES_IMPORT_CODECS,

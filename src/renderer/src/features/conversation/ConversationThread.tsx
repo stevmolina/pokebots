@@ -436,6 +436,8 @@ export function ConversationThread() {
                 ? chatQueueWait(props.queueWaits, current().agent.id, current().threads.open?.id)
                 : undefined
             }
+            steerWaits={props.steerWaits}
+            onSendSteerNow={props.onSendSteerNow}
             viewId={current().threads.viewId}
             limit={current().threads.limit}
             busyThreads={current()

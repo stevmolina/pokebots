@@ -1,7 +1,10 @@
 import type { AgentQueueWait, AgentTask, QueueDelivery } from "@pokebots/contracts/ipc";
 import { AgentThreadView } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
+import { createSignal } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { toAgentMessage } from "../src/app-message-projection";
 import { STORY_AGENT } from "../src/preview/fixtures";
+import { steerWait, steerWaitMessages } from "./steer-wait-fixtures";
 
 const TEXT = "help me create a HackaSpace bot please";
 const CREATED = "2026-11-11T12:00:00.000Z";
@@ -92,6 +95,33 @@ function WaitingStage(props: { rows: "queue" | "preview" | "none"; wait?: "queue
   );
 }
 
+/** A side thread whose turn runs a long command, with a message that waits for the end of the command. */
+function SteerWaitingStage() {
+  const [waits, setWaits] = createSignal([steerWait("task-1")]);
+  return (
+    <AgentThreadView
+      task={{ ...waitingTask("none"), state: "running", hold: null, activeTurnId: "turn-steer-wait" }}
+      limit={4}
+      agent={STORY_AGENT}
+      agents={[STORY_AGENT]}
+      messages={steerWaitMessages().map((message) => toAgentMessage(message))}
+      steerWaits={waits()}
+      onSendSteerNow={async () => {
+        setWaits([]);
+      }}
+      draft=""
+      onDraftChange={() => undefined}
+      onSend={async () => false}
+      onStop={() => undefined}
+      onRespondApproval={async () => false}
+      onOpenLink={() => undefined}
+      onPreview={() => undefined}
+      onAttachmentAction={() => undefined}
+      onCopyMessage={() => undefined}
+    />
+  );
+}
+
 const meta = {
   title: "Conversation/Thread waiting",
   component: WaitingStage,
@@ -110,3 +140,12 @@ export const NoQueuedRows: Story = { args: { rows: "none" } };
 /** The message waits for a free turn of the server. */
 export const QueuedServerFull: Story = { args: { rows: "queue", wait: "queued" } };
 export const Starting: Story = { args: { rows: "queue", wait: "starting" } };
+/** A steered message waits for the running step of the agent. */
+export const SteerWaiting: Story = {
+  args: { rows: "none" },
+  render: () => (
+    <div class="conversation" style={{ height: "100vh", display: "flex", "flex-direction": "column" }}>
+      <SteerWaitingStage />
+    </div>
+  ),
+};

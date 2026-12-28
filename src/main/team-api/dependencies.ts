@@ -197,6 +197,8 @@ type TeamApiAgentMethods = Pick<
   | "listQueue"
   | "listActiveQueues"
   | "listQueueWaits"
+  | "listSteerWaits"
+  | "sendSteerNow"
   | "acknowledgeFailedTurn"
   | "setMessageReaction"
   | "deleteConversationMessage"

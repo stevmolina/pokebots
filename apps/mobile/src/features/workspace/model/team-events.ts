@@ -68,6 +68,8 @@ export function syncEventQueries(
       queryClient.getQueryData<{ live: boolean }>(waitsKey)?.live === false)
   )
     void queryClient.invalidateQueries({ queryKey: waitsKey });
+  if (event.type === "steer-waits-changed" || event.type === "runtime-snapshot")
+    void queryClient.invalidateQueries({ queryKey: queryKeys.steerWaits(scope, serverId) });
   if (event.type === "shiply-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.shiply(scope, serverId) });
     return;

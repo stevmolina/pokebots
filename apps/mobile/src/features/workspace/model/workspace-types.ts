@@ -33,6 +33,7 @@ import type {
   AgentSessionPlacements,
   AgentSessionSettings,
   AgentSpeedSettings,
+  AgentSteerWait,
   AgentTask,
   AgentTaskInput,
   AgentTaskLimitSettings,
@@ -1361,6 +1362,10 @@ export interface MobileWorkspaceContextValue {
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
   /** The messages of a server that wait for their turn. `live` is false when the host sends no change event. */
   loadQueueWaits: (serverId: string) => Promise<{ waits: AgentQueueWait[]; live: boolean }>;
+  /** The steered messages of a server that a running turn did not read yet. An older host has none. */
+  loadSteerWaits: (serverId: string) => Promise<AgentSteerWait[]>;
+  /** Ends the running step, so the agent reads the waiting message now. */
+  sendSteerNow: (wait: AgentSteerWait, serverId: string) => Promise<void>;
   /** The person's read mark of each open thread of the agent. The member's devices share it. */
   loadAgentThreadReads: (agentId: string, serverId: string) => Promise<AgentTaskReadState[]>;
   /** Moves the person's read mark of a thread to a message that they see. */

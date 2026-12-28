@@ -344,6 +344,7 @@
     "./team-protocol/agent-thread-queue-v1": "./src/team-protocol/agent-thread-queue-v1.ts",
     "./team-protocol/agent-active-queues-v1": "./src/team-protocol/agent-active-queues-v1.ts",
     "./team-protocol/agent-queue-waits-v1": "./src/team-protocol/agent-queue-waits-v1.ts",
+    "./team-protocol/agent-steer-waits-v1": "./src/team-protocol/agent-steer-waits-v1.ts",
     "./team-protocol/agent-background-work-v1": "./src/team-protocol/agent-background-work-v1.ts",
     "./team-protocol/agent-create-operation-v1": "./src/team-protocol/agent-create-operation-v1.ts",
     "./team-protocol/attachment-poster-v1": "./src/team-protocol/attachment-poster-v1.ts",

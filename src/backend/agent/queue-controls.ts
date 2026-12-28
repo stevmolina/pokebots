@@ -384,6 +384,8 @@ export class QueueControls {
         ),
       );
     codingBlock?.sent();
+    // An interrupt for a waiting steer moved this one to another turn or back to the queue meanwhile.
+    if (this.#mailbox.getDelivery(input.deliveryId)?.delivery.turnId !== turnId) return;
     yield* this.#mailbox.markRunning(input.deliveryId, turnId).pipe(toQueueOperationFailed);
     yield* queueStep(() => {
       // A side thread reads no mailbox copies, so the steered message joins it here, as its provider

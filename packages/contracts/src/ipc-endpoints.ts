@@ -644,6 +644,7 @@ import type {
   SubmitSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
+import type { AgentSteerWaits, SendSteerNowInput } from "./ipc-steer-waits";
 import type {
   ClearStorageInput,
   DeleteStoredFileInput,
@@ -2183,6 +2184,7 @@ export const IPC_ENDPOINTS = {
     // `agent-active-queues-v1`; null when the host does not have it, and the caller reads each queue.
     listActiveQueues: scopedRequest<string[], AgentActiveQueues | null>()("agent:list-active-queues"),
     listQueueWaits: scopedQuery<AgentQueueWaits>()("agent:list-queue-waits"),
+    listSteerWaits: scopedQuery<AgentSteerWaits>()("agent:list-steer-waits"),
     listWaits: scopedRequest<string, AgentWaitsSnapshot>()("agent:list-waits"),
     cancelWait: scopedRequest<CancelAgentWaitInput, void>()("agent:cancel-wait"),
     // The pins of all chats of an agent. A joined server takes both through `message-pins-v1`.
@@ -2221,6 +2223,7 @@ export const IPC_ENDPOINTS = {
     acknowledgeFailedTurn: scopedRequest<AcknowledgeFailedTurnInput, void>()("agent:acknowledge-failed-turn"),
     cancelQueuedMessage: scopedRequest<CancelQueuedMessageInput, void>()("agent:cancel-queued-message"),
     steerQueuedMessage: scopedRequest<SteerQueuedMessageInput, void>()("agent:steer-queued-message"),
+    sendSteerNow: scopedRequest<SendSteerNowInput, void>()("agent:send-steer-now"),
     editQueuedMessage: scopedRequest<EditQueuedMessageInput, QueueSnapshot>()("agent:edit-queued-message"),
     updateQueuedMessage: scopedRequest<UpdateQueuedMessageInput, void>()("agent:update-queued-message"),
     reorderQueue: scopedRequest<ReorderQueueInput, void>()("agent:reorder-queue"),

@@ -270,6 +270,8 @@ export const queryKeys = {
   agentTaskLists: (scope: QueryScope, serverId: string) => [...queryKeys.serverTasks(scope, serverId), "agent"],
   /** The messages of a server that wait for their turn. */
   queueWaits: (scope: QueryScope, serverId: string) => ["queue-waits", ...scope, serverId],
+  /** The steered messages of a server that a running turn did not read yet. */
+  steerWaits: (scope: QueryScope, serverId: string) => ["steer-waits", ...scope, serverId],
   agentTasks: (scope: QueryScope, serverId: string, agentId: string) => [
     ...queryKeys.agentTaskLists(scope, serverId),
     agentId,

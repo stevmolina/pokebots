@@ -8,6 +8,7 @@ import type {
   AgentProviderId,
   AgentQueueWait,
   AgentStatus,
+  AgentSteerWait,
   AgentTask,
   AgentTaskRuntime,
   AgentWait,
@@ -186,6 +187,10 @@ export interface ConversationChannelSettingsPaneProps {
 export interface ConversationProps {
   /** The messages of this server that wait for their turn, of each chat. */
   queueWaits?: AgentQueueWait[] | undefined;
+  /** The steered messages of this server that a running turn did not read yet, of each chat. */
+  steerWaits?: AgentSteerWait[] | undefined;
+  /** Ends the running step, so the agent reads the waiting message now. */
+  onSendSteerNow?: ((wait: AgentSteerWait) => Promise<void>) | undefined;
   /** A channel, in place of an agent. Read once, when the view opens. */
   channel?: ConversationChannelSource | undefined;
   contextState?: AgentContextState | undefined;

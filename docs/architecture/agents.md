@@ -727,6 +727,21 @@ derive the chat state with `chatRun` and `taskQueueStatus` (`packages/team-clien
 needs the user, usage limit, working, starting, queued, failed, done. A queued chat stays in Working.
 `scripts/queue-wait-status-e2e.ts` checks it.
 
+A message that is steered into a running Claude turn can also wait. Claude reads a steer only between
+two steps, so a long command holds it. `ClaudeAgentClient` keeps the steers that the CLI did not read
+yet, from `command_lifecycle`, and sends each change to `TurnLifecycle`. `AgentService.listSteerWaits`
+gives them, and the event `steer-waits-changed` tells that they changed. The list is live state: it is
+not in the database or in the stored message. A client shows "Waiting for the current step" and
+**Send now** under a message that waits for more than 2 seconds.
+
+**Send now** (`AgentService.sendSteerNow`) interrupts the running step, not the chat. The CLI keeps its
+own queue at an interrupt, and its receipt names the messages that it still holds. The stopped turn ends
+as interrupted, and those messages move to the next turn (`MailboxStore.carrySteers`). A message that the
+CLI does not hold, because it read the message just before the interrupt, gives no receipt (an older
+CLI) or ended, goes to the front of the queue (`requeueUnreadSteers`). So no message is lost, and none
+shows two times. The interrupt also ends the background work of Claude, as Stop does.
+`scripts/claude-steer-wait-e2e.ts` checks each case, and `scripts/steer-wait-ui-e2e.ts` checks the screens.
+
 A background turn is one with no person's message in it: a routine run (also in a channel), a teammate message, or work that
 an agent started. `turnBudget` (`src/backend/agent/turn-slots.ts`) keeps a quarter of the total free from
 background turns, at least one slot when the total is 2 or more: 2 of 8, 1 of 2. So a person's message

@@ -28,6 +28,7 @@ import type {
   AgentSessionPlacements,
   AgentSessionSettings,
   AgentStatus,
+  AgentSteerWait,
   AgentSummary,
   AgentTask,
   AgentTaskInput,
@@ -110,6 +111,7 @@ import type {
   SaveMcpSignInAppInput,
   SaveSkillSuggestionInput,
   SendMessageInput,
+  SendSteerNowInput,
   SentMessageStats,
   SessionPlacementResult,
   SetAgentHiddenInput,
@@ -7486,6 +7488,49 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   listQueueWaits(): AgentQueueWait[] {
     return this.#initialized ? this.#drain.queueWaits() : [];
   }
+
+  /** The messages of a person that the running turn did not read yet (`agent-steer-waits-v1`). */
+  listSteerWaits(): AgentSteerWait[] {
+    return this.#turn
+      .pendingSteers()
+      .flatMap((wait) =>
+        this.#mailbox.getDelivery(wait.deliveryId)?.delivery.sender.kind === "user"
+          ? [{ ...wait, taskId: this.#mailbox.taskIdForDelivery(wait.deliveryId) }]
+          : [],
+      );
+  }
+
+  /**
+   * Ends the running step of a turn so that the agent reads a waiting steer now. It is not a Stop: the
+   * coding work and the devices of the chat stay, because the work goes on in the turn of the steer. A
+   * steer that the agent read meanwhile, or a turn that ended, needs nothing.
+   */
+  readonly sendSteerNow = Effect.fn("AgentService.sendSteerNow")(function* (
+    this: AgentService,
+    { agentId, deliveryId, expectedTurnId }: SendSteerNowInput,
+  ): Effect.fn.Return<void, AgentLifecycleFailed> {
+    const waits = () =>
+      this.#turn
+        .pendingSteers()
+        .some((wait) => wait.agentId === agentId && wait.deliveryId === deliveryId && wait.turnId === expectedTurnId);
+    if (!waits()) return;
+    const agent = yield* this.#store
+      .existing(agentId)
+      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "load agent", cause: failure.cause })));
+    const session = this.#runningSession(agent, this.#deliveryThreadId(deliveryId));
+    const client = session ? this.#conversation.loadedClientFor(session) : undefined;
+    if (!session || !client || !waits()) return;
+    this.#images.interrupt(agentId, session, expectedTurnId);
+    yield* client
+      .request(
+        "turn/interrupt",
+        { threadId: session, turnId: expectedTurnId, steerId: deliveryId },
+        decodeRecordResponse,
+      )
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt step", cause: failure.cause })),
+      );
+  }, Effect.uninterruptible).bind(this);
 
   listWaits(agentId: string): AgentWaitsSnapshot {
     return this.#waits.list(agentId);

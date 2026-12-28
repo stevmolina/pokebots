@@ -66,6 +66,7 @@ import {
   type AgentModelOption,
   type AgentProviderId,
   type AgentStatus,
+  type AgentSteerWait,
   type AgentSummary,
   type AgentTask,
   type AttachmentDataInput,
@@ -177,6 +178,11 @@ import {
   AGENT_QUEUE_TASK_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -1341,6 +1347,9 @@ function pinnedSnapshot(agentId: string, messageIds: string[] = ["message-pinned
   };
 }
 
+/** The steered messages that wait on the running step, as the fake host lists them. */
+let steerWaits: AgentSteerWait[] = [];
+
 const fakeAgents: TeamApiAgents = {
   on: (_event, listener) => {
     agentEventListeners.add(listener);
@@ -1394,6 +1403,8 @@ const fakeAgents: TeamApiAgents = {
     return queueSnapshot(agentId);
   },
   listQueueWaits: () => [],
+  listSteerWaits: () => steerWaits,
+  sendSteerNow: (input) => Effect.sync(() => record("sendSteerNow", input)),
   listActiveQueues: (agentIds) => {
     record("listActiveQueues", agentIds);
     return agentIds.map(activeQueue);
@@ -15588,6 +15599,120 @@ async function runRouteChecks() {
         without: withoutCapability.events.map((event) => event.type),
       },
     );
+  }
+
+  // ---- A steered message that waits on the running step (agent-steer-waits-v1) ----
+  {
+    const capabilities = [AGENT_STEER_WAITS_CAPABILITY];
+    const v10 = { capabilities, protocol: TEAM_PROTOCOL_V10 };
+    const wait = (agentId: string, taskId: string | null): AgentSteerWait => ({
+      agentId,
+      taskId,
+      deliveryId: `steer-${agentId}`,
+      turnId: "turn-steered",
+      since: "2026-12-28T08:00:00.000Z",
+    });
+    steerWaits = [wait("agent-ada", null), wait("agent-pi", null), wait("agent-oc", "task-1")];
+    const body = { agentId: "agent-ada", deliveryId: "steer-agent-ada", expectedTurnId: "turn-steered" };
+    const read = (options: Parameters<typeof call>[2]) => call("GET", AGENT_STEER_WAITS_ROUTES.read, options);
+    const send = (options: Parameters<typeof call>[2]) => call("POST", AGENT_STEER_WAITS_ROUTES.sendNow, options);
+
+    const identity = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const olderIdentity = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host offers steer waits to a client that can know them, and not to an older client",
+      list(field(identity.body, "capabilities")).includes(AGENT_STEER_WAITS_CAPABILITY) &&
+        !list(field(olderIdentity.body, "capabilities")).includes(AGENT_STEER_WAITS_CAPABILITY),
+      [summary(identity), summary(olderIdentity)],
+    );
+    const readUnsupported = await read({ token: bobToken });
+    const sendUnsupported = await send({ token: bobToken, json: body });
+    const anonymous = await read(v10);
+    check(
+      "the steer-wait routes need a session and the capability",
+      errorIs(readUnsupported, 400, sourceText("error.team.steerWaitsUnsupported")) &&
+        errorIs(sendUnsupported, 400, sourceText("error.team.steerWaitsUnsupported")) &&
+        anonymous.status === 401 &&
+        callsOf("sendSteerNow").length === 0,
+      [summary(readUnsupported), summary(sendUnsupported), summary(anonymous)],
+    );
+    const all = await read({ token: bobToken, ...v10 });
+    const decoded = decodeAgentSteerWaitsResponse(all.body);
+    const hiddenRead = await read({ token: bobToken, capabilities, protocol: 6 });
+    accessLevels = { revision: 40, everyone: { "agent-oc": "none", "agent-ada": "view" }, roles: [] };
+    const closedRead = await read({ token: bobToken, ...v10 });
+    const viewer = await send({ token: bobToken, ...v10, json: body });
+    accessLevels = { revision: 41, everyone: {}, roles: [] };
+    const agentsOf = (response: Awaited<ReturnType<typeof call>>) =>
+      list(field(response.body, "waits")).map((item) => field(item, "agentId"));
+    check(
+      "a member reads the waiting messages of the agents that the member can send a message to, with the clock of the host",
+      all.status === 200 &&
+        isDeepStrictEqual(decoded.waits, steerWaits) &&
+        Number.isFinite(Date.parse(decoded.now)) &&
+        hiddenRead.status === 200 &&
+        !agentsOf(hiddenRead).includes("agent-pi") &&
+        isDeepStrictEqual(agentsOf(closedRead), ["agent-pi"]),
+      [summary(all), summary(hiddenRead), summary(closedRead)],
+    );
+    const missingTurn = await send({
+      token: bobToken,
+      ...v10,
+      json: { agentId: body.agentId, deliveryId: body.deliveryId },
+    });
+    const unlisted = await send({ token: bobToken, ...v10, json: { ...body, agentId: "agent-gone" } });
+    const hiddenAgent = await send({
+      token: bobToken,
+      capabilities,
+      protocol: 6,
+      json: { ...body, agentId: "agent-pi", deliveryId: "steer-agent-pi" },
+    });
+    check(
+      "send now with a wrong body, for an agent that is not there or is hidden, or by a member who can only view stops nothing",
+      missingTurn.status === 400 &&
+        errorIs(unlisted, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(hiddenAgent, 404, sourceText("error.team.agentNotFound")) &&
+        errorIs(viewer, 403, sourceText("error.team.agentViewOnly")) &&
+        callsOf("sendSteerNow").length === 0,
+      [summary(missingTurn), summary(unlisted), summary(hiddenAgent), summary(viewer)],
+    );
+    const sent = await send({ token: bobToken, ...v10, json: body });
+    check(
+      "a member who can send a message ends the running step for the waiting message",
+      sent.status === 200 && isDeepStrictEqual(sent.body, {}) && isDeepStrictEqual(callsOf("sendSteerNow"), [[body]]),
+      summary(sent),
+    );
+
+    const isWaitEvent = (event: DynamicRecord) => event.type === "steer-waits-changed";
+    const emitWaits = () => {
+      for (const listener of agentEventListeners) listener({ type: "steer-waits-changed" });
+    };
+    const withCapability = await openEventSocket(capabilities);
+    const withoutCapability = await openEventSocket(null);
+    // The host reads the capabilities of a socket from its first message, and no answer says that it did.
+    let arrived = false;
+    for (let attempt = 0; attempt < 20 && !arrived; attempt += 1) {
+      emitWaits();
+      arrived = await withCapability.arrived(isWaitEvent, 250);
+    }
+    emitWaits();
+    for (const listener of agentEventListeners)
+      listener({ type: "conversation-invalidated", agentId: "agent-ada", revision: 92_000 });
+    const barrier = await withoutCapability.arrived(
+      (event) => event.type === "conversation-invalidated" && event.revision === 92_000,
+      5_000,
+    );
+    withCapability.socket.close();
+    withoutCapability.socket.close();
+    check(
+      "a change of the waiting messages reaches only a client with agent-steer-waits-v1",
+      arrived && barrier && !withoutCapability.events.some(isWaitEvent),
+      {
+        with: withCapability.events.filter(isWaitEvent).length,
+        without: withoutCapability.events.map((event) => event.type),
+      },
+    );
+    steerWaits = [];
   }
 
   // ---- A queued message as a new side thread (agent-queue-task-v1) ----

@@ -11,6 +11,7 @@ import { useChannelList } from "@/features/channels/components/use-channels";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import { useChatPullPreference, useChatSwipePreference } from "@/features/settings/model/chat-swipe";
 import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
+import { SteerWaitLine } from "@/features/workspace/components/steer-wait-line";
 import { useAgentActivity } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
@@ -489,6 +490,7 @@ export function MobileChatView({
         ) : null}
         <ChatSessionsTray agent={agent} />
         <QueueWaitLine serverId={agent.serverId} agentId={agent.id} working={working} />
+        <SteerWaitLine serverId={agent.serverId} agentId={agent.id} />
       </>
     ),
     [workChannel, workActivity, agent, working],

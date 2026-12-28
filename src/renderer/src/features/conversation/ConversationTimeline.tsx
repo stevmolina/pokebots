@@ -42,6 +42,7 @@ import { countableTimelineMessage } from "@pokebots/ui/features/conversation/new
 import { ownMessageAuthor } from "@pokebots/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@pokebots/ui/features/conversation/PendingSendStatus";
 import { QueueWaitStatus } from "@pokebots/ui/features/conversation/QueueWaitStatus";
+import { SteerWaitStatus } from "@pokebots/ui/features/conversation/SteerWaitStatus";
 import { SubagentDock, SubagentGroup } from "@pokebots/ui/features/conversation/Subagents";
 import { TaskList } from "@pokebots/ui/features/conversation/TaskList";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
@@ -1850,6 +1851,9 @@ export function ConversationTimeline() {
                                       if (send) dismissPendingSend(send.clientMessageId);
                                     }}
                                   />
+                                </Show>
+                                <Show when={props.steerWaits?.find((wait) => wait.deliveryId === message()?.id)}>
+                                  {(wait) => <SteerWaitStatus wait={wait()} onSendNow={props.onSendSteerNow} />}
                                 </Show>
                                 <Show when={!hostless() && !turnStep()}>
                                   <MessageActions

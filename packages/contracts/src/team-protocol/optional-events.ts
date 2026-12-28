@@ -4,6 +4,7 @@ import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
 import { type AgentNotificationLevelsEvent, agentNotificationLevelsEvent } from "./agent-notification-levels-v1";
 import { type QueueWaitsEvent, queueWaitsEvent } from "./agent-queue-waits-v1";
 import { type AgentSessionSettingsEvent, agentSessionSettingsEvent } from "./agent-session-settings-v1";
+import { type SteerWaitsEvent, steerWaitsEvent } from "./agent-steer-waits-v1";
 import { withAgentTaskEventActivity } from "./agent-task-activity-v1";
 import { withAgentTaskEventSubagents } from "./agent-task-subagents-v1";
 import { withAgentTaskEventUiBlocks } from "./agent-task-ui-blocks-v1";
@@ -68,7 +69,8 @@ export type OptionalTeamEvent =
   | CrmEvent
   | SharedRoomsEvent
   | ShiplyChangedEvent
-  | QueueWaitsEvent;
+  | QueueWaitsEvent
+  | SteerWaitsEvent;
 
 export interface OptionalTeamEventOptions {
   /**
@@ -109,6 +111,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     skillsEvent(value) ??
     threadSettlementEvent(value) ??
     queueWaitsEvent(value) ??
+    steerWaitsEvent(value) ??
     quietTurnEvent(value) ??
     routineFlowsEvent(value) ??
     usageCreditsEvent(value) ??

@@ -117,6 +117,7 @@
     "./features/conversation/AgentActivity": "./src/features/conversation/AgentActivity.tsx",
     "./features/conversation/video-poster": "./src/features/conversation/video-poster.ts",
     "./features/conversation/QueueWaitStatus": "./src/features/conversation/QueueWaitStatus.tsx",
+    "./features/conversation/SteerWaitStatus": "./src/features/conversation/SteerWaitStatus.tsx",
     "./features/conversation/AgentChatEmptyState": "./src/features/conversation/AgentChatEmptyState.tsx",
     "./features/conversation/AgentFolders": "./src/features/conversation/AgentFolders.tsx",
     "./features/conversation/HostFolderPicker": "./src/features/conversation/HostFolderPicker.tsx",

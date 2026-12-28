@@ -3843,6 +3843,75 @@ export class MailboxStore {
     }
   }, Effect.uninterruptible).bind(this);
 
+  /**
+   * The steers of a turn that a person interrupted so that they run now, which the provider answers in
+   * the turn `nextTurnId`. They leave the interrupted turn before it ends, so its end does not end them.
+   */
+  carrySteers = Effect.fn("MailboxStore.carrySteers")(function* (
+    this: MailboxStore,
+    agentId: string,
+    turnId: string,
+    nextTurnId: string,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    yield* this.#updateSteersOf(agentId, turnId, deliveryIds, (delivery) => {
+      Object.assign(delivery, { status: "running", turnId: nextTurnId, error: null });
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  /** The steers that an interrupted turn did not read, at the front of the queue in the order they came. */
+  requeueUnreadSteers = Effect.fn("MailboxStore.requeueUnreadSteers")(function* (
+    this: MailboxStore,
+    agentId: string,
+    turnId: string,
+    deliveryIds: readonly string[],
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    const first = Math.min(
+      0,
+      ...this.#state.deliveries
+        .filter((delivery) => delivery.recipientAgentId === agentId && delivery.status === "queued")
+        .map((delivery) => delivery.queueOrder),
+    );
+    yield* this.#updateSteersOf(agentId, turnId, deliveryIds, (delivery, index) => {
+      Object.assign(delivery, {
+        status: "queued",
+        turnId: null,
+        error: null,
+        queueOrder: first - deliveryIds.length + index,
+      });
+      delete delivery.steeredAt;
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  /** Changes the steers of this turn that did not end yet, and saves them together. */
+  #updateSteersOf(
+    agentId: string,
+    turnId: string,
+    deliveryIds: readonly string[],
+    update: (delivery: StoredDelivery, index: number) => void,
+  ): Effect.Effect<void, StoredStateFailure> {
+    return Effect.try({
+      try: () => {
+        let changed = false;
+        for (const [index, deliveryId] of deliveryIds.entries()) {
+          const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
+          if (
+            delivery?.recipientAgentId !== agentId ||
+            delivery.turnId !== turnId ||
+            delivery.steeredAt === undefined ||
+            (delivery.status !== "starting" && delivery.status !== "running")
+          )
+            continue;
+          update(delivery, index);
+          this.#changes.deliveryIds.add(delivery.id);
+          changed = true;
+        }
+        if (changed) this.#persist("delivery.updated");
+      },
+      catch: (cause) => new StoredStateFailure({ cause }),
+    });
+  }
+
   /** Says why a message sent to steer waits in the queue. A message that has left the queue keeps its state. */
   markSteerFallback = Effect.fn("MailboxStore.markSteerFallback")(function* (
     this: MailboxStore,

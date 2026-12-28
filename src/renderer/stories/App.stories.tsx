@@ -11,6 +11,7 @@ import { LEFT_PANEL_COLLAPSED_STORAGE_KEY, SERVER_VIEW_STORAGE_KEY } from "../sr
 import { createMockOpenBot, type MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENT_STATUS, STORY_AGENT_SUMMARIES, STORY_APP_INFO, STORY_SERVERS, STORY_SNAPSHOTS } from "./fixtures";
+import { steerWaitOptions } from "./steer-wait-fixtures";
 
 const [storyLocalServer, storyRemoteServer] = STORY_SERVERS;
 if (!storyLocalServer || !storyRemoteServer) throw new Error("Story server fixtures need a local and a remote server.");
@@ -428,4 +429,9 @@ export const AppSuggestionInChat: Story = {
       }}
     />
   ),
+};
+
+/** A message sent while a long step runs: the wait, and the action that stops the step. */
+export const SteerWaiting: Story = {
+  render: () => <OpenBotPlayground options={steerWaitOptions()} />,
 };

@@ -79,6 +79,7 @@ export const messages = {
   "error.team.routinePauseReasonsUnsupported": "当前连接无法显示自动化任务暂停的原因。",
   "error.team.activeQueuesUnsupported": "此连接无法显示所有智能体的队列。",
   "error.team.queueWaitsUnsupported": "此连接无法显示等待中的消息。",
+  "error.team.steerWaitsUnsupported": "此连接无法立即发送等待中的消息。",
   "error.team.routinesOnceUnsupported": "当前连接无法保存只运行一次的自动化任务。",
   "error.team.routineRunCommandUnsupported": "当前连接无法提供自动化任务的运行命令。",
   "error.team.threadQueueUnsupported": "当前连接无法显示支线对话的队列。",

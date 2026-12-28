@@ -32,6 +32,7 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "./agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "./agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "./agent-task-subagents-v1";
@@ -401,6 +402,7 @@ export {
   AGENT_QUEUE_WAITS_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
+  AGENT_STEER_WAITS_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_SUBAGENTS_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
@@ -953,6 +955,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
   [PULLS_CAPABILITY, V10],
   [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
+  [AGENT_STEER_WAITS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
