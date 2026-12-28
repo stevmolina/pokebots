@@ -216,13 +216,13 @@ export class RemoteServerClient {
             }),
         ),
       );
-      const value = yield* priority === "background" ? this.#readGate.run(server.id, priority, http) : http;
+      const value = yield* priority === "background" ? this.#readGate.run(server.id, priority, http, path) : http;
       return addRemotePreviewUrls(value, server.id);
     }).pipe(Effect.tapError(({ cause }) => Effect.sync(() => this.#connections.reportError(server.id, cause))));
     // A chat read counts from here, so it also goes first when it still waits for the negotiation. A
     // background read waits at the wire: identical reads that wait there are one request. A read that the
     // caller puts in the background waits here, so a click never joins a read that still waits.
-    if (background) return yield* this.#readGate.run(server.id, "background", call);
+    if (background) return yield* this.#readGate.run(server.id, "background", call, path);
     return yield* priority === "chat" ? this.#readGate.run(server.id, priority, call) : call;
   });
 
@@ -751,7 +751,7 @@ export class RemoteServerClient {
       return yield* this.#requireTransport().request(serverId, path, init);
     });
     // The transport starts the deadline of a request when it gets it, so the time in the gate is not in it.
-    return yield* (priority === "background" ? this.#readGate.run(serverId, priority, read) : read).pipe(
+    return yield* (priority === "background" ? this.#readGate.run(serverId, priority, read, path) : read).pipe(
       Effect.catch(({ cause }) => remoteDecode(() => rethrowAsRemoteRequestError(cause))),
       Effect.onExit((exit) =>
         Effect.sync(() => {

@@ -6,6 +6,7 @@ import {
   AGENT_MEMORY_SELECTION_PAGE_ROUTE,
 } from "@pokebots/contracts/team-protocol/agent-memories-v1";
 import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_LINEAGE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
@@ -81,6 +82,7 @@ const BULK_POST_PATHS: ReadonlySet<string> = new Set([
   AGENT_THREAD_BRANCHES_ROUTES.list,
   AGENT_TASKS_ROUTES.read,
   AGENT_TASKS_ROUTES.list,
+  AGENT_TASKS_SUMMARY_ROUTES.summary,
   AGENT_WORKERS_ROUTES.list,
   AGENT_THREAD_LINEAGE_ROUTES.list,
   AGENT_THREAD_PURPOSE_ROUTES.list,
