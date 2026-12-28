@@ -83,9 +83,10 @@ import {
 } from "@pokebots/team-client/slow-call-timing";
 import { markRemoteSync } from "@pokebots/team-client/sync-profile";
 import { duplicateSection as duplicateSectionWith } from "@pokebots/ui/features/sidebar/duplicate-section";
+import { forgetSidebarRows } from "@pokebots/ui/features/sidebar/sidebar-chat-memory";
 import { currentText } from "@pokebots/ui/text";
-import { errorReference, type UserErrorDetails } from "@pokebots/user-errors";
-import { createEffect, createMemo, createSignal, createStore, onSettled } from "solid-js";
+import { errorReference, referenceFrom, type UserErrorDetails } from "@pokebots/user-errors";
+import { createEffect, createMemo, createSignal, createStore, onSettled, snapshot } from "solid-js";
 import { toAgentProfile } from "../../app-message-projection";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { messagePromptRequestKey, promptRequestKey } from "../conversation/conversation-keys";
@@ -121,7 +122,7 @@ import {
   saveAgentPicture,
 } from "./web-agent-pictures";
 import { recordWebConnection } from "./web-connection-log";
-import { readCachedConversationPage, writeCachedConversationPage } from "./web-conversation-cache";
+import { createWebConversationCache } from "./web-conversation-cache";
 import type { WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
 import { WebHostOtherTabError, type WebHostState } from "./web-host-lock";
@@ -422,6 +423,8 @@ export function createWebWorkspace(
   });
   // Every progress line of the newest turns, by turn, for the steps under the activity line.
   const [stepLines, setStepLines] = createSignal<TurnStepLines>({});
+  /** The page of each chat that is not open. A closed chat loses its page when the cache drops it. */
+  const conversationCache = createWebConversationCache();
   let generation = 0;
   let selectedId: string | null = null;
   let hostId: string | null = null;
@@ -620,7 +623,9 @@ export function createWebWorkspace(
     {
       accountChanged: props.onSessionCheck,
       accessDenied(id, error) {
-        if (!disposed && id === hostId) blockAccess(error);
+        if (disposed) return;
+        if (id === hostId) blockAccess(error);
+        else forgetHostChats(id);
       },
       hostNotice(id, event, agents) {
         if (disposed) return;
@@ -644,7 +649,11 @@ export function createWebWorkspace(
             draft.hostBackgroundWork[id] = work;
           });
       },
-      hostSessionRevoked: () => void retryHosts(),
+      hostSessionRevoked(id) {
+        // The access of this account can be different now, so its chats load again when the host opens.
+        forgetHostChats(id);
+        void retryHosts();
+      },
       hostTaken(id) {
         if (disposed || id !== hostId) return;
         // The user moved the host to another tab. This tab waits for "Use here" and does not reconnect.
@@ -1212,6 +1221,42 @@ export function createWebWorkspace(
       if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
     });
   }
+  /** Drops everything that this tab keeps of a host that is not open and whose access changed. */
+  function forgetHostChats(id: string): void {
+    conversationCache.keepAgents(id, []);
+    hostSnapshots.delete(id);
+    forgetSidebarRows((serverId) => serverId === id);
+  }
+  /** Keeps the newest page of a chat of the open host, and releases the pages that no longer fit. */
+  function cachePage(id: string, page: ConversationPage): void {
+    const openHostId = hostId;
+    if (!openHostId) return;
+    releasePages(
+      conversationCache.put(openHostId, id, page).flatMap((chat) => (chat.hostId === openHostId ? [chat.agentId] : [])),
+    );
+  }
+  /** Removes the pages of closed chats. A draft stays, and the chat loads again when it opens. */
+  function releasePages(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    setState((draft) => {
+      for (const id of ids) {
+        const item = draft.conversations[id];
+        if (item && id !== selectedId) item.page = null;
+      }
+    });
+  }
+  /** A closed chat as the cache has it. It reads its latest page when it opens, so it stays trimmed. */
+  function cachedConversation(cacheHostId: string, id: string, kept?: WebConversation): WebConversation {
+    const page = conversationCache.peek(cacheHostId, id);
+    return {
+      page,
+      missingReferences: page ? missingReplyOriginals(page) : {},
+      draft: kept?.draft ?? "",
+      attachments: kept?.attachments ?? [],
+      loading: false,
+      trimmed: true,
+    };
+  }
   function reconcileAgents(agents: ClientAgentSummary[]): void {
     const ids = new Set(agents.map((agent) => agent.id));
     const nextSelected = selectedId && ids.has(selectedId) ? selectedId : null;
@@ -1239,6 +1284,7 @@ export function createWebWorkspace(
         ),
       };
     });
+    if (hostId) releasePages(conversationCache.keepAgents(hostId, agents));
   }
   /** The connect to the saved server that the page starts beside its first server list read. */
   let earlyConnect: Promise<void> | null = null;
@@ -1274,6 +1320,9 @@ export function createWebWorkspace(
           props.accountId,
           hosts.map((host) => host.hostId),
         );
+        conversationCache.keepHosts(hosts.map((host) => host.hostId));
+        forgetSidebarRows((serverId) => !hosts.some((host) => host.hostId === serverId));
+        for (const id of hostSnapshots.keys()) if (!hosts.some((host) => host.hostId === id)) hostSnapshots.delete(id);
         keepCachedWorkflows(
           props.accountId,
           hosts.map((host) => host.hostId),
@@ -1436,6 +1485,7 @@ export function createWebWorkspace(
       deleteRemoteWorkspaceFrame(props.accountId, hostId);
       void deleteSavedServerPictures(props.accountId, hostId);
       deleteCachedWorkflows(hostId);
+      forgetHostChats(hostId);
     }
     generation += 1;
     selectedId = null;
@@ -1576,10 +1626,18 @@ export function createWebWorkspace(
     const previousHostId = hostId;
     const sameHost = previousHostId === host.hostId;
     if (!sameHost && previousHostId && state.workspaceLoaded && state.agents.length > 0) {
+      const open = selectedId ? state.conversations[selectedId] : undefined;
+      if (selectedId && open?.page && !open.around) {
+        // The trim writes to the page, so it gets its own.
+        const closed = { ...open, page: { ...snapshot(open.page) } };
+        trimToLatestPage(closed);
+        conversationCache.put(previousHostId, selectedId, closed.page);
+      }
       const savedConversations: typeof state.conversations = {};
       for (const [id, conv] of Object.entries(state.conversations)) {
         savedConversations[id] = {
-          page: conv.page,
+          // The cache has the pages, with one limit for all hosts.
+          page: null,
           draft: conv.draft,
           attachments: [...conv.attachments],
           loading: false,
@@ -1622,6 +1680,17 @@ export function createWebWorkspace(
       (targetAgentId ? cached?.agents.find((agent) => agent.id === targetAgentId) : undefined) ??
       cached?.agents.find((agent) => agent.id === cached.selectedId) ??
       cached?.agents[0];
+    const cachedConversations: typeof state.conversations = {};
+    for (const [id, kept] of Object.entries(cached?.conversations ?? {})) {
+      const item = cachedConversation(host.hostId, id, kept);
+      const readState = cached?.reads[id];
+      if (item.page && readState) item.page.readState = readState;
+      cachedConversations[id] = item;
+    }
+    if (cachedSelected) {
+      const opened = cachedConversations[cachedSelected.id] ?? cachedConversation(host.hostId, cachedSelected.id);
+      cachedConversations[cachedSelected.id] = { ...opened, loading: !opened.page };
+    }
     const previousSelected =
       targetAgentId ?? (sameHost ? selectedId : null) ?? cachedSelected?.id ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
@@ -1649,16 +1718,7 @@ export function createWebWorkspace(
         draft.agentsFromFrame = false;
         draft.frameChannels = [];
         draft.selectedId = cachedSelected?.id ?? null;
-        draft.conversations = cached.conversations;
-        if (cachedSelected && !draft.conversations[cachedSelected.id]?.page) {
-          const cachedPage = readCachedConversationPage(props.accountId, host.hostId, cachedSelected.id);
-          draft.conversations[cachedSelected.id] = {
-            page: cachedPage,
-            draft: draft.conversations[cachedSelected.id]?.draft ?? "",
-            attachments: draft.conversations[cachedSelected.id]?.attachments ?? [],
-            loading: !cachedPage,
-          };
-        }
+        draft.conversations = cachedConversations;
         draft.queues = cached.queues;
         draft.queueWaits = [];
         draft.hiddenIds = cached.hiddenIds;
@@ -1814,13 +1874,8 @@ export function createWebWorkspace(
           );
           if (frameSelected) {
             draft.selectedId = frameSelected.id;
-            const cachedPage = readCachedConversationPage(props.accountId, host.hostId, frameSelected.id);
-            draft.conversations[frameSelected.id] ??= {
-              page: cachedPage,
-              draft: "",
-              attachments: [],
-              loading: !cachedPage,
-            };
+            const opened = cachedConversation(host.hostId, frameSelected.id);
+            draft.conversations[frameSelected.id] ??= { ...opened, loading: !opened.page };
           }
         });
         markRemoteSync("workspace-frame");
@@ -1859,6 +1914,9 @@ export function createWebWorkspace(
         if (unblocked) draft.recovery = null;
         draft.capabilities = capabilities;
         draft.agents = agents;
+        // An agent that left while this host was closed takes its chat with it.
+        const listed = new Set(agents.map((agent) => agent.id));
+        for (const id of Object.keys(draft.conversations)) if (!listed.has(id)) delete draft.conversations[id];
         draft.hostAgents[host.hostId] = agents;
         draft.agentsLoaded = true;
         draft.agentsFromFrame = false;
@@ -1870,6 +1928,7 @@ export function createWebWorkspace(
         draft.otherTab = false;
         draft.status = "online";
       });
+      releasePages(conversationCache.keepAgents(host.hostId, agents));
       syncedAt = Date.now();
       markRemoteSync("workspace-ready");
       if (gateTiming.startedAt > 0) {
@@ -2086,10 +2145,12 @@ export function createWebWorkspace(
       });
     }
     try {
-      const page = await runtime.conversation(id, before);
+      const answer = await runtime.conversation(id, before);
       if (disposed || current !== generation) return;
-      if (page.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
-      if (!older && state.host) writeCachedConversationPage(props.accountId, state.host.hostId, id, page);
+      if (answer.agentId !== id) throw new Error(currentText().t("webClient.error.otherConversation"));
+      const page = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
+      // False when the agent left during the read, or when the loaded page is newer.
+      let accepted = false;
       setState((draft) => {
         const item = draft.conversations[id];
         if (!item) return;
@@ -2144,11 +2205,20 @@ export function createWebWorkspace(
         item.loading = false;
         item.error = null;
         item.olderError = null;
+        accepted = true;
       });
+      if (accepted && !older) cachePage(id, page);
       if (!older)
         for (const messageId of openExchangesOutside(state.conversations[id]?.page?.messages ?? [], page.messages))
           refreshOpenExchange(id, messageId);
     } catch (error) {
+      if (!older && !disposed && current === generation && hostId && isRefusedRead(error)) {
+        conversationCache.forget(hostId, id);
+        setState((draft) => {
+          const item = draft.conversations[id];
+          if (item) item.page = null;
+        });
+      }
       // A failed early read must not show an error over the page that the open read loads.
       if (!quiet && !disposed && current === generation && !blockAccess(error))
         setState((draft) => {
@@ -2374,30 +2444,29 @@ export function createWebWorkspace(
     if (partialQueues.has(id)) loadQueue(id);
     if (state.status === "online" && state.host)
       saveRemoteWorkspaceFrame(props.accountId, state.host.hostId, { selectedAgentId: id });
+    const openHostId = hostId;
+    if (openHostId) conversationCache.viewed(openHostId, id);
+    const left: { id: string; page: ConversationPage }[] = [];
     setState((draft) => {
       const previous = draft.selectedId;
       if (previous && previous !== id) {
         const closed = draft.conversations[previous];
-        if (closed) trimToLatestPage(closed);
+        if (closed?.around && openHostId) {
+          // A part around an older message is not the newest page, so the chat goes back to that one.
+          Object.assign(closed, cachedConversation(openHostId, previous, closed), { around: false });
+        } else if (closed?.page) {
+          trimToLatestPage(closed);
+          left.push({ id: previous, page: snapshot(closed.page) });
+        }
       }
       draft.selectedId = id;
       const existing = draft.conversations[id];
-      const cachedPage =
-        !existing?.page && state.host ? readCachedConversationPage(props.accountId, state.host.hostId, id) : null;
-      draft.conversations[id] ??= {
-        page: cachedPage,
-        draft: "",
-        attachments: [],
-        loading: !cachedPage,
-        ...(cachedPage ? { trimmed: true } : {}),
-      };
-      if (cachedPage && !draft.conversations[id].page) {
-        draft.conversations[id].page = cachedPage;
-        draft.conversations[id].trimmed = true;
-      }
+      if (!existing?.page && openHostId) draft.conversations[id] = cachedConversation(openHostId, id, existing);
+      draft.conversations[id] ??= { page: null, draft: "", attachments: [], loading: true };
       draft.conversations[id].loading = !draft.conversations[id].page;
       draft.conversations[id].error = null;
     });
+    for (const closed of left) cachePage(closed.id, closed.page);
     try {
       await loadLatest(id, false);
       if (!disposed && current === generation && selectedId === id) {
@@ -2803,6 +2872,9 @@ export function createWebWorkspace(
     window.addEventListener("blur", pageFocus);
     return () => {
       disposed = true;
+      conversationCache.clear();
+      hostSnapshots.clear();
+      forgetSidebarRows();
       plannedRestarts.dispose();
       generation += 1;
       cancelDeltaFrame?.();
@@ -2920,7 +2992,10 @@ export function createWebWorkspace(
       if (state.status !== "online" || !remove || !state.capabilities.includes(MESSAGE_DELETE_CAPABILITY))
         throw new Error(currentText().t("error.team.messageDeleteUnsupported"));
       const current = generation;
+      const deletedHostId = hostId;
       await remove({ kind: "agent", agentId, messageId });
+      // Also after a reconnect or a change of host: the message is gone on the host that had it.
+      if (!disposed && deletedHostId) conversationCache.deleteMessage(deletedHostId, agentId, messageId);
       if (disposed || current !== generation) return;
       // Text that waits for a frame or a read must not add the deleted message again.
       const kept = (entry: QueuedDelta) => entry.event.agentId !== agentId || entry.event.messageId !== messageId;
@@ -3079,8 +3154,10 @@ export function createWebWorkspace(
       if (!state.agents.some((agent) => agent.id === agentId)) return;
       const current = generation;
       const wasSelected = selectedId === agentId;
+      const deletedHostId = hostId;
       try {
         await runtime.deleteAgent(agentId);
+        if (deletedHostId) conversationCache.forget(deletedHostId, agentId);
         preferences.removePinnedSidebarItemEverywhere({ kind: "agent", id: agentId });
         if (disposed || current !== generation) return;
         const agents = await runtime.listAgents();
@@ -3155,9 +3232,10 @@ export function createWebWorkspace(
         if (readAround && state.capabilities.includes("conversation-pagination")) {
           const request = (aroundReads.get(id) ?? 0) + 1;
           aroundReads.set(id, request);
-          const page = await readAround(id, messageId);
+          const answer = await readAround(id, messageId);
           if (disposed || current !== generation || selectedId !== id || aroundReads.get(id) !== request) return false;
           if (loaded()) return true;
+          const page = hostId ? conversationCache.withoutDeleted(hostId, id, answer) : answer;
           if (page.agentId !== id || !page.messages.some((message) => message.id === messageId)) return false;
           setState((draft) => {
             const item = draft.conversations[id];
@@ -3292,6 +3370,12 @@ export function createWebWorkspace(
 
 /** A focus within this time after a full read of an online host does not read it again. */
 const FOCUS_RESYNC_MS = 30_000;
+
+/** The host says that this account cannot read the chat, or that the chat is gone. */
+function isRefusedRead(error: unknown): boolean {
+  const reference = errorReference(error);
+  return reference === referenceFrom("http", 403) || reference === referenceFrom("http", 404);
+}
 
 /** The agent whose conversation an event changes, for the events that can change it. */
 function changedConversation(event: AgentEvent | TeamRealtimeEvent): string | undefined {

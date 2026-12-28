@@ -2146,8 +2146,9 @@ and replaces it when the host answers (`src/renderer/src/features/servers/remote
   for each server, 30 days). `RemoteServerManager.#hostRequest` writes a copy after each read of the
   newest page, and the renderer reads it with `readSavedConversationPage`. The copy shows until the
   live page comes. It marks nothing read, sends no notice, and has no active turn or open prompt.
-  Text that streams while the copy shows waits, and applies after the live page. Web keeps no chats, and
-  mobile has its own cache.
+  Text that streams while the copy shows waits, and applies after the live page. Web saves no
+  chats: `web-conversation-cache.ts` keeps the newest page of 30 chats (16 MB) in the memory of the tab, until
+  a reload, sign-out, server removal or the end of access. Mobile has its own cache.
 - The copy follows the host. A request that deletes messages, a 403 or 404 for the chat, a list without
   the agent or the thread, sign-out, server removal and the end of access delete the copy. A read that
   started before the delete saves nothing. An event for a side thread changes its copy.
