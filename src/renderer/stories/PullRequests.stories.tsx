@@ -4,7 +4,7 @@ import type { PullRequest } from "@pokebots/ui/features/pull-requests/pull-reque
 import { createSignal, onCleanup } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { App } from "../src/App";
-import { openPullRequest, setPullRequestSource } from "../src/features/pull-requests/pull-requests-port";
+import { setPullRequestSource } from "../src/features/pull-requests/pull-requests-port";
 import { LEFT_PANEL_COLLAPSED_STORAGE_KEY } from "../src/layout-constants";
 import { STORY_AGENT_SUMMARIES, STORY_SNAPSHOTS } from "./fixtures";
 import { PrototypeApp } from "./prototype-support";
@@ -16,7 +16,9 @@ const RECORDED = (recorded as PullRequest[]).map((pull) =>
   pull.number === 825 && new URLSearchParams(window.location.search).has("running")
     ? {
         ...pull,
-        checks: pull.checks.map((check) => (check.state === "failed" ? { ...check, state: "running" as const } : check)),
+        checks: pull.checks.map((check) =>
+          check.state === "failed" ? { ...check, state: "running" as const } : check,
+        ),
       }
     : pull,
 );
@@ -40,12 +42,22 @@ const MESSAGES = [
     `Here is the Bot OS switch: [Let Bot OS manage your bots](${REPO}/822)`,
     "2026-12-28T04:36:20.000Z",
   ),
-  message("pr-3", "assistant", `And the tool update: [Update the build and test tools](${REPO}/825)`, "2026-12-28T04:36:40.000Z"),
+  message(
+    "pr-3",
+    "assistant",
+    `And the tool update: [Update the build and test tools](${REPO}/825)`,
+    "2026-12-28T04:36:40.000Z",
+  ),
 ];
 
 const AGENTS = STORY_AGENT_SUMMARIES.map((agent) =>
   agent.id === "chief"
-    ? { ...agent, name: "Pokedev", title: "Development partner for pokebots.xyz", preview: "The tool update has a failed test" }
+    ? {
+        ...agent,
+        name: "Pokedev",
+        title: "Development partner for pokebots.xyz",
+        preview: "The tool update has a failed test",
+      }
     : agent,
 );
 
@@ -77,7 +89,6 @@ export function PullRequestApp() {
   });
   onCleanup(() => {
     setPullRequestSource(null);
-    openPullRequest(null);
   });
   const chief = STORY_SNAPSHOTS.chief;
   return (

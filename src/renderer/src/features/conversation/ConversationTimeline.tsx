@@ -71,7 +71,7 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
-import { messageWithCards, openPullRequestKey } from "../pull-requests/pull-requests-port";
+
 import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import { groupedMessageIds } from "./agent-message-timeline";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
@@ -199,6 +199,9 @@ export function ConversationTimeline() {
     unreadBoundaryMessageId,
     moveChatSearch,
     openPanelThread,
+    messageWithCards,
+    openPullRequestKey,
+    pullRequestSource,
     showPullRequest,
     activeRightPanel,
     shownPanelThreadId,
@@ -1911,6 +1914,7 @@ export function ConversationTimeline() {
                               )}
                             </Show>
                             <PullRequestChatCards
+                              source={pullRequestSource()}
                               text={message()?.body ?? initialMessage.body}
                               agent={props.agent}
                               openKey={activeRightPanel() === "pulls" ? openPullRequestKey() : null}

@@ -155,6 +155,12 @@ export function pullRequestMedia(body: string): PullRequestMedia[] {
   const media: PullRequestMedia[] = [];
   for (const match of body.matchAll(/(!?)\[([^\]]*)\]\((https:\/\/[^\s)]+)\)/g)) {
     const [, image, label = "", url = ""] = match;
+    if (
+      !/^https:\/\/(?:github\.com|(?:raw|user-images|private-user-images|objects)\.githubusercontent\.com)\//iu.test(
+        url,
+      )
+    )
+      continue;
     if (/\.(mp4|webm|mov)$/i.test(url)) media.push({ kind: "video", url, label });
     else if (image) media.push({ kind: "image", url, label });
   }

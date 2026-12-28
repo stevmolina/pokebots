@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Button, buttonVariants } from "../../button";
 import { DropdownMenu } from "../../complex";
 import type { AgentProfile } from "../../data";
@@ -72,10 +72,15 @@ function useAge() {
 }
 
 export function PullRequestPanel(props: PullRequestPanelProps) {
+  createEffect(
+    () => [props.source, props.selected] as const,
+    ([source, key]) => source.watch?.(key ?? ""),
+  );
   const pull = createMemo(() => (props.selected ? props.source.find(props.selected) : undefined));
   return (
     <aside id="pull-request-panel" class="browser-panel pull-panel" aria-label="Pull requests">
       {props.resizer}
+      <Show when={props.source.status?.()}>{(state) => <p role="status">{state()}</p>}</Show>
       {/* Keyed, so another pull request starts at its overview, at the top. */}
       <Show when={pull() ? props.selected : null} keyed fallback={<PullRequestList {...props} />}>
         {(_key) => <Show when={pull()}>{(open) => <PullRequestDetail {...props} pull={open()} />}</Show>}
@@ -89,6 +94,9 @@ function PullRequestList(props: PullRequestPanelProps) {
   const groups = createMemo(() => pullRequestGroups(props.source.list()));
   return (
     <div class="pull-scroll">
+      <Show when={!groups().length && !props.source.status?.()}>
+        <p>No pull requests yet</p>
+      </Show>
       <For each={groups()}>
         {(group) => (
           <section class="pull-group">
@@ -204,7 +212,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
       <PullRequestFace pull={props.pull} agent={props.agent} />
       <h2 class="pull-title">{props.pull.title}</h2>
       <PullRequestStatus pull={props.pull} />
-      <Show when={verdict().next === "merge"}>
+      <Show when={props.source.write?.() !== false && verdict().next === "merge"}>
         <div class="pull-actions">
           <div class="pull-split">
             <Button type="button" class="pull-main-action" disabled={busy()} onClick={() => merge("squash")}>
@@ -266,7 +274,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
           </Button>
         </div>
       </Show>
-      <Show when={verdict().next === "wait"}>
+      <Show when={props.source.write?.() !== false && !props.pull.draft && verdict().next === "wait"}>
         <div class="pull-actions">
           <Button
             type="button"
@@ -382,6 +390,7 @@ function Body(props: DetailProps & { text: string }) {
 const OPEN_GROUPS: ReadonlySet<FileKind> = new Set(["code"]);
 
 function Changes(props: DetailProps) {
+  void props.source.files?.(pullRequestKey(props.pull));
   const [closed, setClosed] = createSignal<ReadonlySet<FileKind>>(
     new Set((["code", "tests", "docs", "translations"] as const).filter((kind) => !OPEN_GROUPS.has(kind))),
   );
@@ -592,8 +601,8 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
   const send = async () => {
     const body = draft().trim();
     if (!body) return;
-    setDraft("");
     await props.onSend(body);
+    if (!props.source.status?.()) setDraft("");
   };
   return (
     <div class="pull-page">
@@ -621,23 +630,25 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
           )}
         </For>
       </ol>
-      <form
-        class="pull-reply"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
-        <input
-          value={draft()}
-          placeholder="Comment on GitHub"
-          aria-label="Comment on GitHub"
-          onInput={(event) => setDraft(event.currentTarget.value)}
-        />
-        <Button type="submit" size="icon-sm" aria-label="Send comment" disabled={!draft().trim()}>
-          <ArrowUp aria-hidden="true" />
-        </Button>
-      </form>
+      <Show when={props.source.write?.() !== false}>
+        <form
+          class="pull-reply"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send();
+          }}
+        >
+          <input
+            value={draft()}
+            placeholder="Comment on GitHub"
+            aria-label="Comment on GitHub"
+            onInput={(event) => setDraft(event.currentTarget.value)}
+          />
+          <Button type="submit" size="icon-sm" aria-label="Send comment" disabled={!draft().trim()}>
+            <ArrowUp aria-hidden="true" />
+          </Button>
+        </form>
+      </Show>
     </div>
   );
 }

@@ -39,7 +39,8 @@ import {
   useContext,
 } from "solid-js";
 import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
-import { openPullRequest, pullRequestSource } from "../pull-requests/pull-requests-port";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
+import { cardMessages, liveSource, preview } from "../pull-requests/pull-requests-port";
 import { actionToast } from "../../action-toast";
 import { toAgentMessage } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
@@ -672,6 +673,25 @@ export function createConversationViewScope(props: ConversationProps) {
     setActiveRightPanel("browser");
     if (browserTabs().length === 0) void openBrowserAddress();
   }
+  const targetPullServer = createMemo(() => {
+    const server = props.server;
+    return server && (server.kind === "local" || serverSupportsCapability(server, PULLS_CAPABILITY)) ? server.id : null;
+  });
+  const pullRequestSource = createMemo(() => {
+    if (preview()) return preview();
+    const id = targetPullServer();
+    const call = props.runtime
+      ? props.runtime.chatPulls
+      : id
+        ? (input: Parameters<typeof window.openbot.chatPulls.run>[0]) => window.openbot.chatPulls.run(input, id)
+        : undefined;
+    return call ? liveSource(call) : null;
+  });
+  const [openPullRequestKey, openPullRequest] = createSignal<string | null>(null);
+  createEffect(pullRequestSource, () => {
+    openPullRequest(null);
+  });
+  const messageWithCards = cardMessages(pullRequestSource);
   const shiply = createShiplyTarget({
     server: () => props.server,
     web: () => (props.runtime ? { calls: props.runtime.shiplyCalls } : undefined),
@@ -3201,6 +3221,10 @@ export function createConversationViewScope(props: ConversationProps) {
     singleSettingsPane,
     setSidePanelMaximized,
     openSidePanelPane,
+    pullRequestSource,
+    openPullRequest,
+    openPullRequestKey,
+    messageWithCards,
     showPullRequest,
     shiply,
     shiplyPane,

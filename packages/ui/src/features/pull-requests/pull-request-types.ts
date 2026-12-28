@@ -62,6 +62,10 @@ export type PullRequestMergeMethod = "squash" | "merge" | "rebase";
 
 /** What the host gives the panel. The local host, a joined server and the preview each have one. */
 export interface PullRequestSource {
+  write?: () => boolean;
+  status?: () => "loading" | "offline" | "limited" | "access" | "signin" | "changed" | "refused" | "uncertain" | null;
+  watch?: (key: string) => () => void;
+  files?: (key: string) => Promise<void>;
   list: () => readonly PullRequest[];
   find: (key: string) => PullRequest | undefined;
   merge: (key: string, method: PullRequestMergeMethod) => Promise<void>;

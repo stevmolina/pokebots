@@ -41,7 +41,7 @@ import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { activityCompaction } from "./activity-compaction";
-import { openPullRequest, openPullRequestKey, pullRequestSource } from "../pull-requests/pull-requests-port";
+
 import { useAgentModelPicker } from "./agent-model-picker";
 import BrowserPreviewSidebar from "./BrowserPreviewSidebar";
 import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
@@ -324,6 +324,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     openSidePanelFile,
     closeSidePanelFile,
     moveSidePanelFile,
+    openPullRequest,
+    openPullRequestKey,
+    pullRequestSource,
     sideQuestion,
     setSideQuestionDraft,
     askSideQuestion,
