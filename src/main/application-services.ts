@@ -2516,6 +2516,7 @@ export async function createApplicationServices({
       const workspace = service.listAgents().find((agent) => agent.id === agentId)?.workspacePath;
       return workspace ? join(workspace, "from-mac") : null;
     },
+    agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.

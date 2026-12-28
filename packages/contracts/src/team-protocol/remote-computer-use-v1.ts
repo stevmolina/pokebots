@@ -34,6 +34,8 @@ export const REMOTE_COMPUTER_REPLY_MAX_LENGTH = 900_000;
 export const REMOTE_COMPUTER_TOOL_MAX_LENGTH = 128;
 /** The longest JSON text of the tool arguments in a request. */
 export const REMOTE_COMPUTER_ARGUMENTS_MAX_LENGTH = 65_536;
+/** The longest agent name carried on a tool call for the activity indicator. */
+export const REMOTE_COMPUTER_AGENT_NAME_MAX_LENGTH = 128;
 /**
  * How often an app sends `state` while it is available. The host forgets a computer that sent nothing
  * for three intervals, so a computer that sleeps or loses the network stops being offered.
@@ -66,6 +68,8 @@ export type RemoteComputerCallEvent =
       tool: string;
       /** The JSON text of an object. */
       arguments: string;
+      /** The name of the agent that made the call, when the host knows it. */
+      agentName?: string;
     };
 
 /** Null for any other event. A malformed call throws, so the stream fails closed. */
@@ -75,7 +79,7 @@ export function remoteComputerCallEvent(value: unknown): RemoteComputerCallEvent
   if (!isString(requestId) || !requestId.length || requestId.length > 128)
     throw new Error("Invalid remote computer call.");
   if (operation === "list-tools") return { type: REMOTE_COMPUTER_CALL_EVENT, requestId, operation };
-  const { tool, arguments: input } = value;
+  const { tool, arguments: input, agentName } = value;
   if (
     operation !== "call-tool" ||
     !isString(tool) ||
@@ -85,5 +89,10 @@ export function remoteComputerCallEvent(value: unknown): RemoteComputerCallEvent
     input.length > REMOTE_COMPUTER_ARGUMENTS_MAX_LENGTH
   )
     throw new Error("Invalid remote computer call.");
-  return { type: REMOTE_COMPUTER_CALL_EVENT, requestId, operation, tool, arguments: input };
+  if (agentName !== undefined && (!isString(agentName) || agentName.length > REMOTE_COMPUTER_AGENT_NAME_MAX_LENGTH))
+    throw new Error("Invalid remote computer call.");
+  const trimmedAgentName = agentName?.trim();
+  return trimmedAgentName
+    ? { type: REMOTE_COMPUTER_CALL_EVENT, requestId, operation, tool, arguments: input, agentName: trimmedAgentName }
+    : { type: REMOTE_COMPUTER_CALL_EVENT, requestId, operation, tool, arguments: input };
 }

@@ -1,73 +1,133 @@
 import type { RemoteComputerSession, SessionRunnerSession } from "@pokebots/contracts/ipc";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import { PrototypeApp } from "./prototype-support";
+import { ComputerActivityRows } from "../src/features/computer-use/ComputerActivity";
+import { buildComputerActivityEntries, type ComputerActivity } from "../src/features/computer-use/computer-activity";
+import "../src/features/computer-use/computer-use.css";
 
-/** The real app while agents on joined servers act on this computer. */
-function ActivityApp(props: { sessions: RemoteComputerSession[]; chats?: SessionRunnerSession[] }) {
+function mockActivity(
+  remote: readonly RemoteComputerSession[],
+  chats: readonly SessionRunnerSession[],
+): ComputerActivity {
+  const entries = buildComputerActivityEntries(remote, chats);
+  const describe = (entry: (typeof entries)[number]) =>
+    entry.kinds.length > 1 ? "Screen & chat" : entry.kinds[0] === "chat" ? "Chat" : "Screen";
+  const tooltip = (entry: (typeof entries)[number]) => {
+    const actors = entry.agentNames.length > 0 ? entry.agentNames.join(", ") : entry.serverName;
+    const who = entry.usesServerFallback ? entry.serverName : `${actors} on ${entry.serverName}`;
+    return `${who} · ${describe(entry)}`;
+  };
+  return {
+    entries: () => entries,
+    describe,
+    tooltip,
+    stop: async () => undefined,
+    isStopping: () => false,
+  };
+}
+
+function SidebarFooterFrame(props: { label: string; activity: ComputerActivity }) {
   return (
-    <PrototypeApp
-      setup={(mock) => {
-        mock.api.computerUse.getRemoteSessions = async () => props.sessions;
-        mock.api.computerUse.getSessionRunnerSessions = async () => props.chats ?? [];
-        mock.api.computerUse.stopRemoteSession = async () => undefined;
-      }}
-    />
+    <div style={{ display: "grid", gap: "6px", width: "260px" }}>
+      <div style={{ "font-size": "11px", color: "var(--openbot-text-muted)", "padding-inline": "8px" }}>
+        {props.label}
+      </div>
+      <div
+        style={{
+          background: "var(--openbot-bg-sidebar, var(--openbot-surface-secondary))",
+          border: "1px solid var(--openbot-border-subtle)",
+          "border-radius": "12px",
+          padding: "6px 0",
+        }}
+      >
+        <ComputerActivityRows activity={props.activity} />
+      </div>
+    </div>
   );
 }
 
-const now = Date.now();
-const resorsi: RemoteComputerSession = {
-  serverId: "server-resorsi",
-  serverName: "Resorsi VPS",
-  startedAt: now,
-  busy: true,
+const meta: Meta = {
+  title: "Sidebar/ComputerActivity",
+  parameters: { layout: "centered" },
 };
-const personal: RemoteComputerSession = {
-  serverId: "server-personal",
-  serverName: "Personal VPS",
-  startedAt: now,
-  busy: true,
-};
-
-const chat: SessionRunnerSession = {
-  serverId: "server-personal",
-  serverName: "Personal VPS",
-  sessionKey: "session-1",
-  agentName: "Research",
-  title: "Check the sources",
-  provider: "codex",
-  workFolder: "/tmp/research",
-  startedAt: now,
-  busy: true,
-};
-
-const meta = {
-  title: "Computer Use/Computer activity",
-  parameters: { layout: "fullscreen" },
-} satisfies Meta;
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj;
 
-export const TwoServersActive: Story = {
-  render: () => <ActivityApp sessions={[resorsi, personal]} />,
-};
-
-export const OneServerActive: Story = {
-  render: () => <ActivityApp sessions={[resorsi]} />,
-};
-
-/** One server uses the screen, and a bot of another runs a chat here. */
-export const ControlAndChat: Story = {
-  render: () => <ActivityApp sessions={[resorsi]} chats={[chat]} />,
-};
-
-/** Between two steps the row stays, with a quiet icon. */
-export const BetweenSteps: Story = {
-  render: () => <ActivityApp sessions={[{ ...resorsi, busy: false }]} />,
-};
-
-/** A long server name is cut, and Stop keeps its place. */
-export const LongServerName: Story = {
-  render: () => <ActivityApp sessions={[{ ...resorsi, serverName: "Operations and reporting server in Frankfurt" }]} />,
+export const AllStates: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "16px", padding: "16px" }}>
+      <SidebarFooterFrame
+        label="Same bot using screen & chat (merged into 1 line)"
+        activity={mockActivity(
+          [{ serverId: "vps-1", serverName: "Personal VPS", agentNames: ["Builder"], startedAt: 1000, busy: true }],
+          [
+            {
+              serverId: "vps-1",
+              serverName: "Personal VPS",
+              sessionKey: "s1",
+              agentName: "Builder",
+              title: "Fix layout",
+              provider: "claude",
+              workFolder: "/tmp/app",
+              startedAt: 1000,
+              busy: true,
+            },
+          ],
+        )}
+      />
+      <SidebarFooterFrame
+        label="Two different bots (screen + chat)"
+        activity={mockActivity(
+          [{ serverId: "vps-1", serverName: "Personal VPS", agentNames: ["Builder"], startedAt: 1000, busy: true }],
+          [
+            {
+              serverId: "vps-1",
+              serverName: "Personal VPS",
+              sessionKey: "s2",
+              agentName: "Scout",
+              title: "Check PR",
+              provider: "claude",
+              workFolder: "/tmp/app",
+              startedAt: 2000,
+              busy: false,
+            },
+          ],
+        )}
+      />
+      <SidebarFooterFrame
+        label="Multiple bots sharing chat (+1)"
+        activity={mockActivity(
+          [],
+          [
+            {
+              serverId: "vps-1",
+              serverName: "Personal VPS",
+              sessionKey: "s1",
+              agentName: "Builder",
+              title: "Build",
+              provider: "claude",
+              workFolder: "/tmp/app",
+              startedAt: 2000,
+              busy: true,
+            },
+            {
+              serverId: "vps-1",
+              serverName: "Personal VPS",
+              sessionKey: "s2",
+              agentName: "Scout",
+              title: "Review",
+              provider: "claude",
+              workFolder: "/tmp/app",
+              startedAt: 1000,
+              busy: false,
+            },
+          ],
+        )}
+      />
+      <SidebarFooterFrame
+        label="Older host fallback (no bot name)"
+        activity={mockActivity([{ serverId: "vps-2", serverName: "Personal VPS", startedAt: 1000, busy: false }], [])}
+      />
+    </div>
+  ),
 };
