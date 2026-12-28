@@ -40,22 +40,24 @@ export interface AgentConversationRouteDependencies {
     | "sendMessage"
     | "setMessageReaction"
   >;
+  /** See `AgentRouteDependencies`. Only a read uses it: each write waits for its body first. */
+  checkedAgents: readonly { id: string }[];
 }
 
 export async function routeAgentConversation(
   context: TeamApiRequestContext,
   { agentId, action }: AgentRouteTarget,
-  { agents }: AgentConversationRouteDependencies,
+  { agents, checkedAgents }: AgentConversationRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, member, protocol, capabilities, json, empty } = context;
 
   if (method === "GET" && action === "conversation") {
-    requireListedAgent(agents, agentId);
+    requireListedAgent({ listAgents: () => checkedAgents }, agentId);
     const conversation = await runCauseEffect(agents.readConversationFor(agentId, member.id));
     return json(200, conversationForCapabilities(conversation, capabilities));
   }
   if (method === "GET" && action === "conversation-page") {
-    requireListedAgent(agents, agentId);
+    requireListedAgent({ listAgents: () => checkedAgents }, agentId);
     const anchor = pageAnchor(url);
     const exclusions = markerExclusionsForCapabilities(capabilities);
     // Long messages make a page of fewer messages, so it fits one WebRTC frame. The client reads the

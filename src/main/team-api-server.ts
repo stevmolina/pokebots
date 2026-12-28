@@ -1698,7 +1698,9 @@ export class TeamApiServer {
         await runCauseEffect(this.#options.agentsReady());
       }
       // A member also gets the agents that the roles close to them as hidden.
-      const hidden = this.hiddenAgentIds(context.protocol, context.capabilities, context.member);
+      // The agents are read once for this check and for the reads that follow it with no wait.
+      const checkedAgents = this.#options.agents.listAgents();
+      const hidden = this.#hiddenAgentIdsOf(checkedAgents, context.protocol, context.capabilities, context.member);
       // Every protocol gets the projection, also with no hidden agent: a provider status row, a
       // model or an auth state of a local-only provider can be in the response.
       const responseRoute = this.#responseRoutes.get(response);
@@ -2015,7 +2017,7 @@ export class TeamApiServer {
         "handled"
       )
         return;
-      if ((await this.#routeAgents(context)) === "handled") return;
+      if ((await this.#routeAgents(context, checkedAgents)) === "handled") return;
 
       // The only 404 in the Team API.
       return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
@@ -2152,9 +2154,10 @@ export class TeamApiServer {
     });
   }
 
-  #routeAgents(context: TeamApiRequestContext): Promise<RouteOutcome> {
+  #routeAgents(context: TeamApiRequestContext, checkedAgents: readonly AgentSummary[]): Promise<RouteOutcome> {
     return routeAgents(context, {
       agents: this.#options.agents,
+      checkedAgents,
       skills: this.#options.skills,
       sidebarLayout: this.#options.sidebarLayout,
       libraryFolders: this.#options.libraryFolders,
