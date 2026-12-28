@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "בעבודה",
   "common.chatActivity.queued": "בתור",
   "common.chatActivity.starting": "מתחיל",
-  "common.queueWait.serverFull": "השרת מריץ את מספר התורות המרבי שהוא יכול",
+  "common.queueWait.serverFull": "השרת עמוס. זה יתחיל כשיתפנה מקום.",
   "common.queueWait.lowMemory": "בשרת נותר מעט זיכרון",
   "common.queueWait.agentBusy": "הסוכן עסוק בעבודה אחרת",
   "common.queueWait.usageLimit": "ממתין לאיפוס מגבלת השימוש",

@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "작업 중",
   "common.chatActivity.queued": "대기 중",
   "common.chatActivity.starting": "시작 중",
-  "common.queueWait.serverFull": "서버가 실행할 수 있는 최대 턴 수를 실행 중입니다",
+  "common.queueWait.serverFull": "서버가 바빠요. 여유가 생기면 시작돼요.",
   "common.queueWait.lowMemory": "서버의 메모리가 부족합니다",
   "common.queueWait.agentBusy": "에이전트가 다른 작업을 하고 있습니다",
   "common.queueWait.usageLimit": "사용 한도 초기화를 기다리는 중입니다",

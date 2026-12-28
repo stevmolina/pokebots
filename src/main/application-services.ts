@@ -1726,10 +1726,19 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxies of members", () => browserEgress.dispose());
   // Only a hosted, self-hosted or container server: one unit or container holds OpenBot and every
   // agent process. The desktop app does not hold turns for memory.
+  const machineLoad = new MachineMetricsSampler(app.getPath("userData"));
   const hostMemory =
     hostedServer || serverModeEnvironment
       ? new ServerMemory({
           hostedPlan: hostedServer !== null,
+          readMachine: () =>
+            machineLoad.read().pipe(
+              Effect.map(({ cpuPercent, cpuMillicores, diskFreeBytes }) => ({
+                cpuPercent,
+                cores: cpuMillicores === null ? null : cpuMillicores / 1000,
+                diskFreeBytes,
+              })),
+            ),
           onError: (message, error) => logger.warn(message, toLogValue(error)),
           onAgentProcessStopped: (stopped) =>
             logger.warn("Stopped a leftover agent process to free memory.", { ...stopped }),
@@ -1898,7 +1907,8 @@ export async function createApplicationServices({
   );
   const hostTurnLimits = new HostTurnLimitsPreferenceStore(
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
-    () => hostMemory?.turnLimit() ?? null,
+    // Automatic counts no turns: the memory, CPU and disk of the machine decide.
+    () => null,
   );
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
@@ -2548,6 +2558,7 @@ export async function createApplicationServices({
     autoHomeServer: hostedServer !== null || serverModeEnvironment !== null,
     autoHomeName: (): string => devServerName ?? host.getStatus().serverName ?? "",
     autoHomeProviders: () => service.sessionRunnerProviders(),
+    homeStartRoom: () => hostMemory?.startRoom() ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' session runners", () => sessionRunners.stop());
   /*
@@ -5977,7 +5988,7 @@ export async function createApplicationServices({
         memory: hostMemory && {
           level: () => hostMemory.level(),
           sample: () => hostMemory.sample(),
-          turnLimit: () => hostTurnLimits.turnLimit() ?? hostMemory.turnLimit(),
+          turnLimit: () => hostTurnLimits.turnLimit() ?? "unlimited",
         },
         restartReadiness: describeRestartReadiness,
         onError: (message, error) => logger.warn(message, toLogValue(error)),

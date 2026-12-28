@@ -30,6 +30,7 @@ import type { AgentResume } from "../src/backend/agent/restart-checkpoint";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { HostMemory } from "../src/backend/host-memory";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -434,6 +435,10 @@ export async function createHome(
     storePath?: string;
     continueTurns?: boolean | AgentResume;
     agentIds?: Set<string>;
+    /** The resource guard of the home, for the service and for the host, as a server has one. */
+    memory?: HostMemory;
+    /** More options of the host, such as what Auto may run on the home. */
+    hostOptions?: ConstructorParameters<typeof HostClass>[0];
   } = {},
 ): Promise<Home> {
   const database = new OpenBotDatabase(userData);
@@ -446,11 +451,14 @@ export async function createHome(
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    ...(options.memory ? { hostMemory: options.memory } : {}),
   });
   const host = new HostClass({
     pairingDir: options.pairingDir ?? null,
     ...(options.storePath ? { storePath: options.storePath } : {}),
     ...(options.awayMs ? { awayMs: options.awayMs } : {}),
+    ...(options.memory ? { homeStartRoom: () => options.memory?.startRoom?.() ?? null } : {}),
+    ...options.hostOptions,
   });
   // As the app does: the runners are set before the agents start, and the Team API attaches after it.
   service.setSessionRunners(host);

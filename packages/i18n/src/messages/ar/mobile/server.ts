@@ -270,7 +270,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "في انتظار إعادة تشغيل الوكيل.",
   "mobile.server.threads.hold.usageLimit": "في انتظار إعادة تعيين حد استخدام المزوّد.",
-  "mobile.server.threads.hold.serverBusy": "في الانتظار. يشغّل المضيف أكبر عدد من الأدوار تسمح به ذاكرته.",
+  "mobile.server.threads.hold.serverBusy": "في الانتظار. المضيف مشغول. سيبدأ هذا عند توفر مجال.",
   "mobile.server.threads.hold.agentBusy": "في انتظار انتهاء عمل آخر لهذا الوكيل.",
   "mobile.server.threads.hold.oneTurn": "في الانتظار. يشغّل مزوّد هذا الوكيل دورًا واحدًا في كل مرة.",
   "mobile.server.threads.offline": "اتصل بهذا الخادم لرؤية دردشاته.",

@@ -95,7 +95,7 @@ import { ProviderTempDiskSpaceError } from "../provider-temp";
 import { startProviderTerminalLogin } from "../provider-terminal-login";
 import { recordRestartActivity } from "../restart-activity";
 import { RunnerAwayError } from "../session-runner/remote-session-client";
-import type { SessionRunnerPort } from "../session-runner/session-runner-port";
+import { RUNNER_IDLE_CLOSED_MESSAGE, type SessionRunnerPort } from "../session-runner/session-runner-port";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import { normalizeAccountUsage, usageWindowHasReset, usageWindowResetSince } from "./account-usage";
@@ -3416,7 +3416,9 @@ export class ProviderRuntime implements ProviderPort {
       return true;
     }
     Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));
-    this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
+    // The runner closed an idle session, and the next turn opens it again: nothing failed.
+    if (error.message !== RUNNER_IDLE_CLOSED_MESSAGE)
+      this.#emitProviderError(client.provider, "exited", new Error(this.#redactMcp(error.message)), agentId);
     return true;
   }
 

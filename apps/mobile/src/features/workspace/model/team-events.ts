@@ -1,4 +1,4 @@
-import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
+import type { AgentEvent, AgentTasksSnapshot, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 import { type PlanLimits, withUsageEvent } from "@pokebots/team-client/plan-limits";
 import { reconcilePendingRequests } from "@pokebots/team-client/runtime-attention";
 import { type QueryClient, replaceEqualDeep } from "@tanstack/react-query";
@@ -46,6 +46,24 @@ export function applyBrowserEvent(liveState: LiveWorkspaceStore, serverId: strin
   }
 }
 
+/**
+ * Auto can choose the machine after the start, when a queued thread gets room. The event does not name
+ * it, so the placements read again. Call before the event changes the cached thread list.
+ */
+function refreshPlacementsOfStartedThreads(
+  queryClient: QueryClient,
+  scope: QueryScope,
+  serverId: string,
+  event: Extract<WorkspaceTeamEvent, { type: "agent-tasks-changed" }>,
+): void {
+  const { agentId, tasks } = event.snapshot;
+  const cached = queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(scope, serverId, agentId));
+  const started = tasks.some(
+    (task) => task.state !== "queued" && cached?.tasks.some((old) => old.id === task.id && old.state === "queued"),
+  );
+  if (started) void queryClient.invalidateQueries({ queryKey: queryKeys.sessionPlacements(scope, serverId, agentId) });
+}
+
 /** Updates or invalidates the cached reads that one host event makes old. */
 export function syncEventQueries(
   queryClient: QueryClient,
@@ -58,6 +76,7 @@ export function syncEventQueries(
   if (event.type === "queue-changed" || event.type === "queue-invalidated") {
     void applyMobileQueueEvent(queryClient, serverId, event);
   }
+  if (event.type === "agent-tasks-changed") refreshPlacementsOfStartedThreads(queryClient, scope, serverId, event);
   applyTaskEvent(queryClient, scope, serverId, event, purposed);
   const waitsKey = queryKeys.queueWaits(scope, serverId);
   // The snapshot comes on each connect. A host without the change event is read after a queue change.

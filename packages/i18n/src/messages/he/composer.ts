@@ -209,6 +209,7 @@ export const messages = {
   "composer.runOn.memoryFree": "זיכרון {value}",
   "composer.runOn.diskFree": "דיסק {value}",
   "composer.runOn.threads": "שיחות {running}/{max}",
+  "composer.runOn.running": { one: "{count} פעילים", two: "{count} פעילים", other: "{count} פעילים" },
   "composer.runOn.freeSpace": "מוצג המקום הפנוי בזיכרון ובדיסק.",
   "composer.runOn.whatMoves": "מה עובר?",
   "composer.runOn.sendOnHomeBody": "הקבצים נשארים במחשב ההוא. להעביר את הצ׳אט לשרת הזה ולשלוח את ההודעה?",

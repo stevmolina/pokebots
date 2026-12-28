@@ -58,8 +58,16 @@ To end access, revoke the runner. A trust change needs a new pairing.
 
 Open **Run on** to compare the home and the online machines. An updated runner reports whether Claude and Codex are installed and signed in. The GitHub check runs `git ls-remote` on a public repository. It checks connectivity. It does not check write access to your project. A v1 desktop can still run a thread without reporting this information.
 
-CPU use is an average of samples from the last three minutes. The menu also shows available memory, free disk space and the number of active turns. An idle thread does not use a slot. The default limit on a runner is four. To change it, set `POKEBOTS_RUNNER_MAX_THREADS` to a positive integer in the runner service environment and restart the runner.
+CPU use is an average of samples from the last three minutes. The menu also shows available memory, free disk space and the number of active turns.
 
-At the thread limit, or after five minutes below 1 GiB of available memory, a machine can suggest a quieter one. Wait for the current turn to finish, then open the machine menu and select the suggestion to move. On desktop and web, an amber dot on the machine icon marks it. No thread moves automatically.
+There is no default limit on the number of threads or turns. CPU, memory and disk decide. A machine is under pressure when CPU use is 90% or more, available memory is below 1 GiB or free disk space is below 1 GiB. It recovers when CPU use is below 85% and both values are at least 1.25 GiB. A missing or old reading is not pressure.
+
+To set your own limit on a runner, set `POKEBOTS_RUNNER_MAX_THREADS` to a positive integer in the runner service environment and restart the runner. At this limit, the runner starts no more turns. Older runners have a limit of four.
+
+An Auto chat starts on the machine with the most room. The home wins a tie. A machine without a complete reading comes last. For 60 seconds after a turn starts, the home counts 300 MiB of memory and 5 CPU points for it, because the readings lag. After a restart, the home waits up to 60 seconds for its first reading. If each usable machine is under pressure, the message waits. On a server, the memory guard decides whether the home can start a turn.
+
+Under pressure, a runner can close sessions that did nothing for one minute. The next turn opens the session again.
+
+A machine under pressure can suggest a quieter one. Wait for the current turn to finish, then open the machine menu and select the suggestion to move. On desktop and web, an amber dot on the machine icon marks it. A thread that already runs on a machine does not move automatically.
 
 If the selected runner goes offline, you can cancel the send or move the thread home and send there. A disconnected runner cannot push files. Its local work stays on that machine.

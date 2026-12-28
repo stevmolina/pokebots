@@ -215,6 +215,7 @@ export const messages = {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} disk",
   "composer.runOn.threads": "{running}/{max} sohbet",
+  "composer.runOn.running": { one: "{count} çalışıyor", other: "{count} çalışıyor" },
   "composer.runOn.freeSpace": "RAM ve disk için boş alan gösterilir.",
   "composer.runOn.whatMoves": "Ne taşınır?",
   "composer.runOn.sendOnHomeBody":

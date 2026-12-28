@@ -836,6 +836,12 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "Nie udało się odczytać pliku instrukcji.",
   "mobile.agent.instructionsFile.loading": "Wczytywanie pliku instrukcji…",
   "mobile.agent.instructionsFile.unsupported": "Ten host nie może edytować pliku instrukcji ze zdalnego urządzenia.",
+  "mobile.agent.runOn.running": {
+    one: "Aktywne: {count}",
+    few: "Aktywne: {count}",
+    many: "Aktywne: {count}",
+    other: "Aktywne: {count}",
+  },
   "mobile.agent.runOn.title": "Uruchom na",
   "mobile.agent.runOn.auto": "Auto",
   "mobile.agent.runOn.autoDescription": "Wybiera komputer po wysłaniu pierwszej wiadomości.",

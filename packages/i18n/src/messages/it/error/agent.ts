@@ -211,7 +211,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Un bot con accesso «Solo workspace» funziona solo sul suo server. Scegli prima «Accesso completo» nelle impostazioni del bot.",
   "error.agent.autoUnavailable":
-    "Nessuna macchina è pronta per la scelta automatica. Scegline una o riprova più tardi. I file locali restano sulla macchina originale.",
+    "Nessuna macchina può eseguire questo in automatico. Controlla l’accesso al provider o scegli una macchina. I file locali restano sulla macchina originale.",
   "error.agent.runnerUnknown": "Questo server non conosce quella macchina.",
   "error.agent.runnerNoProvider": "{machine} non può eseguire {provider}. Scegli un altro modello o un’altra macchina.",
   "error.agent.runnerRefused": "Il computer non ha eseguito questa sessione: {reason}",

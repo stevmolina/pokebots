@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "قيد العمل",
   "common.chatActivity.queued": "في قائمة الانتظار",
   "common.chatActivity.starting": "يبدأ",
-  "common.queueWait.serverFull": "الخادم يشغّل أقصى عدد ممكن من الأدوار",
+  "common.queueWait.serverFull": "الخادم مشغول. سيبدأ هذا عند توفر مجال.",
   "common.queueWait.lowMemory": "الذاكرة في الخادم منخفضة",
   "common.queueWait.agentBusy": "الوكيل مشغول بعمل آخر",
   "common.queueWait.usageLimit": "في انتظار إعادة تعيين حد الاستخدام",

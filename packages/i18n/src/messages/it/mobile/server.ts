@@ -215,7 +215,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "In attesa del riavvio dell'agente.",
   "mobile.server.threads.hold.usageLimit": "In attesa del ripristino del limite di utilizzo del provider.",
-  "mobile.server.threads.hold.serverBusy": "In attesa. L'host esegue tanti turni quanti ne consente la sua memoria.",
+  "mobile.server.threads.hold.serverBusy": "In attesa. L'host è occupato. Partirà appena c’è posto.",
   "mobile.server.threads.hold.agentBusy": "In attesa che finisca altro lavoro di questo agente.",
   "mobile.server.threads.hold.oneTurn": "In attesa. Il provider di questo agente esegue un turno alla volta.",
   "mobile.server.threads.offline": "Connettiti a questo server per vedere le sue chat.",

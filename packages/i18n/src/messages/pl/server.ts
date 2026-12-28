@@ -370,9 +370,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Nie udało się wczytać strefy czasowej serwera.",
   "server.settings.turnLimit": "Czaty jednocześnie",
   "server.settings.turnLimitDescription":
-    "Ile czatów agentów może działać jednocześnie na tym serwerze. Więcej czatów zużywa więcej pamięci.",
+    "Tryb automatyczny zależy od wolnej pamięci, procesora i dysku. Liczba to twój własny limit jednoczesnych czatów.",
   "server.settings.turnLimitAutomatic": "Automatycznie ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automatycznie (bez limitu)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automatycznie",
   "server.settings.turnLimitUnlimited": "Bez limitu",
   "server.settings.turnLimitsLoadFailed": "Nie udało się wczytać limitów czatów tego serwera.",
   "server.settings.agentTaskLimit": "Równoległe czaty na agenta",

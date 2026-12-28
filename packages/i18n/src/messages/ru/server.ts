@@ -370,9 +370,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Не удалось загрузить часовой пояс сервера.",
   "server.settings.turnLimit": "Чаты одновременно",
   "server.settings.turnLimitDescription":
-    "Сколько чатов агентов может выполняться одновременно на этом сервере. Больше чатов — больше памяти.",
+    "«Автоматически» учитывает свободную память, процессор и диск. Число — это ваш лимит одновременных чатов.",
   "server.settings.turnLimitAutomatic": "Автоматически ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Автоматически (без ограничения)",
+  "server.settings.turnLimitAutomaticUnlimited": "Автоматически",
   "server.settings.turnLimitUnlimited": "Без ограничения",
   "server.settings.turnLimitsLoadFailed": "Не удалось загрузить ограничения чатов этого сервера.",
   "server.settings.agentTaskLimit": "Параллельные чаты на агента",

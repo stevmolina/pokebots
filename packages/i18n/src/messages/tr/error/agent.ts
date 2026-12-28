@@ -199,7 +199,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     '"Yalnızca çalışma alanı" erişimli bir bot yalnızca kendi sunucusunda çalışır. Önce bot ayarlarında "Tam erişim" seçeneğini seçin.',
   "error.agent.autoUnavailable":
-    "Otomatik seçim için hazır makine yok. Bir makine seçin veya daha sonra tekrar deneyin. Yerel dosyalar ilk makinede kalır.",
+    "Hiçbir makine bunu otomatik olarak çalıştıramıyor. Sağlayıcıda oturum açıldığını kontrol edin veya bir makine seçin. Yerel dosyalar ilk makinede kalır.",
   "error.agent.runnerUnknown": "Bu sunucu o makineyi tanımıyor.",
   "error.agent.runnerNoProvider": "{machine}, {provider} çalıştıramaz. Başka bir model veya başka bir makine seç.",
   "error.agent.runnerRefused": "Bilgisayar bu oturumu çalıştırmadı: {reason}",

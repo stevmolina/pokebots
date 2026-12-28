@@ -315,7 +315,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       draft && tasks.autoPlaceable()
         ? { mode: "draft", selected: runOn === AUTO_MACHINE_ID, onChoose: () => setDraftRunOn(AUTO_MACHINE_ID) }
         : !draft && taskId !== null && placements.autoPicked(agentId, taskId)
-          ? { mode: "pinned" }
+          ? { mode: "pinned", waiting: snapshot?.tasks.find((task) => task.id === taskId)?.state === "queued" }
           : undefined;
     let checkedRunOn: string | null | undefined;
     return {

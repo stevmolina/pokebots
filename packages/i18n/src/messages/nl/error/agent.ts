@@ -220,7 +220,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Een bot met toegang ‘Alleen werkruimte’ draait alleen op zijn server. Kies eerst ‘Volledige toegang’ in de botinstellingen.",
   "error.agent.autoUnavailable":
-    "Er is geen machine beschikbaar voor automatische selectie. Kies een machine of probeer het later opnieuw. Lokale bestanden blijven op de oorspronkelijke machine.",
+    "Geen machine kan dit automatisch uitvoeren. Controleer of je bij de aanbieder bent aangemeld of kies een machine. Lokale bestanden blijven op de oorspronkelijke machine.",
   "error.agent.runnerUnknown": "Deze server kent die machine niet.",
   "error.agent.runnerNoProvider":
     "{machine} kan {provider} niet uitvoeren. Kies een ander model of een andere machine.",

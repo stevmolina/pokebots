@@ -220,7 +220,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "Ajanın yeniden başlaması bekleniyor.",
   "mobile.server.threads.hold.usageLimit": "Sağlayıcının kullanım sınırının sıfırlanması bekleniyor.",
-  "mobile.server.threads.hold.serverBusy": "Bekleniyor. Ana makine, belleğinin izin verdiği kadar tur çalıştırır.",
+  "mobile.server.threads.hold.serverBusy": "Bekleniyor. Ana makine meşgul. Yer açılınca başlayacak.",
   "mobile.server.threads.hold.agentBusy": "Bu ajanın diğer işlerinin bitmesi bekleniyor.",
   "mobile.server.threads.hold.oneTurn": "Bekleniyor. Bu ajanın sağlayıcısı aynı anda tek tur çalıştırır.",
   "mobile.server.threads.offline": "Sohbetleri görmek için bu sunucuya bağlanın.",

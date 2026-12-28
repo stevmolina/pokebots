@@ -213,7 +213,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
   "mobile.server.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",
-  "mobile.server.threads.hold.serverBusy": "待機中です。ホストはメモリが許す数のターンを実行します。",
+  "mobile.server.threads.hold.serverBusy": "待機中です。ホストは混んでいます。空きができ次第開始します。",
   "mobile.server.threads.hold.agentBusy": "このエージェントの他の作業が終わるのを待っています。",
   "mobile.server.threads.hold.oneTurn": "待機中です。このエージェントのプロバイダーは一度に1ターンずつ実行します。",
   "mobile.server.threads.offline": "このサーバーに接続するとチャットが表示されます。",

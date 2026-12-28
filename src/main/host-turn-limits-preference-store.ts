@@ -25,7 +25,7 @@ export class HostTurnLimitsPreferenceStore {
   readonly #automaticTurnLimit: () => number | null;
   readonly #listeners = new Set<(limits: HostTurnLimits) => void>();
 
-  /** `automaticTurnLimit`: the limit that the memory of this computer sets, or null for no limit. */
+  /** `automaticTurnLimit`: the number that Automatic stands for, or null for no limit (the app). */
   constructor(path: string, automaticTurnLimit: () => number | null) {
     this.#store = new PreferenceStore<HostTurnLimitsInput>({
       path,
@@ -56,8 +56,8 @@ export class HostTurnLimitsPreferenceStore {
   }
 
   /**
-   * The total that an owner or admin set, "unlimited" for no limit, or null for automatic: the backend
-   * then asks the memory.
+   * The total that an owner or admin set, "unlimited" for no limit, or null for automatic: no number,
+   * and the resources of the machine decide.
    */
   turnLimit(): HostTurnLimit | null {
     return this.#store.get().turnLimit;

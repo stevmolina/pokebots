@@ -355,7 +355,7 @@ export const messages = defineMessages("mobile.server", {
   },
   "mobile.server.threads.hold.agentRestarting": "Waiting for the agent to restart.",
   "mobile.server.threads.hold.usageLimit": "Waiting for the provider usage limit to reset.",
-  "mobile.server.threads.hold.serverBusy": "Waiting. The host runs as many turns as its memory allows.",
+  "mobile.server.threads.hold.serverBusy": "Waiting. The host is busy. This starts when it has room.",
   "mobile.server.threads.hold.agentBusy": "Waiting for other work of this agent to finish.",
   "mobile.server.threads.hold.oneTurn": "Waiting. The provider of this agent runs one turn at a time.",
   "mobile.server.threads.offline": "Connect to this server to see its chats.",

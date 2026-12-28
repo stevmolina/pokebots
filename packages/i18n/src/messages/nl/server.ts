@@ -377,9 +377,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Kan de tijdzone van de server niet laden.",
   "server.settings.turnLimit": "Chats tegelijk",
   "server.settings.turnLimitDescription":
-    "Hoeveel agentchats tegelijk kunnen draaien op deze server. Meer chats gebruiken meer geheugen.",
+    "Automatisch volgt het vrije geheugen, de CPU en de schijf. Een getal is je eigen limiet voor chats die tegelijk draaien.",
   "server.settings.turnLimitAutomatic": "Automatisch ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automatisch (geen limiet)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automatisch",
   "server.settings.turnLimitUnlimited": "Geen limiet",
   "server.settings.turnLimitsLoadFailed": "Kan de chatlimieten van deze server niet laden.",
   "server.settings.agentTaskLimit": "Parallelle chats per agent",

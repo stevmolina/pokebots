@@ -148,7 +148,7 @@ export const messages = {
   "conversation.threads.state.failed": "Nie powiodło się",
   "conversation.threads.hold.agentRestarting": "Czekanie na ponowne uruchomienie agenta.",
   "conversation.threads.hold.usageLimit": "Czekanie na zresetowanie limitu użycia dostawcy.",
-  "conversation.threads.hold.serverBusy": "Czekanie. Ten komputer wykonuje tyle tur, na ile pozwala jego pamięć.",
+  "conversation.threads.hold.serverBusy": "Czekanie. Ten komputer jest zajęty. Start, gdy będzie miejsce.",
   "conversation.threads.hold.agentBusy": "Czekanie na zakończenie innej pracy tego agenta.",
   "conversation.threads.hold.oneTurn": "Czekanie. Dostawca tego agenta wykonuje jedną turę naraz.",
   "conversation.sidePanel.closePanel": "Zamknij panel",

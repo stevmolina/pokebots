@@ -378,9 +378,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "서버 시간대를 불러올 수 없었어요.",
   "server.settings.turnLimit": "동시 실행 채팅",
   "server.settings.turnLimitDescription":
-    "이 서버에서 동시에 실행할 수 있는 에이전트 채팅 수입니다. 채팅이 많을수록 메모리를 더 사용합니다.",
+    "자동은 남은 메모리, CPU, 디스크에 따라 정해져요. 숫자는 동시에 실행하는 채팅에 직접 정하는 한도예요.",
   "server.settings.turnLimitAutomatic": "자동({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "자동(제한 없음)",
+  "server.settings.turnLimitAutomaticUnlimited": "자동",
   "server.settings.turnLimitUnlimited": "제한 없음",
   "server.settings.turnLimitsLoadFailed": "이 서버의 채팅 제한을 불러올 수 없습니다.",
   "server.settings.agentTaskLimit": "에이전트별 병렬 채팅",

@@ -39,12 +39,14 @@ import {
 import { getRecord, getString } from "../backend/protocol";
 import { ProviderClientOperationError } from "../backend/provider-client-effects";
 import { isRunnerRequestMethod } from "../backend/session-runner/runner-requests";
+import { RUNNER_FULL_MESSAGE, RUNNER_IDLE_CLOSED_MESSAGE } from "../backend/session-runner/session-runner-port";
 import type { RemoteWorkflowError } from "./remote-service-effects";
 import {
   runnerMaxThreads,
   SessionRunnerMetrics,
   type SessionRunnerMetricsDeps,
   type SessionRunnerSnapshot,
+  threadLimitReached,
 } from "./session-runner-metrics";
 import { sanitizeRunnerRequest } from "./session-runner-params";
 import { fetchSessionWork, pushSessionWork, sessionWorkFolder } from "./session-runner-work";
@@ -64,8 +66,8 @@ const GOODBYE_TIMEOUT_MS = 2_000;
 /** How long a quit into an update waits for the calls that run, then for the messages that wait. */
 const PAUSE_SETTLE_MS = 1_000;
 const TOO_LARGE = "The answer is too large.";
-/** The most sessions of one server that run here at the same time. */
-const MAX_SESSIONS_PER_SERVER = 16;
+/** A session is idle only after this long, so one that a turn is about to use is not closed. */
+const IDLE_CLOSE_AFTER_MS = 60_000;
 /**
  * Periodic state refresh interval. Older hosts expire runners after 3 * SESSION_RUNNER_STATE_INTERVAL_MS
  * (90 s), so 45 s gives a 2x safety margin while cutting periodic keepalives by a third.
@@ -155,6 +157,7 @@ interface Session {
   readonly workFolder: string;
   readonly startedAt: number;
   externalThreadId: string | null;
+  lastUsedAt: number;
   running: number;
   turns: number;
 }
@@ -392,6 +395,10 @@ export class SessionRunnerClient {
           this.#options.metricsDeps?.onFirstSample?.();
           this.#announce(false);
         },
+        onBusyChanged: () => {
+          this.#options.metricsDeps?.onBusyChanged?.();
+          this.#announce(false);
+        },
       });
       metrics.start();
       this.#metrics = metrics;
@@ -431,6 +438,7 @@ export class SessionRunnerClient {
 
   #completeTurn(session: Session): void {
     if (session.turns <= 0) return;
+    session.lastUsedAt = this.#now();
     session.turns -= 1;
     this.#activeTurns = Math.max(0, this.#activeTurns - 1);
     this.#announce(false);
@@ -445,7 +453,10 @@ export class SessionRunnerClient {
   #syncHeartbeat(hasActiveTarget: boolean): void {
     const needed = this.#started && !this.#disposed && (this.#announced.size > 0 || hasActiveTarget);
     if (needed && !this.#heartbeat) {
-      this.#heartbeat = setInterval(() => this.#announce(true), HEARTBEAT_INTERVAL_MS);
+      this.#heartbeat = setInterval(() => {
+        this.#closeIdle();
+        this.#announce(true);
+      }, HEARTBEAT_INTERVAL_MS);
       this.#heartbeat.unref?.();
     } else if (!needed && this.#heartbeat) {
       clearInterval(this.#heartbeat);
@@ -754,8 +765,6 @@ export class SessionRunnerClient {
     const { provider, agentId, threadId } = payload;
     if (!server || !isAgentProvider(provider) || !isString(agentId) || !isString(threadId))
       return this.#fail(serverId, event, "other", "The session cannot start here.");
-    if ((this.#sessions.get(serverId)?.size ?? 0) >= MAX_SESSIONS_PER_SERVER && !this.#find(serverId, event.sessionKey))
-      return this.#fail(serverId, event, "refused", "Too many sessions of this server run on this computer.");
     const workFolder = this.#folder(serverId, agentId, threadId);
     await mkdir(workFolder, { recursive: true, mode: 0o700 });
     // The user can press Stop while the folder is made.
@@ -791,6 +800,7 @@ export class SessionRunnerClient {
       workFolder,
       startedAt: this.#now(),
       externalThreadId: null,
+      lastUsedAt: this.#now(),
       running: 0,
       turns: 0,
     };
@@ -839,6 +849,23 @@ export class SessionRunnerClient {
     this.#reply(serverId, event, true, opened);
   }
 
+  /**
+   * Closes the idle sessions while memory is low. Without it, their processes could hold the memory that
+   * the queued turns wait for. The server opens and resumes a closed session at its next turn.
+   */
+  #closeIdle(): void {
+    if (this.#leaving || !this.#metrics?.lowMemory()) return;
+    const idleSince = this.#now() - IDLE_CLOSE_AFTER_MS;
+    for (const session of [...this.#sessions.values()].flatMap((sessions) => [...sessions.values()])) {
+      const { serverId, client, externalThreadId, sessionKey } = session;
+      if (session.turns > 0 || session.running > 0 || session.lastUsedAt > idleSince) continue;
+      if (externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0) continue;
+      this.#drop(session);
+      this.#stopClient(client);
+      this.#enqueue(serverId, { kind: "exit", sessionKey, payload: RUNNER_IDLE_CLOSED_MESSAGE });
+    }
+  }
+
   async #request(serverId: string, event: SessionRunnerCallEvent, payload: DynamicRecord): Promise<void> {
     const session = this.#find(serverId, event.sessionKey);
     if (!session) return this.#fail(serverId, event, "stopped", "The session is not running on this computer.");
@@ -848,14 +875,15 @@ export class SessionRunnerClient {
       return this.#fail(serverId, event, "refused", `${payload.method} does not run on this computer.`);
     const raw = payload.params ?? {};
     if (!isDynamicRecord(raw)) return this.#fail(serverId, event, "other", "The request parameters are not an object.");
-    // Both versions hold a restart until turn/completed. Only v2 enforces the machine limit.
+    // Both versions hold a restart until turn/completed. Only v2 enforces the limit of the owner.
     const v2 = this.#options.servers().some((server) => server.serverId === serverId && isV2Server(server));
     const startsTurn = payload.method === "turn/start";
-    if (v2 && startsTurn && this.#activeTurns >= runnerMaxThreads())
-      return this.#fail(serverId, event, "refused", "This computer runs as many threads as it allows.");
+    if (v2 && startsTurn && threadLimitReached(this.#activeTurns, runnerMaxThreads()))
+      return this.#fail(serverId, event, "refused", RUNNER_FULL_MESSAGE);
     const params = sanitizeRunnerRequest(payload.method, raw, session.workFolder);
     const timeoutMs = typeof payload.timeoutMs === "number" && payload.timeoutMs > 0 ? payload.timeoutMs : undefined;
     session.running += 1;
+    session.lastUsedAt = this.#now();
     if (session.running === 1) this.#emitSessions();
     if (startsTurn) this.#startTurn(session);
     try {
@@ -883,6 +911,7 @@ export class SessionRunnerClient {
       }
     } finally {
       session.running = Math.max(0, session.running - 1);
+      session.lastUsedAt = this.#now();
       if (session.running === 0 && this.#find(serverId, event.sessionKey) === session) this.#emitSessions();
     }
   }

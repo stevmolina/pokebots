@@ -412,9 +412,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "לא ניתן לטעון את אזור הזמן של השרת.",
   "server.settings.turnLimit": "צ'אטים בו־זמנית",
   "server.settings.turnLimitDescription":
-    "כמה צ'אטים של סוכנים יכולים לרוץ בו־זמנית בשרת הזה. יותר צ'אטים משתמשים ביותר זיכרון.",
+    "אוטומטי נקבע לפי הזיכרון, המעבד והדיסק הפנויים. מספר הוא מגבלה משלך על צ'אטים שרצים בו־זמנית.",
   "server.settings.turnLimitAutomatic": "אוטומטי ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "אוטומטי (ללא הגבלה)",
+  "server.settings.turnLimitAutomaticUnlimited": "אוטומטי",
   "server.settings.turnLimitUnlimited": "ללא הגבלה",
   "server.settings.turnLimitsLoadFailed": "לא ניתן לטעון את מגבלות הצ'אטים של השרת הזה.",
   "server.settings.agentTaskLimit": "צ'אטים במקביל לכל סוכן",

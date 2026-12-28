@@ -225,7 +225,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Ein Bot mit dem Zugriff „Nur Arbeitsbereich“ läuft nur auf seinem Server. Wähle zuerst „Voller Zugriff“ in den Bot-Einstellungen.",
   "error.agent.autoUnavailable":
-    "Für die automatische Auswahl ist kein Gerät bereit. Wähle ein Gerät oder versuche es später erneut. Lokale Dateien bleiben auf dem ursprünglichen Gerät.",
+    "Kein Gerät kann dies automatisch ausführen. Prüfe die Anmeldung beim Anbieter oder wähle ein Gerät. Lokale Dateien bleiben auf dem ursprünglichen Gerät.",
   "error.agent.runnerUnknown": "Dieser Server kennt diesen Computer nicht.",
   "error.agent.runnerNoProvider":
     "{machine} kann {provider} nicht ausführen. Wähle ein anderes Modell oder einen anderen Computer.",

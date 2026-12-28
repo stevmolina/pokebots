@@ -367,9 +367,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Impossible de charger le fuseau horaire du serveur.",
   "server.settings.turnLimit": "Discussions en même temps",
   "server.settings.turnLimitDescription":
-    "Le nombre de discussions d’agents qui peuvent s’exécuter en même temps sur ce serveur. Plus de discussions utilisent plus de mémoire.",
+    "Le mode automatique suit la mémoire, le processeur et le disque libres. Un nombre est votre propre limite de discussions simultanées.",
   "server.settings.turnLimitAutomatic": "Automatique ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automatique (sans limite)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automatique",
   "server.settings.turnLimitUnlimited": "Sans limite",
   "server.settings.turnLimitsLoadFailed": "Impossible de charger les limites de discussions de ce serveur.",
   "server.settings.agentTaskLimit": "Discussions en parallèle par agent",
