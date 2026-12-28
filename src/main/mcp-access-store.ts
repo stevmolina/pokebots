@@ -12,6 +12,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import { Effect, Result, Schema, Semaphore } from "effect";
+import type { RuntimeRefreshReason } from "../backend/agent/thread-lifecycle";
 import type { AgentLifecycleFailed } from "../backend/agent-service";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
@@ -29,6 +30,15 @@ export function sameMcpAgents(left: McpServerAccess["agents"], right: McpServerA
   if (left === null || right === null) return left === right;
   const agents = new Set(left);
   return agents.size === new Set(right).size && right.every((agentId) => agents.has(agentId));
+}
+
+/** `revoked` for the agents that lose the server. An agent that gains it loses nothing. */
+export function mcpAgentsRefresh(
+  before: McpServerAccess["agents"],
+  after: McpServerAccess["agents"],
+): (agentId: string) => RuntimeRefreshReason {
+  return (agentId) =>
+    (before === null || before.includes(agentId)) && after !== null && !after.includes(agentId) ? "revoked" : "changed";
 }
 
 /**

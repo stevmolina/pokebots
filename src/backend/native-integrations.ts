@@ -28,6 +28,8 @@ const NATIVE_SERVERS = {
 export interface NativeIntegrationSource {
   /** Whether an account token can be asked for now: a signed-in person, or a server owner's grant. */
   available: (integration: NativeIntegration) => boolean;
+  /** The account that `bearer` speaks for now, or `null`. */
+  account?: (integration: NativeIntegration) => string | null;
   /** A current token, cached for less than its 5 minutes, or `null` when none can be had. */
   bearer: (integration: NativeIntegration) => Effect.Effect<string | null>;
   /** A new token after the server refused `rejected`, or `null`. */

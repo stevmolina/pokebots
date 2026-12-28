@@ -180,6 +180,27 @@ Memory refresh behavior remains unchanged. The Codex fake-provider test proves t
 instructions are sent on resume; it does not prove native model adoption. Claude prompt snapshots
 stay off so they cannot freeze changed profile or memory text.
 
+## Tool changes and background work
+
+A change to the MCP set or the account integrations marks the provider session of each agent for a
+new one. A running turn always finishes first. `ThreadLifecycle.refreshAllAgentRuntimes` takes the
+reason, which says whether Claude background subagents and commands finish first too:
+
+| Reason | Examples | Background work |
+| --- | --- | --- |
+| `revoked` (the default) | Sign-out, another account, a removed or turned-off MCP server, an agent that loses a server, an MCP sign-out, a removed owner grant or Agent Computer key | Ends at once |
+| `changed` | An added or turned-on server, new tools, a finished tool runtime, an MCP sign-in | Finishes first |
+| `unavailable` | The health answer of the account service, a sign-in that loads or has an error, a lost connection or a lapsed grant | Finishes first |
+
+When unavailable tools return before the new session was made, `restoreUnavailableRuntimes` drops
+the mark, so nothing restarts. A `revoked` change during the wait acts at once.
+`src/main/native-integration-changes.ts` picks the reason for the account integrations.
+
+Access does not depend on the session. The loopback MCP proxy asks for the account token at each
+request, so it refuses a call while the account is not there, also in a session that waits. It also
+refuses a route that it gave to an agent for another account. `bun run test:integration-flap` checks
+these rules.
+
 ## Background memory review
 
 `agent/memory-review.ts` reviews an agent's memories in the background. Each conversation has its

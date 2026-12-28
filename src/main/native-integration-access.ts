@@ -20,6 +20,12 @@ const CACHED_TOKEN_MS = 4 * 60_000;
 
 export type AccountIntegration = IntegrationAudience;
 
+/** Where the access of an integration comes from: an account, or the host's Agent Computer key. */
+export type IntegrationHolder =
+  | { via: "local"; accountId: string }
+  | { via: "owner"; accountId: string; memberId: string }
+  | { via: "key" };
+
 type Outcome = { ok: true } | { ok: false; reason: IntegrationFailureReason };
 
 interface CachedToken {
@@ -36,7 +42,10 @@ export interface NativeIntegrationAccessOptions {
    * no integrations. On a server, nobody signs in to the host itself: the owner's client gives the host
    * a grant when it connects, and the host exchanges that grant for the owner's tokens.
    */
-  joined: () => Pick<JoinedIntegrationAccess, "credentialForMember" | "hasMemberGrant"> | null;
+  joined: () =>
+    | (Pick<JoinedIntegrationAccess, "credentialForMember" | "hasMemberGrant"> &
+        Partial<Pick<JoinedIntegrationAccess, "memberGrantRevoked">>)
+    | null;
   /** The owner of this server and the owner's account, or `null` (a desktop, or an owner with no account). */
   owner: () => { memberId: string; accountId: string } | null;
   /** Whether this host has an Agent Computer API key of its own. */
@@ -85,6 +94,34 @@ export class NativeIntegrationAccess implements NativeIntegrationSource {
 
   available(integration: AccountIntegration): boolean {
     return this.#source(integration) !== null;
+  }
+
+  holder(integration: AccountIntegration): IntegrationHolder | null {
+    const source = this.#source(integration);
+    if (source) return source.holder;
+    return integration === "computer" && this.#options.computerKey?.() === true ? { via: "key" } : null;
+  }
+
+  account(integration: AccountIntegration): string | null {
+    const holder = this.holder(integration);
+    return holder && holder.via !== "key" ? holder.accountId : null;
+  }
+
+  /**
+   * Whether the access that `holder` gave is taken away: a sign-out, another account, a removed
+   * key, or a grant that a person or the account service removed. A health answer, a sign-in that
+   * loads or has an error, a lost connection and a grant that lapsed are not: access can return.
+   */
+  revoked(holder: IntegrationHolder): boolean {
+    if (holder.via === "key") return this.#options.computerKey?.() !== true;
+    if (holder.via === "local") {
+      const state = this.#options.auth.getState();
+      if (state.status === "signed_in") return state.user.id !== holder.accountId;
+      return state.status !== "loading" && state.status !== "error";
+    }
+    const owner = this.#options.owner();
+    if (!owner || owner.memberId !== holder.memberId || owner.accountId !== holder.accountId) return true;
+    return this.#options.joined()?.memberGrantRevoked?.(owner) === true;
   }
 
   bearer(integration: NativeIntegration): Effect.Effect<string | null> {
@@ -156,17 +193,23 @@ export class NativeIntegrationAccess implements NativeIntegrationSource {
    */
   #source(
     integration: AccountIntegration,
-  ): { identity: string; credential: IntegrationCredential<AccountIntegration> } | null {
+  ): { identity: string; holder: IntegrationHolder; credential: IntegrationCredential<AccountIntegration> } | null {
     const { auth, owner } = this.#options;
     if (!auth.integrationAccountsAvailable()) return null;
     const local = currentIntegrationCredential(auth, integration);
     const state = auth.getState();
-    if (local && state.status === "signed_in") return { identity: `local:${state.user.id}`, credential: local };
+    if (local && state.status === "signed_in")
+      return {
+        identity: `local:${state.user.id}`,
+        holder: { via: "local", accountId: state.user.id },
+        credential: local,
+      };
     const member = owner();
     const joined = this.#options.joined();
     if (!joined || !member || !joined.hasMemberGrant(member)) return null;
     return {
       identity: `owner:${member.memberId}:${member.accountId}`,
+      holder: { via: "owner", accountId: member.accountId, memberId: member.memberId },
       credential: joined.credentialForMember(member, { audience: integration }),
     };
   }
@@ -201,13 +244,13 @@ export class NativeIntegrationAccess implements NativeIntegrationSource {
           return null;
         }
         registerSecretValue(Redacted.value(token));
-        // The source can change during the exchange: a sign-out keeps no token of the old account.
-        if (this.#source(integration)?.identity === source.identity)
-          this.#tokens.set(integration, {
-            identity: source.identity,
-            token,
-            expiresAt: this.#now() + CACHED_TOKEN_MS,
-          });
+        // The source can go during the exchange: a call of the old account then gets no token.
+        if (this.#source(integration)?.identity !== source.identity) return null;
+        this.#tokens.set(integration, {
+          identity: source.identity,
+          token,
+          expiresAt: this.#now() + CACHED_TOKEN_MS,
+        });
         // A token clears an earlier token failure. A refusal of the server stays until a call works.
         if (this.#failures.get(integration)?.reason === "token") this.report(integration, { ok: true });
         return token;
