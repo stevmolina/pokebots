@@ -13,6 +13,7 @@ import type {
   AttachmentSummary,
   ConversationSnapshot,
   DraftAttachment,
+  ResponseStyle,
 } from "@pokebots/contracts/ipc";
 import type { AppTextKey } from "@pokebots/i18n";
 import { plainTaskTitle, taskApproval } from "@pokebots/team-client/agent-tasks";
@@ -55,6 +56,7 @@ import { readAgentSelection, writeAgentSelection } from "../agents/agent-selecti
 import { insertAtSelection, insertPastedText, rowAttachments } from "../conversation/composer-draft";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "../conversation/stores/composer-actions";
+import { createThreadProgressRows } from "../conversation/thread-progress";
 import { createTurnSteps } from "../conversation/turn-steps";
 import { useTurnTrace } from "../conversation/turn-trace";
 import { createPageHeaderFrame } from "../window/page-header-frame";
@@ -152,6 +154,8 @@ interface TasksViewProps {
   /** Opens the task as a thread tab in its agent's chat, and leaves the page. */
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
+  /** The response style of the server. A "natural" one shows progress updates in an open task. */
+  responseStyle?: ResponseStyle | undefined;
 }
 
 /** A start that waits for its Undo time. Its task shows in the list as queued. */
@@ -824,6 +828,12 @@ export function TasksView(props: TasksViewProps) {
       [],
       { key: "id" },
     );
+    const progressRows = createThreadProgressRows({
+      messages: () => messages,
+      responseStyle: () => props.responseStyle,
+      provider: () => task()?.runtime?.provider ?? owner()?.provider,
+      activeTurnId: () => hosted()?.activeTurnId,
+    });
     // The page gets only the latest progress line of a running turn, so its steps are the thoughts,
     // and after the turn the tool steps of its stored trace.
     const turnSteps = createTurnSteps({
@@ -905,7 +915,7 @@ export function TasksView(props: TasksViewProps) {
               limit={state.snapshots[task()?.agentId ?? ""]?.limit ?? 1}
               agent={agent()}
               agents={props.agents}
-              messages={messages}
+              messages={progressRows()}
               draft={state.drafts[taskId] ?? ""}
               draftAttachments={filesOf(taskId)}
               rowAttachments={rowFilesOf(taskId)}

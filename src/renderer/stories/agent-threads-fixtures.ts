@@ -183,6 +183,48 @@ export const THREAD_OPTIONS: MockOpenBotOptions = {
   },
 };
 
+/** A row of a turn that the person steers twice while it runs. */
+function steered(
+  id: string,
+  author: "user" | "assistant",
+  text: string,
+  minute: number,
+  fields: Partial<ConversationMessage> = {},
+): ConversationMessage {
+  const createdAt = `2026-08-19T09:${minute}:00.000Z`;
+  return { ...message(id, author, text, createdAt), turnId: "turn-pricing", ...fields };
+}
+
+function note(n: number, text: string, minute: number, fields: Partial<ConversationMessage> = {}) {
+  return steered(`turn-pricing:narration:${n}`, "assistant", text, minute, { itemType: "commentary", ...fields });
+}
+
+/**
+ * "Pricing page copy" runs a turn that the person steered twice. The agent answers each steer with a
+ * progress update while it works. The last update still streams, so it waits until it is complete.
+ */
+export const STEERED_THREAD_OPTIONS: MockOpenBotOptions = {
+  ...THREAD_OPTIONS,
+  tasks: {
+    [AGENT_ID]: THREADS.map((task) =>
+      task.id === "pricing" ? { ...task, state: "running", outcome: null, activeTurnId: "turn-pricing" } : task,
+    ),
+  },
+  taskConversations: {
+    pricing: {
+      ...snapshot({ ...PRICING, activeTurnId: "turn-pricing" }, [
+        steered("steer-0", "user", "Rewrite the pricing page headline.", 50),
+        note(1, "I will read the current page first.", 51),
+        steered("steer-1", "user", "Keep it under eight words.", 52, { steered: true }),
+        note(2, "Understood. I will keep each option to eight words or less.", 53),
+        steered("steer-2", "user", "And do not say AI.", 54, { steered: true }),
+        note(3, "OK, no AI in the headline. I am writing three options now.", 55),
+        note(4, "This update still", 56, { status: "streaming" }),
+      ]),
+    },
+  },
+};
+
 const COMPETITORS = requireThread("competitors");
 
 function requireThread(id: string): AgentTask {
