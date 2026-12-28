@@ -26,6 +26,9 @@ const logger = createOpenBotLogger("web-client-chat-cache-e2e");
 const english = translateFor("en");
 /** A key and a text that an older web client left in this browser. */
 const OLD_KEY = "pokebots:conv-page:v1:account-1:alpha:alpha-1";
+const OLD_INDEX_KEY = "pokebots:conv-page:v1:index";
+/** A key that is not one of them, which must stay. */
+const OTHER_KEY = "pokebots:conv-pager";
 const OLD_TEXT = "Old saved text";
 const OLD_VALUE = JSON.stringify({
   agentId: "alpha-1",
@@ -68,7 +71,7 @@ declare global {
       listAgent: (agentId: string, listed: boolean) => void;
       agentStatusChanged: () => void;
     };
-    /** The reads, writes and deletes of the old chat keys. */
+    /** The reads, writes and deletes of the old chat keys, after the test put them there. */
     oldKeyCalls: string[];
   }
 }
@@ -166,8 +169,13 @@ async function openClient(context: BrowserContext, query: string): Promise<Clien
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT_MS);
   await page.addInitScript(
-    ([key, value]) => {
-      if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
+    ([key, value, indexKey, otherKey]) => {
+      // A second page of the same browser must not get the old keys again.
+      if (localStorage.getItem(otherKey) === null) {
+        localStorage.setItem(key, value);
+        localStorage.setItem(indexKey, JSON.stringify([key]));
+        localStorage.setItem(otherKey, "kept");
+      }
       window.oldKeyCalls = [];
       const note = (name: string, key: string) => {
         if (key.startsWith("pokebots:conv-page:")) window.oldKeyCalls.push(`${name} ${key}`);
@@ -186,7 +194,7 @@ async function openClient(context: BrowserContext, query: string): Promise<Clien
         removeItem.call(this, key);
       };
     },
-    [OLD_KEY, OLD_VALUE] as const,
+    [OLD_KEY, OLD_VALUE, OLD_INDEX_KEY, OTHER_KEY] as const,
   );
   await page.goto(`http://localhost/app?${query}`);
   return { page, session };
@@ -565,9 +573,13 @@ await check("the browser saves no chat text, and the old keys are not used", "",
   const saved = await savedText(page);
   assert.ok(saved.includes("Alpha server") || saved.includes("Alpha1"), "The saved workspace frame is missing.");
   assert.ok(!saved.includes("Secret body"), "The browser saved chat text.");
-  assert.deepEqual(oldCalls, []);
-  const old = await page.evaluate((key) => localStorage.getItem(key), OLD_KEY);
-  assert.equal(old, OLD_VALUE, "The old key changed.");
+  // The start deletes the old pages and does nothing else with them.
+  assert.deepEqual(oldCalls.toSorted(), [`removeItem ${OLD_KEY}`, `removeItem ${OLD_INDEX_KEY}`].toSorted());
+  const left = await page.evaluate(
+    (keys) => keys.map((key) => localStorage.getItem(key)),
+    [OLD_KEY, OLD_INDEX_KEY, OTHER_KEY],
+  );
+  assert.deepEqual(left, [null, null, "kept"], "The start deletes the old pages and keeps the other keys.");
   return { savedCharacters: saved.length };
 });
 

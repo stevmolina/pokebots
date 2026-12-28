@@ -153,11 +153,10 @@ export function createScrollStore(deps: ScrollStoreDeps) {
    */
   const heldIds = createMemo(
     () => {
-      const natural = deps.props.responseStyle === "natural";
       // A channel gets each message from its host in full, so text with no type there is an answer.
       const untyped = deps.props.channel ? "agentMessage" : undefined;
       const waits = (message: AgentMessage) =>
-        streamingAnswerWaits({ id: message.id, itemType: message.itemType ?? untyped, text: message.body }, natural) ||
+        streamingAnswerWaits({ itemType: message.itemType ?? untyped, text: message.body }) ||
         (message.turnId !== undefined && quietTurns().has(message.turnId));
       return new Set(
         writtenMessages()

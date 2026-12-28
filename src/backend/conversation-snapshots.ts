@@ -431,7 +431,7 @@ function reconcileClaudeHistoryMessages(
   }
   for (const [turnId, parts] of turns) {
     // Live Claude output combines SDK replies under one ID. Keep that ID and its metadata.
-    const answer = storedMessages.get(`${turnId}:assistant`);
+    const answer = storedClaudeAnswer(stored, turnId);
     if (!answer || !isClaudeAnswer(answer) || answer.turnId !== turnId) continue;
     const text = parts.map((part) => part.text).join("");
     const narration = importedNarration.get(turnId) ?? [];
@@ -476,7 +476,7 @@ function reconcileClaudeHistoryMessages(
       }
       continue;
     }
-    const answer = storedMessages.get(`${turnId}:assistant`);
+    const answer = storedClaudeAnswer(stored, turnId);
     if (answer?.author !== "assistant" || answer.itemType !== "agentMessage" || answer.turnId !== turnId) continue;
     if (narration.some((part) => storedMessages.has(part.id))) continue;
     const text = narration.map((part) => part.text).join("");
@@ -492,6 +492,27 @@ function reconcileClaudeHistoryMessages(
     ...imported.filter((message) => !omitted.has(message.id)).map((message) => replacements.get(message.id) ?? message),
     ...appended,
   ];
+}
+
+/**
+ * The answer that a live Claude turn stored. An answer that showed as it arrived has the ID of the
+ * turn's last text segment. An earlier build, or an answer that no delta gave, has `<turn>:assistant`.
+ * A quiet turn stores its narration as quiet answers too, so only the last segment can be the answer.
+ */
+function storedClaudeAnswer(stored: readonly ConversationMessage[], turnId: string): ConversationMessage | undefined {
+  const whole = stored.find((message) => message.id === `${turnId}:assistant`);
+  if (whole?.text) return whole;
+  const prefix = `${turnId}:narration:`;
+  let last: ConversationMessage | undefined;
+  let lastSegment = -1;
+  for (const message of stored) {
+    if (message.turnId !== turnId || !message.id.startsWith(prefix)) continue;
+    const segment = Number(message.id.slice(prefix.length));
+    if (segment <= lastSegment) continue;
+    last = message;
+    lastSegment = segment;
+  }
+  return last && isClaudeAnswer(last) ? last : whole;
 }
 
 /**
@@ -543,6 +564,14 @@ export function isClaudeCompactionSummary(text: string): boolean {
 /** Claude records a slash command that it runs itself, and the command's output, as user entries in these tags. */
 export function isClaudeLocalCommand(text: string): boolean {
   return /^<(?:command-name|local-command-stdout|local-command-stderr)>/.test(text.trimStart());
+}
+
+/**
+ * The user entry in which Claude Code gives a blocking Stop hook's reason to the model. The model then
+ * writes the reply of the same turn again.
+ */
+export function isClaudeStopHookFeedback(text: string): boolean {
+  return text.startsWith("Stop hook feedback:\n");
 }
 
 /** Claude records a user interrupt as a user entry with this text. */

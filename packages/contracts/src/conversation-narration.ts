@@ -68,20 +68,13 @@ export function mayBecomeSilentAnswer(text: string): boolean {
  * - A message with no `itemType`. A text event has none, so until a page describes the message, it can be
  *   thinking or a note.
  * - The start of an answer that the host can still remove.
- * - With `holdProvisional`, text of a provider that names a note only when the next step starts (Pi,
- *   OpenCode and Antigravity). It has the id of a note and no `commentary` type yet. If it showed, a note
- *   would show as an answer and then move.
+ *
+ * Claude, Pi, OpenCode and Antigravity name a note only when the next step starts. Until then its text
+ * is an answer here and shows as it arrives, so a note can look like an answer for a moment. In the
+ * Natural style it then stays as a note; in the Classic style it moves to the steps.
  */
-export function streamingAnswerWaits(
-  message: { id: string; itemType?: string | undefined; text: string },
-  holdProvisional: boolean,
-): boolean {
-  return (
-    message.itemType === undefined ||
-    message.itemType === "commentary" ||
-    (holdProvisional && isNarrationItemId(message.id, undefined)) ||
-    mayBecomeSilentAnswer(message.text)
-  );
+export function streamingAnswerWaits(message: { itemType?: string | undefined; text: string }): boolean {
+  return message.itemType === undefined || message.itemType === "commentary" || mayBecomeSilentAnswer(message.text);
 }
 
 /**

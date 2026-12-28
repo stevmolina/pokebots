@@ -567,9 +567,7 @@ export function projectChatMessages(
     streamsText(message) &&
     ((message.itemType === undefined && isThinkingItemId(message.id)) ||
       mayBecomeSilentAnswer(message.text) ||
-      (running !== null &&
-        message.turnId === running &&
-        (quiet || streamingAnswerWaits(message, progressUpdates !== undefined))));
+      (running !== null && message.turnId === running && (quiet || streamingAnswerWaits(message))));
   // As on desktop, only the agent's own output counts: not an exchange with a teammate or a routine marker.
   const replacedIds = replacedConversationPlans(
     sorted.map((message) => ({

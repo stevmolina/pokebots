@@ -14,6 +14,22 @@ export interface WebConversationCacheLimits {
   bytes: number;
 }
 
+/** The keys of the chat pages that an earlier web client saved in the browser, and of their index. */
+const SAVED_PAGE_PREFIX = "pokebots:conv-page:v1:";
+
+/**
+ * Deletes the chat pages that an earlier web client saved in this browser. Nothing reads them since the
+ * cache is in memory only, and a sign-out did not delete them. Every other key stays.
+ */
+export function deleteSavedConversationPages(): void {
+  try {
+    for (const key of Object.keys(window.localStorage))
+      if (key.startsWith(SAVED_PAGE_PREFIX)) window.localStorage.removeItem(key);
+  } catch {
+    // The browser blocks storage, so it also has no saved page.
+  }
+}
+
 const WEB_CONVERSATION_CACHE_LIMITS: WebConversationCacheLimits = { chats: 30, bytes: 16 * 1024 * 1024 };
 
 /** A guess at the memory of an object or an array and of its fields. A text costs two bytes a character. */

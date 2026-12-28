@@ -758,6 +758,10 @@ jobs:
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-turn-context
 
+      - name: Run the Claude live text E2E test
+        if: ${{ !cancelled() && matrix.shard == 2 }}
+        run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-live-text
+
       - name: Run the Claude late steer E2E test
         if: ${{ !cancelled() && matrix.shard == 2 }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:claude-late-steer
@@ -1011,6 +1015,7 @@ jobs:
             .openbot-build/claude-usage-resume-e2e/
             .openbot-build/claude-background-hold-e2e/
             .openbot-build/claude-turn-context-e2e/
+            .openbot-build/claude-live-text-e2e/
             .openbot-build/claude-late-steer-e2e/
             .openbot-build/claude-foreign-session-e2e/
             .openbot-build/provider-session-reuse-e2e/

@@ -115,7 +115,7 @@ export function threadProgressRows(
       !(
         streamsText(row) &&
         thread.writtenNow(row) &&
-        streamingAnswerWaits({ id: row.id, itemType: row.itemType ?? untyped, text: row.body }, true)
+        streamingAnswerWaits({ itemType: row.itemType ?? untyped, text: row.body })
       ),
   );
 }
