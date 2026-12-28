@@ -1604,6 +1604,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+      - name: Check mobile recovery on a slow or unresponsive connection
+        run: bun scripts/mobile-foreground-budget-e2e.ts
+
       - name: Check that the web and phone client show changed messages
         run: bun scripts/mobile-reconnect-e2e.ts --page-changes
 

@@ -1,7 +1,7 @@
 import { sourceText } from "@pokebots/i18n/source";
 import type { RemoteRecoveryStatus } from "@pokebots/team-client";
 
-/** Includes time spent in the native bridge and account service. */
+/** Bound both the connection and the following workspace reads. Each gets one window. */
 export const FOREGROUND_ATTEMPT_MS = 15_000;
 export const KEPT_PATH_PROBE_MS = 2_500;
 
@@ -10,20 +10,34 @@ export async function finishForegroundAttempt(
   expiresAt: number,
   isCurrent: () => boolean,
   cancel: () => void,
+  connectedAt?: () => number | undefined,
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
       attempt,
       new Promise<never>((_, reject) => {
+        const expire = () => {
+          if (!isCurrent()) {
+            reject(new Error(sourceText("error.remote.appInBackground")));
+            return;
+          }
+          cancel();
+          reject(new Error(sourceText("error.remote.desktopDidNotConnect")));
+        };
         timer = setTimeout(
           () => {
-            if (!isCurrent()) {
-              reject(new Error(sourceText("error.remote.appInBackground")));
-              return;
+            // A slow connect must not use up the time for the first reads. Only a completed
+            // handshake can extend the deadline, once. Other traffic cannot keep it alive.
+            const connected = connectedAt?.();
+            if (connected !== undefined && isCurrent()) {
+              const remaining = Math.min(connected, expiresAt) + FOREGROUND_ATTEMPT_MS - Date.now();
+              if (remaining > 0) {
+                timer = setTimeout(expire, remaining);
+                return;
+              }
             }
-            cancel();
-            reject(new Error(sourceText("error.remote.desktopDidNotConnect")));
+            expire();
           },
           Math.max(0, expiresAt - Date.now()),
         );

@@ -57,6 +57,7 @@ export interface ServerConnectionHandle {
 export interface ServerLoadContext {
   isCurrent(): boolean;
   stage: RemoteConnectionStage;
+  connectedAt?: number;
   /** Only set by the compatibility read of this attempt. */
   metricsReady?: RemoteConnectionStage;
   /**
@@ -246,13 +247,19 @@ export const ServerConnection = memo(function ServerConnection({
         const bounded =
           expiresAt === null
             ? loading
-            : finishForegroundAttempt(loading, expiresAt, initiatingContext.isCurrent, () => {
-                failureReason = "foreground_timeout";
-                foregroundDeadline.current = null;
-                generation.current += 1;
-                // Cancel the bridge commands and close the old peer before retrying.
-                void client.disconnect().catch(() => undefined);
-              });
+            : finishForegroundAttempt(
+                loading,
+                expiresAt,
+                initiatingContext.isCurrent,
+                () => {
+                  failureReason = "foreground_timeout";
+                  foregroundDeadline.current = null;
+                  generation.current += 1;
+                  // Cancel the bridge commands and close the old peer before retrying.
+                  void client.disconnect().catch(() => undefined);
+                },
+                () => initiatingContext.connectedAt,
+              );
         return bounded.then(
           () => {
             if (initiatingContext.isCurrent() && foregroundDeadline.current === expiresAt)
@@ -262,6 +269,10 @@ export const ServerConnection = memo(function ServerConnection({
           },
           (error) => {
             if (initiatingContext.isCurrent()) {
+              // A failed check of a kept connection starts a fresh connection. Its own
+              // deadline must not have elapsed while we waited for the check.
+              if (check && expiresAt !== null && foregroundDeadline.current === expiresAt)
+                foregroundDeadline.current = Date.now() + FOREGROUND_ATTEMPT_MS;
               failureReason = connectionFailureReason(error);
               finish("failed", initiatingContext.stage);
             }
