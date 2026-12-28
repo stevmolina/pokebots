@@ -69,6 +69,7 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { providerSync } = await import("../src/backend/provider-client-effects");
+type MachineSample = import("../src/main/server-memory").MachineSample;
 const { ServerMemory } = await import("../src/main/server-memory");
 
 const AGENTS = 30;
@@ -342,21 +343,30 @@ class ScriptedCodex extends EventEmitter<ClientEvents> implements AgentClient {
 // The host.
 
 interface Controls {
-  /** The memory of the server: 4 GiB gives 2 turns, and 8 GiB gives 8. */
+  /** The memory of the server. It sets no count of turns. */
   memoryGib: number;
   memoryLow: boolean;
   chosenTurnLimit: number | "unlimited" | null;
   taskLimit: number;
+  /** The free places that a resource fake gives, or null for the room of the real memory reading. */
+  room: number | null;
+  machine: MachineSample;
   pressure: PressureSample | null;
   clockOffset: number;
   limitChanges: Array<number | null>;
 }
 
+const NO_MACHINE_READING: MachineSample = { cpuPercent: null, cores: null, diskFreeBytes: null };
+/** The owner's total of the scenarios that check the order and the shares of the slots. */
+const OWNER_LIMIT = 8;
+
 const controls: Controls = {
   memoryGib: 8,
   memoryLow: false,
-  chosenTurnLimit: null,
+  chosenTurnLimit: OWNER_LIMIT,
   taskLimit: HOST_TASK_LIMIT,
+  room: null,
+  machine: NO_MACHINE_READING,
   pressure: null,
   clockOffset: 0,
   limitChanges: [],
@@ -413,13 +423,30 @@ async function open(continueTurns: boolean) {
         available: controls.memoryLow ? 700 * 1024 * 1024 : 64 * GIB,
       })),
     readPressure: () => Effect.succeed(controls.pressure),
+    readMachine: () => Effect.sync(() => controls.machine),
     now: () => Date.now() + controls.clockOffset,
   });
   const service = new AgentService({
     store,
     mailbox,
     browser,
-    hostMemory: memory,
+    // The real reading, unless a scenario sets the places: then each start takes one.
+    hostMemory: {
+      hostedPlan: false,
+      level: () => memory.level(),
+      subscribe: (listener) => memory.subscribe(listener),
+      backgroundTurnLimit: () => memory.backgroundTurnLimit(),
+      startRoom: () => controls.room ?? memory.startRoom(),
+      reserveTurn: () => {
+        const release = memory.reserveTurn();
+        const counted = controls.room !== null;
+        if (controls.room !== null) controls.room -= 1;
+        return () => {
+          if (counted && controls.room !== null) controls.room += 1;
+          release();
+        };
+      },
+    },
     hostTurnLimits: { turnLimit: () => controls.chosenTurnLimit, agentTaskLimit: () => controls.taskLimit },
     memoryReviewInterval: () => 0,
     preferredProvider: "codex",
@@ -720,8 +747,10 @@ async function run(name: string, check: () => Promise<unknown>) {
     Object.assign(controls, {
       memoryGib: 8,
       memoryLow: false,
-      chosenTurnLimit: null,
+      chosenTurnLimit: OWNER_LIMIT,
       taskLimit: HOST_TASK_LIMIT,
+      room: null,
+      machine: NO_MACHINE_READING,
       pressure: null,
     });
     provider.scripts.clear();
@@ -820,7 +849,7 @@ try {
       reserve: number;
     }> = [
       { memoryGib: 8, chosen: 1, background: 1, reserve: 0 },
-      { memoryGib: 4, chosen: null, background: 1, reserve: 1 },
+      { memoryGib: 4, chosen: 2, background: 1, reserve: 1 },
       { memoryGib: 8, chosen: 4, background: 3, reserve: 1 },
       { memoryGib: 8, chosen: 3, background: 2, reserve: 1 },
       { memoryGib: 8, chosen: "unlimited", background: 10, reserve: 1 },
@@ -868,6 +897,93 @@ try {
     return { cases: seen, lowMemoryRecoveryMs: Math.round(performance.now() - recoveredAt) };
   });
 
+  await run("a healthy big server counts no turns", async () => {
+    controls.memoryGib = 64;
+    controls.chosenTurnLimit = null;
+    await tick();
+    for (let index = 0; index < 24; index += 1) await routineRun(index);
+    await waitFor("24 background turns", () => activeBackground().length === 24);
+    await measure(await person(25));
+    assert.equal(open_().length, 25);
+    await drainAll();
+
+    controls.chosenTurnLimit = 4;
+    resetPeak();
+    for (let index = 0; index < 10; index += 1) await routineRun(index);
+    await waitFor("the share of the owner's total", () => activeBackground().length === 3);
+    await measure(await person(25));
+    await drainAll();
+    assert.equal(peak.turns, 4, "A total that an owner set still holds.");
+    return { automaticTurns: 25, ownerLimit: 4 };
+  });
+
+  await run("no room holds, and recovery starts at most the room", async () => {
+    controls.chosenTurnLimit = null;
+    controls.room = 0;
+    const before = provider.turns.length;
+    const work = [];
+    for (let index = 0; index < 8; index += 1) work.push(await routineRun(index));
+    const talking = await person(20);
+    await tick();
+    await Bun.sleep(100);
+    assert.equal(provider.turns.length, before, "A machine with no room starts nothing.");
+    const reasons = new Set(host.service.listQueueWaits().map((wait) => wait.reason));
+    assert.deepEqual([...reasons], ["server-full"]);
+
+    controls.room = 1;
+    await tick();
+    await measure(talking);
+    await Bun.sleep(100);
+    assert.equal(open_().length, 1, "One place goes to the person.");
+    controls.room = 3;
+    await tick();
+    await waitFor("two background turns", () => activeBackground().length === 2);
+    await Bun.sleep(100);
+    assert.equal(activeBackground().length, 2, "Background work leaves the last place of a busy machine.");
+    await measure(await person(21));
+    assert.equal(controls.room, 0);
+    assert.equal(open_().length, 4);
+    controls.room = null;
+    await tick();
+    for (const tag of work) await started(tag);
+    return { queuedBehindNoRoom: work.length + 1 };
+  });
+
+  await run("CPU and disk hold new turns", async () => {
+    controls.chosenTurnLimit = null;
+    const reading = { cpuPercent: 99, cores: 8, diskFreeBytes: 100 * GIB };
+    const seen: string[] = [];
+    const holds = async (machine: MachineSample, label: string) => {
+      controls.machine = machine;
+      await tick();
+      const before = provider.turns.length;
+      const tag = await person(20 + seen.length);
+      await Bun.sleep(100);
+      assert.equal(provider.turns.length, before, label);
+      seen.push(tag);
+      return tag;
+    };
+    const resumes = async (machine: MachineSample, tag: string) => {
+      controls.machine = machine;
+      await tick();
+      await measure(tag);
+    };
+    // The readings of the last minute count, so each part starts after that minute.
+    const forget = () => {
+      controls.clockOffset += 61_000;
+    };
+    forget();
+    const busy = await holds(reading, "A busy CPU holds a new turn.");
+    await resumes({ ...reading, cpuPercent: 20 }, busy);
+    const full = await holds({ ...reading, cpuPercent: 20, diskFreeBytes: GIB / 2 }, "A full disk holds a new turn.");
+    controls.machine = { ...reading, cpuPercent: 20, diskFreeBytes: GIB + 1024 * 1024 };
+    await tick();
+    await Bun.sleep(100);
+    assert.equal(status(full), "queued", "The disk must pass its margin.");
+    await resumes({ ...reading, cpuPercent: 20 }, full);
+    return { held: seen.length };
+  });
+
   await run("pressure", async () => {
     const calm: PressureSample = { cpuSome: 0, cpuFull: 0, hostCpuSome: 0, memorySome: 0 };
     const high: PressureSample = { ...calm, cpuSome: 90 };
@@ -875,9 +991,11 @@ try {
       controls.clockOffset += ms;
       await tick();
     };
+    controls.chosenTurnLimit = null;
+    await tick();
     controls.limitChanges.length = 0;
     const work = [];
-    for (let index = 0; index < 20; index += 1) work.push(await routineRun(index));
+    for (let index = 0; index < 6; index += 1) work.push(await routineRun(index));
     await waitFor("six background turns", () => activeBackground().length === 6);
     controls.pressure = high;
     await tick();
@@ -888,6 +1006,7 @@ try {
     await advance(16_000);
     assert.equal(host.memory.backgroundTurnLimit(), 1, "Never below one.");
     assert.equal(activeBackground().length, 6, "Running turns are not stopped.");
+    for (let index = 6; index < 20; index += 1) work.push(await routineRun(index));
     const tag = await person(25);
     await measure(tag);
     finish(turnOf(tag));
@@ -903,7 +1022,8 @@ try {
     for (const expected of [2, 3, 4, 5, null]) {
       await advance(31_000);
       assert.equal(host.memory.backgroundTurnLimit(), expected, "Calm gives one turn back at a time.");
-      await waitFor(`${expected ?? 6} background turns`, () => activeBackground().length === (expected ?? 6));
+      // With no cut left, nothing counts the turns: all that waited run.
+      await waitFor(`${expected ?? 14} background turns`, () => activeBackground().length === (expected ?? 14));
     }
     assert.deepEqual(controls.limitChanges, [3, 1, 2, 3, 4, 5, null]);
 

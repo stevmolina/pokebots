@@ -214,7 +214,7 @@ export const messages = {
   "error.agent.runnerNeedsFullAccess":
     "Un bot avec l’accès « Espace de travail seul » ne s’exécute que sur son serveur. Choisissez d’abord « Accès complet » dans les réglages du bot.",
   "error.agent.autoUnavailable":
-    "Aucune machine n’est prête pour le mode automatique. Choisissez une machine ou réessayez plus tard. Les fichiers locaux restent sur la machine d’origine.",
+    "Aucune machine ne peut exécuter ceci en mode automatique. Vérifiez la connexion au fournisseur ou choisissez une machine. Les fichiers locaux restent sur la machine d’origine.",
   "error.agent.runnerUnknown": "Ce serveur ne connaît pas cette machine.",
   "error.agent.runnerNoProvider":
     "{machine} ne peut pas exécuter {provider}. Choisissez un autre modèle ou une autre machine.",

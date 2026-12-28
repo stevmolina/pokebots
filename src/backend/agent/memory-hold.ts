@@ -2,7 +2,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { Duration, Effect, Exit, Schedule, Scope } from "effect";
 import type { HostMemory } from "../host-memory";
 import type { ProviderClientOperationError } from "../provider-client-effects";
-import { type TurnBudget, turnBudget } from "./turn-slots";
+import { automaticBudget, type LaneMachine, NO_TURN_BUDGET, type TurnBudget, turnBudget } from "./turn-slots";
 
 export interface MemoryHoldHooks {
   /** Tries each agent again. The memory is back, so a delivery that waited can start. */
@@ -29,16 +29,15 @@ export interface MemoryHoldOptions {
   /** Null on a desktop computer: nothing is held there. */
   memory: HostMemory | null;
   /**
-   * The total that an owner or admin set, "unlimited" for no limit, or null for automatic: the memory
-   * sets it on a server, and a desktop computer has no limit. A set total can be above the automatic
-   * one; low memory still holds a new turn.
+   * The total that an owner or admin set, "unlimited" for no limit, or null for automatic, which counts
+   * no turns. Short memory, CPU or disk still holds a new turn with each of them.
    */
   chosenTurnLimit?: () => number | "unlimited" | null;
   hooks: MemoryHoldHooks;
 }
 
 /**
- * Owns the memory clause of the queue drain. While the machine is low on memory no new turn starts,
+ * Owns the resource clause of the queue drain. While this machine is low on memory no new turn starts on it,
  * and the delivery stays queued: a message to a busy machine waits, as it does for a busy agent. Each
  * held agent is told one time in each low period. At a critical level, and while a delivery is held,
  * the idle provider threads close. At each low sample, the threads that only quiet background work
@@ -74,11 +73,9 @@ export class MemoryHold {
   start(): void {
     if (this.#unsubscribe) return;
     if (!this.#memory) {
-      // A desktop computer has no memory sample, but a total that an owner set can make a lane wait
-      // for a slot. The retry does nothing while no lane waits.
-      const retry = Effect.sync(() => {
-        if (typeof this.#chosenTurnLimit() === "number") this.#hooks.retryWaiting();
-      }).pipe(
+      // A desktop computer has no memory sample, but a lane can wait for a total that an owner set or
+      // for the machine of an Auto chat. The retry does nothing while no lane waits.
+      const retry = Effect.sync(() => this.#hooks.retryWaiting()).pipe(
         Effect.repeat(Schedule.spaced(SLOT_RETRY_INTERVAL)),
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
@@ -98,8 +95,14 @@ export class MemoryHold {
     this.#scope = Scope.makeUnsafe();
   }).bind(this);
 
-  mayDrain(_agentId: string): boolean {
-    return (this.#memory?.level() ?? "ok") === "ok";
+  /** The memory of this server holds only the turns that run on it, not those of a runner. */
+  mayDrain(machine: LaneMachine): boolean {
+    return typeof machine === "string" || (this.#memory?.level() ?? "ok") === "ok";
+  }
+
+  /** How many more turns the resources of this server allow now. */
+  startRoom(): number {
+    return this.#memory?.startRoom?.() ?? Number.POSITIVE_INFINITY;
   }
 
   /** Tells the agent that its delivery waits for memory, one time in this low period. */
@@ -118,15 +121,15 @@ export class MemoryHold {
   }
 
   /**
-   * The turns that run at the same time, or null for no limit. The pressure of the computer lowers only
-   * the automatic number: a total that an owner or admin set stays as it is.
+   * The counts of turns that hold a lane back. The pressure of the computer lowers only the automatic
+   * background number: a total that an owner or admin set stays as it is.
    */
-  turnBudget(): TurnBudget | null {
+  turnBudget(): TurnBudget {
     const chosen = this.#chosenTurnLimit();
-    if (chosen === "unlimited") return null;
-    const total = chosen ?? this.#memory?.turnLimit() ?? null;
-    if (total === null) return null;
-    return turnBudget(total, chosen === null ? (this.#memory?.backgroundTurnLimit?.() ?? null) : null);
+    if (typeof chosen === "number") return turnBudget(chosen);
+    // The app holds no background turns by count; a server staggers them.
+    if (chosen === "unlimited" || !this.#memory) return NO_TURN_BUDGET;
+    return automaticBudget(this.#memory.backgroundTurnLimit?.() ?? null);
   }
 
   readonly #sampled = Effect.fn("MemoryHold.sampled")(function* (this: MemoryHold) {

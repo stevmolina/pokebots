@@ -209,7 +209,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "에이전트가 다시 시작되기를 기다리는 중이에요.",
   "mobile.server.threads.hold.usageLimit": "제공자 사용 한도가 초기화되기를 기다리는 중이에요.",
-  "mobile.server.threads.hold.serverBusy": "대기 중이에요. 호스트는 메모리가 허용하는 만큼만 턴을 실행해요.",
+  "mobile.server.threads.hold.serverBusy": "대기 중이에요. 호스트가 바빠요. 여유가 생기면 시작돼요.",
   "mobile.server.threads.hold.agentBusy": "이 에이전트의 다른 작업이 끝나기를 기다리는 중이에요.",
   "mobile.server.threads.hold.oneTurn": "대기 중이에요. 이 에이전트의 제공자는 한 번에 한 턴만 실행해요.",
   "mobile.server.threads.offline": "이 서버에 연결하면 채팅을 볼 수 있어요.",

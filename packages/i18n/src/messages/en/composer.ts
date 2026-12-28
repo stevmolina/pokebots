@@ -210,6 +210,7 @@ export const messages = defineMessages("composer", {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} disk",
   "composer.runOn.threads": "{running}/{max} chats",
+  "composer.runOn.running": { one: "{count} running", other: "{count} running" },
   "composer.runOn.freeSpace": "RAM and disk show free space.",
   "composer.runOn.whatMoves": "What moves?",
   "composer.runOn.busySuggest": "{machine} is busy. Move to {target}?",

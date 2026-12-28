@@ -333,7 +333,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "ממתין שהסוכן יופעל מחדש.",
   "mobile.server.threads.hold.usageLimit": "ממתין לאיפוס מגבלת השימוש של הספק.",
-  "mobile.server.threads.hold.serverBusy": "ממתין. המארח מריץ כמה תורות שהזיכרון שלו מאפשר.",
+  "mobile.server.threads.hold.serverBusy": "ממתין. המארח עמוס. זה יתחיל כשיתפנה מקום.",
   "mobile.server.threads.hold.agentBusy": "ממתין לסיום עבודה אחרת של הסוכן הזה.",
   "mobile.server.threads.hold.oneTurn": "ממתין. הספק של הסוכן הזה מריץ תור אחד בכל פעם.",
   "mobile.server.threads.offline": "יש להתחבר לשרת הזה כדי לראות את הצ'אטים שלו.",

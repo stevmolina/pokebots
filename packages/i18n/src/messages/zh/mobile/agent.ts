@@ -726,6 +726,7 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "无法读取指令文件。",
   "mobile.agent.instructionsFile.loading": "正在加载指令文件…",
   "mobile.agent.instructionsFile.unsupported": "此主机无法从远程设备编辑指令文件。",
+  "mobile.agent.runOn.running": { one: "{count} 个运行中", other: "{count} 个运行中" },
   "mobile.agent.runOn.title": "运行位置",
   "mobile.agent.runOn.auto": "自动",
   "mobile.agent.runOn.autoDescription": "发送第一条消息时选择运行的计算机。",

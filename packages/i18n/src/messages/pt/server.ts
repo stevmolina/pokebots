@@ -364,9 +364,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Não foi possível carregar o fuso horário do servidor.",
   "server.settings.turnLimit": "Chats ao mesmo tempo",
   "server.settings.turnLimitDescription":
-    "Quantos chats de agentes podem ser executados ao mesmo tempo neste servidor. Mais chats usam mais memória.",
+    "O automático segue a memória, a CPU e o disco livres. Um número é um limite seu para chats simultâneos.",
   "server.settings.turnLimitAutomatic": "Automático ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automático (sem limite)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automático",
   "server.settings.turnLimitUnlimited": "Sem limite",
   "server.settings.turnLimitsLoadFailed": "Não foi possível carregar os limites de chats deste servidor.",
   "server.settings.agentTaskLimit": "Chats em paralelo por agente",

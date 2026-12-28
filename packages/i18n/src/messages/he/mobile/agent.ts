@@ -765,6 +765,7 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "לא ניתן לקרוא את קובץ ההוראות.",
   "mobile.agent.instructionsFile.loading": "טוען את קובץ ההוראות…",
   "mobile.agent.instructionsFile.unsupported": "המארח הזה לא יכול לערוך את קובץ ההוראות מהתקן מרוחק.",
+  "mobile.agent.runOn.running": { one: "{count} פעילים", two: "{count} פעילים", other: "{count} פעילים" },
   "mobile.agent.runOn.title": "הרצה על",
   "mobile.agent.runOn.auto": "אוטומטי",
   "mobile.agent.runOn.autoDescription": "מחשב נבחר בעת שליחת ההודעה הראשונה.",

@@ -43,7 +43,7 @@ export const messages = defineMessages("common", {
   "common.chatActivity.working": "Working",
   "common.chatActivity.queued": "Queued",
   "common.chatActivity.starting": "Starting",
-  "common.queueWait.serverFull": "The server is running as many turns as it can",
+  "common.queueWait.serverFull": "The server is busy. This starts when it has room.",
   "common.queueWait.lowMemory": "The server is low on memory",
   "common.queueWait.agentBusy": "The agent is busy with other work",
   "common.queueWait.usageLimit": "Waiting for the usage limit to reset",

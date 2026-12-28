@@ -217,7 +217,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "Warten, bis der Agent neu gestartet ist.",
   "mobile.server.threads.hold.usageLimit": "Warten, bis das Nutzungslimit des Anbieters zurückgesetzt wird.",
-  "mobile.server.threads.hold.serverBusy": "Warten. Der Host führt so viele Durchläufe aus, wie sein Speicher erlaubt.",
+  "mobile.server.threads.hold.serverBusy": "Warten. Der Host ist ausgelastet. Start, sobald Platz ist.",
   "mobile.server.threads.hold.agentBusy": "Warten, bis andere Arbeit dieses Agenten abgeschlossen ist.",
   "mobile.server.threads.hold.oneTurn": "Warten. Der Anbieter dieses Agenten führt immer nur einen Durchlauf aus.",
   "mobile.server.threads.offline": "Verbinde dich mit diesem Server, um seine Chats zu sehen.",

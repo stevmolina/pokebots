@@ -209,6 +209,14 @@ export const messages = {
   "composer.runOn.memoryFree": "الذاكرة {value}",
   "composer.runOn.diskFree": "القرص {value}",
   "composer.runOn.threads": "الدردشات {running}/{max}",
+  "composer.runOn.running": {
+    zero: "قيد التشغيل: {count}",
+    one: "قيد التشغيل: {count}",
+    two: "قيد التشغيل: {count}",
+    few: "قيد التشغيل: {count}",
+    many: "قيد التشغيل: {count}",
+    other: "قيد التشغيل: {count}",
+  },
   "composer.runOn.freeSpace": "تظهر المساحة المتاحة في الذاكرة والقرص.",
   "composer.runOn.whatMoves": "ما الذي ينتقل؟",
   "composer.runOn.sendOnHomeBody":

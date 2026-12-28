@@ -1,4 +1,5 @@
 import { type AgentTask, AUTO_MACHINE_ID } from "@pokebots/contracts/ipc";
+import { SESSION_RUNNER_NO_THREAD_LIMIT } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import type { AgentMessage } from "@pokebots/ui/data";
 import {
   ComposerRunOn,
@@ -91,7 +92,7 @@ function RunOnStage(props: { current: string | null; v2?: boolean; auto?: "runne
           memoryAvailableBytes: 9 * 1024 * 1024 * 1024,
           diskFreeBytes: 40 * 1024 * 1024 * 1024,
           runningThreads: 1,
-          maxThreads: 8,
+          maxThreads: SESSION_RUNNER_NO_THREAD_LIMIT,
         },
       },
     ];
@@ -210,7 +211,7 @@ function MachinePicker(props: { edgeCases?: boolean; busy?: boolean }) {
               memoryAvailableBytes: 2.8 * gb,
               diskFreeBytes: 92.7 * gb,
               runningThreads: 0,
-              maxThreads: 4,
+              maxThreads: SESSION_RUNNER_NO_THREAD_LIMIT,
             },
           },
           ...(props.edgeCases ? [{ id: "offline", name: "Laptop", kind: "computer" as const, online: false }] : []),

@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "Çalışıyor",
   "common.chatActivity.queued": "Sırada",
   "common.chatActivity.starting": "Başlatılıyor",
-  "common.queueWait.serverFull": "Sunucu yapabildiği kadar çok tur çalıştırıyor",
+  "common.queueWait.serverFull": "Sunucu meşgul. Yer açılınca başlayacak.",
   "common.queueWait.lowMemory": "Sunucunun belleği az",
   "common.queueWait.agentBusy": "Ajan başka bir işle meşgul",
   "common.queueWait.usageLimit": "Kullanım sınırının sıfırlanması bekleniyor",

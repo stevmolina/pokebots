@@ -749,6 +749,7 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "지침 파일을 읽을 수 없어요.",
   "mobile.agent.instructionsFile.loading": "지침 파일을 불러오는 중…",
   "mobile.agent.instructionsFile.unsupported": "이 호스트는 원격 기기에서 지침 파일을 편집할 수 없어요.",
+  "mobile.agent.runOn.running": { other: "{count}개 실행 중" },
   "mobile.agent.runOn.title": "실행 위치",
   "mobile.agent.runOn.auto": "자동",
   "mobile.agent.runOn.autoDescription": "첫 메시지를 보내면 실행할 컴퓨터를 골라요.",

@@ -765,6 +765,7 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "指示ファイルを読み込めませんでした。",
   "mobile.agent.instructionsFile.loading": "指示ファイルを読み込んでいます…",
   "mobile.agent.instructionsFile.unsupported": "このホストでは、リモートデバイスから指示ファイルを編集できません。",
+  "mobile.agent.runOn.running": { other: "{count}件実行中" },
   "mobile.agent.runOn.title": "実行場所",
   "mobile.agent.runOn.auto": "自動",
   "mobile.agent.runOn.autoDescription": "最初のメッセージを送信すると実行先を選びます。",

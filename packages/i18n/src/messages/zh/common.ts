@@ -44,7 +44,7 @@ export const messages = {
   "common.chatActivity.working": "工作中",
   "common.chatActivity.queued": "排队中",
   "common.chatActivity.starting": "正在启动",
-  "common.queueWait.serverFull": "服务器正在运行其所能承载的最多轮次",
+  "common.queueWait.serverFull": "服务器繁忙。有空余时自动开始。",
   "common.queueWait.lowMemory": "服务器内存不足",
   "common.queueWait.agentBusy": "智能体正忙于其他工作",
   "common.queueWait.usageLimit": "正在等待用量限制重置",

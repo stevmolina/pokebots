@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ResourceSample } from "./session-runner-metrics";
-import { averageCpuPercent, isLowMemoryBusy, SessionRunnerMetrics } from "./session-runner-metrics";
+import { averageCpuPercent, runnerMaxThreads, SessionRunnerMetrics } from "./session-runner-metrics";
 
 const GIB = 1_073_741_824;
 
@@ -17,6 +17,7 @@ function sample(at: number, cpuPercent: number | null, gib: number | null): Reso
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe("averageCpuPercent", () => {
@@ -39,50 +40,6 @@ describe("averageCpuPercent", () => {
   });
 });
 
-describe("isLowMemoryBusy", () => {
-  it("stays false on a short low-memory spell", () => {
-    const now = 1_000_000;
-    const samples = [0, 30, 60, 90, 120, 150, 180, 210].map((s) => sample(now - s * 1_000, null, 0.5));
-    expect(isLowMemoryBusy(samples, now)).toBe(false);
-  });
-
-  it("turns true after 5 continuous low minutes", () => {
-    const now = 1_000_000;
-    const samples = [330, 300, 270, 240, 210, 180, 150, 120, 90, 60, 30, 0].map((s) =>
-      sample(now - s * 1_000, null, 0.5),
-    );
-    expect(isLowMemoryBusy(samples, now)).toBe(true);
-  });
-
-  it("recovers on the first healthy reading", () => {
-    const now = 1_000_000;
-    const low = [330, 300, 270, 240, 210, 180, 150, 120, 90, 60, 30].map((s) => sample(now - s * 1_000, null, 0.5));
-    expect(isLowMemoryBusy([...low, sample(now, null, 8)], now)).toBe(false);
-  });
-
-  it("stays false at 270 low seconds and true at 300", () => {
-    const now = 1_000_000;
-    const low270 = [270, 240, 210, 180, 150, 120, 90, 60, 30, 0].map((s) => sample(now - s * 1_000, null, 0.5));
-    expect(isLowMemoryBusy(low270, now)).toBe(false);
-    const low300 = [300, 270, 240, 210, 180, 150, 120, 90, 60, 30, 0].map((s) => sample(now - s * 1_000, null, 0.5));
-    expect(isLowMemoryBusy(low300, now)).toBe(true);
-  });
-
-  it("stays false when a gap over 60 s breaks the spell", () => {
-    const now = 1_000_000;
-    const samples = [330, 300, 270, 120, 90, 60, 30, 0].map((s) => sample(now - s * 1_000, null, 0.5));
-    expect(isLowMemoryBusy(samples, now)).toBe(false);
-  });
-
-  it("treats a missing reading as a break in the spell", () => {
-    const now = 1_000_000;
-    const samples = [330, 300, 270, 240, 210, 180, 150, 120, 90, 60, 30, 0].map((s) =>
-      sample(now - s * 1_000, null, s === 120 ? null : 0.5),
-    );
-    expect(isLowMemoryBusy(samples, now)).toBe(false);
-  });
-});
-
 describe("SessionRunnerMetrics", () => {
   it("reports unknown load and no readiness before start", () => {
     const metrics = new SessionRunnerMetrics("/tmp/data");
@@ -98,16 +55,20 @@ describe("SessionRunnerMetrics", () => {
     expect(snapshot.busy).toBe(false);
   });
 
-  it("marks busy at the thread limit", () => {
+  it("has no thread limit unless the owner sets one", () => {
     const metrics = new SessionRunnerMetrics("/tmp/data");
-    expect(metrics.snapshot(4, 4).busy).toBe(true);
-    expect(metrics.snapshot(5, 4).busy).toBe(true);
+    vi.stubEnv("POKEBOTS_RUNNER_MAX_THREADS", "");
+    expect(metrics.snapshot(20, runnerMaxThreads()).busy).toBe(false);
+    vi.stubEnv("POKEBOTS_RUNNER_MAX_THREADS", "4");
+    expect(metrics.snapshot(3, runnerMaxThreads()).busy).toBe(false);
+    expect(metrics.snapshot(4, runnerMaxThreads()).busy).toBe(true);
   });
 
-  it("marks busy after sustained low memory and recovers", async () => {
+  it("is busy under memory pressure, recovers with a margin and reports each change", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
     let gib = 0.5;
+    let changes = 0;
     const metrics = new SessionRunnerMetrics("/tmp/data", {
       now: () => Date.now(),
       readMachine: async () => ({
@@ -116,22 +77,27 @@ describe("SessionRunnerMetrics", () => {
         diskFreeBytes: 9_000_000_000,
       }),
       checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+      onBusyChanged: () => {
+        changes += 1;
+      },
     });
     metrics.start();
     try {
       await vi.advanceTimersByTimeAsync(0);
-      expect(metrics.snapshot(0, 4).busy).toBe(false);
-      expect(metrics.snapshot(0, 4).readiness).toEqual({ claude: true, codex: false, github: true });
+      expect(metrics.snapshot(0, 999).busy).toBe(true);
+      expect(metrics.snapshot(0, 999).readiness).toEqual({ claude: true, codex: false, github: true });
+      expect(changes).toBe(1);
 
-      await vi.advanceTimersByTimeAsync(330_000);
-      const busy = metrics.snapshot(0, 4);
-      expect(busy.busy).toBe(true);
-      expect(busy.load.cpuPercent).toBe(10);
-      expect(busy.load.memoryAvailableBytes).toBe(Math.round(0.5 * GIB));
+      // Above the threshold, but inside the margin.
+      gib = 1.1;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(metrics.snapshot(0, 999).busy).toBe(true);
+      expect(changes).toBe(1);
 
       gib = 8;
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(metrics.snapshot(0, 4).busy).toBe(false);
+      expect(metrics.snapshot(0, 999).busy).toBe(false);
+      expect(changes).toBe(2);
     } finally {
       metrics.stop();
     }

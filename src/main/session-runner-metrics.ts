@@ -4,7 +4,11 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_MACHINE_ALERT_SETTINGS } from "@pokebots/contracts/ipc";
-import type { SessionRunnerLoad, SessionRunnerReadiness } from "@pokebots/contracts/team-protocol/session-runner-v2";
+import {
+  SESSION_RUNNER_NO_THREAD_LIMIT,
+  type SessionRunnerLoad,
+  type SessionRunnerReadiness,
+} from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { Effect } from "effect";
 import { MachineMetricsSampler } from "./machine-metrics";
 
@@ -13,9 +17,13 @@ const READINESS_INTERVAL_MS = 180_000;
 const CPU_WINDOW_MS = 180_000;
 const LOW_MEMORY_BYTES = 1_073_741_824;
 const MIN_DISK_BYTES = 1_073_741_824;
-const LOW_MEMORY_BUSY_MS = 300_000;
 const SAMPLE_GAP_MAX_MS = 60_000;
-const DEFAULT_MAX_THREADS = 4;
+/** A turn that just started counts this much, because its processes are not in a reading yet. */
+export const TURN_RESERVE_BYTES = 300 * 1_048_576;
+const TURN_RESERVE_CPU_PERCENT = 5;
+/** A machine under pressure stays there until it is this far inside the thresholds, so it does not flap. */
+const RECOVER_CPU_PERCENT = 5;
+const RECOVER_BYTES = 256 * 1_048_576;
 const COMMAND_TIMEOUT_MS = 15_000;
 const GITHUB_PROBE_URL = "https://github.com/stevmolina/pokebots.git";
 
@@ -48,12 +56,24 @@ export interface SessionRunnerMetricsDeps {
   readonly now?: () => number;
   /** Called once when the first sample lands, so the heartbeat can reannounce. */
   readonly onFirstSample?: () => void;
+  /** Called when a sample starts or ends pressure, so nobody waits a heartbeat for a recovery. */
+  readonly onBusyChanged?: () => void;
 }
 
-/** Per-runner thread limit from POKEBOTS_RUNNER_MAX_THREADS, a finite positive integer, default 4. */
+/**
+ * The limit that the owner of this computer set with POKEBOTS_RUNNER_MAX_THREADS. Without one there is no
+ * limit: CPU, memory and disk decide.
+ */
 export function runnerMaxThreads(): number {
   const raw = Number(process.env.POKEBOTS_RUNNER_MAX_THREADS);
-  return Number.isInteger(raw) && Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_MAX_THREADS;
+  return Number.isInteger(raw) && raw > 0
+    ? Math.min(raw, SESSION_RUNNER_NO_THREAD_LIMIT)
+    : SESSION_RUNNER_NO_THREAD_LIMIT;
+}
+
+/** Released runners report a limit of 4 and refuse at it, so every reported limit below "none" counts. */
+export function threadLimitReached(runningThreads: number, maxThreads: number): boolean {
+  return maxThreads < SESSION_RUNNER_NO_THREAD_LIMIT && runningThreads >= maxThreads;
 }
 
 /** Auto cannot send a chat elsewhere based on an incomplete reading, even from the home. */
@@ -74,21 +94,37 @@ export function hasRunnerLoad(load: SessionRunnerLoad | undefined): load is Requ
 
 type RequiredRunnerLoad = { [K in keyof SessionRunnerLoad]: NonNullable<SessionRunnerLoad[K]> };
 
-/** Prefer the machine with the most room on its tightest resource. One GiB is the reserve for RAM and disk. */
-export function runnerPressure(load: RequiredRunnerLoad): number | undefined {
-  const { runningThreads, maxThreads, cpuPercent, memoryAvailableBytes, diskFreeBytes } = load;
-  if (
-    runningThreads >= maxThreads ||
-    cpuPercent >= DEFAULT_MACHINE_ALERT_SETTINGS.cpuPercent ||
-    memoryAvailableBytes < LOW_MEMORY_BYTES ||
-    diskFreeBytes < MIN_DISK_BYTES
-  )
-    return undefined;
+/**
+ * Whether CPU, memory or disk is too tight for one more turn. A missing reading is never pressure.
+ * `reserved` counts the turns that the readings do not show yet.
+ */
+export function isResourcePressured(
+  load: Pick<SessionRunnerLoad, "cpuPercent" | "memoryAvailableBytes" | "diskFreeBytes">,
+  reserved = 0,
+  wasPressured = false,
+): boolean {
+  const { cpuPercent, memoryAvailableBytes, diskFreeBytes } = load;
+  const cpuMargin = wasPressured ? RECOVER_CPU_PERCENT : 0;
+  const byteMargin = wasPressured ? RECOVER_BYTES : 0;
+  return (
+    (cpuPercent !== null &&
+      cpuPercent + reserved * TURN_RESERVE_CPU_PERCENT >= DEFAULT_MACHINE_ALERT_SETTINGS.cpuPercent - cpuMargin) ||
+    (memoryAvailableBytes !== null &&
+      memoryAvailableBytes - reserved * TURN_RESERVE_BYTES < LOW_MEMORY_BYTES + byteMargin) ||
+    (diskFreeBytes !== null && diskFreeBytes < MIN_DISK_BYTES + byteMargin)
+  );
+}
+
+/**
+ * How full the tightest of CPU, memory and disk is, so the machine with the most room sorts first.
+ * Undefined under pressure or at a limit of the owner. One GiB is the reserve for RAM and disk.
+ */
+export function runnerPressure(load: RequiredRunnerLoad, reserved = 0): number | undefined {
+  if (threadLimitReached(load.runningThreads, load.maxThreads) || isResourcePressured(load, reserved)) return undefined;
   return Math.max(
-    cpuPercent / 100,
-    runningThreads / maxThreads,
-    LOW_MEMORY_BYTES / memoryAvailableBytes,
-    MIN_DISK_BYTES / diskFreeBytes,
+    (load.cpuPercent + reserved * TURN_RESERVE_CPU_PERCENT) / 100,
+    LOW_MEMORY_BYTES / (load.memoryAvailableBytes - reserved * TURN_RESERVE_BYTES),
+    MIN_DISK_BYTES / load.diskFreeBytes,
   );
 }
 
@@ -101,26 +137,6 @@ export function averageCpuPercent(samples: readonly ResourceSample[], nowMs: num
   let sum = 0;
   for (const sample of recent) sum += sample.cpuPercent ?? 0;
   return Math.round(sum / recent.length);
-}
-
-/** True only after five full minutes of contiguous low samples below 1 GiB. Gaps over 60 s break the spell. */
-export function isLowMemoryBusy(samples: readonly ResourceSample[], nowMs: number): boolean {
-  const windowStart = nowMs - LOW_MEMORY_BUSY_MS;
-  const recent = samples
-    .filter((sample) => sample.at >= windowStart - SAMPLE_INTERVAL_MS && sample.at <= nowMs)
-    .sort((a, b) => a.at - b.at);
-  if (recent.length < 2) return false;
-  const latest = recent[recent.length - 1];
-  if (!latest || nowMs - latest.at > SAMPLE_GAP_MAX_MS) return false;
-  if (latest.at - (recent[0]?.at ?? latest.at) < LOW_MEMORY_BUSY_MS) return false;
-  for (let index = 1; index < recent.length; index += 1) {
-    const prev = recent[index - 1];
-    const curr = recent[index];
-    if (!prev || !curr || curr.at - prev.at > SAMPLE_GAP_MAX_MS) return false;
-  }
-  return recent.every(
-    (sample) => sample.memoryAvailableBytes !== null && sample.memoryAvailableBytes < LOW_MEMORY_BYTES,
-  );
 }
 
 function runCheck(file: string, args: readonly string[]): Promise<boolean> {
@@ -163,6 +179,8 @@ export class SessionRunnerMetrics {
   #collecting = false;
   #onFirstSample: (() => void) | null;
   #firstSampleSent = false;
+  #onBusyChanged: (() => void) | null;
+  #pressured = false;
 
   constructor(dataPath: string, deps: SessionRunnerMetricsDeps = {}) {
     this.#dataPath = dataPath;
@@ -175,6 +193,7 @@ export class SessionRunnerMetrics {
     this.#checkReadiness = deps.checkReadiness ?? defaultCheckReadiness;
     this.#now = deps.now ?? Date.now;
     this.#onFirstSample = deps.onFirstSample ?? null;
+    this.#onBusyChanged = deps.onBusyChanged ?? null;
   }
 
   /** True once a sample has landed and the heartbeat numbers mean something. */
@@ -200,18 +219,33 @@ export class SessionRunnerMetrics {
 
   snapshot(runningThreads: number, maxThreads: number): SessionRunnerSnapshot {
     const at = this.#now();
+    const load: SessionRunnerLoad = { ...this.#reading(at), runningThreads, maxThreads };
+    this.#updatePressure(load);
+    const busy = threadLimitReached(runningThreads, maxThreads) || this.#pressured;
+    return { load, readiness: { ...this.#readiness }, busy };
+  }
+
+  /** Whether memory holds new turns now. */
+  lowMemory(): boolean {
+    const { memoryAvailableBytes } = this.#reading(this.#now());
+    return memoryAvailableBytes !== null && memoryAvailableBytes < LOW_MEMORY_BYTES + RECOVER_BYTES;
+  }
+
+  #reading(at: number): MachineReading {
     const latest = this.#samples[this.#samples.length - 1];
     // A heartbeat can still fire while sampling has stalled. Do not refresh old readings.
     const fresh = latest && at >= latest.at && at - latest.at <= SAMPLE_GAP_MAX_MS ? latest : null;
-    const load: SessionRunnerLoad = {
+    return {
       cpuPercent: fresh?.cpuPercent == null ? null : averageCpuPercent(this.#samples, at),
       memoryAvailableBytes: fresh?.memoryAvailableBytes ?? null,
       diskFreeBytes: fresh?.diskFreeBytes ?? null,
-      runningThreads,
-      maxThreads,
     };
-    const busy = runningThreads >= maxThreads || isLowMemoryBusy(this.#samples, at);
-    return { load, readiness: { ...this.#readiness }, busy };
+  }
+
+  #updatePressure(reading: MachineReading): boolean {
+    const before = this.#pressured;
+    this.#pressured = isResourcePressured(reading, 0, before);
+    return this.#pressured !== before;
   }
 
   async #collect(): Promise<void> {
@@ -226,9 +260,8 @@ export class SessionRunnerMetrics {
         machine = { cpuPercent: null, memoryAvailableBytes: null, diskFreeBytes: null };
       }
       this.#samples.push({ at, ...machine });
-      // Keep one extra sample before the cutoff so timer jitter cannot fake a full window.
-      const cutoff = at - LOW_MEMORY_BUSY_MS - SAMPLE_INTERVAL_MS;
-      this.#samples = this.#samples.filter((sample) => sample.at >= cutoff);
+      this.#samples = this.#samples.filter((sample) => sample.at >= at - CPU_WINDOW_MS);
+      if (this.#updatePressure(this.#reading(at)) && this.#timer !== null) this.#onBusyChanged?.();
       if (!this.#firstSampleSent || at - this.#lastReadinessAt >= READINESS_INTERVAL_MS) {
         this.#lastReadinessAt = at;
         try {

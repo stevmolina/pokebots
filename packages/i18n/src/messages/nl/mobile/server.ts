@@ -215,7 +215,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "Wacht tot de agent opnieuw is gestart.",
   "mobile.server.threads.hold.usageLimit": "Wacht tot de gebruikslimiet van de aanbieder wordt hersteld.",
-  "mobile.server.threads.hold.serverBusy": "Wachtend. De host voert zoveel beurten uit als zijn geheugen toelaat.",
+  "mobile.server.threads.hold.serverBusy": "Wachtend. De host is druk. Dit start zodra er ruimte is.",
   "mobile.server.threads.hold.agentBusy": "Wacht tot ander werk van deze agent klaar is.",
   "mobile.server.threads.hold.oneTurn": "Wachtend. De aanbieder van deze agent voert één beurt tegelijk uit.",
   "mobile.server.threads.offline": "Maak verbinding met deze server om de chats te zien.",

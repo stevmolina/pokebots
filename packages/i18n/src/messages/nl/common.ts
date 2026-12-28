@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "Bezig",
   "common.chatActivity.queued": "In de wachtrij",
   "common.chatActivity.starting": "Starten",
-  "common.queueWait.serverFull": "De server voert zoveel beurten uit als hij kan",
+  "common.queueWait.serverFull": "De server is druk. Dit start zodra er ruimte is.",
   "common.queueWait.lowMemory": "De server heeft weinig geheugen",
   "common.queueWait.agentBusy": "De agent is bezig met ander werk",
   "common.queueWait.usageLimit": "Wacht tot de gebruikslimiet wordt hersteld",

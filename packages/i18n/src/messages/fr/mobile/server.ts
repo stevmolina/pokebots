@@ -220,7 +220,7 @@ export const messages = {
   "mobile.server.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
   "mobile.server.threads.hold.usageLimit":
     "En attente de la réinitialisation de la limite d’utilisation du fournisseur.",
-  "mobile.server.threads.hold.serverBusy": "En attente. L’hôte exécute autant de tours que sa mémoire le permet.",
+  "mobile.server.threads.hold.serverBusy": "En attente. L’hôte est occupé. Départ dès qu’il y a de la place.",
   "mobile.server.threads.hold.agentBusy": "En attente de la fin d’un autre travail de cet agent.",
   "mobile.server.threads.hold.oneTurn": "En attente. Le fournisseur de cet agent exécute un seul tour à la fois.",
   "mobile.server.threads.offline": "Connectez-vous à ce serveur pour voir ses discussions.",

@@ -466,9 +466,9 @@ export const messages = defineMessages("server", {
   "server.settings.timezoneLoadFailed": "Could not load the server timezone.",
   "server.settings.turnLimit": "Chats at the same time",
   "server.settings.turnLimitDescription":
-    "How many agent chats can run at the same time on this server. More chats use more memory.",
+    "Automatic follows free memory, CPU and disk. A number is your own limit on chats that run at the same time.",
   "server.settings.turnLimitAutomatic": "Automatic ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Automatic (no limit)",
+  "server.settings.turnLimitAutomaticUnlimited": "Automatic",
   "server.settings.turnLimitUnlimited": "Unlimited",
   "server.settings.turnLimitsLoadFailed": "Could not load the chat limits of this server.",
   "server.settings.agentTaskLimit": "Parallel chats per agent",

@@ -252,7 +252,7 @@ export const messages = {
   },
   "mobile.server.threads.hold.agentRestarting": "Czekanie na ponowne uruchomienie agenta.",
   "mobile.server.threads.hold.usageLimit": "Czekanie na zresetowanie limitu użycia dostawcy.",
-  "mobile.server.threads.hold.serverBusy": "Czekanie. Host wykonuje tyle tur, na ile pozwala jego pamięć.",
+  "mobile.server.threads.hold.serverBusy": "Czekanie. Host jest zajęty. Start, gdy będzie miejsce.",
   "mobile.server.threads.hold.agentBusy": "Czekanie na zakończenie innej pracy tego agenta.",
   "mobile.server.threads.hold.oneTurn": "Czekanie. Dostawca tego agenta wykonuje jedną turę naraz.",
   "mobile.server.threads.offline": "Połącz się z tym serwerem, aby zobaczyć jego czaty.",

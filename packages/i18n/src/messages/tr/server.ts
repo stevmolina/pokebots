@@ -370,9 +370,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "Sunucunun saat dilimi yüklenemedi.",
   "server.settings.turnLimit": "Aynı anda sohbetler",
   "server.settings.turnLimitDescription":
-    "Bu sunucuda aynı anda kaç ajan sohbetinin çalışabileceği. Daha fazla sohbet daha fazla bellek kullanır.",
+    "Otomatik, boş belleğe, işlemciye ve diske göre belirlenir. Sayı, aynı anda çalışan sohbetler için sizin sınırınızdır.",
   "server.settings.turnLimitAutomatic": "Otomatik ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "Otomatik (sınırsız)",
+  "server.settings.turnLimitAutomaticUnlimited": "Otomatik",
   "server.settings.turnLimitUnlimited": "Sınırsız",
   "server.settings.turnLimitsLoadFailed": "Bu sunucunun sohbet sınırları yüklenemedi.",
   "server.settings.agentTaskLimit": "Ajan başına paralel sohbetler",

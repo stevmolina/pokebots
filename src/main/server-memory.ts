@@ -1,7 +1,6 @@
 import { readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { getPriority, setPriority } from "node:os";
-import { Deferred, Effect, Schema } from "effect";
-import { personTurnReserve } from "../backend/agent/turn-slots";
+import { Deferred, Effect, Fiber, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
 import type { HostMemory, HostMemoryLevel } from "../backend/host-memory";
 import { PressureGovernor, type PressureSample, readLinuxPressure } from "./server-pressure";
@@ -12,6 +11,18 @@ const GIB = 1024 * MIB;
 /** A turn that starts counts this much until its provider processes have grown. */
 const TURN_RESERVE_BYTES = 300 * MIB;
 const TURN_RESERVE_MS = 60_000;
+/** A turn that started this short a time ago does not show in the CPU reading yet. */
+const RECENT_START_MS = 15_000;
+/** New turns wait at this average CPU use of the last minute, and start again below `CPU_RESUME_PERCENT`. */
+const CPU_HIGH_PERCENT = 90;
+const CPU_RESUME_PERCENT = 85;
+/** The CPU that one more turn is expected to use. */
+const TURN_CORES = 0.5;
+/** A CPU or disk reading older than this limits nothing, so a sampler that stops cannot hold turns. */
+const MACHINE_READING_MS = 60_000;
+/** New turns wait below this free disk space, and start again `DISK_RECOVER_MARGIN_BYTES` above it. */
+const DISK_LOW_BYTES = GIB;
+const DISK_RECOVER_MARGIN_BYTES = 256 * MIB;
 /**
  * A low level goes back to "ok" only this far above the low threshold, so it does not flap. A ceiling
  * below 2.5 GiB uses a tenth of the ceiling (`lowBytes`).
@@ -50,7 +61,16 @@ export interface ServerMemoryOptions {
   /** Reads the memory and the pressure of the computer. A check gives its own readings. */
   readMemory?: () => Effect.Effect<MemorySample>;
   readPressure?: () => Effect.Effect<PressureSample | null>;
+  /** Reads the CPU and the disk. Without it, neither limits a turn. */
+  readMachine?: () => Effect.Effect<MachineSample>;
   now?: () => number;
+}
+
+export interface MachineSample {
+  cpuPercent: number | null;
+  /** The CPUs the server can use. */
+  cores: number | null;
+  diskFreeBytes: number | null;
 }
 
 /** The name is the kernel's short process name. The command line can hold secrets, so it is never read. */
@@ -89,8 +109,9 @@ export interface MemorySample {
  * Owns the memory reading of a hosted, self-hosted or container server. Every 5 seconds it reads the
  * memory of its cgroup (v2), such as the systemd unit or the container, and of the machine, and tunes
  * the agent processes (`AgentProcesses`). It also reads how long work waited for the CPU and the memory,
- * and lowers the number of background turns while that is high (`PressureGovernor`). The backend reads the level through `HostMemory` and holds
- * new turns while it is not "ok". The desktop app does not use it.
+ * and lowers the number of background turns while that is high (`PressureGovernor`). The backend reads the level and the start room through
+ * `HostMemory` and holds new turns while the memory, the CPU or the disk is short. It never counts chats.
+ * The desktop app does not use it.
  */
 export class ServerMemory implements HostMemory {
   readonly #options: ServerMemoryOptions;
@@ -105,6 +126,13 @@ export class ServerMemory implements HostMemory {
   #level: HostMemoryLevel = "ok";
   #readErrorLogged = false;
   #noCgroupLogged = false;
+  #cpuReadings: Array<{ at: number; percent: number }> = [];
+  #cores: number | null = null;
+  #disk: { at: number; freeBytes: number } | null = null;
+  #cpuHigh = false;
+  #diskLow = false;
+  /** The CPU and disk read in progress. A first CPU reading waits, so the memory tick does not wait for it. */
+  #machineRead: Fiber.Fiber<void> | null = null;
 
   readonly hostedPlan: boolean;
 
@@ -124,7 +152,8 @@ export class ServerMemory implements HostMemory {
     return Effect.suspend(() => {
       if (this.#timer) clearInterval(this.#timer);
       this.#timer = null;
-      return this.#pending ? Deferred.await(this.#pending) : Effect.void;
+      const machineRead = this.#machineRead ? Fiber.interrupt(this.#machineRead) : Effect.void;
+      return machineRead.pipe(Effect.andThen(this.#pending ? Deferred.await(this.#pending) : Effect.void));
     });
   }
 
@@ -137,13 +166,27 @@ export class ServerMemory implements HostMemory {
     return this.#sample;
   }
 
-  turnLimit(): 2 | 8 | 16 {
-    // A margin over the plan sizes of 4 and 8 GB: the kernel keeps some memory for itself. On 4 GB,
-    // four turns that start together reserve enough `TURN_RESERVE_BYTES` to reach the low level.
-    const total = this.#sample?.total ?? 0;
-    if (total <= 5 * GIB) return 2;
-    if (total <= 10 * GIB) return 8;
-    return 16;
+  startRoom(): number {
+    this.#expireReservations();
+    const now = this.#now();
+    const cpu = this.#cpuReadings.findLast((reading) => now - reading.at <= MACHINE_READING_MS);
+    if (!cpu) this.#cpuHigh = false;
+    if (!this.#disk || now - this.#disk.at > MACHINE_READING_MS) this.#diskLow = false;
+    if (this.#level !== "ok" || this.#cpuHigh || this.#diskLow) return 0;
+    let recent = 0;
+    for (const reservation of this.#reservations) if (now - reservation.at < RECENT_START_MS) recent += 1;
+    const sample = this.#sample;
+    const memoryRoom = sample
+      ? Math.floor(
+          (sample.available - this.#reservations.size * TURN_RESERVE_BYTES - lowBytes(sample)) / TURN_RESERVE_BYTES,
+        )
+      : Number.POSITIVE_INFINITY;
+    const cpuRoom =
+      cpu && this.#cores !== null
+        ? Math.floor((((CPU_HIGH_PERCENT - cpu.percent) / 100) * this.#cores) / TURN_CORES) - recent
+        : Number.POSITIVE_INFINITY;
+    // A small machine under no pressure can always run one more, when the last start had time to show.
+    return Math.max(recent === 0 ? 1 : 0, Math.min(memoryRoom, cpuRoom));
   }
 
   backgroundTurnLimit(): number | null {
@@ -183,6 +226,7 @@ export class ServerMemory implements HostMemory {
   #tick = Effect.fn("ServerMemory.tick")(function* (this: ServerMemory) {
     this.#sample = yield* this.#read();
     this.#level = this.#nextLevel();
+    this.#startMachineRead();
     yield* this.#readPressure();
     const stopped = yield* this.#agentProcesses.update(this.#bytesToFree(), this.#now());
     for (const agentProcess of stopped) this.#options.onAgentProcessStopped?.(agentProcess);
@@ -199,11 +243,47 @@ export class ServerMemory implements HostMemory {
     const read = this.#options.readPressure ?? readServerPressure;
     const sample = yield* read();
     const before = this.#pressure.limit();
-    const total = this.turnLimit();
-    this.#pressure.update(sample, total - personTurnReserve(total), this.#now());
+    this.#pressure.update(sample, this.#pressureShare(), this.#now());
     const limit = this.#pressure.limit();
     if (limit !== before) this.#options.onBackgroundTurnLimit?.(limit, sample);
   });
+
+  /** Where a cut for pressure starts. It is not a limit: with no pressure, nothing counts turns. */
+  #pressureShare(): number {
+    const size = this.#cores ?? (this.#sample?.total ?? 0) / GIB / 2;
+    return Math.max(2, Math.floor(size * 1.5));
+  }
+
+  #startMachineRead(): void {
+    const read = this.#options.readMachine;
+    if (!read || this.#machineRead) return;
+    const fiber = Effect.runFork(
+      read().pipe(
+        Effect.tap((machine) => Effect.sync(() => this.#recordMachine(machine))),
+        Effect.catchCause((cause) =>
+          Effect.sync(() => this.#options.onError("The server could not read its CPU and disk use.", cause)),
+        ),
+        Effect.ensuring(Effect.sync(() => (this.#machineRead = null))),
+        Effect.asVoid,
+      ),
+    );
+    // A read that needs no wait has ended already, and has cleared the field.
+    if (fiber.pollUnsafe() === undefined) this.#machineRead = fiber;
+  }
+
+  #recordMachine({ cpuPercent, cores, diskFreeBytes }: MachineSample): void {
+    const at = this.#now();
+    this.#cores = cores;
+    this.#cpuReadings = this.#cpuReadings.filter((reading) => at - reading.at < MACHINE_READING_MS);
+    if (cpuPercent !== null) this.#cpuReadings.push({ at, percent: cpuPercent });
+    if (this.#cpuReadings.length > 0) {
+      const average = this.#cpuReadings.reduce((sum, reading) => sum + reading.percent, 0) / this.#cpuReadings.length;
+      this.#cpuHigh = average >= (this.#cpuHigh ? CPU_RESUME_PERCENT : CPU_HIGH_PERCENT);
+    } else this.#cpuHigh = false;
+    this.#disk = diskFreeBytes === null ? null : { at, freeBytes: diskFreeBytes };
+    this.#diskLow =
+      diskFreeBytes !== null && diskFreeBytes < DISK_LOW_BYTES + (this.#diskLow ? DISK_RECOVER_MARGIN_BYTES : 0);
+  }
 
   #read = Effect.fn("ServerMemory.read")(function* (this: ServerMemory) {
     if (this.#options.readMemory) return yield* this.#options.readMemory();
@@ -229,16 +309,20 @@ export class ServerMemory implements HostMemory {
   #nextLevel(): HostMemoryLevel {
     const sample = this.#sample;
     if (!sample) return "ok";
-    const now = this.#now();
-    for (const reservation of this.#reservations) {
-      if (now - reservation.at >= TURN_RESERVE_MS) this.#reservations.delete(reservation);
-    }
+    this.#expireReservations();
     if (sample.available < criticalBytes(sample)) return "critical";
     const free = sample.available - this.#reservations.size * TURN_RESERVE_BYTES;
     const low = lowBytes(sample);
     if (free < low) return "low";
     if (this.#level !== "ok" && free < low + Math.min(RECOVER_MARGIN_BYTES, sample.total * 0.1)) return "low";
     return "ok";
+  }
+
+  #expireReservations(): void {
+    const now = this.#now();
+    for (const reservation of this.#reservations) {
+      if (now - reservation.at >= TURN_RESERVE_MS) this.#reservations.delete(reservation);
+    }
   }
 
   /** At the critical level, the memory that brings it back above that level by the recover margin. */

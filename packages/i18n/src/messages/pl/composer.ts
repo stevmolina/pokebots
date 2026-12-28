@@ -215,6 +215,12 @@ export const messages = {
   "composer.runOn.memoryFree": "{value} RAM",
   "composer.runOn.diskFree": "{value} dysku",
   "composer.runOn.threads": "Czaty: {running}/{max}",
+  "composer.runOn.running": {
+    one: "Aktywne: {count}",
+    few: "Aktywne: {count}",
+    many: "Aktywne: {count}",
+    other: "Aktywne: {count}",
+  },
   "composer.runOn.freeSpace": "RAM i dysk pokazują wolne miejsce.",
   "composer.runOn.whatMoves": "Co się przenosi?",
   "composer.runOn.sendOnHomeBody":

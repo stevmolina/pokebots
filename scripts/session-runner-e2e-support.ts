@@ -30,6 +30,7 @@ import type { AgentResume } from "../src/backend/agent/restart-checkpoint";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
+import type { HostMemory } from "../src/backend/host-memory";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -347,6 +348,16 @@ export function newClaudeClient(): AgentClient {
 
 // ---- the runners ----
 
+/** Readings of a machine with room, so the load of the computer that runs the check holds no turn. */
+export const HEALTHY_MACHINE = {
+  readMachine: async () => ({
+    cpuPercent: 10,
+    memoryAvailableBytes: 8 * 1_073_741_824,
+    diskFreeBytes: 40 * 1_073_741_824,
+  }),
+  checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+};
+
 /** What the host got from a runner on its `out` route, in order, for a test that reads the raw answers. */
 export interface RunnerLink {
   readonly runnerId: string;
@@ -356,7 +367,13 @@ export interface RunnerLink {
   /** What the host side saw. */
   readonly out: SessionRunnerOutMessage[];
   /** The state bodies that the runner sent, in order. */
-  readonly states: Array<{ runnerId: string; available: boolean; machineName: string; providers: string[] }>;
+  readonly states: Array<{
+    runnerId: string;
+    available: boolean;
+    machineName: string;
+    providers: string[];
+    busy?: boolean;
+  }>;
   /**
    * `enabled` is the switch of the server on this runner: a test changes it, then calls
    * `client.reconcile()`. `connected` is false while the link sends nothing to the runner.
@@ -394,6 +411,9 @@ export interface Home {
     /** Runs in place of a pause that reaches the host, for a host that does not answer it. */
     pauseFails?: boolean;
     readHistory?: ReadProviderHistory;
+    /** The clock and the machine readings of the runner, for a check that controls them. */
+    now?: () => number;
+    metricsDeps?: ConstructorParameters<typeof ClientClass>[0]["metricsDeps"];
     /** Wraps each provider client that the runner makes, for a check that watches or limits its protocol. */
     wrapClient?: (client: AgentClient) => AgentClient;
   }): RunnerLink;
@@ -434,6 +454,10 @@ export async function createHome(
     storePath?: string;
     continueTurns?: boolean | AgentResume;
     agentIds?: Set<string>;
+    /** The resource guard of the home, for the service and for the host, as a server has one. */
+    memory?: HostMemory;
+    /** More options of the host, such as what Auto may run on the home. */
+    hostOptions?: ConstructorParameters<typeof HostClass>[0];
   } = {},
 ): Promise<Home> {
   const database = new OpenBotDatabase(userData);
@@ -446,11 +470,14 @@ export async function createHome(
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
+    ...(options.memory ? { hostMemory: options.memory } : {}),
   });
   const host = new HostClass({
     pairingDir: options.pairingDir ?? null,
     ...(options.storePath ? { storePath: options.storePath } : {}),
     ...(options.awayMs ? { awayMs: options.awayMs } : {}),
+    ...(options.memory ? { homeStartRoom: () => options.memory?.startRoom?.() ?? null } : {}),
+    ...options.hostOptions,
   });
   // As the app does: the runners are set before the agents start, and the Team API attaches after it.
   service.setSessionRunners(host);
@@ -530,6 +557,8 @@ export async function createHome(
       machineName: () => options.machineName,
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
+      ...(options.now ? { now: options.now } : {}),
+      metricsDeps: options.metricsDeps ?? HEALTHY_MACHINE,
     });
     // The id the host knows: each server gets its own.
     const link: RunnerLink = {

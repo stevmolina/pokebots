@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "Trabajando",
   "common.chatActivity.queued": "En cola",
   "common.chatActivity.starting": "Iniciando",
-  "common.queueWait.serverFull": "El servidor ejecuta todos los turnos que puede",
+  "common.queueWait.serverFull": "El servidor está ocupado. Empezará cuando haya espacio.",
   "common.queueWait.lowMemory": "El servidor tiene poca memoria",
   "common.queueWait.agentBusy": "El agente está ocupado con otro trabajo",
   "common.queueWait.usageLimit": "Esperando a que se restablezca el límite de uso",

@@ -430,9 +430,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "تعذّر تحميل المنطقة الزمنية للخادم.",
   "server.settings.turnLimit": "الدردشات في الوقت نفسه",
   "server.settings.turnLimitDescription":
-    "عدد دردشات الوكلاء التي يمكن تشغيلها في الوقت نفسه على هذا الخادم. الدردشات الأكثر تستخدم ذاكرة أكثر.",
+    "الوضع التلقائي يتبع الذاكرة والمعالج والقرص المتاحة. الرقم هو حد تضعه أنت للدردشات المتزامنة.",
   "server.settings.turnLimitAutomatic": "تلقائي ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "تلقائي (بلا حد)",
+  "server.settings.turnLimitAutomaticUnlimited": "تلقائي",
   "server.settings.turnLimitUnlimited": "بلا حد",
   "server.settings.turnLimitsLoadFailed": "تعذّر تحميل حدود الدردشات لهذا الخادم.",
   "server.settings.agentTaskLimit": "الدردشات المتوازية لكل وكيل",

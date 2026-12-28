@@ -20,6 +20,7 @@ import {
 import {
   type RunnerMachineKind,
   runnerSessionId,
+  SESSION_RUNNER_NO_THREAD_LIMIT,
   type SessionRunnerLoad,
   type SessionRunnerReadiness,
 } from "@pokebots/contracts/team-protocol/session-runner-v2";
@@ -29,13 +30,20 @@ import { Effect } from "effect";
 import { providerLabel } from "../backend/agent/thread-items";
 import { type AgentProvider, ProviderStoppedError } from "../backend/agent-client";
 import { RemoteSessionClient, SessionRunnerCallFailed } from "../backend/session-runner/remote-session-client";
-import type { SessionRunnerPort } from "../backend/session-runner/session-runner-port";
+import type {
+  AutoPlacement,
+  AutoPlacementRequest,
+  SessionRunnerPort,
+} from "../backend/session-runner/session-runner-port";
 import {
   hasRunnerLoad,
+  isResourcePressured,
   runnerMaxThreads,
   runnerPressure,
   SessionRunnerMetrics,
   type SessionRunnerMetricsDeps,
+  TURN_RESERVE_BYTES,
+  threadLimitReached,
 } from "./session-runner-metrics";
 import {
   openRunnerPairingStore,
@@ -106,6 +114,15 @@ const WORK_TIMEOUT_MS = 180_000;
 const RUNNER_AWAY_MS = 3 * 60_000;
 /** The most runners that the file keeps. The oldest seen is dropped first. */
 const KNOWN_RUNNERS_MAX = 64;
+/** A started turn counts this long, until the readings show it. Heartbeats lag. */
+const TURN_RESERVE_MS = 60_000;
+/** How long a runner that said it is full gets no turn. */
+const REFUSED_FULL_MS = 30_000;
+/** How long after a start the home waits for its first reading. */
+const FIRST_SAMPLE_WAIT_MS = 60_000;
+/** After a start, Auto waits this long for the Team API, which brings the trusted servers. */
+const ATTACH_WAIT_MS = 30_000;
+const GIB = 1_073_741_824;
 
 /** What the Team API server lends the host. */
 export interface SessionRunnerHostLink {
@@ -236,6 +253,8 @@ interface SessionRunnerHostOptions {
   autoHomeExcluded?: boolean;
   autoHomeName?: () => string;
   autoHomeProviders?: () => readonly AgentProvider[];
+  /** The memory guard of a server: how many turns can start on the home now. Null when there is no guard. */
+  homeStartRoom?: () => number | null;
   metricsDeps?: Pick<SessionRunnerMetricsDeps, "readMachine" | "checkReadiness">;
 }
 
@@ -264,6 +283,12 @@ export class SessionRunnerHost implements SessionRunnerPort {
   readonly #awaitedListeners = new Set<() => void>();
   readonly #awayMs: number;
   #metrics: SessionRunnerMetrics | null = null;
+  #samplingStartedAt = 0;
+  readonly #createdAt: number;
+  #sampled = false;
+  /** By machine id, the home included. Each one is its own object, so its release removes only it. */
+  readonly #reservations = new Map<string, Set<{ at: number }>>();
+  readonly #refusedUntil = new Map<string, number>();
   #countLocalActiveTurns: (runOn?: string | null) => number = () => 0;
   #link: SessionRunnerHostLink | null = null;
   #sweep: ReturnType<typeof setInterval> | null = null;
@@ -272,6 +297,7 @@ export class SessionRunnerHost implements SessionRunnerPort {
   constructor(options: SessionRunnerHostOptions = {}) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
+    this.#createdAt = this.#now();
     this.#awayMs = options.awayMs ?? RUNNER_AWAY_MS;
     this.#storePath = options.storePath ?? null;
     const pairingDir =
@@ -299,10 +325,16 @@ export class SessionRunnerHost implements SessionRunnerPort {
   attach(link: SessionRunnerHostLink): void {
     this.#link = link;
     if (this.#storePath && !this.#metrics) {
+      this.#samplingStartedAt = this.#now();
+      this.#sampled = false;
       this.#metrics = new SessionRunnerMetrics(dirname(this.#storePath), {
         ...this.#options.metricsDeps,
         now: this.#now,
-        onFirstSample: () => this.#changed(),
+        onFirstSample: () => {
+          this.#sampled = true;
+          this.#changed();
+        },
+        onBusyChanged: () => this.#changed(),
       });
       this.#metrics.start();
     }
@@ -528,77 +560,151 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return all;
   }
 
-  /** First send only. Null keeps the home, undefined means no safe automatic choice. */
-  autoRunOn(
-    memberId: string | null,
-    agentId: string,
-    provider: AgentProvider,
-    homeOnly = false,
-    needsGitHub = false,
-  ): string | null | undefined {
-    // Only these providers can use the agent's private tools through a trusted server.
+  autoPlacement({ memberId, agentId, provider, homeOnly, needsGitHub }: AutoPlacementRequest): AutoPlacement {
     const machines = this.machines(memberId, agentId);
     const home = machines.find((machine) => machine.kind === "home");
-    const excluded = this.#options.autoHomeExcluded || /ovh/i.test(home?.name ?? "");
-    const localOnly = () => {
-      if (excluded || home?.busy || (needsGitHub && home?.readiness?.github === false)) return undefined;
-      if (
-        this.#options.autoHomeServer &&
-        this.#options.autoHomeProviders &&
-        !this.#options.autoHomeProviders().includes(provider)
-      )
-        return undefined;
-      // Standalone hosts without a sampler keep their normal local start. Never offload on a guess.
-      if (home?.load && (!hasRunnerLoad(home.load) || runnerPressure(home.load) === undefined)) return undefined;
-      return null;
-    };
-    if (homeOnly || (provider !== "codex" && provider !== "claude")) return localOnly();
-    const servers = machines.filter(
-      (machine) =>
-        machine.kind === "computer" &&
-        machine.machineKind === "server" &&
-        machine.trust === "owner-server" &&
-        !/ovh/i.test(machine.name),
-    );
-    // The local provider owns standalone sessions and sessions without a trusted alternative.
-    if (servers.length === 0) return localOnly();
-    if (home && this.#options.autoHomeServer && !excluded) {
-      if (!hasRunnerLoad(home.load)) return undefined;
+    // Only these providers can use the agent's private tools through a trusted server.
+    const remote = !homeOnly && (provider === "codex" || provider === "claude") ? provider : null;
+    // The queue drains before the Team API runs. Without this, a saved Auto chat always starts at home.
+    if (
+      remote &&
+      !this.#link &&
+      this.#now() - this.#createdAt < ATTACH_WAIT_MS &&
+      this.#pairing?.store.listPairedRunners().some((runner) => runner.trust === "owner-server")
+    )
+      return { state: "offline" };
+    const servers = remote
+      ? machines.filter(
+          (machine) =>
+            machine.kind === "computer" &&
+            machine.machineKind === "server" &&
+            machine.trust === "owner-server" &&
+            !/ovh/i.test(machine.name),
+        )
+      : [];
+    /** A null score is a machine under pressure. `known` is false while it has no complete reading. */
+    const eligible: { runOn: string | null; score: number | null; known: boolean }[] = [];
+    let offline = false;
+
+    const homeAllowed =
+      !this.#options.autoHomeExcluded &&
+      !/ovh/i.test(home?.name ?? "") &&
       // The managed provider uses its own profile. A probe on PATH can see a different account.
-      if (this.#options.autoHomeProviders?.().includes(provider)) servers.unshift(home);
+      // Beside a trusted server, only a server home with that provider takes part.
+      (servers.length === 0
+        ? !this.#options.autoHomeServer ||
+          !this.#options.autoHomeProviders ||
+          this.#options.autoHomeProviders().includes(provider)
+        : this.#options.autoHomeServer === true && this.#options.autoHomeProviders?.().includes(provider) === true);
+    if (homeAllowed) {
+      const found = this.#homePlacement();
+      // The GitHub check is not known before the first reading, so the work waits for it.
+      if (found.starting || !needsGitHub || found.github !== false)
+        eligible.push({ runOn: null, score: found.score, known: found.known });
     }
 
-    const now = this.#now();
-    const candidates: { machine: SessionMachine; pressure: number }[] = [];
     for (const machine of servers) {
-      if (!machine.online || machine.busy !== false || !hasRunnerLoad(machine.load)) continue;
-      if (needsGitHub && !machine.readiness?.github) continue;
-      let load = machine.load;
-      if (machine.kind === "computer") {
-        // Polls and replies update live.seenAt. Only a state heartbeat updates lastSeenAt.
-        const heartbeat = this.#known.get(machine.id)?.lastSeenAt;
-        const live = this.#live.get(machine.id);
-        if (
-          heartbeat === undefined ||
-          heartbeat > now ||
-          now - heartbeat > RUNNER_EXPIRY_MS ||
-          live?.sessionId !== runnerSessionId(machine.id) ||
-          live.state.kind !== "server" ||
-          !machine.readiness?.[provider] ||
-          this.providerRefusal(machine.id, provider)
-        )
-          continue;
-        // The home can already see a new turn that the runner has not reported yet.
-        const runningThreads = Math.max(load.runningThreads, this.#countLocalActiveTurns(machine.id));
-        load = { ...load, runningThreads };
+      const live = this.#live.get(machine.id);
+      if (!live || !this.#freshHeartbeat(machine.id)) {
+        offline = true;
+        continue;
       }
-      const pressure = runnerPressure(load);
-      if (pressure !== undefined) candidates.push({ machine: { ...machine, load }, pressure });
+      if (
+        live.sessionId !== runnerSessionId(machine.id) ||
+        live.state.kind !== "server" ||
+        !(remote && machine.readiness?.[remote]) ||
+        (needsGitHub && !machine.readiness.github) ||
+        this.providerRefusal(machine.id, provider)
+      )
+        continue;
+      const load = hasRunnerLoad(machine.load) ? machine.load : null;
+      let score: number | null = null;
+      // `startRoom` already counts the limit, so the score looks at the resources only.
+      if (this.startRoom(machine.id) > 0)
+        score = load ? (runnerPressure({ ...load, runningThreads: 0 }, this.#reserved(machine.id)) ?? null) : 1;
+      eligible.push({ runOn: machine.id, score, known: load !== null });
     }
-    // Stable sort keeps the home first on equal readings.
-    candidates.sort((a, b) => a.pressure - b.pressure || quieterMachine(a.machine, b.machine));
-    const selected = candidates[0]?.machine;
-    return selected?.kind === "home" ? null : selected?.id;
+
+    // Known readings first, then the most room. The sort is stable, so the home wins a tie.
+    const [best] = eligible
+      .flatMap(({ runOn, score, known }) => (score === null ? [] : [{ runOn, score, known }]))
+      .sort((a, b) => Number(b.known) - Number(a.known) || a.score - b.score);
+    if (best) return { state: "ready", runOn: best.runOn };
+    if (eligible.length > 0) return { state: "busy" };
+    return { state: offline ? "offline" : "unavailable" };
+  }
+
+  /** How the home stands for one more turn. */
+  #homePlacement(): { score: number | null; known: boolean; starting: boolean; github: boolean | undefined } {
+    const active = this.#countLocalActiveTurns();
+    const reserved = this.#reserved(HOME_MACHINE_ID);
+    const maxThreads = runnerMaxThreads();
+    const snapshot = this.#metrics?.snapshot(active, maxThreads);
+    const load = snapshot && hasRunnerLoad(snapshot.load) ? snapshot.load : null;
+    const room = this.#options.homeStartRoom?.() ?? null;
+    const starting =
+      room === null &&
+      this.#metrics !== null &&
+      !this.#sampled &&
+      this.#now() - this.#samplingStartedAt < FIRST_SAMPLE_WAIT_MS;
+    // The memory guard of a server decides for its own machine. The readings then only rank it.
+    const busy =
+      threadLimitReached(active, maxThreads) ||
+      (room === null
+        ? starting || (snapshot !== undefined && (snapshot.busy || isResourcePressured(snapshot.load, reserved)))
+        : room <= 0);
+    const score = busy ? null : load ? (runnerPressure({ ...load, runningThreads: 0 }, reserved) ?? 1) : 1;
+    return { score, known: load !== null, starting, github: snapshot?.readiness.github };
+  }
+
+  startRoom(runOn: string): number {
+    if ((this.#refusedUntil.get(runOn) ?? 0) > this.#now()) return 0;
+    const state = this.#live.get(runOn)?.state;
+    if (!state || !this.#freshHeartbeat(runOn)) return Number.POSITIVE_INFINITY;
+    // A released runner says busy at its limit, or after five minutes with low memory.
+    if (state.busy === true) return 0;
+    const load = state.load;
+    if (!load) return Number.POSITIVE_INFINITY;
+    const reserved = this.#reserved(runOn);
+    // The home can see a new turn before the runner reports it.
+    const running = Math.max(load.runningThreads, this.#countLocalActiveTurns(runOn));
+    if (threadLimitReached(running, load.maxThreads) || isResourcePressured(load, reserved)) return 0;
+    const underLimit =
+      load.maxThreads < SESSION_RUNNER_NO_THREAD_LIMIT ? load.maxThreads - running : Number.POSITIVE_INFINITY;
+    if (!hasRunnerLoad(load)) return underLimit;
+    const free = load.memoryAvailableBytes - reserved * TURN_RESERVE_BYTES - GIB;
+    return Math.min(underLimit, Math.max(1, Math.floor(free / TURN_RESERVE_BYTES)));
+  }
+
+  reserveTurn(runOn: string | null): () => void {
+    const id = runOn ?? HOME_MACHINE_ID;
+    const reservations = this.#reservations.get(id) ?? new Set();
+    this.#reservations.set(id, reservations);
+    const reservation = { at: this.#now() };
+    reservations.add(reservation);
+    return () => {
+      reservations.delete(reservation);
+    };
+  }
+
+  turnRefusedAsFull(runOn: string): void {
+    this.#refusedUntil.set(runOn, this.#now() + REFUSED_FULL_MS);
+  }
+
+  #reserved(machineId: string): number {
+    const reservations = this.#reservations.get(machineId);
+    if (!reservations) return 0;
+    const now = this.#now();
+    for (const reservation of reservations)
+      if (now - reservation.at >= TURN_RESERVE_MS) reservations.delete(reservation);
+    return reservations.size;
+  }
+
+  /** Polls and replies update `seenAt`. Only a state heartbeat updates `lastSeenAt`, with a new load. */
+  #freshHeartbeat(runnerId: string): boolean {
+    const heartbeat = this.#known.get(runnerId)?.lastSeenAt;
+    const now = this.#now();
+    return heartbeat !== undefined && heartbeat <= now && now - heartbeat <= RUNNER_EXPIRY_MS;
   }
 
   /** A busy machine names the quietest other online machine with known load. Advice only. */

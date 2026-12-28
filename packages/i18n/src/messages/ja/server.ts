@@ -359,9 +359,9 @@ export const messages = {
   "server.settings.timezoneLoadFailed": "サーバーのタイムゾーンを読み込めませんでした。",
   "server.settings.turnLimit": "同時に実行するチャット",
   "server.settings.turnLimitDescription":
-    "このサーバーで同時に実行できるエージェントのチャット数です。チャットが多いほどメモリーを多く使います。",
+    "自動は空きメモリー、CPU、ディスクに応じます。数値は同時に実行するチャット数の上限を自分で決めるものです。",
   "server.settings.turnLimitAutomatic": "自動 ({count})",
-  "server.settings.turnLimitAutomaticUnlimited": "自動 (上限なし)",
+  "server.settings.turnLimitAutomaticUnlimited": "自動",
   "server.settings.turnLimitUnlimited": "上限なし",
   "server.settings.turnLimitsLoadFailed": "このサーバーのチャット上限を読み込めませんでした。",
   "server.settings.agentTaskLimit": "エージェントごとの並列チャット",

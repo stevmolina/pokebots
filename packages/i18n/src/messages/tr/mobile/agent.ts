@@ -777,6 +777,7 @@ export const messages = {
   "mobile.agent.instructionsFile.readFailed": "Talimat dosyası okunamadı.",
   "mobile.agent.instructionsFile.loading": "Talimat dosyası yükleniyor…",
   "mobile.agent.instructionsFile.unsupported": "Bu ana bilgisayar, talimat dosyasını uzak bir cihazdan düzenleyemez.",
+  "mobile.agent.runOn.running": { one: "{count} çalışıyor", other: "{count} çalışıyor" },
   "mobile.agent.runOn.title": "Şurada çalıştır",
   "mobile.agent.runOn.auto": "Oto",
   "mobile.agent.runOn.autoDescription": "İlk mesajı gönderdiğinizde bir makine seçer.",

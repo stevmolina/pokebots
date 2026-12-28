@@ -386,6 +386,7 @@ import {
   listThreadRunOn,
   sessionRunOn,
   setChatRunOn,
+  setThreadAutoWaiting,
   setThreadRunOn,
 } from "./agent-threads/session-placement";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
@@ -438,7 +439,7 @@ import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import type { ImportedRoutineRun, RoutineHoldWindow } from "./routine-store";
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
-import type { SessionRunnerPort } from "./session-runner/session-runner-port";
+import type { AutoPlacement, SessionRunnerPort } from "./session-runner/session-runner-port";
 import { readSharedRoomLaunchMark } from "./shared-room-proposals";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { shortenDiagnostic } from "./stderr-diagnostics";
@@ -802,11 +803,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #scope = Scope.makeUnsafe();
   /** User sends still before their mailbox write, by idempotency key: a retry joins the first call. */
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
-  // Reserve the slot until the first turn appears in activeSnapshots, including while its send waits.
-  readonly #autoStarts = new Map<
-    string,
-    { agentId: string; target: string | null; taskId: string | null; submitting: boolean }
-  >();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
   readonly #pendingAgentCreates = new Map<string, Deferred.Deferred<AgentSummary, AgentLifecycleFailed>>();
   readonly #store: AgentStore;
@@ -2280,6 +2276,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
         startRequestedNewChat: (agentId, queuedRuns) => this.#startRequestedNewChat(agentId, queuedRuns),
+        autoPlacement: (agentId, taskId) => this.#waitingAutoPlacement(agentId, taskId),
+        commitAutoPlacement: (agentId, taskId, runOn) => {
+          const { threadId } = this.#tasks.require(agentId, taskId);
+          setThreadRunOn(this.#store.database, threadId, runOn, true);
+          this.#tasks.changed(agentId);
+        },
+        runnerStartRoom: (runOn) => this.#sessionRunners?.startRoom?.(runOn) ?? Number.POSITIVE_INFINITY,
+        reserveHostTurn: (runOn) => this.#sessionRunners?.reserveTurn?.(runOn) ?? (() => {}),
+        turnRefusedAsFull: (runOn) => this.#sessionRunners?.turnRefusedAsFull?.(runOn),
         dropRequestedNewChat: (agentId) => {
           if (this.#requestedNewChats.delete(agentId))
             logger.info(`Agent ${agentId} dropped its new chat request: a turn in its chat started first.`);
@@ -7672,84 +7677,54 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return agentWithThreadRuntime(current, input.runtime ?? null);
     });
     const auto = input.runOn === AUTO_MACHINE_ID;
-    const provisional = auto ? randomUUID() : null;
-    let key: string | null = provisional;
-    return yield* Effect.gen({ self: this }, function* () {
-      const runOn = yield* lifecycleStep("choose session machine", () => {
-        if (!auto) return input.runOn ?? null;
-        // Only a runner with an isolated folder and its own account is available remotely.
-        const homeOnly = Boolean(
-          workspaceAccessEnforced(agent) ||
-            agent.additionalFolders?.length ||
-            agent.excludedFolders?.length ||
-            input.attachmentDraftIds?.length ||
-            agent.pinnedAccountId ||
-            (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
-        );
-        const target = this.#sessionRunners?.autoRunOn?.(
-          sender?.id ?? null,
-          agent.id,
-          providerForAgent(agent),
-          homeOnly,
-          // A repository address requires GitHub reachability. Never send the text to candidate machines.
-          /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(input.text),
-        );
-        if (target === undefined) throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
-        // Do not yield between measuring capacity and reserving the last slot.
-        if (provisional)
-          this.#autoStarts.set(provisional, { agentId: agent.id, target, taskId: null, submitting: true });
-        return target;
+    yield* lifecycleStep("choose session machine", () => {
+      if (!auto) return;
+      const placement = this.#autoPlacementFor(agent, {
+        memberId: sender?.id ?? null,
+        text: input.text,
+        attachments: input.attachmentDraftIds?.length ?? 0,
       });
-      // A start with files and no text takes its title from the first file.
-      const task = yield* this.#tasks
-        .create(input.agentId, titleText, "user")
-        .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
-      if (provisional) {
-        this.#autoStarts.delete(provisional);
-        key = task.threadId;
-        this.#autoStarts.set(key, { agentId: task.agentId, target: runOn, taskId: task.taskId, submitting: true });
-      }
-      const discard = () =>
-        Effect.sync(() => {
-          this.#autoStarts.delete(task.threadId);
-          this.#tasks.discard(task);
-          this.#tasks.changed(task.agentId);
-        });
-      // Set both the runtime and the concrete placement before any message can start a turn.
-      if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
-      if (runOn || auto) {
-        yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn }, auto).pipe(
-          Effect.tapError(discard),
-        );
-      }
-      this.#tasks.changed(task.agentId);
-      const receipt = yield* this.sendMessage(
-        {
-          agentId: task.agentId,
-          taskId: task.taskId,
-          text: input.text,
-          ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
-          ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
-        },
-        sender,
-        timezone,
-      ).pipe(Effect.tapError(discard));
-      this.#scheduleTaskTitle(task, titleText);
-      // The start answer names its first message, so the client settles its pending row by that id.
-      return {
-        ...this.#tasks.publicTask(task),
-        firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
-      };
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          if (!key) return;
-          const slot = this.#autoStarts.get(key);
-          if (slot) slot.submitting = false;
-          if (!slot?.taskId || !this.#mailbox.taskBusy(agent.id, slot.taskId)) this.#autoStarts.delete(key);
-        }),
-      ),
-    );
+      // Only a setup that the person must change refuses. A busy or offline machine queues the message.
+      if (placement.state === "unavailable") throw new AgentSettingsRefused(sourceText("error.agent.autoUnavailable"));
+    });
+    // A start with files and no text takes its title from the first file.
+    const task = yield* this.#tasks
+      .create(input.agentId, titleText, "user")
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "start task", cause })));
+    const discard = () =>
+      Effect.sync(() => {
+        this.#tasks.discard(task);
+        this.#tasks.changed(task.agentId);
+      });
+    // Set both the runtime and the placement before any message can start a turn.
+    if (input.runtime) yield* this.#applyTaskRuntime(task, input.runtime, true).pipe(Effect.tapError(discard));
+    if (auto) {
+      yield* lifecycleStep("record Auto choice", () => setThreadAutoWaiting(this.#store.database, task.threadId)).pipe(
+        Effect.tapError(discard),
+      );
+    } else if (input.runOn) {
+      yield* this.updateSessionPlacement({ agentId: task.agentId, taskId: task.taskId, runOn: input.runOn }).pipe(
+        Effect.tapError(discard),
+      );
+    }
+    this.#tasks.changed(task.agentId);
+    const receipt = yield* this.sendMessage(
+      {
+        agentId: task.agentId,
+        taskId: task.taskId,
+        text: input.text,
+        ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
+        ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
+      },
+      sender,
+      timezone,
+    ).pipe(Effect.tapError(discard));
+    this.#scheduleTaskTitle(task, titleText);
+    // The start answer names its first message, so the client settles its pending row by that id.
+    return {
+      ...this.#tasks.publicTask(task),
+      firstMessageId: receipt.deliveries[0]?.id ?? receipt.messageId,
+    };
   }).bind(this);
 
   /** Moves a message that waits in the agent's own queue into a new task, so it starts beside the chat. */
@@ -8647,15 +8622,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (sessionRunOn(this.#store.database, agentId, threadKey) !== runOn) continue;
         count += 1;
       }
-      for (const [threadId, pending] of this.#autoStarts) {
-        if (
-          seen.has(threadId) ||
-          (!pending.submitting && (!pending.taskId || !this.#mailbox.taskBusy(pending.agentId, pending.taskId)))
-        ) {
-          this.#autoStarts.delete(threadId);
-        } else if (pending.target === runOn) count += 1;
+      // A turn that starts has no active turn yet, and a limit of the owner counts it.
+      for (const { agentId, threadId } of this.#drain.startingThreads()) {
+        const key = threadId ?? ownChatSession(agentId);
+        if (seen.has(key) || sessionRunOn(this.#store.database, agentId, threadId) !== runOn) continue;
+        seen.add(key);
+        count += 1;
       }
       return count;
+    });
+  }
+
+  /** Where the first turn of an Auto chat can start now. Without runners, it is this server. */
+  #autoPlacementFor(
+    agent: AgentSummary,
+    work: { memberId: string | null; text: string; attachments: number },
+  ): AutoPlacement {
+    const placement = this.#sessionRunners?.autoPlacement?.({
+      memberId: work.memberId,
+      agentId: agent.id,
+      provider: providerForAgent(agent),
+      // Only a runner with an isolated folder and its own account is available remotely.
+      homeOnly: Boolean(
+        agent.access === "workspace" ||
+          workspaceAccessEnforced(agent) ||
+          agent.additionalFolders?.length ||
+          agent.excludedFolders?.length ||
+          work.attachments ||
+          agent.pinnedAccountId ||
+          (agent.providerAccountId && agent.providerAccountId !== DEFAULT_PROVIDER_ACCOUNT_ID),
+      ),
+      // A repository address requires GitHub reachability. Never send the text to candidate machines.
+      needsGitHub: /\bgithub\.com[/:][\w.-]+\/[\w.-]+/iu.test(work.text),
+    });
+    return placement ?? { state: "ready", runOn: null };
+  }
+
+  /** The same for a task that waits, from what is stored now: its agent, and its queued messages. */
+  #waitingAutoPlacement(agentId: string, taskId: string): AutoPlacement {
+    const agent = this.#store.list().find((candidate) => candidate.id === agentId);
+    const head = this.#mailbox.nextQueued(agentId, taskId);
+    if (!agent || !head) return { state: "ready", runOn: null };
+    return this.#autoPlacementFor(agentForThread(this.#store.database, agent, this.#tasks.threadId(taskId)), {
+      memberId: head.senderMember?.id ?? null,
+      ...this.#mailbox.queuedWork(agentId, taskId),
     });
   }
 
@@ -8721,10 +8731,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const current = sessionRunOn(this.#store.database, agent.id, task ? task.threadId : null);
     const target = input.runOn;
     if (current === target) {
-      if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId)))
+      if (task && (automatic || autoPlacedThreads(this.#store.database, [task.threadId]).has(task.threadId))) {
         yield* lifecycleStep("record session choice", () =>
           setThreadRunOn(this.#store.database, task.threadId, target, automatic),
         );
+        // The person's choice also ends a wait for Auto, so the message can start.
+        this.#drain.scheduleDrain(agent.id);
+      }
       return { work: "none", branch: null };
     }
     const busy = () =>

@@ -39,7 +39,7 @@ export const messages = {
   "common.chatActivity.working": "作業中",
   "common.chatActivity.queued": "順番待ち",
   "common.chatActivity.starting": "開始中",
-  "common.queueWait.serverFull": "サーバーは実行できる上限数のターンを実行中です",
+  "common.queueWait.serverFull": "サーバーが混んでいます。空きができ次第開始します。",
   "common.queueWait.lowMemory": "サーバーのメモリが不足しています",
   "common.queueWait.agentBusy": "エージェントは別の作業中です",
   "common.queueWait.usageLimit": "利用上限のリセットを待っています",

@@ -32,7 +32,7 @@ import {
 } from "./headless-runner-transport";
 import { SessionRunnerClient, type SessionRunnerClientOptions } from "./session-runner-client";
 
-import { machineExcludedFromAuto } from "./session-runner-metrics";
+import { machineExcludedFromAuto, type SessionRunnerMetricsDeps } from "./session-runner-metrics";
 
 const logger = createOpenBotLogger("headless-runner");
 
@@ -63,6 +63,8 @@ export interface HeadlessRunnerOptions {
   appVersion?: string | null;
   /** Called once when the home rejects the token, so the CLI can exit instead of hanging. */
   onUnauthorized: () => void;
+  /** Where the machine readings come from. Only a check sets this. */
+  metricsDeps?: SessionRunnerMetricsDeps;
 }
 
 export interface HeadlessRunner {
@@ -309,6 +311,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     runnerId: () => runnerId,
     workRoot: () => join(dir, "work"),
     dataPath: dir,
+    ...(options.metricsDeps ? { metricsDeps: options.metricsDeps } : {}),
   });
   client.start();
   contact();
