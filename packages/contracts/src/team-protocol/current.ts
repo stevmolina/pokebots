@@ -196,6 +196,7 @@ import { PROVIDERS_SIGN_IN_V3_CAPABILITY } from "./providers-v3";
 import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
+import { PULLS_CAPABILITY } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
@@ -949,6 +950,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ATTACHMENT_POSTER_CAPABILITY, POKEBOTS],
   [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
   [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
+  [PULLS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

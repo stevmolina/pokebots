@@ -152,6 +152,7 @@ import { PROVIDERS_SIGN_IN_V3_CODECS } from "./providers-v3";
 import { PROVIDERS_V4_CODECS } from "./providers-v4";
 import { PROVIDERS_V5_CODECS } from "./providers-v5";
 import { PROVIDERS_V8_CODECS } from "./providers-v8";
+import { PULLS_CODEC, PULLS_ROUTE } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CODECS } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CODECS } from "./push-notifications-v1";
@@ -216,6 +217,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...BRAIN_CODECS,
   ...AGENT_ADMIN_CODECS,
   ...SHIPLY_CODECS,
+  [PULLS_ROUTE, PULLS_CODEC],
   ...AGENT_MEMORIES_CODECS,
   ...SKILLS_ADMIN_CODECS,
   ...SHARED_TABLES_CODECS,

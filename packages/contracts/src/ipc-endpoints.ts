@@ -28,6 +28,7 @@ import type { RoomsRequest, RoomsResult } from "./rooms";
 import type { SharedRoomsRequest, SharedRoomsResult } from "./shared-rooms";
 import type { AgentActiveQueues } from "./team-protocol/agent-active-queues-v1";
 import type { IntegrationProfile } from "./team-protocol/pokebots-integrations-v1";
+import type { PullInput, PullResult } from "./team-protocol/pulls-v1";
 import type {
   ShiplyApproveInput,
   ShiplyControlInput,
@@ -1799,6 +1800,7 @@ export const IPC_ENDPOINTS = {
   },
   // Shiply devices of the person who asks (`shiply-v1` on a joined server). A change arrives as the
   // `shiply-changed` agent event of that server, the local server included.
+  chatPulls: { run: scopedRequest<PullInput, PullResult, "required">()("chat-pulls:run") },
   shiply: {
     status: scopedQuery<ShiplyStatus, "required">()("shiply:status"),
     linkStart: scopedQuery<ShiplyStatus, "required">()("shiply:link-start"),
@@ -2843,6 +2845,7 @@ export const IPC_GROUP_PATHS = {
   independent: "independent",
   agentComputer: "agentComputer",
   device: "device",
+  chatPulls: "chatPulls",
   shiply: "shiply",
   bitwardenConnector: "bitwardenConnector",
   passwordManagers: "passwordManagers",
