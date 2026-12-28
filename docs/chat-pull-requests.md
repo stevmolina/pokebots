@@ -28,9 +28,9 @@ the agent. The idle time is a separate setting.
 
 ## Review a linked pull request
 
-Update the desktop or web client and its host. The optional `chat-pulls-v1` capability
+Update the desktop, web or phone client and its host. The optional `chat-pulls-v1` capability
 adds the Pull requests pane. On older servers a GitHub link still opens as a link.
-This view works independently of the settlement setting. Native phone support is separate.
+This view works independently of the settlement setting.
 
 The host uses its GitHub connection or signed-in GitHub CLI. Public reads can work
 without a sign-in. Credentials stay on the host. The list shows up to 20 links from
@@ -55,3 +55,14 @@ or cancel a review by GitHub username. The host checks the last update time
 before saving the title and description. Review decisions use the first 100
 reviews. Team requests are read-only. Copy the checkout command to use it in
 a terminal with GitHub CLI. The app does not run the command.
+
+### On the phone
+
+A card shows under the message with the link. Tap it to open the pull request. The
+More menu of a chat has Pull requests, the list for that chat. The rows that need
+you come first. If the server is older, the menu item and the cards do not show, and
+the link opens in the browser.
+
+The pull request screen has the same sections and the same permissions as the desktop
+pane. All edits are in its menu. The main merge button asks once before it merges. The
+button to ask the bot for a fix puts a draft in the message field. You send it.
