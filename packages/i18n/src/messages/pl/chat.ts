@@ -653,6 +653,7 @@ export const messages = {
   "chat.errorStatus.readState": "Nie udało się oznaczyć czatu jako przeczytanego",
   "chat.errorStatus.deleteMessage": "Nie udało się usunąć wiadomości",
   "chat.errorStatus.send": "Nie udało się wysłać wiadomości",
+  "chat.send.moveHome": "Przenieś na serwer główny",
   "chat.send.failed": "Nie wysłano",
   "chat.send.notDelivered": "Nie dostarczono",
   "chat.send.reconnecting": "Utracono połączenie. Czekam na ponowne połączenie…",

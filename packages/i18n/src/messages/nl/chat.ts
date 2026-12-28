@@ -502,6 +502,7 @@ export const messages = {
   "chat.errorStatus.readState": "Kan de chat niet als gelezen markeren",
   "chat.errorStatus.deleteMessage": "Kan het bericht niet verwijderen",
   "chat.errorStatus.send": "Kan het bericht niet versturen",
+  "chat.send.moveHome": "Naar thuisserver verplaatsen",
   "chat.send.failed": "Niet verstuurd",
   "chat.send.notDelivered": "Niet bezorgd",
   "chat.send.reconnecting": "Verbinding verbroken. Wachten op nieuwe verbinding…",

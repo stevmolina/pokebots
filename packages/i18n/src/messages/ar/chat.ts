@@ -732,6 +732,7 @@ export const messages = {
   "chat.errorStatus.readState": "تعذّر تعليم الدردشة كمقروءة",
   "chat.errorStatus.deleteMessage": "تعذّر حذف الرسالة",
   "chat.errorStatus.send": "تعذّر إرسال الرسالة",
+  "chat.send.moveHome": "نقل إلى الخادم الرئيسي",
   "chat.send.failed": "لم تُرسل",
   "chat.send.notDelivered": "لم تُسلَّم",
   "chat.send.reconnecting": "انقطع الاتصال. في انتظار إعادة الاتصال…",

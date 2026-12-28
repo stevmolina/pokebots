@@ -530,6 +530,7 @@ export const messages = {
   "chat.errorStatus.readState": "Der Chat konnte nicht als gelesen markiert werden",
   "chat.errorStatus.deleteMessage": "Die Nachricht konnte nicht gelöscht werden",
   "chat.errorStatus.send": "Die Nachricht konnte nicht gesendet werden",
+  "chat.send.moveHome": "Zum Heimserver verschieben",
   "chat.send.failed": "Nicht gesendet",
   "chat.send.notDelivered": "Nicht zugestellt",
   "chat.send.reconnecting": "Verbindung verloren. Warte auf neue Verbindung…",

@@ -648,6 +648,7 @@ export const messages = {
   "chat.errorStatus.readState": "Не удалось отметить чат как прочитанный",
   "chat.errorStatus.deleteMessage": "Не удалось удалить сообщение",
   "chat.errorStatus.send": "Не удалось отправить сообщение",
+  "chat.send.moveHome": "Перенести на основной сервер",
   "chat.send.failed": "Не отправлено",
   "chat.send.notDelivered": "Не доставлено",
   "chat.send.reconnecting": "Соединение потеряно. Ждём переподключения…",

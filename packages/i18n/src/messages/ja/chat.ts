@@ -468,6 +468,7 @@ export const messages = {
   "chat.errorStatus.readState": "チャットを既読にできませんでした",
   "chat.errorStatus.deleteMessage": "メッセージを削除できませんでした",
   "chat.errorStatus.send": "メッセージを送信できませんでした",
+  "chat.send.moveHome": "ホームサーバーに移動",
   "chat.send.failed": "未送信",
   "chat.send.notDelivered": "未配信",
   "chat.send.reconnecting": "接続が切れました。再接続を待っています…",

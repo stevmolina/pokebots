@@ -1,10 +1,15 @@
-import type { AgentProviderId } from "@pokebots/contracts/agent-providers";
+import {
+  type AgentProviderId,
+  isKnownAgentProvider,
+  agentProviderName as providerName,
+} from "@pokebots/contracts/agent-providers";
 import { bridgedAuthorOrigin } from "@pokebots/contracts/channel-bridge";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
 import type { AgentApproval, ConversationMessageSender, MessageReaction } from "@pokebots/contracts/ipc";
 import { chatQueueWait } from "@pokebots/contracts/ipc";
 import { FEEDBACK_WITHDRAW_CAPABILITY } from "@pokebots/contracts/team-protocol/feedback-withdraw-v1";
 import type { ConversationUiBlock } from "@pokebots/contracts/ui-blocks";
+import { sourceText } from "@pokebots/i18n/source";
 import { chatRun } from "@pokebots/team-client/chat-state";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { Button, toast } from "@pokebots/ui";
@@ -258,7 +263,7 @@ export function ConversationTimeline() {
     shiply,
     showShiplyPane,
   } = useConversationViewScope();
-  const { t, format } = useText();
+  const { t, format, sourceText: localize } = useText();
   // A folder path chip opens its path in the side panel only on this computer, where the agent may read
   // any folder. A member of a joined server, or the web client, can read only the agent's workspace on
   // the host, and an agent names folders outside it too, so there the chip copies the path. The file
@@ -779,6 +784,44 @@ export function ConversationTimeline() {
       props.messages.at(-1)?.id === message?.id
       ? (provider: AgentProviderId) => void signIn(provider)
       : undefined;
+  };
+  // The provider dialog signs in on the home. A runner has its own account.
+  const sendRecovery = (error: string | null | undefined) => {
+    const provider = props.agent?.provider;
+    if (!error || !provider || !isKnownAgentProvider(provider) || props.threads?.open) return undefined;
+    const name = providerName(provider);
+    const placement = props.threads?.placement;
+    const matches = (message: string) => error === message || error === localize(message);
+    if (placement?.current) {
+      const machine = placement.machines.find((row) => row.id === placement.current);
+      if (!machine || !matches(sourceText("error.agent.runnerNoProvider", { machine: machine.name, provider: name })))
+        return undefined;
+      return {
+        label: t("chat.send.moveHome"),
+        busy: placement.busy,
+        action: () => placement.onChange(null),
+      };
+    }
+    const signIn = props.onSignInProvider;
+    if (!signIn || provider === "opencode") return undefined;
+    const status = props.agentStatus.providers?.find((row) => row.id === provider);
+    if (
+      status?.state !== "sign-in-required" &&
+      !(
+        status?.state !== "available" &&
+        (matches(sourceText("error.provider.signInExpired", { provider: name })) ||
+          (provider === "antigravity" && matches(sourceText("error.provider.antigravitySignIn"))))
+      )
+    )
+      return undefined;
+    const busy = status?.connectionState === "connecting";
+    return {
+      label: busy
+        ? t("composer.signIn.pending")
+        : t("composer.signIn.label", { provider: provider === "antigravity" ? "Antigravity" : name }),
+      busy,
+      action: () => void signIn(provider),
+    };
   };
   /** An install command card, where this client can watch its server list. Elsewhere it keeps the marker. */
   const serverInstallCard = (marker: ChatActionMarkerModel) => {
@@ -1829,6 +1872,7 @@ export function ConversationTimeline() {
                                     check={pendingSend()?.check ?? null}
                                     serverName={props.server?.name}
                                     updateRequired={Boolean(providerUpdateRequired())}
+                                    recovery={sendRecovery(pendingSend()?.error)}
                                     error={pendingSend()?.error ?? null}
                                     errorReference={pendingSend()?.errorReference ?? null}
                                     retrySafe={pendingRetrySafe()}

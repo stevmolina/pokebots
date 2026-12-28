@@ -130,3 +130,18 @@ export const InChatReconnecting: Story = {
     </main>
   ),
 };
+
+export const AntigravitySignIn: Story = {
+  args: {
+    error: "Sign in with Google to use Gemini.",
+    errorReference: null,
+    recovery: { label: "Sign in to Antigravity", action: fn(), busy: false },
+  },
+};
+
+export const RunnerUnavailable: Story = {
+  args: {
+    error: "Workshop cannot run Gemini. Choose another model or another machine.",
+    recovery: { label: "Move to home server", action: fn(), busy: false },
+  },
+};

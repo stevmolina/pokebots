@@ -520,6 +520,7 @@ export const messages = {
   "chat.errorStatus.readState": "Impossibile segnare la chat come letta",
   "chat.errorStatus.deleteMessage": "Impossibile eliminare il messaggio",
   "chat.errorStatus.send": "Impossibile inviare il messaggio",
+  "chat.send.moveHome": "Sposta sul server principale",
   "chat.send.failed": "Non inviato",
   "chat.send.notDelivered": "Non consegnato",
   "chat.send.reconnecting": "Connessione persa. In attesa di riconnessione…",

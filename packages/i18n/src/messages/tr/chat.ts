@@ -512,6 +512,7 @@ export const messages = {
   "chat.errorStatus.readState": "Sohbet okundu olarak işaretlenemedi",
   "chat.errorStatus.deleteMessage": "Mesaj silinemedi",
   "chat.errorStatus.send": "Mesaj gönderilemedi",
+  "chat.send.moveHome": "Ana sunucuya taşı",
   "chat.send.failed": "Gönderilmedi",
   "chat.send.notDelivered": "İletilmedi",
   "chat.send.reconnecting": "Bağlantı koptu. Yeniden bağlanma bekleniyor…",

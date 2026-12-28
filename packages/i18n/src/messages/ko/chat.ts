@@ -474,6 +474,7 @@ export const messages = {
   "chat.errorStatus.readState": "채팅을 읽음으로 표시할 수 없어요",
   "chat.errorStatus.deleteMessage": "메시지를 삭제할 수 없어요",
   "chat.errorStatus.send": "메시지를 보낼 수 없어요",
+  "chat.send.moveHome": "홈 서버로 이동",
   "chat.send.failed": "보내지 못함",
   "chat.send.notDelivered": "전달되지 않음",
   "chat.send.reconnecting": "연결이 끊겼습니다. 다시 연결되기를 기다리는 중…",

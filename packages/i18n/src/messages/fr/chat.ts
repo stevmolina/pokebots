@@ -505,6 +505,7 @@ export const messages = {
   "chat.errorStatus.readState": "Impossible de marquer la discussion comme lue",
   "chat.errorStatus.deleteMessage": "Impossible de supprimer le message",
   "chat.errorStatus.send": "Impossible d’envoyer le message",
+  "chat.send.moveHome": "Déplacer vers le serveur principal",
   "chat.send.failed": "Non envoyé",
   "chat.send.notDelivered": "Non distribué",
   "chat.send.reconnecting": "Connexion perdue. En attente de reconnexion…",
