@@ -14,6 +14,16 @@ export interface DiagnosticOrigin {
   readonly stderr?: boolean;
 }
 
+/** One background subagent or command of a provider session, which can outlive the turn that started it. */
+export interface ProviderBackgroundWork {
+  kind: "subagent" | "command";
+  /** The id that resumes a subagent (Claude: the agent id that `SendMessage` takes) or names a command. */
+  taskId: string;
+  /** The tool call that started the work, which is also the id of the subagent's card. */
+  toolUseId: string | null;
+  title: string;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   /**
@@ -106,6 +116,12 @@ export interface AgentClient {
    * Optional, because a client without this check must keep its idle sessions loaded.
    */
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
+  /**
+   * The background subagents and commands that this session runs now. Synchronous, because a restart
+   * into an update records them just before it stops the session. Optional, because most providers
+   * end their work with the turn.
+   */
+  runningBackgroundWork?(externalThreadId: string): ProviderBackgroundWork[];
   /**
    * Whether the provider starts a turn by itself when the background work of this session ends, so
    * the agent continues then. Optional, because most providers start no turn of their own.

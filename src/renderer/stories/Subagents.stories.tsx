@@ -1,4 +1,5 @@
 import type { ConversationSubagent, ConversationSubagentStep } from "@pokebots/contracts/ipc";
+import { sourceText } from "@pokebots/i18n/source";
 import { SubagentGroup, SubagentPanel } from "@pokebots/ui/features/conversation/Subagents";
 import { createSignal, onSettled, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -114,6 +115,20 @@ const FINISHED: ConversationSubagent[] = [
   }),
 ];
 
+/** The first run of a subagent, which its process ended, and the run that `SendMessage` started later. */
+const RESUMED: ConversationSubagent[] = [
+  subagent("pricing", "Check the pricing page against the plan limits", PRICING, 5, "stopped", {
+    agentType: "Explore",
+    startedSecondsAgo: 160,
+    endedSecondsAgo: 70,
+    error: sourceText("status.agent.subagentProcessEnded"),
+  }),
+  subagent("pricing-resumed", "Check the pricing page against the plan limits", PRICING, 7, "running", {
+    agentType: "Explore",
+    startedSecondsAgo: 38,
+  }),
+];
+
 const meta = {
   title: "Conversation/Subagents",
   component: SubagentGroup,
@@ -141,6 +156,9 @@ export const Running: Story = {};
 
 /** All subagents ended. The list is closed, and the chip counts the results. */
 export const Finished: Story = { args: { subagents: FINISHED } };
+
+/** A subagent that stopped, and its resumed run: the stopped row says why, and the new row is live. */
+export const Resumed: Story = { args: { subagents: RESUMED } };
 
 /** The row of the subagent that the side panel shows. */
 export const Selected: Story = { args: { selectedId: "pricing" } };

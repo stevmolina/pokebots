@@ -130,4 +130,6 @@ export const messages = {
     "Votre agent {bot} a transmis la demande d'une autre personne dans le salon {room}, et {agent} veut faire ceci. Rien ne s'exécute avant votre accord.",
   "status.agent.sharedRoomResult":
     "Vous seul voyez ce résultat de {agent}. Voulez-vous le partager dans le salon {room} ?",
+  "status.agent.subagentResumed": "Sous-agent repris",
+  "status.agent.subagentProcessEnded": "Le processus Claude s'est arrêté avant que ce sous-agent ait terminé.",
 } as const satisfies PartialTranslation<typeof source>;

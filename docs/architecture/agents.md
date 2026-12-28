@@ -987,6 +987,28 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 the isolation between servers and the restart into an update. Run them with `bun run test:session-runner`,
 `test:session-runner-switch`, `test:session-runner-isolation` and `test:session-runner-pause`.
 
+## Claude subagent cards
+
+An `Agent` call of the main agent starts a card in its turn. `SendMessage` can resume a finished or
+stopped subagent. The call alone does not start a card: the message can go to a subagent that runs
+(the CLI queues it) or to an unknown id (`success: false`, with no error flag). The CLI confirms a
+resumption with `task_started` for that agent id, or with `resumedAgentId` in the result. The new run
+gets a new card in the turn that resumed it, and the old card keeps its end.
+
+- The agent id is the CLI `task_id`. It stays for each run, and each run has a new `run_id`. A late or
+  repeated frame of an earlier run changes nothing.
+- The title and agent type come from the first run. After a restart, the CLI sends them in
+  `task_started` from its own saved settings, so the host stores no map and the Team API does not
+  change. With no description, the card takes the summary of the message.
+- The messages of a resumed subagent name the first `Agent` call in `parent_tool_use_id`. The client
+  routes them by `agent_id`.
+- When the Claude process closes, each running card ends as stopped, with a text that the process
+  ended.
+- `ClaudeAgentClient.runningBackgroundWork` lists the live background subagents and commands from the
+  last `background_tasks_changed` level. The `taskId` of a subagent is the id that `SendMessage` takes.
+
+`bun run test:claude-subagent-resume` checks these cases.
+
 ## Deleted chat messages
 
 `AgentService.deleteConversationMessage` (`src/backend/agent/message-deletion.ts`) deletes one shown
