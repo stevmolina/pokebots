@@ -70,13 +70,21 @@ The inherited workflows stay disabled. None of these commands publishes a GitHub
 
 ### Build them on GitHub
 
-**Actions → Pokebots Apple release → Run workflow**, on `main`. No Mac of ours takes part.
+Pushes to `main` that change the mobile app, a shared mobile dependency, or a mobile build input
+queue an iPhone and iPad TestFlight upload. One iOS build runs at a time. If new work arrives
+while a build runs, GitHub replaces the pending iOS job with the newest one. The running build
+can finish. The job skips the build if Apple already accepted an upload for that commit from
+this workflow.
+
+Use **Actions → Pokebots Apple release → Run workflow** on `main` to request a Mac or iOS
+build. Both automatic and manual jobs use GitHub-hosted Macs.
 
 - Mac: builds, signs, notarizes and checks Pokebots Desktop. Download the DMG, ZIP and update
   metadata from the run. The workflow publishes no GitHub release.
-- iPhone: builds, signs, asks Apple to validate, then uploads to TestFlight. The build number is the
-  run number times 100 plus the attempt. It grows with each run of this workflow file, so do not
-  rename the file.
+- iPhone and iPad: builds, signs, asks Apple to validate, then uploads to TestFlight. The build number
+  is the run number times 100 plus the attempt. It grows with each run, so keep the workflow file name.
+- The internal **Pokebots Automatic** TestFlight group gives Steven access to every processed build.
+  Each device controls automatic installation in the TestFlight app.
 
 The keys are secrets of the `apple-release` environment, which only `main` can use: `APPLE_MAC_P12`
 and `APPLE_IOS_P12` (certificates with their private keys), `APPLE_P12_PASSWORD`,
