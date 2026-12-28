@@ -2,6 +2,7 @@
 // client (`?surface=web`) or the desktop app with a joined server open (`?surface=desktop`) over the host of
 // `bench-chat-host.ts`. The script reads the driver from `globalThis.pokebotsChatBench`.
 import type { ConversationPage, OpenBotDesktopApi, ResponseStyle, ServerSummary } from "@pokebots/contracts/ipc";
+import { previewBytes } from "@pokebots/team-client/conversation-preview";
 import { Toaster } from "@pokebots/ui";
 import { render } from "@solidjs/web";
 import { rememberServerPersonality } from "../features/servers/server-personality";
@@ -24,10 +25,16 @@ const host = createChatBenchHost({
 const root = document.getElementById("root");
 if (!root) throw new Error("The bench page has no root.");
 
+/** Null as on a host without the capability, which gets no request. */
+const previews =
+  query.get("previews") === "no"
+    ? null
+    : host.overLink({ read: (agentId: string) => host.preview(agentId, previewBytes()) }, true);
+
 /** The page of a chat that the host sends, noted once the client has it. */
 async function noted(agentId: string, latest: boolean, read: Promise<ConversationPage>): Promise<ConversationPage> {
   const page = await read;
-  if (latest) host.servedPages.set(agentId, page);
+  if (latest) host.noteFullPage(agentId, page);
   return page;
 }
 
@@ -58,6 +65,7 @@ async function renderWeb(container: HTMLElement): Promise<string> {
             const linked = host.overLink(base);
             return {
               ...linked,
+              conversationPreview: async (agentId) => previews?.read(agentId) ?? null,
               conversation: (agentId, before) =>
                 noted(agentId, before === undefined, linked.conversation(agentId, before)),
             };
@@ -80,6 +88,9 @@ async function renderDesktop(container: HTMLElement): Promise<string> {
     ...linked,
     onEvent: (listener) => api.agent.onEvent((event) => host.deliverEvent(event, () => listener(event))),
     readSavedConversationPage: async (input) => structuredClone(host.servedPages.get(input.agentId) ?? null),
+    // Main asks the server only for a chat that it has no copy of.
+    readConversationPreview: async (agentId) =>
+      host.servedPages.has(agentId) ? null : (previews?.read(agentId) ?? null),
     readConversationPage: (input, id) =>
       noted(input.agentId, !input.anchor || input.anchor.type === "latest", linked.readConversationPage(input, id)),
   };

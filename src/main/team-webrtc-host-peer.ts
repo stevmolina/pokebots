@@ -149,6 +149,7 @@ import {
   encodeRemoteDesktopSignalControl,
 } from "./remote-desktop-signal";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import { COMPRESSED_REPLY_HEADER } from "./team-api/conversation-preview";
 import { JSON_LIMIT } from "./team-api/request-helpers";
 import type { InternalTeamApiResponse, TeamApiInternalDispatch } from "./team-api-server";
 import type { TeamStore } from "./team-store";
@@ -1027,6 +1028,7 @@ export class TeamWebRtcHostPeer {
         "OpenBot-Protocol-Version": String(protocol),
         "OpenBot-App-Version": this.#appVersion,
         ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+        ...(input.compressResponse ? { [COMPRESSED_REPLY_HEADER]: "1" } : {}),
       };
       const filteredCapabilities = new Set<string>();
       for (const capability of peerCapabilities) {
@@ -1139,6 +1141,7 @@ export class TeamWebRtcHostPeer {
       "OpenBot-Capabilities": forwarded.capabilities.join(","),
       ...(forwarded.absent.length ? { [TEAM_ABSENT_CAPABILITIES_HEADER]: forwarded.absent.join(",") } : {}),
       ...(this.#localSessionId ? { "X-OpenBot-WebRTC-Session": this.#localSessionId } : {}),
+      ...(input.compressResponse ? { [COMPRESSED_REPLY_HEADER]: "1" } : {}),
     };
     return yield* Effect.acquireUseRelease(
       HostPeerTransport.use((transport) =>

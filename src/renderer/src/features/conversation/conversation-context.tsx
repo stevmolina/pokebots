@@ -11,6 +11,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { THREAD_MESSAGE_SEARCH_PAGE_LIMIT } from "@pokebots/contracts/team-protocol/thread-message-search-v1";
 import { cleanAgentMessageText } from "@pokebots/team-client/agent-message-text";
+import { settledPreview } from "@pokebots/team-client/conversation-preview";
 import type { AgentMessage, ComposerThreadMessageMatch } from "@pokebots/ui/data";
 import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
@@ -20,6 +21,7 @@ import {
   agentMessagesEqual,
   collectThreadMessageMatches,
   formatMessageTime,
+  inPreview,
   retainThinkingMessages,
   toAgentMessage,
   toAgentMessages,
@@ -126,7 +128,7 @@ interface ConversationState {
  */
 const HELD_DELTA_LIMIT = 2_000;
 
-/** The saved copy of a joined server's chat, which the chat shows until its live page comes. */
+/** The saved copy or the small preview of a joined server's chat, which the chat shows until its live page comes. */
 interface SavedChat {
   messages: AgentMessage[];
   references: Record<string, AgentMessage>;
@@ -218,6 +220,7 @@ const Conversation = createSimpleContext({
      */
     const liveChats = new Set<string>();
     const savedChatReads = new Map<string, symbol>();
+    const previewReads = new Set<string>();
     /** Text that streamed while a saved chat showed. It applies after the live page that it follows. */
     const heldDeltas = new Map<string, ConversationDeltaEvent[]>();
     /** The chats that lost held text at `HELD_DELTA_LIMIT`. The live page reads once more for them. */
@@ -237,22 +240,40 @@ const Conversation = createSimpleContext({
         .then((page) => {
           if (!scopeIsCurrent() || savedChatReads.get(agentId) !== read) return;
           savedChatReads.delete(agentId);
-          if (!page || page.messages.length === 0 || liveChats.has(agentId)) return;
-          savedChats.set(agentId, {
-            messages: toAgentMessages(page.messages, agentId).map((message) =>
-              createStoredMessage({ ...message, animate: false }),
-            ),
-            references: pageReferences(page),
-            missingReferences: missingReplyOriginals(page),
-            page: page.pageInfo,
-          });
-          setShownSavedChats(new Map(savedChats));
-          noteChatContent(agentId, page.messages, "kept");
+          if (page) showUntilLive(agentId, page);
         })
         // Without a copy, the chat shows its loading screen as before.
         .catch(() => {
           if (savedChatReads.get(agentId) === read) savedChatReads.delete(agentId);
         });
+    }
+
+    function showUntilLive(agentId: string, page: ConversationPage): void {
+      if (page.messages.length === 0 || liveChats.has(agentId)) return;
+      const { preview } = page;
+      savedChats.set(agentId, {
+        messages: toAgentMessages(page.messages, agentId).map((message) =>
+          createStoredMessage({ ...(preview ? inPreview(message, preview) : message), animate: false }),
+        ),
+        references: pageReferences(page),
+        missingReferences: missingReplyOriginals(page),
+        page: page.pageInfo,
+      });
+      setShownSavedChats(new Map(savedChats));
+      noteChatContent(agentId, page.messages, "kept");
+    }
+
+    /**
+     * Shows the newest messages of a chat that this computer has no copy of, while its full page loads.
+     * Main asks the server for them, and gives null when there is a copy.
+     */
+    function showPreview(agentId: string, serverId: string): void {
+      if (liveChats.has(agentId) || savedChats.has(agentId) || previewReads.has(agentId)) return;
+      previewReads.add(agentId);
+      void settledPreview(() => conversationPort().agent.readConversationPreview(agentId, serverId)).then((page) => {
+        previewReads.delete(agentId);
+        if (page && scopeIsCurrent() && !savedChats.has(agentId)) showUntilLive(agentId, page);
+      });
     }
 
     /** Takes the saved copy off the chat. A read of the copy in progress shows nothing. */
@@ -432,6 +453,7 @@ const Conversation = createSimpleContext({
           conversation.loading = true;
           conversation.loadError = null;
         });
+        if (server?.kind === "remote") showPreview(agentId, serverId);
         // The person waits for this chat: the thread lists of the other agents wait for it.
         void agentTasks
           .foregroundRead(

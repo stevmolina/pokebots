@@ -100,6 +100,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "预览仅显示前 {rows} 行和 {columns} 列。",
   "mobile.chat.copyFailedMessage": "请重试。",
   "mobile.chat.message.copyFailed": "无法复制消息",
+  "mobile.chat.message.startLoading": "正在加载此消息的开头。",
   "mobile.chat.question.answerCancelled": "已取消",
   "mobile.chat.question.answerExpired": "已过期",
   "mobile.chat.question.answerSkipped": "已跳过",

@@ -27,6 +27,8 @@ const START = Date.now() - 60 * 24 * 3_600_000;
 /** The method, the path and the headers of a request, and the frame of a reply. */
 const FRAME_BYTES = 250;
 const QUIET_MS = 400;
+/** The most messages of a preview, as the host has it. */
+const PREVIEW_MESSAGES = 24;
 
 /** The same words on each run. Real text compresses less than one repeated sentence. */
 function createWords(): () => string {
@@ -56,6 +58,8 @@ function createLink({ roundTripMs, bitsPerSecond }: ChatBenchOptions) {
   const freeAt = { up: 0, down: 0 };
   const traffic = { requests: 0, receivedBytes: 0 };
   let running = 0;
+  /** Settles when the last answer of the fast channel is on the link. */
+  let overtaking: Promise<void> = Promise.resolve();
   let lastActivity = performance.now();
   const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const cross = async (direction: "up" | "down", bytes: number) => {
@@ -66,18 +70,29 @@ function createLink({ roundTripMs, bitsPerSecond }: ChatBenchOptions) {
   let events = Promise.resolve();
   return {
     traffic,
-    async call<T>(args: readonly string[], result: PromiseLike<T>): Promise<T> {
+    /**
+     * `fast`: an answer of the interactive channel. In the app it goes between the parts of a large answer
+     * that left first. This link sends whole answers, so an answer that follows waits for the fast one.
+     */
+    async call<T>(args: readonly string[], result: PromiseLike<T>, fast: boolean): Promise<T> {
       running += 1;
       traffic.requests += 1;
+      const waitsFor = overtaking;
+      const onLink = Promise.withResolvers<void>();
+      if (fast) overtaking = onLink.promise;
       try {
         if (!shaped) return await result;
         await cross("up", FRAME_BYTES + (JSON.stringify(args)?.length ?? 0));
         const value = await result;
         const bytes = FRAME_BYTES + (await compressedBytes(JSON.stringify(value) ?? ""));
         traffic.receivedBytes += bytes;
-        await cross("down", bytes);
+        if (!fast) await waitsFor;
+        const arrival = cross("down", bytes);
+        onLink.resolve();
+        await arrival;
         return value;
       } finally {
+        onLink.resolve();
         running -= 1;
         lastActivity = performance.now();
       }
@@ -100,7 +115,7 @@ function createLink({ roundTripMs, bitsPerSecond }: ChatBenchOptions) {
 const has = <T extends object>(target: T, key: PropertyKey): key is keyof T => key in target;
 
 /** The same object, whose asynchronous methods answer over the link. Nested groups of methods too. */
-function overLink<T extends object>(target: T, link: ReturnType<typeof createLink>): T {
+function overLink<T extends object>(target: T, link: ReturnType<typeof createLink>, fast = false): T {
   return new Proxy(target, {
     get(object, key) {
       if (!has(object, key)) return undefined;
@@ -108,9 +123,9 @@ function overLink<T extends object>(target: T, link: ReturnType<typeof createLin
       if (typeof value === "function")
         return (...args: readonly string[]) => {
           const result = value.apply(object, args);
-          return result instanceof Promise ? link.call(args, result) : result;
+          return result instanceof Promise ? link.call(args, result, fast) : result;
         };
-      return typeof value === "object" && value !== null && !Array.isArray(value) ? overLink(value, link) : value;
+      return typeof value === "object" && value !== null && !Array.isArray(value) ? overLink(value, link, fast) : value;
     },
   });
 }
@@ -196,6 +211,8 @@ export function createChatBenchHost(options: ChatBenchOptions) {
   /** True while the host changes a chat and the client gets no event, as while it was not connected. */
   let silent = false;
   const received: Record<string, number> = {};
+  /** When the client got the first full page of each chat. */
+  const fullPages: Record<string, number> = {};
   let nextReply = 0;
 
   /** Runs `deliver` when the event has crossed the link, and notes when its text came. */
@@ -210,16 +227,50 @@ export function createChatBenchHost(options: ChatBenchOptions) {
     });
   }
 
+  /**
+   * The newest messages that fit `bytes` on the link, as `src/main/team-api/conversation-preview.ts` gives
+   * them. No message of this host is larger than a preview.
+   */
+  async function preview(id: string, bytes: number): Promise<ConversationPage> {
+    const page = await mock.api.agent.readConversationPage({
+      agentId: id,
+      limit: PREVIEW_MESSAGES,
+      anchor: { type: "latest" },
+    });
+    const newest = (count: number): ConversationPage => ({
+      ...page,
+      messages: page.messages.slice(-count),
+      pageInfo: { hasOlder: true, olderCursor: "bench-preview" },
+      preview: { partial: null, trimmed: [] },
+    });
+    let low = 1;
+    let high = page.messages.length;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (FRAME_BYTES + (await compressedBytes(JSON.stringify(newest(middle)))) <= bytes) low = middle;
+      else high = middle - 1;
+    }
+    return newest(low);
+  }
+
   return {
     mock,
     link,
     servedPages,
+    preview,
+    /** Notes a latest page once the client has it. */
+    noteFullPage(id: string, page: ConversationPage): void {
+      servedPages.set(id, page);
+      const agent = agents.findIndex((candidate) => candidate.id === id);
+      fullPages[agent] ??= performance.now();
+    },
     deliverEvent,
-    overLink: <T extends object>(target: T) => overLink(target, link),
+    overLink: <T extends object>(target: T, fast?: boolean) => overLink(target, link, fast),
     driver: {
       agents: agents.map((agent, index) => ({ name: agent.name, mark: `C${padded(index, 2)}-` })),
       traffic: link.traffic,
       received,
+      fullPages,
       idle: link.idle,
       wasServed: (index: number) => servedPages.has(agentId(index)),
       /** Adds one message to a chat on the host only, and returns its mark. The next read has it. */

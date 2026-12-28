@@ -729,8 +729,8 @@ const MessageRow = memo(function MessageRow({
   const { t } = useText();
   const [selectionHeight, setSelectionHeight] = useState(0);
   // A message that the host does not have yet, or that still streams, has no host ID to act on:
-  // it has no actions.
-  const bubble = message.kind === "message" && !outbox && !message.streaming ? message : null;
+  // it has no actions. A partial message has none until its full text arrives.
+  const bubble = message.kind === "message" && !outbox && !message.streaming && !message.partial ? message : null;
   // A touch and hold on the bubble opens the sheet with its actions, so the text selects only after
   // Select text in that sheet, in a read-only field that covers it with all of its text selected.
   const selectable = Boolean(bubble?.body.trim()) && shared.canSelectText;

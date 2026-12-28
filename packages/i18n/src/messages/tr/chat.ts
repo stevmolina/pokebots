@@ -527,6 +527,8 @@ export const messages = {
   "chat.activity.workingIn": "{channel} içinde çalışıyor",
   "chat.actions.reactionFailed": "Tepki güncellenemedi. Tekrar deneyin.",
   "chat.actions.copyFailed": "Mesaj kopyalanamadı.",
+  "chat.preview.startLoading": "Bu mesajın başı yükleniyor.",
+  "chat.preview.copyLater": "Bu mesaj hâlâ yükleniyor. Tamamlandığında kopyalayın.",
   "chat.unread.markReadFailed": "Mesajlar okundu olarak işaretlenemedi.",
   "chat.suggestion.installNamed": "{name} uygulamasını yükle",
   "chat.suggestion.install": "Yükle",

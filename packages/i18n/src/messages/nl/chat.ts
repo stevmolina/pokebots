@@ -517,6 +517,8 @@ export const messages = {
   "chat.activity.workingIn": "Bezig in {channel}",
   "chat.actions.reactionFailed": "Kan de reactie niet bijwerken. Probeer het opnieuw.",
   "chat.actions.copyFailed": "Kan het bericht niet kopiëren.",
+  "chat.preview.startLoading": "Het begin van dit bericht wordt geladen.",
+  "chat.preview.copyLater": "Dit bericht wordt nog geladen. Kopieer het als het volledig is.",
   "chat.unread.markReadFailed": "Kan berichten niet als gelezen markeren.",
   "chat.suggestion.installNamed": "{name} installeren",
   "chat.suggestion.install": "Installeren",

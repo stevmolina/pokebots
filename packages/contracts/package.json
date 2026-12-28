@@ -290,6 +290,7 @@
     "./team-protocol/conversation-delta-type-v1": "./src/team-protocol/conversation-delta-type-v1.ts",
     "./team-protocol/conversation-page-delta-v1": "./src/team-protocol/conversation-page-delta-v1.ts",
     "./team-protocol/conversation-page-reuse-v1": "./src/team-protocol/conversation-page-reuse-v1.ts",
+    "./team-protocol/conversation-preview-v1": "./src/team-protocol/conversation-preview-v1.ts",
     "./team-protocol/browser-page-state-v1": "./src/team-protocol/browser-page-state-v1.ts",
     "./team-protocol/browser-secret-vault-v1": "./src/team-protocol/browser-secret-vault-v1.ts",
     "./team-protocol/browser-sign-in-storage-v1": "./src/team-protocol/browser-sign-in-storage-v1.ts",

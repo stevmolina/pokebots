@@ -103,6 +103,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "プレビューは最初の {rows} 行と {columns} 列までです。",
   "mobile.chat.copyFailedMessage": "もう一度お試しください。",
   "mobile.chat.message.copyFailed": "メッセージをコピーできませんでした",
+  "mobile.chat.message.startLoading": "このメッセージの先頭を読み込んでいます。",
   "mobile.chat.question.answerCancelled": "キャンセル済み",
   "mobile.chat.question.answerExpired": "期限切れ",
   "mobile.chat.question.answerSkipped": "スキップ済み",

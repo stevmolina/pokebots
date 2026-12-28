@@ -2150,6 +2150,9 @@ export const IPC_ENDPOINTS = {
     readSavedConversationPage: scopedRequest<ReadSavedConversationPageInput, ConversationPage | null>()(
       "agent:read-saved-conversation-page",
     ),
+    // The newest messages of a joined server's chat that fit a few kilobytes, to show while the full page
+    // is on its way. Null when the server cannot give one, or when this computer has a copy to show.
+    readConversationPreview: scopedRequest<string, ConversationPage | null>()("agent:read-conversation-preview"),
     searchConversationMessages: scopedRequest<SearchConversationMessagesInput, ConversationSearchPage>()(
       "agent:search-conversation-messages",
     ),

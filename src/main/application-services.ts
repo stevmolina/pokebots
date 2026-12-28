@@ -5211,7 +5211,7 @@ export async function createApplicationServices({
       webrtcTransport: new TeamWebRtcClientTransport({
         bridge: teamWebRtcBridge,
         listHosts: () => centralAuth.listRemoteHosts(),
-        startSession: (hostId) => centralAuth.startRemoteSession(hostId),
+        startSession: (hostId, clientPublicKey) => centralAuth.startRemoteSession(hostId, clientPublicKey),
         issueTicket: (sessionId, clientPublicKey) => centralAuth.issueRemoteSessionTicket(sessionId, clientPublicKey),
         requestIntegrationGrant: (hostId, sessionId) => centralAuth.requestIntegrationGrant(hostId, sessionId),
         endSession: (sessionId) => centralAuth.endRemoteSession(sessionId),

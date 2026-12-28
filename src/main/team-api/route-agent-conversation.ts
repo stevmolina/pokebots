@@ -8,9 +8,11 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import { isMessageReaction } from "@pokebots/contracts/ipc";
 import { isString } from "@pokebots/contracts/runtime-values";
+import { CONVERSATION_PREVIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import { TEAM_PROTOCOL_V3 } from "@pokebots/contracts/team-protocol/v3";
 import { sourceText } from "@pokebots/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { COMPRESSED_REPLY_HEADER, conversationPreview, previewBudget } from "./conversation-preview";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { AgentRouteTarget, RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -60,6 +62,22 @@ export async function routeAgentConversation(
     requireListedAgent({ listAgents: () => checkedAgents }, agentId);
     const anchor = pageAnchor(url);
     const exclusions = markerExclusionsForCapabilities(capabilities);
+    const budget = capabilities.has(CONVERSATION_PREVIEW_CAPABILITY) ? previewBudget(url) : null;
+    if (budget !== null && anchor.type === "latest") {
+      const preview = await conversationPreview(
+        (limit) =>
+          runCauseEffect(
+            agents.readConversationPageFor(agentId, member.id, anchor, limit, {
+              ...exclusions,
+              older: "exists",
+              splitTurns: true,
+            }),
+          ),
+        budget,
+        request.headers[COMPRESSED_REPLY_HEADER.toLowerCase()] === "1",
+      );
+      return json(200, preview);
+    }
     // Long messages make a page of fewer messages, so it fits one WebRTC frame. The client reads the
     // rest as older pages. A page larger than the frame cannot reach a remote client.
     for (let limit = pageLimit(url); ; limit = Math.floor(limit / 2)) {

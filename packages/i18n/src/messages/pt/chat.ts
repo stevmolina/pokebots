@@ -520,6 +520,8 @@ export const messages = {
   "chat.activity.workingIn": "Trabalhando em {channel}",
   "chat.actions.reactionFailed": "Não foi possível atualizar a reação. Tente novamente.",
   "chat.actions.copyFailed": "Não foi possível copiar a mensagem.",
+  "chat.preview.startLoading": "O início desta mensagem está carregando.",
+  "chat.preview.copyLater": "Esta mensagem ainda está carregando. Copie-a quando estiver completa.",
   "chat.unread.markReadFailed": "Não foi possível marcar as mensagens como lidas.",
   "chat.suggestion.installNamed": "Instalar {name}",
   "chat.suggestion.install": "Instalar",

@@ -95,6 +95,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "Voorvertoning beperkt tot de eerste {rows} rijen en {columns} kolommen.",
   "mobile.chat.copyFailedMessage": "Probeer het opnieuw.",
   "mobile.chat.message.copyFailed": "Kan bericht niet kopiëren",
+  "mobile.chat.message.startLoading": "Het begin van dit bericht wordt geladen.",
   "mobile.chat.question.answerCancelled": "Geannuleerd",
   "mobile.chat.question.answerExpired": "Verlopen",
   "mobile.chat.question.answerSkipped": "Overgeslagen",

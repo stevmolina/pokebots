@@ -550,6 +550,8 @@ export const messages = defineMessages("chat", {
   "chat.activity.workingIn": "Working in {channel}",
   "chat.actions.reactionFailed": "Could not update the reaction. Try again.",
   "chat.actions.copyFailed": "Could not copy the message.",
+  "chat.preview.startLoading": "The start of this message is loading.",
+  "chat.preview.copyLater": "This message is still loading. Copy it when it is complete.",
   "chat.unread.markReadFailed": "Could not mark messages as read.",
   "chat.suggestion.installNamed": "Install {name}",
   "chat.suggestion.install": "Install",

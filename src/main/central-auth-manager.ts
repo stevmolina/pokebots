@@ -31,8 +31,8 @@ import {
   type MobileConnectHostBinding,
 } from "@pokebots/contracts/mobile-connect";
 import {
-  decodeRemoteSession,
   decodeRemoteSessionTicket,
+  decodeRemoteSessionWithTicket,
   type RemoteSession,
   type RemoteSessionTicket,
 } from "@pokebots/contracts/remote-control-plane";
@@ -1117,11 +1117,24 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     function* (
       this: CentralAuthManager,
       hostId: string,
-    ): Effect.fn.Return<RemoteSession, CentralAuthOperationError, CentralAuthTransport> {
+      clientPublicKey: string,
+    ): Effect.fn.Return<
+      RemoteSession & { ticket: RemoteConnectionBootstrap | null },
+      CentralAuthOperationError,
+      CentralAuthTransport
+    > {
+      // The key gets the first ticket in the same answer. An older account service ignores it.
       return yield* this.#authorizedRequestEffect(
         "/v2/remote/sessions/",
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostId }) },
-        decodeRemoteSession,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ hostId, clientPublicKey }),
+        },
+        (value) => {
+          const { session, ticket } = decodeRemoteSessionWithTicket(value);
+          return { ...session, ticket };
+        },
       );
     },
     (operation) => this.#owned(operation),

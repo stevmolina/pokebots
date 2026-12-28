@@ -103,6 +103,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "Önizleme ilk {rows} satır ve {columns} sütunla sınırlandırıldı.",
   "mobile.chat.copyFailedMessage": "Lütfen tekrar deneyin.",
   "mobile.chat.message.copyFailed": "Mesaj kopyalanamadı",
+  "mobile.chat.message.startLoading": "Bu mesajın başı yükleniyor.",
   "mobile.chat.question.answerCancelled": "İptal edildi",
   "mobile.chat.question.answerExpired": "Süresi doldu",
   "mobile.chat.question.answerSkipped": "Atlandı",

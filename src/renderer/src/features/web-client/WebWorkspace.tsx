@@ -2954,7 +2954,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }>((previous) => {
     const conversation = workspace.conversation();
     const page = conversation?.page;
-    const visit = `${workspace.state.host?.hostId ?? ""}:${workspace.state.selectedId ?? ""}:${page?.threadId ?? ""}`;
+    const shown = page ?? conversation?.preview;
+    const visit = `${workspace.state.host?.hostId ?? ""}:${workspace.state.selectedId ?? ""}:${shown?.threadId ?? ""}`;
     const readable = readsOpenChat();
     const seenBefore = previous?.visit === visit && previous.seen;
     // A time away ends the visit's read: what comes next keeps its unread line.
@@ -2963,8 +2964,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return {
       visit,
       seen,
-      unreadCount: page?.readState?.unreadCount ?? 0,
-      firstUnread: page?.readState?.firstUnreadMessageId ?? null,
+      unreadCount: shown?.readState?.unreadCount ?? 0,
+      firstUnread: shown?.readState?.firstUnreadMessageId ?? null,
     };
   });
   // Keyed on the newest loaded message, not on the read state: the host can count a message that
@@ -4266,6 +4267,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const conversationLoading = () =>
     workspace.state.status === "online" &&
     !workspace.conversation()?.page &&
+    !workspace.conversation()?.preview &&
     workspace.conversation()?.loading === true;
   const conversationError = () =>
     workspace.state.status === "online" ? (workspace.conversation()?.error ?? null) : null;
@@ -5581,7 +5583,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     const id = workspace.state.selectedId;
                     if (id) void workspace.select(id);
                   }}
-                  loaded={Boolean(workspace.conversation()?.page)}
+                  loaded={Boolean(workspace.conversation()?.page ?? workspace.conversation()?.preview)}
+                  savedCopy={!workspace.conversation()?.page && Boolean(workspace.conversation()?.preview)}
                   hasOlder={workspace.conversation()?.page?.pageInfo.hasOlder}
                   unloadedHistory={unloadedHistory(workspace.conversation()?.page?.pageInfo)}
                   loadingOlder={workspace.conversation()?.olderLoading}

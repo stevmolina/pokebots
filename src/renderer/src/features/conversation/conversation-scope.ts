@@ -2018,6 +2018,10 @@ export function createConversationViewScope(props: ConversationProps) {
           const reply = lastAgentReply(shownMessages());
           const code = reply ? lastCodeBlock(reply.body) : undefined;
           const { t, errorMessage } = currentText();
+          if (reply?.partial) {
+            actionToast.warning(t("chat.preview.copyLater"), { id: "shortcut-copy" });
+            return true;
+          }
           if (code === undefined) {
             actionToast.warning(t(reply ? "app.shortcuts.noCode" : "app.shortcuts.noReply"), { id: "shortcut-copy" });
             return true;

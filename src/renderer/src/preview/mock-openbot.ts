@@ -3262,6 +3262,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       }),
       // The preview keeps no saved chats: each chat loads from the mock data at once.
       readSavedConversationPage: async () => null,
+      readConversationPreview: async () => null,
       readConversationPage: async (input) => {
         if (!input.anchor || input.anchor.type === "latest") {
           emit(latestConversationListeners, input.agentId);

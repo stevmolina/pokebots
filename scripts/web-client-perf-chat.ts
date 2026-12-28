@@ -7,6 +7,7 @@
 //   empty chat, covered text and text that is more than half transparent do not count.
 // - `fresh`: the first frame in which a person can read a message that the host got just before the click
 //   and that the client heard nothing about. Only the reply of the host can bring it.
+// - `full`, for a cold open: when the client got the full page. A small preview can show the text before it.
 // A `warm` open is of a chat whose page the client got before, and a `cold` open is of any other chat.
 // While a reply streams, `receivedToPainted` is the time from the event of each part of the text at the
 // client to the first frame in which a person can read that part.
@@ -63,6 +64,7 @@ interface OpenReading {
   fresh: number | null;
   /** The work of the main thread from the mouse press until the chat is idle, with the work of the measurement. */
   mainThread: number;
+  full: number | null;
 }
 
 interface ChatBenchDriver {
@@ -70,6 +72,7 @@ interface ChatBenchDriver {
   agents: { name: string; mark: string }[];
   traffic: { requests: number; receivedBytes: number };
   received: Record<string, number>;
+  fullPages: Record<string, number>;
   idle(): Promise<void>;
   wasServed(index: number): boolean;
   append(index: number): string;
@@ -209,7 +212,7 @@ export function parseChatMetrics(value: unknown): Record<string, ChatMetric> {
 async function openPage(
   browser: Browser,
   url: string,
-  options: { surface: Surface; style: Style; link: LinkName; size: SizeName },
+  options: { surface: Surface; style: Style; link: LinkName; size: SizeName; olderHost?: boolean },
 ): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
   const page = await context.newPage();
@@ -222,6 +225,7 @@ async function openPage(
     content: SIZES[options.size].content,
     roundTripMs: String(LINKS[options.link].roundTripMs),
     bitsPerSecond: String(LINKS[options.link].bitsPerSecond),
+    previews: options.olderHost ? "no" : "yes",
   });
   await page.goto(`${url}/?${query}`);
   await page.waitForFunction(() => globalThis.pokebotsChatBench !== undefined, undefined, { timeout: 120_000 });
@@ -277,14 +281,22 @@ async function openChat(page: Page, session: CDPSession, index: number): Promise
   assert.ok(clicked.startsWith(agent.name), `The click for ${agent.name} hit "${clicked}".`);
   await page.evaluate(() => globalThis.pokebotsChatBench.idle());
   const mainThread = (await mainThreadTime(session)) - before;
+  const full = await page.evaluate((at) => globalThis.pokebotsChatBench.fullPages[at], index);
   const since = (time: number | null | undefined) => (time === null || time === undefined ? null : time - clickedAt);
-  return { readable: since(times.readable), fresh: since(times.fresh), mainThread };
+  return { readable: since(times.readable), fresh: since(times.fresh), full: since(full), mainThread };
 }
 
 async function measureOpens(
   browser: Browser,
   url: string,
-  options: { surface: Surface; link: LinkName; size: SizeName; temperature: "warm" | "cold"; samples: number },
+  options: {
+    surface: Surface;
+    link: LinkName;
+    size: SizeName;
+    temperature: "warm" | "cold";
+    olderHost: boolean;
+    samples: number;
+  },
   screenshot: string,
 ): Promise<OpenReading[]> {
   const readings: OpenReading[] = [];
@@ -387,13 +399,18 @@ export async function measureChat(
         ["slow", "large"],
         ["slow", "markdown"],
       ] as const) {
-        for (const temperature of ["warm", "cold"] as const) {
-          const name = `${surface}.${link}.${size}.${temperature}`;
+        for (const [temperature, olderHost] of [
+          ["warm", false],
+          ["cold", false],
+          // A host that gives no preview: the cost of the preview for the full page is the difference.
+          ["cold", true],
+        ] as const) {
+          const name = `${surface}.${link}.${size}.${temperature}${olderHost ? ".olderHost" : ""}`;
           if (!wanted(name)) continue;
           const readings = await measureOpens(
             browser,
             url,
-            { surface, link, size, temperature, samples },
+            { surface, link, size, temperature, olderHost, samples },
             join(out, `${name}.png`),
           );
           add(
@@ -408,6 +425,11 @@ export async function measureChat(
             `chat.${name}.mainThread`,
             readings.map((reading) => reading.mainThread),
           );
+          if (temperature === "cold")
+            add(
+              `chat.${name}.clickToFull`,
+              readings.map((reading) => reading.full),
+            );
         }
       }
       for (const style of ["natural", "classic"] as const) {

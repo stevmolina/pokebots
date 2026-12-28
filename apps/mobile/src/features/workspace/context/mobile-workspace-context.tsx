@@ -53,6 +53,7 @@ import { BROWSER_PROXIES_CAPABILITY } from "@pokebots/contracts/team-protocol/br
 import { BROWSING_MEMORY_CAPABILITY } from "@pokebots/contracts/team-protocol/browsing-memory-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
 import { CONNECTORS_CAPABILITY } from "@pokebots/contracts/team-protocol/connectors-v1";
+import { conversationPreviewPath } from "@pokebots/contracts/team-protocol/conversation-preview-v1";
 import {
   AGENT_HIDDEN_WORK_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
@@ -143,6 +144,7 @@ import {
   remoteRecoveryMessage,
   runTeamEffect,
 } from "@pokebots/team-client";
+import { hostGivesPreviews, previewBytes, settledPreview } from "@pokebots/team-client/conversation-preview";
 import { verifyEd25519Base64Url } from "@pokebots/team-client/ed25519";
 import { feedbackApproval } from "@pokebots/team-client/feedback-approval";
 import { createFocusUsePing } from "@pokebots/team-client/focus-use";
@@ -1315,6 +1317,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const loadConversation = useCallback(
     async (agentId: string, serverId = activeServerIdRef.current, refresh = false, attach = false) => {
       const generation = loadGeneration.current;
+      const isCurrent = () =>
+        generation === loadGeneration.current && Boolean(serverId) && !removedServers.current.has(serverId ?? "");
+      // Sent before the full page, so a slow connection shows the newest messages while the rest arrives.
+      if (
+        serverId &&
+        conversationStore.wantsPreview(agentId) &&
+        hostGivesPreviews(serverCapabilities.current.get(serverId))
+      )
+        void settledPreview(() =>
+          request("GET", conversationPreviewPath(agentId, previewBytes()), decodeConversationPage, undefined, serverId),
+        ).then((preview) => {
+          if (preview?.agentId === agentId && isCurrent()) conversationStore.applyPreview(preview);
+        });
       const page = await conversationStore.loadLatest(
         agentId,
         () =>
@@ -1325,7 +1340,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             undefined,
             serverId,
           ),
-        () => generation === loadGeneration.current && Boolean(serverId) && !removedServers.current.has(serverId ?? ""),
+        isCurrent,
         refresh,
         attach,
       );

@@ -18,6 +18,7 @@ import {
 } from "./browser-view-v1";
 import { withExchangeExpectsReply } from "./conversation-exchange-v7";
 import { withConversationPlans } from "./conversation-plan-v4";
+import { withConversationPreview } from "./conversation-preview-v1";
 import { withConversationSenders } from "./conversation-sender-v5";
 import {
   isAgentAnalyticsRoute,
@@ -255,6 +256,8 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
   } = options;
   const encoded = encodeFrozenResponse(method, path, status, value, frozen);
   if (status >= 400) return encoded;
+  // The host puts a preview only in the answer to a request that asks for one.
+  const withPreview = isConversationRoute(method, path) && isDynamicRecord(value) && value.preview !== undefined;
   const withUsage = usageTertiary && isUsageRoute(method, path);
   const withExtent = historyExtent && isHistoryExtentRoute(method, path);
   const withBlocks = uiBlocks && isConversationRoute(method, path);
@@ -271,7 +274,8 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     !withMultiSelect &&
     !withVideo &&
     !withPending &&
-    !withMemory
+    !withMemory &&
+    !withPreview
   )
     return encoded;
   let output: TeamProtocolV8BaseJsonValue = JSON.parse(encoded);
@@ -283,6 +287,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
   if (withVideo) output = withConversationVideoGeneration(output, value);
   if (withPending) output = withAgentPendingRuntimes(output, value, true);
   if (withMemory) output = withConversationMemoryChanges(output, value);
+  if (withPreview) output = withConversationPreview(output, value);
   return JSON.stringify(output);
 }
 
@@ -365,10 +370,13 @@ export function decodeTeamProtocolV8CurrentHttpResponse(
   // The conversation page route carries all three.
   const withExtent = isHistoryExtentRoute(method, path) ? withPageHistoryExtent(withUsage, value) : withUsage;
   if (!isConversationRoute(method, path)) return withExtent;
-  return withConversationMemoryChanges(
-    withConversationVideoGeneration(
-      withConversationPromptMultiSelect(
-        withConversationSubagents(withConversationUiBlocks(withExtent, value), value),
+  return withConversationPreview(
+    withConversationMemoryChanges(
+      withConversationVideoGeneration(
+        withConversationPromptMultiSelect(
+          withConversationSubagents(withConversationUiBlocks(withExtent, value), value),
+          value,
+        ),
         value,
       ),
       value,

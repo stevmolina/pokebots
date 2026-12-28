@@ -157,6 +157,7 @@ export const messages = {
   "mobile.chat.preview.spreadsheetTruncated": "Просмотр ограничен первыми {rows} строками и {columns} столбцами.",
   "mobile.chat.copyFailedMessage": "Повторите попытку.",
   "mobile.chat.message.copyFailed": "Не удалось скопировать сообщение",
+  "mobile.chat.message.startLoading": "Начало этого сообщения загружается.",
   "mobile.chat.question.answerCancelled": "Отменено",
   "mobile.chat.question.answerExpired": "Истекло",
   "mobile.chat.question.answerSkipped": "Пропущено",
