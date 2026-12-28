@@ -15,7 +15,7 @@ import {
   WEB_APP_MARKETPLACE_SKILL_PARAM,
 } from "@pokebots/contracts/marketplace-links";
 import { pluginSlugFromWebAppSearch, WEB_APP_PLUGIN_PARAM } from "@pokebots/contracts/plugin-links";
-import { isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
+import { type DynamicRecord, isBoolean, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { WEB_APP_WORKOS_SIGN_IN_ERROR_PARAM, workosSignInErrorKey } from "@pokebots/contracts/workos-sign-in";
 import { formatLocale, resolveLocale } from "@pokebots/i18n";
 import { sourceText } from "@pokebots/i18n/source";
@@ -47,6 +47,7 @@ import { IndependentAccess } from "../agent-threads/IndependentAccess";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame-keys";
+import { bindNavigationOwner } from "../window/chat-window";
 import { keepCachedWorkflows } from "../workflows/workflow-cache";
 import { startConnectionLog } from "./connection-log";
 import { WebLanguageStep } from "./WebLanguageStep";
@@ -143,7 +144,7 @@ const UNCERTAIN_EMAIL_DELIVERY = new Set([
  * The error code of a company sign-in that came back without a session, from
  * `/app?companySignInError=<code>`. The query is removed after it is read.
  */
-function takeCompanySignInError(parameter = WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM): string | null {
+function takeSignInParameter(parameter: string): string | null {
   const url = new URL(window.location.href);
   const code = url.searchParams.get(parameter);
   if (code === null) return null;
@@ -305,8 +306,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     initialBillingReturn ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
   /** Shown after the first session check, because its 401 resets the login state. */
-  let companySignInReturnError = takeCompanySignInError();
-  let workosSignInReturnError = takeCompanySignInError(WEB_APP_WORKOS_SIGN_IN_ERROR_PARAM);
+  let companySignInReturnError = takeSignInParameter(WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM);
+  let workosSignInReturnError = takeSignInParameter(WEB_APP_WORKOS_SIGN_IN_ERROR_PARAM);
   /** This deployment signs the account in with WorkOS, so the email code stays hidden. */
   let workosOnly = false;
   function signedOutState(): CentralAuthState {
@@ -323,6 +324,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const [loadingShown, setLoadingShown] = createSignal(true);
   let channel: BroadcastChannel | null = null;
   let disposed = false;
+  const [addingAccount, setAddingAccount] = createSignal(false);
   let sessionGeneration = 0;
   /**
    * The cookie's account session has ended. The server ended its remote sessions in the same write
@@ -330,6 +332,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
    */
   let sessionEnded = false;
   function clearSession(ended = true) {
+    setAddingAccount(false);
     sessionEnded = ended;
     writeSignedInHint(false);
     // The saved workspace frames name the agents of the account's servers.
@@ -341,17 +344,27 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     sessionGeneration += 1;
     setState((draft) => {
       draft.account = null;
+      draft.resendAt = 0;
       draft.login = signedOutState();
     });
     resetAnalyticsBox();
   }
   const accountFetch: typeof fetch = async (input, init) => {
     const generation = sessionGeneration;
-    const response = await fetch(input, init);
+    const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (state.account && url.origin === window.location.origin && url.pathname.startsWith("/api/browser/"))
+      headers.set("X-OpenBot-Account", state.account.id);
+    const response = await fetch(input, { ...init, headers });
+    if (disposed || generation !== sessionGeneration) throw new DOMException("Session changed", "AbortError");
+    if (response.headers.get("X-OpenBot-Account-Changed")) {
+      clearSession(false);
+      void checkSession();
+      throw new SessionSignedOut();
+    }
     if (
-      !disposed &&
-      generation === sessionGeneration &&
       response.status === 401 &&
+      input !== "/api/browser/session" &&
       input !== "/api/browser/email/start" &&
       input !== "/api/browser/email/verify" &&
       input !== "/api/browser/company/start" &&
@@ -359,18 +372,26 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     ) {
       if (state.account) channel?.postMessage("session-changed");
       clearSession();
+      void checkSession();
     }
     return response;
   };
-  const accountCalls = createWebAccountCalls(accountFetch, checkSession);
+  // A callback from a closed workspace must never inherit the next workspace's identity.
+  function workspaceFetch(accountId: string): typeof fetch {
+    return (input, init) => {
+      if (state.account?.id !== accountId) return Promise.reject(new SessionSignedOut());
+      return accountFetch(input, init);
+    };
+  }
   async function request(
     path: string,
     body?:
       | { email: string }
+      | { id: string }
       | { challengeId: string | null; code: string; firstTouch?: FirstTouch }
       | Record<string, never>,
     send?: { idempotencyKey: string; signal: AbortSignal },
-  ) {
+  ): Promise<DynamicRecord> {
     const response = await accountFetch(`/api/browser/${path}`, {
       method: body ? "POST" : "GET",
       credentials: "same-origin",
@@ -412,13 +433,23 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
         });
         throw new SignInIssueShown(issue.code);
       }
-      if (response.status === 401 && path === "session") throw new SessionSignedOut();
+      if (response.status === 401 && path === "session") {
+        if (response.headers.get("X-OpenBot-Saved")) {
+          const restored = await request("accounts/restore", {});
+          if (isDynamicRecord(restored) && restored.user) {
+            channel?.postMessage("session-changed");
+            return restored;
+          }
+        }
+        throw new SessionSignedOut();
+      }
       throw new Error(
         isDynamicRecord(value) && isDynamicRecord(value.error) && isString(value.error.message)
           ? value.error.message
           : text.t("webClient.login.requestFailed"),
       );
     }
+    if (!isDynamicRecord(value)) throw new Error(text.t("webClient.login.accountInvalid"));
     return value;
   }
   /** Like the desktop login, a server refusal is shown as the login issue, not also as a thrown error. */
@@ -453,8 +484,11 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
    * "off" from before the account kept answers does not follow an "on".
    */
   async function followAccountAnalytics(answer: boolean | null | undefined) {
+    const id = state.account?.id;
     const module = await import("./web-analytics");
-    if (webAccountPending()) return module.sendWebAnalyticsChoice(accountCalls);
+    if (!id || id !== state.account?.id) return;
+    if (webAccountPending())
+      return module.sendWebAnalyticsChoice(createWebAccountCalls(workspaceFetch(id), checkSession));
     if (answer === null || answer === undefined || answer === webReportsEnabled()) return;
     if (answer && webKeepsOff()) return;
     setWebReportsEnabled(answer);
@@ -470,7 +504,9 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       const account = await showAccount(accountFrom(session));
       markRemoteSync("workspace-code");
       if (!disposed && generation === sessionGeneration) {
+        if (!bindNavigationOwner(account.id)) return window.location.reload();
         sessionEnded = false;
+        setAddingAccount(false);
         setState((draft) => {
           draft.account = account;
         });
@@ -481,9 +517,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       if (!disposed && generation === sessionGeneration) {
         // A missing session is the sign-in screen. Any other failure, while signed out, offers a retry.
         if (error instanceof SessionSignedOut) {
-          setState((draft) => {
-            if (!draft.account) draft.login = signedOutState();
-          });
+          if (state.account) channel?.postMessage("session-changed");
+          clearSession();
         } else if (state.account)
           toast.error(
             text.sourceText(error instanceof Error ? error.message : text.t("webClient.login.sessionFailed")),
@@ -502,6 +537,12 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       const returnError = workosSignInReturnError ?? companySignInReturnError;
       companySignInReturnError = null;
       workosSignInReturnError = null;
+      if (!disposed && returnError && state.account)
+        toast.error(
+          returnError === "browser_account_limit"
+            ? text.t("sidebar.footer.accountLimit")
+            : text.sourceText(companySignInIssue(returnError, returnProvider).message),
+        );
       if (!disposed)
         setState((draft) => {
           draft.loaded = true;
@@ -633,7 +674,9 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     });
     if (value === null) return;
     const account = accountFrom(value);
+    setAddingAccount(false);
     sessionGeneration += 1;
+    const generation = sessionGeneration;
     sessionEnded = false;
     channel?.postMessage("session-changed");
     try {
@@ -648,16 +691,34 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
       });
       return;
     }
+    if (disposed || generation !== sessionGeneration) return;
+    if (!bindNavigationOwner(account.id)) return window.location.reload();
     setState((draft) => {
       draft.account = account;
     });
     writeSignedInHint(true);
     void followAccountAnalytics(account.analyticsEnabled).catch(() => undefined);
   }
-  async function logout() {
-    await request("logout", {});
-    clearSession();
+  async function listSavedAccounts() {
+    const value = await request("accounts");
+    if (!isDynamicRecord(value) || !Array.isArray(value.accounts))
+      throw new Error(text.t("webClient.login.accountInvalid"));
+    return value.accounts.map((user) => {
+      const { id, email, name } = accountFrom({ user });
+      return { id, email, name };
+    });
+  }
+  async function changeAccount(path: "logout" | "accounts/switch", accountId: string, id?: string) {
+    if (state.account?.id !== accountId) throw new SessionSignedOut();
+    const result = await request(path, id ? { id } : {});
+    clearSession(path === "logout");
     channel?.postMessage("session-changed");
+    if (isDynamicRecord(result) && result.user) await checkSession();
+  }
+  function addAccount(accountId: string) {
+    if (state.account?.id !== accountId) return;
+    clearSession(false);
+    setAddingAccount(true);
   }
   async function loadWorkosSignIn() {
     try {
@@ -675,6 +736,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   }
   onSettled(() => {
     channel = new BroadcastChannel("openbot.web.session");
+    if (takeSignInParameter("accountChanged") === "1") channel.postMessage("session-changed");
     channel.onmessage = () => {
       clearSession();
       void checkSession();
@@ -754,6 +816,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                     onChangeLanguage={() => setLanguageWheelOpen(true)}
                     state={state.login}
                     onRetry={checkSession}
+                    onCancel={addingAccount() ? checkSession : undefined}
                     onRequestEmailCode={start}
                     onVerifyEmailCode={verify}
                     onOpenCompanySignIn={() =>
@@ -764,10 +827,9 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                           : Promise.resolve()
                     }
                     onReset={async () => {
-                      clearSession();
-                      setState((draft) => {
-                        draft.resendAt = 0;
-                      });
+                      const adding = addingAccount();
+                      clearSession(!adding);
+                      setAddingAccount(adding);
                     }}
                     consent={
                       <Show when={!analyticsAgreed()}>
@@ -800,10 +862,15 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                   accountName={state.account?.name ?? null}
                   accountAvatarUrl={state.account?.avatarUrl ?? null}
                   accountChatColor={state.account?.chatColor ?? null}
-                  accountFetch={accountFetch}
+                  accountFetch={workspaceFetch(accountId)}
+                  accountSwitcher={{
+                    listSavedAccounts,
+                    switchAccount: (id) => changeAccount("accounts/switch", accountId, id),
+                    addAccount: () => addAccount(accountId),
+                  }}
                   onSessionCheck={checkSession}
                   accountSessionEnded={() => sessionEnded}
-                  onLogout={logout}
+                  onLogout={() => changeAccount("logout", accountId)}
                   createRuntime={props.createRuntime}
                   agentTemplateId={agentTemplateId()}
                   onAgentTemplateClose={() => setAgentTemplateId(null)}

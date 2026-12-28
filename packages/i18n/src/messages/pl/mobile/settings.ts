@@ -297,6 +297,9 @@ export const messages = {
   "mobile.settings.conversations.fullQualityPhotos": "Wysyłaj zdjęcia w pełnej jakości",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "Gdy to jest wyłączone, aplikacja wysyła mniejszą kopię każdego zdjęcia, do 2048 pikseli na dłuższym boku. Dociera szybciej przy wolnym połączeniu. Włącz, aby wysyłać oryginalne zdjęcie.",
+  "mobile.settings.profile.accounts": "Konta",
+  "mobile.settings.profile.switchFailed": "Nie udało się przełączyć konta.",
+  "mobile.settings.profile.addAccount": "Dodaj konto",
   "mobile.settings.profile.nameUnsafe": "Usuń z imienia podziały wierszy i znaki sterujące.",
   "mobile.settings.profile.nameLength": "Wyświetlana nazwa musi mieć 3–20 znaków.",
   "mobile.settings.profile.saveFailed": "Nie udało się zapisać zmian. Spróbuj ponownie.",

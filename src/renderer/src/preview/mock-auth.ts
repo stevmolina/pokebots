@@ -152,6 +152,9 @@ export function createMockAuth(options: MockAuthOptions, { emit }: MockRuntime) 
         (session) => session.kind !== "mobile" || session.sessionId !== sessionId,
       );
     },
+    listSavedAccounts: async () => (authState.status === "signed_in" ? [clone(authState.user)] : []),
+    switchAccount: async () => {},
+    removeAccount: async () => {},
     listAccountSessions: async () => clone(accountSessions),
     revokeAccountSession: async (sessionId) => {
       accountSessions = accountSessions.filter((session) => session.sessionId !== sessionId);

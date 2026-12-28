@@ -129,6 +129,7 @@ export function useWorkspaceSidebarPages(): () => SidebarPages {
     },
     onSettings: (button) => (updateNotice() ? openAppSettings(button, "updates") : windowPage.openSettings(button)),
     settingsNotice: updateNotice(),
+    accountSwitcher: auth.signedInAccount() ? auth.accountSwitcher : undefined,
     account: auth.signedInAccount() ?? undefined,
     // The landing preview is a demo page, not an app that installs or links out.
     onMobileApp: platform.landingPreview ? undefined : () => openAppSettings(null, "mobile-connect", true),

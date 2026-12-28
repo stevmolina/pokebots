@@ -11,3 +11,5 @@ export function useNotificationTaps(
 ): void {}
 
 export function installNotificationHandler(): void {}
+
+export function resetAccountNotifications(): void {}

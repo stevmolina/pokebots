@@ -240,6 +240,12 @@ function AuthenticatedStack() {
   );
   /** The last conversation opened from outside. An earlier one that still waits opens nothing. */
   const outsideOpens = useRef(0);
+  useEffect(
+    () => () => {
+      outsideOpens.current += 1;
+    },
+    [],
+  );
   /**
    * Opens the conversation of a notification or of a Live Activity, or the chat list for `null`. A
    * prompt, an approval or a takeover on a channel thread opens the channel, as on desktop. An event

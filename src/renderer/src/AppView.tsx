@@ -144,7 +144,8 @@ export function AppAccessGate() {
                     onRetry={auth.retryCentralAccount}
                     onRequestEmailCode={auth.requestEmailCode}
                     onVerifyEmailCode={auth.verifyEmailCode}
-                    onReset={auth.logoutCentralAccount}
+                    onCancel={auth.returnAccount() ? auth.cancelAdding : undefined}
+                    onReset={auth.returnAccount() ? auth.cancelAdding : auth.logoutCentralAccount}
                     onOpenCompanySignIn={auth.openCompanySignIn}
                     language={i18n.locale()}
                     onChangeLanguage={languageStep.reopen}

@@ -285,6 +285,9 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.conversations.fullQualityPhotos": "Send photos at full quality",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "When this is off, the app sends a smaller copy of each photo, up to 2048 pixels on the long side. It arrives faster on a slow connection. Turn this on to send the original photo.",
+  "mobile.settings.profile.accounts": "Accounts",
+  "mobile.settings.profile.switchFailed": "Could not switch accounts.",
+  "mobile.settings.profile.addAccount": "Add account",
   "mobile.settings.profile.nameUnsafe": "Remove line breaks and control characters from your name.",
   "mobile.settings.profile.nameLength": "Use 3–20 characters for your display name.",
   "mobile.settings.profile.saveFailed": "Could not save changes. Try again.",

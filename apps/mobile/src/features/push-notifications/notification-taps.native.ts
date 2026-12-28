@@ -13,6 +13,16 @@ export function installNotificationHandler(): void {
   Notifications.setNotificationHandler(null);
 }
 
+/** Remove the old account's delivered notifications and any pending tap. */
+export function resetAccountNotifications(): void {
+  try {
+    Notifications.clearLastNotificationResponse();
+    void Notifications.dismissAllNotificationsAsync().catch(() => undefined);
+  } catch {
+    // An older native runtime may not expose notification cleanup.
+  }
+}
+
 /** The response that opened a chat last. A remount must not open it again. */
 let handled: string | null = null;
 

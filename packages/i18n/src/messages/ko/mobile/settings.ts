@@ -285,6 +285,9 @@ export const messages = {
   "mobile.settings.conversations.fullQualityPhotos": "사진을 원본 화질로 보내기",
   "mobile.settings.conversations.fullQualityPhotosFooter":
     "끄면 앱이 각 사진의 작은 사본(긴 쪽 최대 2048픽셀)을 보냅니다. 느린 연결에서도 더 빨리 도착합니다. 원본 사진을 보내려면 켜세요.",
+  "mobile.settings.profile.accounts": "계정",
+  "mobile.settings.profile.switchFailed": "계정을 전환하지 못했습니다.",
+  "mobile.settings.profile.addAccount": "계정 추가",
   "mobile.settings.profile.nameUnsafe": "이름에서 줄바꿈과 제어 문자를 제거해 주세요.",
   "mobile.settings.profile.nameLength": "표시 이름은 3~20자로 입력해 주세요.",
   "mobile.settings.profile.saveFailed": "변경 사항을 저장할 수 없었어요. 다시 시도해 주세요.",

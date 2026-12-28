@@ -18,24 +18,29 @@ import {
   sendAnalyticsChoice,
 } from "@/features/analytics/preference";
 import {
+  listMobileAccounts,
   logoutMobileSession,
   type MobileProfileChange,
   type MobileSession,
   MobileSessionExpiredError,
   readMobileSession,
   retryMobileSessionRevocations,
+  setAddingAccount,
+  switchMobileAccount,
   updateMobileProfile,
   validateMobileSession,
 } from "@/features/auth/api/mobile-auth";
-import { deleteComposerDrafts } from "@/features/chat/model/composer-drafts";
+import { selectDraftAccount } from "@/features/chat/model/composer-drafts";
+import { deleteComposerFiles, useComposerRequest } from "@/features/chat/model/composer-requests";
 import { deleteSideQuestions } from "@/features/chat/model/side-questions";
 import { deleteAgentBackdrops } from "@/features/settings/model/chat-backdrop";
 import { deleteAgentAvatars } from "@/features/workspace/model/agent-avatar-cache";
 import { type QueryScope, queryKeys } from "@/features/workspace/model/query-keys";
-import { deleteWorkspaceCaches } from "@/features/workspace/model/workspace-cache";
+import { deleteWorkspaceCache, deleteWorkspaceCaches } from "@/features/workspace/model/workspace-cache";
 import { queryClient } from "@/shared/lib/query-client";
 import { untilForeground } from "@/shared/lib/until-foreground";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { accountKey, type MobileAccount } from "../model/mobile-accounts";
 
 import { resolveSessionValidation } from "./session-validation";
 
@@ -46,7 +51,15 @@ interface MobileSessionContextValue {
   refreshProfile: () => Promise<void>;
   handleSessionError: (error: unknown, initiatingSession: MobileSession) => void;
   connect: (session: MobileSession) => void;
+  accounts: MobileAccount[];
+  addingAccount: boolean;
+  changingAccount: boolean;
+  takeChatRestore: () => boolean;
+  startAddingAccount: () => void;
+  cancelAddingAccount: () => void;
+  switchAccount: (account: MobileAccount) => Promise<void>;
   signOut: () => Promise<void>;
+  signOutAll: () => Promise<void>;
   updateProfile: (change: MobileProfileChange) => Promise<MobileSession>;
   /** Sends this phone's unsent analytics choice to the account. */
   sendAnalyticsChoice: () => Promise<void>;
@@ -63,6 +76,15 @@ function deletePhoneCopy() {
 
 export function MobileSessionProvider({ children }: PropsWithChildren) {
   const [sessionState, setSessionState] = useState<MobileSession | null | undefined>(undefined);
+  const [accounts, setAccounts] = useState<MobileAccount[]>([]);
+  const [addingAccount, setAdding] = useState(false);
+  const [transition, setTransition] = useState<MobileSession | null>(null);
+  const restoreChat = useRef(false);
+  const takeChatRestore = useCallback(() => {
+    const requested = restoreChat.current;
+    restoreChat.current = false;
+    return requested;
+  }, []);
   const sessionRef = useRef<MobileSession | null>(null);
   const sessionScope = useRef(0);
   const foreground = useAppForeground();
@@ -79,8 +101,13 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       // The hosted server plans keep the last answer for the life of the app; a new session drops it.
       queryClient.removeQueries({ queryKey: queryKeys.hostedServerPlans() });
       queryClient.removeQueries({ queryKey: queryKeys.billing() });
-      // Unsent text belongs to one account. This also drops text that a closing chat wrote after sign-out.
-      deleteComposerDrafts();
+      selectDraftAccount(session ? accountKey(session) : null);
+      if (sessionRef.current && session) {
+        deleteAgentBackdrops();
+        deleteAgentAvatars();
+      }
+      deleteComposerFiles(useComposerRequest.getState().request?.files ?? []);
+      useComposerRequest.setState({ request: null, focus: null });
       deleteSideQuestions();
     }
     // Sign-out, and a session that the account service refused or that expired, delete the phone's copy.
@@ -88,7 +115,67 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
     mobileAnalytics.setUser(session?.user ?? null);
     sessionRef.current = session;
     setSessionState(session);
+    if (!session) setAccounts([]);
+    else
+      void listMobileAccounts()
+        .then((items) => {
+          if (sessionRef.current === session) setAccounts(items);
+        })
+        .catch(() => undefined);
   }, []);
+
+  const startAddingAccount = useCallback(() => {
+    if (sessionRef.current && setAddingAccount(sessionRef.current)) setAdding(true);
+  }, []);
+  const cancelAddingAccount = useCallback(() => {
+    if (setAddingAccount(null)) setAdding(false);
+  }, []);
+  const connect = useCallback(
+    (session: MobileSession) => {
+      setAdding(false);
+      setCurrentSession(session);
+    },
+    [setCurrentSession],
+  );
+
+  // First close the protected navigator, including sheets and chat routes. Its cleanup
+  // removes push registrations and native shortcuts before the next account mounts.
+  useEffect(() => {
+    if (!transition) return;
+    restoreChat.current = true;
+    setCurrentSession(transition);
+    setTransition(null);
+  }, [transition, setCurrentSession]);
+  const switchAccount = useCallback(async (account: MobileAccount) => {
+    const current = sessionRef.current;
+    if (!current) return;
+    try {
+      const target = await switchMobileAccount(current, account);
+      setTransition(target);
+    } catch (error) {
+      if (error instanceof MobileSessionExpiredError) {
+        void deleteWorkspaceCache(`${account.apiUrl}:${account.user.id}`);
+        setAccounts((rows) => rows.filter((row) => accountKey(row) !== accountKey(account)));
+      }
+      throw error;
+    }
+  }, []);
+
+  const endSession = useCallback(
+    async (current: MobileSession, all = false) => {
+      const next = all ? null : await readMobileSession().catch(() => null);
+      if (sessionRef.current?.sessionToken !== current.sessionToken || sessionRef.current.apiUrl !== current.apiUrl)
+        return;
+      setAdding(false);
+      setAddingAccount(null);
+      selectDraftAccount(null, all);
+      if (next) {
+        void deleteWorkspaceCache(`${current.apiUrl}:${current.user.id}`);
+        setTransition(next);
+      } else setCurrentSession(null);
+    },
+    [setCurrentSession],
+  );
 
   const handleSessionError = useCallback(
     (error: unknown, initiatingSession: MobileSession) => {
@@ -97,9 +184,9 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
         sessionRef.current?.sessionToken === initiatingSession.sessionToken &&
         sessionRef.current?.apiUrl === initiatingSession.apiUrl
       )
-        setCurrentSession(null);
+        void endSession(initiatingSession);
     },
-    [setCurrentSession],
+    [endSession],
   );
 
   useEffect(() => {
@@ -126,7 +213,7 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
     };
   }, [setCurrentSession]);
 
-  const credentialToken = sessionState?.sessionToken;
+  const credentialToken = addingAccount || transition ? undefined : sessionState?.sessionToken;
   const credentialApiUrl = sessionState?.apiUrl;
   useEffect(() => {
     if (!credentialToken || !credentialApiUrl) return;
@@ -138,7 +225,8 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
         await validateMobileSession(current, (validated) => {
           if (!active) return;
           const next = resolveSessionValidation(sessionRef.current, current, validated);
-          if (next !== sessionRef.current) setCurrentSession(next);
+          if (!next) void endSession(current);
+          else if (next !== sessionRef.current) setCurrentSession(next);
         });
       }),
     );
@@ -154,22 +242,22 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       validation.current = null;
       refreshProfileRef.current = async () => undefined;
     };
-  }, [credentialToken, credentialApiUrl, setCurrentSession]);
+  }, [credentialToken, credentialApiUrl, setCurrentSession, endSession]);
 
   useEffect(() => {
     validation.current?.setActive(foreground);
     if (foreground) void retryMobileSessionRevocations();
   }, [foreground]);
 
-  const signOut = useCallback(async () => {
-    const current = sessionRef.current;
-    if (!current) return;
-    await mobileAnalytics.operation("account_sign_out", {}, () => logoutMobileSession(current));
-    deleteAgentAvatars();
-    if (sessionRef.current?.sessionToken === current.sessionToken && sessionRef.current?.apiUrl === current.apiUrl) {
-      setCurrentSession(null);
-    }
-  }, [setCurrentSession]);
+  const signOut = useCallback(
+    async (all = false) => {
+      const current = sessionRef.current;
+      if (!current) return;
+      await mobileAnalytics.operation("account_sign_out", {}, () => logoutMobileSession(current, all));
+      await endSession(current, all);
+    },
+    [endSession],
+  );
 
   const updateProfile = useCallback(
     async (change: MobileProfileChange) => {
@@ -210,12 +298,35 @@ export function MobileSessionProvider({ children }: PropsWithChildren) {
       sessionScope: sessionScope.current,
       refreshProfile,
       handleSessionError,
-      connect: setCurrentSession,
-      signOut,
+      connect,
+      takeChatRestore,
+      accounts,
+      addingAccount,
+      changingAccount: Boolean(transition),
+      startAddingAccount,
+      cancelAddingAccount,
+      switchAccount,
+      signOut: () => signOut(),
+      signOutAll: () => signOut(true),
       updateProfile,
       sendAnalyticsChoice: sendUnsentAnalytics,
     }),
-    [sessionState, setCurrentSession, signOut, updateProfile, sendUnsentAnalytics, handleSessionError, refreshProfile],
+    [
+      sessionState,
+      connect,
+      takeChatRestore,
+      accounts,
+      addingAccount,
+      transition,
+      startAddingAccount,
+      cancelAddingAccount,
+      switchAccount,
+      signOut,
+      updateProfile,
+      sendUnsentAnalytics,
+      handleSessionError,
+      refreshProfile,
+    ],
   );
 
   return <MobileSessionContext.Provider value={value}>{children}</MobileSessionContext.Provider>;

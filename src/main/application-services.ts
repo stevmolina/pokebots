@@ -1527,6 +1527,7 @@ export async function createApplicationServices({
   const centralAuth = createCentralAuthManager({
     // The system browser, where the user is signed in to the company. The language loads below.
     companySignInBrowser: { open: (url) => shell.openExternal(url), language: () => language },
+    multipleAccounts: !hostedServer && !serverModeEnvironment && !localServerChild,
     confirmSessionAtStart: hostedServer !== null && hostedServer !== undefined,
   });
   // Registered before `initialize()`, which publishes `{ status: "loading" }` synchronously: the

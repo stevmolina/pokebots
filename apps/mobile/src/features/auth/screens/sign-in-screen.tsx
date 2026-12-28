@@ -2,6 +2,7 @@ import { useIsFocused } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { LucideIcon } from "lucide-react-native";
+import UserPlus from "lucide-react-native/icons/user-plus";
 import X from "lucide-react-native/icons/x";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
@@ -141,7 +142,7 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const reduced = useReducedMotion();
-  const { connect } = useMobileSession();
+  const { connect, session, addingAccount, cancelAddingAccount } = useMobileSession();
   const { lift, look } = useBloubStage();
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
 
@@ -379,18 +380,33 @@ export function SignInScreen({ notice }: { notice?: SignInNotice }) {
   back.current = signIn.back;
   const scanning = scan !== null;
   useEffect(() => {
-    if (!scanning && step === "options") return;
+    if (!scanning && step === "options" && !addingAccount) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (scanning) closeScanner();
-      else back.current();
+      else if (step === "options" && addingAccount) {
+        if (!finished && !signIn.busy) cancelAddingAccount();
+      } else back.current();
       return true;
     });
     return () => subscription.remove();
-  }, [closeScanner, scanning, step]);
+  }, [closeScanner, scanning, step, addingAccount, cancelAddingAccount, finished, signIn.busy]);
 
   const overflow = optionsTop + closedHeight + bottomPad > viewport.height;
   const contentHeight = Math.max(viewport.height, pane.key === "options" ? optionsTop + closedHeight + bottomPad : 0);
-  const noticeBanner = notice ? <SignInNoticeBanner notice={notice} /> : null;
+  const banner =
+    notice ??
+    (addingAccount && session
+      ? {
+          title: t("mobile.settings.profile.addAccount"),
+          description: session.user.email,
+          icon: UserPlus,
+          cancelLabel: t("common.cancel"),
+          onCancel: () => {
+            if (!finished && !signIn.busy) cancelAddingAccount();
+          },
+        }
+      : null);
+  const noticeBanner = banner ? <SignInNoticeBanner notice={banner} /> : null;
   const column = { position: "absolute" as const, left: columnLeft, width: columnWidth };
 
   return (

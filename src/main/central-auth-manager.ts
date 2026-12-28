@@ -113,6 +113,8 @@ interface CentralAuthManagerOptions {
    * A hosted server sets it: its claim signs it in only when the stored session has ended.
    */
   confirmSessionAtStart?: boolean;
+  /** Desktop only. A server must never fall back to another owner's session. */
+  multipleAccounts?: boolean;
 }
 
 /** The persistent Mobile Connect link of this desktop. The account service keeps only its hash. */
@@ -120,6 +122,25 @@ interface StoredMobileConnectLink {
   host: MobileConnectHostBinding;
   token: string;
   createdAt: number;
+}
+
+interface SavedAccount {
+  sessionToken: string;
+  user: CentralAuthUser;
+  teamHostTokens: Record<string, string>;
+  mobileConnectLink: StoredMobileConnectLink | null;
+}
+
+function readHostTokens(value: unknown): Record<string, string> {
+  const tokens: Record<string, string> = {};
+  if (isDynamicRecord(value)) {
+    for (const [serverId, token] of Object.entries(value)) {
+      if (/^[0-9a-f-]{36}$/iu.test(serverId) && isString(token) && /^[A-Za-z0-9_-]{32,128}$/u.test(token)) {
+        tokens[serverId.toLowerCase()] = token;
+      }
+    }
+  }
+  return tokens;
 }
 
 const MOBILE_CONNECT_LINK_TOKEN = /^[A-Za-z0-9_-]{32,128}$/u;
@@ -226,6 +247,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   readonly #teamHostTokens = new Map<string, string>();
   /** Belongs to the session that made it: the account service rejects it when that session ends. */
   #mobileConnectLink: StoredMobileConnectLink | null = null;
+  #otherAccounts: SavedAccount[] = [];
   #sessionWrites = Semaphore.makeUnsafe(1);
   /** The account the stored host credentials were issued to, or none while signed out. */
   #sessionAccountId: string | null = null;
@@ -263,6 +285,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       startupRetryDelaysMs: options.startupRetryDelaysMs ?? STARTUP_RETRY_DELAYS_MS,
       emailCodeRequestTimeoutMs: options.emailCodeRequestTimeoutMs ?? EMAIL_CODE_REQUEST_TIMEOUT_MS,
       companySignInBrowser: options.companySignInBrowser ?? null,
+      multipleAccounts: options.multipleAccounts ?? false,
       confirmSessionAtStart: options.confirmSessionAtStart ?? false,
     };
   }
@@ -531,6 +554,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this: CentralAuthManager,
       host: MobileConnectHostBinding | null,
     ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
+      const token = this.#sessionToken;
       const hostId = this.#mobileConnectLink?.host.hostId ?? host?.hostId;
       if (!hostId) return;
       yield* this.#authorizedRequestEffect(
@@ -538,7 +562,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         { method: "DELETE" },
         () => undefined,
       );
-      if (this.#mobileConnectLink?.host.hostId !== hostId) return;
+      if (this.#sessionToken !== token || this.#mobileConnectLink?.host.hostId !== hostId) return;
       this.#mobileConnectLink = null;
       yield* this.#writeStoredSession();
     },
@@ -1641,9 +1665,8 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       Effect.catch(({ cause: error }) =>
         Effect.gen({ self: this }, function* () {
           if (error instanceof AuthApiError && error.status === 401) {
-            yield* this.#clearStoredSessionEffect();
-            yield* this.#rememberWorkosAccount();
-            return this.#setState(this.#signedOut());
+            yield* this.#dropSession(sessionToken);
+            return this.getState();
           }
           return yield* new CentralAuthOperationError({ cause: error });
         }),
@@ -1728,7 +1751,8 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           cause: new Error("The account service returned an invalid sign-in challenge."),
         });
       }
-      if (this.#emailCodeRequest === request) this.#emailCodeRequest = null;
+      if (this.#emailCodeRequest !== request) return this.getState();
+      this.#emailCodeRequest = null;
       return this.#setState({
         status: "code_sent",
         challengeId: result.challengeId,
@@ -1741,6 +1765,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       .pipe(
         Effect.catch(({ cause: error }) =>
           Effect.sync(() => {
+            if (this.#emailCodeRequest !== request) return this.getState();
             if (
               error instanceof AuthApiError &&
               (error.code === "company_sign_in_required" || error.code === "workos_sign_in_required")
@@ -1786,7 +1811,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         const { issue: _previousIssue, ...pendingChallenge } = challenge;
         this.#setState(pendingChallenge);
       }
-      let sessionApplied = false;
+      const verifying = this.#state;
       return yield* Effect.gen({ self: this }, function* () {
         const session = yield* this.#requestEffect(
           "/v1/auth/email/verify",
@@ -1797,30 +1822,20 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           },
           decodeSessionResponse,
         );
-        // Signing in as somebody else without signing out first. The host credentials belong
-        // to the account that was issued them, and must not be filed under this session.
-        if (this.#sessionAccountId !== null && this.#sessionAccountId !== session.user.id) {
-          this.#teamHostTokens.clear();
+        if (verifying !== this.#state) {
+          yield* this.#revokeToken(session.sessionToken);
+          return this.getState();
         }
-        this.#sessionToken = session.sessionToken;
-        this.#mobileConnectLink = null;
-        sessionApplied = true;
-        yield* this.#writeStoredSession();
-        return this.#setState({
-          status: "signed_in",
-          user: this.#resolveUserAvatar(session.user),
-        });
+        yield* this.#applyClaimedSession(session, false);
+        return this.getState();
       }).pipe(
         Effect.catch(({ cause: error }) =>
-          Effect.gen({ self: this }, function* () {
+          Effect.sync(() => {
+            if (this.#state !== verifying) return this.getState();
             if (challenge && error instanceof AuthApiError && error.code === "workos_sign_in_required") {
               this.#workosAccount = true;
               return this.#startCompanySignIn(challenge.email, "workos");
             }
-            // A wrong code or a failed request for a challenge leaves the stored session as it was: the
-            // user can still be signed in to another account, or have a session that only a startup
-            // check failed on.
-            if (sessionApplied || !challenge) yield* this.#clearStoredSessionEffect();
             if (challenge) {
               return this.#setState({
                 ...challenge,
@@ -1942,7 +1957,6 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
         ).pipe(Effect.catch(() => Effect.void));
         return;
       }
-      this.#companySignInCancel = null;
       yield* this.#applyClaimedSession(session);
     }).pipe(Effect.result);
     if (Result.isSuccess(signedIn) || this.#companySignInCancel !== cancel) return;
@@ -2145,31 +2159,123 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
-  /**
-   * Stores the session that a claim gave and signs in. A session that is not stored ends at the next
-   * start, so a failed write fails, and the previous session that the stored file holds is put back.
-   */
-  readonly #applyClaimedSession = Effect.fn("CentralAuth.applyClaimedSession")(function* (
+  #currentAccount(): SavedAccount | null {
+    if (!this.#sessionUser || this.#sessionUser.token !== this.#sessionToken) return null;
+    return {
+      sessionToken: this.#sessionUser.token,
+      user: this.#sessionUser.user,
+      teamHostTokens: Object.fromEntries(this.#teamHostTokens),
+      mobileConnectLink: this.#mobileConnectLink,
+    };
+  }
+
+  listSavedAccounts(): Pick<CentralAuthUser, "id" | "email" | "name">[] {
+    const current = this.#currentAccount();
+    return (current ? [current, ...this.#otherAccounts] : this.#otherAccounts).map(({ user: { id, email, name } }) => ({
+      id,
+      email,
+      name,
+    }));
+  }
+
+  #activate(account: SavedAccount, others: SavedAccount[]) {
+    this.#emailCodeRequest = null;
+    this.#endCompanySignIn();
+    this.#endCompanySignInTest();
+    this.#otherAccounts = others;
+    this.#sessionToken = account.sessionToken;
+    this.#teamHostTokens.clear();
+    for (const [id, token] of Object.entries(account.teamHostTokens)) this.#teamHostTokens.set(id, token);
+    this.#mobileConnectLink = account.mobileConnectLink;
+    return this.#setState({ status: "signed_in", user: account.user });
+  }
+
+  // Write the complete replacement before publishing a different user or changing any credential.
+  readonly #applyClaimedSession = Effect.fn("CentralAuth.applyClaimedSession")(
+    function* (
+      this: CentralAuthManager,
+      session: { sessionToken: string; user: CentralAuthUser },
+      required = true,
+    ): Effect.fn.Return<CentralAuthUser, CentralAuthOperationError, CentralAuthTransport> {
+      const current = this.#currentAccount();
+      const saved = current && this.#options.multipleAccounts ? [current, ...this.#otherAccounts] : this.#otherAccounts;
+      const user = this.#resolveUserAvatar(session.user);
+      const previous = current?.user.id === user.id ? current : saved.find((item) => item.user.id === user.id);
+      const next = {
+        sessionToken: session.sessionToken,
+        user,
+        teamHostTokens: previous?.teamHostTokens ?? {},
+        mobileConnectLink: null,
+      };
+      const others = saved.filter((item) => item.user.id !== user.id && item.sessionToken !== session.sessionToken);
+      yield* this.#writeStoredSessionNow(required || others.length > 0, next, others);
+      this.#activate(next, others);
+      return user;
+    },
+    (operation) => this.#sessionWrites.withPermit(operation).pipe(Effect.uninterruptible),
+  ).bind(this);
+
+  readonly #verifySavedAccount = Effect.fn("CentralAuth.verifySavedAccount")(function* (
     this: CentralAuthManager,
-    session: { sessionToken: string; user: CentralAuthUser },
-  ): Effect.fn.Return<CentralAuthUser, CentralAuthOperationError, CentralAuthTransport> {
-    if (this.#sessionAccountId !== null && this.#sessionAccountId !== session.user.id) {
-      this.#teamHostTokens.clear();
-    }
-    const previousToken = this.#sessionToken;
-    const previousMobileConnectLink = this.#mobileConnectLink;
-    this.#sessionToken = session.sessionToken;
-    this.#mobileConnectLink = null;
-    const stored = yield* this.#writeStoredSession({ required: true }).pipe(Effect.result);
-    if (Result.isFailure(stored)) {
-      this.#sessionToken = previousToken;
-      this.#mobileConnectLink = previousMobileConnectLink;
-      return yield* new CentralAuthOperationError({ cause: stored.failure.cause });
-    }
-    const user = this.#resolveUserAvatar(session.user);
-    this.#setState({ status: "signed_in", user });
-    return user;
+    account: SavedAccount,
+  ): Effect.fn.Return<SavedAccount, CentralAuthOperationError, CentralAuthTransport> {
+    const user = yield* this.#requestEffect(
+      "/v1/me",
+      { method: "GET", headers: { Authorization: `Bearer ${account.sessionToken}` } },
+      decodeCentralAuthUser,
+    );
+    if (user.id !== account.user.id)
+      return yield* new CentralAuthOperationError({
+        cause: new AuthApiError(401, "unauthorized", sourceText("error.auth.signInFirst")),
+      });
+    return { ...account, user: this.#resolveUserAvatar(user) };
   });
+
+  readonly switchAccount = Effect.fn("CentralAuth.switchAccount")(
+    function* (
+      this: CentralAuthManager,
+      id: string,
+    ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
+      const current = this.#currentAccount();
+      if (current?.user.id === id) {
+        this.#activate(current, this.#otherAccounts);
+        return;
+      }
+      const account = this.#otherAccounts.find((item) => item.user.id === id);
+      if (!current || !account)
+        return yield* new CentralAuthOperationError({ cause: new Error("Account unavailable.") });
+      const next = yield* this.#verifySavedAccount(account);
+      const others = [this.#currentAccount() ?? current, ...this.#otherAccounts.filter((item) => item !== account)];
+      yield* this.#writeStoredSessionNow(true, next, others);
+      this.#activate(next, others);
+    },
+    (operation) => this.#owned(this.#sessionWrites.withPermit(operation).pipe(Effect.uninterruptible)),
+  ).bind(this);
+
+  readonly removeAccount = Effect.fn("CentralAuth.removeAccount")(
+    function* (
+      this: CentralAuthManager,
+      id: string,
+    ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
+      if (this.#sessionAccountId === id) {
+        yield* this.logout();
+        return;
+      }
+      const account = this.#otherAccounts.find((item) => item.user.id === id);
+      if (!account) return;
+      yield* this.#dropSession(account.sessionToken);
+      yield* this.#revokeToken(account.sessionToken);
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  #revokeToken(token: string) {
+    return this.#requestEffect(
+      "/v1/auth/logout",
+      { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+      decodeVoid,
+    ).pipe(Effect.ignore);
+  }
 
   readonly logout = Effect.fn("CentralAuth.logout")(
     function* (
@@ -2178,17 +2284,10 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this.#emailCodeRequest = null;
       this.#endCompanySignIn();
       this.#endCompanySignInTest();
-      if (this.#sessionToken) {
-        const attempt8 = yield* Effect.gen({ self: this }, function* () {
-          yield* this.#authorizedRequestEffect("/v1/auth/logout", { method: "POST" }, decodeVoid);
-        }).pipe(Effect.result);
-        if (Result.isFailure(attempt8)) {
-          // Local logout must still remove the session from this device.
-        }
-      }
-      yield* this.#clearStoredSessionEffect();
-      yield* this.#rememberWorkosAccount();
-      return this.#setState(this.#signedOut());
+      const token = this.#sessionToken;
+      yield* this.#dropSession(token);
+      if (token) yield* this.#revokeToken(token);
+      return this.getState();
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -2535,12 +2634,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
           return;
       }
       if (this.#sessionToken !== sessionToken) return;
-      logger.warn("The account service ended the session. This device is signed out.");
-      this.#endCompanySignInTest();
-      yield* this.#clearStoredSessionEffect();
-      yield* this.#rememberWorkosAccount();
-      // A sign-in that runs now shows its own state and replaces the session when it ends.
-      if (this.#state.status === "signed_in") this.#setState(this.#signedOut());
+      yield* this.#dropSession(sessionToken);
     }).pipe(Effect.catch(() => Effect.void));
   }
 
@@ -2551,35 +2645,38 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     };
   }
 
-  #writeStoredSession(options: { required?: boolean } = {}) {
-    return this.#sessionWrites
-      .withPermit(this.#writeStoredSessionNow(options.required === true))
-      .pipe(Effect.uninterruptible);
+  #writeStoredSession() {
+    return this.#sessionWrites.withPermit(this.#writeStoredSessionNow(false)).pipe(Effect.uninterruptible);
   }
 
   readonly #writeStoredSessionNow = Effect.fn("CentralAuth.writeStoredSessionNow")(function* (
     this: CentralAuthManager,
     required: boolean,
+    replacement?: SavedAccount,
+    others = this.#otherAccounts,
+    includeProfile = true,
   ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
-    const sessionToken = this.#sessionToken;
+    const sessionToken = replacement?.sessionToken ?? this.#sessionToken;
     if (!sessionToken) return;
     if (!this.#options.canPersist()) {
       logger.warn("The account session was not stored: secure storage is unavailable.");
       if (!required) return yield* this.#removeOtherStoredSession(sessionToken);
-      yield* authCall(() => rm(this.#options.storagePath, { force: true }));
-      this.#storedSessionToken = null;
       return yield* new CentralAuthOperationError({ cause: new Error("The session could not be stored.") });
     }
     const temporaryPath = `${this.#options.storagePath}.${randomUUID()}.tmp`;
     let stage: StoredSessionStage = "encrypt";
     yield* Effect.gen({ self: this }, function* () {
       // An older version reads only the fields that it knows, so the file stays version 2.
-      const user = this.#sessionUser?.token === sessionToken ? this.#sessionUser.user : null;
+      const user = includeProfile
+        ? (replacement?.user ?? (this.#sessionUser?.token === sessionToken ? this.#sessionUser.user : null))
+        : null;
+      const link = replacement ? replacement.mobileConnectLink : this.#mobileConnectLink;
       const value = JSON.stringify({
         version: 2,
         sessionToken,
-        teamHostTokens: Object.fromEntries(this.#teamHostTokens),
-        ...(this.#mobileConnectLink ? { mobileConnectLink: this.#mobileConnectLink } : {}),
+        teamHostTokens: replacement?.teamHostTokens ?? Object.fromEntries(this.#teamHostTokens),
+        ...(link ? { mobileConnectLink: link } : {}),
+        ...(others.length ? { otherAccounts: others } : {}),
         ...(user ? { user } : {}),
       });
       const encrypted = yield* authDecode(() => this.#options.encrypt(value).toString("base64"));
@@ -2600,18 +2697,46 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     );
   });
 
-  readonly #clearStoredSessionEffect = Effect.fn("CentralAuth.clearStoredSession")(function* (
-    this: CentralAuthManager,
-  ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
-    this.#forgetSession();
-    // Through the same chain as the writes, so a write already in flight cannot put the
-    // file back after it is removed.
-    yield* this.#sessionWrites
-      .withPermit(authCall(() => rm(this.#options.storagePath, { force: true })))
-      .pipe(Effect.uninterruptible);
-    this.#storedSessionToken = null;
-    this.#storedUserJson = null;
-  });
+  readonly #dropSession = Effect.fn("CentralAuth.dropSession")(
+    function* (
+      this: CentralAuthManager,
+      token: string | null,
+    ): Effect.fn.Return<void, CentralAuthOperationError, CentralAuthTransport> {
+      if (token !== this.#sessionToken) {
+        const others = this.#otherAccounts.filter((item) => item.sessionToken !== token);
+        if (others.length === this.#otherAccounts.length) return;
+        yield* this.#writeStoredSessionNow(true, undefined, others);
+        this.#otherAccounts = others;
+        return;
+      }
+      const others = [...this.#otherAccounts];
+      while (others.length) {
+        const candidate = others.shift();
+        if (!candidate) break;
+        const checked = yield* this.#verifySavedAccount(candidate).pipe(Effect.result);
+        if (Result.isFailure(checked)) {
+          const cause = checked.failure.cause;
+          if (cause instanceof AuthApiError && cause.status === 401) continue;
+          // Offline: keep the other sessions but omit the profile, so retry and restart require /me.
+          yield* this.#writeStoredSessionNow(true, candidate, others, false);
+          this.#forgetSession();
+          this.#setInitializationError(cause);
+          return;
+        }
+        yield* this.#writeStoredSessionNow(true, checked.success, others);
+        this.#activate(checked.success, others);
+        return;
+      }
+      this.#endCompanySignInTest();
+      yield* authCall(() => rm(this.#options.storagePath, { force: true }));
+      this.#forgetSession();
+      this.#storedSessionToken = null;
+      this.#storedUserJson = null;
+      yield* this.#rememberWorkosAccount();
+      this.#setState(this.#signedOut());
+    },
+    (operation) => this.#sessionWrites.withPermit(operation).pipe(Effect.uninterruptible),
+  ).bind(this);
 
   /**
    * After a write that failed, keeps a stored file with the same session token: only its host
@@ -2627,6 +2752,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   }
 
   #forgetSession(): void {
+    this.#otherAccounts = [];
     this.#sessionToken = null;
     this.#sessionUser = null;
     this.#sessionAccountId = null;
@@ -2635,6 +2761,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   }
 
   #restoreStoredSession(value: string): void {
+    this.#otherAccounts = [];
     this.#sessionUser = null;
     this.#storedUserJson = null;
     if (!value.trimStart().startsWith("{")) {
@@ -2649,13 +2776,8 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
     }
     this.#sessionToken = stored.sessionToken;
     this.#teamHostTokens.clear();
-    if (isDynamicRecord(stored.teamHostTokens)) {
-      for (const [serverId, token] of Object.entries(stored.teamHostTokens)) {
-        if (/^[0-9a-f-]{36}$/iu.test(serverId) && isString(token) && /^[A-Za-z0-9_-]{32,128}$/u.test(token)) {
-          this.#teamHostTokens.set(serverId.toLowerCase(), token);
-        }
-      }
-    }
+    for (const [id, token] of Object.entries(readHostTokens(stored.teamHostTokens)))
+      this.#teamHostTokens.set(id, token);
     this.#mobileConnectLink = restoreMobileConnectLink(stored.mobileConnectLink);
     // A profile that does not decode is not an error: the start asks the account service as before.
     try {
@@ -2664,6 +2786,27 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
       this.#storedUserJson = JSON.stringify(user);
     } catch {
       this.#sessionUser = null;
+    }
+    if (!this.#options.multipleAccounts || !Array.isArray(stored.otherAccounts)) return;
+    const ids = new Set([this.#sessionUser?.user.id]);
+    const tokens = new Set([stored.sessionToken]);
+    for (const item of stored.otherAccounts) {
+      if (!isDynamicRecord(item) || !isString(item.sessionToken) || !item.sessionToken || tokens.has(item.sessionToken))
+        continue;
+      try {
+        const user = decodeCentralAuthUser(item.user);
+        if (ids.has(user.id)) continue;
+        this.#otherAccounts.push({
+          user,
+          sessionToken: item.sessionToken,
+          teamHostTokens: readHostTokens(item.teamHostTokens),
+          mobileConnectLink: restoreMobileConnectLink(item.mobileConnectLink),
+        });
+        ids.add(user.id);
+        tokens.add(item.sessionToken);
+      } catch {
+        // One unreadable profile must not prevent the remaining accounts from opening.
+      }
     }
   }
 

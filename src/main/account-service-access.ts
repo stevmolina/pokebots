@@ -75,6 +75,7 @@ export function accountMcpClientMetadataUrl(): string | undefined {
 /** The account manager of userData. The caller initializes and disposes it. */
 export function createCentralAuthManager(options: {
   companySignInBrowser?: CompanySignInBrowser;
+  multipleAccounts?: boolean;
   /** A hosted server: see `CentralAuthManagerOptions.confirmSessionAtStart`. */
   confirmSessionAtStart: boolean;
 }): CentralAuthManager {
@@ -87,6 +88,7 @@ export function createCentralAuthManager(options: {
     ...safeStorageCipher("error.app.macSecureStorageUnavailable"),
     keyringChanged: () => secretStorage().madeKeyFile(),
     ...(options.companySignInBrowser ? { companySignInBrowser: options.companySignInBrowser } : {}),
+    multipleAccounts: options.multipleAccounts ?? false,
     confirmSessionAtStart: options.confirmSessionAtStart,
   });
 }

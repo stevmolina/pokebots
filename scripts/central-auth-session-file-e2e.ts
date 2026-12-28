@@ -25,6 +25,7 @@ const HOST_ID = "00000000-0000-4000-8000-000000000001";
 /** While set, `/v1/me` does not answer: the account service is slow or out of reach. */
 let meHold: { seen: () => void; release: Promise<void> } | null = null;
 let meRevoked = false;
+const signedOutAccounts: string[] = [];
 
 function holdMe() {
   let seen = () => {};
@@ -57,6 +58,13 @@ const server = createServer((request, response) => {
       user: { id: "user-2", email: "b@example.com", name: null, avatarUrl: null },
     });
   }
+  if (request.url === "/v1/auth/logout") {
+    signedOutAccounts.push(request.headers.authorization === `Bearer ${NEW_SESSION_TOKEN}` ? "user-2" : "user-1");
+    return answer(204, null);
+  }
+  if (request.url === "/v1/me" && request.headers.authorization === `Bearer ${NEW_SESSION_TOKEN}`) {
+    return answer(200, { id: "user-2", email: "b@example.com", name: null, avatarUrl: null });
+  }
   if (request.headers.authorization !== `Bearer ${SESSION_TOKEN}`) return answer(401, { error: "unauthorized" });
   if (request.url === "/v1/me") {
     const me = () =>
@@ -88,10 +96,18 @@ const stored = Buffer.from(JSON.stringify({ version: 2, sessionToken: SESSION_TO
 const logLines: string[] = [];
 const stopLog = teeLogLines(["central-auth"], (line) => logLines.push(line));
 
-function manager(options: { decrypt?: () => string; encrypt?: () => Buffer; confirmSessionAtStart?: boolean } = {}) {
+function manager(
+  options: {
+    multipleAccounts?: boolean;
+    decrypt?: () => string;
+    encrypt?: () => Buffer;
+    confirmSessionAtStart?: boolean;
+  } = {},
+) {
   return new CentralAuthManager({
     apiUrl: `http://127.0.0.1:${address && typeof address === "object" ? address.port : 0}`,
     storagePath,
+    multipleAccounts: options.multipleAccounts ?? false,
     encrypt: options.encrypt ?? ((value) => Buffer.from(value)),
     decrypt: options.decrypt ?? ((value) => value.toString()),
     ...(options.confirmSessionAtStart === undefined ? {} : { confirmSessionAtStart: options.confirmSessionAtStart }),
@@ -206,7 +222,83 @@ try {
   await runCauseEffect(afterSignIn.dispose());
   assert.equal(results.afterFailedSignInWrite, "signed_out");
 
-  // 6. The account log names each failed stage and holds no token.
+  // 6. Desktop adds a second account without mixing host credentials. Both survive a restart.
+  await writeFile(storagePath, storedWithProfile);
+  const desktop = manager({ multipleAccounts: true });
+  await runCauseEffect(desktop.initialize());
+  await runCauseEffect(desktop.registerRemoteHost({ hostId: HOST_ID, name: "Host", ownerMembershipId: "m-1" }));
+  assert.ok(desktop.hostSiteCredential(HOST_ID));
+  await runCauseEffect(desktop.verifyEmailCode("challenge-2", "123456"));
+  assert.equal(desktop.hostSiteCredential(HOST_ID), null);
+  assert.deepEqual(desktop.listSavedAccounts(), [
+    { id: "user-2", email: "b@example.com", name: null },
+    { id: "user-1", email: "a@example.com", name: null },
+  ]);
+  await runCauseEffect(desktop.dispose());
+  const savedPair = await readFile(storagePath, "utf8");
+
+  const brokenStorage = manager({
+    multipleAccounts: true,
+    encrypt: () => {
+      throw new Error("locked");
+    },
+  });
+  await runCauseEffect(brokenStorage.initialize());
+  await assert.rejects(runCauseEffect(brokenStorage.switchAccount("user-1")));
+  assert.equal(brokenStorage.getSignedInUser().id, "user-2");
+  assert.equal(brokenStorage.hostSiteCredential(HOST_ID), null);
+  await runCauseEffect(brokenStorage.dispose());
+  assert.equal(await readFile(storagePath, "utf8"), savedPair);
+
+  const pair = manager({ multipleAccounts: true });
+  await runCauseEffect(pair.initialize());
+  assert.equal(pair.getSignedInUser().id, "user-2");
+  meRevoked = true;
+  await assert.rejects(runCauseEffect(pair.switchAccount("user-1")));
+  assert.equal(pair.getSignedInUser().id, "user-2");
+  meRevoked = false;
+  await runCauseEffect(pair.switchAccount("user-1"));
+  assert.ok(pair.hostSiteCredential(HOST_ID));
+  results.switched = pair.getSignedInUser().id;
+  assert.equal(results.switched, "user-1");
+  await runCauseEffect(pair.removeAccount("user-2"));
+  assert.deepEqual(signedOutAccounts, ["user-2"]);
+  assert.equal(pair.listSavedAccounts().length, 1);
+  assert.equal(pair.getSignedInUser().id, "user-1");
+  await runCauseEffect(pair.verifyEmailCode("challenge-3", "123456"));
+  await runCauseEffect(pair.logout());
+  results.afterLogout = pair.getSignedInUser().id;
+  assert.equal(results.afterLogout, "user-1");
+  assert.deepEqual(signedOutAccounts, ["user-2", "user-2"]);
+  await runCauseEffect(pair.dispose());
+
+  const remaining = manager({ multipleAccounts: true });
+  await runCauseEffect(remaining.initialize());
+  assert.deepEqual(
+    remaining.listSavedAccounts().map((user) => user.id),
+    ["user-1"],
+  );
+  await runCauseEffect(remaining.logout());
+  assert.equal(remaining.getState().status, "signed_out");
+  await runCauseEffect(remaining.dispose());
+  await assert.rejects(readFile(storagePath), { code: "ENOENT" });
+
+  // Never publish the saved profile of a revoked fallback, even briefly.
+  await writeFile(storagePath, savedPair);
+  const revokedFallback = manager({ multipleAccounts: true });
+  await runCauseEffect(revokedFallback.initialize());
+  meRevoked = true;
+  const published: string[] = [];
+  revokedFallback.on("changed", (state) => {
+    if (state.status === "signed_in") published.push(state.user.id);
+  });
+  await runCauseEffect(revokedFallback.logout());
+  assert.equal(revokedFallback.getState().status, "signed_out");
+  assert.ok(!published.includes("user-1"));
+  await runCauseEffect(revokedFallback.dispose());
+  await assert.rejects(readFile(storagePath), { code: "ENOENT" });
+
+  // 7. The account log names each failed stage and holds no token.
   assert.ok(
     logLines.some((line) => line.includes('"decrypt"')),
     "the decrypt failure must be logged",

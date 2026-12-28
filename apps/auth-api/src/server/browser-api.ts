@@ -164,6 +164,92 @@ function browserSessionToken(request: Request): string | null {
   return token !== null && /^[A-Za-z0-9_-]{20,512}$/u.test(token) ? token : null;
 }
 
+// Keep the released active cookie. Only the server can read or rotate the other sessions.
+// Bound both the cookie size and the number of authentication checks on a request.
+const SAVED_COOKIE = "__Host-openbot-saved";
+const SAVED_LIMIT = 5;
+type BrowserSession = { sessionToken: string; user: AuthUser };
+
+function sessionCookies(sessions: BrowserSession[]): string[] {
+  const cookie = (key: string, value: string) =>
+    `${key}=${value}; ${COOKIE_ATTRIBUTES}; Max-Age=${value ? 34560000 : 0}`;
+  return [
+    cookie(COOKIE, sessions[0]?.sessionToken ?? ""),
+    cookie(
+      SAVED_COOKIE,
+      sessions
+        .slice(1)
+        .map((session) => session.sessionToken)
+        .join("."),
+    ),
+  ];
+}
+
+/** Never accept an account id as proof. Resolve each cookie token against the live session store. */
+const savedSessions = Effect.fn("BrowserApi.savedSessions")(function* (
+  request: Request,
+  services: BrowserApiServices,
+  active: BrowserSession | null,
+) {
+  const sessions = active ? [active] : [];
+  const tokens = cookieValue(request, SAVED_COOKIE)?.split(".", SAVED_LIMIT) ?? [];
+  for (const sessionToken of new Set(tokens)) {
+    if (!/^[A-Za-z0-9_-]{20,512}$/u.test(sessionToken) || sessionToken === active?.sessionToken) continue;
+    const user = yield* services.auth.authenticate(sessionToken);
+    if (user && !sessions.some((session) => session.user.id === user.id)) sessions.push({ sessionToken, user });
+  }
+  return sessions;
+});
+
+const signInCookies = Effect.fn("BrowserApi.signInCookies")(function* (
+  request: Request,
+  services: BrowserApiServices,
+  next: BrowserSession,
+) {
+  const sessionToken = browserSessionToken(request);
+  const user = sessionToken ? yield* services.auth.authenticate(sessionToken) : null;
+  const previous = yield* savedSessions(request, services, sessionToken && user ? { sessionToken, user } : null);
+  const sessions = [next];
+  for (const session of previous) {
+    if (session.user.id === next.user.id) {
+      if (session.sessionToken !== next.sessionToken)
+        yield* services.remote.endAccountSession(session.user.id, yield* sha256(session.sessionToken));
+    } else sessions.push(session);
+  }
+  if (sessions.length > SAVED_LIMIT + 1) {
+    // A concurrent sign-in can fill the last slot. Never evict a saved account.
+    yield* services.remote.endAccountSession(next.user.id, yield* sha256(next.sessionToken));
+    return null;
+  }
+  return sessionCookies(sessions);
+});
+
+const manageBrowserAccounts = Effect.fn("BrowserApi.manageAccounts")(function* (
+  request: Request,
+  path: string,
+  services: BrowserApiServices,
+  active: BrowserSession | null,
+) {
+  const sessions = yield* savedSessions(request, services, active);
+  if (path === "accounts") {
+    return json({ accounts: sessions.map(({ user: { id, email, name } }) => ({ id, email, name })) });
+  }
+  if (path === "accounts/switch") {
+    const id = yield* requiredString(yield* readJsonObject(request), "id");
+    const index = sessions.findIndex(({ user }) => user.id === id);
+    const selected = sessions[index];
+    if (!selected) return failure(404, "sign_in_required", sourceText("error.auth.signInRequired"));
+    sessions.splice(index, 1);
+    sessions.unshift(selected);
+  } else if (path === "logout" && active) {
+    yield* services.remote.endAccountSession(active.user.id, yield* sha256(active.sessionToken));
+    sessions.shift();
+  }
+  const response = json({ signedOut: path === "logout", user: sessions[0]?.user ?? null });
+  for (const cookie of sessionCookies(sessions)) response.headers.append("Set-Cookie", cookie);
+  return response;
+});
+
 const METHODS: ReadonlySet<string> = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const AVATAR_PATH = "v1/me/avatar";
 
@@ -239,6 +325,7 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
   const cookies = [`${COMPANY_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`];
   const back = (error?: string) => {
     const target = new URL("/app", url.origin);
+    if (!error && browserSessionToken(request)) target.searchParams.set("accountChanged", "1");
     if (error) target.searchParams.set(WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM, error);
     const headers = new Headers({
       Location: target.toString(),
@@ -261,12 +348,9 @@ const finishCompanySignIn = Effect.fn("BrowserApi.finishCompanySignIn")(function
       Effect.catchTag("CompanySignInError", (refusal) => Effect.succeed({ error: refusal.code })),
     );
   if ("error" in result) return back(result.error);
-  const previous = browserSessionToken(request);
-  if (previous) {
-    const user = yield* services.auth.authenticate(previous);
-    if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
-  }
-  cookies.push(`${COOKIE}=${result.session.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+  const updated = yield* signInCookies(request, services, result.session);
+  if (!updated) return back("browser_account_limit");
+  cookies.push(...updated);
   return back();
 });
 
@@ -286,6 +370,7 @@ const finishWorkosSignIn = Effect.fn("BrowserApi.finishWorkosSignIn")(function* 
   const cookies = [`${WORKOS_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`];
   const back = (error?: string) => {
     const target = new URL("/app", url.origin);
+    if (!error && browserSessionToken(request)) target.searchParams.set("accountChanged", "1");
     if (error) target.searchParams.set("workosSignInError", error);
     const headers = new Headers({
       Location: target.toString(),
@@ -307,12 +392,9 @@ const finishWorkosSignIn = Effect.fn("BrowserApi.finishWorkosSignIn")(function* 
     Effect.catch(() => Effect.succeed({ error: "workos_sign_in_failed" })),
   );
   if ("error" in result) return back(result.error);
-  const previous = browserSessionToken(request);
-  if (previous) {
-    const user = yield* services.auth.authenticate(previous);
-    if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
-  }
-  cookies.push(`${COOKIE}=${result.session.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+  const updated = yield* signInCookies(request, services, result.session);
+  if (!updated) return back("browser_account_limit");
+  cookies.push(...updated);
   return back();
 });
 
@@ -340,13 +422,10 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
       surface: "web",
       firstTouch: requestFirstTouch(body.firstTouch),
     });
-    const previous = browserSessionToken(request);
-    if (previous) {
-      const user = yield* services.auth.authenticate(previous);
-      if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
-    }
     const response = json({ user: result.user });
-    response.headers.set("Set-Cookie", `${COOKIE}=${result.sessionToken}; ${COOKIE_ATTRIBUTES}; Max-Age=34560000`);
+    const updated = yield* signInCookies(request, services, result);
+    if (!updated) return failure(409, "browser_account_limit", sourceText("error.auth.serviceError"));
+    for (const cookie of updated) response.headers.append("Set-Cookie", cookie);
     return response;
   }
   if (path === "workos/start" && request.method === "GET") return json({ enabled: services.workosEnabled });
@@ -428,13 +507,23 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   }
   const token = browserSessionToken(request);
   const user = token ? yield* services.auth.authenticate(token) : null;
-  if (path === "logout" && request.method === "POST") {
-    if (token && user) yield* services.remote.endAccountSession(user.id, yield* sha256(token));
-    const response = json({ signedOut: true });
-    response.headers.set("Set-Cookie", `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
+  // An old tab must not run a pending command as the account that another tab just selected.
+  const expected = request.headers.get("X-OpenBot-Account");
+  if (expected && user && expected !== user.id) {
+    const response = failure(409, "account_changed", sourceText("error.auth.signInRequired"));
+    response.headers.set("X-OpenBot-Account-Changed", "1");
     return response;
   }
-  if (!token || !user) return failure(401, "sign_in_required", "Sign in is required.");
+  if (
+    (path === "accounts" && request.method === "GET") ||
+    (request.method === "POST" && ["logout", "accounts/switch", "accounts/restore"].includes(path))
+  )
+    return yield* manageBrowserAccounts(request, path, services, token && user ? { sessionToken: token, user } : null);
+  if (!token || !user) {
+    const response = failure(401, "sign_in_required", "Sign in is required.");
+    if (path === "session" && cookieValue(request, SAVED_COOKIE)) response.headers.set("X-OpenBot-Saved", "1");
+    return response;
+  }
   if (path === "integration-link/start" && request.method === "POST" && services.integrationLinkStart)
     return json(yield* services.integrationLinkStart(request, user.id, token));
   if (path === "session" && request.method === "GET") return json({ user });

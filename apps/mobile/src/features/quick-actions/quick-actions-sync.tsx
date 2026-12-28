@@ -85,7 +85,7 @@ export function QuickActionsSync({
   return null;
 }
 
-function readRecentAgents(key: string): RecentAgent[] | null {
+export function readRecentAgents(key: string): RecentAgent[] | null {
   try {
     // A notification button starts the app while the phone is locked, and these items open after the first unlock.
     return decodeRecentAgents(LockedKeychain.getItem(key));

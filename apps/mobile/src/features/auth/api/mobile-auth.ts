@@ -26,6 +26,13 @@ import * as LockedKeychain from "../../../shared/lib/locked-keychain";
 // Relative: the Node test project resolves no `@/` path that the test does not mock.
 import { fetch } from "../../support/model/logged-fetch";
 import { companySignInReturnParams } from "../model/company-sign-in-return";
+import {
+  accountKey,
+  activateAccount,
+  decodeAccounts,
+  encodeAccounts,
+  type MobileAccount,
+} from "../model/mobile-accounts";
 
 const MOBILE_SESSION_KEY = "openbot.mobile.session.v1";
 const MOBILE_REVOCATIONS_KEY = "openbot.mobile.pending-revocations.v1";
@@ -85,7 +92,7 @@ async function redeemMobileConnectSession(value: string): Promise<MobileSession>
   const current = await serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(true));
   // A QR screen can still be finishing its animation after credentials are saved.
   // Protect that handoff too, before its caller updates the React session context.
-  if (current) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
+  if (current && !addingTo(current)) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
 
   let response: Response;
   let body: unknown;
@@ -120,7 +127,7 @@ async function redeemMobileConnectSession(value: string): Promise<MobileSession>
 
   const session = decodeMobileSession(body, payload.apiUrl, null);
   session.host = validateMobileConnectHostBinding(payload.host, session.host);
-  await saveMobileSession(session);
+  await saveMobileSession(session, current);
   return session;
 }
 
@@ -206,7 +213,7 @@ export async function verifyMobileEmailCode(challengeId: string, code: string): 
     }
     void retryMobileSessionRevocations();
     const current = await serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(true));
-    if (current) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
+    if (current && !addingTo(current)) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
     const device = await mobileDeviceIdentity();
     const apiUrl = mobileAccountApiUrl();
     const { response, body } = await mobileEmailRequest("/v1/mobile-auth/email/verify", {
@@ -218,7 +225,7 @@ export async function verifyMobileEmailCode(challengeId: string, code: string): 
     });
     if (!response.ok) throw mobileEmailError(response, body, "mobile.auth.email.error.verifyFailed");
     const session = decodeMobileSession(body, apiUrl, "email");
-    await saveMobileSession(session);
+    await saveMobileSession(session, current);
     return session;
   } finally {
     mobileConnectInFlight = false;
@@ -244,7 +251,7 @@ export async function signInMobileWithCompany(
     }
     void retryMobileSessionRevocations();
     const current = await serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(true));
-    if (current) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
+    if (current && !addingTo(current)) throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
     const verifier = randomToken();
     const clientState = randomToken();
     const challenge = base64Url(
@@ -299,7 +306,7 @@ export async function signInMobileWithCompany(
     if (!response.ok) throw companySignInError(errorCode(body), response, provider);
     // Keep the released external-provider storage marker for WorkOS as well.
     const session = decodeMobileSession(body, apiUrl, "company");
-    await saveMobileSession(session);
+    await saveMobileSession(session, current);
     return session;
   } finally {
     mobileConnectInFlight = false;
@@ -398,6 +405,59 @@ function mobileEmailError(
   );
 }
 
+// Addition is opt-in. The active login stays intact through cancellation, crashes and failed sign-ins.
+let adding: MobileCredential | null = null;
+function addingTo(session: MobileSession) {
+  return adding !== null && sameCredential(adding, session);
+}
+
+export function setAddingAccount(session: MobileSession | null): boolean {
+  if (mobileConnectInFlight) return false;
+  adding = session;
+  return true;
+}
+
+async function writeAccounts(accounts: MobileSession[]) {
+  const encoded = encodeAccounts(accounts);
+  if (encoded) await LockedKeychain.setItemAsync(MOBILE_SESSION_KEY, encoded);
+  else await LockedKeychain.deleteItemAsync(MOBILE_SESSION_KEY);
+}
+
+async function storedAccounts(): Promise<MobileSession[]> {
+  const stored = await LockedKeychain.getItemAsync(MOBILE_SESSION_KEY);
+  if (!stored) return [];
+  const pending = await readPendingRevocations();
+  return decodeAccounts(JSON.parse(stored), decodeStoredMobileSession).filter(
+    (session) => !pending.some((item) => sameCredential(item, session)),
+  );
+}
+
+export function listMobileAccounts(): Promise<MobileAccount[]> {
+  return serializeMobileSessionStorage(async () =>
+    (await storedAccounts()).map(({ apiUrl, user }) => ({ apiUrl, user })),
+  );
+}
+
+export async function switchMobileAccount(current: MobileSession, account: MobileAccount): Promise<MobileSession> {
+  const unavailable = () => new Error(currentText().t("mobile.settings.profile.switchFailed"));
+  function candidate(accounts: MobileSession[]) {
+    const target = accounts.find((item) => accountKey(item) === accountKey(account));
+    if (!target || !accounts[0] || !sameCredential(accounts[0], current) || mobileConnectInFlight) throw unavailable();
+    return target;
+  }
+  const target = await serializeMobileSessionStorage(async () => candidate(await storedAccounts()));
+  // Do not open an expired account's saved chats. Validate outside the storage lock,
+  // then reject a screen that went stale while the request was in flight.
+  const verified = await validateMobileSession(target);
+  if (!verified) throw new MobileSessionExpiredError();
+  return serializeMobileSessionStorage(async () => {
+    const accounts = await storedAccounts();
+    if (!sameCredential(candidate(accounts), verified)) throw unavailable();
+    await writeAccounts(activateAccount(accounts, verified));
+    return verified;
+  });
+}
+
 export async function readMobileSession(): Promise<MobileSession | null> {
   void retryMobileSessionRevocations();
   return serializeMobileSessionStorage(() => readStoredSessionAndRevokeInvalid(false));
@@ -413,15 +473,11 @@ async function readStoredSessionAndRevokeInvalid(requireRevocation: boolean): Pr
   // A keychain that the lock keeps closed does not make the session invalid. Only the stored data can.
   const storedRevocations = await LockedKeychain.getItemAsync(MOBILE_REVOCATIONS_KEY);
   let credential: MobileCredential | null = null;
+  let active: MobileSession;
   try {
     const value = JSON.parse(stored);
     credential = decodeStoredMobileCredential(value);
-    const storedCredential = credential;
-    if (decodePendingRevocations(storedRevocations).some((pending) => sameCredential(pending, storedCredential))) {
-      await LockedKeychain.deleteItemAsync(MOBILE_SESSION_KEY);
-      return null;
-    }
-    return decodeStoredMobileSession(value);
+    active = decodeStoredMobileSession(value);
   } catch {
     if (credential) {
       try {
@@ -436,6 +492,13 @@ async function readStoredSessionAndRevokeInvalid(requireRevocation: boolean): Pr
     await LockedKeychain.deleteItemAsync(MOBILE_SESSION_KEY);
     return null;
   }
+  // Storage failures must not fall through the malformed-session cleanup above.
+  if (decodePendingRevocations(storedRevocations).some((pending) => sameCredential(pending, active))) {
+    const remaining = await storedAccounts();
+    await writeAccounts(remaining);
+    return remaining[0] ?? null;
+  }
+  return active;
 }
 
 export function validateMobileSession(
@@ -459,7 +522,7 @@ async function refreshMobileProfile(session: MobileSession): Promise<MobileSessi
     return { response: request, body: await readResponseBody(request, signal) };
   });
   if (response.status === 401) {
-    await deleteMobileSessionIfCurrent(session.sessionToken);
+    await deleteMobileSessionIfCurrent(session);
     return null;
   }
   if (!response.ok) {
@@ -607,18 +670,23 @@ async function writeMobileProfile(session: MobileSession, change: MobileProfileF
   return updated;
 }
 
-export async function logoutMobileSession(session: MobileSession): Promise<void> {
-  await serializeMobileSessionStorage(async () => {
-    const pending = await readPendingRevocations();
+async function queueRevocations(sessions: MobileSession[]) {
+  const pending = await readPendingRevocations();
+  for (const session of sessions) {
     if (!pending.some((item) => sameCredential(item, session))) {
       pending.push({ apiUrl: session.apiUrl, sessionToken: session.sessionToken });
-      await LockedKeychain.setItemAsync(MOBILE_REVOCATIONS_KEY, JSON.stringify(pending));
-      revocationRetryRequested = true;
     }
-    const stored = await LockedKeychain.getItemAsync(MOBILE_SESSION_KEY);
-    if (stored && sameCredential(decodeStoredMobileCredential(JSON.parse(stored)), session)) {
-      await LockedKeychain.deleteItemAsync(MOBILE_SESSION_KEY);
-    }
+  }
+  await LockedKeychain.setItemAsync(MOBILE_REVOCATIONS_KEY, JSON.stringify(pending));
+  revocationRetryRequested = true;
+}
+
+export async function logoutMobileSession(session: MobileSession, all = false): Promise<void> {
+  await serializeMobileSessionStorage(async () => {
+    const accounts = await storedAccounts();
+    await queueRevocations(all ? accounts : [session]);
+    await writeAccounts(all ? [] : accounts.filter((item) => !sameCredential(item, session)));
+    adding = null;
   });
   void retryMobileSessionRevocations();
 }
@@ -657,6 +725,13 @@ export function retryMobileSessionRevocations(): Promise<void> {
             try {
               await revokeMobileCredential(credential);
               await serializeMobileSessionStorage(async () => {
+                // Complete a local removal interrupted between queuing revocation and saving accounts.
+                const stored = await LockedKeychain.getItemAsync(MOBILE_SESSION_KEY);
+                if (stored) {
+                  const accounts = decodeAccounts(JSON.parse(stored), decodeStoredMobileSession);
+                  if (accounts.some((item) => sameCredential(item, credential)))
+                    await writeAccounts(await storedAccounts());
+                }
                 const remaining = (await readPendingRevocations()).filter((item) => !sameCredential(item, credential));
                 if (remaining.length === 0) {
                   await LockedKeychain.deleteItemAsync(MOBILE_REVOCATIONS_KEY);
@@ -763,7 +838,7 @@ export async function requestMobileAccount<T>(
 
 async function checkMobileAuthorization(response: Response, session: MobileSession): Promise<void> {
   if (response.status !== 401) return;
-  await deleteMobileSessionIfCurrent(session.sessionToken);
+  await deleteMobileSessionIfCurrent(session);
   throw new MobileSessionExpiredError();
 }
 
@@ -795,33 +870,38 @@ async function readResponseBody(response: Response, signal: AbortSignal): Promis
   }
 }
 
-async function saveMobileSession(session: MobileSession): Promise<void> {
-  await serializeMobileSessionStorage(() => LockedKeychain.setItemAsync(MOBILE_SESSION_KEY, JSON.stringify(session)));
+async function saveMobileSession(session: MobileSession, previous: MobileSession | null): Promise<void> {
+  await serializeMobileSessionStorage(async () => {
+    const accounts = await storedAccounts();
+    const expected = previous
+      ? addingTo(previous) && accounts[0] && sameCredential(accounts[0], previous)
+      : accounts.length === 0;
+    if (!expected) {
+      await queueRevocations([session]);
+      throw new Error(currentText().t("mobile.auth.error.alreadySignedIn"));
+    }
+    const replaced = accounts.filter(
+      (item) => accountKey(item) === accountKey(session) && !sameCredential(item, session),
+    );
+    await writeAccounts(activateAccount(accounts, session));
+    adding = null;
+    if (replaced.length) await queueRevocations(replaced).catch(() => undefined);
+  });
+  void retryMobileSessionRevocations();
 }
 
 async function saveMobileSessionIfCurrent(session: MobileSession): Promise<void> {
   await serializeMobileSessionStorage(async () => {
-    const stored = await LockedKeychain.getItemAsync(MOBILE_SESSION_KEY);
-    if (!stored) return;
-    try {
-      if (decodeStoredMobileSession(JSON.parse(stored)).sessionToken !== session.sessionToken) return;
-    } catch {
-      return;
-    }
-    await LockedKeychain.setItemAsync(MOBILE_SESSION_KEY, JSON.stringify(session));
+    const accounts = await storedAccounts();
+    if (accounts[0] && sameCredential(accounts[0], session)) await writeAccounts([session, ...accounts.slice(1)]);
   });
 }
 
-async function deleteMobileSessionIfCurrent(sessionToken: string): Promise<void> {
+async function deleteMobileSessionIfCurrent(session: MobileSession): Promise<void> {
   await serializeMobileSessionStorage(async () => {
-    const stored = await LockedKeychain.getItemAsync(MOBILE_SESSION_KEY);
-    if (!stored) return;
-    try {
-      if (decodeStoredMobileCredential(JSON.parse(stored)).sessionToken !== sessionToken) return;
-    } catch {
-      // Corrupt session data cannot represent a newer valid session while storage operations are serialized.
-    }
-    await LockedKeychain.deleteItemAsync(MOBILE_SESSION_KEY);
+    const accounts = await storedAccounts();
+    const remaining = accounts.filter((item) => !sameCredential(item, session));
+    if (remaining.length !== accounts.length) await writeAccounts(remaining);
   });
 }
 

@@ -8,7 +8,17 @@
  * 2. Connect apps: a grid button that opens the Marketplace modal.
  */
 
-import { ArrowLeft, Button, ChevronRight, DropdownMenu, LayoutGrid, MotionTooltip, UserAvatar } from "@pokebots/ui";
+import {
+  ArrowLeft,
+  Button,
+  Check,
+  ChevronRight,
+  DropdownMenu,
+  LayoutGrid,
+  MotionTooltip,
+  Plus,
+  UserAvatar,
+} from "@pokebots/ui";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useText } from "../../text";
 import { AllMachinesMark } from "../servers/MachineIcon";
@@ -20,6 +30,102 @@ import { SidebarUpdates } from "../updates/SidebarUpdates";
 import { MachineDock } from "./MachineDock";
 import { accountMenuPages, type SidebarPages } from "./sidebar-pages";
 import { useSidebarScope } from "./sidebar-scope";
+
+function AccountMenu(props: {
+  actions: NonNullable<SidebarPages["accountSwitcher"]>;
+  current: SidebarPages["account"];
+}) {
+  const { t } = useText();
+  const [rows, setRows] = createSignal<Awaited<ReturnType<typeof props.actions.listSavedAccounts>>>([]);
+  const [busy, setBusy] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  let generation = 0;
+  async function load() {
+    const request = ++generation;
+    setFailed(false);
+    setRows([]);
+    try {
+      const accounts = await props.actions.listSavedAccounts();
+      if (request === generation) setRows(accounts);
+    } catch {
+      if (request === generation) setFailed(true);
+    }
+  }
+  async function select(id: string) {
+    if (busy()) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await props.actions.switchAccount(id);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <DropdownMenu.Sub
+      overlap
+      onOpenChange={(open: boolean) => {
+        if (open && !busy()) void load();
+      }}
+    >
+      <DropdownMenu.SubTrigger>
+        <span>{t("sidebar.footer.accounts")}</span>
+        <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent
+          class="ui-action-menu agent-context-menu account-choices"
+          aria-label={t("sidebar.footer.accounts")}
+        >
+          <For each={rows()} keyed={(row) => row.id}>
+            {(row) => {
+              const active = () => row().email === props.current?.email;
+              return (
+                <DropdownMenu.Item
+                  class="account-choice"
+                  closeOnSelect={false}
+                  aria-current={active() ? "true" : undefined}
+                  disabled={busy()}
+                  onSelect={() => {
+                    if (!active()) void select(row().id);
+                  }}
+                >
+                  <span class="sidebar-footer-avatar">
+                    <UserAvatar
+                      decorative
+                      user={{ ...row(), avatarUrl: active() ? (props.current?.avatarUrl ?? null) : null }}
+                    />
+                  </span>
+                  <span class="sidebar-footer-meta">
+                    <span class="sidebar-footer-name">{row().name || row().email}</span>
+                    <Show when={row().name}>
+                      <span class="sidebar-footer-sub">{row().email}</span>
+                    </Show>
+                  </span>
+                  <Show when={active()}>
+                    <Check class="ui-menu-trailing size-4" aria-hidden="true" />
+                  </Show>
+                </DropdownMenu.Item>
+              );
+            }}
+          </For>
+          <Show when={failed() || busy() || !rows().length}>
+            <span class="account-choice-status" role="status">
+              {failed() ? t("sidebar.footer.switchFailed") : t("common.loading")}
+            </span>
+          </Show>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item disabled={busy()} onSelectAfterClose={() => props.actions.addAccount()}>
+            <Plus class="size-4" aria-hidden="true" />
+            <span>{t("sidebar.footer.addAccount")}</span>
+          </DropdownMenu.Item>
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  );
+}
 
 /** The share of the busiest provider window, for the Weekly usage row. */
 function usedPercent(pages: SidebarPages): number | null {
@@ -245,8 +351,11 @@ export function SidebarProfileMenu(props: {
               </DropdownMenu.Item>
             )}
           </Show>
-          <Show when={props.pages.onAddAccount || props.pages.onSignOut}>
+          <Show when={props.pages.accountSwitcher || props.pages.onAddAccount || props.pages.onSignOut}>
             <DropdownMenu.Separator />
+            <Show when={props.pages.accountSwitcher}>
+              {(actions) => <AccountMenu actions={actions()} current={account()} />}
+            </Show>
             <Show when={props.pages.onAddAccount}>
               {(add) => (
                 <DropdownMenu.Item onSelectAfterClose={() => add()()}>
