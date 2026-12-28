@@ -55,6 +55,12 @@ export class MailboxSync {
   readonly #hooks: MailboxSyncHooks;
   /** The open side-thread requests of each sender, as its thread list last showed them. */
   #threadRequests = new Map<string, string>();
+  /**
+   * The chat and mailbox versions of each agent at which a reconciliation found nothing to write.
+   * `syncsLive` tells that it still synced the chat in memory. Only memory: the first read after a
+   * start always reconciles, which is what repairs a crash between the chat and the mailbox write.
+   */
+  readonly #reconciled = new Map<string, { version: string; syncsLive: boolean }>();
 
   constructor(options: MailboxSyncOptions) {
     this.#database = options.database;
@@ -182,9 +188,24 @@ export class MailboxSync {
     }
   }
 
+  /**
+   * Repairs the newest stored page of a chat from the mailbox. What it writes depends only on the
+   * stored chat and the mailbox state, so it does nothing while both keep the versions at which it
+   * last had nothing to write. With no version (a change that is not saved, an open transaction) it
+   * always runs.
+   */
   reconcilePersistedMailboxMessages(agent: AgentSummary): void {
     if (!agent.threadId) return;
-    const page = this.#database.readConversationPage(agent.id, agent.threadId, { type: "latest" }, 100);
+    const version = this.#reconciliationVersion(agent.id, agent.threadId);
+    const reconciled = this.#reconciled.get(agent.id);
+    if (version !== null && reconciled?.version === version) {
+      if (reconciled.syncsLive) this.#syncLiveSnapshot(agent.id);
+      return;
+    }
+    this.#reconciled.delete(agent.id);
+    const page = this.#database.readConversationPage(agent.id, agent.threadId, { type: "latest" }, 100, {
+      older: "exists",
+    });
     const persisted: ConversationSnapshot = {
       agentId: page.agentId,
       threadId: page.threadId,
@@ -199,7 +220,10 @@ export class MailboxSync {
       persisted,
       this.#mailbox.conversationMessages(agent.id, oldest === undefined ? {} : { fromCreatedAt: oldest }),
     );
-    if (conversationContentSignature(persisted) === previousSignature) return;
+    if (conversationContentSignature(persisted) === previousSignature) {
+      if (version !== null) this.#reconciled.set(agent.id, { version, syncsLive: false });
+      return;
+    }
     // The signature also changes with key order, which the stored rows keep. Write only the
     // messages that store differently, so a read with no real change writes nothing (#2224).
     const changedMessages = this.#database.changedConversationMessages(agent.threadId, persisted.messages);
@@ -218,15 +242,21 @@ export class MailboxSync {
           messageCount: changedMessages.length,
         },
       });
-    }
-    const live = this.#conversation.snapshot(agent.id);
-    if (live) {
-      const liveOldest = live.messages[0]?.createdAt;
-      this.syncMailboxMessages(
-        live,
-        this.#mailbox.conversationMessages(agent.id, liveOldest === undefined ? {} : { fromCreatedAt: liveOldest }),
-      );
-    }
+    } else if (version !== null) this.#reconciled.set(agent.id, { version, syncsLive: true });
+    this.#syncLiveSnapshot(agent.id);
+  }
+
+  #reconciliationVersion(agentId: string, threadId: string): string | null {
+    // The mailbox state is not merged into an execution thread, so its result says nothing later.
+    if (this.#conversation.isExecutionThread(threadId)) return null;
+    const mailbox = this.#mailbox.conversationVersion();
+    const chat = mailbox === null ? null : this.#database.conversationVersion(agentId, threadId);
+    return chat === null ? null : `${mailbox}:${chat}`;
+  }
+
+  #syncLiveSnapshot(agentId: string): void {
+    const live = this.#conversation.snapshot(agentId);
+    if (live) this.syncMailboxMessages(live);
   }
 
   /**

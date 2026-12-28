@@ -261,6 +261,7 @@ interface ConversationIndexEntry {
  * the main thread of a busy server busy (#11884).
  */
 interface ConversationIndex {
+  version: number;
   state: StoredState;
   messages: StoredMessage[];
   deliveries: StoredDelivery[];
@@ -448,6 +449,7 @@ export class MailboxStore {
    * A change that waits to be saved has row marks, so no index of it is kept.
    */
   #keptConversationIndex: ConversationIndex | undefined;
+  #conversationIndexes = 0;
   /**
    * O(1) lookup index of all drafts, message attachments, and generated attachments in `#state`,
    * invalidated whenever `#persist` or `#clearChanges` runs (and bypassed if unsaved attachment
@@ -2078,12 +2080,24 @@ export class MailboxStore {
   }
 
   /**
+   * Names the saved mailbox state: two calls that give the same version have the same messages,
+   * deliveries, queue positions and reactions. Null while a change waits to be saved.
+   */
+  conversationVersion(): number | null {
+    return this.#hasUnsavedChanges() ? null : this.#conversationIndex().version;
+  }
+
+  #hasUnsavedChanges(): boolean {
+    return Object.values(this.#changes).some((keys) => keys.size > 0);
+  }
+
+  /**
    * The index of the current mailbox state. A change that is not saved yet can still be undone, so
    * the store keeps an index only while no change waits.
    */
   #conversationIndex(): ConversationIndex {
     const state = this.#state;
-    const unsaved = Object.values(this.#changes).some((keys) => keys.size > 0);
+    const unsaved = this.#hasUnsavedChanges();
     const kept = this.#keptConversationIndex;
     if (
       !unsaved &&
@@ -2099,7 +2113,9 @@ export class MailboxStore {
       deliveries.push(delivery);
       deliveriesByMessage.set(delivery.messageId, deliveries);
     }
+    this.#conversationIndexes += 1;
     const index: ConversationIndex = {
+      version: this.#conversationIndexes,
       state,
       messages: state.messages,
       deliveries: state.deliveries,
