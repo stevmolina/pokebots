@@ -6,6 +6,7 @@ import { Portal } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createStore, For, onSettled, Show, untrack } from "solid-js";
 import type { DayMarkerOptions } from "./chat-day-markers";
 import type { ChatVirtualizer } from "./createChatVirtualizer";
+import { TextCache } from "./text-cache";
 
 /**
  * How long the rail's place takes to reach the opened section after a jump from the rail. A fixed
@@ -22,6 +23,12 @@ const MIN_SECTIONS = 2;
 
 /** The most characters of a message that its title or reply keeps. The card cuts longer text with an ellipsis. */
 const LABEL_LENGTH = 160;
+
+/**
+ * The plain text of the messages of the chats that opened. A reply that streams in, or a chat that opens
+ * again, does not read each message again.
+ */
+const labels = new TextCache<string>(2000, 512 * 1024);
 
 /** One part of the transcript: a message the reader wrote and the replies under it. */
 export interface ChatScrollSection {
@@ -69,23 +76,20 @@ export function unloadedHistory(
  * The messages the reader wrote, each with a one-line title as the chat shows it: a mention shows its
  * name and Markdown marks are removed. A message with no text, such as one with only an attachment,
  * opens no section. `reply` gives the text of a reply row; the first one under a message becomes its
- * reply. `labels` keeps the plain text of the last call, so a reply that streams in does not read each
- * message again.
+ * reply.
  */
 export function chatScrollQuestions<Row extends ChatScrollRow>(
   rows: readonly Row[],
   question: (row: Row) => string | undefined,
-  labels: Map<string, string> = new Map(),
   reply?: (row: Row) => string | undefined,
-): { questions: ChatScrollQuestion[]; labels: Map<string, string> } {
+): ChatScrollQuestion[] {
   const questions: ChatScrollQuestion[] = [];
-  const next = new Map<string, string>();
   const plain = (source: string | undefined): string | undefined => {
     // A long paste needs only its start: the card shows one or two lines.
     const text = source?.slice(0, LABEL_LENGTH * 4);
     if (!text) return undefined;
-    const label = next.get(text) ?? labels.get(text) ?? markdownPreviewText(text).slice(0, LABEL_LENGTH);
-    next.set(text, label);
+    const label = labels.get(text) ?? markdownPreviewText(text).slice(0, LABEL_LENGTH);
+    labels.set(text, label);
     return label || undefined;
   };
   // The message the next reply answers. A message with no section has no card, so its reply goes to none.
@@ -102,7 +106,7 @@ export function chatScrollQuestions<Row extends ChatScrollRow>(
     const answer = plain(reply(row));
     if (answer) current.reply = answer;
   });
-  return { questions, labels: next };
+  return questions;
 }
 
 /**
@@ -198,12 +202,7 @@ export function createChatScrollRail<Row extends ChatScrollRow>(options: {
   const { t, format } = useText();
   const [scrollElement, setScrollElement] = createSignal<HTMLElement>();
   // The titles change only with the rows. A new measurement moves the starts, not the titles.
-  let labels = new Map<string, string>();
-  const questions = createMemo(() => {
-    const read = chatScrollQuestions(options.rows(), options.question, labels, options.reply);
-    labels = read.labels;
-    return read.questions;
-  });
+  const questions = createMemo(() => chatScrollQuestions(options.rows(), options.question, options.reply));
   const sections = createMemo(() => {
     const rowCount = options.rows().length;
     return chatScrollSections({

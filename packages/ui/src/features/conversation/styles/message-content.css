@@ -279,13 +279,15 @@
    instruction field takes focus, so the passage keeps one color. */
 :is([data-selection-message-id], [data-selection-file-quote])::selection,
 :is([data-selection-message-id], [data-selection-file-quote]) ::selection,
-::highlight(openbot-message-selection) {
+[data-selection-highlight]::highlight(openbot-message-selection),
+[data-selection-highlight] ::highlight(openbot-message-selection) {
   background: var(--pokebots-accent-strong);
   color: inherit;
 }
 
 /* The passage that a quote points to, after a click on the quote. */
-::highlight(openbot-quote-target) {
+[data-quote-highlight]::highlight(openbot-quote-target),
+[data-quote-highlight] ::highlight(openbot-quote-target) {
   background: var(--pokebots-warning);
   color: var(--pokebots-paper-text);
 }

@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { useText } from "../../text";
 import type { MessageCodeBlock } from "./DataTable";
+import { TextCache } from "./text-cache";
 
 export interface CodeToken {
   text: string;
@@ -21,7 +22,16 @@ interface HighlightedCode {
   lines: CodeLine[];
   /** For each line start, whether the tokenizer had no open token there, so it can start again there. */
   restarts: boolean[];
+  /** The whole block was highlighted at one time, after it stopped to stream. */
+  complete?: boolean;
 }
+
+/**
+ * The highlighted complete blocks. A chat that shows again draws its code one time, in color, and not
+ * first as plain text. The tokens take much more memory than the text, so the budget is small.
+ */
+const highlightedBlocks = new TextCache<HighlightedCode>(200, 256 * 1024);
+const highlightedKey = (code: string, language: ShjLanguage) => `${language}\n${code}`;
 
 const LANGUAGE_ALIASES: Record<string, ShjLanguage> = {
   assembly: "asm",
@@ -141,7 +151,13 @@ export function CodeBlock(props: {
   body?: ((code: JSX.Element) => JSX.Element) | undefined;
 }) {
   const { t } = useText();
-  const [lines, setLines] = createSignal<CodeLine[]>(untrack(() => plainCodeLines(props.block.code)));
+  const [lines, setLines] = createSignal<CodeLine[]>(
+    untrack(() => {
+      const { code, language } = props.block;
+      const kept = props.streaming ? undefined : highlightedBlocks.get(highlightedKey(code, codeLanguage(language)));
+      return kept?.lines ?? plainCodeLines(code);
+    }),
+  );
   const [copied, setCopied] = createSignal(false);
   let highlightRun = 0;
   let highlighted: HighlightedCode | undefined;
@@ -161,16 +177,18 @@ export function CodeBlock(props: {
       const run = ++highlightRun;
       const languageChanged = highlighted !== undefined && highlighted.language !== selectedLanguage;
       if (languageChanged) highlighted = undefined;
+      if (!blockStreaming) highlighted = highlightedBlocks.get(highlightedKey(code, selectedLanguage)) ?? highlighted;
       setLines((current) => reusedCodeLines(code, highlighted?.lines ?? [], languageChanged ? [] : current));
       // Large code blocks (logs, generated files) stay plain text so token-per-span highlighting
       // cannot explode DOM node counts into tens of thousands of spans.
       if (selectedLanguage === "plain" || code.length > 30_000) return;
 
       const source = blockStreaming ? code.slice(0, code.lastIndexOf("\n") + 1) : code;
-      if (blockStreaming && highlighted?.code === source) return;
+      if (highlighted?.code === source && (blockStreaming || highlighted.complete)) return;
       void highlightedCode(source, selectedLanguage, blockStreaming ? highlighted : undefined).then((result) => {
         if (run !== highlightRun) return;
-        highlighted = result;
+        highlighted = blockStreaming ? result : { ...result, complete: true };
+        if (!blockStreaming) highlightedBlocks.set(highlightedKey(code, selectedLanguage), highlighted);
         setLines((current) => reusedCodeLines(code, result.lines, current));
       });
     },

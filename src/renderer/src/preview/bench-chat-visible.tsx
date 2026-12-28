@@ -17,6 +17,7 @@ const number = (name: string, fallback: number) => Number(query.get(name) ?? fal
 const host = createChatBenchHost({
   agents: number("agents", 40),
   messageCharacters: number("messageCharacters", 600),
+  content: query.get("content") === "markdown" ? "markdown" : "plain",
   roundTripMs: number("roundTripMs", 0),
   bitsPerSecond: number("bitsPerSecond", 256_000),
 });

@@ -598,6 +598,7 @@
     "./features/crm/crm-model": "./src/features/crm/crm-model.ts",
     "./features/crm/crm-state": "./src/features/crm/crm-state.ts",
     "./features/crm/crm.css": "./src/features/crm/crm.css",
+    "./features/conversation/text-highlight": "./src/features/conversation/text-highlight.ts",
     "./features/conversation/ConversationHeader": "./src/features/conversation/ConversationHeader.tsx",
     "./features/rooms/RoomsPanel": "./src/features/rooms/RoomsPanel.tsx",
     "./features/brain/BrainPanel": "./src/features/brain/BrainPanel.tsx"

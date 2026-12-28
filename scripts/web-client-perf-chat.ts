@@ -11,6 +11,8 @@
 // While a reply streams, `receivedToPainted` is the time from the event of each part of the text at the
 // client to the first frame in which a person can read that part.
 //
+// `mainThread` is the work of the main thread for one open. It depends less on the graphics of the computer.
+//
 // It finds text only through what the page shows, so the same script measures each revision. A frame counts
 // after the browser finished it. Text that does not show in time is a failure and has no time.
 import assert from "node:assert/strict";
@@ -20,7 +22,7 @@ import { createServer, type Server } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { isDynamicRecord, isNumber } from "@pokebots/contracts/runtime-values";
 import type { Logger } from "@pokebots/logging";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, CDPSession, Page } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const LINKS = {
@@ -28,8 +30,15 @@ const LINKS = {
   slow: { roundTripMs: 280, bitsPerSecond: 256_000 },
 } as const;
 const AGENTS = 40;
-/** The characters of a message. A page of 50 `large` messages is the page of `docs/performance/slow-network.md`. */
-const SIZES = { typical: 600, large: 4_200 } as const;
+/**
+ * The characters of a message. A page of 50 `large` messages is the page of `docs/performance/slow-network.md`.
+ * `markdown` has long answers with headings, lists, code and tables, after short questions.
+ */
+const SIZES = {
+  typical: { characters: 600, content: "plain" },
+  large: { characters: 4_200, content: "plain" },
+  markdown: { characters: 2_400, content: "markdown" },
+} as const;
 /** How long a mouse button stays down in a click. */
 const PRESS_MS = 60;
 const TIMEOUT_MS = 20_000;
@@ -52,6 +61,8 @@ export interface ChatMetric {
 interface OpenReading {
   readable: number | null;
   fresh: number | null;
+  /** The work of the main thread from the mouse press until the chat is idle, with the work of the measurement. */
+  mainThread: number;
 }
 
 interface ChatBenchDriver {
@@ -207,7 +218,8 @@ async function openPage(
     surface: options.surface,
     style: options.style,
     agents: String(AGENTS),
-    messageCharacters: String(SIZES[options.size]),
+    messageCharacters: String(SIZES[options.size].characters),
+    content: SIZES[options.size].content,
     roundTripMs: String(LINKS[options.link].roundTripMs),
     bitsPerSecond: String(LINKS[options.link].bitsPerSecond),
   });
@@ -236,8 +248,14 @@ async function settledRow(page: Page, name: string): Promise<{ x: number; y: num
   }
 }
 
+/** The time that the main thread worked since the page opened. */
+async function mainThreadTime(session: CDPSession): Promise<number> {
+  const { metrics } = await session.send("Performance.getMetrics");
+  return (metrics.find((item) => item.name === "TaskDuration")?.value ?? 0) * 1_000;
+}
+
 /** Clicks a chat in the list as a person does and measures what shows. */
-async function openChat(page: Page, index: number): Promise<OpenReading> {
+async function openChat(page: Page, session: CDPSession, index: number): Promise<OpenReading> {
   const agent = await page.evaluate((at) => globalThis.pokebotsChatBench.agents[at], index);
   assert.ok(agent);
   const point = await settledRow(page, agent.name);
@@ -247,6 +265,7 @@ async function openChat(page: Page, index: number): Promise<OpenReading> {
     { readable: agent.mark, fresh: `${fresh}.` },
     TIMEOUT_MS,
   ] as const);
+  const before = await mainThreadTime(session);
   await page.mouse.down();
   await page.waitForTimeout(PRESS_MS);
   await page.mouse.up();
@@ -257,8 +276,9 @@ async function openChat(page: Page, index: number): Promise<OpenReading> {
   });
   assert.ok(clicked.startsWith(agent.name), `The click for ${agent.name} hit "${clicked}".`);
   await page.evaluate(() => globalThis.pokebotsChatBench.idle());
+  const mainThread = (await mainThreadTime(session)) - before;
   const since = (time: number | null | undefined) => (time === null || time === undefined ? null : time - clickedAt);
-  return { readable: since(times.readable), fresh: since(times.fresh) };
+  return { readable: since(times.readable), fresh: since(times.fresh), mainThread };
 }
 
 async function measureOpens(
@@ -270,21 +290,23 @@ async function measureOpens(
   const readings: OpenReading[] = [];
   while (readings.length < options.samples) {
     const page = await openPage(browser, url, { ...options, style: "natural" });
+    const session = await page.context().newCDPSession(page);
+    await session.send("Performance.enable");
     try {
       const before = readings.length;
       if (options.temperature === "cold") {
         for (let index = 1; index < AGENTS && readings.length < options.samples; index += 1) {
           // The client reads some chats ahead. The next read is then not the first one of the chat.
           if (await page.evaluate((at) => globalThis.pokebotsChatBench.wasServed(at), index)) continue;
-          readings.push(await openChat(page, index));
+          readings.push(await openChat(page, session, index));
         }
       } else {
         const chats = [0, 1, 2, 3, 4];
-        for (const index of chats) await openChat(page, index);
+        for (const index of chats) await openChat(page, session, index);
         while (readings.length < options.samples) {
           const index = chats[readings.length % chats.length] ?? 0;
           assert.ok(await page.evaluate((at) => globalThis.pokebotsChatBench.wasServed(at), index));
-          readings.push(await openChat(page, index));
+          readings.push(await openChat(page, session, index));
         }
       }
       assert.ok(readings.length > before, "No chat was cold: the client read every chat ahead.");
@@ -305,7 +327,9 @@ async function measureReplies(
   const first: (number | null)[] = [];
   const page = await openPage(browser, url, { ...options, size: "typical" });
   try {
-    await openChat(page, 1);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Performance.enable");
+    await openChat(page, session, 1);
     while (parts.length < options.samples) {
       const reply = first.length;
       const reading = await page.evaluate(
@@ -358,8 +382,10 @@ export async function measureChat(
     for (const surface of options.surfaces) {
       for (const [link, size] of [
         ["local", "typical"],
+        ["local", "markdown"],
         ["slow", "typical"],
         ["slow", "large"],
+        ["slow", "markdown"],
       ] as const) {
         for (const temperature of ["warm", "cold"] as const) {
           const name = `${surface}.${link}.${size}.${temperature}`;
@@ -377,6 +403,10 @@ export async function measureChat(
           add(
             `chat.${name}.clickToFresh`,
             readings.map((reading) => reading.fresh),
+          );
+          add(
+            `chat.${name}.mainThread`,
+            readings.map((reading) => reading.mainThread),
           );
         }
       }

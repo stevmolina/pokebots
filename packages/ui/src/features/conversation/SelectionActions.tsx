@@ -12,6 +12,7 @@ import type { Element as SolidElement } from "solid-js";
 import { createEffect, createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
 import { shortcutMatches } from "../shortcuts/shortcut-registry";
+import { clearTextHighlight, showTextHighlight, type TextHighlight } from "./text-highlight";
 
 const MESSAGE_TEXT_SELECTOR = "[data-selection-message-id]";
 /**
@@ -23,7 +24,7 @@ const FILE_TEXT_SELECTOR = "[data-selection-file-quote]";
 const SCOPE_SELECTOR = "[data-selection-scope]";
 const INTERACTIVE_SELECTOR =
   'a, button, input, textarea, select, [contenteditable="true"], [role="button"], .message-citation';
-const HIGHLIGHT_NAME = "openbot-message-selection";
+const SELECTION_HIGHLIGHT: TextHighlight = { name: "openbot-message-selection", mark: "data-selection-highlight" };
 const VIEWPORT_MARGIN = 12;
 const TOOLBAR_GAP = 8;
 
@@ -770,8 +771,7 @@ function selectionCovers(selection: Selection | null, range: Range): boolean {
 
 function installPersistentHighlight(range: Range): boolean {
   try {
-    CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(range));
-    return true;
+    return showTextHighlight(SELECTION_HIGHLIGHT, [range]);
   } catch {
     return false;
   }
@@ -779,7 +779,7 @@ function installPersistentHighlight(range: Range): boolean {
 
 function clearPersistentHighlight(): void {
   try {
-    CSS.highlights.delete(HIGHLIGHT_NAME);
+    clearTextHighlight(SELECTION_HIGHLIGHT);
   } catch {
     return;
   }

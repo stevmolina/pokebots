@@ -1062,9 +1062,10 @@ export function ConversationTimeline() {
               {(virtualRow) => {
                 // The row's own message, found by id: `virtualRow.index` can be stale for a tick.
                 const index = createMemo(() => timelineIndexById().get(virtualRow.key));
-                const message = createMemo(() => {
+                // A row of the chat before keeps its message until it goes, so it does not draw again.
+                const message = createMemo<AgentMessage | undefined>((previous) => {
                   const current = index();
-                  return current === undefined ? undefined : timelineMessages()[current];
+                  return current === undefined ? previous : timelineMessages()[current];
                 });
                 const previousMessage = () => {
                   const current = index();
@@ -1094,9 +1095,10 @@ export function ConversationTimeline() {
                  * so a pause of an hour or more also gets one there. A message with no stored timestamp can only
                  * open the transcript, so it falls back to the time it prints in its footer.
                  */
-                const dayMarker = createMemo(() => {
+                const dayMarker = createMemo<string | null>((shown) => {
                   const current = message();
                   if (!current) return null;
+                  if (index() === undefined) return shown ?? null;
                   if (printsOwnDate(current)) return null;
                   const previous = previousDatedMessage();
                   if (current.createdAt)
@@ -1113,9 +1115,10 @@ export function ConversationTimeline() {
                  * row that draws a marker of its own opens a run, because the marker stands between
                  * it and the message above it.
                  */
-                const continuesRun = createMemo(() => {
+                const continuesRun = createMemo<boolean>((shown) => {
                   const current = message();
                   if (!current) return false;
+                  if (index() === undefined) return shown === true;
                   if (current.id === unreadBoundaryMessageId() || current.actionMarker) return false;
                   const previous = previousMessage();
                   return continuesSenderRun(previous && senderRunRow(previous), senderRunRow(current), {
