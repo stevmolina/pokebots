@@ -2,6 +2,8 @@
 
 The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own Claude, Codex or Antigravity sign-in. For Gemini, install Antigravity, set `OPENBOT_ANTIGRAVITY_PATH` to the absolute path of `agy` in the service environment, sign in as the runner user, then restart the idle runner. A sign-in on the home does not sign in a runner. Only pair machines that you control. The provider can read files and run commands as the runner user.
 
+The runner keeps active sessions for up to 90 seconds after the last confirmed contact if the connection fails. It sends queued output in order when it reconnects. Revoking access or stopping the runner still ends its sessions. A request that lost its response can have reached the home, so the runner does not send it again.
+
 ## Connect the machines
 
 Use an updated home with one enabled owner and no other enabled members. The owner must manage the agent. Only full-access agents can run elsewhere. Existing desktop runners can continue to use v1.

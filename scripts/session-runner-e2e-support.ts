@@ -76,6 +76,10 @@ if (args.includes("--version")) {
   process.stdout.write("2.1.302 (Claude Code)\\n");
   process.exit(0);
 }
+if (args[0] === "auth" && args[1] === "status") {
+  process.stdout.write(JSON.stringify({ loggedIn: true, authMethod: "claude.ai", email: "claude@example.com" }));
+  process.exit(0);
+}
 const option = (name) => {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
   if (index < 0) return null;
@@ -126,6 +130,7 @@ const turn = (message) => {
     if (!fs.existsSync(${JSON.stringify(releaseFile)})) return;
     clearInterval(timer);
     finish(tag);
+    fs.writeFileSync(path.join(${JSON.stringify(root)}, "finished-" + tag), "");
   }, 50);
 };
 log({ event: "start", pid: process.pid, cwd: process.cwd(), resume, sessionId });
@@ -141,7 +146,7 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.type === "control_request")
-      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+      write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models: [{value: ${JSON.stringify(CLAUDE_MODEL)}, displayName: "Claude"}] } } });
     else if (message.type === "user") turn(message);
   }
 });
