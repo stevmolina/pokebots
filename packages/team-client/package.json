@@ -53,6 +53,7 @@
     "./profile-stats": "./src/profile-stats.ts",
     "./plan-limits": "./src/plan-limits.ts",
     "./agent-tasks": "./src/agent-tasks.ts",
+    "./agent-thread-lists": "./src/agent-thread-lists.ts",
     "./chat-state": "./src/chat-state.ts",
     "./chat-lineage": "./src/chat-lineage.ts",
     "./stored-files": "./src/stored-files.ts",

@@ -264,6 +264,11 @@ export interface AgentTasksOptions {
    */
   runtimeSettable: () => boolean;
   refreshPendingRuntime?: () => boolean;
+  /**
+   * The port reads the lists of many agents in one request (`agent-tasks-summaries-v1`), so all
+   * background reads start together.
+   */
+  listsPaged?: () => boolean;
   /** The server says what an agent made each thread for: this computer, or the `agent-thread-purpose-v1` routes. */
   purposed?: () => boolean;
   /**
@@ -305,7 +310,9 @@ export function createAgentTasks(options: AgentTasksOptions) {
     placeable,
   } = options;
   const scopeIsCurrent = createScopeGuard();
-  const backgroundReads = createBackgroundReads(BACKGROUND_LIST_READS);
+  const backgroundReads = createBackgroundReads(() =>
+    untrack(() => options.listsPaged?.()) ? Number.POSITIVE_INFINITY : BACKGROUND_LIST_READS,
+  );
   onCleanup(backgroundReads.clear);
   const [lists, setLists] = options.lists ?? createStore<AgentTaskLists>({ snapshots: {}, unread: {} });
   const [state, setState] = createStore<AgentTasksState>({ conversations: {}, saved: {}, history: {} });

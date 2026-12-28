@@ -1,4 +1,5 @@
 import type { SharedRoomsResult } from "@pokebots/contracts/shared-rooms";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
   createEffect,
@@ -235,8 +236,11 @@ const AllMachines = createSimpleContext({
       if (firstRemote) activity.refresh(firstRemote);
     });
 
-    const threadReads = createBackgroundReads(3);
+    const threadReads = createBackgroundReads(() => 3);
     onCleanup(threadReads.clear);
+    // Main puts these reads in one request for each server, so they start together.
+    const pagedThreadReads = createBackgroundReads(() => Number.POSITIVE_INFINITY);
+    onCleanup(pagedThreadReads.clear);
     createEffect(
       () =>
         active()
@@ -256,6 +260,10 @@ const AllMachines = createSimpleContext({
           }
           const cache = listsFor(server.id);
           const [lists, setLists] = cache;
+          const backgroundReads =
+            server.kind !== "local" && serverSupportsCapability(server, AGENT_TASKS_SUMMARIES_CAPABILITY)
+              ? pagedThreadReads
+              : threadReads;
           for (const agentId of agentIds) {
             // Preserve task lists already populated (either previously in background or while this server was active).
             if (record.agentIds.has(agentId)) continue;
@@ -271,7 +279,7 @@ const AllMachines = createSimpleContext({
               orderedServers().some(
                 (entry) => entry.id === server.id && entry.connectionSequence === server.connectionSequence,
               );
-            threadReads.queue(JSON.stringify([server.id, agentId]), async () => {
+            backgroundReads.queue(JSON.stringify([server.id, agentId]), async () => {
               if (!current()) {
                 trackedRecord.agentIds.delete(agentId);
                 return;

@@ -6,6 +6,7 @@ import type { ConversationMessage, ConversationPage } from "@pokebots/contracts/
 import { isAgentTasksSnapshot, isConversationSnapshot } from "@pokebots/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREADS_ROUTES } from "@pokebots/contracts/team-protocol/agent-threads-v1";
@@ -546,8 +547,14 @@ export interface SavedThreadList {
   complete: boolean;
 }
 
-/** The thread list in the decoded answer of a request or in an event, or null for another answer. */
-export function savedThreadList(answer: unknown): SavedThreadList | null {
+/** The thread lists in the decoded answer of a request or in an event. None for another answer. */
+export function savedThreadLists(answer: unknown): SavedThreadList[] {
+  // `agent-tasks/summaries` gives the lists of many agents.
+  const answers = isDynamicRecord(answer) && Array.isArray(answer.agents) ? answer.agents : [answer];
+  return answers.flatMap((item) => savedThreadList(item) ?? []);
+}
+
+function savedThreadList(answer: unknown): SavedThreadList | null {
   // `agent-tasks/summary` gives the list with other lists of the same threads.
   const snapshot = isDynamicRecord(answer) && "snapshot" in answer ? answer.snapshot : answer;
   if (!isAgentTasksSnapshot(snapshot)) return null;
@@ -557,7 +564,11 @@ export function savedThreadList(answer: unknown): SavedThreadList | null {
 }
 
 export function isThreadListRoute(path: string): boolean {
-  return path === AGENT_TASKS_ROUTES.list || path === AGENT_TASKS_SUMMARY_ROUTES.summary;
+  return (
+    path === AGENT_TASKS_ROUTES.list ||
+    path === AGENT_TASKS_SUMMARY_ROUTES.summary ||
+    path === AGENT_TASKS_SUMMARIES_ROUTES.list
+  );
 }
 
 /**

@@ -37,6 +37,7 @@ import { AGENT_TASK_ACTIVITY_CAPABILITY } from "./agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "./agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CAPABILITY } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "./agent-thread-branches-v1";
@@ -407,6 +408,7 @@ export {
   AGENT_TASK_SUBAGENTS_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
   AGENT_TASKS_CAPABILITY,
+  AGENT_TASKS_SUMMARIES_CAPABILITY,
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_THREAD_BRANCHES_CAPABILITY,
   AGENT_THREAD_FILES_CAPABILITY,
@@ -956,6 +958,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [PULLS_CAPABILITY, V10],
   [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
   [AGENT_STEER_WAITS_CAPABILITY, V10],
+  [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

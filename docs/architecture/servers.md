@@ -817,6 +817,28 @@ connect, resync, agent changes and `queue-invalidated`, and read the full queue 
 user opens its chat. A host without the capability gets the released per-agent reads.
 `scripts/team-api-routes-e2e.ts` checks the route.
 
+### Thread lists of all agents
+
+`agent-tasks-summaries-v1` (protocol 10 only) adds `POST /v1/agent-tasks/summaries`. The agent sidebar
+reads the side threads and the read marks of many agents with it, not two to four requests for each
+agent. The host makes each entry with the function of `agent-tasks-summary-v1`, so both routes give a
+member the same threads. An entry also has the purposes and the pending runtimes of the threads, when the
+member can send a message to the agent.
+
+- A page ends by its size: 16 KB for the first one, 48 KB for the next ones. `nextCursor` is the last
+  agent of the page. An agent that is added, removed or hidden between two pages moves no other agent.
+- An agent whose entry does not fit in one WebRTC frame, or that the host cannot read, is in `omitted`.
+  The client reads it on the released routes.
+- `AgentThreadLists` in `packages/team-client/src/agent-thread-lists.ts` is the client side, for the
+  desktop, the web client and mobile. It puts the agents that are asked for in 30 ms in one request, and
+  has one page in flight for each server. An agent that changes while a page is out goes in the next page,
+  so no call gets an answer that is older than the call. It keeps no list and writes nothing to the disk.
+- A host without the capability gets the released requests for each agent. With `agent-tasks-summary-v1`,
+  the clients use the read marks of that answer and do not read them again.
+
+`scripts/team-api-routes-e2e.ts` checks the route and writes the request and byte counts for 40 agents to
+`thread-list-requests.json`. `scripts/mobile-task-requests-e2e.ts` checks the client side.
+
 ### Messages that wait for a turn
 
 `agent-queue-waits-v1` adds `GET /v1/agent-queue-waits` and the event `queue-waits-changed`, which has

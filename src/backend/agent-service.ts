@@ -7555,6 +7555,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#tasks.snapshot(agentId);
   }
 
+  /** `listTasks` for many agents of one request. Do not keep the result. */
+  taskLists(): (agentId: string) => AgentTasksSnapshot {
+    return this.#tasks.snapshots();
+  }
+
   /** The conversation of one task, for its panel. */
   readTask(agentId: string, taskId: string): ConversationSnapshot {
     return structuredClone(this.#tasks.read(agentId, taskId));
