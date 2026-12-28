@@ -1,3 +1,4 @@
+import { useText } from "../../text";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { GitMerge, GitPullRequest } from "../../icons";
@@ -30,38 +31,46 @@ export function PullRequestFace(props: { pull: PullRequest; agent: AgentProfile 
 
 /** The status line: the GitHub mark and number say what it is, the words say how it is. */
 export function PullRequestStatus(props: { pull: PullRequest }) {
+  const { t } = useText();
+  const label = () => {
+    const key = verdict().title;
+    if (key === "merged" || key === "conflicts") return t(`conversation.pulls.${key}`, { base: props.pull.base });
+    if (key === "running" || key === "failed") return checksLine(props.pull, t);
+    return t(`conversation.pulls.${key}`);
+  };
   const verdict = () => pullRequestVerdict(props.pull);
   return (
     <span class="pull-status" data-tone={verdict().tone}>
-      <span class="pull-tag" title={`Pull request ${props.pull.number} in ${props.pull.repository}`}>
+      <span class="pull-tag" title={`${props.pull.repository}#${props.pull.number}`}>
         <Show when={props.pull.state === "merged"} fallback={<GitPullRequest aria-hidden="true" />}>
           <GitMerge aria-hidden="true" />
         </Show>
         {props.pull.number}
       </span>
-      <span class="pull-status-text">{verdict().title}</span>
+      <span class="pull-status-text">{label()}</span>
     </span>
   );
 }
 
 export function LineCount(props: { additions: number; deletions: number }) {
+  const { locale } = useText();
   return (
     <span class="pull-lines">
       <Show when={props.additions > 0}>
-        <span class="pull-lines-add">+{props.additions.toLocaleString("en")}</span>
+        <span class="pull-lines-add">+{props.additions.toLocaleString(locale())}</span>
       </Show>
       <Show when={props.deletions > 0}>
-        <span class="pull-lines-remove">−{props.deletions.toLocaleString("en")}</span>
+        <span class="pull-lines-remove">−{props.deletions.toLocaleString(locale())}</span>
       </Show>
     </span>
   );
 }
 
-export function checksLine(pull: PullRequest): string {
+export function checksLine(pull: PullRequest, t: ReturnType<typeof useText>["t"]): string {
   const failed = checkCount(pull, "failed");
   const running = checkCount(pull, "running");
   const passed = checkCount(pull, "passed");
-  if (failed > 0) return `${failed} of ${failed + running + passed} checks failed`;
-  if (running > 0) return `${running} checks running`;
-  return `${passed} checks passed`;
+  if (failed) return `${t("conversation.pulls.failed")} · ${failed}/${failed + running + passed}`;
+  if (running) return `${t("conversation.pulls.running")} · ${running}`;
+  return `${t("conversation.pulls.passed")} · ${passed}`;
 }

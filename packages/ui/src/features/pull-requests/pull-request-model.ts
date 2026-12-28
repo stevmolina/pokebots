@@ -7,7 +7,7 @@ export type PullRequestNext = "merge" | "wait" | "fix" | "conflicts" | "none";
 export interface PullRequestVerdict {
   tone: PullRequestTone;
   /** The one line that every surface shows. */
-  title: string;
+  title: "merged" | "closed" | "conflicts" | "failed" | "auto" | "running" | "draft" | "blocked" | "ready";
   next: PullRequestNext;
 }
 
@@ -29,27 +29,26 @@ export function checkCount(pull: PullRequest, state: PullRequestCheckState): num
 
 /** The one sentence about a pull request. The first rule that fits wins, worst news first. */
 export function pullRequestVerdict(pull: PullRequest): PullRequestVerdict {
-  if (pull.state === "merged") return { tone: "merged", title: `It is in ${pull.base} now`, next: "none" };
-  if (pull.state === "closed") return { tone: "quiet", title: "Closed without a merge", next: "none" };
-  if (pull.mergeable === "conflicts")
-    return { tone: "trouble", title: `It clashes with ${pull.base}`, next: "conflicts" };
+  if (pull.state === "merged") return { tone: "merged", title: "merged", next: "none" };
+  if (pull.state === "closed") return { tone: "quiet", title: "closed", next: "none" };
+  if (pull.mergeable === "conflicts") return { tone: "trouble", title: "conflicts", next: "conflicts" };
   const failed = checkCount(pull, "failed");
   const running = checkCount(pull, "running");
   if (failed > 0)
     return {
       tone: "trouble",
-      title: failed === 1 ? "One check needs a fix" : `${failed} checks need a fix`,
+      title: "failed",
       next: "fix",
     };
   if (running > 0)
     return {
       tone: "working",
-      title: pull.autoMerge ? "It merges when the checks pass" : `Checking, ${running} to go`,
+      title: pull.autoMerge ? "auto" : "running",
       next: "wait",
     };
-  if (pull.draft) return { tone: "quiet", title: "Still a draft", next: "none" };
-  if (pull.mergeable === "blocked") return { tone: "quiet", title: "Waiting for a review", next: "none" };
-  return { tone: "ready", title: "Ready when you are", next: "merge" };
+  if (pull.draft) return { tone: "quiet", title: "draft", next: "none" };
+  if (pull.mergeable === "blocked") return { tone: "quiet", title: "blocked", next: "none" };
+  return { tone: "ready", title: "ready", next: "merge" };
 }
 
 /** How far the checks are, from 0 to 1. Skipped checks do not count. */

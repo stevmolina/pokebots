@@ -24,7 +24,6 @@ import {
   diffLines,
   type FileKind,
   fileGroups,
-  type PullRequestGroupId,
   pullRequestGroups,
   pullRequestKey,
   pullRequestMedia,
@@ -39,18 +38,6 @@ import type {
   PullRequestSource,
 } from "./pull-request-types";
 
-const GROUPS: Record<PullRequestGroupId, string> = { you: "Your turn", working: "In progress", done: "Done lately" };
-const FILE_GROUPS: Record<FileKind, string> = {
-  code: "Code",
-  tests: "Tests",
-  docs: "Docs",
-  translations: "Translations",
-};
-const METHODS: Record<PullRequestMergeMethod, string> = {
-  squash: "Squash into one commit",
-  merge: "Keep all commits",
-  rebase: "Rebase",
-};
 type Page = "overview" | "changes" | "activity";
 
 export interface PullRequestPanelProps {
@@ -72,15 +59,16 @@ function useAge() {
 }
 
 export function PullRequestPanel(props: PullRequestPanelProps) {
+  const { t } = useText();
   createEffect(
     () => [props.source, props.selected] as const,
     ([source, key]) => source.watch?.(key ?? ""),
   );
   const pull = createMemo(() => (props.selected ? props.source.find(props.selected) : undefined));
   return (
-    <aside id="pull-request-panel" class="browser-panel pull-panel" aria-label="Pull requests">
+    <aside id="pull-request-panel" class="browser-panel pull-panel" aria-label={t("conversation.sidePanel.pane.pulls")}>
       {props.resizer}
-      <Show when={props.source.status?.()}>{(state) => <p role="status">{state()}</p>}</Show>
+      <Show when={props.source.status?.()}>{(state) => <p role="status">{t(`conversation.pulls.${state()}`)}</p>}</Show>
       {/* Keyed, so another pull request starts at its overview, at the top. */}
       <Show when={pull() ? props.selected : null} keyed fallback={<PullRequestList {...props} />}>
         {(_key) => <Show when={pull()}>{(open) => <PullRequestDetail {...props} pull={open()} />}</Show>}
@@ -90,17 +78,18 @@ export function PullRequestPanel(props: PullRequestPanelProps) {
 }
 
 function PullRequestList(props: PullRequestPanelProps) {
+  const { t } = useText();
   const age = useAge();
   const groups = createMemo(() => pullRequestGroups(props.source.list()));
   return (
     <div class="pull-scroll">
       <Show when={!groups().length && !props.source.status?.()}>
-        <p>No pull requests yet</p>
+        <p>{t("conversation.pulls.empty")}</p>
       </Show>
       <For each={groups()}>
         {(group) => (
           <section class="pull-group">
-            <h3 class="pull-group-title">{GROUPS[group.id]}</h3>
+            <h3 class="pull-group-title">{t(`conversation.pulls.${group.id}`)}</h3>
             <For each={group.items}>
               {(pull) => (
                 <Button
@@ -128,6 +117,7 @@ function PullRequestList(props: PullRequestPanelProps) {
 }
 
 function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest }) {
+  const { t } = useText();
   const [page, setPage] = createSignal<Page>("overview");
   const [checksOpen, setChecksOpen] = createSignal(false);
   const key = () => pullRequestKey(props.pull);
@@ -142,8 +132,8 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="All pull requests"
-          title="All pull requests"
+          aria-label={t("conversation.sidePanel.pane.pulls")}
+          title={t("conversation.sidePanel.pane.pulls")}
           onClick={() => props.onSelect(null)}
         >
           <ArrowLeft aria-hidden="true" />
@@ -152,8 +142,8 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Open on GitHub"
-          title="Open on GitHub"
+          aria-label={t("conversation.pulls.github")}
+          title={t("conversation.pulls.github")}
           onClick={() => props.onOpenLink(props.pull.url)}
         >
           <ExternalLink aria-hidden="true" />
@@ -162,10 +152,10 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
       <div class="pull-scroll">
         <Verdict {...props} onShowChecks={showChecks} />
         <SlidingTabs.Root value={page()} onChange={(value: string) => setPage(value as Page)} class="pull-tabs">
-          <SlidingTabs.List aria-label="Pull request">
-            <SlidingTabs.Trigger value="overview">Overview</SlidingTabs.Trigger>
-            <SlidingTabs.Trigger value="changes">Changes</SlidingTabs.Trigger>
-            <SlidingTabs.Trigger value="activity">Activity</SlidingTabs.Trigger>
+          <SlidingTabs.List aria-label={t("conversation.sidePanel.pane.pulls")}>
+            <SlidingTabs.Trigger value="overview">{t("conversation.pulls.overview")}</SlidingTabs.Trigger>
+            <SlidingTabs.Trigger value="changes">{t("conversation.pulls.changes")}</SlidingTabs.Trigger>
+            <SlidingTabs.Trigger value="activity">{t("conversation.pulls.activity")}</SlidingTabs.Trigger>
           </SlidingTabs.List>
         </SlidingTabs.Root>
         {/* Only the open page is in the DOM: a long diff costs nothing until someone looks at it. */}
@@ -194,10 +184,11 @@ function failedNames(pull: PullRequest): string {
 
 /** The bot, one sentence, and the one thing to do next. */
 function Verdict(props: DetailProps & { onShowChecks: () => void }) {
+  const { t } = useText();
   const [busy, setBusy] = createSignal(false);
   const verdict = createMemo(() => pullRequestVerdict(props.pull));
   const key = () => pullRequestKey(props.pull);
-  const bot = () => props.agent?.name ?? "your bot";
+
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     try {
@@ -216,12 +207,12 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
         <div class="pull-actions">
           <div class="pull-split">
             <Button type="button" class="pull-main-action" disabled={busy()} onClick={() => merge("squash")}>
-              {busy() ? "Merging…" : "Merge"}
+              {busy() ? t("conversation.pulls.loading") : t("conversation.pulls.merge")}
             </Button>
             <DropdownMenu.Root placement="bottom-end" gutter={4}>
               <DropdownMenu.Trigger
                 class={buttonVariants({ class: "pull-split-more" })}
-                aria-label="Other ways to merge"
+                aria-label={t("conversation.pulls.methods")}
                 disabled={busy()}
               >
                 <ChevronDown aria-hidden="true" />
@@ -230,7 +221,9 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
                 <DropdownMenu.Content>
                   <For each={["squash", "merge", "rebase"] as const}>
                     {(method) => (
-                      <DropdownMenu.Item onSelect={() => merge(method)}>{METHODS[method]}</DropdownMenu.Item>
+                      <DropdownMenu.Item onSelect={() => merge(method)}>
+                        {t(`conversation.pulls.${method === "merge" ? "mergeAll" : method}`)}
+                      </DropdownMenu.Item>
                     )}
                   </For>
                 </DropdownMenu.Content>
@@ -241,9 +234,9 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
             type="button"
             variant="ghost"
             class="pull-second"
-            onClick={() => props.onAsk(`Review ${props.pull.url} and tell me in plain words what could break.`)}
+            onClick={() => props.onAsk(`${t("conversation.pulls.review")} · ${props.pull.url}`)}
           >
-            Ask {bot()} to review
+            {t("conversation.pulls.review")}
           </Button>
         </div>
       </Show>
@@ -253,13 +246,13 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
             type="button"
             class="pull-main-action"
             onClick={() =>
-              props.onAsk(`${props.pull.url} has failed checks: ${failedNames(props.pull)}. Find the cause and fix it.`)
+              props.onAsk(`${t("conversation.pulls.fix")} · ${props.pull.url} · ${failedNames(props.pull)}`)
             }
           >
-            Ask {bot()} to fix it
+            {t("conversation.pulls.fix")}
           </Button>
           <Button type="button" variant="ghost" class="pull-second" onClick={() => props.onShowChecks()}>
-            See what failed
+            {t("conversation.pulls.failed")}
           </Button>
         </div>
       </Show>
@@ -268,9 +261,9 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
           <Button
             type="button"
             class="pull-main-action"
-            onClick={() => props.onAsk(`Update ${props.pull.url} with ${props.pull.base} and resolve the conflicts.`)}
+            onClick={() => props.onAsk(`${t("conversation.pulls.resolve")} · ${props.pull.url} ← ${props.pull.base}`)}
           >
-            Ask {bot()} to untangle it
+            {t("conversation.pulls.resolve")}
           </Button>
         </div>
       </Show>
@@ -283,7 +276,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
             disabled={busy()}
             onClick={() => void run(() => props.source.setAutoMerge(key(), !props.pull.autoMerge))}
           >
-            {props.pull.autoMerge ? "Cancel auto-merge" : "Merge when they pass"}
+            {props.pull.autoMerge ? t("conversation.pulls.cancel") : t("conversation.pulls.enable")}
           </Button>
         </div>
       </Show>
@@ -292,6 +285,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
 }
 
 function Overview(props: DetailProps & { checksOpen: boolean; onChecks: () => void }) {
+  const { t } = useText();
   const [full, setFull] = createSignal(false);
   const summary = createMemo(() => pullRequestSummary(props.pull.body));
   const media = createMemo(() => pullRequestMedia(props.pull.body));
@@ -346,7 +340,7 @@ function Overview(props: DetailProps & { checksOpen: boolean; onChecks: () => vo
             onClick={() => props.onChecks()}
           >
             <ChevronRight aria-hidden="true" />
-            {checksLine(props.pull)}
+            {checksLine(props.pull, t)}
           </Button>
           <Show when={props.checksOpen}>
             <Checks {...props} />
@@ -360,7 +354,7 @@ function Overview(props: DetailProps & { checksOpen: boolean; onChecks: () => vo
           onClick={() => setFull(!full())}
         >
           <ChevronRight aria-hidden="true" />
-          Full description
+          {t("conversation.pulls.description")}
         </Button>
         <Show when={full()}>
           <Body text={props.pull.body} {...props} />
@@ -390,6 +384,7 @@ function Body(props: DetailProps & { text: string }) {
 const OPEN_GROUPS: ReadonlySet<FileKind> = new Set(["code"]);
 
 function Changes(props: DetailProps) {
+  const { t } = useText();
   void props.source.files?.(pullRequestKey(props.pull));
   const [closed, setClosed] = createSignal<ReadonlySet<FileKind>>(
     new Set((["code", "tests", "docs", "translations"] as const).filter((kind) => !OPEN_GROUPS.has(kind))),
@@ -404,11 +399,14 @@ function Changes(props: DetailProps) {
   return (
     <div class="pull-page">
       <div class="pull-progress">
-        <span class="pull-branch" title={`${props.pull.head} into ${props.pull.base}`}>
+        <span class="pull-branch" title={`${props.pull.head} → ${props.pull.base}`}>
           {props.pull.head}
         </span>
         <LineCount additions={props.pull.additions} deletions={props.pull.deletions} />
-        <span class="pull-progress-track" title={`${seen().size} of ${props.pull.changedFiles} files seen`}>
+        <span
+          class="pull-progress-track"
+          title={`${t("conversation.pulls.seen")} · ${seen().size}/${props.pull.changedFiles}`}
+        >
           <span style={{ width: `${(100 * seen().size) / Math.max(1, props.pull.changedFiles)}%` }} />
         </span>
       </div>
@@ -423,7 +421,7 @@ function Changes(props: DetailProps) {
               onClick={() => setClosed((set) => toggled(set, group.id))}
             >
               <ChevronRight aria-hidden="true" />
-              {FILE_GROUPS[group.id]} <span class="pull-count">{group.items.length}</span>
+              {t(`conversation.pulls.${group.id}`)} <span class="pull-count">{group.items.length}</span>
             </Button>
             <Show when={!closed().has(group.id)}>
               <For each={group.items}>
@@ -445,6 +443,7 @@ function Changes(props: DetailProps) {
 }
 
 function FileRow(props: DetailProps & { file: PullRequestFile; seen: boolean; onSeen: () => void }) {
+  const { t } = useText();
   const [open, setOpen] = createSignal(false);
   const name = () => props.file.path.slice(props.file.path.lastIndexOf("/") + 1);
   return (
@@ -468,8 +467,8 @@ function FileRow(props: DetailProps & { file: PullRequestFile; seen: boolean; on
           class="pull-seen"
           role="checkbox"
           aria-checked={props.seen ? "true" : "false"}
-          aria-label={`Seen ${name()}`}
-          title={props.seen ? "Seen" : "Mark as seen"}
+          aria-label={`${t("conversation.pulls.mark")} ${name()}`}
+          title={props.seen ? t("conversation.pulls.seen") : t("conversation.pulls.mark")}
           onClick={() => {
             if (!props.seen) setOpen(false);
             props.onSeen();
@@ -486,9 +485,10 @@ function FileRow(props: DetailProps & { file: PullRequestFile; seen: boolean; on
 }
 
 function Diff(props: DetailProps & { file: PullRequestFile }) {
+  const { t } = useText();
   const lines = createMemo(() => diffLines(props.file.patch));
   return (
-    <Show when={props.file.patch} fallback={<p class="pull-empty">GitHub gives no diff for this file.</p>}>
+    <Show when={props.file.patch} fallback={<p class="pull-empty">{t("conversation.pulls.diff")}</p>}>
       <div class="pull-diff">
         <For each={lines()}>
           {(line) => (
@@ -501,11 +501,11 @@ function Diff(props: DetailProps & { file: PullRequestFile }) {
                   variant="ghost"
                   class="pull-line-ask"
                   tabindex={-1}
-                  title="Ask about this line"
-                  aria-label="Ask about this line"
+                  title={t("conversation.pulls.ask")}
+                  aria-label={t("conversation.pulls.ask")}
                   onClick={() =>
                     props.onAsk(
-                      `In ${props.pull.url}, ${props.file.path} line ${line.number}:\n\n\`${line.text.trim()}\`\n\nWhy this?`,
+                      `${props.pull.url} · ${props.file.path}#L${line.number}\n\n\`${line.text.trim()}\`\n\n${t("conversation.pulls.ask")}`,
                     )
                   }
                 >
@@ -521,21 +521,16 @@ function Diff(props: DetailProps & { file: PullRequestFile }) {
 }
 
 const CHECK_ORDER = ["failed", "running", "cancelled", "passed"] as const;
-const CHECK_NEWS: Partial<Record<PullRequestCheck["state"], string>> = {
-  failed: "Failed",
-  running: "Running",
-  cancelled: "Stopped",
-};
-
-function checkTime(check: PullRequestCheck): string {
+function checkTime(check: PullRequestCheck, locale: string): string {
   if (!check.startedAt || !check.completedAt || check.state === "skipped") return "";
   const seconds = Math.round((Date.parse(check.completedAt) - Date.parse(check.startedAt)) / 1000);
   if (seconds < 0) return "";
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return new Intl.NumberFormat(locale, { style: "unit", unit: "second", unitDisplay: "narrow" }).format(seconds);
 }
 
 /** Each check in one row, the worst first. A row opens its log. Only a check with news has a word. */
 function Checks(props: DetailProps) {
+  const { t, locale } = useText();
   const checks = createMemo(() =>
     CHECK_ORDER.flatMap((state) => props.pull.checks.filter((check) => check.state === state)),
   );
@@ -547,13 +542,15 @@ function Checks(props: DetailProps) {
             type="button"
             variant="ghost"
             class="pull-check"
-            title="Open the log"
+            title={t("conversation.pulls.log")}
             disabled={!check.url}
             onClick={() => props.onOpenLink(check.url)}
           >
             <span class="pull-check-name">{check.name}</span>
             <span class="pull-check-time" data-state={check.state}>
-              {CHECK_NEWS[check.state] ?? checkTime(check)}
+              {check.state === "failed" || check.state === "running" || check.state === "cancelled"
+                ? t(`conversation.pulls.${check.state === "cancelled" ? "stopped" : check.state}`)
+                : checkTime(check, locale())}
             </span>
           </Button>
         )}
@@ -570,11 +567,16 @@ interface ActivityEvent {
 }
 
 function Activity(props: DetailProps & { onSend: (body: string) => Promise<void> }) {
+  const { t } = useText();
   const age = useAge();
   const [draft, setDraft] = createSignal("");
   const events = createMemo((): ActivityEvent[] =>
     [
-      { at: props.pull.createdAt, kind: "opened" as const, title: `${props.pull.author} opened it` },
+      {
+        at: props.pull.createdAt,
+        kind: "opened" as const,
+        title: `${props.pull.author} · ${t("conversation.pulls.opened")}`,
+      },
       ...props.pull.commits.map((commit) => ({
         at: commit.at,
         kind: "commit" as const,
@@ -592,7 +594,7 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
             {
               at: props.pull.mergedAt,
               kind: "merged" as const,
-              title: `${props.pull.mergedBy ?? "Someone"} merged it into ${props.pull.base}`,
+              title: `${props.pull.mergedBy ?? "GitHub"} · ${t("conversation.pulls.merged", { base: props.pull.base })}`,
             },
           ]
         : []),
@@ -640,11 +642,11 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
         >
           <input
             value={draft()}
-            placeholder="Comment on GitHub"
-            aria-label="Comment on GitHub"
+            placeholder={t("conversation.pulls.comment")}
+            aria-label={t("conversation.pulls.comment")}
             onInput={(event) => setDraft(event.currentTarget.value)}
           />
-          <Button type="submit" size="icon-sm" aria-label="Send comment" disabled={!draft().trim()}>
+          <Button type="submit" size="icon-sm" aria-label={t("conversation.pulls.send")} disabled={!draft().trim()}>
             <ArrowUp aria-hidden="true" />
           </Button>
         </form>
