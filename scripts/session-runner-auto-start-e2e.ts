@@ -13,6 +13,7 @@ import {
   createHome,
   failureOf,
   finish,
+  HEALTHY_MACHINE,
   type Home,
   installStandIn,
   isAlive,
@@ -118,7 +119,7 @@ function connect() {
           memoryAvailableBytes: runnerMemory,
           diskFreeBytes: 40 * 1_073_741_824,
         }),
-        checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+        checkReadiness: HEALTHY_MACHINE.checkReadiness,
       },
     });
     heartbeat(false);
@@ -208,6 +209,7 @@ async function checkHeadlessPollRecovery(home: Home): Promise<void> {
       token,
       name,
       kind: "server",
+      metricsDeps: HEALTHY_MACHINE,
       onUnauthorized: () => {
         unauthorized = true;
       },

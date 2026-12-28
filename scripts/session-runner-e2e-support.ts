@@ -348,6 +348,16 @@ export function newClaudeClient(): AgentClient {
 
 // ---- the runners ----
 
+/** Readings of a machine with room, so the load of the computer that runs the check holds no turn. */
+export const HEALTHY_MACHINE = {
+  readMachine: async () => ({
+    cpuPercent: 10,
+    memoryAvailableBytes: 8 * 1_073_741_824,
+    diskFreeBytes: 40 * 1_073_741_824,
+  }),
+  checkReadiness: async () => ({ claude: true, codex: false, github: true }),
+};
+
 /** What the host got from a runner on its `out` route, in order, for a test that reads the raw answers. */
 export interface RunnerLink {
   readonly runnerId: string;
@@ -548,7 +558,7 @@ export async function createHome(
       runnerId: () => options.runnerId,
       workRoot: () => workRoot,
       ...(options.now ? { now: options.now } : {}),
-      ...(options.metricsDeps ? { metricsDeps: options.metricsDeps } : {}),
+      metricsDeps: options.metricsDeps ?? HEALTHY_MACHINE,
     });
     // The id the host knows: each server gets its own.
     const link: RunnerLink = {
