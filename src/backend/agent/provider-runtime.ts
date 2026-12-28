@@ -3408,9 +3408,11 @@ export class ProviderRuntime implements ProviderPort {
     }
     this.#runnerClients.delete(client);
     if (this.#hooks.isStopping()) return true;
+    // The hook reads what runs in the sessions of this client, so it is called before they unload.
+    const away = error instanceof RunnerAwayError ? this.#hooks.onRunnerAway?.(agentId, client) : undefined;
     this.#conversation.unloadClientThreads(client);
-    if (error instanceof RunnerAwayError && this.#hooks.onRunnerAway) {
-      Effect.runFork(this.#hooks.onRunnerAway(agentId, client).pipe(Effect.forkIn(this.#scope)));
+    if (away) {
+      Effect.runFork(away.pipe(Effect.forkIn(this.#scope)));
       return true;
     }
     Effect.runFork(this.#hooks.onClientStopped(client).pipe(Effect.forkIn(this.#scope)));

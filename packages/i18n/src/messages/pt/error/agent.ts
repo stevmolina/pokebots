@@ -104,6 +104,7 @@ export const messages = {
   "error.agent.promptCancelled": "{provider} cancelou esta mensagem antes de ela começar. Envie a mensagem novamente.",
   "error.agent.toolLoopStopped":
     "{provider} repetiu muitas vezes uma etapa que falhou, então o Pokebots parou este turno. Envie a mensagem de novo ou escolha outro modelo.",
+  "error.agent.subagentStoppedByUpdate": "A atualização parou este subagente.",
   "error.agent.answerCutOff":
     "O agente parou antes de terminar a resposta, então a resposta não está completa. Envie a mensagem de novo.",
   "error.agent.compactionConnectionLost":

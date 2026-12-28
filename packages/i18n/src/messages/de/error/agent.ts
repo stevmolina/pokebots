@@ -115,6 +115,7 @@ export const messages = {
     "{provider} hat diese Nachricht abgebrochen, bevor sie begann. Sende die Nachricht erneut.",
   "error.agent.toolLoopStopped":
     "{provider} hat einen fehlgeschlagenen Schritt viele Male wiederholt, daher hat Pokebots diesen Durchgang beendet. Sende die Nachricht erneut oder wähle ein anderes Modell.",
+  "error.agent.subagentStoppedByUpdate": "Das Update hat diesen Subagenten angehalten.",
   "error.agent.answerCutOff":
     "Der Agent hat angehalten, bevor er seine Antwort beendet hat, daher ist die Antwort nicht vollständig. Sende die Nachricht erneut.",
   "error.agent.compactionConnectionLost":

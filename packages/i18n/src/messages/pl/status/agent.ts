@@ -118,6 +118,8 @@ export const messages = {
   "status.agent.planContinues": "Plan ma otwarte kroki. Agent kontynuuje ({current} z {limit}).",
   "status.agent.planStopped": "Agent zatrzymał się z otwartymi krokami w planie. Wyślij wiadomość, aby kontynuować.",
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
+  "status.agent.updateWorkNotResumed":
+    "Aktualizacja zatrzymała pracę w tle, która nie została wznowiona samoczynnie. Wyślij wiadomość, aby ją kontynuować.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.updateRestartContinues":
     "Pokebots uruchomił się ponownie, aby zainstalować aktualizację. Agent kontynuuje.",

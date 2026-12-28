@@ -235,7 +235,7 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
-import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "./agent-resume-file";
+import { AGENT_RESUME_FILE, openAgentResume, writeAgentResume } from "./agent-resume-file";
 import { AgentTemplateService } from "./agent-template-service";
 import { HostAnalytics } from "./analytics";
 import { readAnalyticsInstallId } from "./analytics-install-id";
@@ -5282,17 +5282,37 @@ export async function createApplicationServices({
   // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
   let localServersForRestart: LocalServers | null = null;
   let returnsAfterUpdate = false;
-  /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */
+  let cancelResume: (() => void) | null = null;
+  /**
+   * Before a quit into an update: writes what the quit stops, so the next start continues it. False
+   * takes it back.
+   */
   const resumeAgentsAfterRestart = (resume: boolean): void => {
     returnsAfterUpdate = resume;
     service.continueTurnsAfterStop(resume);
     localServersForRestart?.continueTurnsAfterStop(resume);
     try {
-      if (resume) writeAgentResume(agentResumeFile);
-      else clearAgentResume(agentResumeFile);
+      if (!resume) {
+        cancelResume?.();
+        cancelResume = null;
+        return;
+      }
+      const started = performance.now();
+      let work: ReturnType<typeof service.restartSnapshot> = [];
+      try {
+        work = service.restartSnapshot();
+      } catch (error) {
+        // The turns still continue: the next start takes each open one.
+        logger.warn("The work of the agents could not be recorded.", toLogValue(error));
+      }
+      const cancel = writeAgentResume(agentResumeFile, work);
+      cancelResume ??= cancel;
+      logger.info(
+        `The agent resume checkpoint was written in ${Math.round(performance.now() - started)} ms (${work.length} chats).`,
+      );
     } catch (error) {
       // The restart goes on: the turns that it stops then stay interrupted.
-      logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
+      logger.warn(`The agent resume checkpoint could not be changed: ${String(error)}`);
     }
   };
   const sessionRunnerClient =
@@ -5458,7 +5478,8 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      // With the agents that run only background work, so the parent does not update over it.
+      read: () => service.workingAgents({ background: true }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -5714,7 +5735,7 @@ export async function createApplicationServices({
       // The providers start after the computer-use warm-up: it decides whether the MCP entry is
       // there, and a session made while it still probes would keep a command that it can stop.
       yield* service.initialize({
-        continueTurns: takeAgentResume(agentResumeFile, (message) => logger.warn(message)),
+        continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
         rosterLoaded,
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),

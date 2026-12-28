@@ -119,6 +119,8 @@ export const messages = {
     "L’agent s’est arrêté avec des étapes en cours dans son plan. Envoyez un message pour continuer.",
   "status.agent.compactionContinues":
     "La connexion s’est interrompue pendant que l’agent compactait son contexte. L’agent continue.",
+  "status.agent.updateWorkNotResumed":
+    "La mise à jour a arrêté un travail en arrière-plan qui n’a pas repris de lui-même. Envoyez un message pour le reprendre.",
   "status.agent.providerExitContinues": "L’agent s’est arrêté avant de finir sa réponse. L’agent continue.",
   "status.agent.updateRestartContinues": "Pokebots a redémarré pour installer une mise à jour. L’agent continue.",
   "status.agent.branchTitle": "Chat dérivé",

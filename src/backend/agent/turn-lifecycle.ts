@@ -442,6 +442,16 @@ export interface TurnLifecycleOptions {
   hooks: TurnHooks;
 }
 
+export interface LiveSession {
+  agentId: string;
+  providerThreadId: string;
+  /** The running turn, or null. */
+  turnId: string | null;
+  /** The running turn and the turns whose subagents still run. */
+  turnIds: string[];
+  background: boolean;
+}
+
 /**
  * Turn lifecycle: provider notifications in, settled conversation out.
  *
@@ -706,6 +716,36 @@ export class TurnLifecycle {
     return work.slice(-INPUT_LIMITS.agents);
   }
 
+  /**
+   * Each provider session with a running turn or background work, which a restart into an update records.
+   * `background`: subagents or commands run with no turn.
+   */
+  liveSessions(): LiveSession[] {
+    const sessions = new Map<string, LiveSession>();
+    const session = (agentId: string, providerThreadId: string) => {
+      const found = sessions.get(providerThreadId);
+      if (found) return found;
+      const added: LiveSession = { agentId, providerThreadId, turnId: null, turnIds: [], background: false };
+      sessions.set(providerThreadId, added);
+      return added;
+    };
+    const work = (agentId: string, providerThreadId: string, turnId: string) => {
+      const live = session(agentId, providerThreadId);
+      live.turnIds.push(turnId);
+      if (!this.#runningTurns.has(turnId)) live.background = true;
+    };
+    for (const [turnId, turn] of this.#runningTurns) {
+      const live = session(turn.agentId, turn.threadId);
+      live.turnId = turnId;
+      live.turnIds.push(turnId);
+    }
+    for (const [threadId, { agentId }] of this.#waitingThreads) session(agentId, threadId).background = true;
+    for (const [agentId, turns] of this.#subagentTurns)
+      for (const [turnId, { threadId }] of turns) work(agentId, threadId, turnId);
+    for (const { agentId, threadId, turnId } of this.#codexChildren.values()) work(agentId, threadId, turnId);
+    return [...sessions.values()];
+  }
+
   /** Work that can keep writing to an idle chat after its last foreground turn. */
   threadHasTrackedBackgroundWork(agentId: string, threadId: string): boolean {
     const belongsToThread = (providerThreadId: string) =>
@@ -718,6 +758,15 @@ export class TurnLifecycle {
       ) ||
       [...this.#codexChildren.values()].some((parent) => parent.agentId === agentId && belongsToThread(parent.threadId))
     );
+  }
+
+  /** The process of these turns' subagents ended with no report of their end, so they work no more. */
+  forgetSubagents(agentId: string, turnIds: readonly string[]): void {
+    const turns = this.#subagentTurns.get(agentId);
+    let ended = false;
+    for (const turnId of turnIds) ended = turns?.delete(turnId) === true || ended;
+    if (turns?.size === 0) this.#subagentTurns.delete(agentId);
+    if (ended) this.#hooks.emitRuntimeSnapshot();
   }
 
   forgetAgent(agentId: string): void {

@@ -191,7 +191,7 @@ import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
@@ -282,6 +282,13 @@ import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
 import { QueueWaitTracker } from "./agent/queue-waits";
+import {
+  type AgentResume,
+  type CheckpointWork,
+  openTurnsResume,
+  type RestartThread,
+  restartThreadKey,
+} from "./agent/restart-checkpoint";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
 import {
   type RoutineMutationOptions,
@@ -877,6 +884,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #defaultTaskLimit: () => number;
   /** The last turn of each agent's chat that the user stopped. One per agent, so it needs no clean-up. */
   readonly #stoppedTurns = new Map<string, string>();
+  /** Each turn that the user stopped, in any thread, so a restart into an update does not continue it. */
+  readonly #userStoppedTurns = new Set<string>();
 
   /** The agents that asked for a new chat with `start_new_chat`. A restart forgets the request. */
   readonly #requestedNewChats = new Set<string>();
@@ -1396,13 +1405,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
           return this.#recoverTurnsOf(agentId, client);
         },
-        onRunnerAway: (agentId, client) =>
-          Effect.gen({ self: this }, function* () {
+        onRunnerAway: (agentId, client) => {
+          const stopped = this.restartSnapshot(client);
+          return Effect.gen({ self: this }, function* () {
             this.#codexIdleSessions.clientStopped(client);
             yield* this.#warmGenerations.ownerStopped(client);
             this.#boot.continueDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
+            this.#boot.continueRunnerWork(stopped);
+            for (const { agentId: owner, work } of stopped)
+              this.#turn.forgetSubagents(
+                owner,
+                work.flatMap((item) => (item.turnId ? [item.turnId] : [])),
+              );
             yield* this.#recoverTurnsOf(agentId, client);
-          }),
+          });
+        },
         restartsIntoUpdate: () => this.#turnsContinueAfterStop,
         sharedRoot: () => this.#store.sharedRoot,
         isStopping: () => this.#stopping,
@@ -2951,8 +2968,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * the agents with a delivery whose turn has not started. A quit stops this work, so `Cmd + Q` asks
    * for a hold or a second press only while this is not empty.
    */
-  workingAgents(): AgentSummary[] {
-    const working = new Set<string>();
+  workingAgents({ background = false } = {}): AgentSummary[] {
+    const working = new Set<string>(
+      background
+        ? this.#turn
+            .liveSessions()
+            .filter((session) => session.background)
+            .map((session) => session.agentId)
+        : [],
+    );
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (snapshot.activeTurnId) working.add(agentId);
     }
@@ -2996,7 +3020,96 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#routines.hasActiveRuns(limitHeld) || this.#channelRoutines.hasActiveRuns()) reasons.push("routine-run");
     if (this.channels.hasActiveWork()) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
+    if (this.#turn.liveSessions().some((session) => session.background && session.turnId === null))
+      reasons.push("background-work");
     return reasons;
+  }
+
+  /**
+   * What a restart into an update stops in each chat: the turn, its deliveries, and the subagents and
+   * commands that run. Synchronous, because the restart follows. Ids and titles only, no prompt or output.
+   */
+  restartSnapshot(only?: AgentClient): RestartThread[] {
+    const threads = new Map<string, RestartThread>();
+    const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
+    const thread = (agentId: string, threadId: string): RestartThread | null => {
+      const agent = agents.get(agentId);
+      if (!agent) return null;
+      const key = restartThreadKey({ agentId, threadId });
+      const found = threads.get(key);
+      if (found) return found;
+      const provider = agentForThread(this.#store.database, agent, threadId).provider;
+      const added: RestartThread = {
+        agentId,
+        threadId,
+        provider,
+        sessionId: this.#store.database.activeProviderSession(threadId, provider)?.externalSessionId ?? null,
+        turnId: null,
+        deliveryIds: [],
+        work: [],
+      };
+      threads.set(key, added);
+      return added;
+    };
+    const stopped = (agentId: string, threadId: string, turnIds: readonly string[]) => {
+      const taskId = this.#tasks.taskForThread(threadId);
+      const turnId = taskId === null ? this.#stoppedTurns.get(agentId) : this.#tasks.stoppedTurn(taskId);
+      return (
+        (turnId !== undefined && turnId !== null && turnIds.includes(turnId)) ||
+        turnIds.some((id) => this.#userStoppedTurns.has(id)) ||
+        this.#turn.backgroundLaunchStopping(threadId)
+      );
+    };
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      if (only && (!delivery.turnId || this.#turn.deliveryClient(delivery.id, delivery.turnId) !== only)) continue;
+      const threadId = this.#deliveryThreadId(delivery.id) ?? agents.get(delivery.recipientAgentId)?.threadId;
+      const entry = threadId ? thread(delivery.recipientAgentId, threadId) : null;
+      if (!entry) continue;
+      entry.deliveryIds.push(delivery.id);
+      entry.turnId = delivery.turnId;
+      if (delivery.turnId && stopped(entry.agentId, entry.threadId, [delivery.turnId])) entry.stopped = true;
+    }
+    for (const session of this.#turn.liveSessions()) {
+      if (only && this.#conversation.openClientFor(session.providerThreadId) !== only) continue;
+      const entry = thread(
+        session.agentId,
+        this.#conversation.publicThreadId(session.agentId, session.providerThreadId),
+      );
+      if (!entry) continue;
+      entry.sessionId = session.providerThreadId;
+      entry.turnId = session.turnId ?? entry.turnId;
+      if (session.background) entry.background = true;
+      if (stopped(entry.agentId, entry.threadId, session.turnIds)) entry.stopped = true;
+      const messages = this.#conversation.ensureSnapshot(session.agentId, session.providerThreadId).messages;
+      const cards = messages.flatMap((message) =>
+        (message.subagents ?? [])
+          .filter((subagent) => subagent.status === "running")
+          .map((subagent) => ({ subagent, turnId: message.turnId ?? null })),
+      );
+      const client = this.#conversation.openClientFor(session.providerThreadId);
+      const reported: CheckpointWork[] = (client?.runningBackgroundWork?.(session.providerThreadId) ?? []).map(
+        (item) => ({
+          ...item,
+          turnId: cards.find((card) => card.subagent.id === item.toolUseId)?.turnId ?? null,
+        }),
+      );
+      // A card that the provider does not name is all that a provider without that report has.
+      const unreported: CheckpointWork[] = cards
+        .filter(({ subagent }) => !reported.some((item) => item.toolUseId === subagent.id))
+        .map(({ subagent, turnId }) => ({
+          kind: "subagent",
+          taskId: subagent.id,
+          toolUseId: subagent.id,
+          title: subagent.title,
+          turnId,
+          // The id of a Codex subagent's card is its thread id.
+          ...(entry.provider === "codex" ? {} : { unnamed: true as const }),
+        }));
+      for (const item of [...reported, ...unreported])
+        if (!entry.work.some((known) => known.taskId === item.taskId))
+          entry.work.push({ ...item, title: redactText(this.#mcp.redact(item.title)).slice(0, 300) });
+    }
+    return [...threads.values()];
   }
 
   /**
@@ -6179,7 +6292,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
-      continueTurns?: boolean | undefined;
+      continueTurns?: boolean | AgentResume | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -6235,7 +6348,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("recover agent state", () => {
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();
-      this.#boot.recoverPersistedTurns(options.continueTurns);
+      this.#boot.recoverPersistedTurns(
+        options.continueTurns === true ? openTurnsResume() : options.continueTurns || undefined,
+      );
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -9408,6 +9523,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #stopTurn(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
       if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
+      this.#userStoppedTurns.add(turnId);
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       // A Stop also ends the automatic plan continuation of its lane. A channel turn has none.
       const endContinuation =

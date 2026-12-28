@@ -9,9 +9,13 @@
 // computer that does not come back gives the offline error and runs nothing; a home with no capability, a
 // home that does not answer and an app with no pause end the turn as before, and the first holds the
 // quit; a home that restarts into an update continues the turn on the computer one time.
+//
+// And for a subagent that runs in the background on the computer: the computer reports active work, the
+// agent continues one time in the same session after either side restarts, and a Stop continues nothing.
 // `bun run test:session-runner-pause`. Writes .openbot-build/session-runner-pause-e2e/report.json.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { openAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
 import {
   createAgent,
   createHome,
@@ -69,6 +73,23 @@ async function startWork(agentId: string, runner: RunnerLink, tag: string) {
       .find((candidate) => candidate.text.includes(`[turn:${tag}]`) && candidate.status === "running"),
   );
   return { task, turn, deliveryId: delivery.id };
+}
+
+/** The subagent cards of a side thread. */
+const cards = (agentId: string, taskId: string) =>
+  h.service.readTask(agentId, taskId).messages.flatMap((message) => message.subagents ?? []);
+
+/** Starts a side thread on the runner whose turn starts a background subagent, and waits for its card. */
+async function startSurvey(agentId: string, runner: RunnerLink, tag: string, rest = "") {
+  const task = await runCauseEffect(
+    h.service.startTask({ agentId, text: `[turn:${tag}] [spawn]${rest} Survey.`, runOn: runner.runnerId }),
+  );
+  const turn = await waitFor(`${tag} to run`, () => turnLog().find((entry) => entry.tag === tag));
+  await waitFor(`the subagent of ${tag}`, () => cards(agentId, task.id).some((card) => card.status === "running"));
+  const delivery = await waitFor(`the delivery of ${tag}`, () =>
+    h.service.readTask(agentId, task.id).messages.find((message) => message.text.includes(`[turn:${tag}]`)),
+  );
+  return { taskId: task.id, turn, deliveryId: delivery.id };
 }
 
 const statusOf = (deliveryId: string) => h.mailbox.getDelivery(deliveryId)?.delivery.status;
@@ -168,6 +189,101 @@ try {
     assert.equal(turnLog().filter((turn) => turn.tag === "p1").length, 1);
     pass("a message whose session was opening when the computer left runs one time after its return");
     await again.client.dispose();
+  }
+
+  // ---- only a background subagent runs on the computer when it leaves for its update ----
+  {
+    const app = startApp("runner-background-0008");
+    const work = await startSurvey(agent.id, app, "b1");
+    assert.equal(await ended(work.deliveryId), "completed");
+    await settle();
+    assert.equal(app.client.hasActiveWork(), true, "An automatic update of the computer waits.");
+    assert.equal(app.client.runsWorkWithoutPause(), false, "A manual update does not wait.");
+    const before = notes().length;
+    await app.client.dispose({ returnsAfterUpdate: true });
+    await waitFor("the continuation to wait", () => waitsToContinue(work.deliveryId));
+    const starts = workStarts();
+    await settle();
+    assert.equal(workStarts(), starts, "The continuation waits for the computer.");
+    const again = startApp("runner-background-0008");
+    assert.equal(await ended(work.deliveryId), "completed");
+    await settle();
+    const continued = notes().slice(before);
+    assert.equal(continued.length, 1, "The background work continues one time.");
+    assert.equal(continued[0]?.resume, work.turn.sessionId, "In the same provider session.");
+    assert.equal(continued[0]?.cwd, work.turn.cwd, "In the same work folder of the computer.");
+    const note = continued[0]?.blocks.join("\n") ?? "";
+    assert.ok(note.includes("Your last turn had ended"));
+    assert.ok(note.includes('"Survey b1", tool call id toolu_'), "The note does not give a wrong resume id.");
+    const [card] = cards(agent.id, work.taskId);
+    assert.equal(card?.status, "stopped");
+    assert.ok(card?.error?.includes("update"), "The card says that the update stopped it.");
+    assert.ok(!h.service.hasActiveWork().includes("background-work"));
+    pass("background work on a computer that restarts into an update continues one time, in the same session");
+    await again.client.dispose();
+  }
+
+  // ---- a cut turn on the computer names its subagent ----
+  {
+    const app = startApp("runner-cut-0009");
+    const work = await startSurvey(agent.id, app, "c1", " [wait]");
+    const before = notes().length;
+    await app.client.dispose({ returnsAfterUpdate: true });
+    await waitFor("the turn to wait", () => waitsToContinue(work.deliveryId));
+    const again = startApp("runner-cut-0009");
+    assert.equal(await ended(work.deliveryId), "completed");
+    await settle();
+    const continued = notes().slice(before);
+    assert.equal(continued.length, 1, "The turn continues one time.");
+    assert.ok(continued[0]?.blocks.join("\n").includes('"Survey c1", tool call id toolu_'));
+    pass("a cut turn on the computer continues one time and names its subagent");
+    await again.client.dispose();
+  }
+
+  // ---- the user stops the turn just before the computer leaves ----
+  {
+    const app = startApp("runner-stopped-0010");
+    const work = await startSurvey(agent.id, app, "u1", " [wait]");
+    const turnId = h.mailbox.getDelivery(work.deliveryId)?.delivery.turnId;
+    assert.ok(turnId);
+    const { threadId } = h.service.readTask(agent.id, work.taskId);
+    const before = notes().length;
+    const stopping = runCauseEffect(h.service.interrupt(agent.id, turnId, threadId ?? undefined)).catch(() => {});
+    await app.client.dispose({ returnsAfterUpdate: true });
+    await stopping;
+    const again = startApp("runner-stopped-0010");
+    await ended(work.deliveryId);
+    await settle();
+    assert.equal(notes().length, before, "A stopped turn does not continue.");
+    pass("a turn that the user stopped does not continue after the computer returns");
+    await again.client.dispose();
+  }
+
+  // ---- the home restarts into an update while only a subagent runs on the computer ----
+  {
+    const app = startApp("runner-home-background-0011");
+    const work = await startSurvey(agent.id, app, "g1");
+    assert.equal(await ended(work.deliveryId), "completed");
+    await settle();
+    const before = notes().length;
+    const agentIds = h.agentIds;
+    const resumeFile = join(root, "agent-resume.json");
+    // As the app does: the checkpoint is written before anything stops.
+    writeAgentResume(resumeFile, h.service.restartSnapshot());
+    await h.close({ restarts: true });
+    const resume = openAgentResume(resumeFile, () => {});
+    assert.ok(resume);
+    h = await createHome({ awayMs: AWAY_MS, storePath, continueTurns: resume, agentIds });
+    await waitFor("the continuation to wait", () => waitsToContinue(work.deliveryId));
+    await settle();
+    assert.equal(notes().length, before, "The home waits for the computer.");
+    startApp("runner-home-background-0011");
+    assert.equal(await ended(work.deliveryId), "completed");
+    await settle();
+    const continued = notes().slice(before);
+    assert.equal(continued.length, 1, "The background work continues one time.");
+    assert.equal(continued[0]?.resume, work.turn.sessionId, "In the same provider session.");
+    pass("a home that restarts into an update continues the background work on the computer one time");
   }
 
   // ---- the computer does not come back ----

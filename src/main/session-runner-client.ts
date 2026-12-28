@@ -241,7 +241,17 @@ export class SessionRunnerClient {
 
   /** A turn outlives the reply to turn/start. Keep its final messages until the host receives them. */
   hasActiveWork(): boolean {
-    return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0;
+    return this.#pendingCalls > 0 || this.#activeTurns > 0 || this.#queues.size > 0 || this.#runsBackgroundWork();
+  }
+
+  /** Subagents and commands that run with no turn. Only an automatic update waits for them. */
+  #runsBackgroundWork(): boolean {
+    return [...this.#sessions.values()].some((sessions) =>
+      [...sessions.values()].some(
+        ({ client, externalThreadId }) =>
+          externalThreadId !== null && (client.runningBackgroundWork?.(externalThreadId).length ?? 0) > 0,
+      ),
+    );
   }
 
   /**

@@ -30,7 +30,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type UpdateStatus } from "@pokebots/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
+import { AGENT_RESUME_FILE, clearAgentResume, openAgentResume, writeAgentResume } from "../src/main/agent-resume-file";
 import { createNightWindow, type NightWindow, nightHourFrom } from "../src/main/night-window";
 import { createPokebotsUpdateJob } from "../src/main/pokebots-update-job";
 import { RequestedUpdate } from "../src/main/requested-update";
@@ -337,7 +337,7 @@ let current: ReturnType<typeof openService> | null = null;
 async function start(provider: Provider) {
   const next = openService(provider);
   current = next;
-  await runCauseEffect(next.service.initialize({ continueTurns: takeAgentResume(next.resumeFile, () => {}) }));
+  await runCauseEffect(next.service.initialize({ continueTurns: openAgentResume(next.resumeFile, () => {}) }));
   return next;
 }
 
@@ -830,20 +830,17 @@ try {
     return marks;
   });
 
-  await check("the mark is used one time, and an old or damaged one is not used", async () => {
+  await check("an old or damaged mark is not used", async () => {
     const path = join(root, "mark.json");
-    writeAgentResume(path);
-    const uses = [takeAgentResume(path, () => {}), takeAgentResume(path, () => {})];
-    assert.deepEqual(uses, [true, false]);
-    writeAgentResume(path, new Date(Date.now() - 25 * 60 * 60_000));
+    writeAgentResume(path, [], new Date(Date.now() - 25 * 60 * 60_000));
     assert.equal(
-      takeAgentResume(path, () => {}),
+      openAgentResume(path, () => {}),
       false,
       "An old mark.",
     );
     writeFileSync(path, "{");
     assert.equal(
-      takeAgentResume(path, () => {}),
+      openAgentResume(path, () => {}),
       false,
       "A damaged mark.",
     );

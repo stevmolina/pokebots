@@ -119,6 +119,8 @@ export const messages = {
   "status.agent.planStopped":
     "Агент остановился, в плане остались незавершённые шаги. Отправьте сообщение, чтобы продолжить.",
   "status.agent.compactionContinues": "Соединение прервалось, пока агент сжимал контекст. Агент продолжает.",
+  "status.agent.updateWorkNotResumed":
+    "Обновление остановило фоновую работу, которая не продолжилась сама. Отправьте сообщение, чтобы продолжить её.",
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
   "status.agent.updateRestartContinues": "Pokebots перезапустился, чтобы установить обновление. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",
