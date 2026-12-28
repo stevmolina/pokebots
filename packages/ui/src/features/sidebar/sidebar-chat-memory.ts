@@ -4,11 +4,24 @@
  */
 
 import type { ChatVisits } from "@pokebots/team-client/chat-state";
+import { onCleanup } from "solid-js";
 import type { SidebarThreadActivity, SidebarThreadDisplay } from "./sidebar-thread-shelves";
 
 /** The rows that each server showed last, by row key. A row without a server is not held here. */
 const heldRows = new Map<string, Map<string, SidebarThreadDisplay>>();
 let heldVisits: ChatVisits = new Map();
+/** The rows that each mounted sidebar showed last. */
+const mountedRows = new Set<{ rows: Map<string, ShownSidebarRow> }>();
+
+/**
+ * Drops the rows of the servers that the member lost, or all rows after a sign-out. The title of a row is the
+ * last request of the member, which is chat text.
+ */
+export function forgetSidebarRows(lost: (serverId: string) => boolean = () => true): void {
+  for (const serverId of heldRows.keys()) if (lost(serverId)) heldRows.delete(serverId);
+  for (const { rows } of mountedRows)
+    for (const [key, { serverId }] of rows) if (serverId !== undefined && lost(serverId)) rows.delete(key);
+}
 
 export function holdSidebarChatVisits(update: (previous: ChatVisits) => ChatVisits): ChatVisits {
   heldVisits = update(heldVisits);
@@ -22,10 +35,12 @@ export interface ShownSidebarRow {
 
 /** The memory of one sidebar. Call `previous` for each row, then `keep` with all the rows that show. */
 export function createSidebarRowMemory() {
-  let last = new Map<string, ShownSidebarRow>();
+  const last = { rows: new Map<string, ShownSidebarRow>() };
+  mountedRows.add(last);
+  onCleanup(() => mountedRows.delete(last));
   return {
     previous(serverId: string | undefined, key: string, next: SidebarThreadActivity): SidebarThreadDisplay | undefined {
-      const own = last.get(key);
+      const own = last.rows.get(key);
       if (own) return own.display;
       const held = serverId === undefined ? undefined : heldRows.get(serverId)?.get(key);
       if (!held) return undefined;
@@ -44,7 +59,7 @@ export function createSidebarRowMemory() {
       return { ...held, activity, reconnectAt: undefined };
     },
     keep(shown: Map<string, ShownSidebarRow>): void {
-      last = shown;
+      last.rows = shown;
       // Replace only the servers that show now. A server that shows no row keeps the rows that it had.
       const servers = new Map<string, Map<string, SidebarThreadDisplay>>();
       for (const [key, { serverId, display }] of shown) {

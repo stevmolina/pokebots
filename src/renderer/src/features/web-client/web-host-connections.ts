@@ -218,7 +218,7 @@ export function createWebHostConnections(options: {
   pinHostKey(host: RemoteTeamHost): void;
   onState(hostId: string, state: WebHostState): void;
   /** The host revoked the session. The membership may have ended. */
-  onSessionRevoked(): void;
+  onSessionRevoked(hostId: string): void;
   /** An event of a host this tab has not opened, with the host's agents, for a notification. */
   onNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
   /** Called whenever a background host's agent summary list updates. */
@@ -335,7 +335,7 @@ export function createWebHostConnections(options: {
             setState(host.hostId, "offline");
           }
           if (update.state !== "offline") return;
-          if (update.code === "session_revoked") options.onSessionRevoked();
+          if (update.code === "session_revoked") options.onSessionRevoked(host.hostId);
           if (update.code === "protocol_error") entry.recovery?.suspend(failed(update.message, update.reference));
           else entry.recovery?.offline(failed(update.message, update.reference));
         },
@@ -618,7 +618,7 @@ export function createWebHostConnections(options: {
             setState(host.hostId, "offline");
           }
           if (update.state !== "offline") return;
-          if (update.code === "session_revoked") options.onSessionRevoked();
+          if (update.code === "session_revoked") options.onSessionRevoked(host.hostId);
           if (update.code === "protocol_error") entry.recovery?.suspend(failed(update.message, update.reference));
           else entry.recovery?.offline(failed(update.message, update.reference));
         },
