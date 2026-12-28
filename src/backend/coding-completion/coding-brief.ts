@@ -5,6 +5,10 @@ import type { CodingBlocker, CodingBlockerCode, CodingWork } from "./types";
 
 const SHIP_SKILL_LIMIT = 24 * 1024;
 
+/** The option of a needs_user question that lets a merge from before the request end the work. */
+export const ALREADY_DONE_OPTION = "Yes, it is already done";
+export const ASK_ALREADY_DONE = `If the work was already merged before the request and nothing is left to do, ask with needs_user: give the URL of that one pull request in the question, and the options \`${ALREADY_DONE_OPTION}\` and \`No, there is more to do\`. After a yes, the host accepts that merge.`;
+
 const BUILT_IN_SHIP_SKILL = `# Ship
 
 1. Read the \`AGENTS.md\` or \`CLAUDE.md\` of the repository. Work on a branch, never directly on the target branch.
@@ -92,7 +96,7 @@ const TOOL_USE = `Use the tool \`openbot.coding_work\`:
 - \`replace_pull_request\`: a closed pull request that another one of this work replaces. When the person named it, ask the person first.
 - \`deployment\`: the URL of the GitHub Actions run that deployed the merged commit.
 - \`rescope\`: when the person changed where the work ends (merge or only a pull request, target branch, deployment). Quote the exact words of the person that say it. If no message says it clearly, use \`needs_user\`.
-- \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question.
+- \`needs_user\`: only when a person must decide or act, for example a missing permission or a product decision. Give one precise question. ${ASK_ALREADY_DONE}
 - \`release\`: only when the request needs no code change and there is no pull request.`;
 
 /** The block for each turn of the owner of open work. Returns agent-facing English. */

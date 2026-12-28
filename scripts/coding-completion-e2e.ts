@@ -840,6 +840,63 @@ try {
     assert.equal(world.state, "done", "a merge request is answered by the merge that exists");
   });
 
+  await check("a yes of the person accepts a merge from before the request", async (world) => {
+    const url = "https://github.com/acme/app/pull/3";
+    const done = "Yes, it is already done";
+    const options = [done, "No, there is more to do"];
+    const ask = (choices = options) =>
+      world.engine.needsPerson(
+        "owner",
+        null,
+        `${url} is already merged and live. Is that the work you meant?`,
+        choices,
+      );
+    const numbers = () => world.engine.get("owner", null)?.pullRequests.map((pull) => pull.number);
+    const begin = () => {
+      world.now += MINUTE;
+      world.say("Finish the dark mode and merge it");
+      assert.equal(world.state, "open");
+    };
+    world.set(3, { state: "merged", mergedAt: START - HOUR, mergeSha: "3".repeat(40) });
+
+    begin();
+    const refused = world.engine.release("owner", null, "Already merged");
+    assert.ok(!refused.ok && refused.error.includes(done), "the refusal says how to ask");
+    ask(["Yes, open a new one", "No"]);
+    world.say("Yes, open a new one");
+    assert.deepEqual(numbers(), [], "a yes to another question");
+    const old = await Effect.runPromise(world.engine.addPullRequest("owner", null, url));
+    assert.ok(!old.ok && old.error.includes(done), "the agent alone cannot use an old merge");
+    ask();
+    world.say("No, there is more to do");
+    assert.deepEqual(numbers(), []);
+    ask();
+    world.say("Yes, and fix the login bug too");
+    assert.deepEqual(numbers(), [], "new code needs its own pull request");
+
+    ask();
+    world.say(done, "owner", null, "taken-back");
+    assert.deepEqual(numbers(), [3]);
+    world.engine.requestCanceled("owner", null, "taken-back");
+    assert.deepEqual(numbers(), [], "a canceled answer is no answer");
+    assert.equal(world.state, "needs-user");
+
+    world.say(`> ${url} is already merged and live. Is that the work you meant?\n\n${done}`);
+    world.restart();
+    world.now += SECOND;
+    world.reply("Pull request #3 is merged and live.");
+    await world.pass(MINUTE);
+    assert.equal(world.state, "done");
+    assert.equal(world.openQuestions.length, 0);
+
+    world.set(4, { state: "open" });
+    begin();
+    world.engine.needsPerson("owner", null, "Is https://github.com/acme/app/pull/4 the work?", options);
+    world.say("yes");
+    await world.pass(MINUTE);
+    assert.deepEqual(world.codes, ["not-merged"], "GitHub decides, not the answer");
+  });
+
   await check("words of the person hold the work until a request to go on", async (world) => {
     for (const [hold, resume] of [
       ["Actually don't code yet, just give me a plan", "go ahead"],
