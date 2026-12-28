@@ -13,7 +13,7 @@ const key = "demo/test#1",
   sha = "a".repeat(40);
 const access = { owner: true, write: true, visible: () => true };
 const change = { action: "merge", key, sha, method: "squash" } as const;
-function fixture(status = 200, drop = false, trusted = true) {
+function fixture(status = 200, drop = false, trusted = true, checks: object[] = []) {
   const calls: string[] = [];
   const writes: string[] = [];
   const authenticated: boolean[] = [];
@@ -45,7 +45,7 @@ function fixture(status = 200, drop = false, trusted = true) {
             labels: [],
             mergeable_state: "clean",
           });
-        return Response.json(String(url).includes("check-runs") ? { check_runs: [] } : []);
+        return Response.json(String(url).includes("check-runs") ? { check_runs: checks } : []);
       },
     },
     (_, visible) => new Map(visible("dev") ? [[key, trusted]] : []),
@@ -72,6 +72,21 @@ it("shares reads, fetching patches only on demand", async () => {
   await service.run({ action: "files", key }, access);
   expect(calls).toHaveLength(5);
   expect(calls[4]).toContain("/files?");
+});
+it("gives a card and the list the checks without the panel reads", async () => {
+  const check = (name: string, conclusion: string | null) => ({
+    name,
+    conclusion,
+    started_at: null,
+    completed_at: null,
+    html_url: "https://github.com/demo/test/runs/1",
+  });
+  const { calls, service } = fixture(200, false, true, [check("Tests", "failure"), check("Build", null)]);
+  for (const input of [{ action: "summary", key }, { action: "list" }] as const) {
+    const [pull] = (await service.run(input, access)).pulls;
+    expect(pull?.checks.map((c) => c.state)).toEqual(["failed", "running"]);
+  }
+  expect(calls).toHaveLength(2);
 });
 it("guards direct and automatic merges, and sends comments once", async () => {
   const { writes, service } = fixture();

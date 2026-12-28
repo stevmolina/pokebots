@@ -148,7 +148,11 @@ export class ChatPulls {
     if (!/^[a-f0-9]{40}$/u.test(sha)) throw new Problem("offline");
     const detail = mode !== "list";
     const [checks, commits, comments, files] = await Promise.all([
-      detail ? get(`${root}/commits/${sha}/check-runs?per_page=100`) : { check_runs: [] },
+      // A card and the list need the checks too: without them a failed or running pull request reads as blocked.
+      // A public read has a small shared budget, so it gets them when the panel opens.
+      detail || (trusted && p.state === "open")
+        ? get(`${root}/commits/${sha}/check-runs?per_page=100`)
+        : { check_runs: [] },
       detail ? get(`${path}/commits?per_page=100`) : [],
       detail ? get(`${root}/issues/${id}/comments?per_page=100`) : [],
       mode === "files" ? get(`${path}/files?per_page=100`) : [],
