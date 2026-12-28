@@ -161,6 +161,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "سؤال جانبي",
   "conversation.sidePanel.pane.voice": "الصوت",
   "conversation.sidePanel.pane.subagent": "وكيل فرعي",
+  "conversation.sidePanel.pane.pulls": "طلبات السحب",
   "conversation.sidePanel.pane.activity": "النشاط",
   "conversation.activity.empty": "لا يوجد ملخص للسياق في هذه الدردشة.",
   "conversation.sideQuestion.emptyTitle": "اسأل عن هذه الدردشة",

@@ -38,6 +38,8 @@ import {
   untrack,
   useContext,
 } from "solid-js";
+import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
+import { openPullRequest, pullRequestSource } from "../pull-requests/pull-requests-port";
 import { actionToast } from "../../action-toast";
 import { toAgentMessage } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
@@ -700,6 +702,11 @@ export function createConversationViewScope(props: ConversationProps) {
     question: { release: () => deleteSideQuestion() },
     device: { release: () => setShiplyView(null) },
   };
+  /** Opens a pull request beside the chat. */
+  function showPullRequest(key: string): void {
+    openPullRequest(key);
+    openSidePanelPane("pulls");
+  }
   function openSidePanelPane(pane: SidePanelPane) {
     const open = sidePanelPaneActions[pane]?.open;
     if (open) open();
@@ -2710,6 +2717,11 @@ export function createConversationViewScope(props: ConversationProps) {
    * must open where the user signed in to the provider (#2419).
    */
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean } = {}) {
+    const [pullKey] = options.ownBrowser ? [] : pullRequestKeysIn(url);
+    if (pullKey && untrack(pullRequestSource)?.find(pullKey)) {
+      showPullRequest(pullKey);
+      return;
+    }
     const target = currentTarget();
     const runtime = conversationRuntime(props);
     try {
@@ -3189,6 +3201,7 @@ export function createConversationViewScope(props: ConversationProps) {
     singleSettingsPane,
     setSidePanelMaximized,
     openSidePanelPane,
+    showPullRequest,
     shiply,
     shiplyPane,
     showShiplyPane,

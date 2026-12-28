@@ -18,6 +18,7 @@ import { SideQuestionPanel } from "@pokebots/ui/features/conversation/SideQuesti
 import { SubagentPanel } from "@pokebots/ui/features/conversation/Subagents";
 import { VoicePill } from "@pokebots/ui/features/conversation/VoicePill";
 import { VoiceTimings } from "@pokebots/ui/features/conversation/VoiceTimings";
+import { PullRequestPanel } from "@pokebots/ui/features/pull-requests/PullRequestPanel";
 import { McpSignInRelayDialog } from "@pokebots/ui/features/settings/McpSignInPage";
 import { useText } from "@pokebots/ui/text";
 import { actionToast } from "../../action-toast";
@@ -40,6 +41,7 @@ import { codexLiveAccess } from "../speech/codex-live-access";
 import { speechPort } from "../speech/speech-port";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { activityCompaction } from "./activity-compaction";
+import { openPullRequest, openPullRequestKey, pullRequestSource } from "../pull-requests/pull-requests-port";
 import { useAgentModelPicker } from "./agent-model-picker";
 import BrowserPreviewSidebar from "./BrowserPreviewSidebar";
 import { useChatCloudComputer } from "./ComputerLiveViewChatCard";
@@ -598,6 +600,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     ...(props.browserEnabled !== false && channelBrowserPane() ? (["browser"] as const) : []),
     ...(filesServer() && filesSource() ? (["files"] as const) : []),
     ...(deviceTarget() || shiplyPane() ? (["device"] as const) : []),
+    ...(pullRequestSource() ? (["pulls"] as const) : []),
     ...(props.agent || channel ? (["settings"] as const) : []),
   ]);
   /** The subagent in the Subagent pane, from the newest turn that has it. */
@@ -957,6 +960,21 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           onClosePanel={() => closeSidePanelPane("subagent")}
           resizer={sidePanelResizer("subagent-panel")}
         />
+      </Show>
+
+      <Show when={activeRightPanel() === "pulls" && pullRequestSource()}>
+        {(source) => (
+          <PullRequestPanel
+            source={source()}
+            selected={openPullRequestKey()}
+            onSelect={openPullRequest}
+            agent={props.agent}
+            agents={props.agents}
+            onAsk={addPageText}
+            onOpenLink={(url) => void openExternalMessageUrl(url, { ownBrowser: true })}
+            resizer={sidePanelResizer("pull-request-panel")}
+          />
+        )}
       </Show>
 
       <Show when={activeRightPanel() === "activity"}>

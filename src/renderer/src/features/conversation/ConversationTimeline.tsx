@@ -71,6 +71,8 @@ import {
   toggleSpokenReply,
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
+import { messageWithCards, openPullRequestKey } from "../pull-requests/pull-requests-port";
+import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import { groupedMessageIds } from "./agent-message-timeline";
 import { ChatVisualReply, shownVisualReply } from "./ChatVisualReply";
 import { ComputerLiveViewChatCard } from "./ComputerLiveViewChatCard";
@@ -197,6 +199,7 @@ export function ConversationTimeline() {
     unreadBoundaryMessageId,
     moveChatSearch,
     openPanelThread,
+    showPullRequest,
     activeRightPanel,
     shownPanelThreadId,
     openExternalMessageUrl,
@@ -1742,7 +1745,7 @@ export function ConversationTimeline() {
                         keyed
                         fallback={
                           <ChatMessageRow
-                            message={message() ?? initialMessage}
+                            message={messageWithCards(message() ?? initialMessage)}
                             author={author()}
                             showFull={
                               chatSearchOpen() && chatSearchOpensMessage(message()?.body ?? "", chatSearchQuery())
@@ -1907,6 +1910,12 @@ export function ConversationTimeline() {
                                 />
                               )}
                             </Show>
+                            <PullRequestChatCards
+                              text={message()?.body ?? initialMessage.body}
+                              agent={props.agent}
+                              openKey={activeRightPanel() === "pulls" ? openPullRequestKey() : null}
+                              onOpen={showPullRequest}
+                            />
                           </ChatMessageRow>
                         }
                       >

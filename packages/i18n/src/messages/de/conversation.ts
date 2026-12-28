@@ -160,6 +160,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "Nebenfrage",
   "conversation.sidePanel.pane.voice": "Sprache",
   "conversation.sidePanel.pane.subagent": "Subagent",
+  "conversation.sidePanel.pane.pulls": "Pull-Requests",
   "conversation.sidePanel.pane.activity": "Aktivität",
   "conversation.activity.empty": "Dieser Chat hat keine Kontextzusammenfassung.",
   "conversation.sideQuestion.emptyTitle": "Frage zu diesem Chat",

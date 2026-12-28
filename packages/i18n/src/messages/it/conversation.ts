@@ -159,6 +159,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "Domanda a parte",
   "conversation.sidePanel.pane.voice": "Voce",
   "conversation.sidePanel.pane.subagent": "Subagente",
+  "conversation.sidePanel.pane.pulls": "Pull request",
   "conversation.sidePanel.pane.activity": "Attività",
   "conversation.activity.empty": "Questa chat non ha un riepilogo del contesto.",
   "conversation.sideQuestion.emptyTitle": "Chiedi su questa chat",

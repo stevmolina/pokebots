@@ -158,6 +158,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "שאלת צד",
   "conversation.sidePanel.pane.voice": "קול",
   "conversation.sidePanel.pane.subagent": "תת-סוכן",
+  "conversation.sidePanel.pane.pulls": "בקשות משיכה",
   "conversation.sidePanel.pane.activity": "פעילות",
   "conversation.activity.empty": "לצ'אט הזה אין סיכום הקשר.",
   "conversation.sideQuestion.emptyTitle": "שאלה על הצ'אט הזה",

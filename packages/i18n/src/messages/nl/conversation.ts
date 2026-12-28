@@ -157,6 +157,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "Zijvraag",
   "conversation.sidePanel.pane.voice": "Spraak",
   "conversation.sidePanel.pane.subagent": "Subagent",
+  "conversation.sidePanel.pane.pulls": "Pull-requests",
   "conversation.sidePanel.pane.activity": "Activiteit",
   "conversation.activity.empty": "Deze chat heeft geen contextsamenvatting.",
   "conversation.sideQuestion.emptyTitle": "Vraag iets over deze chat",

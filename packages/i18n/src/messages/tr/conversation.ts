@@ -157,6 +157,7 @@ export const messages = {
   "conversation.sidePanel.pane.question": "Yan soru",
   "conversation.sidePanel.pane.voice": "Ses",
   "conversation.sidePanel.pane.subagent": "Alt ajan",
+  "conversation.sidePanel.pane.pulls": "Çekme istekleri",
   "conversation.sidePanel.pane.activity": "Etkinlik",
   "conversation.activity.empty": "Bu sohbette bağlam özeti yok.",
   "conversation.sideQuestion.emptyTitle": "Bu sohbet hakkında sor",
