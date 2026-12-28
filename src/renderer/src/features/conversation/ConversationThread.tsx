@@ -4,7 +4,7 @@ import { ARTIFACT_REQUEST_CAPABILITY } from "@pokebots/contracts/team-protocol/a
 import type { AppTextKey } from "@pokebots/i18n";
 import { classifyFailure } from "@pokebots/telemetry";
 import { Input } from "@pokebots/ui";
-import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
+import { createEffortShortcut, ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentMessage } from "@pokebots/ui/data";
 import { UsageLimitAskCard } from "@pokebots/ui/features/conversation/BackupModels";
 import { ChatSearch } from "@pokebots/ui/features/conversation/ChatSearch";
@@ -95,6 +95,7 @@ export function ConversationThread() {
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
     taskId === undefined ? undefined : props.backgroundWorkSince?.(taskId);
   const modelPicker = useAgentModelPicker("composer");
+  const effortShortcut = createEffortShortcut();
   const { t, errorMessage } = useText();
   const [picker, setPicker] = createSignal<HTMLInputElement>();
   /** A failed answer shows here, where the person answered, and not in the agent's own chat. */
@@ -437,10 +438,11 @@ export function ConversationThread() {
             agent={current().agent}
             agents={props.agents}
             onChangeAgent={current().threads.onChangeDraftAgent}
+            onStepEffort={effortShortcut.move}
             composerControls={
               // The chip sets the model of this thread. A new thread that another agent takes has no chip.
               <Show when={props.agent && current().agent.id === props.agent.id && !modelPicker().foreignProvider}>
-                <ProviderModelPicker {...modelPicker()} />
+                <ProviderModelPicker {...modelPicker()} bindEffortShortcut={effortShortcut.bind} />
               </Show>
             }
             messages={shownMessages()}

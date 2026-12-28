@@ -111,6 +111,28 @@ async function pressTimes(page: Page, key: string, count: number, read?: Read): 
 }
 
 const CASES: Record<string, (page: Page, read: Read) => Promise<void>> = {
+  "effort keys and selection": async (page) => {
+    const composer = page.locator(".conversation-panel .composer").first();
+    const checkEffort = async (effort: string) => {
+      await composer.getByRole("button", { name: new RegExp(`Agent model: .* · ${effort}$`) }).waitFor();
+    };
+    await checkEffort("Medium");
+    for (const [key, effort] of [
+      ["ArrowUp", "High"],
+      ["ArrowUp", "High"],
+      ["ArrowDown", "Medium"],
+      ["ArrowDown", "Low"],
+      ["ArrowDown", "Low"],
+      ["ArrowUp", "Medium"],
+    ] as const) {
+      await page.keyboard.press(`Shift+${key}`);
+      await checkEffort(effort);
+    }
+    await page.keyboard.insertText("select me");
+    await page.keyboard.press("Shift+ArrowUp");
+    assert.equal(await page.evaluate(() => document.getSelection()?.toString()), "select me");
+    await checkEffort("Medium");
+  },
   "long text": async (page, read) => {
     for (let index = 1; index <= 12; index += 1) {
       await page.keyboard.insertText(SENTENCE.repeat(2));

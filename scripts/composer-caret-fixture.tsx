@@ -24,6 +24,7 @@ render(
             accountId="preview-account"
             accountEmail="you@example.com"
             accountName="Preview User"
+            accountSwitcher={{ listSavedAccounts: async () => [], switchAccount: async () => {}, addAccount: () => {} }}
             accountFetch={async () => new Response("{}", { status: 404 })}
             onSessionCheck={async () => {}}
             onLogout={async () => {}}

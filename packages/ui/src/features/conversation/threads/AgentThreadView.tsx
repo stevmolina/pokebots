@@ -268,6 +268,7 @@ export interface AgentThreadViewProps {
   workers?: readonly BackgroundWorker[] | undefined;
   /** Controls at the start of the toolbar's end group, such as the model chip of the agent. */
   composerControls?: JSX.Element | undefined;
+  onStepEffort?: ((direction: 1 | -1) => boolean) | undefined;
   /** Hide the inline thread title row when the parent header already displays the active session title. */
   hideTitle?: boolean | undefined;
   /**
@@ -1700,6 +1701,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onValueChange={props.onDraftChange}
               onPasteFiles={props.onPasteFiles}
               onOpenAttachment={props.onOpenDraftAttachment}
+              onStepEffort={props.onStepEffort}
               onSteer={props.surface?.editor?.onSteer}
               onSearchThreads={props.surface?.editor?.onSearchThreads}
               onCopyAttachments={props.surface?.editor?.onCopyAttachments}
