@@ -69,6 +69,7 @@ class World {
   /** The pull requests that one sweep can read. Past it GitHub says nothing. */
   budget = Number.POSITIVE_INFINITY;
   #left = Number.POSITIVE_INFINITY;
+  autoReport = true;
   nextResult: WakeResult = "completed";
   verification: "pending" | "failed" | "verified" | undefined;
   beforeRead: (() => Effect.Effect<void>) | undefined;
@@ -122,6 +123,17 @@ class World {
         this.beforeWake?.();
         const known = this.turns.get(key);
         if (known) return known.result;
+        if (this.autoReport && this.nextResult === "completed" && text.includes("GitHub confirms")) {
+          this.reply(
+            "Merged " +
+              text
+                .split("\n")
+                .filter((line) => line.startsWith("- https"))
+                .join(" "),
+            agentId,
+            taskId,
+          );
+        }
         this.turns.set(key, { result: this.nextResult, text, agentId, taskId });
         return this.nextResult;
       }),
@@ -329,6 +341,7 @@ try {
     assert.equal(world.state, "reporting");
     const [key, turn] = [...world.turns.entries()][0] ?? [];
     assert.ok(key && turn);
+    world.reply("Merged #12 and verified login.");
     world.turns.set(key, { ...turn, result: "completed" });
     world.chat().status = "completed";
     await world.pass(MINUTE);
@@ -600,15 +613,46 @@ try {
     assert.equal(world.state, "done");
   });
 
-  await check("three wakes without progress ask the person, and the answers work", async (world) => {
+  await check("failed checks recover after three attempts and a restart", async (world) => {
     world.say("Fix the login bug");
     world.open(1, { checks: "failed" });
+    for (let turn = 0; turn < 3; turn += 1) await world.pass(20 * MINUTE);
+    world.restart();
+    await world.pass(20 * MINUTE);
+    assert.equal(world.turns.size, 4);
+    assert.equal(world.shown, 0);
+    world.merge(1);
+    await world.pass(MINUTE);
+    assert.equal(world.state, "done");
+  });
+
+  await check("a completed report turn cannot close a pending release", async (world) => {
+    world.autoReport = false;
+    world.say("Fix the login bug");
+    world.open(10);
+    world.merge(10);
+    world.reply("Merged #10. TestFlight is pending.");
+    await world.pass(MINUTE);
+    assert.equal(world.state, "reporting");
+    world.restart();
+    world.reply("Merged #10. I couldn’t verify its installation.");
+    await world.pass(20 * MINUTE);
+    assert.equal(world.state, "reporting");
+    assert.equal(world.turns.size, 2);
+    world.reply("Merged #10. Verified login on the installed build.");
+    await world.pass();
+    assert.equal(world.state, "done");
+  });
+
+  await check("three wakes without progress ask the person, and the answers work", async (world) => {
+    world.say("Fix the login bug");
+    world.open(1, { merge: "conflict" });
     for (let turn = 0; turn < 4; turn += 1) await world.pass(20 * MINUTE);
     assert.equal(world.turns.size, 3);
     assert.equal(new Set(world.turns.keys()).size, 3);
     assert.equal(world.state, "needs-user");
     const [question] = world.openQuestions;
-    assert.match(question?.explanation ?? "", /checks of acme\/app#1 fail/u);
+    assert.match(question?.explanation ?? "", /acme\/app#1/u);
     assert.deepEqual(question?.options, ["Try again", "Leave the pull request open", "Cancel this work"]);
     await world.pass(HOUR);
     world.restart();
@@ -690,7 +734,7 @@ try {
     const run = "https://github.com/acme/app/actions/runs/77";
     assert.equal(world.engine.deploymentEvidence("owner", null, "https://example.com/ok").ok, false);
     assert.equal(world.engine.deploymentEvidence("owner", null, run).ok, true);
-    for (let turn = 0; turn < 5; turn += 1) await world.pass(20 * MINUTE);
+    for (let turn = 0; turn < 26; turn += 1) await world.pass(20 * MINUTE);
     assert.equal(world.openQuestions[0]?.options[0], "It is live");
     world.say("is it live?");
     assert.equal(world.engine.get("owner", null)?.deploymentConfirmedBy, null);

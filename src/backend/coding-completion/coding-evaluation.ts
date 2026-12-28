@@ -185,6 +185,10 @@ const LIVE =
 const NOT_YET =
   /\b(?:not|never|isn'?t|aren'?t|wasn'?t|hasn'?t|will|to be|once|until|when|if|before|being|cannot|can'?t|no (?:est[aá]n?|ha sido|fue)|sin|cuando|hasta que)\s+(?:[^\s,.;:]+\s+){0,2}?(?:merged|landed|shipped|deployed|live|released|published|installed|merge(?:ado|ada)|fusionad[oa]|desplegad[oa]|publicad[oa])\b/iu;
 
+// A merge and a partial rollout can appear in the same answer.
+const DELIVERY_PENDING =
+  /\b(?:testflight|installation|deployment|rollout|upload|device verification|mac build|simulator check)\b[^.!?\n]{0,60}\b(?:pending|unverified|queued|waiting|not started|not confirmed|not verified|in progress|failed)\b|\b(?:cannot|couldn['’]t|can['’]t|unable to) verify (?:the |its )?(?:installation|deployment|upload)\b/iu;
+
 /** Whether the last answer already gave the person the final result. In doubt no: then the owner reports once more. */
 export function reportsResult(work: CodingWork, reply: { text: string; at: number } | null): boolean {
   if (!reply) return false;
@@ -199,6 +203,6 @@ export function reportsResult(work: CodingWork, reply: { text: string; at: numbe
   }
   const anyMerged = work.pullRequests.some((pull) => pull.status?.state === "merged");
   if (work.criteria.finish === "pull-request" && !work.criteria.deployment && !anyMerged) return true;
-  if (NOT_YET.test(reply.text)) return false;
+  if (NOT_YET.test(reply.text) || DELIVERY_PENDING.test(reply.text)) return false;
   return !work.criteria.deployment || LIVE.test(reply.text);
 }
