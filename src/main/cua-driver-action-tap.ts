@@ -53,6 +53,7 @@ import {
   type ComputerUseActor,
   type ComputerUseCoordinator,
   type ComputerUseRefused,
+  computerUseActionKind,
 } from "./computer-use-coordinator";
 import { CuaDriverFailure, cuaIO } from "./cua-driver-effects";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
@@ -144,6 +145,7 @@ interface ObservedRequest {
   tool: string | null;
   /** Whether the line asks for the tool list, whose answer loses the driver's cursor tools. */
   list: boolean;
+  args?: DynamicRecord;
   action: ObservedAction | null;
   /** The point, `"unplaced"` for a point that cannot be placed, or `null` when the line names none. */
   pointer: ObservedPointer | "unplaced" | null;
@@ -193,10 +195,11 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   const tool = parsed.name;
   if (typeof tool !== "string") return NOTHING;
   const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
-  if (tool === RUN_STEPS_TOOL) return { tool, list: false, ...readSteps(args, at, screenshotWidth) };
+  if (tool === RUN_STEPS_TOOL) return { tool, list: false, args, ...readSteps(args, at, screenshotWidth) };
   return {
     tool,
     list: false,
+    args,
     action: readTarget(tool, args, at),
     pointer: readPointer(tool, args, at, screenshotWidth),
   };
@@ -248,6 +251,62 @@ function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
   if (named.length !== 1 || tool === undefined) return null;
   const args = raw[tool];
   return isDynamicRecord(args) ? { tool, args } : null;
+}
+
+const MIRRORING = /^(?:.*\/)?(?:iphone mirroring(?:\.app)?|com\.apple\.screencontinuity)$/i;
+const MIRRORING_GUIDANCE =
+  "Use Background Computer Use for iPhone Mirroring. Its hidden display keeps your Mac desktop in place. If the hidden display is unavailable, stop the Mirroring input.";
+
+function isMirroringName(value: unknown): boolean {
+  return typeof value === "string" && MIRRORING.test(value.trim());
+}
+
+function mirroringTargetRefusal(
+  tool: string,
+  args: DynamicRecord,
+  listWindows: () => Effect.Effect<unknown, CuaDriverFailure>,
+): Effect.Effect<string | null> {
+  if (computerUseActionKind(tool) === "read") return Effect.succeed(null);
+  const steps = Array.isArray(args.steps) && tool === RUN_STEPS_TOOL ? args.steps : [];
+  // Check every explicit target before running any step. Implicit steps inherit one of these targets.
+  const targets: DynamicRecord[] = [];
+  const addTarget = (target: DynamicRecord) => {
+    targets.push(target);
+    if (isDynamicRecord(target.target)) targets.push(target.target);
+  };
+  addTarget(args);
+  for (const raw of steps) {
+    const step = readStep(raw);
+    if (step) addTarget(step.args);
+  }
+  if (
+    targets.some((target) =>
+      [target.app, target.app_name, target.bundle_id, target.path, target.window].some(isMirroringName),
+    )
+  )
+    return Effect.succeed(MIRRORING_GUIDANCE);
+
+  const pids = new Set(targets.map((target) => numberIn(target.pid)).filter((pid) => pid !== null));
+  const windows = new Set(targets.map((target) => numberIn(target.window_id)).filter((id) => id !== null));
+  const titles = new Set(targets.map((target) => target.window).filter((title) => typeof title === "string"));
+  if (pids.size + windows.size + titles.size === 0) return Effect.succeed(null);
+  return listWindows().pipe(
+    Effect.map((payload) => {
+      if (!isDynamicRecord(payload) || !Array.isArray(payload.windows)) {
+        return "Computer Use could not check the target window. Retry after listing windows.";
+      }
+      const targetsMirroring = payload.windows.some(
+        (window) =>
+          isDynamicRecord(window) &&
+          (isMirroringName(window.app_name) || isMirroringName(window.bundle_id)) &&
+          (pids.has(numberIn(window.pid) ?? -1) ||
+            windows.has(numberIn(window.window_id) ?? -1) ||
+            (typeof window.title === "string" && titles.has(window.title))),
+      );
+      return targetsMirroring ? MIRRORING_GUIDANCE : null;
+    }),
+    Effect.orElseSucceed(() => "Computer Use could not check the target window. Retry after listing windows."),
+  );
 }
 
 /** The window fields of some arguments, or `null` when they name no window. */
@@ -505,6 +564,8 @@ const WINDOWS_PIPE_PREFIX = "\\\\.\\pipe\\";
 
 export interface CuaDriverActionTapOptions {
   now?: () => number;
+  /** Read windows on every Space to keep Mirroring on the hidden display. Supplied only on macOS. */
+  mirroringWindows?: () => Effect.Effect<unknown, CuaDriverFailure>;
   logger?: Logger;
   /** Decides when a tool call that sends input may run. Without one, every request passes at once. */
   coordinator?: ComputerUseCoordinator;
@@ -542,6 +603,7 @@ export class CuaDriverActionTap {
   readonly #pointers = new Map<string, ObservedActorPointer>();
   readonly #now: () => number;
   readonly #logger: Logger;
+  readonly #mirroringWindows: CuaDriverActionTapOptions["mirroringWindows"];
   readonly #coordinator: ComputerUseCoordinator | null;
   readonly #refusalText: (refused: ComputerUseRefused) => Effect.Effect<string>;
   readonly #maxSocketPathLength: number | null;
@@ -550,6 +612,7 @@ export class CuaDriverActionTap {
   constructor(options: CuaDriverActionTapOptions = {}) {
     this.#now = options.now ?? Date.now;
     this.#logger = options.logger ?? defaultLogger;
+    this.#mirroringWindows = options.mirroringWindows;
     this.#coordinator = options.coordinator ?? null;
     this.#refusalText = options.refusalText ?? ((refused) => Effect.succeed(refused.reason));
     this.#maxSocketPathLength = options.maxSocketPathLength ?? null;
@@ -800,21 +863,32 @@ export class CuaDriverActionTap {
           this.#screenshotWidth(windowId),
         );
         const coordinator = this.#coordinator;
-        if (!coordinator || request.tool === null) {
+        if (request.tool === null || (!coordinator && !this.#mirroringWindows)) {
           forward(line, request, at, () => undefined);
           continue;
         }
-        const admitted = coordinator.admit(actor, { tool: request.tool, pid: request.action?.pid ?? null }).pipe(
+        const { tool, args } = request;
+        const guard =
+          this.#mirroringWindows && args
+            ? mirroringTargetRefusal(tool, args, this.#mirroringWindows)
+            : Effect.succeed(null);
+        const admission =
+          coordinator?.admit(actor, { tool, pid: request.action?.pid ?? null }) ??
+          Effect.succeed({ release: () => undefined });
+        const admitted = admission.pipe(
           Effect.map((admission) => ({ admission, text: null })),
           Effect.catchTag("ComputerUseRefused", (refused) =>
             this.#refusalText(refused).pipe(Effect.map((text) => ({ admission: null, text }))),
           ),
         );
+        const checked = guard.pipe(
+          Effect.flatMap((text) => (text === null ? admitted : Effect.succeed({ admission: null, text }))),
+        );
         // An admission can settle before `runCallback` returns. The loop then goes on by itself, and
         // only a later settle has to start it again.
         let settled = false;
         let synchronous = true;
-        const cancel = Effect.runCallback(admitted, {
+        const cancel = Effect.runCallback(checked, {
           onExit: (exit) => {
             settled = true;
             waiting = null;

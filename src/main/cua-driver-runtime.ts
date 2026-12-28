@@ -23,6 +23,7 @@ import { agentDisplayEnvironment } from "./agent-display";
 import type { ComputerUseActor, ComputerUseCoordinator, ComputerUseRefused } from "./computer-use-coordinator";
 import {
   CuaDriverActionTap,
+  type CuaDriverActionTapOptions,
   type ObservedAction,
   type ObservedActorPointer,
   type ObservedPointer,
@@ -301,6 +302,7 @@ export interface CuaDriverRuntimeOptions {
   waitForSocket?: (path: string) => Promise<void>;
   /** Injected by the test, which listens on no address of its own. */
   actionTap?: CuaDriverActionTap;
+  mirroringWindows?: CuaDriverActionTapOptions["mirroringWindows"];
   /** Takes the turns of every agent and thread that sends input. Given to the tap this runtime makes. */
   coordinator?: ComputerUseCoordinator;
   /** The tool error an agent reads when the coordinator refuses its request. */
@@ -354,6 +356,9 @@ export class CuaDriverRuntime {
     this.#tap =
       options.actionTap ??
       new CuaDriverActionTap({
+        ...(options.platform === "darwin" && options.mirroringWindows
+          ? { mirroringWindows: options.mirroringWindows }
+          : {}),
         ...(options.coordinator ? { coordinator: options.coordinator } : {}),
         ...(options.refusalText ? { refusalText: options.refusalText } : {}),
         ...(MAX_SOCKET_PATH_LENGTH[options.platform] === undefined
