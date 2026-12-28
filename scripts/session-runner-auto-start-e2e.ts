@@ -235,11 +235,12 @@ async function checkHeadlessPollRecovery(home: Home): Promise<void> {
     checkRequests = true;
     releaseTurn();
     await waitFor("the provider to emit its answer", () => existsSync(join(root, "finished-poll-loss")));
-    losePoll = false;
-    reconnect.writeHead(200, { "content-type": "application/json" }).end('{"events":[]}');
-    await waitFor("the recovered answer on the host", () =>
+    // Completing a turn announces the new load. Keep the retry poll open until the host gets the answer.
+    await waitFor("the answer while the retry poll is pending", () =>
       home.service.readTask(agent.id, task.id).messages.some((message) => message.text === "Done: poll-loss"),
     );
+    losePoll = false;
+    reconnect.writeHead(200, { "content-type": "application/json" }).end('{"events":[]}');
     assert.equal(recoveryRequests[0], SESSION_RUNNER_V2_ROUTES.state, "Output bypassed the recovery announcement.");
 
     await waitFor("the recovered turn to finish", () => home.service.readTask(agent.id, task.id).activeTurnId === null);

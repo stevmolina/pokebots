@@ -238,11 +238,17 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
     if (reconnecting) flushOnStop = false;
     finishReconnect(false);
   };
-  const sendHome = (path: string, body: DynamicRecord, epoch: AbortController, signal?: AbortSignal) =>
-    runnerSendEffect(homeUrl, options.token, path, body, { appVersion, signal }).pipe(
+  const sendHome = (path: string, body: DynamicRecord, epoch: AbortController, signal?: AbortSignal) => {
+    const pending = reconnecting;
+    return runnerSendEffect(homeUrl, options.token, path, body, { appVersion, signal }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          if (epoch === link && body.available !== false && !reconnecting) contact();
+          if (epoch !== link || body.available === false || stopped.current) return;
+          // The state route can be healthy while long polls time out. Only a fresh announcement
+          // from this outage can release queued output.
+          if (reconnecting && (pending !== reconnecting || body !== latestState)) return;
+          contact();
+          if (pending && pending === reconnecting) finishReconnect(true);
         }),
       ),
       Effect.tapError(({ cause }) =>
@@ -255,6 +261,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
       ),
       Effect.asVoid,
     );
+  };
   const send: SessionRunnerClientOptions["send"] = (target, path, body) =>
     Effect.suspend(() => {
       if (target !== serverId || !options.token || accessDenied) return Effect.void;
@@ -265,7 +272,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         const state = { ...body, kind: options.kind, ...(manualOnly ? { load: undefined } : {}) };
         if (body.available) {
           latestState = state;
-          if (!linkUp || reconnecting || stopped.current) return Effect.void;
+          if (!linkUp || stopped.current) return Effect.void;
         }
         return sendHome(
           RUNNER_V2_ROUTES.state,
@@ -318,6 +325,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
 
   const restore = async (epoch: AbortController): Promise<void> => {
     // The host needs a state announcement before it accepts output, including after a restart.
+    const pending = reconnecting;
     let state: DynamicRecord | null;
     do {
       state = latestState;
@@ -326,7 +334,7 @@ export async function startHeadlessRunner(options: HeadlessRunnerOptions): Promi
         appVersion,
         signal: AbortSignal.any([epoch.signal, shutdown.signal]),
       });
-      if (epoch !== link || stopped.current) return;
+      if (epoch !== link || stopped.current || pending !== reconnecting) return;
       contact();
     } while (state !== latestState && epoch === link);
     if (epoch !== link) return;
