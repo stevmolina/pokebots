@@ -47,8 +47,8 @@ const EXPIRY_FORMAT = { month: "short", day: "numeric", hour: "numeric", minute:
 export function ServerInviteScreen() {
   const { t, format, errorMessage } = useText();
   const { theme } = useUniwind();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const {
     server,

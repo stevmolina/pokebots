@@ -2,7 +2,7 @@
 
 .channel-stack {
   display: grid;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   justify-items: start;
 }
 
@@ -10,56 +10,56 @@
 
 .channel-checklist {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
-  padding: var(--openbot-space-3) var(--openbot-space-4);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
   list-style: none;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .channel-checklist li {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
 }
 
 .channel-checklist li[data-state="done"] {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .channel-checklist li[data-state="done"] svg {
-  color: var(--openbot-success);
+  color: var(--pokebots-success);
 }
 
 .channel-checklist-dot {
   width: 14px;
   height: 14px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .channel-waiting {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
   justify-content: center;
 }
 
 .channel-orchestrator-card {
   display: flex;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
-  padding: var(--openbot-space-3);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  padding: var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
 }
 
 .channel-orchestrator-model {
   display: grid;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 /* ------------------------------------------------ Discord roles dialog */
@@ -68,25 +68,25 @@
   display: grid;
   max-height: 40vh;
   margin: 0;
-  padding: var(--openbot-space-1);
+  padding: var(--pokebots-space-1);
   overflow-y: auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
   list-style: none;
 }
 
 .discord-role-row {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
-  padding: var(--openbot-space-1) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-sm);
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-sm);
   cursor: pointer;
 }
 
 .discord-role-row:hover {
-  background: var(--openbot-bg-control-hover);
+  background: var(--pokebots-bg-control-hover);
 }
 
 .discord-role-name {
@@ -101,7 +101,7 @@
 /* What the number is and how the phone links: cards with a radio dot, as in the mobile route choice. */
 .whatsapp-choice {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .whatsapp-choice[data-layout="row"] {
@@ -117,20 +117,20 @@
   display: flex;
   flex: 1;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   min-width: 0;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  box-shadow: inset 0 0 0 1px var(--openbot-border);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+  box-shadow: inset 0 0 0 1px var(--pokebots-border);
   cursor: pointer;
   transition-property: background-color, box-shadow;
-  transition-duration: var(--openbot-duration-hover), var(--openbot-duration-normal);
-  transition-timing-function: var(--openbot-ease-out);
+  transition-duration: var(--pokebots-duration-hover), var(--pokebots-duration-normal);
+  transition-timing-function: var(--pokebots-ease-out);
 }
 
 .whatsapp-choice-card:hover {
-  background: var(--openbot-bg-control-hover);
+  background: var(--pokebots-bg-control-hover);
 }
 
 .whatsapp-choice-card[data-disabled] {
@@ -138,11 +138,11 @@
 }
 
 .whatsapp-choice-card[data-checked] {
-  box-shadow: inset 0 0 0 1.5px var(--openbot-accent);
+  box-shadow: inset 0 0 0 1.5px var(--pokebots-accent);
 }
 
 .whatsapp-choice-option:has(:focus-visible) .whatsapp-choice-card {
-  box-shadow: var(--openbot-focus-ring);
+  box-shadow: var(--pokebots-focus-ring);
 }
 
 /* A ring, filled when the option is selected. */
@@ -150,26 +150,26 @@
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   margin-top: 1px;
-  border-radius: var(--openbot-radius-pill);
-  box-shadow: inset 0 0 0 1.5px var(--openbot-text-muted);
-  transition: box-shadow var(--openbot-duration-normal) var(--openbot-ease-out);
+  border-radius: var(--pokebots-radius-pill);
+  box-shadow: inset 0 0 0 1.5px var(--pokebots-text-muted);
+  transition: box-shadow var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .whatsapp-choice-dot::after {
   width: 8px;
   height: 8px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent);
   content: "";
   transform: scale(0);
-  transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+  transition: transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .whatsapp-choice-card[data-checked] .whatsapp-choice-dot {
-  box-shadow: inset 0 0 0 1.5px var(--openbot-accent);
+  box-shadow: inset 0 0 0 1.5px var(--pokebots-accent);
 }
 
 .whatsapp-choice-card[data-checked] .whatsapp-choice-dot::after {
@@ -178,25 +178,25 @@
 
 .whatsapp-choice-text {
   display: grid;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   min-width: 0;
 }
 
 .whatsapp-choice-name {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .whatsapp-choice-hint {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The QR code above the steps on the phone. */
 .whatsapp-link-qr {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   justify-items: center;
 }
 
@@ -208,31 +208,31 @@
   display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The pairing code, large enough to type on the phone from this screen. */
 .whatsapp-pairing-code {
   display: flex;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
   justify-content: center;
-  padding: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  padding: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
 }
 
 .whatsapp-pairing-digits {
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-2xl);
-  line-height: var(--openbot-leading-2xl);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: var(--openbot-tracking-wide);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-2xl);
+  line-height: var(--pokebots-leading-2xl);
+  font-weight: var(--pokebots-weight-semibold);
+  letter-spacing: var(--pokebots-tracking-wide);
 }
 
 /* ------------------------------------------------ WhatsApp group dialog */
@@ -241,21 +241,21 @@
   display: grid;
   max-height: 40vh;
   margin: 0;
-  padding: var(--openbot-space-1);
+  padding: var(--pokebots-space-1);
   overflow-y: auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
   list-style: none;
 }
 
 .whatsapp-group-row {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
   justify-content: space-between;
-  padding: var(--openbot-space-1) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-sm);
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-sm);
 }
 
 .whatsapp-group-name {

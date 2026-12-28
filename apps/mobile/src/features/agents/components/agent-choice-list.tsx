@@ -34,7 +34,7 @@ export const AgentChoiceRow = memo(function AgentChoiceRow({
   selected: boolean;
   onToggle: (id: string) => void;
 }) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return (
     <SettingsRow
       checked={selected}

@@ -64,8 +64,8 @@ export function RoutineTriggerPicker({
   onSelect: (choice: RoutineTriggerChoice) => void;
 }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const [open, setOpen] = useState(false);
   const shown = open && !disabled;
   const Toggle = shown ? ChevronsDownUp : ChevronsUpDown;

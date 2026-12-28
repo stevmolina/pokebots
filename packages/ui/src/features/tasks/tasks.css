@@ -3,8 +3,8 @@
   display: flex;
   height: 100%;
   min-height: 0;
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-primary);
 }
 
 /* One centered column. */
@@ -12,19 +12,19 @@
   min-width: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 0 var(--openbot-space-6) var(--openbot-space-8);
+  padding: 0 var(--pokebots-space-6) var(--pokebots-space-8);
 }
 
 .tasks-page-column {
   display: flex;
   max-width: 36rem;
   flex-direction: column;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   margin: 0 auto;
 }
 
 .tasks-page-header {
-  padding: var(--openbot-space-6) var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-6) var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .tasks-page-avatar.agent-avatar {
@@ -40,9 +40,9 @@
   position: sticky;
   z-index: 3;
   top: 0;
-  margin-bottom: var(--openbot-space-2);
-  background: var(--openbot-bg-canvas);
-  padding: var(--openbot-space-1) 0 0;
+  margin-bottom: var(--pokebots-space-2);
+  background: var(--pokebots-bg-canvas);
+  padding: var(--pokebots-space-1) 0 0;
 }
 
 .tasks-page-composer-agent {
@@ -56,7 +56,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   /* The agent button is 32px, so 7px keeps the 48px of the chat input. */
   padding-block: 7px;
-  padding-inline-start: var(--openbot-space-3);
+  padding-inline-start: var(--pokebots-space-3);
 }
 
 .tasks-page-composer .composer[data-compact] .tasks-page-composer-agent {
@@ -65,13 +65,13 @@
 }
 
 .tasks-page-agent.ui-button {
-  gap: var(--openbot-space-1-5);
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-secondary);
+  gap: var(--pokebots-space-1-5);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-secondary);
 }
 
 .tasks-page-composer-agent .tasks-page-agent.ui-button {
-  margin-inline-start: calc(-1 * var(--openbot-space-1));
+  margin-inline-start: calc(-1 * var(--pokebots-space-1));
 }
 
 /* As the header model switcher: the face of a newly chosen agent springs in, and the chevron turns. */
@@ -93,10 +93,10 @@
 }
 
 .tasks-page-agent-chevron {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  color: var(--openbot-text-muted);
-  transition: transform var(--openbot-duration-normal) ease;
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+  color: var(--pokebots-text-muted);
+  transition: transform var(--pokebots-duration-normal) ease;
 }
 
 .tasks-page-agent[aria-expanded="true"] .tasks-page-agent-chevron {
@@ -105,25 +105,25 @@
 
 .tasks-page-took {
   display: flex;
-  min-height: var(--openbot-control-sm);
+  min-height: var(--pokebots-control-sm);
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  margin-bottom: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  animation: tasks-page-rise var(--openbot-duration-overlay) var(--openbot-ease-out);
+  gap: var(--pokebots-space-1-5);
+  margin-bottom: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  animation: tasks-page-rise var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 
 .tasks-page-took .ui-button-size-sm {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .tasks-page-took-agent {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  padding: 0 var(--openbot-space-1);
+  gap: var(--pokebots-space-1-5);
+  padding: 0 var(--pokebots-space-1);
 }
 
 .tasks-page-took-text {
@@ -138,35 +138,35 @@
 .tasks-page-section {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 
 .tasks-page-section + .tasks-page-section {
-  margin-top: var(--openbot-space-4);
+  margin-top: var(--pokebots-space-4);
 }
 
 .tasks-page-section-heading {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   margin: 0;
-  padding: var(--openbot-space-1) var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .tasks-page-count {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
 .tasks-page-list {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -175,21 +175,21 @@
 .tasks-page-row.ui-button {
   display: grid;
   width: 100%;
-  height: var(--openbot-control-lg);
+  height: var(--pokebots-control-lg);
   align-items: center;
   justify-content: stretch;
   grid-template-columns: 16px minmax(0, 1fr) auto auto;
-  gap: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
-  padding: 0 var(--openbot-space-2);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
+  gap: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
+  padding: 0 var(--pokebots-space-2);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-regular);
   text-align: start;
   --task-list-glyph: 14px;
 }
 
 .tasks-page-row[data-selected] {
-  background: var(--openbot-bg-control-active);
+  background: var(--pokebots-bg-control-active);
 }
 
 .tasks-page-section[data-closed] .tasks-page-row:not([data-selected]) {
@@ -206,31 +206,31 @@
 .tasks-page-status {
   min-width: 0;
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tasks-page-status[data-tone="working"] {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .tasks-page-status[data-tone="attention"] {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .tasks-page-status[data-tone="danger"] {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .tasks-page-show-all.ui-button {
   align-self: flex-start;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 li[data-arrived] > .tasks-page-row {
-  animation: tasks-page-arrive 1600ms var(--openbot-ease-out);
+  animation: tasks-page-arrive 1600ms var(--pokebots-ease-out);
 }
 
 /*
@@ -242,8 +242,8 @@ li[data-arrived] > .tasks-page-row {
   position: relative;
   flex: 0 0 var(--tasks-page-side-width, 420px);
   transition:
-    flex-basis var(--openbot-duration-overlay) var(--openbot-ease-out),
-    opacity var(--openbot-duration-overlay) var(--openbot-ease-out);
+    flex-basis var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    opacity var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 
 @starting-style {
@@ -256,7 +256,7 @@ li[data-arrived] > .tasks-page-row {
 .tasks-page-side[data-closing] {
   flex-basis: 0;
   opacity: 0.6;
-  transition-duration: var(--openbot-duration-slow);
+  transition-duration: var(--pokebots-duration-slow);
   transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0);
 }
 
@@ -297,7 +297,7 @@ html.panel-resizing .tasks-page-side {
 
 /* A change to a different task: the new task fades in at its place. */
 .tasks-page-side-content[data-entering] {
-  animation: tasks-page-side-swap var(--openbot-duration-normal) var(--openbot-ease-out);
+  animation: tasks-page-side-swap var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 @keyframes tasks-page-side-swap {
@@ -322,30 +322,30 @@ html.panel-resizing .tasks-page-side {
 .tasks-page-empty-pitch {
   display: grid;
   justify-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   margin-top: auto;
-  padding: 0 var(--openbot-space-2) var(--openbot-space-6);
+  padding: 0 var(--pokebots-space-2) var(--pokebots-space-6);
   text-align: center;
 }
 
 .tasks-page-empty-title {
-  --tasks-page-empty-hand-size: calc(var(--openbot-text-display) * 1.2);
+  --tasks-page-empty-hand-size: calc(var(--pokebots-text-display) * 1.2);
   display: grid;
   margin: 0;
-  font-size: var(--openbot-text-display);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-display);
+  font-weight: var(--pokebots-weight-semibold);
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
 
 .tasks-page-empty-lead {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The one handwritten word of the title. It writes itself once. The app has no hand font, so it uses
  * the one of the system. Inline, not inline-block: a reader then hears "answer." with no space. */
 .tasks-page-empty-word {
-  color: var(--openbot-accent-text);
+  color: var(--pokebots-accent-text);
   font-family: "Bradley Hand", "Noteworthy", "Segoe Print", cursive;
   font-size: var(--tasks-page-empty-hand-size);
   clip-path: inset(-0.4em 100% -0.4em -0.2em);
@@ -361,8 +361,8 @@ html.panel-resizing .tasks-page-side {
 .tasks-page-empty-lines {
   display: grid;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-lg);
   line-height: 1.5;
 }
 
@@ -370,20 +370,20 @@ html.panel-resizing .tasks-page-side {
  * only. It fades towards every edge. */
 .tasks-page-empty-board {
   --tasks-page-empty-head: 1.75rem;
-  --tasks-page-empty-block: calc(var(--tasks-page-empty-head) + var(--openbot-control-lg) + var(--openbot-space-4));
+  --tasks-page-empty-block: calc(var(--tasks-page-empty-head) + var(--pokebots-control-lg) + var(--pokebots-space-4));
 
   position: relative;
   display: grid;
   grid-template-rows: repeat(3, var(--tasks-page-empty-block));
-  margin: var(--openbot-space-2) 0 auto;
-  padding-bottom: var(--openbot-space-8);
+  margin: var(--pokebots-space-2) 0 auto;
+  padding-bottom: var(--pokebots-space-8);
   opacity: 0.6;
   pointer-events: none;
   user-select: none;
   mask-image: radial-gradient(
     ellipse 80% 100% at 50% 45%,
-    var(--openbot-text-primary) 45%,
-    var(--openbot-transparent) 100%
+    var(--pokebots-text-primary) 45%,
+    var(--pokebots-transparent) 100%
   );
 }
 
@@ -410,15 +410,15 @@ html.panel-resizing .tasks-page-side {
       var(--tasks-page-empty-slot) *
       var(--tasks-page-empty-block) +
       var(--tasks-page-empty-head) +
-      var(--openbot-space-0-5)
+      var(--pokebots-space-0-5)
     )
   );
   transition:
-    transform 760ms var(--openbot-ease-out),
-    opacity 600ms var(--openbot-ease-out),
-    filter 600ms var(--openbot-ease-out),
-    translate 600ms var(--openbot-ease-out);
-  animation: tasks-page-empty-arrive 620ms var(--openbot-ease-out) both;
+    transform 760ms var(--pokebots-ease-out),
+    opacity 600ms var(--pokebots-ease-out),
+    filter 600ms var(--pokebots-ease-out),
+    translate 600ms var(--pokebots-ease-out);
+  animation: tasks-page-empty-arrive 620ms var(--pokebots-ease-out) both;
 }
 
 /* A row arrives in Waiting, as the row of a real start does. */
@@ -447,7 +447,7 @@ html.panel-resizing .tasks-page-side {
 
 @keyframes tasks-page-arrive {
   from {
-    background: var(--openbot-bg-control-active);
+    background: var(--pokebots-bg-control-active);
   }
 }
 
@@ -481,18 +481,18 @@ html.panel-resizing .tasks-page-side {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control);
 }
 
 .tasks-page-view-switch .ui-button {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .tasks-page-view-switch .ui-button[aria-pressed="true"] {
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
-  box-shadow: var(--openbot-shadow-card);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-primary);
+  box-shadow: var(--pokebots-shadow-card);
 }
 
 /* Board view: the page uses the full width, and the composer keeps the width of the list. */
@@ -514,8 +514,8 @@ html.panel-resizing .tasks-page-side {
   display: grid;
   align-items: start;
   grid-template-columns: repeat(4, minmax(12rem, 1fr));
-  gap: var(--openbot-space-3);
-  margin-top: var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  margin-top: var(--pokebots-space-2);
   overflow-x: auto;
 }
 
@@ -524,25 +524,25 @@ html.panel-resizing .tasks-page-side {
   min-width: 0;
   min-height: 12rem;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-lg);
-  transition: background var(--openbot-duration-normal) ease;
+  gap: var(--pokebots-space-1);
+  padding: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-lg);
+  transition: background var(--pokebots-duration-normal) ease;
 }
 
 /* A column that takes the dragged card. */
 .tasks-board-column[data-drop] {
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
 }
 
 .tasks-board-heading {
-  padding-inline: var(--openbot-space-1);
+  padding-inline: var(--pokebots-space-1);
 }
 
 .tasks-board-cards {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -551,12 +551,12 @@ html.panel-resizing .tasks-page-side {
 /* A card: a hairline box with the title first, the muted state, then the agent. */
 .tasks-board-card {
   position: relative;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-surface);
   transition:
-    border-color var(--openbot-duration-fast) ease,
-    opacity var(--openbot-duration-fast) ease;
+    border-color var(--pokebots-duration-fast) ease,
+    opacity var(--pokebots-duration-fast) ease;
 }
 
 .tasks-board-card[draggable="true"] {
@@ -564,12 +564,12 @@ html.panel-resizing .tasks-page-side {
 }
 
 .tasks-board-card:hover {
-  border-color: var(--openbot-border-strong);
+  border-color: var(--pokebots-border-strong);
 }
 
 .tasks-board-card[data-selected] {
-  border-color: var(--openbot-border-strong);
-  background: var(--openbot-bg-control-active);
+  border-color: var(--pokebots-border-strong);
+  background: var(--pokebots-bg-control-active);
 }
 
 .tasks-board-card[data-dragging] {
@@ -582,19 +582,19 @@ html.panel-resizing .tasks-page-side {
   height: auto;
   align-items: stretch;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  gap: var(--pokebots-space-1);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
   border-radius: inherit;
   background: none;
   color: inherit;
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--pokebots-weight-regular);
   text-align: start;
   white-space: normal;
   cursor: inherit;
 }
 
 .tasks-board-card-open.ui-button:focus-visible {
-  outline: 2px solid var(--openbot-focus-ring);
+  outline: 2px solid var(--pokebots-focus-ring);
   outline-offset: 1px;
 }
 
@@ -606,9 +606,9 @@ html.panel-resizing .tasks-page-side {
 .tasks-board-card-head {
   display: flex;
   align-items: flex-start;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   /* Room for Stop at the top end of a working card. */
-  padding-inline-end: var(--openbot-space-6);
+  padding-inline-end: var(--pokebots-space-6);
 }
 
 .tasks-board-card-head .agent-tasks-mark {
@@ -619,7 +619,7 @@ html.panel-resizing .tasks-page-side {
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -629,9 +629,9 @@ html.panel-resizing .tasks-page-side {
 .tasks-board-card-status,
 .tasks-board-card-agent {
   min-width: 0;
-  padding-inline-start: calc(16px + var(--openbot-space-2));
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  padding-inline-start: calc(16px + var(--pokebots-space-2));
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .tasks-board-card-status {
@@ -642,13 +642,13 @@ html.panel-resizing .tasks-page-side {
 
 /* Only the live progress line of a running task is a step brighter; the mark shows a failure. */
 .tasks-board-card-status[data-tone="working"] {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .tasks-board-card-agent {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .tasks-board-card-agent .tasks-page-avatar.agent-avatar {
@@ -665,9 +665,9 @@ html.panel-resizing .tasks-page-side {
 
 .tasks-board-card-stop.ui-button {
   position: absolute;
-  top: var(--openbot-space-1-5);
-  inset-inline-end: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  top: var(--pokebots-space-1-5);
+  inset-inline-end: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
 }
 
 .tasks-board-card-stop svg {
@@ -677,5 +677,5 @@ html.panel-resizing .tasks-page-side {
 }
 
 .tasks-board .tasks-page-show-all.ui-button {
-  margin-top: var(--openbot-space-1);
+  margin-top: var(--pokebots-space-1);
 }

@@ -33,7 +33,7 @@ const EXAMPLE_KEY = "JBSW Y3DP EHPK 3PXP";
 
 /** The icon and the text at the top of a setup page. */
 function SetupIntro({ text }: { text: string }) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return (
     <View className="items-center gap-3 px-4">
       <View
@@ -78,7 +78,7 @@ export function ServerVaultTwoStepScreen() {
   const setKeyText = useTwoStepSetup((state) => state.setKeyText);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   // Back from this page ends the setup. Done ends it first, so then this does nothing.
   const startedFor = useRef(formId);
   useEffect(

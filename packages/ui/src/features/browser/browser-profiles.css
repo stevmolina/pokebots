@@ -2,7 +2,7 @@
 .browser-profiles-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 /* The name field row of the new profile form and of an inline rename. */
@@ -11,7 +11,7 @@
   min-width: 0;
   flex: 1;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .browser-profiles-name {
@@ -21,15 +21,15 @@
 
 /* "New profile" closes the list of the agent settings select, under a line. */
 .ui-select-item.browser-profile-select-new {
-  margin-top: calc(var(--openbot-space-1) * 2 + 1px);
+  margin-top: calc(var(--pokebots-space-1) * 2 + 1px);
 }
 
 .ui-select-item.browser-profile-select-new::before {
   position: absolute;
-  top: calc(-1 * var(--openbot-space-1) - 1px);
-  right: calc(-1 * var(--openbot-space-1));
-  left: calc(-1 * var(--openbot-space-1));
-  border-top: 1px solid var(--openbot-border);
+  top: calc(-1 * var(--pokebots-space-1) - 1px);
+  right: calc(-1 * var(--pokebots-space-1));
+  left: calc(-1 * var(--pokebots-space-1));
+  border-top: 1px solid var(--pokebots-border);
   content: "";
 }
 
@@ -42,7 +42,7 @@
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 /* The proxy of the profile, after its name. */
@@ -50,13 +50,13 @@
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
 }
 
 .browser-profile-select-proxy svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
 }
 
@@ -70,23 +70,23 @@
 /* The column of the profile colors and the "New profile" plus. */
 .browser-profile-select-mark {
   display: inline-flex;
-  width: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
 }
 
 .browser-profile-select-mark svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 /* In the settings the dot is the button that opens the colors. */
 /* The shared profile has no color menu. Its dot takes the place of the menu button. */
 .browser-profile-shared-mark {
   display: inline-flex;
-  width: var(--openbot-control-md);
-  height: var(--openbot-control-md);
+  width: var(--pokebots-control-md);
+  height: var(--pokebots-control-md);
   align-items: center;
   justify-content: center;
 }
@@ -97,7 +97,7 @@
 }
 
 .browser-profile-color-option {
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .browser-profile-color-option > span:not(.browser-profile-dot) {
@@ -108,26 +108,26 @@
 .browser-profile-select-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .browser-profile-select-form .browser-profiles-name {
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .browser-profile-select-form .ui-text {
-  padding-inline: var(--openbot-space-2);
+  padding-inline: var(--pokebots-space-2);
 }
 
 /* With proxies, the panel has two sections: the proxies, then the profiles. */
 .browser-profiles-panel:has(> .ui-settings-section) {
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
 }
 
 .browser-profiles-panel > .ui-settings-section {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .browser-profiles-panel > .ui-settings-section .browser-profiles-row {
@@ -136,26 +136,26 @@
 
 /* The proxy of a named profile, before its menu. */
 .browser-proxy-badge svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 /* The proxy icon takes the place of the color button of a profile row. */
 .browser-proxy-icon {
   display: inline-flex;
-  width: var(--openbot-control-md);
-  height: var(--openbot-control-md);
+  width: var(--pokebots-control-md);
+  height: var(--pokebots-control-md);
   align-items: center;
   justify-content: center;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .browser-proxy-icon svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .browser-proxy-submenu-chevron {
   margin-inline-start: auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }

@@ -19,8 +19,8 @@ const MIN_INTERACTIVE_SIZE = 48;
  * layout with the colors set. Put it in an `@expo/ui` `Host`.
  */
 export function AppSwitch({ value, onValueChange, label, disabled, modifiers }: SwitchProps) {
-  const accent = String(useCSSVariable("--openbot-accent"));
-  const onAccent = String(useCSSVariable("--openbot-text-on-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
+  const onAccent = String(useCSSVariable("--pokebots-text-on-accent"));
   // A disabled switch that is on keeps the accent at 38% (alpha 0x61), as Material dims a disabled
   // control. A native color reads `#rrggbbaa`, not `color-mix()`.
   const disabledAccent = /^#[0-9a-f]{6}$/i.test(accent) ? `${accent}61` : accent;

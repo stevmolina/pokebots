@@ -97,7 +97,7 @@ function ChatQueueCard({ queue, next, preview, rest, liquidGlassAvailable, fallb
   const reducedMotion = useReducedMotion();
   const muted = String(useThemeColor("muted"));
   const foreground = String(useThemeColor("foreground"));
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   const held = queue.edit?.delivery ?? null;
   const locks = next ? queuedMessageLocks(next, { busy: queue.busy, online: queue.online, held }) : null;
   const locked = locks?.locked ?? true;

@@ -33,7 +33,7 @@
 
   /* The face keeps its size. The name sits close under it, and the groups follow with room. */
   .sidebar-featured {
-    padding-block: 0 var(--openbot-space-2);
+    padding-block: 0 var(--pokebots-space-2);
   }
 
   /* ---------------------------------------------------------------- group labels */
@@ -41,7 +41,7 @@
   /* Working, the folders and Settled use the same label, at the same left edge and height. */
   .web-app-frame > .sidebar-chat .sidebar-dock-head {
     min-height: 0;
-    padding-top: var(--openbot-space-4);
+    padding-top: var(--pokebots-space-4);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-dock-group + .sidebar-dock-group {
@@ -63,46 +63,46 @@
 
   .web-app-frame > .sidebar-chat .sidebar-work-open.ui-button {
     min-height: 56px;
-    gap: var(--openbot-space-3);
+    gap: var(--pokebots-space-3);
   }
 
   /* A folder row: no fill for the open chat on a phone, and a light fill while a finger is on it. */
   .web-app-frame > .sidebar-chat .sidebar-chat-row.ui-button,
   .web-app-frame > .sidebar-chat .sidebar-chat-row.sidebar-chat-active.ui-button,
   .web-app-frame > .sidebar-chat .sidebar-chat-row.sidebar-chat-active.ui-button:hover {
-    --agent-avatar-outline: var(--openbot-bg-sidebar);
+    --agent-avatar-outline: var(--pokebots-bg-sidebar);
 
     min-height: 56px;
     border: 0;
-    border-radius: var(--openbot-radius-lg);
+    border-radius: var(--pokebots-radius-lg);
     background: transparent;
     box-shadow: none;
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-row.ui-button:active,
   .web-app-frame > .sidebar-chat .sidebar-work-open.ui-button:active {
-    background: var(--openbot-hover);
+    background: var(--pokebots-hover);
   }
 
   /* The name and the muted line have the size of the Working title and its line. */
   .web-app-frame > .sidebar-chat .sidebar-chat-row .sidebar-chat-name {
-    color: var(--openbot-text-primary);
-    font-size: var(--openbot-text-md);
-    font-weight: var(--openbot-weight-regular);
+    color: var(--pokebots-text-primary);
+    font-size: var(--pokebots-text-md);
+    font-weight: var(--pokebots-weight-regular);
     line-height: 20px;
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-row .sidebar-chat-preview {
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-sm);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-sm);
     line-height: 18px;
   }
 
   /* The time is on the name line: the text block is 38px tall and centered. */
   .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-time {
     top: calc(50% - 19px);
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-sm);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-sm);
     line-height: 20px;
   }
 }

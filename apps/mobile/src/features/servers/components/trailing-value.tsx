@@ -6,7 +6,7 @@ import { MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 
 /** A value and the disclosure chevron at the end of a navigation row. */
 export function TrailingValue({ value, tone }: { value: string; tone?: "warning" }) {
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <View className="min-w-0 shrink flex-row items-center gap-1">
       <Typography.Paragraph

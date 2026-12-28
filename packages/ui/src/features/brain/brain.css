@@ -5,13 +5,13 @@
 .brain-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   min-inline-size: 0;
   inline-size: min(100%, 720px);
   margin-inline: auto;
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
-  color: var(--openbot-text-primary);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
+  color: var(--pokebots-text-primary);
 }
 .brain-panel h1,
 .brain-panel h2,
@@ -20,19 +20,19 @@
   font-weight: 500;
 }
 .brain-panel h1 {
-  font-size: var(--openbot-text-3xl);
-  line-height: var(--openbot-leading-3xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-3xl);
+  line-height: var(--pokebots-leading-3xl);
+  font-weight: var(--pokebots-weight-semibold);
 }
 .brain-panel h2 {
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   overflow-wrap: anywhere;
 }
 .brain-panel h3 {
-  margin-block-start: var(--openbot-space-3);
-  font-size: var(--openbot-text-sm);
+  margin-block-start: var(--pokebots-space-3);
+  font-size: var(--pokebots-text-sm);
   font-weight: 500;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 .brain-panel p {
   margin: 0;
@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   flex-wrap: wrap;
 }
 .brain-panel:focus {
@@ -50,23 +50,23 @@
 }
 .brain-add,
 .brain-search .ui-button {
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 .brain-account {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   justify-items: start;
   grid-template-columns: minmax(0, 1fr);
-  color: var(--openbot-text-muted);
-  margin-block-start: calc(-1 * var(--openbot-space-3));
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  margin-block-start: calc(-1 * var(--pokebots-space-3));
+  font-size: var(--pokebots-text-sm);
   overflow-wrap: anywhere;
 }
 .brain-scope.ui-button {
   max-inline-size: 100%;
-  margin-inline-start: calc(-1 * var(--openbot-space-2));
-  padding-inline: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
+  margin-inline-start: calc(-1 * var(--pokebots-space-2));
+  padding-inline: var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
   font-weight: 400;
 }
 .brain-scope span {
@@ -81,7 +81,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-inline-size: 0;
 }
 .brain-header-actions select {
@@ -98,81 +98,81 @@
 .brain-search {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  min-block-size: calc(var(--openbot-control-xl) + var(--openbot-space-1));
-  padding-inline: var(--openbot-space-4) var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
+  gap: var(--pokebots-space-2);
+  min-block-size: calc(var(--pokebots-control-xl) + var(--pokebots-space-1));
+  padding-inline: var(--pokebots-space-4) var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-control);
 }
 .brain-search:focus-within {
-  border-color: var(--openbot-border-focus);
+  border-color: var(--pokebots-border-focus);
 }
 .brain-search > svg {
   flex: none;
-  inline-size: var(--openbot-icon-sm);
-  block-size: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  inline-size: var(--pokebots-icon-sm);
+  block-size: var(--pokebots-icon-sm);
+  color: var(--pokebots-text-muted);
 }
 .brain-search input {
   flex: 1;
   min-inline-size: 0;
   padding-inline: 0;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
 .brain-hint {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 .brain-alert,
 .brain-result {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   flex-wrap: wrap;
-  padding: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
-  font-size: var(--openbot-text-sm);
+  padding: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
+  font-size: var(--pokebots-text-sm);
 }
 .brain-alert {
-  background: var(--openbot-danger-soft);
-  color: var(--openbot-danger-text);
+  background: var(--pokebots-danger-soft);
+  color: var(--pokebots-danger-text);
 }
 .brain-result {
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
 }
 .brain-alert-actions,
 .brain-actions {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   flex-wrap: wrap;
 }
 
 .brain-topics {
   display: flex;
   flex-direction: column;
-  margin-block-start: var(--openbot-space-3);
+  margin-block-start: var(--pokebots-space-3);
 }
 .brain-topics h2 {
-  margin-block-end: var(--openbot-space-2);
-  font-weight: var(--openbot-weight-semibold);
+  margin-block-end: var(--pokebots-space-2);
+  font-weight: var(--pokebots-weight-semibold);
 }
 .brain-topic.ui-button {
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
-  min-block-size: calc(var(--openbot-control-xl) + var(--openbot-space-2));
+  gap: var(--pokebots-space-3);
+  min-block-size: calc(var(--pokebots-control-xl) + var(--pokebots-space-2));
   block-size: auto;
-  padding: var(--openbot-space-2);
+  padding: var(--pokebots-space-2);
   white-space: normal;
   text-align: start;
-  line-height: var(--openbot-leading-md);
-  font-size: var(--openbot-text-lg);
+  line-height: var(--pokebots-leading-md);
+  font-size: var(--pokebots-text-lg);
   font-weight: 400;
   overflow-wrap: anywhere;
 }
@@ -182,11 +182,11 @@
 }
 .brain-topic svg {
   flex: none;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 .brain-topic svg:last-child {
   margin-inline-start: auto;
-  inline-size: var(--openbot-icon-sm);
+  inline-size: var(--pokebots-icon-sm);
 }
 .brain-topic:dir(rtl) svg:last-child,
 .brain-back:where(:dir(rtl)) svg {
@@ -200,12 +200,12 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   min-block-size: 54px;
   block-size: auto;
-  padding: var(--openbot-space-3) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-md);
-  line-height: var(--openbot-leading-sm);
+  padding: var(--pokebots-space-3) var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-md);
+  line-height: var(--pokebots-leading-sm);
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: start;
@@ -213,39 +213,39 @@
 .brain-row-line {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-inline-size: 0;
   max-inline-size: 100%;
 }
 .brain-row-line svg {
   flex: none;
-  inline-size: var(--openbot-icon-sm);
-  block-size: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  inline-size: var(--pokebots-icon-sm);
+  block-size: var(--pokebots-icon-sm);
+  color: var(--pokebots-text-muted);
 }
 .brain-row-title {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   overflow-wrap: anywhere;
   font-weight: 400;
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-md);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-md);
 }
 .brain-row-snippet {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   font-weight: 400;
 }
 .brain-row-meta {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   flex-wrap: wrap;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-weight: 400;
 }
 .brain-more {
@@ -258,14 +258,14 @@
 .brain-editor.ui-dialog-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   inline-size: min(100%, 480px);
   min-inline-size: 0;
-  max-block-size: calc(100dvh - 2 * var(--openbot-space-6));
+  max-block-size: calc(100dvh - 2 * var(--pokebots-space-6));
   overflow-y: auto;
-  padding: var(--openbot-space-6);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  padding: var(--pokebots-space-6);
+  background: var(--pokebots-bg-surface);
+  color: var(--pokebots-text-primary);
 }
 .brain-editor h2,
 .brain-editor p {
@@ -273,17 +273,17 @@
   overflow-wrap: anywhere;
 }
 .brain-editor h2 {
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-2xl);
+  font-weight: var(--pokebots-weight-semibold);
 }
 .brain-editor > p {
-  font-size: var(--openbot-text-md);
-  color: var(--openbot-text-secondary);
+  font-size: var(--pokebots-text-md);
+  color: var(--pokebots-text-secondary);
 }
 .brain-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 .brain-form .brain-actions {
   justify-content: flex-end;
@@ -293,50 +293,50 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   margin-block: auto;
-  padding-block: var(--openbot-space-8);
+  padding-block: var(--pokebots-space-8);
   text-align: center;
 }
 .brain-empty svg {
-  inline-size: var(--openbot-icon-lg);
-  block-size: var(--openbot-icon-lg);
-  color: var(--openbot-text-muted);
+  inline-size: var(--pokebots-icon-lg);
+  block-size: var(--pokebots-icon-lg);
+  color: var(--pokebots-text-muted);
 }
 .brain-empty p {
   max-inline-size: 36ch;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .brain-detail {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   min-inline-size: 0;
 }
 .brain-back {
-  margin-inline-start: calc(var(--openbot-space-2) * -1);
+  margin-inline-start: calc(var(--pokebots-space-2) * -1);
 }
 .brain-panel .brain-claim {
-  font-size: var(--openbot-text-2xl);
-  line-height: var(--openbot-leading-2xl);
+  font-size: var(--pokebots-text-2xl);
+  line-height: var(--pokebots-leading-2xl);
 }
 .brain-source {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   flex-wrap: wrap;
 }
 .brain-source code {
-  font-family: var(--openbot-font-mono);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  font-family: var(--pokebots-font-mono);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 .brain-plain-list {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -345,16 +345,16 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   overflow-wrap: anywhere;
 }
 .brain-plain-list small {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 .brain-reader-head {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   flex-wrap: wrap;
   inline-size: 100%;
 }
@@ -372,33 +372,33 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
-  line-height: var(--openbot-leading-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 .brain-chat {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   inline-size: 100%;
 }
 .brain-turn {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 .brain-turn strong {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-weight: 500;
 }
 .brain-turn p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: var(--openbot-leading-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 .brain-turn[data-role="user"] p {
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control);
 }
 
 .brain-source,
@@ -412,11 +412,11 @@
 .brain-plain-list .ui-button {
   max-inline-size: 100%;
   block-size: auto;
-  min-block-size: var(--openbot-control-sm);
+  min-block-size: var(--pokebots-control-sm);
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
-  line-height: var(--openbot-leading-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 @media (max-width: 720px) {
@@ -427,20 +427,20 @@
     flex: 1;
   }
   .brain-tabs .ui-sliding-tabs-trigger {
-    padding-inline: var(--openbot-space-2);
+    padding-inline: var(--pokebots-space-2);
   }
   .brain-search input,
   .brain-editor :is(input, textarea) {
-    font-size: var(--openbot-text-xl);
+    font-size: var(--pokebots-text-xl);
   }
   .brain-panel .ui-button:not(.brain-row, .brain-topic),
   .brain-form .ui-button {
-    min-block-size: var(--openbot-control-xl);
+    min-block-size: var(--pokebots-control-xl);
   }
   .brain-search .ui-button {
-    padding-inline: var(--openbot-space-3);
+    padding-inline: var(--pokebots-space-3);
   }
   .brain-editor.ui-dialog-content {
-    padding: var(--openbot-space-4);
+    padding: var(--pokebots-space-4);
   }
 }

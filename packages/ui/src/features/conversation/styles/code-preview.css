@@ -4,25 +4,25 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 
 /* The same icon size as Copy beside it. */
 .message-preview-action svg,
 .message-preview-expand svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 /* The Preview and Code switch, sized to the header's buttons. */
 .ui-sliding-tabs.message-preview-switch {
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 
 .message-preview-switch .ui-sliding-tabs-trigger {
   height: 22px;
-  padding: 0 var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
+  padding: 0 var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
   line-height: 16px;
 }
 
@@ -49,7 +49,7 @@
   width: 100%;
   display: grid;
   place-items: center;
-  background: var(--openbot-bg-sidebar);
+  background: var(--pokebots-bg-sidebar);
 }
 
 .message-preview-body[data-preview-kind="html"] {
@@ -59,7 +59,7 @@
 .message-preview-body[data-preview-kind="mermaid"] {
   max-height: 420px;
   overflow: auto;
-  padding: var(--openbot-space-3);
+  padding: var(--pokebots-space-3);
   overscroll-behavior-x: contain;
 }
 
@@ -83,9 +83,9 @@
 
 .message-preview-status {
   margin: 0;
-  padding: var(--openbot-space-6) var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  padding: var(--pokebots-space-6) var(--pokebots-space-3);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* Why Mermaid could not draw the diagram, above its code. */
@@ -93,11 +93,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  border-bottom: 1px solid var(--openbot-border);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xs);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border-bottom: 1px solid var(--pokebots-border);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
 }
 
 /* Mermaid points at the error with a caret line, which lines up only in a monospace font. */
@@ -105,7 +105,7 @@
   flex-basis: 100%;
   margin: 0;
   overflow-x: auto;
-  font-family: var(--openbot-font-mono);
+  font-family: var(--pokebots-font-mono);
   white-space: pre;
 }
 
@@ -116,14 +116,14 @@
 
 .message-preview-dialog {
   width: min(1100px, 100%);
-  height: calc(100dvh - var(--openbot-space-6) * 2);
+  height: calc(100dvh - var(--pokebots-space-6) * 2);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   outline: 0;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  border-radius: var(--pokebots-radius-xl);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-primary);
   /* The dialog grows from the block that opened it: the block's corner is the fixed point. */
   transform-origin: 0 0;
 }
@@ -138,16 +138,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
-  padding-block: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-4) var(--openbot-space-2);
-  border-bottom: 1px solid var(--openbot-border);
+  gap: var(--pokebots-space-2);
+  padding-block: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-4) var(--pokebots-space-2);
+  border-bottom: 1px solid var(--pokebots-border);
 }
 
 .message-preview-dialog-title {
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .message-preview-dialog-body {
@@ -155,7 +155,7 @@
   flex: 1;
   display: grid;
   overflow: auto;
-  background: var(--openbot-bg-sidebar);
+  background: var(--pokebots-bg-sidebar);
 }
 
 /* The diagram canvas fills the dialog body and moves inside it, so the body does not scroll. */
@@ -184,7 +184,7 @@
 }
 
 .message-preview-canvas-viewport:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--openbot-border-focus);
+  box-shadow: inset 0 0 0 2px var(--pokebots-border-focus);
 }
 
 /* Hidden until it has its first place, so it never shows at its drawn size in a corner. */
@@ -205,27 +205,27 @@
 
 .message-preview-canvas-image[data-settling] {
   transition:
-    transform var(--openbot-duration-slow) var(--openbot-ease-out),
-    width var(--openbot-duration-slow) var(--openbot-ease-out);
+    transform var(--pokebots-duration-slow) var(--pokebots-ease-out),
+    width var(--pokebots-duration-slow) var(--pokebots-ease-out);
 }
 
 /* The zoom controls float over the bottom of the canvas. */
 .message-preview-zoom {
   position: absolute;
-  bottom: var(--openbot-space-4);
+  bottom: var(--pokebots-space-4);
   left: 50%;
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   translate: -50% 0;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-overlay);
-  box-shadow: 0 0 0 1px var(--openbot-border);
-  padding: var(--openbot-space-1);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-overlay);
+  box-shadow: 0 0 0 1px var(--pokebots-border);
+  padding: var(--pokebots-space-1);
 }
 
 .message-preview-zoom .ui-button {
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 :where(.ui-button).message-preview-zoom-level {
@@ -254,20 +254,20 @@
 
 .message-preview[data-preview-kind="html"][data-toolbar="floating"] .message-code-header {
   position: absolute;
-  top: var(--openbot-space-2);
-  inset-inline-end: var(--openbot-space-2);
+  top: var(--pokebots-space-2);
+  inset-inline-end: var(--pokebots-space-2);
   z-index: 2;
   min-height: 0;
   border-bottom: 0;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-overlay);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-overlay);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px var(--openbot-border);
-  padding: var(--openbot-space-0-5);
+  box-shadow: 0 0 0 1px var(--pokebots-border);
+  padding: var(--pokebots-space-0-5);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .message-preview[data-preview-kind="html"][data-toolbar="floating"]
@@ -310,17 +310,17 @@
 
   .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"] .message-code-header {
     position: absolute;
-    top: var(--openbot-space-2);
-    right: var(--openbot-space-2);
+    top: var(--pokebots-space-2);
+    right: var(--pokebots-space-2);
     z-index: 1;
     min-height: 0;
     border-bottom: 0;
-    border-radius: var(--openbot-radius-md);
-    background: var(--openbot-bg-overlay);
-    box-shadow: 0 0 0 1px var(--openbot-border);
-    padding: var(--openbot-space-0-5);
+    border-radius: var(--pokebots-radius-md);
+    background: var(--pokebots-bg-overlay);
+    box-shadow: 0 0 0 1px var(--pokebots-border);
+    padding: var(--pokebots-space-0-5);
     opacity: 0;
-    transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+    transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
   }
 
   .message-preview:not([data-preview-kind="html"])[data-toolbar="floating"]:is(:hover, :focus-within)

@@ -218,7 +218,7 @@ export function QrScanner({
   const [scanState, setScanState] = useState<ScanState>({ status: "idle" });
   const foregroundColor = useThemeColor("foreground");
   // The icon sits on the primary button, which has the action color.
-  const actionForeground = String(useCSSVariable("--openbot-action-foreground"));
+  const actionForeground = String(useCSSVariable("--pokebots-action-foreground"));
   const { width: windowWidth } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const connecting = useSharedValue(0);

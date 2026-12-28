@@ -115,7 +115,7 @@ export const SizesAndMoods: AgentStory = {
   render: () => (
     <div
       class="grid gap-6 p-8"
-      style={{ background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)" }}
+      style={{ background: "var(--pokebots-bg-canvas)", color: "var(--pokebots-text-primary)" }}
     >
       {AVATAR_MOODS.map((mood) => (
         <section class="grid gap-3" aria-label={`${mood} avatar sizes`}>
@@ -130,7 +130,7 @@ export const SizesAndMoods: AgentStory = {
                   motion="hover"
                   style={{ width: `${size}px`, height: `${size}px` }}
                 />
-                <small style={{ color: "var(--openbot-text-muted)" }}>{size}</small>
+                <small style={{ color: "var(--pokebots-text-muted)" }}>{size}</small>
               </div>
             ))}
           </div>
@@ -148,7 +148,7 @@ export const PlushAndFlat: AgentStory = {
   render: () => (
     <div
       class="grid gap-6 p-8"
-      style={{ background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)" }}
+      style={{ background: "var(--pokebots-bg-canvas)", color: "var(--pokebots-text-primary)" }}
     >
       {PLUSH_AND_FLAT_SEEDS.map((seed) => {
         const profile = bloubAvatarProfile(seed, null);
@@ -193,7 +193,7 @@ export const Moods: AgentStory = {
       {AVATAR_MOODS.map((mood) => (
         <div class="grid justify-items-center gap-3">
           <AgentAvatar seed="story-avatar" hue={215} mood={mood} motion="always" class="size-12" />
-          <small style={{ color: "var(--openbot-text-muted)" }}>{mood}</small>
+          <small style={{ color: "var(--pokebots-text-muted)" }}>{mood}</small>
         </div>
       ))}
     </div>

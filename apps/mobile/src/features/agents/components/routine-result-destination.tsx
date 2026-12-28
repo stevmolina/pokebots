@@ -72,8 +72,8 @@ export function RoutineResultDestinationSection({
   const workspace = useMobileWorkspaceActions();
   const client = useQueryClient();
   const queryScope = useQueryScope();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

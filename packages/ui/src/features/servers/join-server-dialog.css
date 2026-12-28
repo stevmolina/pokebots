@@ -9,7 +9,7 @@
 
 .join-server-dialog {
   position: relative;
-  width: min(var(--openbot-dialog-width-sm), 100%);
+  width: min(var(--pokebots-dialog-width-sm), 100%);
   max-height: calc(100dvh - 48px);
   overflow: hidden;
   outline: 0;
@@ -32,7 +32,7 @@
 }
 
 .join-server-pages[data-reference] {
-  --join-server-reference: calc(var(--openbot-control-xs) + var(--openbot-space-0-5));
+  --join-server-reference: calc(var(--pokebots-control-xs) + var(--pokebots-space-0-5));
 }
 
 .join-server-pages[data-page="1"][data-preview-error] {
@@ -51,7 +51,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--openbot-space-4) + var(--openbot-space-1));
+  gap: calc(var(--pokebots-space-4) + var(--pokebots-space-1));
   margin: 0;
 }
 
@@ -64,51 +64,51 @@
 }
 
 .join-server-header-entry {
-  gap: var(--openbot-space-2);
-  padding-inline: calc(var(--openbot-space-4) + var(--openbot-space-1));
+  gap: var(--pokebots-space-2);
+  padding-inline: calc(var(--pokebots-space-4) + var(--pokebots-space-1));
 }
 
 .join-server-header-entry .ui-heading {
-  font-size: var(--openbot-text-3xl);
-  font-weight: var(--openbot-weight-bold);
-  line-height: var(--openbot-leading-3xl);
+  font-size: var(--pokebots-text-3xl);
+  font-weight: var(--pokebots-weight-bold);
+  line-height: var(--pokebots-leading-3xl);
 }
 
 .join-server-header-entry .ui-text {
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
 }
 
 .join-server-header-verified {
-  gap: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-2);
 }
 
 .join-server-header .ui-text {
   max-width: 296px;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .join-server-entry-logo {
-  --app-logo-background: var(--openbot-surface-light);
+  --app-logo-background: var(--pokebots-surface-light);
   width: 64px;
   height: 64px;
   flex: 0 0 auto;
-  margin-bottom: var(--openbot-space-4);
-  border-radius: var(--openbot-radius-xl);
+  margin-bottom: var(--pokebots-space-4);
+  border-radius: var(--pokebots-radius-xl);
   box-shadow:
-    0 12px 28px var(--openbot-shadow-dialog),
-    inset 0 1px 0 var(--openbot-border-strong);
+    0 12px 28px var(--pokebots-shadow-dialog),
+    inset 0 1px 0 var(--pokebots-border-strong);
 }
 
 .join-server-field {
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .join-server-link-input.ui-input {
-  height: var(--openbot-control-xl);
-  background: var(--openbot-bg-control);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
+  height: var(--pokebots-control-xl);
+  background: var(--pokebots-bg-control);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
 }
 
 .join-server-link-input.ui-input:focus-visible {
@@ -117,46 +117,46 @@
 }
 
 .join-server-link-input.ui-input.is-error {
-  border-color: var(--openbot-danger);
+  border-color: var(--pokebots-danger);
 }
 
 .join-server-field .ui-field-error {
-  min-height: var(--openbot-leading-sm);
+  min-height: var(--pokebots-leading-sm);
 }
 
 .join-server-identity-logo {
-  --app-logo-background: var(--openbot-surface-light);
+  --app-logo-background: var(--pokebots-surface-light);
   width: 88px;
   height: 88px;
   flex: 0 0 auto;
-  margin-bottom: var(--openbot-space-6);
-  border-radius: var(--openbot-radius-modal);
+  margin-bottom: var(--pokebots-space-6);
+  border-radius: var(--pokebots-radius-modal);
   box-shadow:
-    0 16px 36px var(--openbot-shadow-dialog),
-    inset 0 1px 0 var(--openbot-border-strong);
+    0 16px 36px var(--pokebots-shadow-dialog),
+    inset 0 1px 0 var(--pokebots-border-strong);
 }
 
 .join-server-invite-eyebrow {
   margin-bottom: 2px;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
 }
 
 .join-server-header-verified .ui-heading {
-  font-size: var(--openbot-text-3xl);
-  font-weight: var(--openbot-weight-bold);
-  line-height: var(--openbot-leading-3xl);
+  font-size: var(--pokebots-text-3xl);
+  font-weight: var(--pokebots-weight-bold);
+  line-height: var(--pokebots-leading-3xl);
 }
 
 .join-server-hostname.ui-text {
   max-width: 260px;
-  color: var(--openbot-text-muted);
-  font-family: var(--openbot-font-sans);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-family: var(--pokebots-font-sans);
+  font-size: var(--pokebots-text-lg);
 }
 
 .join-server-alert.ui-alert {
   align-self: start;
-  padding-block: var(--openbot-space-2);
+  padding-block: var(--pokebots-space-2);
 }
 
 .join-server-alert .ui-alert-description {
@@ -167,7 +167,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin-top: auto;
 }
 
@@ -176,35 +176,35 @@
 }
 
 .join-server-actions-verified {
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .join-server-preview {
   display: grid;
-  gap: var(--openbot-space-3);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  padding: var(--openbot-space-4);
+  gap: var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+  padding: var(--pokebots-space-4);
 }
 
 .join-server-preview-signal {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .join-server-preview-signal i,
 .join-server-preview-signal span {
   display: block;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-success);
 }
 
 .join-server-preview-signal i {
   width: 8px;
   height: 8px;
-  box-shadow: 0 0 0 4px var(--openbot-success-soft);
+  box-shadow: 0 0 0 4px var(--pokebots-success-soft);
 }
 
 .join-server-preview-signal span {
@@ -220,9 +220,9 @@
 }
 
 .join-server-verified {
-  color: var(--openbot-success);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-success);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .join-server-preview-heading strong,
@@ -234,19 +234,19 @@
 }
 
 .join-server-preview-heading strong {
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
 }
 
 .join-server-preview-heading small,
 .join-server-preview dt,
 .join-server-preview p {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .join-server-preview dl {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
 }
 
@@ -254,18 +254,18 @@
   min-width: 0;
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .join-server-preview dd {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .join-server-preview p {
   margin: 0;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 @keyframes join-server-backdrop-in {
@@ -282,7 +282,7 @@
 
 @media (max-width: 560px) {
   .join-server-backdrop {
-    padding: var(--openbot-space-3);
+    padding: var(--pokebots-space-3);
   }
 
   .join-server-dialog {
@@ -291,7 +291,7 @@
   }
 
   .join-server-content {
-    padding: var(--openbot-space-6);
+    padding: var(--pokebots-space-6);
   }
 
   .join-server-pages {

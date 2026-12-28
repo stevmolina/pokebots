@@ -106,8 +106,8 @@ export function OnboardingPrimaryButton({
   appearDelay,
 }: OnboardingPrimaryButtonProps) {
   const motion = useOnboardingMotion();
-  const action = String(useCSSVariable("--openbot-action") ?? "#f0f0f0");
-  const actionForeground = String(useCSSVariable("--openbot-action-foreground") ?? "#141414");
+  const action = String(useCSSVariable("--pokebots-action") ?? "#f0f0f0");
+  const actionForeground = String(useCSSVariable("--pokebots-action-foreground") ?? "#141414");
   return (
     <GlassControl
       label={label}

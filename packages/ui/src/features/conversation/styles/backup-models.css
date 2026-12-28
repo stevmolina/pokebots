@@ -1,40 +1,40 @@
 .backup-model-logo {
   display: inline-flex;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   flex: none;
   align-items: center;
   justify-content: center;
 }
 
 .backup-model-logo svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   overflow: visible;
-  fill: var(--openbot-provider-current);
+  fill: var(--pokebots-provider-current);
 }
 
 .backup-model-option {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .backup-models-page {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
 }
 
 .backup-models-intro {
   margin: 0;
-  padding-inline: var(--openbot-space-1);
+  padding-inline: var(--pokebots-space-1);
 }
 
 .backup-models-empty {
   margin: 0;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .backup-models-list {
@@ -51,16 +51,16 @@
   display: flex;
   min-height: 40px;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-3) var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-3) var(--pokebots-space-2);
 }
 
 .backup-models-number {
-  width: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
   flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -74,16 +74,16 @@
 
 .backup-models-name {
   overflow: hidden;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .backup-models-state {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /* The same dimming the provider picker uses for an unavailable provider. */
@@ -92,7 +92,7 @@
 }
 
 .backup-models-row:not([data-state="ready"]) .backup-models-name {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   text-decoration: line-through;
 }
 
@@ -104,20 +104,20 @@
 /* The frame is a UiBlockCard (ui-blocks.css). */
 .usage-limit-ask-card {
   max-width: 560px;
-  margin: var(--openbot-space-4) 0 0;
+  margin: var(--pokebots-space-4) 0 0;
 }
 
 .usage-limit-ask-remember {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   cursor: pointer;
 }
 
 .usage-limit-ask-error {
   margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-danger);
+  font-size: var(--pokebots-text-sm);
 }

@@ -93,7 +93,7 @@ function TextField({
 /** The agents of the server, one of which does an agent step. */
 function AgentChoice({ node, agents }: { node: WorkflowNode; agents: readonly MobileAgent[] }) {
   const { t } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const setFields = useWorkflowDraft((state) => state.setFields);
   const selected = text(node, "agentId");
   return (
@@ -227,7 +227,7 @@ const TARGET_DEFAULTS = {
  */
 function OutputChoice({ node, draft }: { node: WorkflowNode; draft: WorkflowDraft }) {
   const { t } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const setFields = useWorkflowDraft((state) => state.setFields);
   const admin = useMobileWorkspaceSelector((current) =>
     canAdministerServer(current.servers.find((server) => server.id === draft.serverId)?.role),

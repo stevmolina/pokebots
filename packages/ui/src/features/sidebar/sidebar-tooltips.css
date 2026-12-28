@@ -8,27 +8,27 @@
 
 .sidebar-wait-tooltip,
 .sidebar-name-tooltip {
-  z-index: var(--openbot-layer-tooltip);
+  z-index: var(--pokebots-layer-tooltip);
   display: grid;
   max-width: min(260px, calc(100vw - 16px));
   gap: 2px;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-sm);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-sm);
+  background: var(--pokebots-bg-surface-raised);
+  box-shadow: var(--pokebots-shadow-raised);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
   pointer-events: none;
 }
 
 .sidebar-wait-tooltip-title {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-warning-text);
-  font-weight: var(--openbot-weight-semibold);
+  gap: var(--pokebots-space-1);
+  color: var(--pokebots-warning-text);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .sidebar-wait-tooltip-title svg {
@@ -45,8 +45,8 @@
 }
 
 .sidebar-wait-tooltip-hint {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The name tooltip has a title badge beside the name, so it is wider. */
@@ -59,11 +59,11 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .sidebar-name-tooltip-name {
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .sidebar-name-tooltip-preview {
@@ -71,11 +71,11 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .sidebar-name-tooltip-detail {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }

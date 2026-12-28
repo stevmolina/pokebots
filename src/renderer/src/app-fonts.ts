@@ -8,8 +8,8 @@ function quotedFontFamily(font: AppFontFamily): string {
 }
 
 const FONT_PROPERTIES = [
-  { property: "--openbot-font-sans", fallback: "var(--openbot-font-sans-default)", field: "interfaceFont" },
-  { property: "--openbot-font-mono", fallback: "var(--openbot-font-mono-default)", field: "codeFont" },
+  { property: "--pokebots-font-sans", fallback: "var(--pokebots-font-sans-default)", field: "interfaceFont" },
+  { property: "--pokebots-font-mono", fallback: "var(--pokebots-font-mono-default)", field: "codeFont" },
 ] as const;
 
 /**

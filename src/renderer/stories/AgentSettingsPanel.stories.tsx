@@ -133,7 +133,7 @@ const ROUTINES_TAB = <AgentRoutinesOverview routines={ROUTINES} onOpen={fn()} />
 export const MinimalistActivity: Story = {
   args: {
     width: 340,
-    libraryOverview: <div style={{ padding: "8px 0", color: "var(--openbot-text-secondary)" }}>Library content</div>,
+    libraryOverview: <div style={{ padding: "8px 0", color: "var(--pokebots-text-secondary)" }}>Library content</div>,
     heroMeta: (
       <>
         <ProviderModelPicker

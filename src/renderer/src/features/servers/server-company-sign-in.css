@@ -7,8 +7,8 @@
 .company-sign-in-copy-row {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
+  margin-top: var(--pokebots-space-2);
 }
 
 .company-sign-in-copy-row > .ui-input,
@@ -20,17 +20,17 @@
 .company-sign-in-passed {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .company-sign-in-passed svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-success);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  color: var(--pokebots-success);
 }
 
 .company-sign-in-secondary {
   display: flex;
   justify-content: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }

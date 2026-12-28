@@ -11,7 +11,7 @@
 }
 
 .agent-picker-check {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /*
@@ -44,10 +44,10 @@
  */
 .agent-picker-search {
   display: flex;
-  height: var(--openbot-control-md);
+  height: var(--pokebots-control-md);
   flex: none;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   border-radius: var(--ui-menu-item-radius);
   background: var(--ui-menu-item-hover);
   padding-inline: var(--ui-menu-inset);
@@ -57,10 +57,10 @@
 /* The icon takes the width of a row avatar, so the text starts where the names start. */
 .agent-picker-search > svg {
   width: 18px;
-  height: var(--openbot-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke);
+  color: var(--pokebots-text-muted);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .agent-picker-search .agent-picker-search-input {
@@ -71,10 +71,10 @@
   background: transparent;
   box-shadow: none;
   padding: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font: inherit;
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 
 .agent-picker-search .agent-picker-search-input:focus-visible {
@@ -83,7 +83,7 @@
 }
 
 .agent-picker-search-input::placeholder {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /*
@@ -93,8 +93,8 @@
  */
 .agent-picker-list {
   height: min(
-    calc(var(--agent-picker-rows, 0) * var(--openbot-control-md)),
-    calc(var(--agent-picker-max) - var(--openbot-control-md) - 3 * var(--ui-menu-padding))
+    calc(var(--agent-picker-rows, 0) * var(--pokebots-control-md)),
+    calc(var(--agent-picker-max) - var(--pokebots-control-md) - 3 * var(--ui-menu-padding))
   );
   min-height: 0;
   flex: none;
@@ -104,7 +104,7 @@
   outline: 0;
   padding: 0;
   scrollbar-width: none;
-  transition: height var(--openbot-duration-slow) var(--ui-menu-ease);
+  transition: height var(--pokebots-duration-slow) var(--ui-menu-ease);
 }
 
 .agent-picker-list::-webkit-scrollbar {
@@ -114,23 +114,23 @@
 /* A row looks as a row of the other menus. */
 .agent-picker-option {
   display: flex;
-  height: var(--openbot-control-md);
+  height: var(--pokebots-control-md);
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   border-radius: var(--ui-menu-item-radius);
-  padding: var(--openbot-space-1-5) var(--ui-menu-inset);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  padding: var(--pokebots-space-1-5) var(--ui-menu-inset);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-lg);
   white-space: nowrap;
   cursor: default;
 }
 
 .agent-picker-option > svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .agent-picker-option[data-highlighted] {
@@ -145,19 +145,19 @@
 }
 
 .agent-picker-name b {
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 /* The empty text starts where the names start, and fades in after the list closes. */
 .agent-picker-empty {
   margin: 0;
-  padding: var(--openbot-space-1) var(--ui-menu-inset) var(--openbot-space-1-5)
-    calc(var(--ui-menu-inset) + 18px + var(--openbot-space-2));
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding: var(--pokebots-space-1) var(--ui-menu-inset) var(--pokebots-space-1-5)
+    calc(var(--ui-menu-inset) + 18px + var(--pokebots-space-2));
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   overflow-wrap: anywhere;
-  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out) var(--openbot-duration-fast);
+  transition: opacity var(--pokebots-duration-normal) var(--pokebots-ease-out) var(--pokebots-duration-fast);
 
   @starting-style {
     opacity: 0;
@@ -168,8 +168,8 @@
 .agent-picker-count {
   flex: none;
   margin-inline-start: auto;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 

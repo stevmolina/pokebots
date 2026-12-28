@@ -120,7 +120,7 @@ const meta = {
   render: (args) => {
     const [selected, setSelected] = createSignal<string | null>(untrack(() => args.selectedId ?? null));
     return (
-      <main style={{ width: "min(760px, 100vw)", padding: "var(--openbot-space-4)" }}>
+      <main style={{ width: "min(760px, 100vw)", padding: "var(--pokebots-space-4)" }}>
         <SubagentGroup
           {...args}
           selectedId={selected()}
@@ -197,7 +197,7 @@ export const Live: Story = {
     };
     const [selected, setSelected] = createSignal<string | null>(null);
     return (
-      <main style={{ width: "min(760px, 100vw)", padding: "var(--openbot-space-4)" }}>
+      <main style={{ width: "min(760px, 100vw)", padding: "var(--pokebots-space-4)" }}>
         <SubagentGroup
           subagents={subagents()}
           selectedId={selected()}

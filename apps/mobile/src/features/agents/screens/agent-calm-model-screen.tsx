@@ -78,7 +78,7 @@ export function AgentCalmModelScreen() {
 
 function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string | undefined }) {
   const { t, format, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const workspace = useMobileWorkspace();
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
@@ -148,7 +148,7 @@ function CalmModelList({ agent, taskId }: { agent: MobileAgent; taskId?: string 
   const [chip, setChip] = useState<AgentProviderId | null>(null);
   const [search, setSearch] = useState("");
   const [showOlder, setShowOlder] = useState(false);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const models = useQuery({
     queryKey: queryKeys.agentModels(queryScope, serverId),
     queryFn: () => workspace.loadAgentModels(serverId),

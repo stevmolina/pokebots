@@ -11,7 +11,7 @@ import { rendererDuration } from "../conversation/activity-timing";
 // it is built from; keep this in step with `--panel-close-dur` in
 // account-update-island.css.
 function islandCloseDuration(): number {
-  return rendererDuration("--openbot-duration-slow", 200) + rendererDuration("--openbot-duration-normal", 160);
+  return rendererDuration("--pokebots-duration-slow", 200) + rendererDuration("--pokebots-duration-normal", 160);
 }
 
 interface AccountUpdateIslandProps {

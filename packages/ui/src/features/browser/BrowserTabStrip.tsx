@@ -52,8 +52,8 @@ function createChipMotion(chips: () => HTMLElement[]) {
       places = read();
       if (before.size === 0 || prefersReducedMotion() || elements.some((el) => !el.isConnected)) return;
       const timing = {
-        duration: motionDuration("--openbot-duration-normal", 160),
-        easing: getComputedStyle(document.documentElement).getPropertyValue("--openbot-ease-out").trim() || "ease-out",
+        duration: motionDuration("--pokebots-duration-normal", 160),
+        easing: getComputedStyle(document.documentElement).getPropertyValue("--pokebots-ease-out").trim() || "ease-out",
       };
       for (const el of elements) {
         const id = el.dataset.tabId ?? "";

@@ -38,7 +38,7 @@ const SOURCES = ["icon-production.png", "icon-production-macos-safe-area.png"] a
 const BUILD = resolve(import.meta.dirname, "../build");
 const OUTPUT = join(BUILD, "logo-colors");
 const logger = createOpenBotLogger("generate-logo-color-icons");
-/** The logo eyes in `build/icon-production*.png`, `--openbot-logo-eye`. */
+/** The logo eyes in `build/icon-production*.png`, `--pokebots-logo-eye`. */
 const ICON_EYE = hexToRgb(DEFAULT_APP_LOGO_EYE_HEX);
 
 function hexToRgb(hex: string): Rgb {

@@ -1,37 +1,37 @@
 /* The frame is a UiBlockCard (ui-blocks.css); the page preview is its body. */
 .browser-takeover-card {
   width: min(540px, 100%);
-  margin: var(--openbot-space-3) 0 var(--openbot-space-6);
-  animation: browser-takeover-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
+  margin: var(--pokebots-space-3) 0 var(--pokebots-space-6);
+  animation: browser-takeover-in var(--pokebots-duration-slow) var(--pokebots-ease-out) both;
 }
 
 .browser-takeover-preview {
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-canvas);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-canvas);
 }
 
 .browser-takeover-preview-bar {
   display: flex;
-  height: var(--openbot-control-sm);
+  height: var(--pokebots-control-sm);
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-1-5);
-  border-bottom: 1px solid var(--openbot-border);
+  gap: var(--pokebots-space-1-5);
+  border-bottom: 1px solid var(--pokebots-border);
   /* Raised over the card, as the details of an approval. */
-  background: var(--openbot-bg-surface-raised);
-  padding: 0 var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
+  background: var(--pokebots-bg-surface-raised);
+  padding: 0 var(--pokebots-space-3);
+  color: var(--pokebots-text-secondary);
 }
 
 .browser-takeover-preview-bar svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .browser-takeover-preview-bar span,
@@ -44,14 +44,14 @@
 .browser-takeover-preview-bar span {
   min-width: 0;
   flex: 1;
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .browser-takeover-preview-bar small {
   max-width: 42%;
-  color: var(--openbot-text-readable);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-readable);
+  font-size: var(--pokebots-text-sm);
 }
 
 .browser-takeover-preview-viewport {
@@ -59,7 +59,7 @@
   aspect-ratio: 16 / 10;
   overflow: hidden;
   place-items: stretch;
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
 }
 
 /* The viewport is the button that opens the page, so it keeps the frame it has as a plain
@@ -83,22 +83,22 @@
   align-items: center;
   justify-self: center;
   align-self: center;
-  gap: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-canvas);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-canvas);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   line-height: 1;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .browser-takeover-preview-open-label > svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .browser-takeover-preview-open:hover .browser-takeover-preview-open-label,
@@ -123,25 +123,25 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  padding: var(--openbot-space-6);
+  gap: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
+  padding: var(--pokebots-space-6);
   text-align: center;
 }
 
 .browser-takeover-preview-fallback svg {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
-  margin-bottom: var(--openbot-space-1);
-  stroke-width: var(--openbot-icon-stroke-lg);
+  width: var(--pokebots-icon-lg);
+  height: var(--pokebots-icon-lg);
+  margin-bottom: var(--pokebots-space-1);
+  stroke-width: var(--pokebots-icon-stroke-lg);
 }
 
 .browser-takeover-preview-fallback strong {
   max-width: 100%;
   overflow: hidden;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -149,8 +149,8 @@
 .browser-takeover-preview-fallback span {
   max-width: 100%;
   overflow: hidden;
-  color: var(--openbot-text-readable);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-readable);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -170,16 +170,16 @@
 .approval-card {
   display: flex;
   width: min(540px, 100%);
-  margin: var(--openbot-space-3) 0 var(--openbot-space-6);
+  margin: var(--pokebots-space-3) 0 var(--pokebots-space-6);
   flex-direction: column;
-  gap: var(--openbot-space-4);
-  animation: approval-card-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
+  gap: var(--pokebots-space-4);
+  animation: approval-card-in var(--pokebots-duration-slow) var(--pokebots-ease-out) both;
 }
 
 .approval-button {
-  border-radius: var(--openbot-radius-pill);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-regular);
+  border-radius: var(--pokebots-radius-pill);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 /* The details of a request, as the draft of a confirm block (ui-blocks.css): raised over the bubble. */
@@ -188,19 +188,19 @@
 .approval-permissions {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface-raised);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface-raised);
 }
 
 .approval-command-block code {
   display: block;
   overflow-x: auto;
-  padding: var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-md);
+  padding: var(--pokebots-space-3);
+  color: var(--pokebots-text-secondary);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-md);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -209,50 +209,50 @@
 .approval-command-block code.approval-room-text {
   max-height: 18rem;
   overflow-y: auto;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-family: inherit;
 }
 
 .approval-cwd {
-  border-bottom: 1px solid var(--openbot-border);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-muted);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
+  border-bottom: 1px solid var(--pokebots-border);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  color: var(--pokebots-text-muted);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
   overflow-wrap: anywhere;
 }
 
 .approval-detail-row {
   display: grid;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-3);
+  gap: var(--pokebots-space-1);
+  padding: var(--pokebots-space-3);
 }
 
 .approval-detail-label {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The card has only the start of the request, so it offers only Deny. */
 .approval-cut-note {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-md);
 }
 
 .approval-detail-row strong {
-  color: var(--openbot-text-secondary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-secondary);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
   overflow-wrap: anywhere;
 }
 
 .approval-permissions {
   display: grid;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-3);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-3);
 }
 
 .approval-permissions:empty {
@@ -260,8 +260,8 @@
 }
 
 .approval-permissions span {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   overflow-wrap: anywhere;
 }
 

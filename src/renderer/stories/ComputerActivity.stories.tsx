@@ -28,13 +28,13 @@ function mockActivity(
 function SidebarFooterFrame(props: { label: string; activity: ComputerActivity }) {
   return (
     <div style={{ display: "grid", gap: "6px", width: "260px" }}>
-      <div style={{ "font-size": "11px", color: "var(--openbot-text-muted)", "padding-inline": "8px" }}>
+      <div style={{ "font-size": "11px", color: "var(--pokebots-text-muted)", "padding-inline": "8px" }}>
         {props.label}
       </div>
       <div
         style={{
-          background: "var(--openbot-bg-sidebar, var(--openbot-surface-secondary))",
-          border: "1px solid var(--openbot-border-subtle)",
+          background: "var(--pokebots-bg-sidebar, var(--pokebots-surface-secondary))",
+          border: "1px solid var(--pokebots-border-subtle)",
           "border-radius": "12px",
           padding: "6px 0",
         }}

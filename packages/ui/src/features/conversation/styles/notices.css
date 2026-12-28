@@ -7,26 +7,26 @@
   --notice-inset: 4px;
   /* The warning tone is the default because a notice the user can clear themselves is the common
      one. `data-tone="danger"` below is for a state only time or another model ends. */
-  --notice-accent: var(--openbot-warning);
+  --notice-accent: var(--pokebots-warning);
 
   position: relative;
   z-index: 10;
   display: flex;
-  margin: 0 12px var(--openbot-space-1);
+  margin: 0 12px var(--pokebots-space-1);
   padding-block: var(--notice-inset);
   padding-inline: 4px 0;
   align-items: center;
   gap: 10px;
   border: none;
   background: transparent;
-  animation: queue-panel-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: queue-panel-in var(--pokebots-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .composer-notice:not(:has(.composer-spinner))::before {
   width: 8px;
   height: 8px;
   flex: none;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--notice-accent);
   content: "";
 }
@@ -34,7 +34,7 @@
 /* The tone the usage rings already give a spent plan window, so one state keeps one colour. The
    text token, not the fill token, because this colour carries words on a dark surface. */
 .composer-notice[data-tone="danger"] {
-  --notice-accent: var(--openbot-danger-text);
+  --notice-accent: var(--pokebots-danger-text);
 }
 
 /*
@@ -79,8 +79,8 @@
 }
 
 .composer-notice-copy strong {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   font-weight: 600;
   /* The two lines are tight against each other so the stack costs as little height as one row. */
   line-height: 1.35;
@@ -88,8 +88,8 @@
 
 .composer-notice-copy p {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   line-height: 1.35;
 }
 
