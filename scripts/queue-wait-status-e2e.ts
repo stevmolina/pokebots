@@ -38,6 +38,10 @@ import {
   AGENT_QUEUE_WAITS_ROUTES,
   decodeAgentQueueWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
+import {
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@pokebots/contracts/team-protocol/current";
 import {
@@ -45,7 +49,13 @@ import {
   MOBILE_CONNECTION_METRICS_LIMIT,
   MOBILE_CONNECTION_METRICS_ROUTES,
 } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
-import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
+import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
+import {
+  decodeTeamProtocolV2Json,
+  decodeTeamProtocolV2RpcFrame,
+  encodeTeamProtocolV2Frame,
+  type TeamProtocolV2Json,
+} from "@pokebots/contracts/team-protocol/v2";
 import { TEAM_PROTOCOL_V10 } from "@pokebots/contracts/team-protocol/v10";
 import { teeLogLines } from "@pokebots/logging";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
@@ -585,6 +595,40 @@ try {
   assert.equal(chat.desktop.queue?.reason, "server-full");
   assert.ok(Math.abs(Date.parse(chat.mobile.queue?.since ?? "") - Date.parse(queued.since)) < 1_000);
   report.checks.queued = { wait: queued, desktop: chat.desktop.queue, mobile: chat.mobile.queue };
+  // Project the body as each WebRTC client does. The host forwards GET without a body.
+  const webRtcReads = [];
+  for (const [path, decode] of [
+    [AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse],
+    [AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse],
+  ] as const) {
+    const codec = teamSideRouteCodec(path);
+    assert.ok(codec);
+    const frame = decodeTeamProtocolV2RpcFrame(
+      encodeTeamProtocolV2Frame({
+        version: 2,
+        type: "request",
+        requestId: "waits-read",
+        operation: "http.request",
+        payload: { method: "GET", path, body: codec.request(path, undefined) },
+      }),
+    );
+    assert.ok(frame.type === "request" && isDynamicRecord(frame.payload));
+    assert.deepEqual(frame.payload.body, {});
+    assert.deepEqual(codec.request(path, null), frame.payload.body);
+    assert.deepEqual(codec.request(path, {}), frame.payload.body);
+    const response = await request(path, ownerToken);
+    assert.equal(response.status, 200, path);
+    const { waits } = decode(codec.response(path, response.status, response.body));
+    if (path === AGENT_QUEUE_WAITS_ROUTES.read) assert.ok(waits.some((wait) => wait.deliveryId === queued.deliveryId));
+    else assert.deepEqual(waits, []);
+    webRtcReads.push({ path, status: response.status, waitCount: waits.length });
+  }
+  const sendNow = AGENT_STEER_WAITS_ROUTES.sendNow;
+  const writeCodec = teamSideRouteCodec(sendNow);
+  assert.ok(writeCodec);
+  assert.throws(() => writeCodec.request(sendNow, undefined));
+  report.checks.webRtcWaitReads = webRtcReads;
+
   await waitFor("the change event", () => device.changes > quietChanges);
   const changes = device.changes;
   await Bun.sleep(5_500);

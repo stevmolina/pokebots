@@ -63,6 +63,7 @@ plugin({
 });
 
 const { AgentService } = await import("../src/backend/agent-service");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -1041,6 +1042,25 @@ try {
     const ofFirst = activeBackground().filter((turn) => turn.tags.some((tag) => ledger.get(tag)?.agentId === agent(0)));
     assert.equal(ofFirst.length, 3, "One agent takes at most half of the background turns.");
     return { backgroundTurnsOfOneAgent: ofFirst.length };
+  });
+
+  // The host checks the queue of every chat when a turn slot is free. A large idle agent
+  // must not delay the next person who writes to a different agent.
+  await run("a message beside 92 idle side threads", async () => {
+    const threads = new AgentThreadStore(host.database);
+    const idleAgent = agent(0);
+    for (let index = 0; index < 92; index += 1) {
+      threads.create({ agentId: idleAgent, title: `Idle ${index}`, origin: "agent", titleSource: "agent" });
+    }
+    controls.chosenTurnLimit = 1;
+    await tick();
+    const first = await person(28);
+    const startMs = await measure(first);
+    const next = await person(29);
+    assert.equal(status(next), "queued", "A second message waits for the one occupied slot.");
+    finish(turnOf(first));
+    const nextStartMs = await measure(next);
+    return { idleThreads: 92, startMs, nextStartMs };
   });
 
   await run("conservation", async () => {

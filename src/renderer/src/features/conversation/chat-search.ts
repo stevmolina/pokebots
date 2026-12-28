@@ -1,5 +1,14 @@
-const RESULTS_HIGHLIGHT = "openbot-chat-search-results";
-const CURRENT_HIGHLIGHT = "openbot-chat-search-current";
+import {
+  clearTextHighlight,
+  showTextHighlight,
+  type TextHighlight,
+} from "@pokebots/ui/features/conversation/text-highlight";
+
+const RESULTS_HIGHLIGHT: TextHighlight = { name: "openbot-chat-search-results", mark: "data-search-highlight" };
+const CURRENT_HIGHLIGHT: TextHighlight = {
+  name: "openbot-chat-search-current",
+  mark: "data-search-current-highlight",
+};
 
 export interface ChatSearchMatch {
   range: Range;
@@ -19,32 +28,20 @@ interface LowercaseText {
   ends?: number[];
 }
 
-function highlightRegistry(): HighlightRegistry | undefined {
-  return globalThis.CSS?.highlights;
-}
-
 export function clearChatSearchHighlights(): void {
-  const registry = highlightRegistry();
-  registry?.delete(RESULTS_HIGHLIGHT);
-  registry?.delete(CURRENT_HIGHLIGHT);
+  clearTextHighlight(RESULTS_HIGHLIGHT);
+  clearTextHighlight(CURRENT_HIGHLIGHT);
 }
 
 export function renderChatSearchHighlights(matches: ChatSearchMatch[], currentIndex: number): void {
-  const registry = highlightRegistry();
-  if (!registry) return;
-  registry.delete(RESULTS_HIGHLIGHT);
-  registry.delete(CURRENT_HIGHLIGHT);
-  if (matches.length === 0) return;
-
-  const results = new Highlight(...matches.map((match) => match.range));
-  results.priority = 1;
-  registry.set(RESULTS_HIGHLIGHT, results);
-
+  clearChatSearchHighlights();
+  showTextHighlight(
+    RESULTS_HIGHLIGHT,
+    matches.map((match) => match.range),
+    1,
+  );
   const current = matches[currentIndex];
-  if (!current) return;
-  const active = new Highlight(current.range);
-  active.priority = 2;
-  registry.set(CURRENT_HIGHLIGHT, active);
+  if (current) showTextHighlight(CURRENT_HIGHLIGHT, [current.range], 2);
 }
 
 // Skip controls that the browser omits from a quote across message blocks.

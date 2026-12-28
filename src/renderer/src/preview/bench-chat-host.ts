@@ -11,6 +11,8 @@ export interface ChatBenchOptions {
   agents: number;
   /** The characters of each seeded message. A page has 50 messages. */
   messageCharacters: number;
+  /** `markdown` gives the agent long answers with headings, lists, code and a table, and the user short questions. */
+  content: "plain" | "markdown";
   /** The simulated link. A round trip of 0 and no rate give each reply at once. */
   roundTripMs: number;
   bitsPerSecond: number;
@@ -134,6 +136,22 @@ export function createChatBenchHost(options: ChatBenchOptions) {
     // The end too: the chat opens at its end, and one large message is taller than the window.
     return `${body}${mark}.`;
   };
+  const words = (count: number) => Array.from({ length: count }, word).join(" ");
+  /** One section of an answer, as agents write them. The parts take turns, so each answer has all of them. */
+  const section = (part: number): string => {
+    if (part % 4 === 0)
+      return `## ${words(4)}\n\n${words(18)} **${words(2)}** ${words(12)} \`${word()}\` ${words(8)}.\n\n`;
+    if (part % 4 === 1)
+      return `${Array.from({ length: 5 }, () => `- **${word()}**: ${words(9)} \`${word()}.ts\``).join("\n")}\n\n`;
+    if (part % 4 === 2)
+      return `\`\`\`ts\n${Array.from({ length: 9 }, (_, line) => `  const ${word()}${line} = await ${word()}("${word()}", { limit: ${line} });`).join("\n")}\n\`\`\`\n\n`;
+    return `| ${word()} | ${word()} | ${word()} |\n| --- | --- | ---: |\n${Array.from({ length: 4 }, (_, row) => `| ${words(2)} | ${words(3)} | ${row} |`).join("\n")}\n\n`;
+  };
+  const answer = (mark: string, characters: number) => {
+    let body = `${mark}. `;
+    for (let part = 0; body.length < characters; part += 1) body += section(part);
+    return `${body}${mark}.`;
+  };
   let sent = 0;
   const message = (index: number, mark: string): ConversationMessage => {
     const number = sent++;
@@ -143,7 +161,12 @@ export function createChatBenchHost(options: ChatBenchOptions) {
       turnId: `bench-turn-${index}-${number}`,
       author: user ? "user" : "assistant",
       source: user ? "user" : "assistant",
-      text: text(mark, options.messageCharacters),
+      text:
+        options.content === "plain"
+          ? text(mark, options.messageCharacters)
+          : user
+            ? text(mark, 120)
+            : answer(mark, options.messageCharacters),
       createdAt: new Date(START + number * 1_000).toISOString(),
       status: "completed",
     };

@@ -110,11 +110,13 @@
   margin-inline-end: 3px;
 }
 
-::highlight(openbot-chat-search-results) {
+[data-search-highlight]::highlight(openbot-chat-search-results),
+[data-search-highlight] ::highlight(openbot-chat-search-results) {
   background: var(--pokebots-accent-soft);
 }
 
-::highlight(openbot-chat-search-current) {
+[data-search-current-highlight]::highlight(openbot-chat-search-current),
+[data-search-current-highlight] ::highlight(openbot-chat-search-current) {
   background: var(--pokebots-warning);
   color: var(--pokebots-paper-text);
 }

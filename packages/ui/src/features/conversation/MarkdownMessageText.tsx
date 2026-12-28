@@ -22,6 +22,7 @@ import { CodePreview } from "./CodePreview";
 import type { MessageCodeBlock } from "./DataTable";
 import { MathFormula } from "./MathFormula";
 import { linkTitle, MessageLink, RichMessageText, type RichMessageTextProps, safeBrowserUrl } from "./RichMessageText";
+import { TextCache } from "./text-cache";
 
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   showCitationFooter?: boolean;
@@ -182,29 +183,8 @@ const LEXER_CACHE_LIMIT = 200;
  */
 const LEXER_CACHE_CHARACTERS = 2 * 1024 * 1024;
 
-/** Keeps the newest entries, within a count and a character budget. */
-class LexerCache<T> {
-  readonly #entries = new Map<string, T>();
-  #characters = 0;
-
-  get(body: string): T | undefined {
-    return this.#entries.get(body);
-  }
-
-  set(body: string, tokens: T): void {
-    if (body.length > LEXER_CACHE_CHARACTERS || this.#entries.has(body)) return;
-    this.#entries.set(body, tokens);
-    this.#characters += body.length;
-    for (const oldest of this.#entries.keys()) {
-      if (this.#entries.size <= LEXER_CACHE_LIMIT && this.#characters <= LEXER_CACHE_CHARACTERS) break;
-      this.#entries.delete(oldest);
-      this.#characters -= oldest.length;
-    }
-  }
-}
-
-const lexerCache = new LexerCache<TokensList>();
-const inlineLexerCache = new LexerCache<Token[]>();
+const lexerCache = new TextCache<TokensList>(LEXER_CACHE_LIMIT, LEXER_CACHE_CHARACTERS);
+const inlineLexerCache = new TextCache<Token[]>(LEXER_CACHE_LIMIT, LEXER_CACHE_CHARACTERS);
 
 function lexBlockTokens(body: string, cache: boolean): TokensList {
   if (!cache) return markdown.lexer(body);
