@@ -658,10 +658,11 @@ The optional `agent-thread-purpose-v1` capability (protocol 10 only) adds
 `POST /v1/agent-thread-purpose/list` (`agentId`) and `POST /v1/agent-thread-purpose/promote` (`agentId`,
 `taskId`). The list gives what an agent made each side thread for. The host decides it when the thread
 starts, and stores it with its parent chat when there is one (`projection_agent_threads`, migration 70).
-`start_task` and `run_coding_task` each open an `independent` chat without a parent from the main chat
-or any side thread. The result stays in the new chat.
-Other agent work is `internal` by default, including `start_agent_task` and `send_message` with `newThread`.
-A person can also make work independent when they promote it, write in it, or
+`start_task` opens an `independent` chat without a parent from the main chat or any side thread.
+Its result stays in the new chat. At startup the host also restores open internal chats with a saved
+`start_task` origin from an older host. Coding jobs keep their original purpose.
+Other agent work is `internal` by default, including `start_agent_task`, `send_message` with `newThread`,
+and `run_coding_task`. A person can also make work independent when they promote it, write in it, or
 approve it from a shared room. The event `agent-thread.own-chat` records that the thread is independent.
 Clients show internal work above the message box of its parent chat, and in no list, count or
 notification of its own. The parent chat is in `backgroundWork` of the runtime snapshot while such work

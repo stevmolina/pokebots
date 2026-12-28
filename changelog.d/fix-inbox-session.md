@@ -1,3 +1,3 @@
 ### Fixed
 
-- New remote coding jobs appear in the inbox with their progress, sign-in requests and results. Update joined servers to use this fix.
+- The inbox shows previously hidden chats that an agent opened with `start_task` when the saved brief identifies the chat. Update joined servers to restore these chats.
