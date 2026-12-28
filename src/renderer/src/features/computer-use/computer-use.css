@@ -440,83 +440,278 @@
   gap: var(--pokebots-space-2);
 }
 
-/* Compact one-line rows for bots acting on this computer, at the foot of the sidebar. */
-.computer-activity-rows {
-  display: grid;
-  gap: 2px;
-  padding: var(--pokebots-space-1) var(--pokebots-space-2);
+/* Single-row live dock bar and popover for bots acting on this computer, at the foot of the sidebar. */
+.computer-activity-dock {
+  padding: var(--pokebots-space-1) var(--pokebots-space-3);
 }
 
-.computer-activity-row {
+.computer-activity-dock-trigger {
   display: flex;
+  width: 100%;
   min-width: 0;
-  min-height: 28px;
+  height: 36px;
   align-items: center;
   gap: var(--pokebots-space-2);
-  padding: 2px 2px 2px var(--pokebots-space-2);
-  border-radius: var(--pokebots-radius-md);
+  padding: 0 10px 0 var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 3.5%, var(--pokebots-bg-sidebar));
+  color: var(--pokebots-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color var(--pokebots-duration-hover) ease,
+    border-color var(--pokebots-duration-hover) ease;
 }
 
-.computer-activity-row > svg {
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
+.computer-activity-dock-trigger:hover,
+.computer-activity-dock-trigger[data-open] {
+  background: color-mix(in srgb, var(--pokebots-text-primary) 6%, var(--pokebots-bg-sidebar));
+}
+
+.computer-activity-dock-trigger:focus-visible {
+  outline: 2px solid var(--pokebots-focus-ring, var(--pokebots-accent));
+  outline-offset: 1px;
+}
+
+.computer-activity-avatar-stack {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.computer-activity-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 7%, transparent);
+}
+
+.computer-activity-avatar-sm {
+  width: 18px;
+  height: 18px;
+}
+
+.computer-activity-avatar-md {
+  width: 24px;
+  height: 24px;
+}
+
+.computer-activity-avatar > .agent-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.computer-activity-avatar-server {
+  padding: 3px;
+  color: var(--pokebots-text-muted);
+}
+
+.computer-activity-avatar-md.computer-activity-avatar-server {
+  padding: 5px;
+}
+
+.computer-activity-avatar-server > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.computer-activity-avatar-stack .computer-activity-avatar {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--pokebots-text-primary) 3.5%, var(--pokebots-bg-sidebar));
+}
+
+.computer-activity-avatar-stack .computer-activity-avatar + .computer-activity-avatar {
+  margin-inline-start: -6px;
+}
+
+.computer-activity-dock-label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-xs);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.computer-activity-dock-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
+  font-weight: var(--pokebots-weight-medium);
+  transition: color var(--pokebots-duration-hover) ease;
+}
+
+.computer-activity-dock-live[data-busy] {
+  color: var(--pokebots-warning);
+}
+
+.computer-activity-dock-live > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.computer-activity-dock-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--pokebots-text-muted);
+}
+
+.computer-activity-dock-chevron > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.computer-activity-popover {
+  z-index: 60;
+  width: max(var(--kb-popper-anchor-width, 276px), 276px);
+  padding: 6px;
+  border-radius: var(--pokebots-radius-lg);
+}
+
+.computer-activity-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pokebots-space-2);
+  padding: 4px 6px 6px;
+}
+
+.computer-activity-popover-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
+  font-weight: var(--pokebots-weight-semibold, 600);
+}
+
+.computer-activity-popover-title > svg {
+  width: 12px;
+  height: 12px;
   flex: none;
 }
 
-/* The icon has the warning colour while the bot acts, and is quiet between two steps. */
-.computer-activity-row > svg,
+.computer-activity-popover .computer-activity-stop-all.ui-button {
+  flex: none;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--pokebots-radius-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
+  font-weight: var(--pokebots-weight-medium);
+}
+
+.computer-activity-popover .computer-activity-stop-all.ui-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pokebots-danger) 10%, transparent);
+  color: var(--pokebots-danger);
+}
+
+.computer-activity-popover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.computer-activity-popover-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pokebots-space-2);
+  padding: 5px 6px;
+  border-radius: var(--pokebots-radius-md);
+  transition: background-color var(--pokebots-duration-hover) ease;
+}
+
+.computer-activity-popover-row:hover {
+  background: var(--pokebots-hover);
+}
+
+.computer-activity-popover-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.computer-activity-popover-name {
+  overflow: hidden;
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.computer-activity-popover-status {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.computer-activity-popover-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.computer-activity-popover-status > svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--pokebots-text-muted);
+  transition: color var(--pokebots-duration-hover) ease;
+}
+
+.computer-activity-popover-status[data-busy] > svg {
+  color: var(--pokebots-warning);
+}
+
+.computer-activity-popover .computer-activity-stop-pill.ui-button {
+  flex: none;
+  min-width: 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-sm);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 4%, transparent);
+  color: var(--pokebots-text-secondary, var(--pokebots-text-muted));
+  font-size: var(--pokebots-text-xs);
+  font-weight: var(--pokebots-weight-medium);
+}
+
+.computer-activity-popover .computer-activity-stop-pill.ui-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--pokebots-danger) 30%, var(--pokebots-border));
+  background: color-mix(in srgb, var(--pokebots-danger) 10%, transparent);
+  color: var(--pokebots-danger);
+}
+
+/* Closed-sidebar header indicator icon. */
 .computer-activity-button > svg {
   color: var(--pokebots-text-muted);
   transition: color var(--pokebots-duration-hover) ease;
 }
 
-.computer-activity-row[data-busy] > svg,
 .computer-activity-button[data-busy] > svg {
   color: var(--pokebots-warning);
-}
-
-.computer-activity-text {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: baseline;
-  gap: 5px;
-  font-size: var(--pokebots-text-xs);
-  line-height: var(--pokebots-leading-sm);
-  white-space: nowrap;
-}
-
-.computer-activity-actor {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--pokebots-text-primary);
-  font-weight: var(--pokebots-weight-medium);
-  text-overflow: ellipsis;
-}
-
-.computer-activity-sep {
-  flex: none;
-  color: var(--pokebots-text-muted);
-}
-
-.computer-activity-what {
-  flex: none;
-  color: var(--pokebots-text-muted);
-}
-
-.computer-activity-stop {
-  flex: none;
-  color: var(--pokebots-text-muted);
-}
-
-.computer-activity-stop:hover {
-  color: var(--pokebots-danger);
-}
-
-.computer-activity-stop > svg {
-  width: 11px;
-  height: 11px;
-  fill: currentColor;
 }
 
 .computer-activity-button {
