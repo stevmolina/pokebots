@@ -659,7 +659,8 @@ The optional `agent-thread-purpose-v1` capability (protocol 10 only) adds
 `taskId`). The list gives what an agent made each side thread for. The host decides it when the thread
 starts, and stores it with its parent chat when there is one (`projection_agent_threads`, migration 70).
 `start_task` opens an `independent` chat without a parent from the main chat or any side thread.
-Its result stays in the new chat.
+Its result stays in the new chat. At startup the host also restores open internal chats with a saved
+`start_task` origin from an older host. Coding jobs keep their original purpose.
 Other agent work is `internal` by default, including `start_agent_task`, `send_message` with `newThread`,
 and `run_coding_task`. A person can also make work independent when they promote it, write in it, or
 approve it from a shared room. The event `agent-thread.own-chat` records that the thread is independent.

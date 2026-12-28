@@ -1564,10 +1564,10 @@ async function stripOf(agentId: string, taskId: string | null = null): Promise<s
 
 async function explicitThreadFromSideChat(): Promise<{ parent: AgentTask; child: AgentTask }> {
   const chief = await createAgent("Chief side thread");
-  const title = "Different bots explained";
+  const title = "Sales and visibility walkthrough";
   const parent = await host.api(AGENT_TASKS_ROUTES.start, {
     agentId: chief,
-    text: `Start a new thread in which you explain the different bots if needed.\n${work("side-request", [
+    text: `Start a new thread explaining how to do this. Use different agents if needed.\n${work("side-request", [
       {
         tool: "start_task",
         tag: "call-side-explanation",
@@ -1978,9 +1978,15 @@ const threadRows = () => {
 };
 
 /** The stored threads as the build before this one left them (#785). The host is stopped. */
-function ageOwnership({ chief, internal, own }: Owned): void {
+function ageOwnership({ chief, internal, own }: Owned, parent: AgentTask, child: AgentTask): void {
   const db = new Database(join(userData, "openbot.db"));
   const set = db.query("UPDATE projection_agent_threads SET purpose = ? WHERE thread_id = ?");
+  // Before #810, start_task was stored as internal with no own-chat event.
+  assert.ok(own.startTask);
+  set.run("internal", own.startTask.threadId);
+  db.query(
+    "UPDATE projection_agent_threads SET purpose = 'internal', parent_agent_id = ?, parent_thread_id = ? WHERE thread_id = ?",
+  ).run(parent.agentId, parent.threadId, child.threadId);
   // No answer came back, so that build made a visible chat.
   for (const name of ["no-reply", "inner"]) set.run("independent", internal[name]?.threadId ?? "");
   // The live case: linked to its parent, with no purpose, because a script event looked like a person.
@@ -1998,7 +2004,7 @@ function ageOwnership({ chief, internal, own }: Owned): void {
   ).run(internal.orphan?.threadId ?? "");
   // A person's threads: promoted, and written in. That build recorded no promotion.
   set.run(null, own.independent?.threadId ?? "");
-  for (const { threadId } of [own.launch, own.independent].flatMap((item) => item ?? [])) {
+  for (const { threadId } of [own.launch, own.independent, own.startTask, child].flatMap((item) => item ?? [])) {
     db.query(
       `DELETE FROM orchestration_command_receipts WHERE command_id IN (
          SELECT command_id FROM orchestration_events WHERE aggregate_id = ? AND event_type = 'agent-thread.own-chat')`,
@@ -2011,7 +2017,7 @@ function ageOwnership({ chief, internal, own }: Owned): void {
   db.close();
 }
 
-async function ownershipAfterRestarts(owned: Owned): Promise<void> {
+async function ownershipAfterRestarts(owned: Owned, parent: AgentTask, child: AgentTask): Promise<void> {
   const settle = () => quiet([owned.chief, owned.worker]);
   await host.stop();
   host = await startHost();
@@ -2019,9 +2025,10 @@ async function ownershipAfterRestarts(owned: Owned): Promise<void> {
   await checkOwned(owned, "after a restart");
   await host.stop();
   const before = threadRows();
-  ageOwnership(owned);
+  ageOwnership(owned, parent, child);
   host = await startHost();
   await settle();
+  await checkExplicitThread(parent, child, "after restoring the hidden side chat");
   await checkOwned(owned, "after an update from the build before");
   const task = owned.internal.scripted;
   assert.ok(task);
@@ -2152,7 +2159,7 @@ try {
   const cut: Cell[] = [];
   if (OWNERSHIP_ONLY) {
     const { parent, child } = await explicitThreadFromSideChat();
-    await ownershipAfterRestarts(await ownership());
+    await ownershipAfterRestarts(await ownership(), parent, child);
     await checkExplicitThread(parent, child, "after restart");
   }
   // The paths do not share an agent, so they run side by side.

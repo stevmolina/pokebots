@@ -1259,17 +1259,19 @@ export class MailboxStore {
     return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
   }
 
-  /** The side threads that a person wrote in, that the host wrote in itself, and with a message of a routine. */
-  taskSenders(): { people: Set<string>; automatic: Set<string>; routines: Set<string> } {
+  /** Collect sender evidence and the original detached briefs in one pass during startup. */
+  taskSenders() {
+    const detached = new Map<string, { agentId: string; text: string }>();
     const people = new Set<string>();
     const automatic = new Set<string>();
     const routines = new Set<string>();
-    for (const { taskId, sender, senderMember } of this.#state.messages) {
+    for (const { taskId, sender, senderMember, taskOriginThreadId, text } of this.#state.messages) {
       if (!taskId) continue;
+      if (taskOriginThreadId && sender.kind === "agent") detached.set(taskId, { agentId: sender.agentId, text });
       if (sender.kind === "routine") routines.add(taskId);
       if (sender.kind === "user") (isAutomaticSender(senderMember) ? automatic : people).add(taskId);
     }
-    return { people, automatic, routines };
+    return { people, automatic, routines, detached };
   }
 
   /** The side threads that `start_agent_task` made. */
