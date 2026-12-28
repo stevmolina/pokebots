@@ -2469,6 +2469,7 @@ export async function createApplicationServices({
   const computerUseLabel = cachedComputerUseActorLabels(computerUseActors);
   const cuaDriver = new CuaDriverRuntime({
     coordinator: computerUseCoordinator,
+    mirroringWindows: () => computerUseReads.listWindows(false),
     refusalText: (refused) =>
       computerUseRefusalText(
         computerUseActors,

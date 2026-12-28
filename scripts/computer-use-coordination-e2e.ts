@@ -40,6 +40,8 @@ const TEXT_EDIT = 101;
 const NOTES = 202;
 const CALCULATOR = 303;
 const MAIL = 404;
+const MIRRORING_PID = 86922;
+const MIRRORING_WINDOW = 254959;
 
 const logger = createOpenBotLogger("computer-use-coordination-e2e");
 const checks: Array<{ name: string; detail?: unknown }> = [];
@@ -142,6 +144,10 @@ const coordinator = new ComputerUseCoordinator({
 });
 coordinator.onEvent((event) => events.push({ ...event, at: elapsed() }));
 const tap = new CuaDriverActionTap({
+  mirroringWindows: () =>
+    Effect.succeed({
+      windows: [{ app_name: "iPhone Mirroring", pid: MIRRORING_PID, window_id: MIRRORING_WINDOW }],
+    }),
   coordinator,
   refusalText: (refused) =>
     computerUseRefusalText(actorDirectory, (pid) => Effect.succeed(appNames.get(pid) ?? null), refused),
@@ -194,6 +200,31 @@ function send(address: string, tool: string, args: DynamicRecord): Promise<Answe
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+// Mirroring can only be driven through the hidden display. Reject a whole batch before any input.
+const callCount = calls.length;
+for (const [tool, args] of [
+  ["launch_app", { bundle_id: "com.apple.ScreenContinuity" }],
+  ["invoke_menu", { pid: MIRRORING_PID, window_id: MIRRORING_WINDOW, menu_path: ["View", "Home Screen"] }],
+  ["click", { target: { window_id: MIRRORING_WINDOW } }],
+  [
+    "run_steps",
+    {
+      pid: MIRRORING_PID,
+      window_id: MIRRORING_WINDOW,
+      steps: [
+        { tool: "click", args: { x: 30, y: 20 } },
+        { tool: "click", args: { pid: NOTES } },
+      ],
+    },
+  ],
+] satisfies Array<[string, DynamicRecord]>) {
+  const answer = await send(adaAddress, tool, args);
+  assert.equal(answer.isError, true);
+  assert.match(answer.text, /Use Background Computer Use for iPhone Mirroring/);
+}
+assert.equal(calls.length, callCount, "no Mirroring input reached the daemon");
+pass("Mirroring input is refused before dispatch for name, PID, window ID and batch target");
 
 // 1. The lease: six clicks from two conversations on two apps, asked at nearly the same time.
 const order: string[] = [];
