@@ -187,9 +187,10 @@ export class AgentThreadStore {
   /** The thread by its task id: the legacy task id, or the thread id of a newer thread. */
   task(taskId: string): AgentThreadRecord | null {
     const row = databaseRow(
-      this.#database.connection
-        .prepare(`${SELECT_THREAD} WHERE legacy_task_id = ? OR (legacy_task_id IS NULL AND thread_id = ?)`)
-        .get(taskId, taskId),
+      cachedStatement(
+        this.#database.connection,
+        `${SELECT_THREAD} WHERE legacy_task_id = ? OR (legacy_task_id IS NULL AND thread_id = ?)`,
+      ).get(taskId, taskId),
     );
     return row ? decodeThread(row) : null;
   }
@@ -398,7 +399,8 @@ export class AgentThreadStore {
   /**
    * The times of a thread that the automatic settle reads: the latest message of a person, the latest
    * message, the status of the latest reply of the agent, and the time and end of the latest output that
-   * counts as unread. Null for a thread with no message.
+   * counts as unread. Null for a thread with no message. For output_at use the time index:
+   * the covering display index groups by turn first, so MAX reads the whole thread.
    */
   settlementTimes(threadId: string): {
     /** The latest message of a person. A routine run also has the author `user`, and it is not a person. */
@@ -420,7 +422,9 @@ export class AgentThreadStore {
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND author = 'user'
             AND COALESCE(json_extract(message_json, '$.source'), '') != 'routine') AS user_at,
            (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1) AS last_at,
-           (SELECT MAX(created_at) FROM projection_thread_messages WHERE thread_id = ?1 AND ${UNREAD_FILTER}) AS output_at,
+           (SELECT created_at FROM projection_thread_messages INDEXED BY thread_messages_page_order
+            WHERE thread_id = ?1 AND ${UNREAD_FILTER}
+            ORDER BY created_at DESC, ordinal DESC LIMIT 1) AS output_at,
            reply.status AS reply_status,
            shown.created_at AS shown_at,
            json_extract(shown.message_json, '$.trace.endedAt') AS shown_ended_at,
