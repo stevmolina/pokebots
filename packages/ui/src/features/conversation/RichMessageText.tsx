@@ -74,10 +74,9 @@ export function RichMessageText(props: RichMessageTextProps) {
     () => new Map((attachmentList() ?? []).map((attachment) => [attachment.id, attachment])),
   );
   // The parser reads only the id and the name of each agent. So a new avatar does not parse each
-  // message again and build its chips again: a chip gets its agent's avatar from `agentsById`.
+  // message again and build its chips again: a chip gets its agent's avatar from `liveAgent`.
   const taggedAgents = createMemo(() => props.agents, { equals: sameAgentNames });
-  const agentsById = createMemo(() => new Map(props.agents.map((agent) => [agent.id, agent])));
-  const liveAgent = (agent: ComposerAgent) => agentsById().get(agent.id) ?? agent;
+  const liveAgent = (agent: ComposerAgent) => props.agents.find(({ id }) => id === agent.id) ?? agent;
   const parts = createMemo(() =>
     richMessageParts(props.body, taggedAgents(), skillList() ?? [], citationsByNumber(), attachmentsById()),
   );

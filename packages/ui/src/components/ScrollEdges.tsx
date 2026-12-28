@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, IconButton } from "@pokebots/ui";
 import type { JSX } from "@solidjs/web";
-import { createStore, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createStore, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../text";
 import { cx } from "../utils";
 
@@ -135,13 +135,12 @@ export function ScrollEdges(props: {
       measureEdges(element);
       scheduleMiddle();
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    // The first measurement comes from the observer: after the layout of the page and before its paint. A
+    // read here lays out the page again for each code block and table of a chat that opens.
+    const stopObserving = observeSize([element, element.firstElementChild], measure);
     element.addEventListener("scroll", measure, { passive: true });
-    measureEdges(element);
     return () => {
-      observer.disconnect();
+      stopObserving();
       element.removeEventListener("scroll", measure);
     };
   });
@@ -164,41 +163,47 @@ export function ScrollEdges(props: {
     return left ? "left" : "right";
   };
 
+  // Most code blocks and tables fit, so their arrows are not made. An arrow stays after its area scrolled
+  // once, so it can fade out at the end of the area.
+  const hasArrows = createMemo<boolean>((had) => had === true || state.start || state.end);
+
   const edge = (direction: 1 | -1) => (
     <div
       class="scroll-edges-edge"
       data-edge={direction === -1 ? "start" : "end"}
       data-visible={(direction === -1 ? state.start : state.end) ? "" : undefined}
     >
-      <IconButton
-        class="scroll-edges-arrow"
-        variant="secondary"
-        size={state.short ? "icon-xs" : "icon-sm"}
-        label={
-          {
-            up: t("common.scrollUp"),
-            down: t("common.scrollDown"),
-            left: t("common.scrollLeft"),
-            right: t("common.scrollRight"),
-          }[arrow(direction)]
-        }
-        // The scroll area itself takes the keyboard focus and scrolls with the arrow keys.
-        tabindex="-1"
-        onClick={() => step(direction)}
-      >
-        <Show when={arrow(direction) === "up"}>
-          <ChevronUp />
-        </Show>
-        <Show when={arrow(direction) === "down"}>
-          <ChevronDown />
-        </Show>
-        <Show when={arrow(direction) === "left"}>
-          <ChevronLeft />
-        </Show>
-        <Show when={arrow(direction) === "right"}>
-          <ChevronRight />
-        </Show>
-      </IconButton>
+      <Show when={hasArrows()}>
+        <IconButton
+          class="scroll-edges-arrow"
+          variant="secondary"
+          size={state.short ? "icon-xs" : "icon-sm"}
+          label={
+            {
+              up: t("common.scrollUp"),
+              down: t("common.scrollDown"),
+              left: t("common.scrollLeft"),
+              right: t("common.scrollRight"),
+            }[arrow(direction)]
+          }
+          // The scroll area itself takes the keyboard focus and scrolls with the arrow keys.
+          tabindex="-1"
+          onClick={() => step(direction)}
+        >
+          <Show when={arrow(direction) === "up"}>
+            <ChevronUp />
+          </Show>
+          <Show when={arrow(direction) === "down"}>
+            <ChevronDown />
+          </Show>
+          <Show when={arrow(direction) === "left"}>
+            <ChevronLeft />
+          </Show>
+          <Show when={arrow(direction) === "right"}>
+            <ChevronRight />
+          </Show>
+        </IconButton>
+      </Show>
     </div>
   );
 
@@ -228,6 +233,25 @@ export function ScrollEdges(props: {
       {edge(1)}
     </div>
   );
+}
+
+const sizeListeners = new WeakMap<Element, () => void>();
+let sizeObserver: ResizeObserver | undefined;
+
+/** One observer for all areas, so all of them read their size before the first one changes the page. */
+function observeSize(elements: readonly (Element | null)[], listener: () => void): () => void {
+  sizeObserver ??= new ResizeObserver((entries) => {
+    const listeners = new Set(entries.map((entry) => sizeListeners.get(entry.target)));
+    for (const run of listeners) run?.();
+  });
+  const observed = elements.filter((element) => element !== null);
+  for (const element of observed) {
+    sizeListeners.set(element, listener);
+    sizeObserver.observe(element);
+  }
+  return () => {
+    for (const element of observed) sizeObserver?.unobserve(element);
+  };
 }
 
 /** The ancestors that clip the element: the chat scrolls the table up and down, so its box cuts the visible part. */
