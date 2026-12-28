@@ -169,6 +169,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "./message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY } from "./message-pins-v1";
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "./message-queue-only-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "./mistral-code-sign-in-v1";
+import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "./mobile-connection-metrics-v1";
 import { MODEL_STEERING_CAPABILITY } from "./model-steering-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
@@ -959,6 +960,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
   [AGENT_STEER_WAITS_CAPABILITY, V10],
   [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],
+  [MOBILE_CONNECTION_METRICS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

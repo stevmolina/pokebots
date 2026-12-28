@@ -50,6 +50,7 @@ import { LOCAL_SERVERS_ROUTES } from "@pokebots/contracts/team-protocol/local-se
 import { MACHINE_RESOURCES_ROUTES } from "@pokebots/contracts/team-protocol/machine-resources-v1";
 import { MEMORY_REVIEW_ROUTES } from "@pokebots/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
+import { MOBILE_CONNECTION_METRICS_ROUTES } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
 import { PENDING_APPROVAL_ROUTES } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -133,6 +134,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   PROMPT_CACHE_TTL_ROUTES.settings,
   CLAUDE_COMPACT_WINDOW_ROUTES.settings,
   PROVIDER_ENVIRONMENT_ROUTES.settings,
+  MOBILE_CONNECTION_METRICS_ROUTES.report,
   MODEL_VISIBILITY_ROUTES.settings,
   MODEL_VISIBILITY_ROUTES.listing,
   MODEL_STEERING_ROUTES.list,

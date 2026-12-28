@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import type { MobileConnectionSample } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { sourceText } from "@pokebots/i18n/source";
 import { createRemoteCommandMailbox } from "@pokebots/team-client/remote-peer";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
+import {
+  connectionFailureReason,
+  connectionMetrics,
+} from "../apps/mobile/src/features/workspace/model/connection-metrics";
 import {
   FOREGROUND_ATTEMPT_MS,
   finishForegroundAttempt,
@@ -16,27 +21,49 @@ let cancelled = false;
 let hasNetwork = false;
 let attempts = 0;
 let timeoutMs = 0;
+const metrics = connectionMetrics("ipad");
+let reason: MobileConnectionSample["reason"] = "failed";
 const recovery = createRemoteConnectionRecovery(
   async () => {
     attempts += 1;
     if (hasNetwork) return;
+    // The first retry starts in the same recovery run, before a restored network can wake a wait.
+    if (attempts === 2) {
+      const offline = new Error(sourceText("error.remote.desktopOffline"));
+      reason = connectionFailureReason(offline);
+      throw offline;
+    }
     await finishForegroundAttempt(
       new Promise(() => {}),
       Date.now() + FOREGROUND_ATTEMPT_MS,
       () => true,
       () => {
         cancelled = true;
+        reason = "foreground_timeout";
       },
     );
   },
   (error) => {
     assert.ok(error instanceof Error);
+    if (attempts === 2) {
+      assert.equal(error.message, sourceText("error.remote.desktopOffline"));
+      return;
+    }
     assert.equal(error.message, sourceText("error.remote.desktopDidNotConnect"));
     timeoutMs = Math.round(performance.now() - started);
   },
   (status) => {
-    if (status.phase === "waiting") waiting.resolve();
+    if (status.phase === "waiting" && status.remainingSeconds > 0) waiting.resolve();
     if (status.phase === "online") online.resolve();
+  },
+  undefined,
+  true,
+  {
+    client: "mobile",
+    serverId: "test",
+    onRecord(record) {
+      metrics.record(record, "connection", record.result === "online" ? "ready" : reason, attempts === 1);
+    },
   },
 );
 try {
@@ -59,12 +86,25 @@ try {
   await waiting.promise;
   assert.ok(cancelled);
   assert.ok(timeoutMs >= FOREGROUND_ATTEMPT_MS && timeoutMs < FOREGROUND_ATTEMPT_MS + 1_000);
+  assert.equal(attempts, 2, "The first retry already ran without the network.");
   hasNetwork = true;
   const restored = performance.now();
   recovery.networkRestored();
   await online.promise;
-  assert.equal(attempts, 2);
-  const report = { timeoutMs, networkRestoreMs: Math.round(performance.now() - restored), attempts };
+  assert.equal(attempts, 3, "The restored network ends the retry wait.");
+  const networkRestoreMs = Math.round(performance.now() - restored);
+  const reasons: string[] = [];
+  await metrics.flush(async ({ samples }) => {
+    reasons.push(...samples.map((sample) => sample.reason));
+    throw new Error("The report lost its reply.");
+  });
+  assert.deepEqual(reasons, ["foreground_timeout", "host_offline", "ready"]);
+  let repeated = false;
+  await metrics.flush(async () => {
+    repeated = true;
+  });
+  assert.equal(repeated, false);
+  const report = { timeoutMs, networkRestoreMs, attempts, reasons };
   mkdirSync(".openbot-build/mobile-reconnect-e2e", { recursive: true });
   writeFileSync(".openbot-build/mobile-reconnect-e2e/foreground-budget.json", JSON.stringify(report, null, 2));
   process.stdout.write(`${JSON.stringify(report)}\n`);

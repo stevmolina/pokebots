@@ -90,6 +90,7 @@ import {
   MESSAGE_QUEUE_ONLY_CAPABILITY,
   MESSAGE_QUEUE_ONLY_ROUTE,
 } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
+import { MOBILE_CONNECTION_METRICS_CAPABILITY } from "@pokebots/contracts/team-protocol/mobile-connection-metrics-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@pokebots/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_CAPABILITY } from "@pokebots/contracts/team-protocol/password-managers-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@pokebots/contracts/team-protocol/pending-approval-v1";
@@ -1454,8 +1455,10 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       // delivered every event or reset, which asks for a full load. The compatibility read checks
       // the path; a dead path fails it, and the next attempt loads all.
       if (context.check && kept) {
-        await compatibilityRead;
+        const { support, negotiated } = await compatibilityRead;
         if (!context.isCurrent()) return;
+        if (!negotiated.update && support.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
+          context.metricsReady = context.stage;
         // The background stopped the chat reads that were running, and an open chat reads its page again.
         loadOpenChats(
           serverId,
@@ -1624,6 +1627,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         client,
         context,
       );
+      if (compatibility.capabilities.includes(MOBILE_CONNECTION_METRICS_CAPABILITY))
+        context.metricsReady = context.stage;
       context.stage = "connection";
     },
     [
@@ -3166,7 +3171,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
               Signal socket, and the account service and Signal take several at a time. */}
           {servers.map((server) => (
             <ServerConnection
-              key={server.id}
+              key={JSON.stringify([server.id, server.membershipId, server.role === "owner"])}
+              owner={server.role === "owner"}
               hostId={server.id}
               publicKey={server.publicKey}
               active={foreground}
