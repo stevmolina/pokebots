@@ -103,6 +103,7 @@ import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
+  isClaudeStopHookFeedback,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
@@ -482,8 +483,13 @@ interface ActiveTurn {
   id: string;
   itemId: string;
   reasoningItemId: string;
-  /** Text held back from the reader until a step boundary or the end of the turn classifies it. */
+  /** Text that no step boundary or end of the turn has classified yet as narration or as the answer. */
   text: string;
+  /**
+   * Whether `text` shows as it arrives. It is `stopped` after a complete message changed text that was
+   * sent: the completed item then carries the whole text.
+   */
+  textStream: "none" | "live" | "stopped";
   /** Every assistant character this turn has produced, which is what a repeat is measured against. */
   seenText: string;
   /** What the narration already took, which the answer can no longer be rewritten over. */
@@ -582,6 +588,14 @@ interface EndedTurnSteers {
 }
 
 const NO_STEERS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * The item ID of the open text segment of a turn. An answer that streamed keeps this ID, so the import
+ * of the session history finds the answer by it (`storedClaudeAnswer`).
+ */
+function textSegmentId(turn: ActiveTurn): string {
+  return `${turn.id}:narration:${turn.narrationCount}`;
+}
 
 interface ThreadRuntime {
   id: string;
@@ -725,9 +739,6 @@ const TAKEN_PROMPT_LIMIT = 1_000;
  * message, and then one random uuid, which no saved session can hold.
  */
 const SKIPPED_PROMPT_RETRIES = MAX_RUNS + 1;
-
-/** The start of the user message in which Claude Code gives a blocking Stop hook's reason to the model. */
-const CLAUDE_STOP_HOOK_FEEDBACK = "Stop hook feedback:\n";
 
 interface ClaudeStreamMessage {
   type: string;
@@ -2252,6 +2263,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       itemId: `${turnId}:assistant`,
       reasoningItemId: `${turnId}:reasoning`,
       text: "",
+      textStream: "none",
       seenText: "",
       publishedText: "",
       lastNarration: null,
@@ -2765,7 +2777,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       } else if (event && isRecord(event) && event.type === "content_block_delta" && isRecord(delta)) {
         if (delta.type === "text_delta" && isString(delta.text)) {
           this.#outputTurn(runtime);
-          this.#bufferText(runtime, delta.text);
+          this.#appendText(runtime, delta.text, true);
         } else if (delta.type === "thinking_delta" && isString(delta.thinking)) {
           this.#outputTurn(runtime);
           this.#appendThinking(runtime, this.#streamThinkingBlock(runtime, event.index, false), delta.thinking);
@@ -2866,7 +2878,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       /* A blocking Stop hook gives its reason to Claude in this message, and Claude writes the reply
          again with no tool call between. The blocked text is not the answer. It stays the answer only
          when no redo comes, as when the hook also ends the turn. */
-      if (!message.parent_tool_use_id && messageText(message.message).startsWith(CLAUDE_STOP_HOOK_FEEDBACK))
+      if (!message.parent_tool_use_id && isClaudeStopHookFeedback(messageText(message.message)))
         turn.stopHookBlocked = true;
       for (const { id: toolCallId, text, isError } of messageToolResults(message.message)) {
         // A subagent's task ids are its own, so only the main agent's results name a plan task.
@@ -3010,7 +3022,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       this.#reconcileText(runtime, [...turn.assistantMessages.values()].join(""));
-      if (!turn.seenText && fallback && !apiError) this.#bufferText(runtime, fallback);
+      if (!turn.seenText && fallback && !apiError) this.#appendText(runtime, fallback, false);
     }
     const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
     const steers = turn ? yield* this.#steersAfterInterrupt(turn, interrupted) : null;
@@ -3250,14 +3262,44 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
-  /* Claude cannot say which text is its answer while the text arrives: the narration before a tool
-     call reads the same as the reply that ends the turn. Hold it here instead of streaming it into
-     the answer item, where every word of it drew a chat bubble that the end of the turn rewrote. */
-  #bufferText(runtime: ThreadRuntime, delta: string): void {
+  /**
+   * Add text to the open segment, which shows as it arrives.
+   *
+   * Claude cannot say which text is its answer while the text arrives: the narration before a tool
+   * call reads the same as the reply that ends the turn. Each segment therefore streams under an item
+   * ID of its own, with no phase, and its completed item names what it was. The message keeps its ID,
+   * so it does not move or draw again. Text that no delta gave waits for the completed item.
+   */
+  #appendText(runtime: ThreadRuntime, delta: string, streamed: boolean): void {
     const turn = runtime.activeTurn;
     if (!turn || !delta) return;
     turn.text += delta;
     turn.seenText += delta;
+    let shown = delta;
+    if (streamed && turn.textStream === "none" && turn.text.trim()) {
+      turn.textStream = "live";
+      shown = turn.text;
+      this.emit("notification", {
+        method: "item/started",
+        params: {
+          threadId: runtime.id,
+          turnId: turn.id,
+          item: { id: textSegmentId(turn), type: "agentMessage" },
+        },
+      });
+    }
+    if (turn.textStream !== "live") return;
+    this.emit("notification", {
+      method: "item/agentMessage/delta",
+      params: { threadId: runtime.id, turnId: turn.id, itemId: textSegmentId(turn), delta: shown },
+    });
+  }
+
+  /** Put the open segment right. The text already sent is wrong, so nothing is added to it. */
+  #rewriteText(turn: ActiveTurn, text: string): void {
+    if (text === turn.text) return;
+    turn.text = text;
+    if (turn.textStream === "live") turn.textStream = "stopped";
   }
 
   /**
@@ -3272,12 +3314,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     if (!turn) return;
     if (completeText.startsWith(turn.seenText)) {
-      this.#bufferText(runtime, completeText.slice(turn.seenText.length));
+      this.#appendText(runtime, completeText.slice(turn.seenText.length), false);
       return;
     }
     if (completeText.length === 0) return;
     if (completeText.startsWith(turn.publishedText)) {
-      turn.text = completeText.slice(turn.publishedText.length);
+      this.#rewriteText(turn, completeText.slice(turn.publishedText.length));
       turn.seenText = completeText;
       return;
     }
@@ -3304,7 +3346,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     last.text = corrected;
     turn.publishedText = `${prefix}${corrected}`;
     // Whatever the correction did not take is the answer's again, so the two stay in step.
-    turn.text = completeText.slice(prefix.length + corrected.length);
+    this.#rewriteText(turn, completeText.slice(prefix.length + corrected.length));
     turn.seenText = completeText;
     this.emit("notification", {
       method: "item/completed",
@@ -3325,12 +3367,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#flushNarration(runtime);
   }
 
-  /** Publish held text as the thinking disclosure, which is what a step boundary proves it was. */
+  /** Complete the open segment as narration, which is what a step boundary proves it was. */
   #flushNarration(runtime: ThreadRuntime): void {
     const turn = runtime.activeTurn;
     if (!turn?.text) return;
     const text = turn.text;
-    const id = `${turn.id}:narration:${turn.narrationCount}`;
+    const id = textSegmentId(turn);
     this.emit("notification", {
       method: "item/completed",
       params: {
@@ -3342,7 +3384,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turn.lastNarration = { id, text };
     turn.narrationCount += 1;
     turn.publishedText += text;
-    turn.text = turn.text.slice(text.length);
+    turn.text = "";
+    turn.textStream = "none";
   }
 
   readonly #completeTurn = Effect.fn("ClaudeAgentClient.completeTurn")(function* (
@@ -3382,7 +3425,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       params: {
         threadId: runtime.id,
         turnId: turn.id,
-        item: { id: turn.itemId, type: "agentMessage", text: turn.text },
+        // An answer that showed as it arrived keeps the ID that it showed under.
+        item: {
+          id: turn.textStream === "none" ? turn.itemId : textSegmentId(turn),
+          type: "agentMessage",
+          text: turn.text,
+        },
       },
     });
     if (status === "failed" && error) {

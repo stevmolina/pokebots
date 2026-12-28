@@ -126,7 +126,7 @@ import {
   saveAgentPicture,
 } from "./web-agent-pictures";
 import { recordWebConnection } from "./web-connection-log";
-import { createWebConversationCache } from "./web-conversation-cache";
+import { createWebConversationCache, deleteSavedConversationPages } from "./web-conversation-cache";
 import type { WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
 import { WebHostOtherTabError, type WebHostState } from "./web-host-lock";
@@ -432,6 +432,7 @@ export function createWebWorkspace(
   const [stepLines, setStepLines] = createSignal<TurnStepLines>({});
   /** The page of each chat that is not open. A closed chat loses its page when the cache drops it. */
   const conversationCache = createWebConversationCache();
+  deleteSavedConversationPages();
   let generation = 0;
   let selectedId: string | null = null;
   let hostId: string | null = null;

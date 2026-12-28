@@ -53,7 +53,7 @@ interface WebBench {
   /** Starts a reply that only text events tell of, as on a slow link whose page did not come yet. */
   startUnread: (itemType: string) => string;
   write: (delta: string) => void;
-  endReply: (status: "completed" | "interrupted") => Promise<void>;
+  endReply: (status: "completed" | "interrupted", itemType?: string) => Promise<void>;
 }
 
 const SEEDED_MESSAGES = 160;
@@ -236,7 +236,9 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     replies += 1;
     const turnId = `bench-reply-turn-${replies}`;
     const threadId = mock.readConversationSnapshot(agentId).threadId ?? `thread-${agentId}`;
-    const message = replyMessage(`bench-reply-${replies}`, turnId, new Date().toISOString(), itemType);
+    // Claude, Pi and the ACP agents give text the ID of a note until the next step names it.
+    const id = itemType === "agentMessage" ? `${turnId}:narration:0` : `bench-reply-${replies}`;
+    const message = replyMessage(id, turnId, new Date().toISOString(), itemType);
     reply = { threadId, turnId, message, text: "" };
     mock.emitAgentEvent({ type: "turn-started", agentId, threadId, turnId });
     mock.updateConversationSnapshot(agentId, (snapshot) => {
@@ -291,10 +293,10 @@ export const createBenchWebRuntime: WebRuntimeFactory = (_accountId, events) => 
     });
   }
 
-  async function endReply(status: "completed" | "interrupted"): Promise<void> {
+  async function endReply(status: "completed" | "interrupted", itemType?: string): Promise<void> {
     if (!reply) throw new Error("Call startReply first.");
     const { threadId, turnId, text } = reply;
-    const message = { ...reply.message, itemType: reply.message.itemType ?? "final_answer", text, status };
+    const message = { ...reply.message, itemType: itemType ?? reply.message.itemType ?? "final_answer", text, status };
     reply = undefined;
     mock.updateConversationSnapshot(agentId, (snapshot) => {
       snapshot.activeTurnId = null;

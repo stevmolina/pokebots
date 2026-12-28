@@ -395,6 +395,7 @@
     "test:session-runner-pause": "bun scripts/session-runner-pause-e2e.ts && bun run test:session-runner-auto",
     "test:instant-thread-start": "bun --conditions=browser scripts/instant-thread-start-e2e.ts",
     "test:run-on-placement-reads": "bun --conditions=browser scripts/run-on-placement-reads-e2e.ts",
+    "test:claude-live-text": "bun scripts/claude-live-text-e2e.ts",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts",
     "test:claude-steer-wait": "bun scripts/claude-steer-wait-e2e.ts",
     "test:steer-wait-ui": "bun scripts/steer-wait-ui-e2e.ts",

@@ -58,7 +58,7 @@ interface Bench {
   startReply(itemType?: string, routine?: boolean): Promise<string>;
   startUnread(itemType: string): string;
   write(delta: string): void;
-  endReply(status: "completed" | "interrupted"): Promise<void>;
+  endReply(status: "completed" | "interrupted", itemType?: string): Promise<void>;
 }
 
 declare global {
@@ -343,6 +343,19 @@ async function checkHeldText(page: Page, style: Style): Promise<void> {
   await write(page, "I check the shared folder first.");
   check(`${style}: an unfinished note is not a message`, (await page.locator(row(note)).count()) === 0);
   await end(page);
+  // Text of Claude, Pi and the ACP agents shows before the provider says whether it is a note.
+  const open = await start(page, "agentMessage");
+  await write(page, "I read the shared folder.");
+  const early = await drawnText(page, open);
+  check(`${style}: text with no kind yet shows at once`, early === "I read the shared folder.", early);
+  await page.evaluate(() => globalThis.showAnswersBench.endReply("completed", "commentary"));
+  await frames(page);
+  const kept = await page.locator(row(open)).count();
+  check(
+    `${style}: a note ${style === "natural" ? "stays as a message" : "moves to the steps"}`,
+    kept === (style === "natural" ? 1 : 0),
+    `${kept} messages`,
+  );
 }
 
 async function checkCodeBlock(page: Page, style: Style): Promise<void> {
