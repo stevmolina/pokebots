@@ -16,7 +16,8 @@ export interface BackgroundReads {
   clear(): void;
 }
 
-export function createBackgroundReads(limit: number): BackgroundReads {
+/** `limit` is read at each start, so a host that gets a capability can lift it. */
+export function createBackgroundReads(limit: () => number): BackgroundReads {
   let waiting = new Map<string, () => Promise<unknown>>();
   let running = 0;
   let foreground = 0;
@@ -30,7 +31,7 @@ export function createBackgroundReads(limit: number): BackgroundReads {
 
   function pump(): void {
     scheduled = undefined;
-    while (foreground === 0 && running < limit) {
+    while (foreground === 0 && running < limit()) {
       const next = waiting.entries().next();
       if (next.done) return;
       const [key, read] = next.value;

@@ -197,7 +197,7 @@ import {
   savedConversationPage,
   savedConversationRoster,
   savedConversationRoute,
-  savedThreadList,
+  savedThreadLists,
 } from "./remote-conversation-cache";
 import {
   decodeConversationPageFromHost,
@@ -2392,12 +2392,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     );
   }
 
-  /** `answer` is a list of the side threads of one agent, from a request or an event. */
+  /** `answer` has the side threads of one or more agents, from a request or an event. */
   #keepSavedThreadsOf(serverId: string, answer: unknown): void {
-    const list = savedThreadList(answer);
-    if (!list) return;
-    if (list.complete) this.#background(this.#conversations.keepThreads(serverId, list.agentId, list.taskIds));
-    else this.#conversations.forgetThreadList(serverId, list.agentId);
+    for (const list of savedThreadLists(answer)) {
+      if (list.complete) this.#background(this.#conversations.keepThreads(serverId, list.agentId, list.taskIds));
+      else this.#conversations.forgetThreadList(serverId, list.agentId);
+    }
   }
 
   #savedCopies(serverId: string): Effect.Effect<SavedCopyEntry[]> {

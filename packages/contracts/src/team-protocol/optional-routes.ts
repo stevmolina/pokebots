@@ -31,6 +31,7 @@ import { AGENT_SESSION_SETTINGS_CODECS } from "./agent-session-settings-v1";
 import { AGENT_SPEED_CODECS } from "./agent-speed-v1";
 import { AGENT_STEER_WAITS_CODECS } from "./agent-steer-waits-v1";
 import { AGENT_TASK_LIMIT_CODECS } from "./agent-task-limit-v1";
+import { AGENT_TASKS_SUMMARIES_CODECS } from "./agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_CODECS } from "./agent-tasks-summary-v1";
 import { AGENT_TASKS_CODECS } from "./agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CODECS } from "./agent-thread-branches-v1";
@@ -424,6 +425,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...VOICE_DICTIONARY_CODECS,
   ...THREAD_SETTLEMENT_CODECS,
   ...AGENT_TASKS_SUMMARY_CODECS,
+  ...AGENT_TASKS_SUMMARIES_CODECS,
   ...WORKSPACE_BOOTSTRAP_CODECS,
 ]);
 

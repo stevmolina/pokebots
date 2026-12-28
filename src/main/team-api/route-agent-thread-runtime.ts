@@ -2,6 +2,7 @@ import { isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import {
   type AgentTaskRuntime,
+  type AgentTasksSnapshot,
   isAgentModel,
   isAgentTaskRuntime,
   isReasoningEffort,
@@ -65,13 +66,7 @@ export async function routeAgentThreadRuntime(
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
   if (url.pathname === AGENT_THREAD_PENDING_RUNTIME_ROUTES.list) {
-    const threads = tasks
-      .listTasks(agentId)
-      .tasks.flatMap((task) =>
-        task.pendingRuntime === undefined ? [] : [{ taskId: task.id, pendingRuntime: task.pendingRuntime }],
-      )
-      .slice(0, AGENT_THREAD_RUNTIME_LIMIT);
-    return json(200, { agentId, threads });
+    return json(200, { agentId, threads: pendingThreadRuntimes(tasks.listTasks(agentId)) });
   }
   if (url.pathname === AGENT_THREAD_RUNTIME_ROUTES.list) {
     const threads = tasks
@@ -118,6 +113,15 @@ export async function routeAgentThreadRuntime(
   }
   await settle(() => runCauseEffect(queued ? tasks.updateTaskRuntime(change, true) : tasks.updateTaskRuntime(change)));
   return json(200, {});
+}
+
+/** The threads with a model change that waits. */
+export function pendingThreadRuntimes({ tasks }: Pick<AgentTasksSnapshot, "tasks">) {
+  return tasks
+    .flatMap((task) =>
+      task.pendingRuntime === undefined ? [] : [{ taskId: task.id, pendingRuntime: task.pendingRuntime }],
+    )
+    .slice(0, AGENT_THREAD_RUNTIME_LIMIT);
 }
 
 /** A refused choice or a running turn is a conflict. Another failure stays an internal error. */

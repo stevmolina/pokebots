@@ -1,6 +1,7 @@
 import type { AgentTasksSnapshot, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-task-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -56,6 +57,7 @@ import { MESSAGE_PINS_CAPABILITY } from "@pokebots/contracts/team-protocol/messa
 import { MESSAGE_QUEUE_ONLY_CAPABILITY } from "@pokebots/contracts/team-protocol/message-queue-only-v1";
 import { SESSION_RUNNER_V2_CAPABILITY } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { runTeamEffect } from "@pokebots/team-client";
+import { AgentThreadLists, readAgentTasksSummaries } from "@pokebots/team-client/agent-thread-lists";
 import {
   agentTaskControl,
   branchAgentThread,
@@ -64,6 +66,7 @@ import {
   listAgentTasks,
   listAgentThreadBranches,
   listAgentThreadLineage,
+  listAgentThreadReads,
   listSessionMachines,
   listSessionMachinesV2,
   listSessionPlacements,
@@ -126,6 +129,7 @@ const decodeThreadRuntimes = guardedDecoder(isAgentThreadRuntimes, "agent thread
  */
 function webAgentTasksPort(
   request: () => TeamApiRequest,
+  paged: () => boolean,
   summarySupported: () => boolean,
   branchable: () => boolean,
   queued: () => boolean,
@@ -161,16 +165,21 @@ function webAgentTasksPort(
       await request()("POST", AGENT_THREAD_QUEUE_ROUTES.reorder, () => undefined, { agentId, taskId, deliveryIds });
     },
   };
-  return {
-    listTasks: async (agentId) => {
+  const lists = new AgentThreadLists({
+    // An effect callback can ask for the list: the capabilities are input here, not dependencies.
+    paged: () => untrack(paged),
+    readsWithList: () => untrack(summarySupported),
+    page: (body) => readAgentTasksSummaries(request(), body),
+    reads: (agentId) => run((host) => listAgentThreadReads(host, agentId)),
+    list: async (agentId) => {
       const withPending = async (listed: AgentTasksSnapshot) => {
         const snapshot = untrack(purposed) ? await run((host) => readAgentThreadPurposes(host, listed)) : listed;
         return untrack(runtimeQueueable) ? run((host) => readPendingThreadRuntimes(host, snapshot)) : snapshot;
       };
-      // An effect callback can ask for the list: the capabilities are input here, not dependencies.
       if (untrack(summarySupported)) {
         const summary = await request()("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId });
-        return withPending(mergeAgentTasksSummary(summary).snapshot);
+        const { snapshot, reads } = mergeAgentTasksSummary(summary);
+        return { snapshot: await withPending(snapshot), reads };
       }
       let snapshot = await run((host) =>
         untrack(branchable)
@@ -203,10 +212,15 @@ function webAgentTasksPort(
             await request()("POST", AGENT_THREAD_RUNTIME_ROUTES.list, decodeThreadRuntimes, { agentId }),
           )
         : withRequests;
-      return withPending(
-        untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes,
-      );
+      return {
+        snapshot: await withPending(
+          untrack(queued) ? withAgentThreadQueues(withRuntimes, await readQueues(agentId)) : withRuntimes,
+        ),
+      };
     },
+  });
+  return {
+    listTasks: (agentId) => lists.listTasks(agentId),
     // The Run on menu shows only while the host serves `agent-thread-placement-v1`.
     get placement() {
       return placeable() ? placement : undefined;
@@ -262,6 +276,7 @@ export function createWebAgentThreads(options: {
   request: () => TeamApiRequest;
 }) {
   const { workspace, hostId } = options;
+  const paged = () => workspace.state.capabilities.includes(AGENT_TASKS_SUMMARIES_CAPABILITY);
   const summarySupported = () => workspace.state.capabilities.includes(AGENT_TASKS_SUMMARY_CAPABILITY);
   const branchable = () => workspace.state.capabilities.includes(AGENT_THREAD_BRANCHES_CAPABILITY);
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
@@ -275,6 +290,7 @@ export function createWebAgentThreads(options: {
   const purposed = () => workspace.state.capabilities.includes(AGENT_THREAD_PURPOSE_CAPABILITY);
   const port = webAgentTasksPort(
     options.request,
+    paged,
     summarySupported,
     branchable,
     queued,
@@ -302,6 +318,7 @@ export function createWebAgentThreads(options: {
     messageDeletable: () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY),
     pageable: () => workspace.state.capabilities.includes(AGENT_THREAD_PAGES_CAPABILITY),
     aroundReadable: () => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY),
+    listsPaged: paged,
     runtimeSettable,
     refreshPendingRuntime: runtimeQueueable,
     purposed,
@@ -334,7 +351,9 @@ export function createWebBackgroundThreadLists(
   sources: () => readonly { id: string; agentIds: readonly string[]; online: boolean }[],
 ) {
   const [lists, setLists] = createStore<Record<string, AgentTaskLists>>({});
-  const reads = createBackgroundReads(3);
+  const reads = createBackgroundReads(() => 3);
+  // These reads go in one request for each host, so they start together.
+  const pagedReads = createBackgroundReads(() => Number.POSITIVE_INFINITY);
   let targets = new Map<string, ReadonlySet<string>>();
   const applyTaskList = createBackgroundTaskEvents({
     snapshots: (hostId) => lists[hostId]?.snapshots,
@@ -363,6 +382,7 @@ export function createWebBackgroundThreadLists(
   onCleanup(() => {
     targets = new Map();
     reads.clear();
+    pagedReads.clear();
   });
   onCleanup(
     hosts?.onTaskList?.((hostId, snapshot) => {
@@ -382,7 +402,8 @@ export function createWebBackgroundThreadLists(
       if (!online) continue;
       for (const agentId of agentIds) {
         if (before.get(id)?.has(agentId)) continue;
-        reads.queue(JSON.stringify([id, agentId]), async () => {
+        const queue = hosts?.capabilities(id)?.includes(AGENT_TASKS_SUMMARIES_CAPABILITY) ? pagedReads : reads;
+        queue.queue(JSON.stringify([id, agentId]), async () => {
           if (!targets.get(id)?.has(agentId)) return;
           const previous = lists[id]?.snapshots[agentId];
           const snapshot = await hosts?.listTasks?.(id, agentId);

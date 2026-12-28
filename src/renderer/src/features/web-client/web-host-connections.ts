@@ -15,9 +15,16 @@ import {
   type ThreadSettlementSnapshot,
   type UpdateThreadSettlementInput,
 } from "@pokebots/contracts/ipc";
-import { guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
+import { guardedDecoder, guardedListDecoder } from "@pokebots/contracts/ipc-decoding";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-notification-levels-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
+import {
+  AGENT_TASKS_SUMMARY_CAPABILITY,
+  AGENT_TASKS_SUMMARY_ROUTES,
+  isAgentTasksSummary,
+  mergeAgentTasksSummary,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-reads-v1";
@@ -29,6 +36,7 @@ import {
 import type { TeamProtocolV2Json } from "@pokebots/contracts/team-protocol/v2";
 import { runTeamEffect } from "@pokebots/team-client";
 import { agentEventCanNotify } from "@pokebots/team-client/agent-notifications";
+import { AgentThreadLists, readAgentTasksSummaries } from "@pokebots/team-client/agent-thread-lists";
 import type { RemoteTeamHost } from "@pokebots/team-client/remote-directory";
 import type { createRemoteTeamPeer, RemoteTeamPeerActions } from "@pokebots/team-client/remote-peer";
 import { createRemoteConnectionRecovery } from "@pokebots/team-client/remote-recovery";
@@ -56,6 +64,8 @@ import {
   type WebHostState,
   type WebHostTabMessage,
 } from "./web-host-lock";
+
+const decodeTasksSummary = guardedDecoder(isAgentTasksSummary, "agent tasks summary response");
 
 /** After another tab asks for a host, this tab does not ask for its lock again for this long. */
 const RELEASED_HOST_REST_MS = 30_000;
@@ -457,6 +467,47 @@ export function createWebHostConnections(options: {
     return { entry, request };
   }
 
+  const threadLists = new WeakMap<HostEntry, AgentThreadLists>();
+  /** The thread lists of one status connection. A new connection starts with no reads that wait. */
+  function threadListsOf(entry: HostEntry): AgentThreadLists {
+    const known = threadLists.get(entry);
+    if (known) return known;
+    const has = (capability: string) => entry.capabilities?.includes(capability) ?? false;
+    const request: TeamApiRequest = (...input) => {
+      const current = hostRequest(entry.host.hostId);
+      // The answer of a later connection is not for a call on this one.
+      if (current.entry !== entry)
+        throw new WebHostRequestError(currentText().t("webClient.error.connectionUnavailable"), null);
+      return current.request(...input);
+    };
+    const lists = new AgentThreadLists({
+      paged: () => has(AGENT_TASKS_SUMMARIES_CAPABILITY),
+      readsWithList: () => has(AGENT_TASKS_SUMMARY_CAPABILITY),
+      readsAfterList: true,
+      page: async (body) => readAgentTasksSummaries(request, body),
+      list: async (agentId) => {
+        const listed = has(AGENT_TASKS_SUMMARY_CAPABILITY)
+          ? mergeAgentTasksSummary(
+              await request("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId }),
+            )
+          : {
+              snapshot: await runTeamEffect(
+                listAgentTasks(request, agentId).pipe(Effect.mapError((error) => error.cause)),
+              ),
+            };
+        if (!has(AGENT_THREAD_PURPOSE_CAPABILITY)) return listed;
+        const snapshot = await runTeamEffect(
+          readAgentThreadPurposes(request, listed.snapshot).pipe(Effect.mapError((error) => error.cause)),
+        );
+        return { ...listed, snapshot };
+      },
+      reads: async (agentId) =>
+        runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause))),
+    });
+    threadLists.set(entry, lists);
+    return lists;
+  }
+
   /** The status stays online without the list. Notifications then wait for the next `agents-changed`. */
   async function readAgents(entry: HostEntry): Promise<void> {
     const revision = entry.agentsRevision;
@@ -647,20 +698,14 @@ export function createWebHostConnections(options: {
     },
     purposed: (hostId) => entries.get(hostId)?.capabilities?.includes(AGENT_THREAD_PURPOSE_CAPABILITY) ?? false,
     async listTasks(hostId, agentId) {
-      const { entry, request } = hostRequest(hostId);
+      const { entry } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_TASKS_CAPABILITY)) return undefined;
-      const purposed = entry.capabilities.includes(AGENT_THREAD_PURPOSE_CAPABILITY);
-      return runTeamEffect(
-        listAgentTasks(request, agentId).pipe(
-          Effect.flatMap((tasks) => (purposed ? readAgentThreadPurposes(request, tasks) : Effect.succeed(tasks))),
-          Effect.mapError((error) => error.cause),
-        ),
-      );
+      return threadListsOf(entry).listTasks(agentId);
     },
     async listTaskReads(hostId, agentId) {
-      const { entry, request } = hostRequest(hostId);
+      const { entry } = hostRequest(hostId);
       if (!entry.capabilities?.includes(AGENT_THREAD_READS_CAPABILITY)) return [];
-      return runTeamEffect(listAgentThreadReads(request, agentId).pipe(Effect.mapError((error) => error.cause)));
+      return threadListsOf(entry).listTaskReads(agentId);
     },
     async updateThreadSettlement(hostId, input) {
       const { request } = hostRequest(hostId);

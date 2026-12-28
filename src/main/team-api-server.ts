@@ -68,6 +68,7 @@ import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protoco
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-subagents-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-ui-blocks-v1";
+import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
@@ -372,6 +373,7 @@ import { mcpAccessLevel } from "./mcp-access-store";
 import { RemoteScreenError } from "./remote-screen-gateway";
 import { RemoteWorkflowError, remoteCall, toRemoteWorkflowError } from "./remote-service-effects";
 import { agentEventThread, withoutSettledThreads, withoutThreads } from "./shared-room-events";
+import { agentTasksWireSnapshot } from "./team-api/agent-tasks-summary";
 import { isClientUse } from "./team-api/client-use";
 import type {
   TeamApiAgentTasks,
@@ -437,7 +439,8 @@ import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentQueueWaits } from "./team-api/route-agent-queue-waits";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
 import { routeAgentSteerWaits } from "./team-api/route-agent-steer-waits";
-import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentTasks } from "./team-api/route-agent-tasks";
+import { routeAgentTasksSummaries } from "./team-api/route-agent-tasks-summaries";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeAgentThreadPurpose } from "./team-api/route-agent-thread-purpose";
@@ -1816,6 +1819,7 @@ export class TeamApiServer {
       if ((await routeThreadSettlement(context, this.#options.threadSettlement, hidden, hiddenThread)) === "handled")
         return;
       if ((await routeAgentTasks(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentTasksSummaries(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentQueueTask(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentActiveQueues(context, this.#options.agents, hidden)) === "handled") return;
       const hiddenTask = (agentId: string, taskId: string) =>
@@ -3657,6 +3661,7 @@ export class TeamApiServer {
         // The chat colour route uses the agent operations and the member list, which every host has.
         if (capability === CHAT_COLORS_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_TASKS_SUMMARIES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_WORKERS_CAPABILITY) return this.#options.agentTasks !== undefined;
