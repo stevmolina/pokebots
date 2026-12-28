@@ -59,6 +59,7 @@ import {
 } from "../native-integrations";
 import type { ProviderClientContext } from "../provider-drivers";
 import { providerLabel } from "./thread-items";
+import type { RuntimeRefreshReason } from "./thread-lifecycle";
 
 /**
  * Whether a person is in front of this test.
@@ -83,7 +84,9 @@ export interface TestMcpServerOptions {
 export interface McpGatewayHooks {
   emitError(code: string, error: unknown): void;
   /** Marks every agent's provider session for refresh. Read late: the threads are built after this. */
-  refreshAllAgentRuntimes(): Effect.Effect<void, McpGatewayFailed>;
+  refreshAllAgentRuntimes(
+    reason?: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason),
+  ): Effect.Effect<void, McpGatewayFailed>;
 }
 
 /**
@@ -98,6 +101,8 @@ export interface GitHubConnectorSource {
 
 export interface McpGatewayOptions {
   servers: McpServerStore;
+  /** Whether the access list of a saved server gives it to this agent. Absent: each agent. */
+  agentAllowed?: (mcpServerId: string, agentId: string) => boolean;
   /** The main process's knowledge of this machine: the tool runtimes and the http sign-ins. */
   credentials: ProviderClientContext;
   /** The Computer Use entry for one conversation, or the shared one for a reader that names none. */
@@ -134,6 +139,9 @@ export class McpGateway {
   readonly #remoteComputerMcpServers: () => readonly McpServerConfig[];
   readonly #githubConnector: GitHubConnectorSource | null;
   readonly #native: NativeIntegrationSource | null;
+  readonly #agentAllowed: (mcpServerId: string, agentId: string) => boolean;
+  /** The account that each proxy route of a built-in server was given for, by `route/agentKey`. */
+  readonly #routeAccounts = new Map<string, string>();
   /**
    * What OpenBot downloaded for the MCP servers, read at each use. It travels with the credentials
    * because both are the main process's knowledge of this machine, and because the clients already
@@ -177,6 +185,7 @@ export class McpGateway {
     this.#remoteComputerMcpServers = options.remoteComputerMcpServers ?? (() => []);
     this.#githubConnector = options.githubConnector ?? null;
     this.#native = options.nativeIntegrations ?? null;
+    this.#agentAllowed = options.agentAllowed ?? (() => true);
     this.#toolRuntimes = () => credentials.mcpToolRuntimes?.() ?? NO_MCP_TOOL_RUNTIMES;
     this.#oauth = credentials.mcpOAuth ?? null;
     this.#logger = options.logger;
@@ -186,7 +195,7 @@ export class McpGateway {
     const agents = options.agents;
     this.#proxy = new McpOAuthProxy({
       settings: credentials.mcpOAuthProxySettings ?? null,
-      target: (route) => this.#proxyTarget(route),
+      target: (route, agentKey) => this.#proxyTarget(route, agentKey),
       refresh: (url, rejected) => {
         const integration = nativeIntegrationOfUrl(url);
         if (integration && native) return native.refresh(integration, rejected);
@@ -249,6 +258,13 @@ export class McpGateway {
       return { error: sourceText("error.backend.mcpOAuthProxyUnavailable") };
     }
     this.#handoff.recordSecret(route.success.bearer);
+    const integration = nativeIntegrationOfId(config.id);
+    const account = integration === null ? null : this.#native?.account?.(integration);
+    if (account && agentId !== null)
+      this.#routeAccounts.set(
+        `${mcpOAuthProxyRoute(config.id, config.url)}/${mcpOAuthProxyAgentKey(agentId)}`,
+        account,
+      );
     return { url: route.success.url, authorization: route.success.bearer, proxied: true };
   });
 
@@ -312,12 +328,15 @@ export class McpGateway {
    * The upstream of one proxy route, read for each request: an enabled row that still goes through
    * the proxy, and its token now. A removed, turned-off, edited or signed-out row has no route.
    */
-  #proxyTarget(route: string): Effect.Effect<McpOAuthProxyTarget | null, McpOperationError> {
+  #proxyTarget(route: string, agentKey: string | null): Effect.Effect<McpOAuthProxyTarget | null, McpOperationError> {
     const native = this.#native;
     if (native)
       for (const integration of NATIVE_INTEGRATIONS) {
         const config = nativeIntegrationServer(integration);
         if (mcpOAuthProxyRoute(config.id, config.url) !== route) continue;
+        // A session that started on another account gets none of this account's data.
+        const account = this.#routeAccounts.get(`${route}/${agentKey}`);
+        if (account !== undefined && account !== native.account?.(integration)) return Effect.succeed(null);
         // A server that the agent was given while the account was signed in: a token now, or the
         // sign-in error the proxy turns into a JSON-RPC answer.
         return native
@@ -355,11 +374,13 @@ export class McpGateway {
   }
 
   readonly save = Effect.fn("McpGateway.save")(function* (this: McpGateway, input: SaveMcpServerInput) {
+    // An edit of a server that runs can take access away, and an addition cannot.
+    const before = this.#servers.list().find((config) => config.id === input.config.id);
     yield* Effect.try({
       try: () => this.#servers.save(input.config),
       catch: (cause) => new McpGatewayFailed({ cause }),
     });
-    return yield* this.changed();
+    return yield* this.changed(before?.enabled ? this.#revokedFor(before.id) : "changed");
   }, Effect.uninterruptible);
 
   readonly remove = Effect.fn("McpGateway.remove")(function* (this: McpGateway, input: RemoveMcpServerInput) {
@@ -368,7 +389,7 @@ export class McpGateway {
       try: () => this.#servers.remove(input.mcpServerId),
       catch: (cause) => new McpGatewayFailed({ cause }),
     });
-    const list = yield* this.changed();
+    const list = yield* this.changed(this.#revokedFor(input.mcpServerId));
     /*
      * A row that goes takes its sign-in with it: a refresh token nothing can reach again is a secret
      * kept for no reason. Only when no row is left naming the same account, because two rows on one
@@ -397,8 +418,13 @@ export class McpGateway {
       try: () => this.#servers.setEnabled(input.mcpServerId, input.enabled),
       catch: (cause) => new McpGatewayFailed({ cause }),
     });
-    return yield* this.changed();
+    return yield* this.changed(input.enabled ? "changed" : this.#revokedFor(input.mcpServerId));
   }, Effect.uninterruptible);
+
+  /** `revoked` for the agents that get this server. The others lose nothing. */
+  #revokedFor(mcpServerId: string): (agentId: string) => RuntimeRefreshReason {
+    return (agentId) => (this.#agentAllowed(mcpServerId, agentId) ? "revoked" : "changed");
+  }
 
   /**
    * The new list, and every agent marked to start a fresh provider session for its next turn.
@@ -407,11 +433,14 @@ export class McpGateway {
    * removed server stays callable and an added one is invisible until the app restarts. The public
    * thread and its history are untouched - only the private provider session is replaced.
    */
-  readonly changed = Effect.fn("McpGateway.changed")(function* (this: McpGateway) {
+  readonly changed = Effect.fn("McpGateway.changed")(function* (
+    this: McpGateway,
+    reason?: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason),
+  ) {
     // A user who edits a server and does not fix it has to be told again. Without this the first
     // report of a run would be the only one, and an edit that changed nothing would look like a fix.
     this.#reportedDrops.clear();
-    yield* this.#hooks.refreshAllAgentRuntimes();
+    yield* this.#hooks.refreshAllAgentRuntimes(reason);
     return this.list();
   });
 
@@ -496,7 +525,7 @@ export class McpGateway {
     const failedStart = route !== null && this.#proxy.failedStart(route);
     if (this.#testedTools.get(key) === tools && !failedStart) return;
     // Recorded after the refresh, so a refresh that fails is tried again at the next test.
-    yield* this.#hooks.refreshAllAgentRuntimes();
+    yield* this.#hooks.refreshAllAgentRuntimes("changed");
     if (route !== null && failedStart) this.#proxy.reportedFailedStart(route);
     this.#testedTools.set(key, tools);
   });
@@ -606,7 +635,7 @@ export class McpGateway {
       this.#servers
         .listEnabled()
         .some((config) => config.transport === "http" && mcpOAuthAccountKey(config.url) === resource);
-    if (result.error === null && inUse) yield* this.#hooks.refreshAllAgentRuntimes();
+    if (result.error === null && inUse) yield* this.#hooks.refreshAllAgentRuntimes("changed");
     if (resource !== null) {
       if (result.error === null) this.#signInFailures.delete(resource);
       // A cancel is what the user did, not a failure to report: the reason found before stays.
@@ -644,7 +673,7 @@ export class McpGateway {
       const resource = mcpOAuthAccountKey(config.url);
       if (resource !== null) this.#signInFailures.delete(resource);
       yield* this.#oauth.signOut(config.url).pipe(toMcpGatewayFailed);
-      yield* this.#hooks.refreshAllAgentRuntimes();
+      yield* this.#hooks.refreshAllAgentRuntimes("revoked");
     }
     return this.signIns();
   }, Effect.uninterruptible);
@@ -679,7 +708,7 @@ export class McpGateway {
     const dropped = yield* oauth
       .saveSignInApp(config.url, { clientId: input.clientId, clientSecret: input.clientSecret, scope: input.scope })
       .pipe(toMcpGatewayFailed);
-    if (dropped) yield* this.#hooks.refreshAllAgentRuntimes();
+    if (dropped) yield* this.#hooks.refreshAllAgentRuntimes("revoked");
     return this.signInApp(input);
   }, Effect.uninterruptible);
 
@@ -689,7 +718,8 @@ export class McpGateway {
     input: McpSignInAppInput,
   ) {
     const { config, oauth } = yield* this.#signInAppTarget(input.mcpServerId);
-    if (yield* oauth.removeSignInApp(config.url).pipe(toMcpGatewayFailed)) yield* this.#hooks.refreshAllAgentRuntimes();
+    if (yield* oauth.removeSignInApp(config.url).pipe(toMcpGatewayFailed))
+      yield* this.#hooks.refreshAllAgentRuntimes("revoked");
     return this.signInApp(input);
   }, Effect.uninterruptible);
 

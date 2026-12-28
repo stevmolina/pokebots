@@ -84,6 +84,7 @@ import { localSkillTools } from "./local-skill-tools";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { NativeIntegrationAccess } from "./native-integration-access";
+import { createNativeIntegrationCheck, trackToolAdditions } from "./native-integration-changes";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
@@ -427,7 +428,13 @@ import {
   SECOND_BRAIN_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
 } from "./managed-skill-service";
-import { MCP_ACCESS_FILE, type McpAccessControl, McpAccessStore, sameMcpAgents } from "./mcp-access-store";
+import {
+  MCP_ACCESS_FILE,
+  type McpAccessControl,
+  McpAccessStore,
+  mcpAgentsRefresh,
+  sameMcpAgents,
+} from "./mcp-access-store";
 import { McpHostSignIns } from "./mcp-host-sign-ins";
 import { McpOAuthProxySettingsFile } from "./mcp-oauth-proxy-store";
 import {
@@ -3069,7 +3076,9 @@ export async function createApplicationServices({
   shiply.service.onChanged(() => {
     if (shiply.toolsShown() === shiplyToolsWereShown) return;
     shiplyToolsWereShown = !shiplyToolsWereShown;
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    // Tools that appear take nothing away. Tools that go mean an unlinked account or device.
+    const reason = shiplyToolsWereShown ? "changed" : "revoked";
+    void runCauseEffect(service.refreshAllAgentRuntimes(reason).pipe(Effect.ignore));
   });
   shiply.onApproved((member, origin, session) => service.deviceSessionApproved(member, origin, session));
   /*
@@ -3505,8 +3514,9 @@ export async function createApplicationServices({
     openLink,
   });
   // A connect, a disconnect or an expiry changes the tools and the `gh` sign-in of every agent.
+  const githubToolsReason = trackToolAdditions(() => (githubConnector.mcpServer() ? ["github"] : []));
   githubConnector.onAgentAccessChanged(() => {
-    void runCauseEffect(service.notifyGitHubConnectorChanged()).catch((error) =>
+    void runCauseEffect(service.notifyGitHubConnectorChanged(githubToolsReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3520,16 +3530,18 @@ export async function createApplicationServices({
   // Only when a live session would hold the wrong tool set: this deactivates every agent's stored
   // provider session, so the driver stays quiet for a grant, for the warm-up below, and from the
   // moment OpenBot quits, where the sessions are being left for the next run.
+  const computerUseReason = trackToolAdditions(() => (cuaDriver.mcpServerForProviders() ? ["computer-use"] : []));
   cuaDriver.onMcpServerChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(computerUseReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
   // Sessions placed on a member's computer reach it through this host.
   service.setSessionRunners(sessionRunners);
   // A member's computer came, went or was renamed, so the agents of that member hold the wrong tools.
+  const remoteComputersReason = trackToolAdditions(() => remoteComputers.mcpServers().map((config) => config.id));
   remoteComputers.onChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(remoteComputersReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3706,7 +3718,7 @@ export async function createApplicationServices({
   // marked for refresh, and the deferred mechanism spends the mark before each agent's next
   // turn. Provider CLI updates change no MCP resolution, so only tool runtimes refresh.
   providerRuntimes.on("ready", (runtime) => {
-    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes());
+    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("changed"));
   });
   // A deleted, created, renamed, or moved agent changes storage scopes. Turn activity ticks also
   // emit `agents-changed`, so only invalidate when agent identities/names/workspaces actually change.
@@ -4387,11 +4399,14 @@ export async function createApplicationServices({
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;
+        const after = change.access.agents;
         return mcpAccessStore
           .set(change, existing)
           .pipe(
             Effect.andThen(
-              sameMcpAgents(before, change.access.agents) ? Effect.void : service.refreshAllAgentRuntimes(),
+              sameMcpAgents(before, after)
+                ? Effect.void
+                : service.refreshAllAgentRuntimes(mcpAgentsRefresh(before, after)),
             ),
           );
       }),
@@ -4418,16 +4433,10 @@ export async function createApplicationServices({
   /*
    * The agents get Second Brain, Rooms and the `computer_*` tools only while a token or a key can be
    * had. A change of the account here, or of the owner's grant on a server, gives every agent a fresh
-   * provider session with the new tools at its next turn.
+   * provider session at its next turn. A sign-out or a removed grant closes the sessions at once.
    */
   const voiceDictionaryHolder: { store?: VoiceDictionaryStore } = {};
-  const nativeAvailability = () =>
-    [
-      nativeIntegrations.available("brain"),
-      nativeIntegrations.available("rooms"),
-      nativeIntegrations.available("computer") || agentComputer.key() !== null,
-    ].join();
-  let lastNativeAvailability = nativeAvailability();
+  const integrationCheck = createNativeIntegrationCheck({ access: nativeIntegrations, agents: service });
   let lastIntegrationUser = signedInUserId(centralAuth);
   const checkNativeIntegrations = () => {
     const user = signedInUserId(centralAuth);
@@ -4435,19 +4444,19 @@ export async function createApplicationServices({
       lastIntegrationUser = user;
       nativeIntegrations.clear();
     }
-    const next = nativeAvailability();
-    if (next === lastNativeAvailability) return;
-    lastNativeAvailability = next;
-    logger.info("The Pokebots account integrations changed; agents get fresh sessions.", { available: next });
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    const work = integrationCheck();
+    if (!work) return;
+    void runCauseEffect(work.pipe(Effect.ignore));
     roomsListener?.refresh();
   };
+  teamStore.onIntegrationGrantRevoked = checkNativeIntegrations;
   centralAuth.on("changed", checkNativeIntegrations);
   const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
   nativeIntegrationCheck.unref?.();
   teardown.push(TEARDOWN_ORDER.nativeIntegrationCheck, "the Pokebots integration check", () => {
     clearInterval(nativeIntegrationCheck);
     centralAuth.off("changed", checkNativeIntegrations);
+    teamStore.onIntegrationGrantRevoked = null;
   });
   /**
    * The Pokebots account credential of a person for Agent Computer: this computer's own signed-in

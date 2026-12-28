@@ -39,6 +39,9 @@ const joinedReply = tokenReply.extend({
 });
 const unavailable = () => new Error(sourceText("error.auth.integrationTokensUnavailable"));
 
+/** The account service no longer accepts the grant of a joined server. */
+export class IntegrationGrantRefused extends Error {}
+
 export function decodeIntegrationBearer(value: unknown): Redacted.Redacted<string> {
   const reply = tokenReply.safeParse(value);
   if (!reply.success) throw unavailable();
@@ -97,7 +100,11 @@ export function exchangeJoinedIntegrationToken(
           return yield* Effect.fail(includedShiplyFailure(reason.error.code, response.status) ?? unavailable());
         return yield* Effect.fail(unavailable());
       }
-      yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
+      if (response.status === 403) {
+        const bytes = yield* readLimitedBody(response, 16_384, unavailable);
+        if (bytes.toString("utf8").includes('"invalid_integration_grant"'))
+          return yield* Effect.fail(new IntegrationGrantRefused(unavailable().message));
+      } else yield* Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
       return yield* Effect.fail(unavailable());
     }
     const bytes = yield* readLimitedBody(response, 16_384, unavailable);

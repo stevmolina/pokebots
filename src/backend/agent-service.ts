@@ -304,7 +304,7 @@ import {
   providerLabel,
   type ToolUsageSignal,
 } from "./agent/thread-items";
-import { ThreadLifecycle } from "./agent/thread-lifecycle";
+import { type RuntimeRefreshReason, ThreadLifecycle } from "./agent/thread-lifecycle";
 import { showAgentComputerTools, showDeviceTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -942,12 +942,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       remoteComputerMcpServers,
       githubConnector,
       nativeIntegrations: options.nativeIntegrations ?? null,
+      agentAllowed: (mcpServerId, agentId) => this.#mcpAgentAccess?.(mcpServerId, agentId) ?? true,
       agents: () => store.list(),
       logger,
       hooks: {
         emitError: (code, error) => this.#emitError(code, error),
         // Read late: the threads are built further down this constructor.
-        refreshAllAgentRuntimes: () => this.#threads.refreshAllAgentRuntimes(),
+        refreshAllAgentRuntimes: (reason) => this.#threads.refreshAllAgentRuntimes(reason),
       },
     });
     this.#mediaCatalog = new WorkflowMediaCatalogCache({
@@ -1506,8 +1507,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Every MCP set that leaves for a provider is remembered, so its secrets stay redactable
         // after the user edits them. This is the second of the two ways one leaves; the other is
         // `enabledMcpServers`, which the Codex thread configuration reads.
-        mcpServers: (agentId, audience) =>
-          this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId)),
+        mcpServers: (agentId, audience) => {
+          if (agentId) this.#threads.keepRuntimeRefresh(agentId);
+          return this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId));
+        },
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpSignInOffer: (config) => this.#mcp.signInOffer(config),
@@ -3312,8 +3315,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * `npx` servers before Bun finished downloading is replaced once they can start. Mid-turn
    * sessions keep the mark until the turn ends, and the public threads and their histories stay.
    */
-  refreshAllAgentRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAllAgentRuntimes();
+  refreshAllAgentRuntimes(
+    reason?: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason),
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.refreshAllAgentRuntimes(reason);
+  }
+
+  /** The tools of an `unavailable` refresh are back. */
+  restoreUnavailableRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.restoreUnavailableRuntimes();
   }
 
   testMcpServer(
@@ -3416,8 +3426,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Same treatment as a saved or removed server: the agents are marked for a fresh provider session
    * and the public thread is untouched.
    */
-  notifyComputerUseChanged(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#mcp.changed().pipe(
+  notifyComputerUseChanged(reason?: RuntimeRefreshReason): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#mcp.changed(reason).pipe(
       Effect.asVoid,
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "refresh computer use", cause: failure.cause }),
@@ -3444,9 +3454,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    */
   readonly notifyGitHubConnectorChanged = Effect.fn("AgentService.notifyGitHubConnectorChanged")(function* (
     this: AgentService,
+    reason?: RuntimeRefreshReason,
   ) {
     yield* this.#mcp
-      .changed()
+      .changed(reason)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "refresh GitHub tools", cause: failure.cause }),
