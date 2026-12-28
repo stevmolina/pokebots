@@ -1663,13 +1663,12 @@ export class AgentTasks implements TaskLanes {
     const ownerOnly =
       isOwnerThread(launch?.request.threadId ?? caller.threadId ?? "") ||
       readSharedRoomLaunchMark(launch?.request.messageId) !== null;
-    const link: AgentThreadLink =
-      !launch && params.tool === START_TASK_TOOL
-        ? { purpose: "independent", parent: null }
-        : {
-            ...this.linkFrom(caller.agentId, launch?.request.threadId ?? caller.threadId),
-            purpose: launch?.ownChat ? "independent" : "internal",
-          };
+    const link: AgentThreadLink = !launch
+      ? { purpose: "independent", parent: null }
+      : {
+          ...this.linkFrom(caller.agentId, launch.request.threadId),
+          purpose: launch.ownChat ? "independent" : "internal",
+        };
     const admitted = yield* this.#admitAgentThreads([{ agentId: targetId, idempotencyKey }], title, ownerOnly, link);
     if (!admitted.ok) return openBotToolFailure(admitted.error);
     const thread = admitted.threads[0];

@@ -97,7 +97,10 @@ try {
   assert.ok(brief.includes("checkpoint.json"));
   assert.ok(brief.includes("stops the verified remote process group"));
   assert.ok(brief.includes("Fix the approved bug"));
-  assert.equal(new AgentThreadStore(database).task(task.id)?.title, "Fix a bug");
+  const saved = new AgentThreadStore(database).task(task.id);
+  assert.equal(saved?.title, "Fix a bug");
+  assert.equal(saved.purpose, "independent");
+  assert.equal(saved.parent, null);
   checks.push("catalog dispatch creates a persisted visible task and queues its complete recovery brief");
   await Effect.runPromise(tasks.handleTool(call, caller));
   assert.equal(tasks.snapshot(agent.id).tasks.length, 1);
