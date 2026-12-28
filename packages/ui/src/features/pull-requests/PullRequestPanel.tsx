@@ -151,7 +151,13 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
       </div>
       <div class="pull-scroll">
         <Verdict {...props} onShowChecks={showChecks} />
-        <SlidingTabs.Root value={page()} onChange={(value: string) => setPage(value as Page)} class="pull-tabs">
+        <SlidingTabs.Root
+          value={page()}
+          onChange={(value: string) => {
+            if (value === "overview" || value === "changes" || value === "activity") setPage(value);
+          }}
+          class="pull-tabs"
+        >
           <SlidingTabs.List aria-label={t("conversation.sidePanel.pane.pulls")}>
             <SlidingTabs.Trigger value="overview">{t("conversation.pulls.overview")}</SlidingTabs.Trigger>
             <SlidingTabs.Trigger value="changes">{t("conversation.pulls.changes")}</SlidingTabs.Trigger>

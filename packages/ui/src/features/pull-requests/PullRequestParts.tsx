@@ -1,7 +1,7 @@
-import { useText } from "../../text";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { GitMerge, GitPullRequest } from "../../icons";
+import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { checkCount, checkProgress, pullRequestVerdict } from "./pull-request-model";
 import type { PullRequest } from "./pull-request-types";
@@ -19,7 +19,7 @@ export function PullRequestFace(props: { pull: PullRequest; agent: AgentProfile 
   return (
     <span class="pull-face" data-tone={tone()} data-hop={hop() ? "" : undefined} aria-hidden="true">
       <Show when={tone() === "working"}>
-        <svg class="pull-ring" viewBox="0 0 100 100">
+        <svg aria-hidden="true" class="pull-ring" viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="47" pathLength="100" />
           <circle cx="50" cy="50" r="47" pathLength="100" stroke-dasharray={`${100 * checkProgress(props.pull)} 100`} />
         </svg>

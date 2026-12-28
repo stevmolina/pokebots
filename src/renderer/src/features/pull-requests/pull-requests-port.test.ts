@@ -1,6 +1,7 @@
+import { diffLines, pullRequestKeysIn, pullRequestMedia } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { expect, it } from "vitest";
-import { pullRequestMedia, pullRequestKeysIn, diffLines } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { cardMessages, liveSource } from "./pull-requests-port";
+
 it("keeps the original link for copy and a stable display message", () => {
   const message = { author: "assistant", body: "See https://github.com/Test/Repo/pull/3" };
   expect(pullRequestKeysIn(message.body)).toEqual(["test/repo#3"]);

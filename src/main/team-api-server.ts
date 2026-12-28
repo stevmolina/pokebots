@@ -273,6 +273,7 @@ import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_USE_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_V8_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v8";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   TEAM_REASONING_EFFORTS_CAPABILITY,
   withLegacyReasoningEfforts,
@@ -298,7 +299,6 @@ import {
 import { runnerIdFromSessionId } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@pokebots/contracts/team-protocol/setting-link-markers-v1";
 import { SHARED_ROOMS_CAPABILITY } from "@pokebots/contracts/team-protocol/shared-rooms-v1";
-import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { SHIPLY_CAPABILITY, type ShiplyChangedEvent } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { teamSideRouteCodec } from "@pokebots/contracts/team-protocol/side-routes";
 import { SIDEBAR_FOLDERS_CAPABILITY, sidebarFoldersEvent } from "@pokebots/contracts/team-protocol/sidebar-folders-v1";
@@ -460,6 +460,7 @@ import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
+import { routeChatPulls } from "./team-api/route-chat-pulls";
 import { routeClaudeAiTools } from "./team-api/route-claude-ai-tools";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
@@ -545,7 +546,6 @@ import { routeSessionRunner, sessionPlacementServed } from "./team-api/route-ses
 import { routeSessionRunnerV2, type SessionRunnerV2Deps } from "./team-api/route-session-runner-v2";
 import { routeSharedRooms } from "./team-api/route-shared-rooms";
 import { routeSharedTables } from "./team-api/route-shared-tables";
-import { routeChatPulls } from "./team-api/route-chat-pulls";
 import { routeShiply } from "./team-api/route-shiply";
 import { routeSideQuestion } from "./team-api/route-side-question";
 import { routeSidebarFolders } from "./team-api/route-sidebar-folders";

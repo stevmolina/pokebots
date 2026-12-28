@@ -354,8 +354,8 @@ import {
   type PullRequestClosure,
   type PullRequestRef,
   type PullRequestStates,
-  threadPullRequests,
   pullRequestKey,
+  threadPullRequests,
 } from "./agent-tasks/thread-pull-requests";
 import {
   agentForThread,

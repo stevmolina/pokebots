@@ -5,9 +5,9 @@ import { decodePullInput, PULLS_CAPABILITY, PULLS_ROUTE } from "@pokebots/contra
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { ChatPulls } from "./chat-pulls";
+import type { TeamApiRequestContext } from "./team-api/request-context";
 import { attachInternalJsonBody, attachInternalProtocol } from "./team-api/request-helpers";
 import { routeChatPulls } from "./team-api/route-chat-pulls";
-import type { TeamApiRequestContext } from "./team-api/request-context";
 
 const key = "demo/test#1",
   sha = "a".repeat(40);

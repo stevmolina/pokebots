@@ -17,6 +17,7 @@ import {
 } from "@pokebots/contracts/ipc";
 import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { isInternalTask } from "@pokebots/team-client/chat-lineage";
 import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
@@ -24,6 +25,7 @@ import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
+import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
 import { errorReference } from "@pokebots/user-errors";
@@ -38,15 +40,13 @@ import {
   untrack,
   useContext,
 } from "solid-js";
-import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
-import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
-import { cardMessages, liveSource } from "../pull-requests/pull-requests-port";
 import { actionToast } from "../../action-toast";
 import { toAgentMessage } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { holdNativeBrowserPage } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
 import { appendVoiceTranscript } from "../../voice-recording";
+import { cardMessages, liveSource } from "../pull-requests/pull-requests-port";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { serverAdminPort } from "../servers/servers-port";
 import { createShiplyTarget, type ShiplyPaneContent, type ShiplyPaneView } from "../shiply/shiply-target";
@@ -690,7 +690,7 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(pullRequestSource, () => {
     openPullRequest(null);
   });
-  const messageWithCards = cardMessages(pullRequestSource);
+  const messageWithCards = cardMessages<AgentMessage>(pullRequestSource);
   const shiply = createShiplyTarget({
     server: () => props.server,
     web: () => (props.runtime ? { calls: props.runtime.shiplyCalls } : undefined),

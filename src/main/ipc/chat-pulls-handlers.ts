@@ -6,9 +6,9 @@ import {
 } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { ChatPulls } from "../chat-pulls";
+import type { RemoteServerManager } from "../remote-server-manager";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler } from "./scoped-handler";
-import type { RemoteServerManager } from "../remote-server-manager";
 
 export function chatPullsHandlers(
   service: ChatPulls,

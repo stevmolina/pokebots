@@ -32,6 +32,10 @@ export type GitHubApiAnswer =
   /** `limited` when a budget or a rate limit stopped the read, so it says nothing about the path. */
   | { ok: false; status: number | null; limited: boolean };
 
+export type GitHubMutationBody =
+  | { body: string }
+  | { sha: string; merge_method: string }
+  | { query: string; variables: { input: { pullRequestId: string; expectedHeadOid?: string; mergeMethod?: string } } };
 interface Mutation {
   method: "POST" | "PUT";
   body: string;
@@ -82,7 +86,7 @@ export class GitHubApi {
     this: GitHubApi,
     path: string,
     method: Mutation["method"],
-    body: object,
+    body: GitHubMutationBody,
   ) {
     const token = yield* this.#options.connectionToken();
     const change = { method, body: JSON.stringify(body) };

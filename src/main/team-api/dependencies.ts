@@ -18,6 +18,7 @@ import type { listBackgroundProcesses, stopBackgroundProcess } from "../backgrou
 import type { BrowserProfileService } from "../browser-profile-service";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { ChannelBridgeService } from "../channel-bridge-service";
+import type { ChatPulls } from "../chat-pulls";
 import type { ClaudeAiToolsControl } from "../claude-ai-tools-preference-store";
 import type { ClaudeCompactWindowControl } from "../claude-compact-window-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
@@ -48,7 +49,6 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { PokebotsIntegrationRoutes } from "./route-pokebots-integrations";
-import type { ChatPulls } from "../chat-pulls";
 import type { ShiplyConversations, TeamApiShiply } from "./route-shiply";
 import type { TeamApiVoiceDictionary } from "./route-voice-dictionary";
 // What `TeamApiServer` needs from the rest of the main process, and nothing else.

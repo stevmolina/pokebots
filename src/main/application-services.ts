@@ -261,6 +261,7 @@ import { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "./busy-message-mode-preference-store";
 import { type CentralAuthManager, isHostNotOnAccount } from "./central-auth-manager";
+import { ChatPulls } from "./chat-pulls";
 import { ChatVisualPreviewer } from "./chat-visual-preview";
 import {
   type ClaudeAiToolsControl,
@@ -278,7 +279,6 @@ import {
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
 import { CodingCompletionHost } from "./coding-completion-host";
-import { ChatPulls } from "./chat-pulls";
 import { CodingGitHubReader } from "./coding-github";
 import { createComputerIdle } from "./computer-idle";
 import { computerLiveViewUrl } from "./computer-live-view";
@@ -4466,9 +4466,12 @@ export async function createApplicationServices({
     if (mimeType.startsWith("video/")) videoPosters.prepare(id);
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
-  const chatPulls = new ChatPulls({
-    connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
-  }, (owner, visible) => service.chatPullKeys(owner, visible));
+  const chatPulls = new ChatPulls(
+    {
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    },
+    (owner, visible) => service.chatPullKeys(owner, visible),
+  );
   const host = new HostService({
     chatPulls,
     appVersion: app.getVersion(),

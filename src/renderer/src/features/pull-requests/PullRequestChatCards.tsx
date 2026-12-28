@@ -1,8 +1,8 @@
 import type { AgentProfile } from "@pokebots/ui/data";
 import { PullRequestCard } from "@pokebots/ui/features/pull-requests/PullRequestCard";
 import { pullRequestKey, pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
-import { createEffect, createMemo, For, Show } from "solid-js";
 import type { PullRequestSource } from "@pokebots/ui/features/pull-requests/pull-request-types";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 /** A live card for each pull request that a message links. */
 export function PullRequestChatCards(props: {

@@ -120,6 +120,7 @@ import {
   decodeWebhookSecret,
   decodeWebhookTestResult,
 } from "@pokebots/contracts/ipc-events";
+import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   decodeAgentComputerAllowanceFromMain,
@@ -372,7 +373,6 @@ import {
 } from "./routine-result-decoding";
 import { decodeOptionalScreenPickerView, decodeScreenPickerView } from "./screen-picker-decoding";
 import { decodeSharedRoomsResultFromMain } from "./shared-rooms-decoding";
-import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   decodeShiplyControlFromMain,
   decodeShiplyDeviceListFromMain,

@@ -2,12 +2,12 @@ import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import {
   decodePullInput,
   decodePullResult,
-  pullKey,
   type PullInput,
   type PullResult,
+  pullKey,
 } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { Effect } from "effect";
-import { GitHubApi, type GitHubApiAnswer, type GitHubApiOptions } from "./github-api";
+import { GitHubApi, type GitHubApiAnswer, type GitHubApiOptions, type GitHubMutationBody } from "./github-api";
 
 type Pull = PullResult["pulls"][number];
 type Failure = NonNullable<PullResult["error"]>;
@@ -203,7 +203,7 @@ export class ChatPulls {
   async #change(input: Exclude<PullInput, { action: "list" }>) {
     const [repo, id] = pullKey(input.key).split("#");
     const path = `repos/${repo}/pulls/${id}`;
-    const send = async (url: string, method: "POST" | "PUT", payload: object) =>
+    const send = async (url: string, method: "POST" | "PUT", payload: GitHubMutationBody) =>
       object(body(await Effect.runPromise(this.#api.mutate(url, method, payload)), true));
     if (input.action === "comment") {
       await send(`repos/${repo}/issues/${id}/comments`, "POST", { body: input.body });
@@ -218,6 +218,7 @@ export class ChatPulls {
       return;
     }
     if (input.action !== "enable" && input.action !== "disable") throw new Problem("refused");
+    if (typeof p.node_id !== "string") throw new Problem("refused");
     const enable = input.action === "enable";
     const name = enable ? "enable" : "disable";
     const result = await send("graphql", "POST", {

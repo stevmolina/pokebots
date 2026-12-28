@@ -1,5 +1,62 @@
 /* The pull request pane and its card in the chat. One signal for each fact: the bot shows the state,
    one line says it, and colour appears only when something needs the user. */
+.pull-crumbs svg {
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+}
+.pull-actions svg {
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+}
+:is(.pull-disclosure, .pull-file-open) > svg {
+  flex: none;
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  color: var(--pokebots-text-muted);
+  transition: rotate var(--pokebots-duration-normal) var(--pokebots-ease-out);
+}
+.pull-seen svg {
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+  scale: 0;
+  transition: scale var(--pokebots-duration-slow) var(--pokebots-ease-out);
+}
+.pull-line-ask svg {
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
+}
+.pull-event-mark svg {
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+}
+.pull-face .pull-face-bot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  scale: 1;
+}
+.pull-status .pull-tag svg {
+  width: 13px;
+  height: 13px;
+}
+:is(.pull-disclosure, .pull-file-open)[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+.pull-shot .pull-shot-video svg {
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  padding: 10px;
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-primary);
+  color: var(--pokebots-bg-canvas);
+  fill: currentcolor;
+}
+.pull-seen[aria-checked="true"] svg {
+  scale: 1;
+}
+
 .pull-panel {
   overflow: hidden;
 }
@@ -37,13 +94,6 @@
     translate var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 /* The face fills its box here, so the pose turns round the feet. */
-.pull-face .pull-face-bot > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  scale: 1;
-}
 .pull-face[data-tone="trouble"] .pull-face-bot {
   rotate: -14deg;
   scale: 1 0.9;
@@ -107,10 +157,6 @@
   color: var(--pokebots-text-muted);
   font-variant-numeric: tabular-nums;
 }
-.pull-status .pull-tag svg {
-  width: 13px;
-  height: 13px;
-}
 .pull-status[data-tone="trouble"] {
   color: var(--pokebots-danger-text);
 }
@@ -163,11 +209,6 @@
   flex-direction: row;
   gap: var(--pokebots-space-4);
 }
-.pull-row[data-group="done"] .pull-row-title {
-  flex: 1;
-  color: var(--pokebots-text-secondary);
-  font-weight: var(--pokebots-weight-regular);
-}
 .pull-row-title,
 .pull-card-title {
   overflow: hidden;
@@ -178,6 +219,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.pull-row[data-group="done"] .pull-row-title {
+  flex: 1;
+  color: var(--pokebots-text-secondary);
+  font-weight: var(--pokebots-weight-regular);
+}
 
 /* One pull request. */
 .pull-crumbs {
@@ -186,10 +232,6 @@
   justify-content: space-between;
   padding: var(--pokebots-space-1) var(--pokebots-space-2) 0;
   color: var(--pokebots-text-muted);
-}
-.pull-crumbs svg {
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
 }
 .pull-verdict {
   --pull-face-size: 84px;
@@ -219,10 +261,6 @@
   align-items: center;
   gap: var(--pokebots-space-1);
   margin-block-start: var(--pokebots-space-4);
-}
-.pull-actions svg {
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
 }
 .pull-actions .pull-main-action {
   padding-inline: var(--pokebots-space-6);
@@ -275,16 +313,6 @@
   padding-inline: var(--pokebots-space-1-5) var(--pokebots-space-2);
   font-size: var(--pokebots-text-sm);
 }
-:is(.pull-disclosure, .pull-file-open) > svg {
-  flex: none;
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
-  color: var(--pokebots-text-muted);
-  transition: rotate var(--pokebots-duration-normal) var(--pokebots-ease-out);
-}
-:is(.pull-disclosure, .pull-file-open)[aria-expanded="true"] > svg {
-  rotate: 90deg;
-}
 
 /* Proof, as a strip of pictures. */
 .pull-media {
@@ -323,16 +351,6 @@
 }
 .pull-shot-video > * {
   grid-area: 1 / 1;
-}
-.pull-shot .pull-shot-video svg {
-  z-index: 1;
-  width: 36px;
-  height: 36px;
-  padding: 10px;
-  border-radius: var(--pokebots-radius-pill);
-  background: var(--pokebots-text-primary);
-  color: var(--pokebots-bg-canvas);
-  fill: currentcolor;
 }
 /* Changes. */
 .pull-progress {
@@ -395,19 +413,10 @@
   border: 1.5px solid var(--pokebots-text-dim);
   border-radius: var(--pokebots-radius-pill);
 }
-.pull-seen svg {
-  width: var(--pokebots-icon-xs);
-  height: var(--pokebots-icon-xs);
-  scale: 0;
-  transition: scale var(--pokebots-duration-slow) var(--pokebots-ease-out);
-}
 .pull-seen[aria-checked="true"].pull-seen {
   border-color: var(--pokebots-success);
   background: var(--pokebots-success);
   color: var(--pokebots-bg-canvas);
-}
-.pull-seen[aria-checked="true"] svg {
-  scale: 1;
 }
 .pull-file[data-seen] .pull-file-open {
   opacity: 0.5;
@@ -459,10 +468,6 @@
   height: 19px;
   padding: 0;
   opacity: 0;
-}
-.pull-line-ask svg {
-  width: var(--pokebots-icon-xs);
-  height: var(--pokebots-icon-xs);
 }
 .pull-line:hover .pull-line-ask {
   opacity: 1;
@@ -540,10 +545,6 @@
   border-radius: var(--pokebots-radius-pill);
   background: var(--pokebots-bg-control-active);
   color: var(--pokebots-text-muted);
-}
-.pull-event-mark svg {
-  width: var(--pokebots-icon-sm);
-  height: var(--pokebots-icon-sm);
 }
 .pull-event time {
   color: var(--pokebots-text-dim);

@@ -120,15 +120,15 @@ export function liveSource(call: (input: PullInput) => Promise<PullResult>): Pul
   };
 }
 
-export function cardMessages(source: () => PullRequestSource | null) {
-  const cache = new WeakMap<object, { original: string; body: string; copy: object }>();
-  return function messageWithCards<T extends { author: string; body: string }>(message: T): T {
+export function cardMessages<T extends { author: string; body: string }>(source: () => PullRequestSource | null) {
+  const cache = new WeakMap<T, { original: string; body: string; copy: T }>();
+  return function messageWithCards(message: T): T {
     const current = source();
     if (!current || message.author === "user" || !message.body.includes("github.com/")) return message;
     const body = withoutCardLinks(message.body, (key) => current.find(key) !== undefined);
     if (body === message.body) return message;
     const prev = cache.get(message);
-    if (prev?.original === message.body && prev.body === body) return prev.copy as T;
+    if (prev?.original === message.body && prev.body === body) return prev.copy;
     const copy = { ...message, body };
     cache.set(message, { original: message.body, body, copy });
     return copy;
