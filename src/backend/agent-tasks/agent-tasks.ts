@@ -110,6 +110,8 @@ export const startAgentTaskToolSchema = z.strictObject({
 
 export const stopAgentTaskToolSchema = z.strictObject({ threadId: identifier });
 
+type BackgroundWorkCheck = (task: AgentThreadRecord) => boolean;
+
 export interface AgentTasksHooks {
   emit(event: AgentEvent): void;
   /** The agent, for its provider and its task limit. */
@@ -136,8 +138,8 @@ export interface AgentTasksHooks {
   waitsForPerson?(agentId: string, threadId: string): boolean;
   /** Whether this thread is still needed by the user or a scheduled routine. */
   neededForUserOrRoutine?(task: AgentThreadRecord): boolean;
-  /** Provider work that is observable in the host, including running subagents. */
-  backgroundWorkTracked?(task: AgentThreadRecord): boolean;
+  /** Starts a check for tracked work. Use it only within one synchronous scan. */
+  backgroundWorkCheck?(): BackgroundWorkCheck;
   /** Queries the live provider session for work that may have outlasted its turn. */
   backgroundWorkRunning?(threadId: string): Effect.Effect<boolean>;
   /** A side thread updated the agent's last-used timestamp, so agent lists should refresh. */
@@ -829,13 +831,14 @@ export class AgentTasks implements TaskLanes {
   }).bind(this);
 
   /** The open threads that pass the host checks, oldest activity first. */
-  autoArchivable(agentId: string): AgentThreadRecord[] {
-    const awaited = this.#awaitedTaskIds();
-    const delegating = this.#delegatingTaskIds();
-    return this.#store
+  autoArchivable(agentId: string, include?: (task: AgentThreadRecord) => boolean): AgentThreadRecord[] {
+    const open = this.#store
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .filter((task) => this.#canAutoArchiveThread(task, awaited, delegating))
+      .filter((task) => !include || include(task));
+    if (open.length === 0) return [];
+    return open
+      .filter(this.#archiveCheck())
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt) || left.taskId.localeCompare(right.taskId));
   }
 
@@ -906,29 +909,28 @@ export class AgentTasks implements TaskLanes {
     return new Set(this.#mailbox.awaitedThreadRequests().map((request) => request.taskId));
   }
 
-  #canAutoArchiveThread(
-    task: AgentThreadRecord,
-    awaited: ReadonlySet<string>,
-    delegating: ReadonlySet<string>,
-  ): boolean {
-    return (
+  /** Do not keep these answers across a provider check or any other suspension. */
+  #archiveCheck(): (task: AgentThreadRecord) => boolean {
+    const backgroundWork = this.#hooks.backgroundWorkCheck?.();
+    const awaited = this.#awaitedTaskIds();
+    const delegating = new Set(this.#delegatingChats(backgroundWork).flatMap(({ taskId }) => taskId ?? []));
+    return (task) =>
       task.closedAt === null &&
       this.#finished(task) &&
       !this.#mailbox.laneActive(task.agentId, task.taskId) &&
       !awaited.has(task.taskId) &&
       !awaited.has(task.threadId) &&
       this.#hooks.waitsForPerson?.(task.agentId, task.threadId) !== true &&
-      this.#hooks.backgroundWorkTracked?.(task) !== true &&
+      backgroundWork?.(task) !== true &&
       this.#hooks.neededForUserOrRoutine?.(task) !== true &&
       !delegating.has(task.taskId) &&
-      !this.#store.hasUnfinishedPlan(task.threadId)
-    );
+      !this.#store.hasUnfinishedPlan(task.threadId);
   }
 
   #currentAutoArchiveCandidate(candidate: AgentThreadRecord): AgentThreadRecord | null {
     const task = this.#store.task(candidate.taskId);
     if (!task || task.agentId !== candidate.agentId || task.updatedAt !== candidate.updatedAt) return null;
-    return this.#canAutoArchiveThread(task, this.#awaitedTaskIds(), this.#delegatingTaskIds()) ? task : null;
+    return this.#archiveCheck()(task) ? task : null;
   }
 
   readonly #checkAutoArchive = Effect.fn("AgentTasks.checkAutoArchive")(function* (
@@ -1019,16 +1021,10 @@ export class AgentTasks implements TaskLanes {
   }
 
   /** Whether the thread still works: a turn, a queued message, a command after its turn, or an open wait. */
-  #works(task: AgentThreadRecord, busy: ReadonlySet<string>): boolean {
+  #works(task: AgentThreadRecord, busy: ReadonlySet<string>, backgroundWork: BackgroundWorkCheck | undefined): boolean {
     return (
-      task.closedAt === null &&
-      (busy.has(task.taskId) || !this.#turnEnded(task) || this.#hooks.backgroundWorkTracked?.(task) === true)
+      task.closedAt === null && (busy.has(task.taskId) || !this.#turnEnded(task) || backgroundWork?.(task) === true)
     );
-  }
-
-  /** The side threads whose internal work still runs. */
-  #delegatingTaskIds(): Set<string> {
-    return new Set(this.delegatingChats().flatMap(({ taskId }) => taskId ?? []));
   }
 
   /**
@@ -1036,12 +1032,18 @@ export class AgentTasks implements TaskLanes {
    * Work that an internal thread asked for keeps each chat above it at work too.
    */
   delegatingChats(): Array<{ agentId: string; taskId: string | null; since: number }> {
+    return this.#delegatingChats(this.#hooks.backgroundWorkCheck?.());
+  }
+
+  #delegatingChats(
+    backgroundWork: BackgroundWorkCheck | undefined,
+  ): Array<{ agentId: string; taskId: string | null; since: number }> {
     const chats = new Map<string, { agentId: string; taskId: string | null; since: number }>();
     const workers = this.#store.openInternal();
     if (workers.length === 0) return [];
     const busy = this.#mailbox.busyTaskIds();
     for (const worker of workers) {
-      if (!this.#works(worker, busy)) continue;
+      if (!this.#works(worker, busy, backgroundWork)) continue;
       const since = Date.parse(worker.createdAt) || 0;
       const seen = new Set<string>();
       for (let task: AgentThreadRecord | null = worker; task && this.isInternal(task); ) {
