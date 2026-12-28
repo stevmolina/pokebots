@@ -25,3 +25,25 @@ the agent. The idle time is a separate setting.
 - For the server owner, a verified close can settle a completed chat before the owner
   reads the result. Other members keep their unread chats. A pin, a snooze or a manual
   reopen takes priority. A new user message wakes the chat.
+
+## Review a linked pull request
+
+Update the desktop or web client and its host. The optional `chat-pulls-v1` capability
+adds the Pull requests pane. On older servers a GitHub link still opens as a link.
+This view works independently of the settlement setting. Native phone support is separate.
+
+The host uses its GitHub connection or signed-in GitHub CLI. Public reads can work
+without a sign-in. Credentials stay on the host. The list shows up to 20 links from
+visible open agent chats. For members and admins, the agent must have reported opening
+the pull request. Only the owner sees links from owner-only threads. Channels and
+external messages are excluded.
+
+Select a card to view checks, commits and comments. Open Changes for the file patches.
+Each section shows up to 100 results. GitHub can omit large or binary patches.
+The host shares reads for 20 seconds. Active checks refresh every 45 seconds while
+the chat is visible.
+
+Owners and admins act with the host's GitHub account. Merge combines commits by
+default. Open the menu to keep all commits or rebase. GitHub must allow the method
+and automatic merging. The host checks the selected commit before merging. If a
+reply is lost, check GitHub before you try again.
