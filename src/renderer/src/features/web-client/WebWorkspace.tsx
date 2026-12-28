@@ -3450,43 +3450,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return settlement;
   }
   const shelfPreferences = createActiveThreadPreferences(shelfScope, shelfServer);
-  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
-    const agent = conversationAgent();
-    if (!agent) return undefined;
-    const serverId = server()?.id;
-    const threadId = openThreadId() ?? MAIN_THREAD_ID;
-    const pref = shelfPreferences.preference(serverId, agent.id, threadId);
-    const until = pref.snoozed?.until;
-    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
-    return {
-      snoozedUntil,
-      onSnooze: (preset: ThreadSnoozePreset) => {
-        const now = Date.now();
-        const previous = shelfPreferences.preference(serverId, agent.id, threadId);
-        shelfPreferences.update(
-          serverId,
-          agent.id,
-          threadId,
-          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
-        );
-        toast.success(
-          currentText().t("sidebar.snooze.done", { preset: currentText().t(SNOOZE_PRESET_LABELS[preset]) }),
-          {
-            id: "sidebar-chat-snooze",
-            action: {
-              label: currentText().t("menu.undo"),
-              onClick: () => {
-                shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
-              },
-            },
-          },
-        );
-      },
-      onUnsnooze: () => {
-        shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
-      },
-    };
-  });
   const threadWaits = createMemo(() => ({
     approvals: workspace.state.approvals,
     prompts: workspace.state.prompts,
@@ -3661,6 +3624,43 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
+  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
+    const agent = conversationAgent();
+    if (!agent) return undefined;
+    const serverId = server()?.id;
+    const threadId = openThreadId() ?? MAIN_THREAD_ID;
+    const pref = shelfPreferences.preference(serverId, agent.id, threadId);
+    const until = pref.snoozed?.until;
+    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
+    return {
+      snoozedUntil,
+      onSnooze: (preset: ThreadSnoozePreset) => {
+        const now = Date.now();
+        const previous = shelfPreferences.preference(serverId, agent.id, threadId);
+        shelfPreferences.update(
+          serverId,
+          agent.id,
+          threadId,
+          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
+        );
+        toast.success(
+          currentText().t("sidebar.snooze.done", { preset: currentText().t(SNOOZE_PRESET_LABELS[preset]) }),
+          {
+            id: "sidebar-chat-snooze",
+            action: {
+              label: currentText().t("menu.undo"),
+              onClick: () => {
+                shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
+              },
+            },
+          },
+        );
+      },
+      onUnsnooze: () => {
+        shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
+      },
+    };
+  });
   const browserTakeover = createMemo(() => {
     const agent = workspace.selected();
     if (!agent) return undefined;

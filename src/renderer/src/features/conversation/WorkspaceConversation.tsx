@@ -582,40 +582,6 @@ export function WorkspaceConversation(props: {
     seed: (serverId, input) => sidebarPort().agent.seedThreadSettlement(input, settlementServer(serverId)),
   });
   const headerPreferences = createActiveThreadPreferences(settlementServer, threadSettlement);
-  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
-    const agent = activeAgent();
-    if (!agent) return undefined;
-    const serverId = activeServerId();
-    const threadId = openThreadId() ?? MAIN_THREAD_ID;
-    const pref = headerPreferences.preference(serverId, agent.id, threadId);
-    const until = pref.snoozed?.until;
-    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
-    return {
-      snoozedUntil,
-      onSnooze: (preset: ThreadSnoozePreset) => {
-        const now = Date.now();
-        const previous = headerPreferences.preference(serverId, agent.id, threadId);
-        headerPreferences.update(
-          serverId,
-          agent.id,
-          threadId,
-          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
-        );
-        toast.success(t("sidebar.snooze.done", { preset: t(SNOOZE_PRESET_LABELS[preset]) }), {
-          id: "sidebar-chat-snooze",
-          action: {
-            label: t("menu.undo"),
-            onClick: () => {
-              headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
-            },
-          },
-        });
-      },
-      onUnsnooze: () => {
-        headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
-      },
-    };
-  });
   /** The active agent's threads. A host without side threads shows only the agent's own chat. */
   const threads = createMemo((): ConversationThreads | undefined => {
     const agent = activeAgent();
@@ -694,6 +660,40 @@ export function WorkspaceConversation(props: {
   const alwaysAllowThreadApproval = createMemo(() => alwaysAllowFor(threads()?.approval));
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
+  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
+    const agent = activeAgent();
+    if (!agent) return undefined;
+    const serverId = activeServerId();
+    const threadId = openThreadId() ?? MAIN_THREAD_ID;
+    const pref = headerPreferences.preference(serverId, agent.id, threadId);
+    const until = pref.snoozed?.until;
+    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
+    return {
+      snoozedUntil,
+      onSnooze: (preset: ThreadSnoozePreset) => {
+        const now = Date.now();
+        const previous = headerPreferences.preference(serverId, agent.id, threadId);
+        headerPreferences.update(
+          serverId,
+          agent.id,
+          threadId,
+          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
+        );
+        toast.success(t("sidebar.snooze.done", { preset: t(SNOOZE_PRESET_LABELS[preset]) }), {
+          id: "sidebar-chat-snooze",
+          action: {
+            label: t("menu.undo"),
+            onClick: () => {
+              headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
+            },
+          },
+        });
+      },
+      onUnsnooze: () => {
+        headerPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
+      },
+    };
+  });
   /** The thread whose waits the conversation shows. A new thread draft has no turn, so it has none. */
   const shownThreadId = () => {
     const open = threads()?.open;
