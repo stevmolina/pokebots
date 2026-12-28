@@ -440,34 +440,30 @@
   gap: var(--pokebots-space-2);
 }
 
-/* The joined servers that act on this computer, at the foot of the sidebar. The rows are in the
- * sidebar's own column, so they never cover another control. */
+/* Compact one-line rows for bots acting on this computer, at the foot of the sidebar. */
 .computer-activity-rows {
   display: grid;
-  gap: var(--pokebots-space-1);
-  padding: var(--pokebots-space-1) var(--pokebots-space-3);
+  gap: 2px;
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
 }
 
 .computer-activity-row {
   display: flex;
   min-width: 0;
+  min-height: 28px;
   align-items: center;
   gap: var(--pokebots-space-2);
-  padding-inline: var(--pokebots-space-2) 0;
+  padding: 2px 2px 2px var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .computer-activity-row > svg {
-  width: var(--pokebots-icon-md);
-  height: var(--pokebots-icon-md);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
 }
 
-.computer-activity-row > .ui-button {
-  flex: none;
-  font-size: var(--pokebots-text-sm);
-}
-
-/* The icon has the warning colour while the server acts, and is quiet between two steps. */
+/* The icon has the warning colour while the bot acts, and is quiet between two steps. */
 .computer-activity-row > svg,
 .computer-activity-button > svg {
   color: var(--pokebots-text-muted);
@@ -480,27 +476,47 @@
 }
 
 .computer-activity-text {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  font-size: var(--pokebots-text-sm);
+  align-items: baseline;
+  gap: 5px;
+  font-size: var(--pokebots-text-xs);
   line-height: var(--pokebots-leading-sm);
-}
-
-.computer-activity-server,
-.computer-activity-what {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.computer-activity-server {
+.computer-activity-actor {
+  min-width: 0;
+  overflow: hidden;
   color: var(--pokebots-text-primary);
   font-weight: var(--pokebots-weight-medium);
+  text-overflow: ellipsis;
+}
+
+.computer-activity-sep {
+  flex: none;
+  color: var(--pokebots-text-muted);
 }
 
 .computer-activity-what {
+  flex: none;
   color: var(--pokebots-text-muted);
+}
+
+.computer-activity-stop {
+  flex: none;
+  color: var(--pokebots-text-muted);
+}
+
+.computer-activity-stop:hover {
+  color: var(--pokebots-danger);
+}
+
+.computer-activity-stop > svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 
 .computer-activity-button {

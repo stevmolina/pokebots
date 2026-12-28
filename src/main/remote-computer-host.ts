@@ -22,6 +22,7 @@ import {
   REMOTE_TERMINAL_READ_TOOL,
 } from "@pokebots/contracts/team-protocol/remote-computer-terminal-v1";
 import {
+  REMOTE_COMPUTER_AGENT_NAME_MAX_LENGTH,
   REMOTE_COMPUTER_ARGUMENTS_MAX_LENGTH,
   REMOTE_COMPUTER_CALL_EVENT,
   REMOTE_COMPUTER_STATE_INTERVAL_MS,
@@ -110,7 +111,9 @@ interface PendingCall {
   readonly result: Deferred.Deferred<unknown, RemoteComputerError>;
 }
 
-type Operation = { operation: "list-tools" } | { operation: "call-tool"; tool: string; arguments: string };
+type Operation =
+  | { operation: "list-tools" }
+  | { operation: "call-tool"; tool: string; arguments: string; agentName?: string };
 
 /** The SDK transport, with its optional members spelled the way `exactOptionalPropertyTypes` wants. */
 function asTransport(inner: StreamableHTTPServerTransport): Transport {
@@ -144,10 +147,19 @@ export class RemoteComputerHost {
 
   /** The folder on this host where a file copied from a member's computer lands, for one agent. Null: none. */
   readonly #downloadDirectory: (agentId: string) => string | null;
+  /** The display name of an agent on this host, sent on tool calls for the desktop activity bar. */
+  readonly #agentName: (agentId: string) => string | null;
 
-  constructor(options: { now?: () => number; downloadDirectory?: (agentId: string) => string | null } = {}) {
+  constructor(
+    options: {
+      now?: () => number;
+      downloadDirectory?: (agentId: string) => string | null;
+      agentName?: (agentId: string) => string | null;
+    } = {},
+  ) {
     this.#now = options.now ?? Date.now;
     this.#downloadDirectory = options.downloadDirectory ?? (() => null);
+    this.#agentName = options.agentName ?? (() => null);
   }
 
   /** The Team API server starts. Until then no computer can say it is available. */
@@ -500,6 +512,7 @@ export class RemoteComputerHost {
               )
             : this.#callTool(
                 computer,
+                target.agentId,
                 params.name,
                 params.arguments ?? {},
                 AbortSignal.any([closed.signal, extra.signal]),
@@ -560,6 +573,7 @@ export class RemoteComputerHost {
   readonly #callTool = Effect.fn("RemoteComputerHost.callTool")(function* (
     this: RemoteComputerHost,
     computer: Computer,
+    agentId: string,
     tool: string,
     input: unknown,
     signal: AbortSignal,
@@ -572,7 +586,15 @@ export class RemoteComputerHost {
       text.length > REMOTE_COMPUTER_ARGUMENTS_MAX_LENGTH
     )
       return yield* new RemoteComputerError({ cause: new Error("The tool request is too large for the computer.") });
-    const value = yield* this.#call(computer, { operation: "call-tool", tool, arguments: text }, signal);
+    const rawAgentName = this.#agentName(agentId)?.trim();
+    const agentName = rawAgentName ? rawAgentName.slice(0, REMOTE_COMPUTER_AGENT_NAME_MAX_LENGTH) : undefined;
+    const value = yield* this.#call(
+      computer,
+      agentName
+        ? { operation: "call-tool", tool, arguments: text, agentName }
+        : { operation: "call-tool", tool, arguments: text },
+      signal,
+    );
     const parsed = CallToolResultSchema.safeParse(value);
     if (!parsed.success)
       return yield* new RemoteComputerError({ cause: new Error("The computer sent a tool result that is not valid.") });
@@ -639,7 +661,7 @@ export class RemoteComputerHost {
         requestedName,
         signal: stop.signal,
         abort,
-        chunk: (offset) => this.#chunk(computer, path, offset, stop.signal),
+        chunk: (offset) => this.#chunk(computer, agentId, path, offset, stop.signal),
       }),
     );
     return yield* copy.pipe(
@@ -658,10 +680,17 @@ export class RemoteComputerHost {
   }
 
   /** One chunk, read from the computer through the usual call route. */
-  async #chunk(computer: Computer, path: string, offset: number, signal: AbortSignal): Promise<FileChunk> {
+  async #chunk(
+    computer: Computer,
+    agentId: string,
+    path: string,
+    offset: number,
+    signal: AbortSignal,
+  ): Promise<FileChunk> {
     const result = await runCauseEffect(
       this.#callTool(
         computer,
+        agentId,
         REMOTE_TERMINAL_READ_TOOL,
         { path, offset, length: REMOTE_TERMINAL_CHUNK_BYTES },
         signal,
@@ -708,6 +737,7 @@ export class RemoteComputerHost {
             operation: "call-tool",
             tool: operation.tool,
             arguments: operation.arguments,
+            ...(operation.agentName ? { agentName: operation.agentName } : {}),
           };
     if (!link.send(computer.sessionId, event)) {
       this.#pending.delete(requestId);
