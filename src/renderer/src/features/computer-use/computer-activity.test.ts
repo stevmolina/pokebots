@@ -77,10 +77,7 @@ describe("buildComputerActivityEntries", () => {
 
   it("falls back to serverName and merges unnamed screen + chat for older hosts", () => {
     const { agentNames: _omitted, ...unnamedRemote } = remoteSession();
-    const entries = buildComputerActivityEntries(
-      [unnamedRemote],
-      [chatSession({ agentName: "" })],
-    );
+    const entries = buildComputerActivityEntries([unnamedRemote], [chatSession({ agentName: "" })]);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       key: "both:vps-1",
