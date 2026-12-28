@@ -45,7 +45,7 @@ const chats: { title: string; phase: ChatPhase; unread: boolean }[] = [
   { title: "New answer", phase: "done", unread: true },
   { title: "Stopped", phase: "interrupted", unread: false },
   { title: "Read failure", phase: "failed", unread: false },
-  { title: "Read limit", phase: "limited", unread: false },
+  { title: "New failure", phase: "failed", unread: true },
 ];
 
 /** The hosts outlive a reload, as real hosts do. */

@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent } from "@pokebots/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentEvent, type AgentRuntimeSnapshot } from "@pokebots/contracts/ipc";
 import { translateFor } from "@pokebots/i18n";
 import { redactText } from "@pokebots/logging";
 import { notificationForAgentEvent } from "@pokebots/team-client/agent-notifications";
@@ -51,6 +51,8 @@ interface Report {
     afterTurn: string[];
     /** The `subagentTurns` of the last runtime snapshot event after the subagent ended. */
     afterSubagent: string[];
+    /** The chats that `backgroundWork` names during the turn, after it and after the subagent ended. */
+    chats: { during: (string | null)[]; afterTurn: (string | null)[]; afterSubagent: (string | null)[] };
     /** Each runtime snapshot event and turn end, in order. */
     timeline: string[];
   };
@@ -171,13 +173,20 @@ try {
   const timeline: string[] = [];
   const turns = (snapshot: { subagentTurns?: Array<{ agentId: string }> }) =>
     (snapshot.subagentTurns ?? []).filter((turn) => turn.agentId === agent.id).map((turn) => turn.agentId);
+  // Each client puts the chat in Working from `backgroundWork`, so it names the chat of the subagent.
+  const chats = (snapshot: AgentRuntimeSnapshot) =>
+    (snapshot.backgroundWork ?? []).filter((work) => work.agentId === agent.id).map((work) => work.taskId);
+  const during = new Set<string | null>();
   agents.on("event", (event) => {
+    if (event.type === "runtime-snapshot" && event.snapshot.activeTurns.some((turn) => turn.agentId === agent.id))
+      for (const chat of chats(event.snapshot)) during.add(chat);
     if (event.type === "runtime-snapshot") timeline.push(`snapshot: ${turns(event.snapshot).length} running`);
     else if (event.type === "turn-completed" && event.agentId === agent.id) timeline.push("turn-completed");
   });
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "background" }));
   await waitFor("the second turn to end", () => turnEnds().length === 2);
   const afterTurn = turns(agents.getRuntimeSnapshot());
+  const chatsAfterTurn = chats(agents.getRuntimeSnapshot());
   await waitFor("the background subagent to end", () => turns(agents.getRuntimeSnapshot()).length === 0, 10_000);
   const lastSnapshot = events.findLast(
     (event): event is Extract<AgentEvent, { type: "runtime-snapshot" }> => event.type === "runtime-snapshot",
@@ -185,6 +194,11 @@ try {
   report.background = {
     afterTurn,
     afterSubagent: lastSnapshot ? turns(lastSnapshot.snapshot) : ["no snapshot"],
+    chats: {
+      during: [...during],
+      afterTurn: chatsAfterTurn,
+      afterSubagent: lastSnapshot ? chats(lastSnapshot.snapshot) : ["no snapshot"],
+    },
     timeline,
   };
 
@@ -197,12 +211,14 @@ try {
     },
     afterTurn: [agent.id],
     afterSubagent: [],
+    chats: { during: [], afterTurn: [null], afterSubagent: [] },
   };
   const actual = {
     failedEvents: report.failedEvents,
     notification: report.notification,
     afterTurn: report.background.afterTurn,
     afterSubagent: report.background.afterSubagent,
+    chats: report.background.chats,
   };
   report.passed = JSON.stringify(actual) === JSON.stringify(expected);
   if (!report.passed) report.error = `Expected ${JSON.stringify(expected)}.`;

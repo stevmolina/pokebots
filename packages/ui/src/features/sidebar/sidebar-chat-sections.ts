@@ -77,10 +77,11 @@ export function sidebarChatState(source: SidebarChatSource): ChatState {
 export type SidebarChatGroup = "needsYou" | "working" | "done" | "snoozed" | "settled";
 
 /**
- * Project the shared chat state into the sidebar groups and sort each by latest change. Unread failures and
- * limits keep their place at the top of Working; after the member reads one, it goes to Done. The visits of this device keep an open chat in its group:
- * `chatPlaceState` gives the group. Each item is the visited chat, so `chatState(item)` gives the marks of
- * its row: a Done chat that the member read shows no unread mark.
+ * Project the shared chat state into the sidebar groups and sort each by latest change. A chat whose work a
+ * usage limit holds is at the top of Working. A failed chat is in Done, read or not, and its row shows the
+ * failure. The visits of this device keep an open chat in its group: `chatPlaceState` gives the group. Each
+ * item is the visited chat, so `chatState(item)` gives the marks of its row: a Done chat that the member
+ * read shows no unread mark.
  *
  * A bot that has no conversation yet has no row here. Its chat has only the time of the bot profile, which
  * also moves for a change of its settings. The bot shows in its folder.

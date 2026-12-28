@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "تبديل الدردشة: {title}",
   "conversation.chats.othersAsk": "دردشات أخرى تحتاج إليك أو فيها ردود جديدة",
   "conversation.chats.bringBack": "إعادة فتح",
-  "conversation.chats.state.interrupted": "توقّفت",
   "conversation.sessions.new": "دردشة جديدة",
   "conversation.sessions.main": "الدردشة الرئيسية",
   "conversation.sessions.actions": "إجراءات {title}",

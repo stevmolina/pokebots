@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "Сменить чат: {title}",
   "conversation.chats.othersAsk": "Другие чаты ждут вас или содержат новые ответы",
   "conversation.chats.bringBack": "Вернуть",
-  "conversation.chats.state.interrupted": "Прервано",
   "conversation.sessions.new": "Новый чат",
   "conversation.sessions.main": "Основной чат",
   "conversation.sessions.actions": "Действия для {title}",

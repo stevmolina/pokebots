@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "החלפת צ'אט: {title}",
   "conversation.chats.othersAsk": "צ'אטים אחרים מחכים לך או שיש בהם תשובות חדשות",
   "conversation.chats.bringBack": "פתיחה מחדש",
-  "conversation.chats.state.interrupted": "הופסק",
   "conversation.sessions.new": "צ'אט חדש",
   "conversation.sessions.main": "צ'אט ראשי",
   "conversation.sessions.actions": "פעולות עבור {title}",

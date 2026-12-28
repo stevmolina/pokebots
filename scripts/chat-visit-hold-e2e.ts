@@ -282,7 +282,7 @@ assert.equal(working.shared.section, "working", "7: new work puts a visited chat
   assert.deepEqual(order(at(minute)), first, "8: a step of the work moves no row");
 }
 
-// Requests move out of Working until answered. Failures and limits are not requests.
+// Requests move out of Working until answered. A failure is finished work, and a limit holds work.
 for (const waitReason of ["question", "approval", "takeover"] as const) {
   const groups = (phase: SidebarThreadActivity["phase"]) =>
     groupSidebarChats(
@@ -295,7 +295,7 @@ for (const waitReason of ["question", "approval", "takeover"] as const) {
   for (const phase of ["working", "failed", "limited", "done"] as const) {
     const next = groups(phase);
     assert.equal(next.needsYou.length, 0);
-    assert.equal(next[phase === "done" ? "done" : "working"].length, 1);
+    assert.equal(next[phase === "done" || phase === "failed" ? "done" : "working"].length, 1);
   }
 }
 

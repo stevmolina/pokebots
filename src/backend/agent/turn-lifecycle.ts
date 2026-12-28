@@ -639,10 +639,10 @@ export class TurnLifecycle {
    */
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
   /**
-   * Each agent's turns with running subagents, by turn id and provider thread. A background subagent
-   * keeps its turn here after the turn ended. Boot recovery stops every subagent.
+   * Each agent's turns with running subagents, by turn id, with the provider thread and the start time. A
+   * background subagent keeps its turn here after the turn ended. Boot recovery stops every subagent.
    */
-  readonly #subagentTurns = new Map<string, Map<string, string>>();
+  readonly #subagentTurns = new Map<string, Map<string, { threadId: string; since: number }>>();
   /**
    * The threads whose provider runs background work after their turn ended, with the time it started.
    * The provider starts a turn when the work ends, so the chat shows that the agent waits (#11090).
@@ -686,10 +686,19 @@ export class TurnLifecycle {
     return turns;
   }
 
-  /** The chats of the agents in `agentIds` whose background work runs, by task, or null for the agent's own chat. */
+  /**
+   * The chats of the agents in `agentIds` whose background work runs, by task, or null for the agent's own chat.
+   * A subagent that works on after its turn is such work, whether or not the provider reports it by itself.
+   */
   backgroundWork(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
     const work: Array<{ agentId: string; taskId: string | null; since: number }> = [];
-    for (const [threadId, { agentId, since }] of this.#waitingThreads) {
+    const subagents = [...this.#subagentTurns].flatMap(([agentId, turns]) =>
+      [...turns].flatMap(([turnId, { threadId, since }]) =>
+        this.#runningTurns.has(turnId) ? [] : [{ threadId, agentId, since }],
+      ),
+    );
+    const waiting = [...this.#waitingThreads].map(([threadId, { agentId, since }]) => ({ threadId, agentId, since }));
+    for (const { threadId, agentId, since } of [...subagents, ...waiting]) {
       if (!agentIds.has(agentId)) continue;
       const taskId = this.#taskForThread(agentId, threadId);
       // Work in a channel, a routine run or another thread of the agent waits in no chat that a client shows.
@@ -707,7 +716,7 @@ export class TurnLifecycle {
       this.#conversation.publicThreadId(agentId, providerThreadId) === threadId;
     return (
       this.#backgroundLaunches.has(threadId) ||
-      [...(this.#subagentTurns.get(agentId)?.values() ?? [])].some(belongsToThread) ||
+      [...(this.#subagentTurns.get(agentId)?.values() ?? [])].some((turn) => belongsToThread(turn.threadId)) ||
       [...this.#waitingThreads].some(
         ([providerThreadId, work]) => work.agentId === agentId && belongsToThread(providerThreadId),
       ) ||
@@ -3859,7 +3868,11 @@ export class TurnLifecycle {
     const running = subagents?.some((subagent) => subagent.status === "running") === true;
     const turns = this.#subagentTurns.get(agentId);
     if (running === (turns?.has(turnId) === true)) return false;
-    if (running) this.#subagentTurns.set(agentId, (turns ?? new Map()).set(turnId, providerThreadId));
+    if (running)
+      this.#subagentTurns.set(
+        agentId,
+        (turns ?? new Map()).set(turnId, { threadId: providerThreadId, since: Date.now() }),
+      );
     else if (turns) {
       turns.delete(turnId);
       if (turns.size === 0) this.#subagentTurns.delete(agentId);

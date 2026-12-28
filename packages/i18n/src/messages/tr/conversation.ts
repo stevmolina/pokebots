@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "Sohbet değiştir: {title}",
   "conversation.chats.othersAsk": "Diğer sohbetler seni bekliyor veya yeni yanıtlar içeriyor",
   "conversation.chats.bringBack": "Geri getir",
-  "conversation.chats.state.interrupted": "Kesildi",
   "conversation.sessions.new": "Yeni sohbet",
   "conversation.sessions.main": "Ana sohbet",
   "conversation.sessions.actions": "{title} işlemleri",
