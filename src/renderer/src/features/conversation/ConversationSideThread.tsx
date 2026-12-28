@@ -30,6 +30,7 @@ import { useThreadMcpSignInCard } from "./McpSignInChatCard";
 import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { createThreadPendingView } from "./stores/thread-pending-sends";
+import { createThreadProgressRows } from "./thread-progress";
 import { createTurnSteps } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
 
@@ -122,10 +123,16 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     const key = draftKey();
     return key ? threadComposer.draft(key) : undefined;
   };
+  const progressRows = createThreadProgressRows({
+    messages: () => messages,
+    responseStyle: () => view.responseStyle,
+    provider: () => thread()?.task.runtime?.provider ?? view.agent?.provider,
+    activeTurnId: () => thread()?.task.activeTurnId,
+  });
   const pendingView = createThreadPendingView({
     pendingSends,
     draftKey,
-    hostMessages: () => messages,
+    hostMessages: progressRows,
     queuedDeliveries: () => thread()?.task.queue ?? [],
     serverName: () => view.server?.name,
     canEdit: () => {

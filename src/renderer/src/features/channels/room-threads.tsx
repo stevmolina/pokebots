@@ -17,6 +17,7 @@ import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-pre
 import { useThreadVisualReplyCard } from "../conversation/ChatVisualReply";
 import { useConversationViewScope } from "../conversation/conversation-scope";
 import type { ConversationChannelThreads, ThreadSendResult } from "../conversation/conversation-types";
+import { threadProgressRows } from "../conversation/narration-rows";
 import { createThreadPendingView } from "../conversation/stores/thread-pending-sends";
 import { createChannelRows } from "./channel-rows";
 
@@ -141,13 +142,24 @@ function RoomThreadPane(props: {
   const page = createMemo(() => props.page(props.rootId));
   const allRows = createChannelRows(page, props.env.ownRow);
   // A question that waits shows its card in the main chat, as in the side thread of an agent.
-  const messages = createMemo(() => allRows().filter((row) => row.questionPrompt?.resolution !== null));
+  const storedRows = createMemo(() => allRows().filter((row) => row.questionPrompt?.resolution !== null));
   const replies = () =>
     page()?.messages.filter((entry) => entry.id !== props.rootId && isSharedSpeech(entry)).length ?? 0;
   const workers = createMemo(() => {
     const current = page();
     return current ? props.env.workers(current) : [];
   });
+  const writers = createMemo(() => new Set(workers().map((worker) => worker.id)));
+  /* On a "natural" server, the progress updates of each member show, as in the main chat of the room. */
+  const messages = createMemo(() =>
+    view.responseStyle === "natural"
+      ? threadProgressRows(storedRows(), {
+          provider: (thinking) => props.env.agentAuthor(thinking.senderAgentId ?? "").agent?.provider,
+          writtenNow: (message) => message.senderAgentId !== undefined && writers().has(message.senderAgentId),
+          channel: true,
+        })
+      : storedRows(),
+  );
   const working = () => {
     const current = page();
     return current !== null && props.env.activeRuns(current).length > 0;

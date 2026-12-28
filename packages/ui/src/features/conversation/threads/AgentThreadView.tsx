@@ -1428,6 +1428,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             const id = message().replyToMessageId;
                             if (id) showMessage(id);
                           }}
+                          // A progress update has no actions, so no row stays under it, as in the agent's chat.
+                          actionRow={message().itemType !== "commentary"}
                           actions={messageActions(message())}
                           steps={stepsInRow() ? stepsDisclosure() : undefined}
                           actionTime={props.channel !== undefined || props.compactMessageActions === false}
