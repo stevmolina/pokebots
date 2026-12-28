@@ -1,6 +1,6 @@
 import { type NativeImage, nativeImage } from "electron";
 
-/** The green channel of the gold dev icon body, `--openbot-logo-dev` (#e3b866). */
+/** The green channel of the gold dev icon body, `--pokebots-logo-dev` (#e3b866). */
 const DEV_ICON_BODY_GREEN = 0xb8;
 
 /**

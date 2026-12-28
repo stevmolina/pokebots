@@ -86,11 +86,11 @@ const PinnedWorkflowRow = memo(function PinnedWorkflowRow({
 }) {
   const { t, format } = useText();
   const [control, foreground, warning, warningSoft, secondary] = useCSSVariable([
-    "--openbot-bg-control",
-    "--openbot-text-primary",
-    "--openbot-warning-text",
-    "--openbot-file-orange-soft",
-    "--openbot-text-secondary",
+    "--pokebots-bg-control",
+    "--pokebots-text-primary",
+    "--pokebots-warning-text",
+    "--pokebots-file-orange-soft",
+    "--pokebots-text-secondary",
   ]);
   const commands = useWorkflowCommands(serverId);
   const [starting, setStarting] = useState(false);

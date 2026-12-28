@@ -20,7 +20,7 @@ const hot = import.meta.hot;
 if (hot) {
   const apply = (next: DevWorktree) => {
     setWorktree(next);
-    document.documentElement.style.setProperty("--openbot-logo-dev", next.color);
+    document.documentElement.style.setProperty("--pokebots-logo-dev", next.color);
   };
   hot.on("openbot:dev-worktree", apply);
   hot.send("openbot:dev-worktree-request");

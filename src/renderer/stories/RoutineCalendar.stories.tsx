@@ -166,7 +166,7 @@ const meta = {
   title: "Routines/Calendar",
   component: RoutineCalendar,
   render: (args) => (
-    <main style={{ width: "min(1400px, 100vw)", padding: "var(--openbot-space-6)" }}>
+    <main style={{ width: "min(1400px, 100vw)", padding: "var(--pokebots-space-6)" }}>
       <RoutineCalendar {...args} />
     </main>
   ),
@@ -243,7 +243,7 @@ export const LoadError: Story = { args: { state: "error" } };
 /** A phone or a side panel: the week becomes a list of days, and the next runs move below it. */
 export const Narrow: Story = {
   render: (args) => (
-    <main style={{ width: "390px", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "390px", padding: "var(--pokebots-space-4)" }}>
       <RoutineCalendar {...args} />
     </main>
   ),
@@ -271,7 +271,7 @@ function CreatingCalendar(props: ComponentProps<typeof RoutineCalendar> & { fiel
     },
   };
   return (
-    <main style={{ width: "min(1400px, 100vw)", padding: "var(--openbot-space-6)" }}>
+    <main style={{ width: "min(1400px, 100vw)", padding: "var(--pokebots-space-6)" }}>
       <RoutineCalendar
         {...props}
         routines={routines()}

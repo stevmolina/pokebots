@@ -22,9 +22,9 @@ export function SidebarFrame(props: ParentProps<{ compact?: boolean; chat?: bool
  * needs its own filter. `channel-avatar.css` selects them.
  */
 const SIDEBAR_PLUSH_RINGS = [
-  { id: "sidebar-plush-ring", color: "var(--openbot-bg-sidebar)" },
-  { id: "sidebar-plush-ring-raised", color: "var(--openbot-bg-control)" },
-  { id: "sidebar-plush-ring-hover", color: "var(--openbot-bg-control-hover)" },
+  { id: "sidebar-plush-ring", color: "var(--pokebots-bg-sidebar)" },
+  { id: "sidebar-plush-ring-raised", color: "var(--pokebots-bg-control)" },
+  { id: "sidebar-plush-ring-hover", color: "var(--pokebots-bg-control-hover)" },
   // Only the light theme gives the selected row its own fill, and sets this colour.
   { id: "sidebar-plush-ring-selected", color: "var(--sidebar-row-selected)" },
 ] as const;

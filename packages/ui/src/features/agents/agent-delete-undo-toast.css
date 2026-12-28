@@ -10,14 +10,14 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   overflow: hidden;
-  padding: var(--openbot-space-3) var(--openbot-space-4) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: 0 0 0 1px var(--openbot-border);
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-sans);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4) var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-bg-surface-raised);
+  box-shadow: 0 0 0 1px var(--pokebots-border);
+  color: var(--pokebots-text-primary);
+  font-family: var(--pokebots-font-sans);
 }
 
 .agent-delete-undo-toast-actions {
@@ -40,18 +40,18 @@
 
 .agent-delete-undo-toast-title {
   overflow: hidden;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agent-delete-undo-toast-detail {
   overflow: hidden;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -70,7 +70,7 @@
 }
 
 .agent-delete-undo-toast-bar .ui-progress-fill {
-  background: var(--openbot-accent);
-  transition-duration: var(--openbot-duration-fast);
+  background: var(--pokebots-accent);
+  transition-duration: var(--pokebots-duration-fast);
   transition-timing-function: linear;
 }

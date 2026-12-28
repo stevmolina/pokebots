@@ -179,7 +179,7 @@ export function AgentCalmProfile({ agent }: { agent: MobileAgent }) {
     };
   }, [available, canDelete, copyIdLabel, copyLinkLabel, deleteLabel, deleting, foreground, moreLabel, theme]);
   // The dot of the computer in the meta line: green while the host serves the control.
-  const [success, groupedSecondary] = useCSSVariable(["--openbot-success", "--openbot-text-grouped-secondary"]);
+  const [success, groupedSecondary] = useCSSVariable(["--pokebots-success", "--pokebots-text-grouped-secondary"]);
   return (
     <SettingsContent onScroll={tab === "chats" ? pages.onScroll : undefined}>
       {isIOS ? (

@@ -4,15 +4,15 @@
   display: flex;
   width: min(560px, 100%);
   align-items: center;
-  gap: var(--openbot-space-3);
-  margin: 0 auto var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-1);
-  animation: speaking-bar-in var(--openbot-duration-normal) var(--openbot-ease-out) both;
+  gap: var(--pokebots-space-3);
+  margin: 0 auto var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface-raised);
+  box-shadow: var(--pokebots-shadow-raised);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-1);
+  animation: speaking-bar-in var(--pokebots-duration-normal) var(--pokebots-ease-out) both;
 }
 
 @keyframes speaking-bar-in {
@@ -34,7 +34,7 @@
 .speaking-bar-waveform {
   max-width: 120px;
   flex: 0 0 auto;
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .speaking-bar-caption {
@@ -42,9 +42,9 @@
   flex: 1;
   margin: 0;
   overflow: hidden;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -55,56 +55,56 @@
  */
 .covered-voice-recording {
   position: fixed;
-  z-index: calc(var(--openbot-layer-dropdown) - 1);
-  bottom: var(--openbot-space-4);
+  z-index: calc(var(--pokebots-layer-dropdown) - 1);
+  bottom: var(--pokebots-space-4);
   inset-inline: 0;
   display: flex;
-  width: min(360px, calc(100vw - 2 * var(--openbot-space-4)));
+  width: min(360px, calc(100vw - 2 * var(--pokebots-space-4)));
   align-items: center;
   margin-inline: auto;
-  gap: var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-3) var(--openbot-space-1);
-  animation: speaking-bar-in var(--openbot-duration-normal) var(--openbot-ease-out) both;
+  gap: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface-raised);
+  box-shadow: var(--pokebots-shadow-raised);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-3) var(--pokebots-space-1);
+  animation: speaking-bar-in var(--pokebots-duration-normal) var(--pokebots-ease-out) both;
 }
 
 .covered-voice-recording-icon {
   width: 16px;
   height: 16px;
   flex: 0 0 auto;
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .covered-voice-recording-label {
   flex: 0 0 auto;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
 .covered-voice-recording-waveform {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 .covered-voice-recording[data-tone="warning"] :is(.covered-voice-recording-icon, .covered-voice-recording-waveform) {
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 .covered-voice-recording[data-tone="warning"] .voice-recording-remaining {
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 .covered-voice-recording-time {
   flex: 0 0 auto;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /*
@@ -114,7 +114,7 @@
  */
 .voice-pill-dock {
   /* The liquid has the window frame colour, so the pill comes out of the frame, as the agent dock does. */
-  --voice-pill-fill: var(--window-solid-frame, var(--openbot-bg-frame));
+  --voice-pill-fill: var(--window-solid-frame, var(--pokebots-bg-frame));
   --agent-avatar-outline: var(--voice-pill-fill);
 
   position: absolute;
@@ -125,8 +125,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-4);
+  gap: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-4);
   pointer-events: none;
 }
 
@@ -142,15 +142,15 @@
    * It starts below the top line of the chat card, so the header and the line stay sharp. It ends
    * below the pill and follows it: VoicePill.tsx sets how far the pill is above its place at rest.
    */
-  inset-block: 1px calc(-1 * var(--openbot-space-6) - var(--voice-pill-drop, 0px));
+  inset-block: 1px calc(-1 * var(--pokebots-space-6) - var(--voice-pill-drop, 0px));
   inset-inline: 0;
   /*
    * The chat can reach the rounded top corners of the card; the band does not paint past them. Each
    * layer takes the corners, as a rounded `overflow: hidden` here makes Chromium drop the masks of
    * the layers: then the strongest blur covers the band and stops on a hard line.
    */
-  border-start-start-radius: var(--openbot-radius-card);
-  border-start-end-radius: var(--openbot-radius-card);
+  border-start-start-radius: var(--pokebots-radius-card);
+  border-start-end-radius: var(--pokebots-radius-card);
 }
 
 /*
@@ -169,8 +169,8 @@
   content: "";
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--openbot-bg-canvas) 70%, transparent),
-    color-mix(in srgb, var(--openbot-bg-canvas) 35%, transparent) 50%,
+    color-mix(in srgb, var(--pokebots-bg-canvas) 70%, transparent),
+    color-mix(in srgb, var(--pokebots-bg-canvas) 35%, transparent) 50%,
     transparent
   );
 }
@@ -178,27 +178,27 @@
 /* Each step doubles the blur and its fade overlaps the next, so no step shows as a line. */
 .voice-pill-blur > div:nth-child(1) {
   backdrop-filter: blur(1px);
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary) 40%, transparent);
+  mask-image: linear-gradient(to bottom, var(--pokebots-text-primary) 40%, transparent);
 }
 
 .voice-pill-blur > div:nth-child(2) {
   backdrop-filter: blur(2px);
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary) 30%, transparent 90%);
+  mask-image: linear-gradient(to bottom, var(--pokebots-text-primary) 30%, transparent 90%);
 }
 
 .voice-pill-blur > div:nth-child(3) {
   backdrop-filter: blur(4px);
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary) 20%, transparent 75%);
+  mask-image: linear-gradient(to bottom, var(--pokebots-text-primary) 20%, transparent 75%);
 }
 
 .voice-pill-blur > div:nth-child(4) {
   backdrop-filter: blur(8px);
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary) 10%, transparent 60%);
+  mask-image: linear-gradient(to bottom, var(--pokebots-text-primary) 10%, transparent 60%);
 }
 
 .voice-pill-blur > div:nth-child(5) {
   backdrop-filter: blur(16px);
-  mask-image: linear-gradient(to bottom, var(--openbot-text-primary), transparent 45%);
+  mask-image: linear-gradient(to bottom, var(--pokebots-text-primary), transparent 45%);
 }
 
 .conversation-panel.browser-panel-active > .voice-pill-dock {
@@ -249,10 +249,10 @@
   max-width: 100%;
   align-items: center;
   /* The distance from the top edge at rest. The liquid reads it, so the goo lets the pill come off. */
-  margin-top: var(--openbot-space-3);
-  gap: var(--openbot-space-2);
-  padding-block: var(--openbot-space-1);
-  padding-inline: var(--openbot-space-2) var(--openbot-space-1);
+  margin-top: var(--pokebots-space-3);
+  gap: var(--pokebots-space-2);
+  padding-block: var(--pokebots-space-1);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-1);
   opacity: 0;
   pointer-events: auto;
   transform-origin: top center;
@@ -265,7 +265,7 @@
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
-  transition: opacity var(--openbot-duration-normal) ease;
+  transition: opacity var(--pokebots-duration-normal) ease;
 }
 
 /* A muted microphone: the agent's face dims until the user speaks again. */
@@ -277,11 +277,11 @@
 .voice-pill-waveform {
   width: 69px;
   flex: 0 0 auto;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .voice-pill[data-phase="speaking"] .voice-pill-waveform {
-  color: var(--openbot-accent);
+  color: var(--pokebots-accent);
 }
 
 /*
@@ -290,18 +290,18 @@
  */
 .voice-pill-button {
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   box-shadow: none;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   transition-property: background-color, color, opacity, scale;
-  transition-duration: var(--openbot-duration-fast);
-  transition-timing-function: var(--openbot-ease-out);
+  transition-duration: var(--pokebots-duration-fast);
+  transition-timing-function: var(--pokebots-ease-out);
 }
 
 .voice-pill .voice-pill-button:is(:hover, :focus-visible):not(:disabled) {
-  background: color-mix(in srgb, var(--openbot-text-primary) 6%, transparent);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 6%, transparent);
   box-shadow: none;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .voice-pill .voice-pill-button:active:not(:disabled) {
@@ -309,44 +309,44 @@
 }
 
 .voice-pill-button svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 /* A muted microphone takes the danger colour, as Delete does on the canvas. */
 .voice-pill .voice-pill-button[aria-pressed="true"] {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .voice-pill .voice-pill-button[aria-pressed="true"]:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--openbot-danger) 16%, transparent);
-  color: var(--openbot-danger-text);
+  background: color-mix(in srgb, var(--pokebots-danger) 16%, transparent);
+  color: var(--pokebots-danger-text);
 }
 
 /* The tooltip of a canvas control: a 1px ring and no shadow. */
 .ui-tooltip.voice-pill-tooltip {
-  border-radius: var(--openbot-radius-md);
-  box-shadow: 0 0 0 1px var(--openbot-border-strong);
-  font-weight: var(--openbot-weight-medium);
+  border-radius: var(--pokebots-radius-md);
+  box-shadow: 0 0 0 1px var(--pokebots-border-strong);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 /* The speed is text: the size of the player time, and the same width of each digit. */
 .voice-pill-speed {
   width: auto;
-  padding-inline: var(--openbot-space-1-5);
-  font-size: var(--openbot-text-sm);
+  padding-inline: var(--pokebots-space-1-5);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .voice-pill-error {
   max-width: min(480px, 100%);
   margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-danger);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-align: center;
   pointer-events: auto;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 /* While the pill flows back into the top edge, the error fades out. The blur follows the pill. */
@@ -357,44 +357,44 @@
 /* The timings of a voice call, under the pill, when the user turned them on in Settings. */
 .voice-timings {
   width: min(360px, 100%);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   pointer-events: auto;
-  transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .voice-timings dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--openbot-space-1) var(--openbot-space-3);
+  gap: var(--pokebots-space-1) var(--pokebots-space-3);
   margin: 0;
 }
 
 .voice-timings dl > div {
   display: flex;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .voice-timings dd {
   margin: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .voice-timings p {
-  margin: var(--openbot-space-1) 0 0;
+  margin: var(--pokebots-space-1) 0 0;
   overflow-wrap: anywhere;
 }
 
 .voice-timings p > span {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .voice-pill-dock[data-closing] > .voice-timings {
@@ -415,14 +415,14 @@
 .voice-player {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
+  gap: var(--pokebots-space-2);
+  margin-top: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
 }
 
 .voice-player-toggle {
   flex: none;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .voice-player-toggle svg {
@@ -445,28 +445,28 @@
 .voice-player-bar {
   width: 2px;
   height: calc(3px + var(--voice-peak, 0) * 17px);
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: currentColor;
   opacity: 0.45;
 }
 
 .voice-player-bar[data-played] {
-  background: var(--openbot-accent);
+  background: var(--pokebots-accent);
   opacity: 1;
 }
 
 .voice-player-time {
   min-width: 3ch;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 /* A pill of fixed width, so that it does not move when its speed changes. */
 .voice-player-speed {
   flex: none;
-  width: calc(var(--openbot-space-6) * 2);
+  width: calc(var(--pokebots-space-6) * 2);
   padding-inline: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   font-variant-numeric: tabular-nums;
 }

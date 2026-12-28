@@ -26,10 +26,10 @@ function CardPreview(props: { preview: () => Promise<AgentTemplatePreview> }) {
     };
   });
   return (
-    <div style={{ padding: "24px", background: "var(--openbot-bg-notch)", "min-height": "100vh" }}>
+    <div style={{ padding: "24px", background: "var(--pokebots-bg-notch)", "min-height": "100vh" }}>
       <Show
         when={url()}
-        fallback={<p style={{ color: "var(--openbot-text-primary)" }}>{error() ?? "Drawing the card…"}</p>}
+        fallback={<p style={{ color: "var(--pokebots-text-primary)" }}>{error() ?? "Drawing the card…"}</p>}
       >
         {(src) => <img src={src()} alt="Agent share card" width={1200} height={630} style={{ display: "block" }} />}
       </Show>

@@ -114,7 +114,7 @@ export function BuilderCursor(props: { spot: WorkflowBuilderSpot; glide: number 
       color={props.spot.color}
       at={props.spot.at}
       glide={props.glide}
-      ease="var(--openbot-ease-in-out)"
+      ease="var(--pokebots-ease-in-out)"
       leaving={props.spot.leaving}
     />
   );

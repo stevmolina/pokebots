@@ -1,13 +1,13 @@
 :root {
   color-scheme: dark;
-  --background: var(--openbot-bg-canvas);
-  --surface: var(--openbot-bg-surface);
-  --border: var(--openbot-border);
-  --text-primary: var(--openbot-text-primary);
-  --text-secondary: var(--openbot-text-secondary);
-  --text-muted: var(--openbot-text-muted);
-  --accent: var(--openbot-accent);
-  --danger: var(--openbot-danger);
+  --background: var(--pokebots-bg-canvas);
+  --surface: var(--pokebots-bg-surface);
+  --border: var(--pokebots-border);
+  --text-primary: var(--pokebots-text-primary);
+  --text-secondary: var(--pokebots-text-secondary);
+  --text-muted: var(--pokebots-text-muted);
+  --accent: var(--pokebots-accent);
+  --danger: var(--pokebots-danger);
   --digit-dur: 500ms;
   --digit-distance: 8px;
   --digit-stagger: 70ms;
@@ -54,7 +54,7 @@
   --acc-expand: 250ms;
   --acc-collapse: 250ms;
   --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  font-family: var(--openbot-font-sans);
+  font-family: var(--pokebots-font-sans);
   font-synthesis: none;
   text-rendering: geometricPrecision;
 }

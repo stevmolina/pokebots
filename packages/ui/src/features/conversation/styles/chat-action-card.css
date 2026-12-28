@@ -7,7 +7,7 @@
 }
 
 .chat-action-card .ui-button:focus-visible {
-  box-shadow: 0 0 0 1px var(--openbot-text-muted);
+  box-shadow: 0 0 0 1px var(--pokebots-text-muted);
 }
 
 .chat-action-card.conversation-interaction-card {
@@ -18,31 +18,31 @@
   display: grid;
   width: fit-content;
   max-width: min(100%, 520px);
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .chat-action-card-header {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .chat-action-card-icon {
   display: inline-flex;
-  width: var(--openbot-control-md);
-  height: var(--openbot-control-md);
+  width: var(--pokebots-control-md);
+  height: var(--pokebots-control-md);
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent);
+  color: var(--pokebots-text-on-accent);
 }
 
 .chat-action-card-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 .chat-action-card-heading {
@@ -52,51 +52,51 @@
 }
 
 .chat-action-card-eyebrow {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .chat-action-card-title {
   overflow: hidden;
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-lg);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-lg);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .chat-action-card-open svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .chat-action-card-footer {
   display: flex;
-  min-height: var(--openbot-leading-md);
+  min-height: var(--pokebots-leading-md);
   align-items: center;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 /* Without a status the footer holds only its empty live region, so it takes no space. */
 .chat-action-card-footer-empty {
   min-height: 0;
-  margin-top: calc(-1 * var(--openbot-space-3));
+  margin-top: calc(-1 * var(--pokebots-space-3));
 }
 
 .chat-action-card-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .chat-action-card-status svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .chat-action-card-footer-action {
@@ -104,11 +104,11 @@
 }
 
 .chat-action-card-error {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .chat-action-card-removed .chat-action-card-title {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   text-decoration: line-through;
 }
 

@@ -14,7 +14,7 @@ import { isAndroid } from "@/shared/lib/platform";
  * of a 40 dp circle in a 48 dp button showed as a grey square around it.
  */
 export function useChromeGlass({ shadow = true }: { shadow?: boolean } = {}): ViewStyle {
-  const [fill, edge] = useCSSVariable(["--openbot-bg-chrome-glass", "--openbot-border-chrome-glass"]);
+  const [fill, edge] = useCSSVariable(["--pokebots-bg-chrome-glass", "--pokebots-border-chrome-glass"]);
   const plain = useThemeColor("default");
   return useMemo(
     () =>

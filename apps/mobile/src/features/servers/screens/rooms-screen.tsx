@@ -70,8 +70,8 @@ function RoomsServerScreen({
   );
   const { t, format, errorMessage } = useText();
   const insets = useSafeAreaInsets();
-  const muted = String(useCSSVariable("--openbot-text-muted"));
-  const actionForeground = String(useCSSVariable("--openbot-action-foreground"));
+  const muted = String(useCSSVariable("--pokebots-text-muted"));
+  const actionForeground = String(useCSSVariable("--pokebots-action-foreground"));
   const list = useRef<FlatList<RoomMessage | RoomSummary>>(null);
   const follow = useRef(true);
   const focused = useIsFocused();

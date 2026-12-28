@@ -9,11 +9,11 @@
   inset-inline-end: 0;
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   width: min(var(--side-panel-width, 459px), 100%);
   height: var(--left-header-height, 38px);
   min-width: 0;
-  padding: 0 var(--openbot-space-2);
+  padding: 0 var(--pokebots-space-2);
 }
 
 /* A short line at the start of the tab row, above the panel's divider. */
@@ -22,9 +22,9 @@
   top: 50%;
   inset-inline-start: 0;
   width: 0.5px;
-  height: var(--openbot-icon-lg);
+  height: var(--pokebots-icon-lg);
   translate: 0 -50%;
-  background: var(--openbot-border);
+  background: var(--pokebots-border);
   content: "";
   pointer-events: none;
 }
@@ -33,7 +33,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   min-width: 0;
   /* A tab drag measures `offsetLeft` from the left edge (`SidePanel.tsx`, `BrowserTabStrip.tsx`), so
      the tabs keep the left-to-right order in every language. */
@@ -44,13 +44,13 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--openbot-space-0-5);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-0-5);
+  color: var(--pokebots-text-muted);
 }
 
 .side-panel-actions svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 /* A tab is a pill tab, as the shared tabs: muted text, and a light pill on the selected tab. */
@@ -59,22 +59,22 @@
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   min-width: 0;
-  height: var(--openbot-control-sm);
+  height: var(--pokebots-control-sm);
   padding-block: 0;
-  padding-inline: var(--openbot-space-1-5) var(--openbot-space-2);
-  border-radius: var(--openbot-radius-pill);
-  color: var(--openbot-text-muted);
+  padding-inline: var(--pokebots-space-1-5) var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-pill);
+  color: var(--pokebots-text-muted);
 }
 
 .side-panel-tab:hover {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .side-panel-tab[data-selected] {
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-primary);
 }
 
 .side-panel-tab-select {
@@ -87,7 +87,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
   border-radius: 0;
@@ -106,11 +106,11 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   padding: 0;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -129,8 +129,8 @@
 /* An agent avatar sizes its own drawing, larger than its box for the fur, so the icon size skips it. */
 .side-panel-tab-icon svg:not(.agent-avatar *),
 .side-panel-tab-x {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .side-panel-tab-x {
@@ -144,7 +144,7 @@
   position: absolute;
   z-index: 1;
   top: 50%;
-  inset-inline-start: var(--openbot-space-1-5);
+  inset-inline-start: var(--pokebots-space-1-5);
   translate: 0 -50%;
 }
 
@@ -172,13 +172,13 @@
 
 .side-panel-tab-close:hover:not(:disabled):not([data-disabled]),
 .side-panel-tab-close:focus-visible {
-  background: var(--openbot-hover-strong);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-hover-strong);
+  color: var(--pokebots-text-primary);
   outline: none;
 }
 
 .side-panel-tab-select:focus-visible {
-  box-shadow: var(--openbot-focus-ring);
+  box-shadow: var(--pokebots-focus-ring);
   outline: none;
 }
 
@@ -186,23 +186,23 @@
  * a few words of the title; below it, the row scrolls and its edges fade (`SidePanel.tsx`). The row is
  * the offset parent of the tabs, so a drag and the scroll into view measure the tabs in it. */
 .side-panel-header > .side-panel-tabs {
-  --side-panel-tab-fade: calc(var(--openbot-space-8) * 2);
+  --side-panel-tab-fade: calc(var(--pokebots-space-8) * 2);
   position: relative;
   overflow-x: auto;
-  padding: var(--openbot-space-0-5);
+  padding: var(--pokebots-space-0-5);
   /* A tab that scrolls into view keeps the padding, so the first tab does not start under the fade. */
-  scroll-padding-inline: var(--openbot-space-0-5);
+  scroll-padding-inline: var(--pokebots-space-0-5);
   scrollbar-width: none;
 }
 
 .side-panel-header > .side-panel-tabs[data-fade-start] {
-  mask-image: linear-gradient(to right, transparent, var(--openbot-text-primary) var(--side-panel-tab-fade));
+  mask-image: linear-gradient(to right, transparent, var(--pokebots-text-primary) var(--side-panel-tab-fade));
 }
 
 .side-panel-header > .side-panel-tabs[data-fade-end] {
   mask-image: linear-gradient(
     to right,
-    var(--openbot-text-primary) calc(100% - var(--side-panel-tab-fade)),
+    var(--pokebots-text-primary) calc(100% - var(--side-panel-tab-fade)),
     transparent
   );
 }
@@ -211,8 +211,8 @@
   mask-image: linear-gradient(
     to right,
     transparent,
-    var(--openbot-text-primary) var(--side-panel-tab-fade),
-    var(--openbot-text-primary) calc(100% - var(--side-panel-tab-fade)),
+    var(--pokebots-text-primary) var(--side-panel-tab-fade),
+    var(--pokebots-text-primary) calc(100% - var(--side-panel-tab-fade)),
     transparent
   );
 }
@@ -224,8 +224,8 @@
   padding: 0;
   user-select: none;
   transition:
-    flex-basis var(--openbot-duration-normal) var(--openbot-ease-out),
-    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+    flex-basis var(--pokebots-duration-normal) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 /*
@@ -243,8 +243,8 @@
   flex: 1;
   align-items: center;
   align-self: stretch;
-  gap: var(--openbot-space-1-5);
-  padding-inline: var(--openbot-space-1-5) var(--openbot-space-2);
+  gap: var(--pokebots-space-1-5);
+  padding-inline: var(--pokebots-space-1-5) var(--pokebots-space-2);
   border-radius: inherit;
   text-align: start;
 }
@@ -253,13 +253,13 @@
   display: grid;
   flex: none;
   place-items: center;
-  min-width: var(--openbot-icon-md);
+  min-width: var(--pokebots-icon-md);
   opacity: 0.7;
 }
 
 .side-panel-tab-glyph svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .side-panel-header .side-panel-tab-label {
@@ -285,7 +285,7 @@
   display: inline-flex;
   flex: none;
   justify-content: center;
-  inline-size: var(--openbot-space-6);
+  inline-size: var(--pokebots-space-6);
 }
 
 .side-panel-hidden-tabs .side-panel-menu-item > span:last-child {
@@ -305,9 +305,9 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   overflow-y: auto;
-  padding: var(--openbot-space-4);
+  padding: var(--pokebots-space-4);
 }
 
 /* One item: the meta line at the start, one short muted time at the end, and the text below. */
@@ -315,7 +315,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  column-gap: var(--openbot-space-3);
+  column-gap: var(--pokebots-space-3);
   overflow-wrap: anywhere;
 }
 
@@ -338,19 +338,19 @@
 }
 
 .activity-panel-time {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 
 .activity-panel-item > p {
   grid-column: 1 / -1;
-  margin-block: var(--openbot-space-1) 0;
+  margin-block: var(--pokebots-space-1) 0;
 }
 
 .activity-panel-empty {
   margin: 0;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .side-panel-docked > :is(.browser-panel, .settings-panel) {
@@ -363,7 +363,7 @@
 
 @media (min-width: 721px) {
   .app-frame-flat .side-panel-docked > .file-preview-panel {
-    border-inline-start: 0.5px solid var(--openbot-border);
+    border-inline-start: 0.5px solid var(--pokebots-border);
   }
 
   .side-panel-docked:not(.side-panel-single-pane) .agent-settings-focus-top {
@@ -403,16 +403,16 @@
 .side-panel-launcher {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   width: 100%;
   max-width: 320px;
   margin: 0 auto;
-  padding: var(--openbot-space-6);
+  padding: var(--pokebots-space-6);
 }
 
 .side-panel-launch {
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 /* A maximized dock covers the chat and its header. */
@@ -432,9 +432,9 @@
 /* Pane icons have the size of the other menu and row icons. */
 :is(.side-panel-launch, .side-panel-menu-item) svg {
   flex: none;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  color: var(--openbot-text-muted);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  color: var(--pokebots-text-muted);
 }
 
 /* A file tab shows the file-type badge of a file link at its size in the chat. */
@@ -466,9 +466,9 @@
  * badge, as in the chat header. */
 .side-panel-tab-close:has(.agent-threads-state) {
   width: auto;
-  min-width: var(--openbot-icon-md);
+  min-width: var(--pokebots-icon-md);
   height: auto;
-  min-height: var(--openbot-icon-md);
+  min-height: var(--pokebots-icon-md);
 }
 
 .side-panel-tab:not(:hover, :focus-within) .side-panel-tab-icon:has(.agent-threads-state),
@@ -492,8 +492,8 @@
 
 .side-panel-tabs[data-dragging] > :is(.side-panel-thread-tab, .side-panel-file-tab)[data-dragged=""] {
   z-index: 2;
-  background-color: var(--openbot-bg-control-active);
-  color: var(--openbot-text-primary);
+  background-color: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-primary);
   transition: none;
 }
 

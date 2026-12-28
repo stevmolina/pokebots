@@ -13,30 +13,30 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
   line-height: 18px;
 }
 
 .update-required-progress-value {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-variant-numeric: tabular-nums;
 }
 
 .update-required .ui-progress-fill {
-  background: var(--openbot-text-primary);
+  background: var(--pokebots-text-primary);
 }
 
 .update-required-note {
   margin: 24px 0 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
   line-height: 18px;
 }
 
 /* A failure uses the place and the size of the note. Only the icon has the danger colour. */
 .update-required-error {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   text-wrap: balance;
 }
 
@@ -45,7 +45,7 @@
   width: 15px;
   height: 15px;
   margin-inline-end: 6px;
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
   vertical-align: -2px;
 }
 
@@ -57,5 +57,5 @@
   align-self: center;
   width: auto;
   margin-top: 12px;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }

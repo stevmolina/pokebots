@@ -63,7 +63,7 @@ export function ServerAcpRegistryScreen() {
 
 function RegistryPage({ serverId, admin, registry }: { serverId: string; admin: ProviderAdmin; registry: Registry }) {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const [query, setQuery] = useState("");
   const [entries, setEntries] = useState<AcpRegistryEntry[] | null>(null);
   const [loading, setLoading] = useState(false);

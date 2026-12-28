@@ -49,7 +49,7 @@ function CardStage(props: RoutineWebhookCardProps) {
 const meta = {
   title: "Routines/Webhook card",
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <CardStage {...args} />
     </main>
   ),

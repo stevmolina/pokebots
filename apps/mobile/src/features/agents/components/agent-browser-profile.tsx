@@ -75,7 +75,7 @@ export function AgentBrowserProfileRow({ agent }: { agent: MobileAgent }) {
  */
 export function AgentBrowserProfileScreen() {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const label = useChoiceLabel();
   const { agentId, serverId } = useLocalSearchParams<{ agentId: string; serverId: string }>();
   const agentProfile = useAgentBrowserProfile(serverId, agentId);

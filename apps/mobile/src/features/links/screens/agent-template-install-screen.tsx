@@ -324,7 +324,7 @@ function TemplatePreview({ detail, apiUrl }: { detail: AgentTemplateDetail; apiU
 function EmbeddedSkill({ name, markdown }: { name: string; markdown: string }) {
   const { t } = useText();
   const [open, setOpen] = useState(false);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <View>

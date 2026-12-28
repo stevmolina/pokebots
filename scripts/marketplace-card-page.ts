@@ -38,11 +38,11 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 const FONT_FAMILY = '"Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
-/** `tokens.css`, dark theme: `--openbot-bg-canvas`, `--openbot-text-primary`, `--openbot-text-secondary`. */
+/** `tokens.css`, dark theme: `--pokebots-bg-canvas`, `--pokebots-text-primary`, `--pokebots-text-secondary`. */
 const CANVAS = "#1a1a1a";
 const PRIMARY = "#ffffff";
 const SECONDARY = "#dcdcdc";
-/** `--openbot-logo-production` and `--openbot-logo-production-eye`. */
+/** `--pokebots-logo-production` and `--pokebots-logo-production-eye`. */
 const LOGO_BACKGROUND = "#d6adf2";
 const LOGO_EYE = "#040007";
 

@@ -5,7 +5,7 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   border-bottom: 0;
   padding-block: 0;
   padding-inline: 8px 12px;
@@ -39,31 +39,31 @@
   width: min(308px, calc(100% - 32px));
   height: 34px;
   align-items: center;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  box-shadow: var(--openbot-shadow-raised);
-  color: var(--openbot-text-muted);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+  box-shadow: var(--pokebots-shadow-raised);
+  color: var(--pokebots-text-muted);
 }
 
 .chat-search-icon {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   flex: 0 0 auto;
   margin-inline-start: 11px;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .chat-search .chat-search-input {
   min-width: 0;
-  height: var(--openbot-control-md);
+  height: var(--pokebots-control-md);
   flex: 1;
   border: 0;
   background: transparent;
   padding: 0 8px;
   box-shadow: none;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
 }
 
 .chat-search .chat-search-input:focus {
@@ -78,8 +78,8 @@
 
 .chat-search-position {
   min-width: 38px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -88,12 +88,12 @@
   width: 1px;
   height: 20px;
   flex: 0 0 auto;
-  background: var(--openbot-border);
+  background: var(--pokebots-border);
 }
 
 .chat-search .chat-search-button {
   width: 26px;
-  height: var(--openbot-control-md);
+  height: var(--pokebots-control-md);
   flex: 0 0 auto;
   border: 0;
   border-radius: inherit;
@@ -101,9 +101,9 @@
 }
 
 .chat-search-button svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .chat-search .chat-search-close {
@@ -111,16 +111,16 @@
 }
 
 ::highlight(openbot-chat-search-results) {
-  background: var(--openbot-accent-soft);
+  background: var(--pokebots-accent-soft);
 }
 
 ::highlight(openbot-chat-search-current) {
-  background: var(--openbot-warning);
-  color: var(--openbot-paper-text);
+  background: var(--pokebots-warning);
+  color: var(--pokebots-paper-text);
 }
 
 .conversation-title[aria-label="View agent settings"]:hover {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .browser-panel {
@@ -132,10 +132,10 @@
   display: flex;
   width: min(var(--browser-panel-width, 459px), 100%);
   flex-direction: column;
-  border-inline-start: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
+  border-inline-start: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-primary);
   transition:
-    border-color var(--openbot-duration-slow) ease,
-    box-shadow var(--openbot-duration-slow) ease;
+    border-color var(--pokebots-duration-slow) ease,
+    box-shadow var(--pokebots-duration-slow) ease;
 }

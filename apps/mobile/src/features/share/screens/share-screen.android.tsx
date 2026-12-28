@@ -330,7 +330,7 @@ function ServerHeader({
   onToggle: (server: MobileServer, open: boolean) => void;
 }) {
   const { format } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <SettingsRow
@@ -363,7 +363,7 @@ function AgentChoice({
   disabled: boolean;
   onSelect: (agent: MobileAgent) => void;
 }) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return (
     <SettingsRow
       checked={checked}

@@ -10,8 +10,8 @@
     transform var(--panel-close-dur) var(--panel-ease),
     opacity var(--panel-close-dur) var(--panel-ease),
     filter var(--panel-close-dur) var(--panel-ease),
-    border-color var(--openbot-duration-slow) ease,
-    box-shadow var(--openbot-duration-slow) ease;
+    border-color var(--pokebots-duration-slow) ease,
+    box-shadow var(--pokebots-duration-slow) ease;
 }
 
 .file-preview-panel.t-panel-slide[data-open="true"] {
@@ -19,8 +19,8 @@
     transform var(--panel-open-dur) var(--panel-ease),
     opacity var(--panel-open-dur) var(--panel-ease),
     filter var(--panel-open-dur) var(--panel-ease),
-    border-color var(--openbot-duration-slow) ease,
-    box-shadow var(--openbot-duration-slow) ease;
+    border-color var(--pokebots-duration-slow) ease,
+    box-shadow var(--pokebots-duration-slow) ease;
 }
 
 .file-preview-header {
@@ -29,7 +29,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--openbot-border);
+  border-bottom: 1px solid var(--pokebots-border);
   padding-block: 0;
   padding-inline: 11px 7px;
 }
@@ -39,8 +39,8 @@
   flex: 1;
   overflow: hidden;
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -50,15 +50,15 @@
   width: 15px;
   height: 15px;
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke);
+  color: var(--pokebots-text-muted);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .file-preview-content {
   min-height: 0;
   flex: 1;
   overflow: auto;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .markdown-file-preview {
@@ -69,25 +69,25 @@
   max-width: 760px;
   margin: 0 auto;
   padding: 24px 26px 48px;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   overflow-wrap: anywhere;
 }
 
 .file-preview-markdown > .message-markdown {
-  font-size: var(--openbot-text-md);
+  font-size: var(--pokebots-text-md);
   line-height: 1.6;
 }
 
 .file-preview-markdown-status {
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-surface);
   padding: 18px 20px;
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -98,9 +98,9 @@
   min-height: 100%;
   margin: 0;
   padding: 18px 20px 48px;
-  color: var(--openbot-text-primary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
   line-height: 1.55;
   tab-size: 2;
   white-space: pre;
@@ -131,7 +131,7 @@
   width: 100%;
   height: 100%;
   border: 0;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .file-preview-audio {
@@ -144,24 +144,24 @@
 .media-generation-stage.file-preview-video {
   max-height: 100%;
   border-radius: 0;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .file-preview-video .media-generation-player:not(:popover-open) video {
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .file-preview-spreadsheet {
   min-width: 0;
   min-height: 100%;
   padding: 20px;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .file-preview-spreadsheet-status {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-family: var(--openbot-font-mono);
+  color: var(--pokebots-text-muted);
+  font-family: var(--pokebots-font-mono);
   white-space: pre-wrap;
 }
 
@@ -173,53 +173,53 @@
 }
 
 .file-preview-spreadsheet-tabs button {
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-sm);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-sm);
+  background: var(--pokebots-bg-control);
   padding: 6px 10px;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   white-space: nowrap;
 }
 
 .file-preview-spreadsheet-tabs button[aria-pressed="true"] {
-  border-color: var(--openbot-border-strong);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  border-color: var(--pokebots-border-strong);
+  background: var(--pokebots-bg-surface);
+  color: var(--pokebots-text-primary);
 }
 
 .file-preview-spreadsheet-table-wrap {
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-surface);
 }
 
 .file-preview-spreadsheet-table {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .file-preview-spreadsheet-table caption {
   padding: 10px 12px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-align: start;
 }
 
 .file-preview-spreadsheet-table th,
 .file-preview-spreadsheet-table td {
-  border-top: 1px solid var(--openbot-border);
-  border-inline-end: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
+  border-inline-end: 1px solid var(--pokebots-border);
   padding: 8px 12px;
   text-align: start;
   white-space: pre;
 }
 
 .file-preview-spreadsheet-table th {
-  background: var(--openbot-bg-control);
+  background: var(--pokebots-bg-control);
   font-weight: 600;
 }
 
@@ -230,8 +230,8 @@
 
 .file-preview-spreadsheet-note {
   margin: 10px 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 .file-preview-unsupported {
   display: grid;
@@ -240,7 +240,7 @@
   justify-items: center;
   gap: 8px;
   padding: 24px;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   text-align: center;
 }
 
@@ -251,13 +251,13 @@
 }
 
 .file-preview-unsupported strong {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
 }
 
 .file-preview-unsupported span {
   max-width: 260px;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   line-height: 1.45;
 }
 
@@ -269,19 +269,19 @@
   position: sticky;
   bottom: 0;
   margin: 0;
-  border-top: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-control);
+  border-top: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-control);
   padding: 7px 12px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-align: center;
 }
 .browser-pip-window {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--openbot-bg-canvas);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-canvas);
+  color: var(--pokebots-text-primary);
 }
 
 .browser-pip-surface {
@@ -304,19 +304,19 @@
   gap: 10px;
   justify-content: stretch;
   padding: 6px 10px;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   text-align: start;
 }
 
 .file-preview-folder-name {
   overflow: hidden;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .file-preview-folder-meta {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -324,8 +324,8 @@
 .file-preview-folder-empty {
   margin: 0;
   padding: 24px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-align: center;
 }
 
@@ -359,11 +359,11 @@
 
 .side-panel-docked .file-preview-panel > .file-preview-header > .browser-toolbar-button {
   pointer-events: auto;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  box-shadow: var(--openbot-shadow-raised);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface-raised);
+  box-shadow: var(--pokebots-shadow-raised);
   opacity: 0.72;
-  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .side-panel-docked

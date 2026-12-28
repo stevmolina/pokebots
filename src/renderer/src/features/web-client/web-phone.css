@@ -33,13 +33,13 @@
     select,
     [contenteditable="true"]
   ) {
-    font-size: var(--openbot-text-xl);
+    font-size: var(--pokebots-text-xl);
   }
 
   .web-app-frame {
     --server-rail-width: 64px;
     --web-phone-tab-bar-height: 44px;
-    --web-phone-tab-bar-gap: var(--openbot-space-3);
+    --web-phone-tab-bar-gap: var(--pokebots-space-3);
     --web-phone-bottom-inset: env(safe-area-inset-bottom, 0px);
     --web-phone-top-inset: env(safe-area-inset-top, 0px);
     /* The room under the floating search pill: the pill, its gap above and below, and the home indicator. */
@@ -50,7 +50,7 @@
       var(--web-phone-bottom-inset)
     );
     --web-phone-dir: 1;
-    --web-phone-push-duration: calc(var(--openbot-duration-overlay) * 1.5);
+    --web-phone-push-duration: calc(var(--pokebots-duration-overlay) * 1.5);
     --web-phone-push-ease: cubic-bezier(0.32, 0.72, 0, 1);
 
     grid-template-columns: minmax(0, 1fr);
@@ -85,23 +85,23 @@
     position: absolute;
     z-index: 3;
     top: var(--web-phone-top-inset);
-    inset-inline-start: var(--openbot-space-1);
+    inset-inline-start: var(--pokebots-space-1);
     display: flex;
     width: 44px;
     height: var(--left-header-height);
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: var(--openbot-radius-pill);
+    border-radius: var(--pokebots-radius-pill);
     background: transparent;
     padding: 0;
-    color: var(--openbot-text-primary);
+    color: var(--pokebots-text-primary);
   }
 
   .web-phone-back.ui-button > svg {
-    width: var(--openbot-icon-lg);
-    height: var(--openbot-icon-lg);
-    stroke-width: var(--openbot-icon-stroke-lg);
+    width: var(--pokebots-icon-lg);
+    height: var(--pokebots-icon-lg);
+    stroke-width: var(--pokebots-icon-stroke-lg);
   }
 
   .web-phone-back.ui-button > svg:dir(rtl) {
@@ -117,10 +117,10 @@
     bottom: calc(var(--web-phone-tab-bar-gap) + var(--web-phone-bottom-inset));
     display: flex;
     align-items: center;
-    gap: var(--openbot-space-3);
+    gap: var(--pokebots-space-3);
     /* 16px gutters on both sides. The bar and its two controls fit the width between them. */
-    padding-inline: calc(var(--openbot-space-4) + env(safe-area-inset-left, 0px))
-      calc(var(--openbot-space-4) + env(safe-area-inset-right, 0px));
+    padding-inline: calc(var(--pokebots-space-4) + env(safe-area-inset-left, 0px))
+      calc(var(--pokebots-space-4) + env(safe-area-inset-right, 0px));
   }
 
   .web-phone-tab-bar > .ui-motion-tooltip-trigger {
@@ -136,22 +136,22 @@
     flex: none;
     place-items: center;
     border: 0;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-sheet-inset);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-bg-sheet-inset);
     padding: 0;
-    color: var(--openbot-text-primary);
+    color: var(--pokebots-text-primary);
   }
 
   .web-phone-tab-bar .web-phone-update-button > svg,
   .web-phone-tab-bar .web-phone-apps-button.ui-button > svg {
-    width: var(--openbot-icon-md);
-    height: var(--openbot-icon-md);
+    width: var(--pokebots-icon-md);
+    height: var(--pokebots-icon-md);
   }
 
   .web-phone-tab-bar .web-phone-update-button .sidebar-footer-update-dot {
     top: 8px;
     inset-inline-end: 8px;
-    box-shadow: 0 0 0 1.5px var(--openbot-bg-sheet-inset);
+    box-shadow: 0 0 0 1.5px var(--pokebots-bg-sheet-inset);
   }
 
   /* The list fades out under the floating search pill. */
@@ -160,8 +160,8 @@
     z-index: 1;
     inset-inline: 0;
     bottom: 0;
-    height: calc(var(--web-phone-tab-bar-space) + var(--openbot-space-4));
-    background: linear-gradient(to bottom, var(--openbot-bg-canvas-clear), var(--openbot-bg-canvas) 65%);
+    height: calc(var(--web-phone-tab-bar-space) + var(--pokebots-space-4));
+    background: linear-gradient(to bottom, var(--pokebots-bg-canvas-clear), var(--pokebots-bg-canvas) 65%);
     content: "";
     pointer-events: none;
   }
@@ -178,17 +178,17 @@
     flex: 1 1 auto;
     align-items: center;
     border: 0;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-sheet-inset);
-    color: var(--openbot-text-muted);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-bg-sheet-inset);
+    color: var(--pokebots-text-muted);
   }
 
   .web-app-frame > .web-phone-tab-bar .web-phone-search-pill > svg {
     position: absolute;
-    inset-inline-start: var(--openbot-space-4);
-    width: var(--openbot-icon-md);
-    height: var(--openbot-icon-md);
-    stroke-width: var(--openbot-icon-stroke);
+    inset-inline-start: var(--pokebots-space-4);
+    width: var(--pokebots-icon-md);
+    height: var(--pokebots-icon-md);
+    stroke-width: var(--pokebots-icon-stroke);
     pointer-events: none;
   }
 
@@ -200,21 +200,21 @@
     border-radius: inherit;
     background: transparent;
     padding-block: 0;
-    padding-inline: calc(var(--openbot-space-4) + var(--openbot-icon-md) + var(--openbot-space-2))
-      var(--openbot-space-4);
-    color: var(--openbot-text-primary);
+    padding-inline: calc(var(--pokebots-space-4) + var(--pokebots-icon-md) + var(--pokebots-space-2))
+      var(--pokebots-space-4);
+    color: var(--pokebots-text-primary);
     box-shadow: none;
     outline: none;
     appearance: none;
   }
 
   .web-phone-tab-bar .web-phone-search-pill > .web-phone-search-input::placeholder {
-    color: var(--openbot-text-muted);
+    color: var(--pokebots-text-muted);
   }
 
   /* The pill draws the focus ring, not the field inside it. */
   .web-phone-tab-bar .web-phone-search-pill:focus-within {
-    box-shadow: var(--openbot-focus-ring);
+    box-shadow: var(--pokebots-focus-ring);
   }
 
   /* Safari draws its own clear button and search decoration; the round X button closes the search. */
@@ -230,16 +230,16 @@
     flex: none;
     place-items: center;
     border: 0;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-sheet-inset);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-bg-sheet-inset);
     padding: 0;
-    color: var(--openbot-text-primary);
+    color: var(--pokebots-text-primary);
   }
 
   .web-phone-tab-bar .web-phone-search-close.ui-button > svg {
-    width: var(--openbot-icon-lg);
-    height: var(--openbot-icon-lg);
-    stroke-width: var(--openbot-icon-stroke);
+    width: var(--pokebots-icon-lg);
+    height: var(--pokebots-icon-lg);
+    stroke-width: var(--pokebots-icon-stroke);
   }
 
   /* ---------------------------------------------------------------- the search results */
@@ -251,7 +251,7 @@
     inset: 0;
     display: flex;
     flex-direction: column;
-    background: var(--openbot-bg-canvas);
+    background: var(--pokebots-bg-canvas);
     padding-top: env(safe-area-inset-top, 0px);
   }
 
@@ -260,8 +260,8 @@
     position: absolute;
     inset-inline: 0;
     bottom: 0;
-    height: calc(var(--web-phone-tab-bar-space) + var(--openbot-space-4));
-    background: linear-gradient(to bottom, var(--openbot-bg-canvas-clear), var(--openbot-bg-canvas) 65%);
+    height: calc(var(--web-phone-tab-bar-space) + var(--pokebots-space-4));
+    background: linear-gradient(to bottom, var(--pokebots-bg-canvas-clear), var(--pokebots-bg-canvas) 65%);
     content: "";
     pointer-events: none;
   }
@@ -269,9 +269,9 @@
   .web-phone-search-chips {
     display: flex;
     flex: none;
-    gap: var(--openbot-space-2);
+    gap: var(--pokebots-space-2);
     overflow-x: auto;
-    padding: var(--openbot-space-3) var(--openbot-space-4);
+    padding: var(--pokebots-space-3) var(--pokebots-space-4);
     scrollbar-width: none;
   }
 
@@ -280,21 +280,21 @@
   }
 
   .web-phone-search-chips .web-phone-search-chip.ui-button {
-    height: var(--openbot-control-xl);
+    height: var(--pokebots-control-xl);
     flex: none;
     border: 0;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-control-active);
-    padding: 0 var(--openbot-space-4);
-    color: var(--openbot-text-primary);
-    font-size: var(--openbot-text-lg);
-    font-weight: var(--openbot-weight-regular);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-bg-control-active);
+    padding: 0 var(--pokebots-space-4);
+    color: var(--pokebots-text-primary);
+    font-size: var(--pokebots-text-lg);
+    font-weight: var(--pokebots-weight-regular);
   }
 
   /* The chosen filter is filled with the text colour: dark on a light screen, light on a dark one. */
   .web-phone-search-chips .web-phone-search-chip.ui-button[aria-pressed="true"] {
-    background: var(--openbot-text-primary);
-    color: var(--openbot-bg-canvas);
+    background: var(--pokebots-text-primary);
+    color: var(--pokebots-bg-canvas);
   }
 
   .web-phone-search-chips .web-phone-search-chip.ui-button:active {
@@ -307,50 +307,50 @@
     flex: 1 1 auto;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding-bottom: calc(var(--web-phone-tab-bar-space) + var(--openbot-space-4));
+    padding-bottom: calc(var(--web-phone-tab-bar-space) + var(--pokebots-space-4));
   }
 
   .web-phone-search-list .web-phone-search-row.ui-button {
     display: flex;
     width: 100%;
-    min-height: calc(var(--openbot-control-xl) * 1.75);
+    min-height: calc(var(--pokebots-control-xl) * 1.75);
     align-items: center;
     justify-content: flex-start;
-    gap: var(--openbot-space-4);
+    gap: var(--pokebots-space-4);
     border: 0;
     border-radius: 0;
     background: transparent;
-    padding: var(--openbot-space-2) var(--openbot-space-4);
-    color: var(--openbot-text-primary);
+    padding: var(--pokebots-space-2) var(--pokebots-space-4);
+    color: var(--pokebots-text-primary);
     text-align: start;
     content-visibility: auto;
-    contain-intrinsic-size: auto calc(var(--openbot-control-xl) * 1.75);
+    contain-intrinsic-size: auto calc(var(--pokebots-control-xl) * 1.75);
   }
 
   .web-phone-search-list .web-phone-search-row.ui-button:active {
     transform: none;
-    background: var(--openbot-bg-control-hover);
+    background: var(--pokebots-bg-control-hover);
   }
 
   .web-phone-search-row .web-phone-search-avatar,
   .web-phone-search-row .web-phone-search-icon {
-    --agent-avatar-outline: var(--openbot-bg-canvas);
-    width: calc(var(--openbot-control-xl) * 1.2);
-    height: calc(var(--openbot-control-xl) * 1.2);
+    --agent-avatar-outline: var(--pokebots-bg-canvas);
+    width: calc(var(--pokebots-control-xl) * 1.2);
+    height: calc(var(--pokebots-control-xl) * 1.2);
     flex: none;
   }
 
   .web-phone-search-row .web-phone-search-icon {
     display: grid;
     place-items: center;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-bg-control-active);
-    color: var(--openbot-text-secondary);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-bg-control-active);
+    color: var(--pokebots-text-secondary);
   }
 
   .web-phone-search-list .web-phone-search-row .web-phone-search-icon > svg {
-    width: var(--openbot-icon-lg);
-    height: var(--openbot-icon-lg);
+    width: var(--pokebots-icon-lg);
+    height: var(--pokebots-icon-lg);
   }
 
   .web-phone-search-text {
@@ -358,7 +358,7 @@
     min-width: 0;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: var(--openbot-space-0-5);
+    gap: var(--pokebots-space-0-5);
   }
 
   .web-phone-search-name,
@@ -369,31 +369,31 @@
   }
 
   .web-phone-search-name {
-    font-size: var(--openbot-text-2xl);
-    font-weight: var(--openbot-weight-regular);
+    font-size: var(--pokebots-text-2xl);
+    font-weight: var(--pokebots-weight-regular);
   }
 
   .web-phone-search-detail {
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-md);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-md);
   }
 
   /* The light type label at the end of a row: Agent, Channel, Message, File or Routine. */
   .web-phone-search-kind {
     flex: none;
-    color: var(--openbot-text-dim);
-    font-size: var(--openbot-text-lg);
+    color: var(--pokebots-text-dim);
+    font-size: var(--pokebots-text-lg);
   }
 
   .web-phone-search-note {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: var(--openbot-space-2);
+    gap: var(--pokebots-space-2);
     margin: 0;
-    padding: var(--openbot-space-6) var(--openbot-space-4);
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-lg);
+    padding: var(--pokebots-space-6) var(--pokebots-space-4);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-lg);
     text-align: center;
   }
 
@@ -479,15 +479,15 @@
   .web-app-frame > .sidebar-chat .sidebar-dock-head {
     display: flex;
     width: auto;
-    min-height: var(--openbot-control-xl);
+    min-height: var(--pokebots-control-xl);
     align-items: center;
     justify-content: flex-start;
-    gap: var(--openbot-space-2);
-    padding: var(--openbot-space-3) var(--web-phone-row-inset) var(--openbot-space-1);
+    gap: var(--pokebots-space-2);
+    padding: var(--pokebots-space-3) var(--web-phone-row-inset) var(--pokebots-space-1);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-dock-group + .sidebar-dock-group {
-    margin-top: var(--openbot-space-1);
+    margin-top: var(--pokebots-space-1);
   }
 
   /*
@@ -498,7 +498,7 @@
    */
   .web-app-frame > .sidebar-chat {
     --web-phone-row-margin: 0px;
-    --web-phone-row-pad: var(--openbot-space-2);
+    --web-phone-row-pad: var(--pokebots-space-2);
     --web-phone-row-inset: calc(var(--web-phone-row-margin) + var(--web-phone-row-pad));
   }
 
@@ -507,10 +507,10 @@
     width: calc(100% - 2 * var(--web-phone-row-margin));
     min-height: 0;
     align-items: center;
-    gap: var(--openbot-space-3);
+    gap: var(--pokebots-space-3);
     margin-inline: var(--web-phone-row-margin);
-    border-radius: var(--openbot-radius-card);
-    padding: var(--openbot-space-2) var(--web-phone-row-pad);
+    border-radius: var(--pokebots-radius-card);
+    padding: var(--pokebots-space-2) var(--web-phone-row-pad);
   }
 
   /* The name and the preview end before the time, so a long preview truncates short of it. */
@@ -520,12 +520,12 @@
 
   .web-app-frame > .sidebar-chat .sidebar-chat-row .sidebar-chat-name {
     padding-inline-end: 0;
-    font-size: var(--openbot-text-lg);
-    font-weight: var(--openbot-weight-semibold);
+    font-size: var(--pokebots-text-lg);
+    font-weight: var(--pokebots-weight-semibold);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-row .sidebar-chat-preview {
-    color: var(--openbot-text-muted);
+    color: var(--pokebots-text-muted);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-row > .sidebar-chat-time {
@@ -535,8 +535,8 @@
     inset-inline-end: var(--web-phone-row-pad);
     grid-area: auto;
     display: block;
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-sm);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-sm);
     font-variant-numeric: tabular-nums;
     line-height: 20px;
     white-space: nowrap;
@@ -549,9 +549,9 @@
     bottom: -1px;
     width: 12px;
     height: 12px;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-success);
-    box-shadow: 0 0 0 2px var(--openbot-bg-canvas);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-success);
+    box-shadow: 0 0 0 2px var(--pokebots-bg-canvas);
   }
 
   /* ---------------------------------------------------------------- the server drawer */
@@ -592,7 +592,7 @@
     height: auto;
     border-radius: 0;
     padding: 0;
-    background: var(--openbot-dialog-overlay);
+    background: var(--pokebots-dialog-overlay);
     animation: web-phone-fade-in var(--web-phone-push-duration) var(--web-phone-push-ease);
   }
 
@@ -613,8 +613,8 @@
     min-width: 0;
     padding-top: var(--web-phone-top-inset);
     padding-bottom: var(--web-phone-bottom-inset);
-    background: var(--openbot-bg-canvas);
-    box-shadow: 0 0 var(--openbot-space-6) var(--openbot-shadow-dialog);
+    background: var(--pokebots-bg-canvas);
+    box-shadow: 0 0 var(--pokebots-space-6) var(--pokebots-shadow-dialog);
     transition:
       transform var(--web-phone-push-duration) var(--web-phone-push-ease),
       display var(--web-phone-push-duration) allow-discrete;
@@ -681,9 +681,9 @@
   .conversation-header[data-phone-menu] .pinned-messages-button {
     position: absolute;
     top: 50%;
-    inset-inline-end: var(--openbot-space-3);
-    width: var(--openbot-control-md);
-    height: var(--openbot-control-md);
+    inset-inline-end: var(--pokebots-space-3);
+    width: var(--pokebots-control-md);
+    height: var(--pokebots-control-md);
     margin: 0;
     padding: 0;
     transform: translateY(-50%);
@@ -700,13 +700,13 @@
     .first-agent-setup-header,
     .remote-desktop-header
   ) {
-    padding-inline-start: calc(44px + var(--openbot-space-2));
+    padding-inline-start: calc(44px + var(--pokebots-space-2));
   }
 
   .web-app-frame[data-web-mobile-pane="conversation"] .conversation-header {
     justify-content: center;
     border-bottom: 0;
-    padding-inline-end: calc(44px + var(--openbot-space-2));
+    padding-inline-end: calc(44px + var(--pokebots-space-2));
   }
 
   .web-app-frame .conversation-header .conversation-heading-group {
@@ -718,8 +718,8 @@
   }
 
   .web-app-frame .conversation-header .conversation-title {
-    font-size: var(--openbot-text-xl);
-    font-weight: var(--openbot-weight-semibold);
+    font-size: var(--pokebots-text-xl);
+    font-weight: var(--pokebots-weight-semibold);
   }
 
   /* A finger drags the chat: everything follows it, with no transition. */
@@ -773,22 +773,22 @@
   .web-app-frame .virtual-chat-list .chat-action-marker {
     display: flex;
     justify-content: center;
-    margin: var(--openbot-space-2) auto;
+    margin: var(--pokebots-space-2) auto;
     border: 0;
     background: transparent;
-    padding: var(--openbot-space-0-5) var(--openbot-space-2);
+    padding: var(--pokebots-space-0-5) var(--pokebots-space-2);
     box-shadow: none;
   }
 
   .web-app-frame .virtual-chat-list .chat-action-marker-summary {
     justify-content: center;
-    color: var(--openbot-text-muted);
-    font-size: var(--openbot-text-md);
+    color: var(--pokebots-text-muted);
+    font-size: var(--pokebots-text-md);
   }
 
   .web-app-frame .virtual-chat-list .chat-action-marker-label::before {
     content: "• ";
-    color: var(--openbot-text-muted);
+    color: var(--pokebots-text-muted);
   }
 
   /* A page of the tab bar is a root: the tab bar stays over it, and it has no Back button or swipe. */
@@ -814,7 +814,7 @@
       .first-agent-setup-header,
       .remote-desktop-header
     ) {
-    padding-inline-start: var(--openbot-space-3);
+    padding-inline-start: var(--pokebots-space-3);
   }
 
   /* ---------------------------------------------------------------- the home: corners, featured agent */
@@ -825,7 +825,7 @@
     min-height: 60px;
     align-items: center;
     justify-content: space-between;
-    padding: var(--openbot-space-2) var(--openbot-space-4) 0;
+    padding: var(--pokebots-space-2) var(--pokebots-space-4) 0;
     background: transparent;
   }
 
@@ -844,13 +844,13 @@
   .web-app-frame > .sidebar-chat .sidebar-footer-profile-compact .sidebar-footer-avatar {
     width: 40px;
     height: 40px;
-    background: var(--openbot-bg-sheet-inset);
+    background: var(--pokebots-bg-sheet-inset);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-footer-profile-compact .sidebar-footer-status {
     width: 11px;
     height: 11px;
-    box-shadow: 0 0 0 2px var(--openbot-bg-canvas);
+    box-shadow: 0 0 0 2px var(--pokebots-bg-canvas);
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-top .sidebar-chat-round {
@@ -859,14 +859,14 @@
   }
 
   .web-app-frame > .sidebar-chat .sidebar-chat-top .sidebar-chat-round > svg {
-    width: var(--openbot-icon-lg);
-    height: var(--openbot-icon-lg);
+    width: var(--pokebots-icon-lg);
+    height: var(--pokebots-icon-lg);
   }
 
   .sidebar-featured {
     display: flex;
     justify-content: center;
-    padding: var(--openbot-space-2) 0 var(--openbot-space-6);
+    padding: var(--pokebots-space-2) 0 var(--pokebots-space-6);
   }
 
   .sidebar-featured-button.ui-button {
@@ -874,11 +874,11 @@
     height: auto;
     flex-direction: column;
     align-items: center;
-    gap: var(--openbot-space-2);
-    border-radius: var(--openbot-radius-card);
+    gap: var(--pokebots-space-2);
+    border-radius: var(--pokebots-radius-card);
     background: transparent;
-    padding: var(--openbot-space-2) var(--openbot-space-4);
-    color: var(--openbot-text-primary);
+    padding: var(--pokebots-space-2) var(--pokebots-space-4);
+    color: var(--pokebots-text-primary);
   }
 
   .sidebar-featured-button.ui-button:hover,
@@ -895,7 +895,7 @@
     display: block;
     width: 104px;
     height: 104px;
-    margin-bottom: var(--openbot-space-6);
+    margin-bottom: var(--pokebots-space-6);
   }
 
   .sidebar-featured-avatar > .agent-avatar {
@@ -907,15 +907,15 @@
   .sidebar-featured-badge {
     position: absolute;
     top: 0;
-    inset-inline-end: calc(-1 * var(--openbot-space-2));
+    inset-inline-end: calc(-1 * var(--pokebots-space-2));
     display: grid;
     width: 26px;
     height: 26px;
     place-items: center;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-warning);
-    color: var(--openbot-text-on-accent);
-    box-shadow: 0 0 0 3px var(--openbot-bg-canvas);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-warning);
+    color: var(--pokebots-text-on-accent);
+    box-shadow: 0 0 0 3px var(--pokebots-bg-canvas);
   }
 
   .sidebar-featured-badge > svg {
@@ -931,10 +931,10 @@
     z-index: 1;
     display: block;
     max-width: min(280px, 80vw);
-    margin-top: var(--openbot-space-2);
+    margin-top: var(--pokebots-space-2);
     overflow: hidden;
-    font-size: var(--openbot-text-lg);
-    font-weight: var(--openbot-weight-semibold);
+    font-size: var(--pokebots-text-lg);
+    font-weight: var(--pokebots-weight-semibold);
     line-height: 22px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -954,12 +954,12 @@
   }
 
   .settings-page .settings-page-close.ui-button {
-    inset-block-start: calc(var(--openbot-space-3) + env(safe-area-inset-top, 0px));
+    inset-block-start: calc(var(--pokebots-space-3) + env(safe-area-inset-top, 0px));
   }
 
   .settings-page .settings-page-nav {
     grid-row: auto;
-    padding-top: calc(var(--openbot-space-4) + env(safe-area-inset-top, 0px));
+    padding-top: calc(var(--pokebots-space-4) + env(safe-area-inset-top, 0px));
   }
 
   .web-app-frame[data-web-phone-settings]::before {
@@ -968,7 +968,7 @@
 
   /* The panel ends above the home indicator, so its last row is never under a bar. */
   .settings-page .settings-page-content .settings-modal-content {
-    padding-bottom: calc(var(--openbot-space-8) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--pokebots-space-8) + env(safe-area-inset-bottom, 0px));
   }
 
   /* ---------------------------------------------------------------- dialogs as bottom sheets */
@@ -981,7 +981,7 @@
   :root .ui-dialog-overlay {
     inset: var(--web-viewport-top, 0px) 0 var(--web-viewport-bottom, 0px);
     place-items: end stretch;
-    padding: calc(env(safe-area-inset-top, 0px) + var(--openbot-space-3)) 0 0;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--pokebots-space-3)) 0 0;
   }
 
   :root .ui-dialog-content:not([data-dialog-surface="unstyled"], .settings-page) {
@@ -989,12 +989,12 @@
     width: 100%;
     min-width: 0;
     max-width: none;
-    max-height: calc(var(--web-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - var(--openbot-space-3));
+    max-height: calc(var(--web-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - var(--pokebots-space-3));
     margin: 0;
     border-inline-width: 0;
     border-bottom: var(--web-phone-sheet-bottom, env(safe-area-inset-bottom, 0px)) solid transparent;
-    border-radius: var(--openbot-radius-modal) var(--openbot-radius-modal) 0 0;
-    animation: web-phone-sheet-in calc(var(--openbot-duration-overlay) * 1.5) cubic-bezier(0.32, 0.72, 0, 1) backwards;
+    border-radius: var(--pokebots-radius-modal) var(--pokebots-radius-modal) 0 0;
+    animation: web-phone-sheet-in calc(var(--pokebots-duration-overlay) * 1.5) cubic-bezier(0.32, 0.72, 0, 1) backwards;
   }
 
   /* A dialog that is not inside its overlay places itself, so the sheet takes the bottom of the visible area. */
@@ -1008,25 +1008,25 @@
   :root .ui-dialog-content:not([data-dialog-surface="unstyled"], .settings-page)::before {
     position: absolute;
     z-index: 1;
-    top: var(--openbot-space-1-5);
+    top: var(--pokebots-space-1-5);
     left: 50%;
     width: 36px;
     height: 5px;
     margin-left: -18px;
-    border-radius: var(--openbot-radius-pill);
-    background: var(--openbot-border-strong);
+    border-radius: var(--pokebots-radius-pill);
+    background: var(--pokebots-border-strong);
     content: "";
     pointer-events: none;
   }
 
   /* Search takes the full height, as the iOS search sheet does, so the field stays still as results change. */
   :root .ui-dialog-content.global-search-dialog {
-    height: calc(var(--web-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - var(--openbot-space-3));
+    height: calc(var(--web-viewport-height, 100dvh) - env(safe-area-inset-top, 0px) - var(--pokebots-space-3));
   }
 
   /* A sheet that a drag sent down, and the copy that the search leaves while it closes, slide out. */
   :root .ui-dialog-content:is([data-web-phone-sheet-leaving], [data-closing]) {
-    animation: web-phone-sheet-out var(--openbot-duration-overlay) var(--openbot-ease-in-out) forwards;
+    animation: web-phone-sheet-out var(--pokebots-duration-overlay) var(--pokebots-ease-in-out) forwards;
   }
 }
 

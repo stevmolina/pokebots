@@ -72,12 +72,12 @@ interface PlanColors {
 
 function usePlanColors(): PlanColors {
   const [primary, muted, dim, border, track, canvas] = useCSSVariable([
-    "--openbot-text-primary",
-    "--openbot-text-muted",
-    "--openbot-text-dim",
-    "--openbot-border",
-    "--openbot-border-strong",
-    "--openbot-bg-native-canvas",
+    "--pokebots-text-primary",
+    "--pokebots-text-muted",
+    "--pokebots-text-dim",
+    "--pokebots-border",
+    "--pokebots-border-strong",
+    "--pokebots-bg-native-canvas",
   ]);
   return {
     primary: String(primary),

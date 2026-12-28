@@ -1613,7 +1613,7 @@ function messageCopyText(message: ChatBubbleMessage): string {
 /** Under a user message whose turn failed. A reason that is missing or not safe to show uses the fallback. */
 function TurnFailure({ reason }: { reason: string | undefined }) {
   const { t, errorMessage } = useText();
-  const [danger] = useCSSVariable(["--openbot-danger-text"]);
+  const [danger] = useCSSVariable(["--pokebots-danger-text"]);
   const text = errorMessage(reason, t("mobile.chat.failure.fallback"));
   return (
     <View
@@ -1789,7 +1789,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       );
     }
   }, [approvals, agentsById, target.name, t]);
-  const [themeForegroundColor, themeMutedColor] = useCSSVariable(["--openbot-text-primary", "--openbot-text-muted"]);
+  const [themeForegroundColor, themeMutedColor] = useCSSVariable(["--pokebots-text-primary", "--pokebots-text-muted"]);
   const themeForeground = String(themeForegroundColor);
   const themeMuted = String(themeMutedColor);
   const reducedMotion = useReducedMotion();
@@ -1830,7 +1830,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const backdropBubbleColor = useChatBackdrop((state) =>
     state.choice === "agent" ? state.agentPage?.bubbles?.yours : undefined,
   );
-  const [themeSurface, controlFill] = useCSSVariable(["--openbot-bg-surface", "--openbot-bg-control"]);
+  const [themeSurface, controlFill] = useCSSVariable(["--pokebots-bg-surface", "--pokebots-bg-control"]);
   // See-through bubbles apply only over a backdrop. With no backdrop, bubbles are always solid.
   const seeThroughSetting = useMessageColor((state) => state.seeThrough);
   const backdropShown = useChatBackdropBase() !== null;
@@ -1930,7 +1930,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   // The row that the chat opened at shows a short highlight once it is in place, as on desktop.
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const highlightShown = useRef(new Set<string>());
-  const highlightColor = String(useCSSVariable("--openbot-accent"));
+  const highlightColor = String(useCSSVariable("--pokebots-accent"));
   useEffect(() => {
     if (!focusId || !motion.listPlaced || placedFocus.current === focusId) return;
     placedFocus.current = focusId;

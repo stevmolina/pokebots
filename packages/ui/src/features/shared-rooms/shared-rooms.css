@@ -2,7 +2,7 @@
 
 /* The menu renders on the document body, outside the room dialog. */
 .ui-select-content.shared-room-select {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--pokebots-layer-dialog) + 1);
 }
 
 /* The fields and bot list scroll within the space above the actions. */
@@ -15,7 +15,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   overflow-y: auto;
 }
 .shared-dialog-body > * {
@@ -45,21 +45,21 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 .shared-row-label {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-sm);
 }
 .shared-row-field {
   display: grid;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 .shared-warning {
   margin: 0;
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 /* The people field: chips and an input in one box that looks like an input. */
@@ -67,45 +67,45 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-1);
-  min-height: var(--openbot-control-lg);
-  padding: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
+  min-height: var(--pokebots-control-lg);
+  padding: var(--pokebots-space-1);
   border: 1px solid transparent;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-hover);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-hover);
   cursor: text;
 }
 .shared-people:focus-within {
-  border-color: var(--openbot-border-focus);
+  border-color: var(--pokebots-border-focus);
   background: transparent;
 }
 .shared-people[data-invalid] {
-  border-color: var(--openbot-danger);
+  border-color: var(--pokebots-danger);
 }
 .shared-people .shared-people-input.ui-input {
-  flex: 1 1 calc(var(--openbot-space-8) * 4);
+  flex: 1 1 calc(var(--pokebots-space-8) * 4);
   width: auto;
   min-width: 0;
-  height: var(--openbot-control-sm);
+  height: var(--pokebots-control-sm);
   border: 0;
   background: transparent;
   box-shadow: none;
-  padding-inline: var(--openbot-space-2);
+  padding-inline: var(--pokebots-space-2);
 }
 .shared-chip {
   display: inline-flex;
   max-width: 100%;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-0-5);
-  padding-inline-start: var(--openbot-space-2);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-sm);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-0-5);
+  padding-inline-start: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-sm);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 .shared-chip[data-invalid] {
-  border-color: var(--openbot-danger);
+  border-color: var(--pokebots-danger);
 }
 .shared-chip-label {
   min-width: 0;
@@ -119,29 +119,29 @@
 }
 .shared-suggestions:not([hidden]) {
   display: grid;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 .shared-suggestion.ui-button {
   display: flex;
   justify-content: flex-start;
-  font-weight: var(--openbot-weight-regular);
-  min-height: var(--openbot-control-md);
+  font-weight: var(--pokebots-weight-regular);
+  min-height: var(--pokebots-control-md);
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-2);
   border-radius: var(--ui-menu-item-radius);
   cursor: pointer;
 }
 /* Only the active row has the highlight. A resting pointer on another row must not add a second one. */
 .shared-suggestion.ui-button:hover:not([aria-selected="true"]) {
   background: transparent;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 .shared-suggestion.ui-button[aria-selected="true"],
 .shared-suggestion.ui-button[aria-selected="true"]:hover {
   background: var(--ui-menu-item-hover);
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 .shared-suggestion-name {
   min-width: 0;
@@ -150,21 +150,21 @@
   white-space: nowrap;
 }
 .shared-suggestion-handle {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 .shared-avatar {
   display: grid;
-  width: var(--openbot-space-6);
-  height: var(--openbot-space-6);
+  width: var(--pokebots-space-6);
+  height: var(--pokebots-space-6);
   flex: none;
   place-items: center;
   overflow: hidden;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-hover);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-hover);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 .shared-avatar img {
   width: 100%;
@@ -176,40 +176,40 @@
 .rooms-identity {
   display: grid;
   min-width: 0;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 .rooms-identity-row {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 .rooms-identity-value {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: var(--openbot-text-md);
+  font-size: var(--pokebots-text-md);
 }
 .rooms-identity-row > .ui-input {
-  flex: 1 1 calc(var(--openbot-space-8) * 4);
+  flex: 1 1 calc(var(--pokebots-space-8) * 4);
   width: auto;
   min-width: 0;
 }
 .rooms-identity-error {
   margin: 0;
-  color: var(--openbot-danger);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-danger);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /* The sidebar rows of waiting invitations. */
 .sidebar-invitations {
   display: grid;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 .sidebar-invitations-more {
   justify-self: start;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The chat header: a globe and who is in the room, in the muted line of a channel title. */
@@ -218,12 +218,12 @@
   min-width: 0;
   /* The names share the baseline of the room name. The icon has no baseline, so it is centred. */
   align-items: baseline;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 .shared-header-people > svg {
   align-self: center;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
 }
 .shared-header-people > span:last-child {
@@ -247,7 +247,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 .shared-sign-in > p {
   margin: 0;
@@ -255,8 +255,8 @@
 
 /* The room's part of the channel settings. */
 .shared-person .shared-avatar {
-  width: var(--openbot-space-6);
-  height: var(--openbot-space-6);
+  width: var(--pokebots-space-6);
+  height: var(--pokebots-space-6);
 }
 .shared-invited:not(:has(h3)) {
   margin-top: 0;
@@ -267,7 +267,7 @@
 .shared-settings {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   margin-top: var(--settings-panel-section-gap);
 }
 
@@ -288,8 +288,8 @@
 }
 
 .message-entry-person-start .ui-bubble-variant-secondary > .ui-bubble-content {
-  background: var(--openbot-bg-control-active);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-control-active);
+  color: var(--pokebots-text-primary);
 }
 
 /* The face is a letter, not a drawing, so it needs no optical offset to stand by the bubble. */
@@ -304,7 +304,7 @@
   .message-stack
   > .ui-bubble:first-child
   > .ui-bubble-content {
-  border-start-start-radius: var(--openbot-radius-sm);
+  border-start-start-radius: var(--pokebots-radius-sm);
 }
 
 .virtual-chat-row:has(+ .virtual-chat-row[data-grouped="sender"] > .message-entry-person-start:first-child)
@@ -312,7 +312,7 @@
   .message-stack
   > .ui-bubble:last-child
   > .ui-bubble-content {
-  border-end-start-radius: var(--openbot-radius-sm);
+  border-end-start-radius: var(--pokebots-radius-sm);
 }
 
 /*
@@ -368,8 +368,8 @@
   container-type: inline-size;
   display: flex;
   min-width: 0;
-  padding-block: var(--openbot-space-1);
-  padding-inline-start: calc(var(--openbot-space-6) + var(--openbot-space-1));
+  padding-block: var(--pokebots-space-1);
+  padding-inline-start: calc(var(--pokebots-space-6) + var(--pokebots-space-1));
 }
 .room-thread-line-own {
   justify-content: flex-end;
@@ -378,25 +378,25 @@
 .room-thread-row.ui-button {
   max-width: 100%;
   min-width: 0;
-  gap: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-2);
-  font-weight: var(--openbot-weight-regular);
+  gap: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-2);
+  font-weight: var(--pokebots-weight-regular);
 }
 .room-thread-faces {
   display: flex;
   flex: none;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 .room-thread-faces > .agent-avatar {
-  width: var(--openbot-space-6);
-  height: var(--openbot-space-6);
+  width: var(--pokebots-space-6);
+  height: var(--pokebots-space-6);
 }
 /* In a narrow chat the time gives way first: the count tells the reader what is new. */
 .room-thread-count {
   flex: 0 1 auto;
   overflow: hidden;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -404,7 +404,7 @@
   flex: 0 9999 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

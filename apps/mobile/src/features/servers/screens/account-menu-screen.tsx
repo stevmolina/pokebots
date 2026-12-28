@@ -235,7 +235,7 @@ export function AccountMenuScreen() {
 }
 
 function Chevron({ open }: { open: boolean }) {
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}>
       <ChevronDown size={18} color={muted} strokeWidth={1.75} />
@@ -354,7 +354,7 @@ function ServerToolSections({
 
 /** A value that asks for the person, in the accent color, before the chevron. */
 function AccentValue({ value }: { value: string }) {
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <View className="flex-row items-center gap-2">
       <Typography.Paragraph className="font-medium text-accent-text">{value}</Typography.Paragraph>
@@ -380,8 +380,8 @@ function EditToolRow({
   onPinnedChange: (pinned: boolean) => void;
 }) {
   const { t } = useText();
-  const foreground = String(useCSSVariable("--openbot-text-primary"));
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const foreground = String(useCSSVariable("--pokebots-text-primary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const control = (label: string, enabled: boolean, onPress: () => void, children: React.ReactNode) => (
     <Pressable
       accessibilityRole="button"
