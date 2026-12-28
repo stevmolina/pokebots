@@ -1,4 +1,10 @@
-import type { PullRequest, PullRequestCheckState, PullRequestFile } from "./pull-request-types";
+import type {
+  PullRequest,
+  PullRequestCheck,
+  PullRequestCheckState,
+  PullRequestFile,
+  PullRequestForm,
+} from "./pull-request-types";
 
 export type PullRequestTone = "ready" | "working" | "trouble" | "merged" | "quiet";
 /** What the user can do next. One verdict has one main action. */
@@ -56,6 +62,81 @@ export function checkProgress(pull: PullRequest): number {
   const counted = pull.checks.filter((check) => check.state !== "skipped");
   if (counted.length === 0) return 1;
   return counted.filter((check) => check.state !== "running").length / counted.length;
+}
+
+/** The checks in one phrase: the worst state that has any, and how many. */
+export function checkSummary(pull: PullRequest): { state: "failed" | "running" | "passed"; count: string } {
+  const failed = checkCount(pull, "failed");
+  const running = checkCount(pull, "running");
+  const passed = checkCount(pull, "passed");
+  if (failed) return { state: "failed", count: `${failed}/${failed + running + passed}` };
+  if (running) return { state: "running", count: String(running) };
+  return { state: "passed", count: String(passed) };
+}
+
+/** The checks to show, the worst first. A skipped check has no news. */
+export function orderedChecks(pull: PullRequest): PullRequestCheck[] {
+  return (["failed", "running", "cancelled", "passed"] as const).flatMap((state) =>
+    pull.checks.filter((check) => check.state === state),
+  );
+}
+
+export function checkSeconds(check: PullRequestCheck): number | null {
+  if (!check.startedAt || !check.completedAt || check.state === "skipped") return null;
+  const seconds = Math.round((Date.parse(check.completedAt) - Date.parse(check.startedAt)) / 1000);
+  return seconds >= 0 ? seconds : null;
+}
+
+export function failedCheckNames(pull: PullRequest): string {
+  return pull.checks
+    .filter((check) => check.state === "failed")
+    .map((check) => `"${check.name}"`)
+    .join(", ");
+}
+
+export function checkoutCommand(pull: PullRequest): string {
+  return `gh pr checkout ${pull.number} -R ${pull.repository}`;
+}
+
+/** An older host sends no reviewers and cannot edit. */
+export function pullRequestEditable(pull: PullRequest, write: boolean): boolean {
+  return write && pull.state === "open" && pull.reviewers !== undefined;
+}
+
+/** The names that a form can take back. A team or a finished review is not one of them. */
+export function removableNames(pull: PullRequest, form: Exclude<PullRequestForm, "edit">): readonly string[] {
+  if (form === "label") return pull.labels;
+  return (pull.reviewers ?? [])
+    .filter((reviewer) => reviewer.state === "requested" && !reviewer.name.startsWith("@"))
+    .map((reviewer) => reviewer.name);
+}
+
+export function validPullRequestName(value: string, form: Exclude<PullRequestForm, "edit">): boolean {
+  const name = value.trim();
+  if (form === "request") return /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name);
+  return name.length > 0 && name.length <= 50 && !/^\.{1,2}$/u.test(name);
+}
+
+export interface PullRequestEvent {
+  at: string;
+  kind: "opened" | "commit" | "comment" | "merged";
+  /** Who did it, or the title of a commit. */
+  who: string;
+  /** The text of a comment. */
+  body?: string;
+}
+
+/** What happened, oldest first. */
+export function pullRequestEvents(pull: PullRequest): PullRequestEvent[] {
+  const events: PullRequestEvent[] = [
+    { at: pull.createdAt, kind: "opened", who: pull.author },
+    ...pull.commits.map((commit): PullRequestEvent => ({ at: commit.at, kind: "commit", who: commit.title })),
+    ...pull.comments.map(
+      (comment): PullRequestEvent => ({ at: comment.at, kind: "comment", who: comment.author, body: comment.body }),
+    ),
+  ];
+  if (pull.mergedAt) events.push({ at: pull.mergedAt, kind: "merged", who: pull.mergedBy ?? "GitHub" });
+  return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 const LINE_END_LINK = /[ \t]*(?:\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/\S+))[ \t]*$/gm;

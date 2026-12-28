@@ -30,6 +30,11 @@ export interface PullRequestComment {
   at: string;
 }
 
+export interface PullRequestReviewer {
+  name: string;
+  state: "requested" | "approved" | "changes" | "commented" | "dismissed";
+}
+
 export interface PullRequest {
   repository: string;
   sha?: string;
@@ -51,7 +56,7 @@ export interface PullRequest {
   /** `blocked` is GitHub's answer while a required check or a review is missing. */
   mergeable: "clean" | "blocked" | "conflicts";
   autoMerge: boolean;
-  reviewers?: readonly { name: string; state: "requested" | "approved" | "changes" | "commented" | "dismissed" }[];
+  reviewers?: readonly PullRequestReviewer[];
   labels: readonly string[];
   body: string;
   checks: readonly PullRequestCheck[];
@@ -62,21 +67,21 @@ export interface PullRequest {
 
 export type PullRequestMergeMethod = "squash" | "merge" | "rebase";
 
-/** What the host gives the panel. The local host, a joined server and the preview each have one. */
-export interface PullRequestSource {
-  write?: () => boolean;
-  status?: () => "loading" | "offline" | "limited" | "access" | "signin" | "changed" | "refused" | "uncertain" | null;
-  watch?: (key: string, card?: boolean) => () => void;
-  files?: (key: string) => Promise<void>;
-  list: () => readonly PullRequest[];
-  find: (key: string) => PullRequest | undefined;
-  update?: (
-    key: string,
-    edit:
-      | { action: "edit"; title: string; body: string; updatedAt: string }
-      | { action: "label" | "unlabel" | "request" | "unrequest"; name: string },
-  ) => Promise<boolean>;
-  merge: (key: string, method: PullRequestMergeMethod) => Promise<void>;
-  setAutoMerge: (key: string, on: boolean) => Promise<void>;
-  comment: (key: string, body: string) => Promise<void>;
-}
+/** Why the host cannot answer, or that it is still reading. Null when all is well. */
+export type PullRequestStatus =
+  | "loading"
+  | "offline"
+  | "limited"
+  | "access"
+  | "signin"
+  | "changed"
+  | "refused"
+  | "uncertain"
+  | null;
+
+export type PullRequestEdit =
+  | { action: "edit"; title: string; body: string; updatedAt: string }
+  | { action: "label" | "unlabel" | "request" | "unrequest"; name: string };
+
+/** What the menu of an open pull request can edit. */
+export type PullRequestForm = "edit" | "request" | "label";

@@ -19,13 +19,13 @@ import { AGENT_FAST_MODE_CAPABILITY } from "@pokebots/contracts/team-protocol/ag
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
 import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { isInternalTask } from "@pokebots/team-client/chat-lineage";
+import { pullRequestKeysIn } from "@pokebots/team-client/pull-request-model";
 import { toast } from "@pokebots/ui";
 import type { QuestionPromptComposerAnswer } from "@pokebots/ui/components/QuestionPromptBubble";
 import type { AgentMessage } from "@pokebots/ui/data";
 import type { QuoteRequest } from "@pokebots/ui/features/conversation/ComposerEditor";
 import type { ThreadItem } from "@pokebots/ui/features/conversation/threads/thread-types";
 import type { UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
-import { pullRequestKeysIn } from "@pokebots/ui/features/pull-requests/pull-request-model";
 import { currentText } from "@pokebots/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@pokebots/ui/utils";
 import { errorReference } from "@pokebots/user-errors";

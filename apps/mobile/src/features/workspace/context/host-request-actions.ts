@@ -249,6 +249,7 @@ import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@pokebots/contracts/team-pro
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v1";
+import { decodePullResult, PULLS_CAPABILITY, PULLS_ROUTE } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import {
   decodeRoomsListeningResponse,
@@ -670,6 +671,7 @@ type HostRequestActions = Pick<
   | "roomsRequest"
   | "agentComputer"
   | "shiply"
+  | "pullRequests"
   | "loadVault"
   | "loadVaultCodes"
   | "saveVaultItem"
@@ -840,6 +842,7 @@ export function createHostRequestChecks(
     canUsePokebotsIntegrations: (serverId: string) => has(serverId, POKEBOTS_INTEGRATIONS_CAPABILITY),
     servesComputerLiveView: (serverId: string) => has(serverId, COMPUTER_LIVE_VIEW_CAPABILITY),
     canUseShiply: (serverId) => has(serverId, SHIPLY_CAPABILITY),
+    canViewPullRequests: (serverId) => has(serverId, PULLS_CAPABILITY),
     canUseRooms: (serverId) =>
       options?.directRooms === true ||
       has(serverId, ROOMS_CAPABILITY) ||
@@ -1108,6 +1111,8 @@ export function createHostRequestActions({
               decodeRoomsResultFromHost,
               input,
             ),
+    pullRequests: async (input, serverId) =>
+      capabilityApi(serverId, PULLS_CAPABILITY, "pulls.unsupported")("POST", PULLS_ROUTE, decodePullResult, input),
     shiply: createShiplyPort((serverId) => capabilityApi(serverId, SHIPLY_CAPABILITY, "mobile.shiply.notSupported")),
     agentComputer: createAgentComputerPort(
       (serverId) => (method, path, decode, body) =>

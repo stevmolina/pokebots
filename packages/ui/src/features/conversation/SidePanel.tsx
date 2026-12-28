@@ -57,7 +57,7 @@ const SIDE_PANEL_PANES = {
   browser: { label: "conversation.sidePanel.pane.browser", icon: () => <ComputerIcon /> },
   files: { label: "conversation.sidePanel.pane.files", icon: () => <Folder aria-hidden="true" /> },
   device: { label: "conversation.sidePanel.pane.device", icon: () => <Smartphone aria-hidden="true" /> },
-  pulls: { label: "conversation.sidePanel.pane.pulls", icon: () => <GitPullRequest aria-hidden="true" /> },
+  pulls: { label: "pulls.name", icon: () => <GitPullRequest aria-hidden="true" /> },
   settings: { label: "conversation.sidePanel.pane.settings", icon: () => <Settings aria-hidden="true" /> },
   question: {
     label: "conversation.sidePanel.pane.question",

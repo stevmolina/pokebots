@@ -1,8 +1,10 @@
 import { File } from "expo-file-system";
 import { create } from "zustand";
 
-/** The chat whose composer a request is for: an agent chat, or a channel. */
-type ComposerTarget = { serverId: string; agentId: string } | { serverId: string; channelId: string };
+/** The chat whose composer a request is for: an agent chat, a side thread of the agent, or a channel. */
+type ComposerTarget =
+  | { serverId: string; agentId: string; taskId?: string | undefined }
+  | { serverId: string; channelId: string };
 
 /**
  * Text and files that another screen puts into one chat's composer, such as the skill-creation
@@ -20,17 +22,18 @@ export interface ComposerFile {
   name: string;
 }
 
-/** The chat that asks: an agent chat or a channel, by its id. */
+/** The chat that asks: an agent chat or a channel, by its id. A side thread also gives its task id. */
 interface ComposerChat {
   kind: "agent" | "channel";
   serverId: string;
   id: string;
+  taskId?: string;
 }
 
 function isFor(target: ComposerTarget, chat: ComposerChat): boolean {
   if (target.serverId !== chat.serverId) return false;
   return chat.kind === "agent"
-    ? "agentId" in target && target.agentId === chat.id
+    ? "agentId" in target && target.agentId === chat.id && target.taskId === chat.taskId
     : "channelId" in target && target.channelId === chat.id;
 }
 

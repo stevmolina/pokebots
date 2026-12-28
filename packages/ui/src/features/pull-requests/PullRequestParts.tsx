@@ -1,10 +1,11 @@
+import { pullLabels } from "@pokebots/team-client/pull-request-labels";
+import { checkProgress, checkSummary, pullRequestVerdict } from "@pokebots/team-client/pull-request-model";
+import type { PullRequest } from "@pokebots/team-client/pull-request-types";
 import { createEffect, createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
 import { GitMerge, GitPullRequest } from "../../icons";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { checkCount, checkProgress, pullRequestVerdict } from "./pull-request-model";
-import type { PullRequest } from "./pull-request-types";
 
 /**
  * The bot carries the state of a pull request, so no icon, colour or badge repeats it. It stands when
@@ -67,41 +68,6 @@ export function LineCount(props: { additions: number; deletions: number }) {
 }
 
 export function checksLine(pull: PullRequest, t: ReturnType<typeof useText>["t"]): string {
-  const failed = checkCount(pull, "failed");
-  const running = checkCount(pull, "running");
-  const passed = checkCount(pull, "passed");
-  if (failed) return `${t("conversation.pulls.failed")} · ${failed}/${failed + running + passed}`;
-  if (running) return `${t("conversation.pulls.running")} · ${running}`;
-  return `${t("conversation.pulls.passed")} · ${passed}`;
+  const { state, count } = checkSummary(pull);
+  return `${t(pullLabels[state])} · ${count}`;
 }
-
-export const pullLabels = {
-  you: "conversation.pulls.you",
-  working: "conversation.pulls.working",
-  done: "conversation.pulls.done",
-  code: "conversation.pulls.code",
-  tests: "conversation.pulls.tests",
-  docs: "conversation.pulls.docs",
-  translations: "conversation.pulls.translations",
-  squash: "conversation.pulls.squash",
-  mergeAll: "conversation.pulls.mergeAll",
-  rebase: "conversation.pulls.rebase",
-  stopped: "conversation.pulls.stopped",
-  closed: "conversation.pulls.closed",
-  conflicts: "conversation.pulls.conflicts",
-  draft: "conversation.pulls.draft",
-  blocked: "conversation.pulls.blocked",
-  ready: "conversation.pulls.ready",
-  offline: "conversation.pulls.offline",
-  limited: "conversation.pulls.limited",
-  access: "conversation.pulls.access",
-  signin: "conversation.pulls.signin",
-  changed: "conversation.pulls.changed",
-  refused: "conversation.pulls.refused",
-  uncertain: "conversation.pulls.uncertain",
-  auto: "conversation.pulls.auto",
-  merged: "conversation.pulls.merged",
-  failed: "conversation.pulls.failed",
-  running: "conversation.pulls.running",
-  loading: "conversation.pulls.loading",
-} as const;
