@@ -98,17 +98,20 @@ A chat that the device has no copy of shows its newest messages before its full 
 Team API and transport. The `cold` cases of the benchmark below use a preview, and `cold.olderHost` has a
 host that gives none. `clickToFull` is the time until the client has the full page.
 
-Milliseconds from the click, p50 / p95, for 120 openings of a chat with no copy, at 280 ms and 256 kbit/s, on
-the same build on 2026-12-28. "Without" is a host that gives no preview:
+Milliseconds from the click to readable text, p50 / p95, for a chat with no copy. GitHub runners measured d9c0d97ed and
+this change one after the other in the same job on 2026-12-28. No text failed to show.
 
-| Chat | Text visible, without | Text visible, with | Full page, without | Full page, with |
-| --- | ---: | ---: | ---: | ---: |
-| Desktop, typical page | 816 / 880 | 558 / 612 | 683 / 723 | 805 / 848 |
-| Desktop, large page | 2451 / 2575 | 481 / 573 | 2298 / 2427 | 2400 / 2498 |
-| Web client, typical page | 1015 / 1150 | 647 / 807 | 633 / 704 | 772 / 889 |
-| Web client, large page | 2728 / 2923 | 594 / 814 | 2287 / 2462 | 2432 / 2544 |
+| Chat | Before | After | Openings |
+| --- | ---: | ---: | ---: |
+| Desktop, slow, typical page | 731 / 744 | 492 / 506 | 120 |
+| Desktop, slow, large page | 2,366 / 2,379 | 450 / 455 | 60 |
+| Desktop, local, typical page | 79 / 91 | 79 / 93 | 120 |
+| Web client, slow, typical page | 727 / 748 | 437 / 448 | 120 |
+| Web client, slow, large page | 2,351 / 2,387 | 365 / 369 | 60 |
+| Web client, local, typical page | 177 / 192 | 180 / 193 | 120 |
 
-The web client spends more of this time on style and layout than the desktop app.
+The full page arrives about 100 to 125 ms later than from a host that gives no preview.
+
 ## Visible time benchmark
 
 This benchmark measures what a person sees: the time from a click to readable text, and the time
