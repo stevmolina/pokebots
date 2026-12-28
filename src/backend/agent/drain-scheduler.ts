@@ -406,9 +406,10 @@ export class DrainScheduler {
       isWaiting: (key) => {
         const lane = laneOf(key);
         return (
+          // The hold checks scan sibling threads. An empty queue never competes for a slot.
+          this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null &&
           this.#mayStartNow(lane) &&
-          this.#memory.mayDrain(lane.agentId) &&
-          this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null
+          this.#memory.mayDrain(lane.agentId)
         );
       },
       head: (key) => {
@@ -957,7 +958,11 @@ export class DrainScheduler {
       return true;
     }
     const key = laneKey(lane);
-    if (this.#slots.mayStart(key)) return false;
+    const startedAt = performance.now();
+    const mayStart = this.#slots.mayStart(key);
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= 500) logger.warn("Slow turn slot check.", { durationMs, mayStart });
+    if (mayStart) return false;
     this.#slotWaiters.add(key);
     return true;
   }

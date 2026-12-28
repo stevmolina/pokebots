@@ -8195,6 +8195,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * `storageThreadId` is the thread that keeps the messages and the read marks.
    */
   threadSettlementFacts(agentIds?: ReadonlySet<string>): ChatFacts[] {
+    const startedAt = performance.now();
     const deleting = this.#removal.deleting();
     const agents = this.#store
       .list()
@@ -8275,6 +8276,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       }
     }
+    const durationMs = Math.round(performance.now() - startedAt);
+    if (durationMs >= 500)
+      logger.warn("Slow chat status read.", { durationMs, agents: agents.length, chats: facts.length });
     return facts;
   }
 
