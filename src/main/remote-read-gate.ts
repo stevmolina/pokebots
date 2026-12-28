@@ -17,7 +17,12 @@ import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/age
 import { MESSAGE_PINS_ROUTES } from "@pokebots/contracts/team-protocol/message-pins-v1";
 import { MODEL_STEERING_ROUTES } from "@pokebots/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
+import { createOpenBotLogger } from "@pokebots/logging";
+import { hashServerId } from "@pokebots/team-client/connection-log";
+import { resolveSlowRpcThresholdMs, roundTimingMs, sanitizeTimingRoute } from "@pokebots/team-client/slow-call-timing";
 import { Deferred, Effect } from "effect";
+
+const slowCallLogger = createOpenBotLogger("slow-call");
 
 export type RemoteReadPriority = "chat" | "background" | "other";
 
@@ -131,6 +136,7 @@ export class RemoteReadGate {
     serverId: string,
     priority: RemoteReadPriority,
     operation: Effect.Effect<A, E, R>,
+    path?: string,
   ): Effect.Effect<A, E, R> {
     if (priority === "other") return operation;
     return Effect.suspend(() => {
@@ -148,6 +154,9 @@ export class RemoteReadGate {
         );
       }
       const waiter: Waiter = { chatFirst: true, go: Deferred.makeUnsafe<void>(), timers: [], state: "waiting" };
+      const queuedAt = performance.now();
+      const ahead = gate.waiting.length;
+      const chatActive = gate.chats > 0;
       gate.waiting.push(waiter);
       // The first timer ends the hold for a chat read, the second one ends each hold.
       waiter.timers.push(
@@ -162,7 +171,18 @@ export class RemoteReadGate {
       if (gate.waiting.length === 1 && gate.chats === 0 && gate.active < this.#limits.concurrency)
         waiter.timers.push(setTimeout(() => this.#pump(serverId, gate), 0));
       return Deferred.await(waiter.go).pipe(
-        Effect.andThen(operation),
+        Effect.andThen(() => {
+          const queueMs = roundTimingMs(performance.now() - queuedAt);
+          if (path && queueMs >= resolveSlowRpcThresholdMs())
+            slowCallLogger.warn("Slow remote read queue", {
+              serverHash: hashServerId(serverId),
+              route: sanitizeTimingRoute(path),
+              queueMs,
+              ahead,
+              chatActive,
+            });
+          return operation;
+        }),
         Effect.ensuring(Effect.sync(() => this.#finish(serverId, gate, waiter))),
       );
     });

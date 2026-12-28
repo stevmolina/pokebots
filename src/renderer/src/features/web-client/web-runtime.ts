@@ -909,9 +909,10 @@ export function createWebWorkspaceRuntime(
     },
     onTeamEvent: async (id, event) => events.event(id, event),
     onDiagnostic: async ({ step, detail }: RemoteTeamDiagnostic) => {
-      if (step !== "slow-rpc" || !detail) return;
-      recordSlowWebDiagnostic(`slow-rpc ${detail}`);
-      slowCallLogger.warn("Slow WebRTC RPC", { detail });
+      if ((step !== "slow-rpc" && step !== "rpc-sample") || !detail) return;
+      recordSlowWebDiagnostic(`${step} ${detail}`);
+      if (step === "slow-rpc") slowCallLogger.warn("Slow WebRTC RPC", { detail });
+      else slowCallLogger.info("WebRTC request sample", { detail });
     },
     onAccountProfileChanged: events.accountChanged,
   };

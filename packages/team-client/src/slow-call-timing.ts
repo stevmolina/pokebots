@@ -13,7 +13,7 @@ export const SERVER_TIMING_HEADER = "server-timing";
 export const HANDLER_MS_HEADER = "x-pokebots-handler-ms";
 
 export type SlowRpcTransport = "webrtc" | "http" | "local";
-export type SlowRpcReason = "slow" | "large-payload" | "slow-and-large";
+export type SlowRpcReason = "failed" | "slow" | "large-payload" | "slow-and-large";
 
 export interface SlowRpcTimingInput {
   method: string;
@@ -27,6 +27,7 @@ export interface SlowRpcTimingInput {
   ok: boolean;
   bufferedBytes?: number | null | undefined;
   compressedBytes?: number | null | undefined;
+  stages?: RpcStages;
   thresholdMs?: number | undefined;
   largePayloadBytes?: number | undefined;
 }
@@ -46,6 +47,7 @@ export interface SlowRpcReport {
   resBytes: number;
   bufferedBytes: number | null;
   compressedBytes: number | null;
+  stages?: RpcStages;
 }
 
 export interface ServerSlowRpcInput {
@@ -117,6 +119,16 @@ const ROUTE_WORDS = new Set([
   "agent",
   "messages",
   "conversation",
+  "conversation-page",
+  "compatibility",
+  "agent-tasks",
+  "summary",
+  "list",
+  "agent-thread-requests",
+  "agent-thread-runtime",
+  "agent-thread-reads",
+  "agent-threads",
+  "agent-workers",
   "conversation-reads",
   "channels",
   "invites",
@@ -338,15 +350,19 @@ export function evaluateSlowRpc(input: SlowRpcTimingInput): SlowRpcReport | null
   const totalMs = roundTimingMs(input.totalMs);
   const reqBytes = clampBytes(input.reqBytes);
   const resBytes = clampBytes(input.resBytes);
-  const reason = classifyReason(totalMs, reqBytes, resBytes, thresholdMs, largePayloadBytes);
+  const reason =
+    classifyReason(totalMs, reqBytes, resBytes, thresholdMs, largePayloadBytes) ??
+    (input.stages && !input.ok ? "failed" : null);
   if (!reason) return null;
   const serverMs =
     typeof input.serverMs === "number" && Number.isFinite(input.serverMs) && input.serverMs >= 0
       ? roundTimingMs(input.serverMs)
       : null;
-  const wireMs = serverMs !== null ? roundTimingMs(Math.max(0, totalMs - serverMs)) : null;
+  const exchangeMs = input.stages?.exchangeMs ?? totalMs;
+  const wireMs = serverMs !== null ? roundTimingMs(exchangeMs - serverMs) : null;
   return {
     kind: "slow-rpc",
+    ...(input.stages ? { stages: input.stages } : {}),
     reason,
     method: input.method.trim().toUpperCase() || "GET",
     route: sanitizeTimingRoute(input.path),
@@ -367,6 +383,121 @@ export function evaluateSlowRpc(input: SlowRpcTimingInput): SlowRpcReport | null
         ? Math.round(input.compressedBytes)
         : null,
   };
+}
+
+interface RpcStages {
+  lane: "rpc" | "rpc-bulk" | "none";
+  prepareMs: number;
+  exchangeMs: number;
+  finishMs: number;
+  inFlight: number;
+  attempts: number;
+  reusedPage: boolean;
+}
+
+/** One operation, including connection and protocol waits, retries, and decoding after arrival. */
+export class WebRtcCallTiming {
+  readonly #start: number;
+  #sent: number | null = null;
+  #arrived: number | null = null;
+  #lane: RpcStages["lane"] = "none";
+  #attempts = 0;
+  #inFlight = 0;
+  #reqBytes = 0;
+  #resBytes = 0;
+  #serverMs: number | null = null;
+  #status: number | null = null;
+  #reusedPage = false;
+
+  constructor(start = performance.now()) {
+    this.#start = start;
+  }
+
+  send(lane: "rpc" | "rpc-bulk", bytes: number, inFlight: number): void {
+    this.#sent ??= performance.now();
+    this.#arrived = null;
+    this.#status = null;
+    this.#serverMs = null;
+    this.#reusedPage = false;
+    this.#lane = lane;
+    this.#attempts++;
+    this.#reqBytes += bytes;
+    this.#inFlight = Math.max(this.#inFlight, inFlight);
+  }
+
+  arrived(at: number, bytes: number, serverMs: number | null, status: number | null, reusedPage: boolean): void {
+    this.#arrived = at;
+    this.#resBytes += bytes;
+    this.#serverMs = serverMs;
+    this.#status = status;
+    this.#reusedPage = reusedPage;
+  }
+
+  finish(method: string, path: string, success: boolean, bufferedBytes?: number): SlowRpcTimingInput {
+    const now = performance.now();
+    const sent = this.#sent ?? now;
+    const arrived = this.#arrived ?? now;
+    return {
+      method,
+      path,
+      transport: "webrtc",
+      totalMs: now - this.#start,
+      reqBytes: this.#reqBytes,
+      resBytes: this.#resBytes,
+      status: this.#status,
+      ok: success && this.#status !== null && this.#status < 400,
+      serverMs: this.#serverMs,
+      bufferedBytes,
+      stages: {
+        lane: this.#lane,
+        prepareMs: roundTimingMs(sent - this.#start),
+        exchangeMs: roundTimingMs(arrived - sent),
+        finishMs: roundTimingMs(now - arrived),
+        inFlight: this.#inFlight,
+        attempts: this.#attempts,
+        reusedPage: this.#reusedPage,
+      },
+    };
+  }
+}
+
+// Groups fast calls too. One fixed-size sample per connection, with no routes, addresses or identifiers.
+export class RpcSample {
+  readonly #times: number[] = [];
+  #startedAt = 0;
+  #requestBytes = 0;
+  #responseBytes = 0;
+  #failed = 0;
+  #peak = 0;
+  #reused = 0;
+
+  record(call: SlowRpcTimingInput) {
+    const now = performance.now();
+    if (!this.#times.length) this.#startedAt = now - call.totalMs;
+    this.#startedAt = Math.min(this.#startedAt, now - call.totalMs);
+    this.#times.push(call.totalMs);
+    this.#requestBytes += call.reqBytes;
+    this.#responseBytes += call.resBytes;
+    if (!call.ok) this.#failed++;
+    this.#peak = Math.max(this.#peak, call.stages?.inFlight ?? 0);
+    if (call.stages?.reusedPage) this.#reused++;
+    if (this.#times.length < 20) return null;
+    this.#times.sort((a, b) => a - b);
+    const result = {
+      calls: this.#times.length,
+      spanMs: roundTimingMs(now - this.#startedAt),
+      p50Ms: roundTimingMs(this.#times[9] ?? 0),
+      p95Ms: roundTimingMs(this.#times[18] ?? 0),
+      reqBytes: this.#requestBytes,
+      resBytes: this.#responseBytes,
+      failed: this.#failed,
+      peakInFlight: this.#peak,
+      reusedPages: this.#reused,
+    };
+    this.#times.length = 0;
+    this.#requestBytes = this.#responseBytes = this.#failed = this.#peak = this.#reused = 0;
+    return result;
+  }
 }
 
 /**
@@ -445,6 +576,7 @@ export function formatSlowRpcSummary(report: SlowRpcReport): string {
     `reqBytes=${report.reqBytes}`,
     `resBytes=${report.resBytes}`,
     ...(report.bufferedBytes !== null ? [`bufferedBytes=${report.bufferedBytes}`] : []),
+    ...Object.entries(report.stages ?? {}).map(([key, value]) => `${key}=${value}`),
     ...(report.compressedBytes !== null ? [`compressedBytes=${report.compressedBytes}`] : []),
   ];
   return parts.join(" ");
@@ -494,6 +626,7 @@ export function toSlowRpcLogData(report: SlowRpcReport): TimingLogRecord {
     reqBytes: report.reqBytes,
     resBytes: report.resBytes,
     ...(report.bufferedBytes !== null ? { bufferedBytes: report.bufferedBytes } : {}),
+    ...report.stages,
     ...(report.compressedBytes !== null ? { compressedBytes: report.compressedBytes } : {}),
   };
 }

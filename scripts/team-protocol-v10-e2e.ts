@@ -14,6 +14,8 @@
 // - HTTP and WebRTC: a protocol 10 client that names a baseline capability in `absent` does not get
 //   it (`reasoning-efforts-v1`). A malformed list fails closed with `protocol_error`. Over HTTP this is
 //   on a route behind the protocol gate: `/v1/compatibility` answers above the gate on purpose.
+// - WebRTC: a desktop client sends a burst, reads a chat, marks it read, then sees a deletion.
+//   Add --slow-link for a simulated 280 ms round trip and 256 kbit/s per direction.
 // Run: `bun scripts/team-protocol-v10-e2e.ts`. Writes .openbot-build/team-protocol-v10-e2e/report.json.
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
@@ -119,6 +121,7 @@ plugin({
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 const { TeamWebRtcBridge } = await import("../src/main/team-webrtc-bridge");
+const { TeamWebRtcClientTransport } = await import("../src/main/team-webrtc-client-transport");
 const { TeamWebRtcHostPeer } = await import("../src/main/team-webrtc-host-peer");
 const { RemoteWorkflowError } = await import("../src/main/remote-service-effects");
 const { RemoteServerClient } = await import("../src/main/remote-server-client");
@@ -235,12 +238,16 @@ async function http(
 
 /** The bridge of a WebRTC client: frames go to the host peer directly, with no Signal. */
 class LoopbackBridge extends TeamWebRtcBridge {
+  deliver?: (channel: TeamWebRtcChannel, data: string) => void;
   readonly sent: { peerId: string; channel: TeamWebRtcChannel; data: string }[] = [];
   readonly #waiters = new Set<() => void>();
 
   override readonly send = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) =>
     Effect.sync(() => {
-      if (typeof data === "string") this.sent.push({ peerId, channel, data });
+      if (typeof data === "string") {
+        this.sent.push({ peerId, channel, data });
+        this.deliver?.(channel, data);
+      }
       for (const wake of this.#waiters) wake();
     });
 
@@ -668,7 +675,7 @@ try {
       clientNonce,
       signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
     };
-    return { bridge, init };
+    return { bridge, init, claims, sessionId };
   }
 
   await step("WebRTC logs the failed handshake check without the client credentials", async () => {
@@ -837,6 +844,186 @@ try {
     assert.ok("error" in frame, `A malformed list got a result: ${JSON.stringify(frame)}.`);
     assert.equal(frame.error.code, "protocol_error");
     return { status: frame.error.status, code: frame.error.code };
+  });
+
+  await step("WebRTC: open a large chat and update its read cursor over a limited link", async () => {
+    const hostId = identity.serverId;
+    const { bridge, claims, sessionId, init } = await prepareWebRtc(hostId);
+    // Simulate a full-duplex link at the frame boundary. Only the --slow-link run adds real wait time.
+    const limited = process.argv.includes("--slow-link");
+    const roundTripMs = limited ? 280 : 0;
+    const kbps = limited ? 256 : 0;
+    const direction = () => {
+      let freeAt = 0;
+      return (data: string, deliver: () => void) => {
+        if (!limited) return queueMicrotask(deliver);
+        const now = performance.now();
+        freeAt = Math.max(now, freeAt) + (Buffer.byteLength(data) * 8) / kbps;
+        setTimeout(deliver, freeAt - now + roundTripMs / 2);
+      };
+    };
+    const up = direction();
+    const down = direction();
+    const sent: string[] = [];
+    const lines: string[] = [];
+    const stopLog = teeLogLines(["slow-call"], (line) => lines.push(line));
+    class ClientBridge extends TeamWebRtcBridge {
+      override readonly start = () => Effect.void;
+      override readonly prepareSignal = () => Effect.void;
+      override readonly disconnect = () => Effect.void;
+      override readonly connect = () =>
+        Effect.sync(() => {
+          queueMicrotask(() => {
+            bridge.emit("connected", hostId, fingerprints);
+            this.emit("signalOpen", hostId);
+            this.emit("signalReady", hostId);
+            this.emit("connected", hostId, {
+              localFingerprint: fingerprints.remoteFingerprint,
+              remoteFingerprint: fingerprints.localFingerprint,
+            });
+          });
+        });
+      override readonly send = (_id: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) =>
+        Effect.sync(() => {
+          if (typeof data !== "string" || (channel !== "rpc" && channel !== "rpc-bulk")) return;
+          sent.push(data);
+          up(data, () => bridge.emit("data", hostId, channel, data));
+        });
+    }
+    const link = new ClientBridge();
+    bridge.deliver = (channel, data) => {
+      if (channel === "rpc" || channel === "rpc-bulk") down(data, () => link.emit("data", hostId, channel, data));
+    };
+    const client = new TeamWebRtcClientTransport({
+      bridge: link,
+      listHosts: unused,
+      startSession: () => Effect.succeed({ sessionId, hostId, expiresAt: Date.now() + 3600000 }),
+      issueTicket: (_, publicKey) => {
+        claims.clientPublicKey = publicKey;
+        return Effect.succeed({
+          ticket: init.ticket,
+          signalUrl: "wss://signal.invalid",
+          expiresAt: Date.now() + 60000,
+          hostId,
+          sessionId,
+        });
+      },
+      endSession: () => Effect.void,
+      createInvite: unused,
+      listInvites: unused,
+      previewInvite: unused,
+      acceptInvite: unused,
+      revokeInvite: unused,
+      listMembers: unused,
+      updateMember: unused,
+      removeMember: unused,
+      removeOwnedHost: unused,
+      getPrincipalId: () => memberId,
+      controlPlaneUrl: "https://control.invalid",
+      downloadHostLogo: unused,
+      transferDirectory: root,
+    });
+    client.pinHostKey(hostId, identity.publicKey);
+    // A stable mix of words, with different text in each message.
+    let seed = 17;
+    const words = Array.from({ length: 2048 }, (_, i) => `item-${i}`);
+    const messages = Array.from({ length: 50 }, (_, i) => ({
+      id: randomUUID(),
+      source: "user" as const,
+      author: "user" as const,
+      createdAt: new Date(1700000000000 + i).toISOString(),
+      status: "completed" as const,
+      text: Array.from({ length: 460 }, () => {
+        seed = Math.imul(seed, 16807) >>> 0;
+        return words[seed >>> 21];
+      }).join(" "),
+    }));
+    let unreadCount = 1;
+    const original = hostAgents.readConversationPageFor;
+    hostAgents.readConversationPageFor = () =>
+      Effect.succeed({
+        agentId: source.id,
+        threadId: source.threadId,
+        activeTurnId: null,
+        revision: 1,
+        messages,
+        references: {},
+        pageInfo: { hasOlder: false, olderCursor: null },
+        readState: {
+          unreadCount,
+          firstUnreadMessageId: unreadCount ? (messages.at(-1)?.id ?? null) : null,
+          throughMessageId: unreadCount ? null : (messages.at(-1)?.id ?? null),
+        },
+      });
+    const get = (path: string) => Effect.runPromise(client.request(hostId, path));
+    const measure = async (operation: () => Promise<void>) => {
+      sent.length = 0;
+      bridge.sent.length = 0;
+      const start = performance.now();
+      await operation();
+      return {
+        ms: Math.round(performance.now() - start),
+        requestBytes: sent.reduce((n, d) => n + Buffer.byteLength(d), 0),
+        lists: sent.filter((d) => d.includes('"capabilities":')).length,
+        responseBytes: bridge.sent.reduce((n, d) => n + Buffer.byteLength(d.data), 0),
+      };
+    };
+    try {
+      await get("/v1/compatibility");
+      await get("/v1/compatibility");
+      link.emit("rpcBulkOpen", hostId);
+      const burst = await measure(async () => {
+        await Promise.all(Array.from({ length: 12 }, () => get("/v1/agents/models")));
+      });
+      assert.equal(burst.lists, 1);
+      const read = () =>
+        measure(async () => {
+          const page = record(await get(`/v1/agents/${source.id}/conversation-page?limit=50`), "page");
+          assert.equal(record(page.readState, "cursor").unreadCount, unreadCount);
+          assert.ok(Array.isArray(page.messages));
+          assert.equal(page.messages.length, messages.length);
+          for (const [index, message] of messages.entries())
+            assert.ok(record(page.messages[index], "message").text === message.text);
+        });
+      const first = await read();
+      unreadCount = 0;
+      const cursor = await read();
+      const repeat = await read();
+      messages.pop();
+      const changed = await read();
+      assert.ok(cursor.responseBytes * 100 < first.responseBytes);
+      assert.ok(repeat.responseBytes * 100 < first.responseBytes);
+      assert.ok(changed.responseBytes > first.responseBytes / 2);
+      unreadCount = 1;
+      const unread = await read();
+      assert.ok(unread.responseBytes * 100 < changed.responseBytes);
+      await read();
+      // Even a current host must return the complete page to a client that did not opt in.
+      const legacy = await web.call(
+        `/v1/agents/${source.id}/conversation-page?limit=50`,
+        teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
+      );
+      assert.ok("result" in legacy);
+      const full = record(legacy.result, "legacy result");
+      assert.equal(full.pageTag, undefined);
+      assert.equal(full.samePage, undefined);
+      assert.ok(Array.isArray(record(full.body, "legacy page").messages));
+      const log = lines.join("\n");
+      assert.ok(log.includes("WebRTC request sample"));
+      assert.ok(log.includes('"reusedPages":4'));
+      if (limited) {
+        assert.ok(log.includes("/v1/agents/:id/conversation-page"));
+        for (const field of ["prepareMs", "exchangeMs", "finishMs", "inFlight", "serverMs", "wireMs"])
+          assert.ok(log.includes(field));
+      }
+      for (const secret of [hostId, source.id, init.ticket, sessionId, "item-", messages[0]?.id ?? "missing"])
+        assert.ok(!log.includes(secret));
+      return { roundTripMs, kbps, burst, first, cursor, repeat, changed, unread };
+    } finally {
+      stopLog();
+      hostAgents.readConversationPageFor = original;
+      await Effect.runPromise(client.stop());
+    }
   });
 
   report.passed = report.steps.every((entry) => entry.passed);

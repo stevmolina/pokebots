@@ -60,6 +60,7 @@ import { errorReference, referenceFrom } from "@pokebots/user-errors/reference";
 import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Result, Schema, Scope, Semaphore } from "effect";
 import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { canInflateResponses, capabilityListKey, inflateRpcBody } from "./compact-rpc";
+import { ConversationPageReuse, type PageRead } from "./conversation-page-reuse";
 import { createEd25519Identity, type Ed25519Identity, signEd25519, verifyEd25519Pem } from "./ed25519";
 import {
   filterIncomingSdpCandidates,
@@ -125,7 +126,14 @@ import {
 } from "./remote-path-check";
 import { startRemoteRequestDeadline } from "./remote-recovery";
 import { createTeamRequestId } from "./request-id";
-import { evaluateSlowRpc, formatSlowRpcSummary, parseServerTimingMs, utf8ByteLength } from "./slow-call-timing";
+import {
+  evaluateSlowRpc,
+  formatSlowRpcSummary,
+  parseServerTimingMs,
+  RpcSample,
+  utf8ByteLength,
+  WebRtcCallTiming,
+} from "./slow-call-timing";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "./webrtc-framing";
 
 // A type, not an interface: the command crosses the native/DOM bridge as JSON.
@@ -384,6 +392,7 @@ export interface RemoteTeamDiagnostic {
     | "ice-recovery"
     | "channels-open"
     | "authenticated"
+    | "rpc-sample"
     | "slow-rpc"
     | "stalled"
     | "failed";
@@ -448,13 +457,12 @@ type ChannelKind = "rpc" | "events" | "files" | "desktop";
 type RpcChannel = RpcChannelLane;
 
 interface PendingRequest {
+  pageRead: PageRead;
   method: string;
   path: string;
   channel: RpcChannel;
-  startedAt: number;
-  reqBytes: number;
+  timing: WebRtcCallTiming;
   bufferedBytes: number;
-  reportedSlow: boolean;
   resolve: (value: { status: number; body: TeamProtocolV2Json }) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -462,6 +470,8 @@ interface PendingRequest {
 }
 
 interface PeerState {
+  sample: RpcSample;
+  pages: ConversationPageReuse;
   generation: number;
   hostId: string;
   hostPublicKey: string;
@@ -1350,6 +1360,8 @@ export function createRemoteTeamPeer(
         remoteCandidates: new Set(),
         hostProtocol: hostProtocols.get(hostId),
         integrationAuthorization: new IntegrationAuthorization(),
+        sample: new RpcSample(),
+        pages: new ConversationPageReuse(),
         hostCapabilities: undefined,
         iceRestarts: 0,
         iceRestartSentAt: null,
@@ -2128,7 +2140,6 @@ export function createRemoteTeamPeer(
         const pending = pendingRequests.get(frame.requestId);
         if (!pending) return;
         pending.profile?.responded(data);
-        pending.reportedSlow = true;
         const serverMs =
           "result" in frame && isDynamicRecord(frame.result) && isDynamicRecord(frame.result.headers)
             ? parseServerTimingMs(frame.result.headers)
@@ -2139,19 +2150,13 @@ export function createRemoteTeamPeer(
             : isDynamicRecord(frame.result) && isNumber(frame.result.status)
               ? frame.result.status
               : null;
-        const slowRpc = evaluateSlowRpc({
-          method: pending.method,
-          path: pending.path,
-          transport: "webrtc",
-          totalMs: performance.now() - pending.startedAt,
+        pending.timing.arrived(
+          performance.now(),
+          utf8ByteLength(data),
           serverMs,
-          reqBytes: pending.reqBytes,
-          resBytes: utf8ByteLength(data),
-          status: rpcStatus,
-          ok: !("error" in frame) && rpcStatus !== null && rpcStatus < 400,
-          bufferedBytes: pending.bufferedBytes,
-        });
-        if (slowRpc) diagnose(state, "slow-rpc", formatSlowRpcSummary(slowRpc));
+          rpcStatus,
+          "result" in frame && isDynamicRecord(frame.result) && frame.result.samePage !== undefined,
+        );
         // The host's code names its operation. Its text stays the message, as before.
         if ("error" in frame)
           pending.reject(referenced(frame.error.message, referenceFrom("host", frame.error.status, frame.error.code)));
@@ -2170,6 +2175,9 @@ export function createRemoteTeamPeer(
           );
         } else {
           const status = frame.result.status;
+          const { pageTag, samePage } = frame.result;
+          const restore = (body: TeamProtocolV2Json) =>
+            pending.pageRead ? pending.pageRead.restore(status, body, pageTag, samePage) : body;
           const compressed = compressedRpcResult(frame.result);
           if (compressed) {
             // The body inflates beside this chain, so the frames behind it do not wait for the stream.
@@ -2177,7 +2185,9 @@ export function createRemoteTeamPeer(
             const requestId = frame.requestId;
             void runPeerEffect(
               Effect.gen(function* () {
-                const inflated = yield* peerCall(() => inflateRpcBody(compressed.deflated)).pipe(Effect.result);
+                const inflated = yield* peerCall(() => inflateRpcBody(compressed.deflated).then(restore)).pipe(
+                  Effect.result,
+                );
                 if (state.closed || peer !== state || pendingRequests.get(requestId) !== pending) return;
                 // A body that does not inflate fails its own request, not the connection.
                 if (Result.isFailure(inflated)) pending.reject(inflated.failure);
@@ -2188,7 +2198,8 @@ export function createRemoteTeamPeer(
             ).catch((error) => failPeer(state, error, actions));
             return;
           }
-          yield* resolveRpcAnswer(state, pending, status, frame.result.body);
+          const received = frame.result.body;
+          yield* resolveRpcAnswer(state, pending, status, yield* peerDecode(() => restore(received)));
         }
         // Keep the request registered until decoding succeeds, so failPeer can
         // reject the caller if a malformed response tears down the connection.
@@ -2348,6 +2359,7 @@ export function createRemoteTeamPeer(
         if (state && (method === "GET" || method === "HEAD")) state.needsResync = true;
         return yield* new RemotePeerError({ message: sourceText("error.remote.selectedServerOffline") });
       }
+      const requestStart = performance.now();
       const checksConnection = method === "GET" && path === TEAM_API_ROUTES.compatibility;
       const protocolRead = checksConnection ? Deferred.makeUnsafe<void>() : null;
       if (protocolRead) state.hostProtocolRead = protocolRead;
@@ -2437,6 +2449,7 @@ export function createRemoteTeamPeer(
         // compact-rpc-v1: a list goes in full once per channel on each connection, so `rpc` and
         // `rpc-bulk` cannot race on the same capability key.
         const capabilitiesKey = state.compactRpc ? capabilityListKey(capabilityProtocol) : null;
+        const pageRead = state.pages.begin(method, path, state.hostCapabilities);
         const sendRpcOnChannel = (rpcChannel: RpcChannel) => {
           const sentKey = capabilitiesKey === null ? null : `${rpcChannel}:${capabilitiesKey}`;
           const listSent = sentKey !== null && state.sentCapabilityKeys.has(sentKey);
@@ -2454,6 +2467,7 @@ export function createRemoteTeamPeer(
                   ...(bodyTransferId && upload ? { bodyTransferId, contentType: upload.mimeType } : {}),
                   ...(listSent ? {} : teamCapabilityLists(capabilityProtocol, sentCapabilities)),
                   ...(capabilitiesKey === null ? {} : { capabilitiesKey }),
+                  ...(pageRead ? { pageTag: pageRead.pageTag } : {}),
                   ...(state.compactRpc && canInflateResponses() ? { compressResponse: true } : {}),
                 },
               }),
@@ -2519,14 +2533,14 @@ export function createRemoteTeamPeer(
                 const resolve = (value: { status: number; body: TeamProtocolV2Json }) =>
                   Deferred.doneUnsafe(answer, Effect.succeed(value));
                 const pending: PendingRequest = {
+                  pageRead,
                   method,
                   path,
                   channel: rpcChannel,
-                  startedAt: performance.now(),
-                  reqBytes: utf8ByteLength(payload),
+                  timing: new WebRtcCallTiming(requestStart),
                   bufferedBytes:
                     (rpcChannel === "rpc-bulk" ? state.bulkChannel : state.channels.rpc)?.bufferedAmount ?? 0,
-                  reportedSlow: false,
+
                   resolve,
                   reject,
                   profile: startRemoteRequest(method, path, payload),
@@ -2547,6 +2561,7 @@ export function createRemoteTeamPeer(
                         ),
                 };
                 pendingRequests.set(requestId, pending);
+                pending.timing.send(rpcChannel, utf8ByteLength(payload), pendingRequests.size);
                 return pending;
               }),
               () =>
@@ -2573,22 +2588,16 @@ export function createRemoteTeamPeer(
                 Effect.sync(() => {
                   clearTimeout(pending.timer);
                   pendingRequests.delete(requestId);
-                  if (!pending.reportedSlow && Exit.isFailure(exit)) {
-                    pending.reportedSlow = true;
-                    const slowRpc = evaluateSlowRpc({
-                      method: pending.method,
-                      path: pending.path,
-                      transport: "webrtc",
-                      totalMs: performance.now() - pending.startedAt,
-                      serverMs: null,
-                      reqBytes: pending.reqBytes,
-                      resBytes: 0,
-                      status: null,
-                      ok: false,
-                      bufferedBytes: pending.bufferedBytes,
-                    });
-                    if (slowRpc) diagnose(state, "slow-rpc", formatSlowRpcSummary(slowRpc));
-                  }
+                  const call = pending.timing.finish(
+                    pending.method,
+                    pending.path,
+                    Exit.isSuccess(exit),
+                    pending.bufferedBytes,
+                  );
+                  const slowRpc = evaluateSlowRpc(call);
+                  if (slowRpc) diagnose(state, "slow-rpc", formatSlowRpcSummary(slowRpc));
+                  const batch = state.sample.record(call);
+                  if (batch) diagnose(state, "rpc-sample", JSON.stringify(batch));
                   pending.profile?.end(exit);
                 }),
             );
@@ -3047,6 +3056,7 @@ export function createRemoteTeamPeer(
       peer = null;
       generation += 1;
       if (!state) return;
+      state.pages.clear();
       state.closed = true;
       state.abort.abort();
       if (state.reconnectTimer !== null) clearTimeout(state.reconnectTimer);

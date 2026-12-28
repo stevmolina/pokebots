@@ -13,6 +13,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import type { RemoteTeamDirectoryClient } from "@pokebots/team-client";
 import { runTeamEffect } from "@pokebots/team-client";
 import { bytesToBase64 } from "@pokebots/team-client/base64";
+import { hashServerId } from "@pokebots/team-client/connection-log";
 import {
   createRemoteCommandMailbox,
   type RemoteDownloadProgress,
@@ -27,7 +28,9 @@ import {
   type RemoteUploadProgress,
 } from "@pokebots/team-client/remote-peer";
 import { remoteWorkspaceReadTimeout } from "@pokebots/team-client/remote-recovery";
+import { sanitizeTimingRoute } from "@pokebots/team-client/slow-call-timing";
 import { referenceFrom } from "@pokebots/user-errors";
+import { safeReference } from "@pokebots/user-errors/reference";
 import type { DOMProps } from "expo/dom";
 import * as Crypto from "expo-crypto";
 import { File, FileMode } from "expo-file-system";
@@ -43,7 +46,7 @@ import type {
   RemoteDesktopRelayCommand,
   RemoteDesktopRelayEvent,
 } from "@/features/remote-desktop/model/remote-desktop-relay";
-import { supportLog, supportLogUrl } from "@/features/support/model/support-log";
+import { supportLog } from "@/features/support/model/support-log";
 import { KEPT_PATH_PROBE_MS } from "@/features/workspace/model/connection-waits";
 import type { PeerHintCache, PeerHints } from "@/features/workspace/model/peer-hints";
 import { InactiveRequestError } from "@/features/workspace/model/pending-approvals";
@@ -331,21 +334,24 @@ export const RemoteTeamTransport = memo(
           download?: RemoteDownloadWatch,
         ): Promise<T> => {
           const started = Date.now();
-          const send = () =>
-            enqueue(
+          let queueMs = 0;
+          const send = () => {
+            queueMs = Math.max(0, Date.now() - started);
+            return enqueue(
               { type: "request", method, path, body, upload, largeDownload, downloadSize: download?.size },
               onUploadProgress,
               download?.onProgress,
             );
+          };
           const result = await (isBackgroundRead(method, path) ? backgroundLane(send) : send());
           // Method, path, status and time only. Never the body or the upload.
-          const request = `${hostIdRef.current ?? "unknown server"} ${method} ${supportLogUrl(path)}`;
-          const time = `(${Date.now() - started} ms)`;
+          const request = `${hashServerId(hostIdRef.current ?? "")} ${method} ${sanitizeTimingRoute(path)}`;
+          const time = `(${Date.now() - started} ms, queueMs=${queueMs})`;
           if (!result.ok)
             supportLog.add(
               "warn",
               "connection",
-              `${request} -> failed: ${result.error ?? "no error"}${result.reference ? ` [${result.reference}]` : ""} ${time}`,
+              `${request} -> failed [${safeReference(result.reference) ?? "unknown"}] ${time}`,
             );
           else
             supportLog.add(
@@ -550,7 +556,7 @@ export const RemoteTeamTransport = memo(
         supportLog.add(
           step === "failed" || step === "stalled" || step === "signal-error" || step === "slow-rpc" ? "warn" : "info",
           "connection",
-          `${hostId} peer ${step}${detail ? `: ${detail}` : ""}`,
+          `${hashServerId(hostId)} peer ${step}${detail ? `: ${detail}` : ""}`,
         ),
       onNetworkRestored: async () => latest.current.props.onNetworkRestored?.(),
       onTeamEvent: async (hostId: string, event: RemoteTeamEvent) => latest.current.props.onTeamEvent(hostId, event),
