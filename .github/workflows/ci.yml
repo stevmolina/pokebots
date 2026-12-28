@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming)-'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -1572,6 +1572,18 @@ jobs:
         with:
           name: chat-scroll-streaming
           path: .openbot-build/chat-scroll-streaming-e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Check that an answer shows as it arrives
+        run: bun scripts/show-answers-e2e.ts --static-root=storybook-static
+
+      - name: Upload live answer proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: show-answers
+          path: .openbot-build/show-answers-e2e/
           include-hidden-files: true
           if-no-files-found: ignore
 
