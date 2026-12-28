@@ -148,7 +148,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* What it is, always grey: only the words after it carry the state. */
+/* Only the words after the number carry the state. */
 .pull-tag {
   display: inline-flex;
   flex: none;
@@ -428,7 +428,7 @@
   border-radius: var(--pokebots-radius-lg);
   background: color-mix(in srgb, var(--pokebots-text-primary) 4%, var(--pokebots-bg-canvas));
   font-family: var(--pokebots-font-mono);
-  font-size: 12px;
+  font-size: var(--pokebots-text-sm);
   line-height: 19px;
 }
 .pull-line {
@@ -533,7 +533,7 @@
   bottom: calc(var(--pokebots-control-sm) / -2);
   inset-inline-start: calc(var(--pokebots-control-sm) / 2 - 1px);
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--pokebots-radius-pill);
   background: var(--pokebots-bg-control-active);
   content: "";
 }
