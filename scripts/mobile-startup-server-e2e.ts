@@ -110,6 +110,7 @@ plugin({
     build.onResolve({ filter: /^@\// }, ({ path }) => ({ path: require.resolve(join(MOBILE_SRC, path.slice(2))) }));
     const replace = (filter: RegExp, exports: OnLoadResultObject["exports"]) =>
       build.onLoad({ filter }, () => ({ loader: "object", exports }));
+    replace(/react-native[/\\]index\.js$/, { Platform: { OS: "ios", isPad: false } });
     replace(/components[/\\]remote-team-transport\.tsx$/, { RemoteTeamTransport: FakeTransport });
     replace(/analytics[/\\]mobile-analytics\.ts$/, {
       mobileAnalytics: { scope: () => ({ track: () => undefined }), track: () => undefined, retryReports: () => {} },

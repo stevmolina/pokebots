@@ -1334,6 +1334,18 @@ jobs:
       - name: Validate the remote Compose files
         run: bun run remote:check:compose
 
+      - name: Check mobile startup and server fallback times
+        if: ${{ !cancelled() }}
+        run: bun scripts/mobile-startup-server-e2e.ts
+
+      - name: Upload the mobile startup report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-startup-server-e2e
+          path: .openbot-build/mobile-startup-server-e2e/report.json
+          if-no-files-found: ignore
+
       # The page that the iOS share extension runs, driven in the runner's Chrome as the extension's
       # web view does. Then the update server of the mobile app on a local bucket, asked for updates
       # as a phone does. Both ran on their own runners before; they need no device or external service.
