@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "チャットを切り替え: {title}",
   "conversation.chats.othersAsk": "ほかのチャットに対応待ちまたは新しい返信があります",
   "conversation.chats.bringBack": "元に戻す",
-  "conversation.chats.state.interrupted": "中断",
   "conversation.sessions.new": "新しいチャット",
   "conversation.sessions.main": "メインチャット",
   "conversation.sessions.actions": "{title} の操作",

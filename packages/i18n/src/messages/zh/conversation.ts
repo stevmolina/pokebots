@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "切换对话：{title}",
   "conversation.chats.othersAsk": "其他对话需要你处理或有新回复",
   "conversation.chats.bringBack": "重新打开",
-  "conversation.chats.state.interrupted": "已中断",
   "conversation.sessions.new": "新对话",
   "conversation.sessions.main": "主对话",
   "conversation.sessions.actions": "{title} 的操作",

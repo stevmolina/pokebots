@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "Zmień czat: {title}",
   "conversation.chats.othersAsk": "Inne czaty czekają na ciebie lub mają nowe odpowiedzi",
   "conversation.chats.bringBack": "Przywróć",
-  "conversation.chats.state.interrupted": "Przerwany",
   "conversation.sessions.new": "Nowy czat",
   "conversation.sessions.main": "Główny czat",
   "conversation.sessions.actions": "Akcje dla {title}",

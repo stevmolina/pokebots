@@ -94,7 +94,6 @@ export const messages = {
   "conversation.chats.switch": "채팅 전환: {title}",
   "conversation.chats.othersAsk": "다른 채팅에 확인할 항목이나 새 답장이 있습니다",
   "conversation.chats.bringBack": "다시 열기",
-  "conversation.chats.state.interrupted": "중단됨",
   "conversation.sessions.new": "새 채팅",
   "conversation.sessions.main": "메인 채팅",
   "conversation.sessions.actions": "{title} 작업",

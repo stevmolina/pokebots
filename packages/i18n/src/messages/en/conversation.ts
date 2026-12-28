@@ -102,7 +102,6 @@ export const messages = defineMessages("conversation", {
   "conversation.chats.switch": "Switch chat: {title}",
   "conversation.chats.othersAsk": "Other chats need you or have new replies",
   "conversation.chats.bringBack": "Bring back",
-  "conversation.chats.state.interrupted": "Interrupted",
   "conversation.sessions.new": "New chat",
   "conversation.sessions.main": "Main chat",
   "conversation.sessions.actions": "Actions for {title}",
