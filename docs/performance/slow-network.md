@@ -122,6 +122,44 @@ one processor and 2 GB. Compare a branch only with a run on the same computer. T
 In this baseline, the natural style showed an answer only when it was complete, and the web client held
 streamed text while it read the page of the chat. The parts of the answer had no type.
 
+### Comparison on 2026-12-28
+
+GitHub runners measured both versions, one after the other in the same job. "Before" is main at 4bd73a96b. "After" is
+main at 7c78ac99e, with #843, #844, #845 and other changes of that day. Each value is the 50th / 95th percentile in
+milliseconds. No text failed to show. These times are not comparable with the baseline above: the computer is faster.
+
+| Received text to painted text (120 parts) | Before | After |
+| --- | ---: | ---: |
+| web, local, natural | 877 / 1,563 | 28 / 33 |
+| web, local, classic | 280 / 342 | 27 / 32 |
+| web, slow, natural | 2,225 / 2,763 | 28 / 42 |
+| web, slow, classic | 2,561 / 2,876 | 27 / 40 |
+| desktop, local, natural | 882 / 1,577 | 24 / 34 |
+| desktop, local, classic | 284 / 397 | 25 / 34 |
+| desktop, slow, natural | 1,883 / 2,092 | 30 / 35 |
+| desktop, slow, classic | 317 / 666 | 30 / 35 |
+
+Opening a chat did not become faster:
+
+| Click to readable text | Before | After | Samples |
+| --- | ---: | ---: | ---: |
+| web, local, typical, warm | 141 / 164 | 148 / 167 | 120 |
+| web, local, typical, cold | 151 / 162 | 160 / 172 | 120 |
+| web, slow, typical, warm | 85 / 102 | 86 / 104 | 120 |
+| web, slow, typical, cold | 710 / 731 | 710 / 731 | 120 |
+| web, slow, large, warm | 91 / 109 | 92 / 110 | 40 |
+| web, slow, large, cold | 2,364 / 2,400 | 2,365 / 2,396 | 40 |
+| desktop, local, typical, warm | 68 / 81 | 66 / 82 | 120 |
+| desktop, local, typical, cold | 81 / 93 | 81 / 93 | 120 |
+| desktop, slow, typical, warm | 47 / 55 | 47 / 55 | 120 |
+| desktop, slow, typical, cold | 730 / 746 | 728 / 741 | 120 |
+| desktop, slow, large, warm | 35 / 45 | 36 / 46 | 40 |
+| desktop, slow, large, cold | 2,324 / 2,337 | 2,325 / 2,332 | 40 |
+
+In the reply baseline of the section above, the mock host did not put the live answer in the page of the chat. A real host
+saves each part before it sends it. On a slow link, each page read then removed the text, which a real host does not
+cause. This comparison uses a mock host that keeps the live answer.
+
 ## Diagnose an incident
 
 Use the same time range in the connection report and the desktop file

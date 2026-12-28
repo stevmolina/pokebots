@@ -222,6 +222,21 @@ export function createChatBenchHost(options: ChatBenchOptions) {
         const createdAt = new Date().toISOString();
         const marks: string[] = [];
         mock.emitAgentEvent({ type: "turn-started", agentId: id, threadId, turnId });
+        const message = {
+          id: messageId,
+          turnId,
+          author: "assistant",
+          source: "assistant",
+          itemType: "final_answer",
+          text: "",
+          createdAt,
+          status: "streaming",
+        } satisfies ConversationMessage;
+        // As a host, which saves each part before it sends it: a page read during the stream has the text so far.
+        mock.updateConversationSnapshot(id, (snapshot) => {
+          snapshot.activeTurnId = turnId;
+          snapshot.messages = [...snapshot.messages, message];
+        });
         let body = "";
         for (let chunk = 0; chunk < chunks; chunk += 1) {
           const mark = `R${padded(reply, 3)}-${padded(chunk, 3)}`;
@@ -243,17 +258,8 @@ export function createChatBenchHost(options: ChatBenchOptions) {
         mock.updateConversationSnapshot(id, (snapshot) => {
           snapshot.activeTurnId = null;
           snapshot.messages = [
-            ...snapshot.messages,
-            {
-              id: messageId,
-              turnId,
-              author: "assistant",
-              source: "assistant",
-              itemType: "final_answer",
-              text: body,
-              createdAt,
-              status: "completed",
-            },
+            ...snapshot.messages.filter((entry) => entry.id !== messageId),
+            { ...message, text: body, status: "completed" },
           ];
         });
         mock.emitAgentEvent({ type: "turn-completed", agentId: id, threadId, turnId, status: "completed" });
