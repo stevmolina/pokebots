@@ -357,7 +357,7 @@
     "test:provider-quiet-download": "bun scripts/provider-quiet-download-e2e.ts",
     "test:provider-runtime-remove": "bun scripts/provider-runtime-remove-e2e.ts",
     "test:provider-runtime-start-check": "bun scripts/provider-runtime-start-check-e2e.ts",
-    "test:provider-exit-session": "bun scripts/provider-exit-session-e2e.ts",
+    "test:provider-exit-session": "bun scripts/provider-exit-session-e2e.ts && bun run test:claude-process-crash",
     "test:codex-hung-app-server": "bun scripts/codex-hung-app-server-e2e.ts",
     "test:codex-midturn-compaction": "bun scripts/codex-midturn-compaction-e2e.ts",
     "test:codex-state-busy": "bun scripts/codex-state-busy-e2e.ts",

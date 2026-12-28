@@ -9,6 +9,9 @@
 //      after one continuation only.
 //   3. A crash of a new process before it sends anything, which also stops the shared Claude client:
 //      the same as check 1.
+//   4. A stream that ends with code 0 before its result: the turn continues once and the
+//      shared Claude client stays available for the next turn.
+//   5. A Stop followed by the end of the stream: the turn stays interrupted.
 // `bun run test:claude-process-crash`. Writes .openbot-build/claude-process-crash-e2e/report.json.
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -113,6 +116,15 @@ const turn = (message) => {
     finish(message, ${JSON.stringify(COMPLETE_ANSWER)});
     return;
   }
+  if (text.includes("stop-stream")) {
+    begin(message, "Waiting for Stop.");
+    return;
+  }
+  if (text.includes("end-stream")) {
+    begin(message, "First part of the answer.");
+    process.stdout.write("", () => process.exit(0));
+    return;
+  }
   if (text.includes("crash-at-start")) {
     crash();
     return;
@@ -137,9 +149,10 @@ process.stdin.on("data", (chunk) => {
     newline = buffer.indexOf("\\n");
     if (!line) continue;
     const message = JSON.parse(line);
-    if (message.type === "control_request")
+    if (message.type === "control_request") {
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
+      if (message.request?.subtype === "interrupt") process.stdout.write("", () => process.exit(0));
+    } else if (message.type === "user") turn(message);
   }
 });
 process.stdin.on("end", () => process.exit(0));
@@ -240,6 +253,9 @@ const report: {
   crashAfterText?: CaseResult;
   crashAtStart?: CaseResult;
   crashTwice?: CaseResult;
+  endedStream?: CaseResult;
+  afterEndedStream?: CaseResult;
+  stoppedStream?: CaseResult;
   passed: boolean;
   failures: string[];
   error?: string;
@@ -328,6 +344,13 @@ try {
     await waitFor(`the message "${text}" to reach the stand-in`, () =>
       standInLog().some((line) => line.prompt?.includes(text)),
     );
+    if (text === "stop-stream") {
+      const turnId = await waitFor(
+        "the open stream",
+        () => database.readConversationRuntime(agent.id, threadId).activeTurnId,
+      );
+      await runCauseEffect(agents.interrupt(agent.id, turnId));
+    }
     const delivery = await waitFor(`the message "${text}" to settle`, () => {
       const found = agents.listQueue(agent.id).deliveries.find((item) => item.text === text);
       return found && ["completed", "failed", "interrupted", "cancelled"].includes(found.status) && idle(agent.id)
@@ -379,6 +402,20 @@ try {
   // before it sends anything. That also stops the shared Claude client, which starts again.
   report.crashAtStart = await runCase("crash-at-start");
   check("crash at start", report.crashAtStart);
+  report.endedStream = await runCase("end-stream");
+  check("stream ended before the result", report.endedStream);
+  if (report.endedStream.providerErrors.length !== 0)
+    report.failures.push("The stream end stopped the shared Claude client.");
+  report.stoppedStream = await runCase("stop-stream");
+  if (
+    report.stoppedStream.status !== "interrupted" ||
+    report.stoppedStream.notes !== 0 ||
+    report.stoppedStream.providerErrors.length !== 0
+  )
+    report.failures.push("Stop did not end only the interrupted turn.");
+  report.afterEndedStream = await runCase("after-clean-exit");
+  if (report.afterEndedStream.status !== "completed")
+    report.failures.push("The next message did not complete after the stream end.");
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
