@@ -54,7 +54,7 @@ class Updater extends EventEmitter<{ status: [UpdateStatus] }> {
   setAutoDownload = () => Effect.void;
 }
 
-/** A night that is open, so the install switch makes its `timed` schedule. */
+/** A night that is open, so the install switch makes its schedule. */
 const openNight: NightWindow = { isOpen: () => true, msUntilNext: () => 60_000 };
 
 function host(options: { installedAgoMs: number | null; autoInstall?: boolean; night?: NightWindow }) {
@@ -73,7 +73,6 @@ function host(options: { installedAgoMs: number | null; autoInstall?: boolean; n
     log: () => undefined,
     pollMs: 5,
     graceMs: 1,
-    agentTimeMs: 20,
     night: options.night,
     lastInstalledAt: options.installedAgoMs === null ? null : Date.now() - options.installedAgoMs,
   });

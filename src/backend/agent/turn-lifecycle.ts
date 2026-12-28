@@ -173,8 +173,6 @@ const QUIET_REPEAT_POLL_MS = 1_000;
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
 /** The time added to a reset that a provider's text names, which rounds down to the minute. */
 const TEXT_RESET_MARGIN_MS = 60_000;
-/** A provider pauses for less than this between two pieces of one answer, and before it ends the turn. */
-const ANSWER_PAUSE_MS = 5_000;
 /**
  * The provider errors that move an agent set to switch without asking to its next backup model. Each
  * one can pass on another provider, account or model; a request the model refuses fails on each.
@@ -521,8 +519,6 @@ export class TurnLifecycle {
       failureReports: Set<string>;
       /** The time of the last provider notification that names this turn. */
       lastEventAt: number;
-      /** The time of the last piece of text to the user. Not set while the turn does another step. */
-      answerAt?: number;
       /** The provider started this turn itself, such as Claude after a background subagent ended. */
       unprompted: boolean;
       /** The background subagents whose reports this turn reads, with the turn that started each. */
@@ -841,13 +837,6 @@ export class TurnLifecycle {
     let earliest: number | null = null;
     for (const turn of this.#runningTurns.values()) earliest = Math.min(earliest ?? turn.startedAt, turn.startedAt);
     return earliest;
-  }
-
-  /** Whether a running turn writes text to the user now. */
-  writingAnswer(): boolean {
-    const since = Date.now() - ANSWER_PAUSE_MS;
-    for (const turn of this.#runningTurns.values()) if ((turn.answerAt ?? 0) > since) return true;
-    return false;
   }
 
   /** When the provider last reported anything for this agent since OpenBot started. */
@@ -1496,7 +1485,6 @@ export class TurnLifecycle {
     // Claude streams its thinking as message deltas on a commentary item, which is not an answer.
     const answers =
       notification.method === "item/agentMessage/delta" && delta.trim() !== "" && message.itemType !== "commentary";
-    if (answers && running) running.answerAt = Date.now();
     this.#markProduced(turnId, answers, delta.trim() !== "");
     // A delta can come before its `item/started`, so it can start the step.
     this.#traces.observe(
@@ -1674,8 +1662,6 @@ export class TurnLifecycle {
         if (itemId) this.#itemTurns.set(itemId, turnId);
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);
-        // Another step started, so the text before it is complete.
-        if (running && notification.method === "item/started" && item.type !== "agentMessage") delete running.answerAt;
         // Codex starts each turn with the echo of the user's message, which the model did not produce.
         // Counted, it blocked the one run again of each refused Codex turn (#9915). Claude completes
         // each failed turn with an empty answer, which is not output either: a session that Claude

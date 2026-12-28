@@ -773,7 +773,7 @@ export const messages = defineMessages("server", {
   "server.update.autoDownloadDescription": "{name} downloads each new version of Pokebots when it comes out.",
   "server.update.autoInstallTitle": "Install updates automatically",
   "server.update.autoInstallDescription":
-    "{name} installs the updates of a day together, once a night. Its agents continue after the restart, and members connect again automatically.",
+    "{name} installs the updates of a day together. It starts at night and waits until no work runs. Members connect again automatically.",
   "server.update.autoProvidersTitle": "Update providers automatically",
   "server.update.autoProvidersDescription":
     "When a newer version of a provider CLI that Pokebots downloaded is ready, Pokebots installs it. A running chat finishes first. Your own CLIs stay as they are.",
@@ -810,8 +810,7 @@ export const messages = defineMessages("server", {
   "server.update.dialog.declineApproval": "Deny and continue",
   "server.update.dialog.restartWaiting": "Waiting for {reasons} to finish.",
   "server.update.dialog.restartSoon": "The restart starts in a moment.",
-  "server.update.dialog.agentTime":
-    "Agents get 15 seconds to finish. Then the server restarts, and they continue by themselves.",
+  "server.update.dialog.agentTime": "The server restarts shortly, and the agents continue by themselves.",
   "server.update.dialog.restartRunning": "Starting Pokebots {version}…",
   "server.update.dialog.onlineStep": "Back online",
   "server.update.dialog.waitIdle": "Wait until agents are idle",
@@ -842,6 +841,7 @@ export const messages = defineMessages("server", {
   "server.update.reason.updateOperation": "another update step",
   "server.update.reason.initialization": "the start of Pokebots",
   "server.update.reason.backup": "the data backup",
+  "server.update.reason.backgroundWork": "background tasks",
   "server.update.reason.other": "other work",
   // A notice to every member when a joined server restarts into an update. {name} is the server.
   "server.restartNotice.waitingTitle": "{name} restarts to install an update",

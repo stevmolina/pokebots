@@ -626,7 +626,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} скачивает каждую новую версию Pokebots, как только она выходит.",
   "server.update.autoInstallTitle": "Устанавливать обновления автоматически",
   "server.update.autoInstallDescription":
-    "{name} устанавливает обновления за день вместе, один раз за ночь. Агенты продолжают работу после перезапуска, а участники подключаются снова автоматически.",
+    "{name} устанавливает обновления за день вместе. Установка начинается ночью и ждёт, пока не останется выполняющейся работы. Участники подключаются снова автоматически.",
   "server.update.autoProvidersTitle": "Обновлять провайдеров автоматически",
   "server.update.autoProvidersDescription":
     "Когда готова новая версия CLI провайдера, загруженного Pokebots, Pokebots устанавливает её. Текущий чат сначала завершается. Ваши собственные CLI не меняются.",
@@ -658,8 +658,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "Отклонить и продолжить",
   "server.update.dialog.restartWaiting": "Ожидание завершения: {reasons}.",
   "server.update.dialog.restartSoon": "Перезапуск скоро начнётся.",
-  "server.update.dialog.agentTime":
-    "У агентов есть 15 секунд, чтобы закончить. Затем сервер перезапустится, и они продолжат сами.",
+  "server.update.dialog.agentTime": "Сервер скоро перезапустится, и агенты продолжат сами.",
   "server.update.dialog.restartRunning": "Запуск Pokebots {version}…",
   "server.update.dialog.onlineStep": "Снова в сети",
   "server.update.dialog.waitIdle": "Дождаться, пока агенты освободятся",
@@ -688,6 +687,7 @@ export const messages = {
   "server.update.reason.updateOperation": "другой шаг обновления",
   "server.update.reason.initialization": "запуск Pokebots",
   "server.update.reason.backup": "резервное копирование данных",
+  "server.update.reason.backgroundWork": "фоновые задачи",
   "server.update.reason.other": "другая работа",
   "server.restartNotice.waitingTitle": "{name} перезапустится, чтобы установить обновление",
   "server.restartNotice.waitingVersionTitle": "{name} перезапустится, чтобы установить Pokebots {version}",

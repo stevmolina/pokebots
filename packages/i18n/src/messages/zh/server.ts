@@ -646,7 +646,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "{name} 会在 Pokebots 发布新版本时自动下载。",
   "server.update.autoInstallTitle": "自动安装更新",
   "server.update.autoInstallDescription":
-    "{name} 会将一天的更新合并，每晚安装一次。助手会在重启后继续工作，成员会自动重新连接。",
+    "{name} 会将一天的更新合并安装。安装从夜间开始，并等到没有任务在运行时进行。成员会自动重新连接。",
   "server.update.autoProvidersTitle": "自动更新提供方",
   "server.update.autoProvidersDescription":
     "当 Pokebots 下载的提供方 CLI 有新版本时，Pokebots 会安装它。进行中的聊天会先完成。您自己的 CLI 保持不变。",
@@ -677,7 +677,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "拒绝并继续",
   "server.update.dialog.restartWaiting": "正在等待{reasons}结束。",
   "server.update.dialog.restartSoon": "即将开始重启。",
-  "server.update.dialog.agentTime": "助手有 15 秒时间完成工作。之后服务器会重启，助手会自动继续。",
+  "server.update.dialog.agentTime": "服务器即将重启，助手会自动继续。",
   "server.update.dialog.restartRunning": "正在启动 Pokebots {version}…",
   "server.update.dialog.onlineStep": "恢复在线",
   "server.update.dialog.waitIdle": "等待助手空闲",
@@ -708,6 +708,7 @@ export const messages = {
   "server.update.reason.updateOperation": "另一个更新步骤",
   "server.update.reason.initialization": "Pokebots 启动过程",
   "server.update.reason.backup": "数据备份",
+  "server.update.reason.backgroundWork": "后台任务",
   "server.update.reason.other": "其他工作",
   // A notice to every member when a joined server restarts into an update. {name} is the server.
   "server.restartNotice.waitingTitle": "{name} 将重启以安装更新",

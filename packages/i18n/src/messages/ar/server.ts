@@ -755,7 +755,7 @@ export const messages = {
   "server.update.autoDownloadDescription": "ينزّل {name} كل إصدار جديد من Pokebots عند صدوره.",
   "server.update.autoInstallTitle": "تثبيت التحديثات تلقائيًا",
   "server.update.autoInstallDescription":
-    "يثبّت {name} تحديثات اليوم معًا مرة واحدة كل ليلة. يواصل وكلاؤه العمل بعد إعادة التشغيل، ويعيد الأعضاء الاتصال تلقائيًا.",
+    "يثبّت {name} تحديثات اليوم معًا. يبدأ ليلًا وينتظر حتى لا يبقى أي عمل قيد التشغيل. يعيد الأعضاء الاتصال تلقائيًا.",
   "server.update.autoProvidersTitle": "تحديث المزوّدين تلقائيًا",
   "server.update.autoProvidersDescription":
     "عندما يصبح إصدار أحدث من واجهة سطر أوامر مزوّد نزّلها Pokebots جاهزًا، يثبّته Pokebots. تنتهي المحادثة الجارية أولًا. تبقى واجهات سطر الأوامر الخاصة بك كما هي.",
@@ -787,7 +787,7 @@ export const messages = {
   "server.update.dialog.declineApproval": "رفض ومتابعة",
   "server.update.dialog.restartWaiting": "بانتظار انتهاء {reasons}.",
   "server.update.dialog.restartSoon": "تبدأ إعادة التشغيل بعد لحظات.",
-  "server.update.dialog.agentTime": "لدى الوكلاء 15 ثانية للانتهاء. ثم يعيد الخادم التشغيل ويتابعون من تلقاء أنفسهم.",
+  "server.update.dialog.agentTime": "سيعيد الخادم التشغيل قريبًا ويتابع الوكلاء من تلقاء أنفسهم.",
   "server.update.dialog.restartRunning": "جارٍ بدء Pokebots {version}…",
   "server.update.dialog.onlineStep": "العودة إلى الاتصال",
   "server.update.dialog.waitIdle": "الانتظار حتى يصبح الوكلاء خاملين",
@@ -816,6 +816,7 @@ export const messages = {
   "server.update.reason.updateOperation": "خطوة تحديث أخرى",
   "server.update.reason.initialization": "بدء Pokebots",
   "server.update.reason.backup": "النسخ الاحتياطي للبيانات",
+  "server.update.reason.backgroundWork": "المهام في الخلفية",
   "server.update.reason.other": "عمل آخر",
   "server.restartNotice.waitingTitle": "يُعاد تشغيل {name} لتثبيت تحديث",
   "server.restartNotice.waitingVersionTitle": "يُعاد تشغيل {name} لتثبيت Pokebots {version}",
