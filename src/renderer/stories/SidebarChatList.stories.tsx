@@ -421,12 +421,50 @@ export const SettledOpen: Story = {
   args: { ...workingChats, collapsedSectionIds: ["chat-section:settled:open"] },
 };
 
+/** Snoozed open: shows timed and indefinite (∞) snoozed chats with Bring back and right-click Snooze menu. */
+function SnoozedSidebar(props: Parameters<typeof Sidebar>[0]) {
+  const [stored, setStored] = createSignal<Record<string, SidebarThreadPreference>>({
+    "scout/main": { snoozed: { at: Date.now() - 60_000, until: Date.now() + 55 * 60_000 } },
+    "rebates/main": { snoozed: { at: Date.now() - 120_000, until: 8.64e15 } },
+  });
+  const key = (agentId: string, threadId: string) => `${agentId}/${threadId}`;
+  const preferences: SidebarActiveThreads = {
+    ...workingChats.activeThreads,
+    preference: (serverId, agentId, threadId) =>
+      stored()[key(agentId, threadId)] ?? workingChats.activeThreads.preference(serverId, agentId, threadId),
+    update: (serverId, agentId, threadId, patch) =>
+      setStored((current) => ({
+        ...current,
+        [key(agentId, threadId)]: {
+          ...(current[key(agentId, threadId)] ?? workingChats.activeThreads.preference(serverId, agentId, threadId)),
+          ...patch,
+        },
+      })),
+  };
+  return (
+    <>
+      <ChatSidebar {...props} activeThreads={preferences} onShortcut={storyShortcut} />
+      <Toaster />
+    </>
+  );
+}
+
+export const SnoozedOpen: Story = {
+  args: { ...workingChats, collapsedSectionIds: ["chat-section:snoozed:open"] },
+  render: (storyArgs) => <SettledArgs>{() => <SnoozedSidebar {...storyArgs} />}</SettledArgs>,
+};
+
 /** The keys of the two sidebar shortcuts, for the story only: the app routes them through its shortcut registry. */
 function storyShortcut(command: SidebarShortcut, run: () => boolean) {
   const onKey = (event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey)) return;
     const key = event.key.toLowerCase();
-    const match = command === "settleChat" ? key === "s" && event.shiftKey : key === "z" && !event.shiftKey;
+    const match =
+      command === "settleChat"
+        ? key === "s" && event.shiftKey
+        : command === "snoozeChat"
+          ? key === "h" && event.shiftKey
+          : key === "z" && !event.shiftKey;
     if (match && run()) event.preventDefault();
   };
   window.addEventListener("keydown", onKey);

@@ -45,6 +45,7 @@ import type { UsageLimitAskCardProps } from "@pokebots/ui/features/conversation/
 import type { ChatMessageAuthor } from "@pokebots/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
 import type { ComposerRunOnProps } from "@pokebots/ui/features/conversation/ComposerRunOn";
+import type { ConversationHeaderSnooze } from "@pokebots/ui/features/conversation/ConversationHeader";
 import type { ComposerGuest } from "@pokebots/ui/features/conversation/composer-picker";
 import type { SidePanelPane } from "@pokebots/ui/features/conversation/SidePanel";
 import type { AgentThreadOlderMessages } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
@@ -185,6 +186,8 @@ export interface ConversationChannelSettingsPaneProps {
 }
 
 export interface ConversationProps {
+  /** Snooze trigger for the open chat, shown in the conversation header. */
+  snooze?: ConversationHeaderSnooze | undefined;
   /** The messages of this server that wait for their turn, of each chat. */
   queueWaits?: AgentQueueWait[] | undefined;
   /** The steered messages of this server that a running turn did not read yet, of each chat. */

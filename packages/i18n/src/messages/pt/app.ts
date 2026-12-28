@@ -133,6 +133,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "Abrir o seletor de modelo",
   "app.shortcuts.pinChat": "Fixar ou desafixar a conversa",
   "app.shortcuts.settleChat": "Resolver a conversa",
+  "app.shortcuts.snoozeChat": "Adiar a conversa",
   "app.shortcuts.undoSettle": "Desfazer resolver",
   "app.shortcuts.historyBack": "Voltar",
   "app.shortcuts.historyForward": "Avançar",

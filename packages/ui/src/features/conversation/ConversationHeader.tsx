@@ -1,4 +1,19 @@
-import { Badge, Button, Clock3, History, Lock, Monitor, MotionTooltip, Plus, X } from "@pokebots/ui";
+import { THREAD_SNOOZE_PRESETS, type ThreadSnoozePreset } from "@pokebots/contracts/ipc";
+import {
+  AlarmClock,
+  Badge,
+  Button,
+  buttonVariants,
+  Clock3,
+  DropdownMenu,
+  History,
+  Lock,
+  Monitor,
+  MotionTooltip,
+  Plus,
+  RotateCcw,
+  X,
+} from "@pokebots/ui";
 import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { AgentAvatar } from "@pokebots/ui/features/agents/AgentAvatar";
@@ -6,9 +21,10 @@ import { agentAccessLockLabel } from "@pokebots/ui/features/agents/agent-access"
 import { PinnedMessages, type PinnedMessagesProps } from "@pokebots/ui/features/conversation/PinnedMessages";
 import { UnreadMessagesChip, type UnreadMessagesChipProps } from "@pokebots/ui/features/conversation/UnreadMessages";
 import { SidebarToggleButton } from "@pokebots/ui/features/sidebar/SidebarToggle";
+import { SNOOZE_PRESET_LABELS, snoozeRemainingTitle } from "@pokebots/ui/features/sidebar/sidebar-snooze";
 import { useText } from "@pokebots/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 
 export interface ConversationHeaderProps {
   agent: AgentProfile | null | undefined;
@@ -42,6 +58,8 @@ export interface ConversationHeaderProps {
    * phone and in a channel.
    */
   activity?: ConversationHeaderActivity | undefined;
+  /** Snooze trigger for the open chat. Shows a subtle dot while snoozed and offers presets + Bring back. */
+  snooze?: ConversationHeaderSnooze | undefined;
   /**
    * A phone chat. The header keeps the thread menu and hides New thread, the pin, and the side
    * panel button. Those actions are in the menu.
@@ -75,6 +93,13 @@ export interface ConversationHeaderActivity {
   onOpen: () => void;
 }
 
+export interface ConversationHeaderSnooze {
+  /** Active snooze end time (ms since epoch), or undefined when not snoozed. */
+  snoozedUntil?: number | undefined;
+  onSnooze: (preset: ThreadSnoozePreset) => void;
+  onUnsnooze: () => void;
+}
+
 export interface ConversationHeaderRemoteControl {
   enabled: boolean;
   active: boolean;
@@ -83,7 +108,8 @@ export interface ConversationHeaderRemoteControl {
 }
 
 export function ConversationHeader(props: ConversationHeaderProps) {
-  const { t } = useText();
+  const text = useText();
+  const { t } = text;
   return (
     <header
       class="window-drag conversation-header"
@@ -178,6 +204,49 @@ export function ConversationHeader(props: ConversationHeaderProps) {
           }}
         </Show>
         <Show when={props.agent && props.modelPicker}>{(picker) => <ProviderModelPicker {...picker()} />}</Show>
+        <Show when={props.agent && props.snooze && !props.phoneMenu ? props.snooze : undefined}>
+          {(snooze) => {
+            const label = () => {
+              const until = snooze().snoozedUntil;
+              return until ? snoozeRemainingTitle(until, Date.now(), text) : t("sidebar.snooze.menu");
+            };
+            return (
+              <DropdownMenu.Root modal={false} placement="bottom-end" gutter={4}>
+                <MotionTooltip content={label()} placement="bottom">
+                  <DropdownMenu.Trigger
+                    as="button"
+                    type="button"
+                    class={`${buttonVariants({ variant: "ghost" })} header-panel-toggle snooze-header-button no-drag`}
+                    aria-label={label()}
+                  >
+                    <AlarmClock aria-hidden="true" />
+                    <Show when={snooze().snoozedUntil}>
+                      <span class="remote-desktop-button-dot" aria-hidden="true" />
+                    </Show>
+                  </DropdownMenu.Trigger>
+                </MotionTooltip>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class="ui-action-menu agent-context-menu" aria-label={t("sidebar.snooze.menu")}>
+                    <Show when={snooze().snoozedUntil}>
+                      <DropdownMenu.Item onSelect={() => snooze().onUnsnooze()}>
+                        <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />
+                        <span>{t("conversation.chats.bringBack")}</span>
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Separator />
+                    </Show>
+                    <For each={THREAD_SNOOZE_PRESETS}>
+                      {(preset) => (
+                        <DropdownMenu.Item onSelect={() => snooze().onSnooze(preset)}>
+                          <span>{t(SNOOZE_PRESET_LABELS[preset])}</span>
+                        </DropdownMenu.Item>
+                      )}
+                    </For>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            );
+          }}
+        </Show>
         <Show when={props.activity}>
           {(activity) => {
             const label = () =>

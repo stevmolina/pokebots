@@ -28,6 +28,7 @@ import {
   decodeAgentPlanCardSettings,
   decodeAgentSpeedSettings,
   decodeHostTurnLimits,
+  isIndefiniteSnooze,
   LEGACY_RESPONSE_STYLE,
   type McpSignInState,
   parseThreadAutoArchiveSetting,
@@ -37,6 +38,8 @@ import {
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   STORAGE_CAPABILITY,
+  type ThreadSnoozePreset,
+  threadSnoozeUntil,
 } from "@pokebots/contracts/ipc";
 import type { PricingOrder } from "@pokebots/contracts/license";
 import type { MarketplaceListingLink } from "@pokebots/contracts/marketplace-links";
@@ -212,6 +215,7 @@ import { createBillingStore } from "@pokebots/ui/features/billing/billing-store"
 import { createLicenseStore } from "@pokebots/ui/features/billing/license-store";
 import { isConnectorId } from "@pokebots/ui/features/connectors/connectors";
 import { unloadedHistory } from "@pokebots/ui/features/conversation/ChatScrollRail";
+import type { ConversationHeaderSnooze } from "@pokebots/ui/features/conversation/ConversationHeader";
 import type { DiagramModelChoice } from "@pokebots/ui/features/diagrams/DiagramNewAgentCard";
 import { RoomsPanel } from "@pokebots/ui/features/rooms/RoomsPanel";
 import { LeaveServerDialog } from "@pokebots/ui/features/servers/LeaveServerDialog";
@@ -238,6 +242,12 @@ import {
 } from "@pokebots/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarPage, SidebarPages } from "@pokebots/ui/features/sidebar/sidebar-pages";
 import { accountMenuPageActions } from "@pokebots/ui/features/sidebar/sidebar-pages";
+import { SNOOZE_PRESET_LABELS } from "@pokebots/ui/features/sidebar/sidebar-snooze";
+import {
+  sidebarThreadSnoozePatch,
+  sidebarThreadUndoSettlePatch,
+  sidebarThreadUnsnoozePatch,
+} from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import type { SidebarView } from "@pokebots/ui/features/sidebar/sidebar-types";
 import { currentText, useText } from "@pokebots/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
@@ -3614,6 +3624,43 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   /** The thread that the conversation shows: the open side thread, or the agent's own chat. */
   const openThreadId = () => threads()?.open?.threadId;
+  const headerSnooze = createMemo((): ConversationHeaderSnooze | undefined => {
+    const agent = conversationAgent();
+    if (!agent) return undefined;
+    const serverId = server()?.id;
+    const threadId = openThreadId() ?? MAIN_THREAD_ID;
+    const pref = shelfPreferences.preference(serverId, agent.id, threadId);
+    const until = pref.snoozed?.until;
+    const snoozedUntil = until !== undefined && (isIndefiniteSnooze(until) || until > Date.now()) ? until : undefined;
+    return {
+      snoozedUntil,
+      onSnooze: (preset: ThreadSnoozePreset) => {
+        const now = Date.now();
+        const previous = shelfPreferences.preference(serverId, agent.id, threadId);
+        shelfPreferences.update(
+          serverId,
+          agent.id,
+          threadId,
+          sidebarThreadSnoozePatch({ phase: "done", eventAt: now, unread: false }, threadSnoozeUntil(preset, now), now),
+        );
+        toast.success(
+          currentText().t("sidebar.snooze.done", { preset: currentText().t(SNOOZE_PRESET_LABELS[preset]) }),
+          {
+            id: "sidebar-chat-snooze",
+            action: {
+              label: currentText().t("menu.undo"),
+              onClick: () => {
+                shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUndoSettlePatch(previous));
+              },
+            },
+          },
+        );
+      },
+      onUnsnooze: () => {
+        shelfPreferences.update(serverId, agent.id, threadId, sidebarThreadUnsnoozePatch());
+      },
+    };
+  });
   const browserTakeover = createMemo(() => {
     const agent = workspace.selected();
     if (!agent) return undefined;
@@ -5522,6 +5569,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               </Show>
               <Show when={agentChatOpen()}>
                 <Conversation
+                  snooze={headerSnooze()}
                   runtime={runtime}
                   onOpenMarketplace={openMarketplace}
                   connectors={connectors}

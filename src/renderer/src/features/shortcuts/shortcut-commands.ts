@@ -67,6 +67,7 @@ const OWNED_KEYS = [
   "openModelPicker",
   "pinChat",
   "settleChat",
+  "snoozeChat",
   "undoSettle",
 ] as const satisfies readonly (ShortcutId & AppShortcutCommand)[];
 

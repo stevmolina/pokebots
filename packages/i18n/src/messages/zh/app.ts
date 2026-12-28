@@ -135,6 +135,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "打开模型选择器",
   "app.shortcuts.pinChat": "固定或取消固定聊天",
   "app.shortcuts.settleChat": "将聊天归入已处理",
+  "app.shortcuts.snoozeChat": "延后处理聊天",
   "app.shortcuts.undoSettle": "撤销归入已处理",
   "app.shortcuts.historyBack": "后退",
   "app.shortcuts.historyForward": "前进",

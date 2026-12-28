@@ -135,6 +135,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "Otwórz wybór modelu",
   "app.shortcuts.pinChat": "Przypnij lub odepnij czat",
   "app.shortcuts.settleChat": "Zamknij czat",
+  "app.shortcuts.snoozeChat": "Odłóż czat",
   "app.shortcuts.undoSettle": "Cofnij zamknięcie",
   "app.shortcuts.historyBack": "Wstecz",
   "app.shortcuts.historyForward": "Dalej",

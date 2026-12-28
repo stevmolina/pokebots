@@ -133,6 +133,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "モデルピッカーを開く",
   "app.shortcuts.pinChat": "チャットをピン留め/解除",
   "app.shortcuts.settleChat": "チャットを片付ける",
+  "app.shortcuts.snoozeChat": "チャットをスヌーズ",
   "app.shortcuts.undoSettle": "片付けを元に戻す",
   "app.shortcuts.historyBack": "戻る",
   "app.shortcuts.historyForward": "進む",

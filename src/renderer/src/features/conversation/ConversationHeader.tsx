@@ -188,6 +188,7 @@ export function ConversationHeader() {
           : undefined
       }
       remoteControl={remoteControl()}
+      snooze={props.snooze}
       sessionsInPane={sessionsInPane()}
       phoneMenu={phoneMenu()}
       unread={unread()}

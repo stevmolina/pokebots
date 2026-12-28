@@ -68,6 +68,7 @@ export type ShortcutId =
   | "openModelPicker"
   | "pinChat"
   | "settleChat"
+  | "snoozeChat"
   | "undoSettle"
   | "shortcuts"
   | "toggleSidebar"
@@ -199,6 +200,13 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     group: "navigation",
     label: "app.shortcuts.settleChat",
     ...both([{ key: "s", mod: "primary", shift: true, inTextFields: true }]),
+  },
+  {
+    // Snoozes the open chat for 1 hour. Can be undone with ⌘Z.
+    id: "snoozeChat",
+    group: "navigation",
+    label: "app.shortcuts.snoozeChat",
+    ...both([{ key: "h", mod: "primary", shift: true, inTextFields: true }]),
   },
   {
     // Also in a text field: the handler takes ⌘Z only while a settle can be undone, else the typing undoes.

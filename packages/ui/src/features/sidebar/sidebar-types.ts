@@ -367,8 +367,8 @@ export interface SidebarProps {
  * The side threads of the agents. The bot list shows the latest under each row and a chevron shows them
  * all, and a longer hover on the row shows them in a card with a new thread item.
  */
-/** The shortcuts of the list: ⌘⇧S settles the open chat, ⌘Z undoes the last settle. */
-export type SidebarShortcut = "settleChat" | "undoSettle";
+/** The shortcuts of the list: ⌘⇧S settles the open chat, ⌘⇧H snoozes it, ⌘Z undoes the last settle or snooze. */
+export type SidebarShortcut = "settleChat" | "snoozeChat" | "undoSettle";
 
 export interface SidebarThreadPreferenceUpdate {
   serverId: string | undefined;

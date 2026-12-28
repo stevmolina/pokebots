@@ -137,6 +137,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "فتح منتقي النموذج",
   "app.shortcuts.pinChat": "تثبيت المحادثة أو إلغاء تثبيتها",
   "app.shortcuts.settleChat": "تسوية المحادثة",
+  "app.shortcuts.snoozeChat": "تأجيل المحادثة",
   "app.shortcuts.undoSettle": "التراجع عن التسوية",
   "app.shortcuts.historyBack": "رجوع",
   "app.shortcuts.historyForward": "للأمام",

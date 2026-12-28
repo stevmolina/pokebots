@@ -1,4 +1,10 @@
-import type { AgentTask } from "@pokebots/contracts/ipc";
+import {
+  type AgentTask,
+  decideThreadSettlement,
+  isIndefiniteSnooze,
+  THREAD_SNOOZE_INDEFINITE_UNTIL,
+  threadSnoozeUntil,
+} from "@pokebots/contracts/ipc";
 import type { AgentProfile } from "@pokebots/ui/data";
 import {
   retainReconnectingThread,
@@ -9,8 +15,10 @@ import {
   sidebarThreadActivity,
   sidebarThreadSettlePatch,
   sidebarThreadShelf,
+  sidebarThreadSnoozePatch,
   sidebarThreadUndoSettlePatch,
   sidebarThreadUnsettlePatch,
+  sidebarThreadUnsnoozePatch,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { describe, expect, it } from "vitest";
 import { machineAgentActivity, mergeAllMachinesSidebar } from "../servers/all-machines-sidebar";
@@ -201,6 +209,66 @@ describe("Snooze and Wake", () => {
       expect(sidebarThreadShelf(activity(phase, now, true), snoozed, now)).toBe("snoozed");
       expect(sidebarStaleThreadPatch({ activity: activity(phase, now, true), ...snoozed, now })).toBeUndefined();
     }
+  });
+
+  it("supports indefinite snooze until woken by the user or a needs-user event", () => {
+    const indefinite = sidebarThreadSnoozePatch(activity("done", now - 2000), THREAD_SNOOZE_INDEFINITE_UNTIL, now);
+    expect(indefinite.settledAt).toBeUndefined();
+    expect(indefinite.snoozed?.until).toBe(THREAD_SNOOZE_INDEFINITE_UNTIL);
+    expect(isIndefiniteSnooze(indefinite.snoozed?.until ?? 0)).toBe(true);
+    // Still snoozed a year later.
+    expect(sidebarThreadShelf(activity("done", now - 2000), indefinite, now + 365 * day)).toBe("snoozed");
+    expect(
+      sidebarStaleThreadPatch({ activity: activity("done", now - 2000), ...indefinite, now: now + 365 * day }),
+    ).toBeUndefined();
+    // Wakes on user message or needs-user event.
+    expect(sidebarThreadShelf({ ...activity("done", now - 2000), userAt: now + 1 }, indefinite, now + 1)).toBe("done");
+    expect(sidebarThreadShelf(activity("waiting", now + 1), indefinite, now + 1)).toBe("needs");
+    expect(sidebarThreadUnsnoozePatch()).toEqual({ snoozed: undefined });
+  });
+
+  it("computes preset snooze times and keeps indefinite snooze open in host settlement decisions", () => {
+    const morning = new Date(2026, 11, 6, 10, 0, 0, 0).getTime();
+    expect(threadSnoozeUntil("hour", morning)).toBe(morning + hour);
+    expect(threadSnoozeUntil("week", morning)).toBe(morning + 7 * day);
+    expect(threadSnoozeUntil("indefinite", morning)).toBe(THREAD_SNOOZE_INDEFINITE_UNTIL);
+    expect(new Date(threadSnoozeUntil("evening", morning)).getHours()).toBe(18);
+    expect(new Date(threadSnoozeUntil("evening", morning)).getDate()).toBe(6);
+    const lateEvening = new Date(2026, 11, 6, 19, 0, 0, 0).getTime();
+    expect(new Date(threadSnoozeUntil("evening", lateEvening)).getDate()).toBe(7);
+    expect(new Date(threadSnoozeUntil("tomorrow", morning)).getDate()).toBe(7);
+    expect(new Date(threadSnoozeUntil("tomorrow", morning)).getHours()).toBe(8);
+
+    const state = {
+      agentId: "a1",
+      threadId: "main",
+      snoozed: { at: now, until: THREAD_SNOOZE_INDEFINITE_UNTIL },
+      updatedAt: now,
+    };
+    const quiet = decideThreadSettlement({
+      state,
+      read: null,
+      idleMs: null,
+      facts: { agentId: "a1", threadId: "main", status: "completed", activityAt: now, userAt: now, completedAt: now },
+      now: now + 365 * day,
+    });
+    expect(quiet).toEqual({ kind: "none", dueAt: null, needsMerge: false });
+
+    const woken = decideThreadSettlement({
+      state,
+      read: null,
+      idleMs: null,
+      facts: {
+        agentId: "a1",
+        threadId: "main",
+        status: "needs-user",
+        activityAt: now + 1000,
+        userAt: now,
+        completedAt: null,
+      },
+      now: now + 1000,
+    });
+    expect(woken.kind).toBe("change");
   });
 });
 

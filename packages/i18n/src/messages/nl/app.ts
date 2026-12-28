@@ -133,6 +133,7 @@ export const messages = {
   "app.shortcuts.openModelPicker": "Modelkiezer openen",
   "app.shortcuts.pinChat": "Chat vastzetten of losmaken",
   "app.shortcuts.settleChat": "Chat afronden",
+  "app.shortcuts.snoozeChat": "Chat snoozen",
   "app.shortcuts.undoSettle": "Afronden ongedaan maken",
   "app.shortcuts.historyBack": "Terug",
   "app.shortcuts.historyForward": "Vooruit",

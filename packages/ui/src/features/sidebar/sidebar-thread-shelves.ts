@@ -1,3 +1,4 @@
+import { isIndefiniteSnooze } from "@pokebots/contracts/ipc";
 import {
   type ChatActivity,
   type ChatPhase,
@@ -170,13 +171,12 @@ export function activeThreadSnooze(
   now: number,
   serverDecides?: boolean,
 ): boolean {
+  if (!snoozed) return false;
+  const active = isIndefiniteSnooze(snoozed.until) || snoozed.until > now;
   // The host ends a snooze on new work; its start is from the host clock.
-  if (serverDecides) return snoozed !== undefined && snoozed.until > now;
+  if (serverDecides) return active;
   return (
-    snoozed !== undefined &&
-    snoozed.until > now &&
-    (activity.userAt ?? 0) <= snoozed.at &&
-    (!needsUser(activity.phase) || activity.eventAt <= snoozed.at)
+    active && (activity.userAt ?? 0) <= snoozed.at && (!needsUser(activity.phase) || activity.eventAt <= snoozed.at)
   );
 }
 
@@ -259,4 +259,18 @@ export function sidebarThreadUndoSettlePatch(previous: SidebarThreadPreference):
     reopenedAt: previous.reopenedAt,
     snoozed: previous.snoozed,
   };
+}
+
+/** What "Snooze" writes. Clears any settle and anchors `at` at the latest known activity so it holds immediately. */
+export function sidebarThreadSnoozePatch(
+  activity: SidebarThreadActivity,
+  until: number,
+  now: number,
+): SidebarThreadPreference {
+  return { snoozed: { at: latestThreadTime(activity, now), until }, settledAt: undefined };
+}
+
+/** What "Bring back" / "Unsnooze" writes. */
+export function sidebarThreadUnsnoozePatch(): SidebarThreadPreference {
+  return { snoozed: undefined };
 }
