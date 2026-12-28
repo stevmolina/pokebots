@@ -3,6 +3,7 @@ import {
   type AgentRuntimeSnapshot,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationPage,
+  type ConversationPageAnchor,
   type ConversationPageInfo,
   type ConversationReadState,
   type ConversationSnapshot,
@@ -1234,31 +1235,50 @@ const Conversation = createSimpleContext({
       updateConversation(agentId, trimToLatestPage);
     }
 
-    async function loadLatestAgentMessages(agentId: string): Promise<void> {
+    /**
+     * Reads a page that takes the place of the page the open chat waits for. The answer of that read is
+     * then dropped, so when this read fails, the chat reads its latest page again. Without that, a chat
+     * with no message yet loads for ever. Null when a newer read took over.
+     */
+    async function readReplacingPage(
+      agentId: string,
+      anchor: ConversationPageAnchor,
+      accept: (page: ConversationPage) => void = () => undefined,
+    ): Promise<ConversationPage | null> {
       const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
       conversationPageRequests.set(agentId, request);
-      const page = await conversationPort().agent.readConversationPage({
-        agentId,
-        anchor: { type: "latest" },
-        limit: 50,
-      });
-      if (!scopeIsCurrent() || conversationPageRequests.get(agentId) !== request) return;
-      applyConversationPage(page, "replace", "latest");
+      const isCurrent = () => scopeIsCurrent() && conversationPageRequests.get(agentId) === request;
+      const endDroppedRead = () => {
+        if (!conversations[agentId]?.loading) return false;
+        updateConversation(agentId, (conversation) => {
+          conversation.loading = false;
+        });
+        return true;
+      };
+      try {
+        const page = await conversationPort().agent.readConversationPage({ agentId, anchor, limit: 50 });
+        if (!isCurrent()) return null;
+        accept(page);
+        endDroppedRead();
+        return page;
+      } catch (error) {
+        if (isCurrent() && endDroppedRead() && activeAgentId() === agentId)
+          setAgentChatOpenRevision((current) => current + 1);
+        throw error;
+      }
+    }
+
+    async function loadLatestAgentMessages(agentId: string): Promise<void> {
+      const page = await readReplacingPage(agentId, { type: "latest" });
+      if (page) applyConversationPage(page, "replace", "latest");
     }
 
     async function loadAgentMessagePage(agentId: string, messageId: string): Promise<ConversationPage | null> {
-      const request = (conversationPageRequests.get(agentId) ?? 0) + 1;
-      conversationPageRequests.set(agentId, request);
-      const page = await conversationPort().agent.readConversationPage({
-        agentId,
-        anchor: { type: "around", messageId },
-        limit: 50,
+      const page = await readReplacingPage(agentId, { type: "around", messageId }, (candidate) => {
+        if (!candidate.messages.some((message) => message.id === messageId))
+          throw new Error(currentText().t("chat.messageUnavailable"));
       });
-      if (conversationPageRequests.get(agentId) !== request || !scopeIsCurrent()) return null;
-      if (!page.messages.some((message) => message.id === messageId)) {
-        throw new Error(currentText().t("chat.messageUnavailable"));
-      }
-      applyConversationPage(page, "replace", "around");
+      if (page) applyConversationPage(page, "replace", "around");
       return page;
     }
 

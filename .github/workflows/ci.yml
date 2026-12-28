@@ -104,7 +104,7 @@ jobs:
           lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status)|docker|remote)/'
           lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
           lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread)-'
+          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status)|remote|scripts)/'
           cat "$GITHUB_OUTPUT"
@@ -1571,6 +1571,19 @@ jobs:
         with:
           name: artifact-composer-e2e
           path: .openbot-build/artifact-composer-e2e/
+          if-no-files-found: ignore
+
+      # `--no-proof` leaves out the runs with one part broken: each builds the renderer again.
+      - name: Check that a chat never opens blank
+        run: bash .github/scripts/ci-retry.sh "Saved chats E2E" bun scripts/saved-chats-e2e.ts --no-proof
+
+      - name: Upload saved chats proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: saved-chats
+          path: .openbot-build/saved-chats/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # A pull request that fails `Check` or `Catalogs and ratchets` cannot merge, and the other jobs
