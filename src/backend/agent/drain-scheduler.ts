@@ -898,8 +898,11 @@ export class DrainScheduler {
     for (const taskId of this.#hooks.pendingRuntimeTaskIds(agentId))
       this.#hooks.followPendingTaskRuntime(agentId, taskId);
     if (movingAgent) return;
-    for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
-      if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
+    // One read of each lane for all of them: many waiting chats would otherwise read each other again.
+    this.#slots.round(() => {
+      for (const taskId of [...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)])
+        if (this.#mailbox.nextQueued(agentId, taskId)) this.#scheduleLane({ agentId, taskId }, false);
+    });
   }
 
   /** True when a move for a usage limit started: the move schedules the agent again when it ends. */
