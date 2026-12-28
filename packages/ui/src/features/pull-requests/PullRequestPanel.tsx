@@ -10,11 +10,13 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
   ExternalLink,
   GitMerge,
   GitPullRequest,
   MessageSquare,
   Play,
+  X,
 } from "../../icons";
 import { SlidingTabs } from "../../sliding-tabs";
 import { useText } from "../../text";
@@ -121,6 +123,7 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
   const { t } = useText();
   const [page, setPage] = createSignal<Page>("overview");
   const [checksOpen, setChecksOpen] = createSignal(false);
+  const [form, setForm] = createSignal<PullForm | null>(null);
   const key = () => pullRequestKey(props.pull);
   const showChecks = () => {
     setPage("overview");
@@ -139,16 +142,25 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
         >
           <ArrowLeft aria-hidden="true" />
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("conversation.pulls.github")}
-          title={t("conversation.pulls.github")}
-          onClick={() => props.onOpenLink(props.pull.url)}
-        >
-          <ExternalLink aria-hidden="true" />
-        </Button>
+        <div class="pull-crumbs-end">
+          <PullMenu
+            {...props}
+            onForm={(next) => {
+              setPage("overview");
+              setForm(next);
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("conversation.pulls.github")}
+            title={t("conversation.pulls.github")}
+            onClick={() => props.onOpenLink(props.pull.url)}
+          >
+            <ExternalLink aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       <div class="pull-scroll">
         <Verdict {...props} onShowChecks={showChecks} />
@@ -167,7 +179,13 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
         </SlidingTabs.Root>
         {/* Only the open page is in the DOM: a long diff costs nothing until someone looks at it. */}
         <Show when={page() === "overview"}>
-          <Overview {...props} checksOpen={checksOpen()} onChecks={() => setChecksOpen(!checksOpen())} />
+          <Overview
+            {...props}
+            checksOpen={checksOpen()}
+            onChecks={() => setChecksOpen(!checksOpen())}
+            form={form()}
+            onForm={setForm}
+          />
         </Show>
         <Show when={page() === "changes"}>
           <Changes {...props} />
@@ -181,6 +199,12 @@ function PullRequestDetail(props: PullRequestPanelProps & { pull: PullRequest })
 }
 
 type DetailProps = PullRequestPanelProps & { pull: PullRequest };
+type PullForm = "label" | "request" | "edit";
+type FormProps = { form: PullForm | null; onForm: (form: PullForm | null) => void };
+
+function pullEditable(props: DetailProps): boolean {
+  return props.pull.state === "open" && !!props.source.write?.() && !!props.source.update && !!props.pull.reviewers;
+}
 
 function failedNames(pull: PullRequest): string {
   return pull.checks
@@ -291,7 +315,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
   );
 }
 
-function Overview(props: DetailProps & { checksOpen: boolean; onChecks: () => void }) {
+function Overview(props: DetailProps & FormProps & { checksOpen: boolean; onChecks: () => void }) {
   const { t } = useText();
   const [full, setFull] = createSignal(false);
   const summary = createMemo(() => pullRequestSummary(props.pull.body));
@@ -670,23 +694,16 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
   );
 }
 
-function PullMetadata(props: DetailProps) {
+/** Every edit starts here, so the overview itself stays plain text. */
+function PullMenu(props: DetailProps & { onForm: (form: PullForm) => void }) {
   const { t } = useText();
-  const key = () => pullRequestKey(props.pull);
-  const editable = () =>
-    props.pull.state === "open" && !!props.source.write?.() && !!props.source.update && !!props.pull.reviewers;
-  const [form, setForm] = createSignal<"label" | "request" | "edit" | null>(null);
-  const [name, setName] = createSignal("");
-  const [draft, setDraft] = createSignal({ title: "", body: "", updatedAt: "" });
   const [copy, setCopy] = createSignal<"copied" | "failed" | null>(null);
-  const verdict = {
-    requested: t("conversation.pulls.requested"),
-    approved: t("conversation.pulls.approved"),
-    changes: t("conversation.pulls.needsChanges"),
-    commented: t("conversation.pulls.commented"),
-    dismissed: t("conversation.pulls.dismissed"),
-  };
   const command = () => `gh pr checkout ${props.pull.number} -R ${props.pull.repository}`;
+  createEffect(copy, (state) => {
+    if (state !== "copied") return;
+    const timer = window.setTimeout(() => setCopy(null), 2000);
+    return () => window.clearTimeout(timer);
+  });
   async function checkout() {
     try {
       await navigator.clipboard.writeText(command());
@@ -695,170 +712,178 @@ function PullMetadata(props: DetailProps) {
       setCopy("failed");
     }
   }
-  async function save() {
-    const action = form();
-    if (!action || !editable()) return;
-    const ok = await props.source.update?.(
-      key(),
-      action === "edit" ? { action, ...draft() } : { action, name: name().trim() },
-    );
-    if (ok) setForm(null);
-  }
   return (
-    <div class="pull-meta">
-      <Show when={props.pull.reviewers?.length || editable()}>
-        <div class="pull-meta-line">
-          <span>{t("conversation.pulls.reviewers")}</span>
-          <For each={props.pull.reviewers}>
-            {(r) => (
-              <span>
-                {r.name} · {verdict[r.state]}
-                <Show when={editable() && r.state === "requested" && !r.name.startsWith("@")}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${t("common.remove")} ${r.name}`}
-                    onClick={() => void props.source.update?.(key(), { action: "unrequest", name: r.name })}
-                  >
-                    ×
-                  </Button>
-                </Show>
-              </span>
-            )}
-          </For>
-          <Show when={editable()}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("conversation.pulls.askReviewer")}
-              onClick={() => {
-                setName("");
-                setForm("request");
-              }}
-            >
-              +
-            </Button>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.pull.labels.length || editable()}>
-        <div class="pull-meta-line">
-          <span>{t("conversation.pulls.labels")}</span>
-          <For each={props.pull.labels}>
-            {(label) => (
-              <span>
-                {label}
-                <Show when={editable()}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`${t("common.remove")} ${label}`}
-                    onClick={() => void props.source.update?.(key(), { action: "unlabel", name: label })}
-                  >
-                    ×
-                  </Button>
-                </Show>
-              </span>
-            )}
-          </For>
-          <Show when={editable()}>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("conversation.pulls.addLabel")}
-              onClick={() => {
-                setName("");
-                setForm("label");
-              }}
-            >
-              +
-            </Button>
-          </Show>
-        </div>
-      </Show>
-      <div class="pull-meta-line">
-        <Show when={editable()}>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              const { title, body, updatedAt } = props.pull;
-              setDraft({ title, body, updatedAt });
-              setForm("edit");
-            }}
-          >
-            {t("common.edit")}
-          </Button>
-        </Show>
-        <Button type="button" variant="ghost" title={command()} onClick={() => void checkout()}>
-          {copy() === "copied" ? t("common.copied") : t("conversation.pulls.checkout")}
-        </Button>
+    <>
+      <span class="pull-copied" role="status">
+        <Show when={copy() === "copied"}>{t("common.copied")}</Show>
         <Show when={copy() === "failed"}>
           <code>{command()}</code>
         </Show>
-      </div>
-      <Show when={form()}>
-        <form
-          class="pull-meta"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
+      </span>
+      <DropdownMenu.Root placement="bottom-end" gutter={4}>
+        <DropdownMenu.Trigger
+          class={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          aria-label={t("chat.actions.more")}
+          title={t("chat.actions.more")}
         >
-          <Show
-            when={form() === "edit"}
-            fallback={
-              <Input
-                aria-label={
-                  form() === "request" ? t("conversation.pulls.askReviewer") : t("conversation.pulls.addLabel")
-                }
-                placeholder={
-                  form() === "request" ? t("conversation.pulls.askReviewer") : t("conversation.pulls.addLabel")
-                }
-                maxlength={form() === "request" ? 39 : 50}
-                value={name()}
-                onInput={(e) => setName(e.currentTarget.value)}
-              />
-            }
-          >
-            <Input
-              aria-label={t("conversation.pulls.title")}
-              maxlength={256}
-              value={draft().title}
-              onInput={(e) => setDraft({ ...draft(), title: e.currentTarget.value })}
-            />
-            <Textarea
-              aria-label={t("conversation.pulls.description")}
-              rows={5}
-              maxlength={65536}
-              value={draft().body}
-              onInput={(e) => setDraft({ ...draft(), body: e.currentTarget.value })}
-            />
+          <Ellipsis aria-hidden="true" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content>
+            <Show when={pullEditable(props)}>
+              <DropdownMenu.Item onSelect={() => props.onForm("edit")}>{t("common.edit")}</DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => props.onForm("request")}>
+                {t("conversation.pulls.reviewers")}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => props.onForm("label")}>
+                {t("conversation.pulls.labels")}
+              </DropdownMenu.Item>
+            </Show>
+            <DropdownMenu.Item onSelect={() => void checkout()}>{t("conversation.pulls.checkout")}</DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </>
+  );
+}
+
+function PullMetadata(props: DetailProps & FormProps) {
+  const { t } = useText();
+  const verdict = {
+    requested: t("conversation.pulls.requested"),
+    approved: t("conversation.pulls.approved"),
+    changes: t("conversation.pulls.needsChanges"),
+    commented: t("conversation.pulls.commented"),
+    dismissed: t("conversation.pulls.dismissed"),
+  };
+  const form = () => (pullEditable(props) ? props.form : null);
+  return (
+    <>
+      <Show when={(props.pull.reviewers?.length || props.pull.labels.length) && !form()}>
+        <dl class="pull-meta">
+          <Show when={props.pull.reviewers?.length}>
+            <dt>{t("conversation.pulls.reviewers")}</dt>
+            <dd>
+              <For each={props.pull.reviewers}>
+                {(reviewer) => (
+                  <span>
+                    {reviewer.name} · {verdict[reviewer.state]}
+                  </span>
+                )}
+              </For>
+            </dd>
           </Show>
-          <div class="pull-meta-line">
-            <Button
-              type="submit"
-              disabled={
-                !editable() ||
-                (form() === "edit"
-                  ? !draft().title.trim()
-                  : form() === "request"
-                    ? !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name().trim())
-                    : !name().trim() || /^\.{1,2}$/u.test(name().trim()))
-              }
-            >
-              {form() === "edit" ? t("common.save") : t("common.add")}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setForm(null)}>
-              {t("common.cancel")}
-            </Button>
-          </div>
-        </form>
+          <Show when={props.pull.labels.length}>
+            <dt>{t("conversation.pulls.labels")}</dt>
+            <dd>
+              <For each={props.pull.labels}>{(label) => <span>{label}</span>}</For>
+            </dd>
+          </Show>
+        </dl>
       </Show>
-    </div>
+      <Show when={form()} keyed>
+        {(kind) => <PullEditForm {...props} kind={kind} onClose={() => props.onForm(null)} />}
+      </Show>
+    </>
+  );
+}
+
+function PullEditForm(props: DetailProps & { kind: PullForm; onClose: () => void }) {
+  const { t } = useText();
+  const key = () => pullRequestKey(props.pull);
+  const { kind } = props;
+  const { title, body, updatedAt } = props.pull;
+  const [draft, setDraft] = createSignal({ title, body, updatedAt });
+  const [name, setName] = createSignal("");
+  const label = () => (kind === "request" ? t("conversation.pulls.askReviewer") : t("conversation.pulls.addLabel"));
+  /** A team or a finished review cannot be taken back from here. */
+  const removable = () =>
+    kind === "label"
+      ? props.pull.labels
+      : (props.pull.reviewers ?? [])
+          .filter((r) => r.state === "requested" && !r.name.startsWith("@"))
+          .map((r) => r.name);
+  const valid = () => {
+    const value = name().trim();
+    if (kind === "edit") return !!draft().title.trim();
+    if (kind === "request") return /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(value);
+    return !!value && !/^\.{1,2}$/u.test(value);
+  };
+  async function save() {
+    if (!valid()) return;
+    if (kind === "edit") {
+      if (await props.source.update?.(key(), { action: "edit", ...draft() })) props.onClose();
+    } else if (await props.source.update?.(key(), { action: kind, name: name().trim() })) setName("");
+  }
+  return (
+    <form
+      class="pull-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <Show
+        when={kind === "edit"}
+        fallback={
+          <>
+            <Show when={removable().length}>
+              <div class="pull-chips">
+                <For each={removable()}>
+                  {(item) => (
+                    <span class="pull-chip">
+                      {item}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`${t("common.remove")} ${item}`}
+                        onClick={() =>
+                          void props.source.update?.(key(), {
+                            action: kind === "label" ? "unlabel" : "unrequest",
+                            name: item,
+                          })
+                        }
+                      >
+                        <X aria-hidden="true" />
+                      </Button>
+                    </span>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <Input
+              aria-label={label()}
+              placeholder={label()}
+              maxlength={kind === "request" ? 39 : 50}
+              value={name()}
+              onInput={(event) => setName(event.currentTarget.value)}
+            />
+          </>
+        }
+      >
+        <Input
+          aria-label={t("conversation.pulls.title")}
+          maxlength={256}
+          value={draft().title}
+          onInput={(event) => setDraft({ ...draft(), title: event.currentTarget.value })}
+        />
+        <Textarea
+          aria-label={t("conversation.pulls.description")}
+          rows={8}
+          maxlength={65536}
+          value={draft().body}
+          onInput={(event) => setDraft({ ...draft(), body: event.currentTarget.value })}
+        />
+      </Show>
+      <div class="pull-form-actions">
+        <Button type="submit" disabled={!valid()}>
+          {kind === "edit" ? t("common.save") : t("common.add")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => props.onClose()}>
+          {kind === "edit" ? t("common.cancel") : t("common.done")}
+        </Button>
+      </div>
+    </form>
   );
 }
