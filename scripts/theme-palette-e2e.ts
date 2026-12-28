@@ -92,7 +92,7 @@ function publishPalette(appearance: "light" | "dark", colors: Record<string, str
 }
 
 function settingsTitle(page: Page) {
-  return page.getByRole("heading", { level: 1, name: en["app.settingsPage.title"], exact: true });
+  return page.getByRole("heading", { level: 1, name: en["app.rail.settings"], exact: true });
 }
 
 /** The Theme button. Its name is the title and then the selected theme. */
@@ -102,11 +102,10 @@ function themeButton(page: Page) {
 
 async function openSettings(page: Page) {
   // The keyboard shortcut is a native menu item, which CDP key events do not reach.
-  if (!(await settingsTitle(page).isVisible()))
-    await page
-      .getByRole("navigation", { name: en["app.rail.label"] })
-      .getByRole("button", { name: en["app.rail.settings"], exact: true })
-      .click();
+  if (!(await settingsTitle(page).isVisible())) {
+    await page.getByRole("button", { name: en["sidebar.footer.profile"].replace("{name}", "") }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${en["app.rail.settings"]}`) }).click();
+  }
   await settingsTitle(page).waitFor();
   // Theme is in the Appearance section.
   const appearance = page.getByRole("tab", { name: en["settings.appearance.title"], exact: true });
@@ -143,9 +142,9 @@ function shownColors(page: Page) {
     const style = getComputedStyle(root);
     return {
       attribute: root.dataset.openbotColorScheme ?? null,
-      canvas: style.getPropertyValue("--openbot-bg-canvas").trim(),
-      accent: style.getPropertyValue("--openbot-accent").trim(),
-      inlineCanvas: root.style.getPropertyValue("--openbot-bg-canvas"),
+      canvas: style.getPropertyValue("--pokebots-bg-canvas").trim(),
+      accent: style.getPropertyValue("--pokebots-accent").trim(),
+      inlineCanvas: root.style.getPropertyValue("--pokebots-bg-canvas"),
       bodyBackground: getComputedStyle(document.body).backgroundColor,
     };
   });
@@ -154,7 +153,7 @@ function shownColors(page: Page) {
 async function waitForCanvas(page: Page, canvas: string) {
   await page.waitForFunction(
     (expected) =>
-      getComputedStyle(document.documentElement).getPropertyValue("--openbot-bg-canvas").trim() === expected,
+      getComputedStyle(document.documentElement).getPropertyValue("--pokebots-bg-canvas").trim() === expected,
     canvas,
   );
   return shownColors(page);
@@ -202,7 +201,7 @@ try {
   publishPalette("dark", { ...TOKYO_NIGHT, accent: "red; background: url(https://example.com)" });
   await waitForListed(page, false);
   // The event that clears the colors can reach the window after the answer to the poll above.
-  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--openbot-bg-canvas") === "", {
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--pokebots-bg-canvas") === "", {
     timeout: 10_000,
   });
   shown = await shownColors(page);

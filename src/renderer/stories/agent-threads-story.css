@@ -8,12 +8,12 @@
   display: grid;
   height: 100vh;
   grid-template-rows: auto 1fr;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .agent-sessions-story-panel {
   width: 380px;
   justify-self: end;
-  padding: var(--openbot-space-4);
-  border-inline-start: 1px solid var(--openbot-border);
+  padding: var(--pokebots-space-4);
+  border-inline-start: 1px solid var(--pokebots-border);
 }

@@ -2,35 +2,35 @@
 
 .shiply-card {
   width: min(540px, 100%);
-  margin: var(--openbot-space-3) 0 var(--openbot-space-6);
+  margin: var(--pokebots-space-3) 0 var(--pokebots-space-6);
   overflow: hidden;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-canvas);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-canvas);
 }
 
 .shiply-card-header,
 .shiply-picker-header {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .shiply-card-header {
   flex-wrap: wrap;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .shiply-card-icon {
   width: 16px;
   height: 16px;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .shiply-card-title {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .shiply-spacer {
@@ -39,23 +39,23 @@
 
 .shiply-muted,
 .shiply-status {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .shiply-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-1) var(--openbot-space-3);
+  gap: var(--pokebots-space-1) var(--pokebots-space-3);
   margin: 0;
-  padding: 0 var(--openbot-space-3) var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  padding: 0 var(--pokebots-space-3) var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .shiply-meta .shiply-status {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .shiply-meta-reason {
@@ -67,8 +67,8 @@
   height: 260px;
   align-items: center;
   justify-content: center;
-  border-top: 1px solid var(--openbot-border);
-  border-bottom: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
+  border-bottom: 1px solid var(--pokebots-border);
 }
 
 .shiply-screen-image {
@@ -86,19 +86,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .shiply-approval {
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .shiply-message {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-4);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-4);
   text-align: center;
 }
 
@@ -106,47 +106,47 @@
 .shiply-reason,
 .shiply-error {
   margin: 0;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .shiply-message-body {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .shiply-reason {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .shiply-error {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 .shiply-card > .shiply-error {
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .shiply-approval {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .shiply-card > .shiply-actions,
 .shiply-card > .shiply-facts {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: var(--openbot-space-1) var(--openbot-space-4);
+  gap: var(--pokebots-space-1) var(--pokebots-space-4);
   margin: 0;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .shiply-facts dt {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .shiply-facts dd {
   margin: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /* Device pane */
@@ -158,7 +158,7 @@
 
 .shiply-stage {
   overflow: hidden;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
   touch-action: auto;
 }
 
@@ -169,7 +169,7 @@
 }
 
 .shiply-stage:focus-visible {
-  outline: 2px solid var(--openbot-focus-ring);
+  outline: 2px solid var(--pokebots-focus-ring);
   outline-offset: 2px;
 }
 
@@ -186,10 +186,10 @@
 /* Picker */
 
 .ui-dialog-content.shiply-dialog {
-  width: min(420px, calc(100vw - var(--openbot-space-8)));
-  max-height: min(640px, calc(100dvh - var(--openbot-space-8)));
+  width: min(420px, calc(100vw - var(--pokebots-space-8)));
+  max-height: min(640px, calc(100dvh - var(--pokebots-space-8)));
   overflow-y: auto;
-  padding: var(--openbot-space-4);
+  padding: var(--pokebots-space-4);
 }
 
 .shiply-picker,
@@ -198,25 +198,25 @@
 .shiply-settings {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .shiply-list {
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .shiply-picker-header h2 {
   flex: 1;
   margin: 0;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .shiply-list-title {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .ui-button.shiply-row {
@@ -224,15 +224,15 @@
   height: auto;
   min-height: 44px;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-1-5) var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-1-5) var(--pokebots-space-2);
   text-align: left;
   white-space: normal;
 }
 
 .ui-button.shiply-row[aria-pressed="true"] {
-  background: var(--openbot-hover);
-  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+  background: var(--pokebots-hover);
+  box-shadow: inset 0 0 0 1px var(--pokebots-border-strong);
 }
 
 .shiply-row-text {
@@ -243,19 +243,19 @@
 }
 
 .shiply-row-name {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .shiply-row-price {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .shiply-link p {
   margin: 0;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .shiply-link > .ui-button {
@@ -263,9 +263,9 @@
 }
 
 .shiply-link .shiply-code {
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-medium);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-2xl);
+  font-weight: var(--pokebots-weight-medium);
   letter-spacing: 0.12em;
   text-align: center;
 }
@@ -275,8 +275,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
 }
 
 @media (max-width: 720px) {
@@ -291,7 +291,7 @@
     width: 100%;
     max-width: 100%;
     max-height: 85dvh;
-    border-radius: var(--openbot-radius-dialog) var(--openbot-radius-dialog) 0 0;
+    border-radius: var(--pokebots-radius-dialog) var(--pokebots-radius-dialog) 0 0;
   }
 
   .ui-button.shiply-action {

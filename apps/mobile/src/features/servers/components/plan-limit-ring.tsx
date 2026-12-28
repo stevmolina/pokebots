@@ -67,7 +67,7 @@ export function RingArc({
 }
 
 function useToneColors(): Record<PlanLimitTone, string> {
-  const [success, warning, danger] = useCSSVariable(["--openbot-success", "--openbot-warning", "--openbot-danger"]);
+  const [success, warning, danger] = useCSSVariable(["--pokebots-success", "--pokebots-warning", "--pokebots-danger"]);
   return { neutral: String(success), warning: String(warning), critical: String(danger) };
 }
 

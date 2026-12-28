@@ -82,7 +82,7 @@ function EnvironmentForm({
 }) {
   const { t, errorMessage } = useText();
   const { theme } = useUniwind();
-  const accent = useCSSVariable("--openbot-accent");
+  const accent = useCSSVariable("--pokebots-accent");
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
   const queryKey = queryKeys.providerEnvironment(queryScope, serverId, provider);

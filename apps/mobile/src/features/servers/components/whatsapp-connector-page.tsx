@@ -88,7 +88,7 @@ export function WhatsAppConnectorPage({
   const text = useText();
   const { t, errorMessage } = text;
   const { theme } = useUniwind();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const {
     disconnectWhatsAppNumber,
     reconnectWhatsAppNumber,

@@ -38,5 +38,5 @@
 
 /* The mark that `web-sign-in-styles.ts` finds. It must stay the last style rule. No element has the class. */
 .openbot-web-sign-in-sheet {
-  --openbot-stylesheet: sign-in;
+  --pokebots-stylesheet: sign-in;
 }

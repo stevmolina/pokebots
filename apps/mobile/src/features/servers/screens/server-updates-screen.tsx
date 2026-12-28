@@ -74,7 +74,7 @@ export function ServerUpdatesScreen() {
   const text = useText();
   const { t, errorMessage } = text;
   const { theme } = useUniwind();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const { servers, agents, liveState } = useMobileWorkspace();
   const agentAccess = useAgentAccessLevels(serverId);

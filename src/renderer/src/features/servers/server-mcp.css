@@ -10,13 +10,13 @@
 
 .server-mcp-error {
   display: block;
-  margin-bottom: var(--openbot-space-2);
+  margin-bottom: var(--pokebots-space-2);
 }
 
 /* The managed runtime a STDIO server is started with, while it is downloading or after it failed. */
 .server-mcp-runtime-note {
   display: block;
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--pokebots-space-2);
 }
 
 /* A test result is one sentence under the Test section's own button, not a field. */
@@ -32,16 +32,16 @@
  */
 .server-mcp-form .ui-button > svg,
 .server-mcp-controls .ui-button > svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .server-mcp-row-title {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -55,8 +55,8 @@
 .server-mcp-row-next {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-top: var(--openbot-space-1);
+  gap: var(--pokebots-space-2);
+  margin-top: var(--pokebots-space-1);
 }
 
 /* Form */
@@ -64,14 +64,14 @@
 .server-mcp-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
   min-width: 0;
 }
 
 .server-mcp-transport-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
   min-width: 0;
 }
 
@@ -79,7 +79,7 @@
 .server-mcp-repeat {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
   border: 0;
   margin: 0;
@@ -94,7 +94,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .server-mcp-repeat-row-pair {
@@ -110,14 +110,14 @@
 .server-mcp-callback {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-width: 0;
 }
 
 .server-mcp-callback-url {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-family: var(--openbot-font-mono);
+  font-family: var(--pokebots-font-mono);
 }
 
 /* The end of the form: why the last save failed, then Cancel and Save. */
@@ -125,7 +125,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .server-mcp-form-error {

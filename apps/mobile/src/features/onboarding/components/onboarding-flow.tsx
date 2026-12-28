@@ -271,7 +271,7 @@ export function OnboardingFlow({
   const draftColor = avatarHeadColor(draft.seed, draft.hue, draft.color);
   // Before there is an agent colour, and for an agent made from scratch in the picker, the theme's
   // action colour (white in dark mode, black in light mode) stands in for it.
-  const action = String(useCSSVariable("--openbot-action") ?? "#f0f0f0");
+  const action = String(useCSSVariable("--pokebots-action") ?? "#f0f0f0");
   const trimmedName = name.trim();
 
   const online = servers.some((server) => server.state === "online");

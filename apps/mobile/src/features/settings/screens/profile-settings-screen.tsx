@@ -37,13 +37,13 @@ export function ProfileSettingsScreen() {
   const [error, setError] = useState<string | null>(null);
   const activity = useProfileActivity();
   const shareColors = {
-    surface: String(useCSSVariable("--openbot-paper")),
-    text: String(useCSSVariable("--openbot-paper-text")),
-    muted: String(useCSSVariable("--openbot-paper-text-muted")),
-    border: String(useCSSVariable("--openbot-paper-border")),
-    accent: String(useCSSVariable("--openbot-accent")),
-    logo: String(useCSSVariable("--openbot-logo-production")),
-    logoEye: String(useCSSVariable("--openbot-logo-eye")),
+    surface: String(useCSSVariable("--pokebots-paper")),
+    text: String(useCSSVariable("--pokebots-paper-text")),
+    muted: String(useCSSVariable("--pokebots-paper-text-muted")),
+    border: String(useCSSVariable("--pokebots-paper-border")),
+    accent: String(useCSSVariable("--pokebots-accent")),
+    logo: String(useCSSVariable("--pokebots-logo-production")),
+    logoEye: String(useCSSVariable("--pokebots-logo-eye")),
   };
   const shareFonts = useFonts({ [APP_FONT]: [interMedium, interSemiBold] });
   if (!session) return null;

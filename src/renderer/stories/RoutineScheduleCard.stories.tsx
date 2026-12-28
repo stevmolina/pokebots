@@ -44,7 +44,7 @@ function CardStage(props: CardArgs & { editable?: boolean }) {
 const meta = {
   title: "Routines/Schedule card",
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <CardStage {...args} />
     </main>
   ),
@@ -106,7 +106,7 @@ export const Deleted: Story = {
 
 export const ReadOnly: Story = {
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <CardStage {...args} editable={false} />
     </main>
   ),

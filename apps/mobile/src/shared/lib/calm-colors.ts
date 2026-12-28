@@ -8,48 +8,48 @@ import { useCSSVariable } from "uniwind";
  */
 const ROLE_TOKENS = {
   /** The list and the chat use the same flat background. */
-  background: "--openbot-bg-native-canvas",
-  title: "--openbot-text-primary",
+  background: "--pokebots-bg-native-canvas",
+  title: "--pokebots-text-primary",
   /** Chat preview line under a row title. */
-  preview: "--openbot-text-grouped-secondary",
+  preview: "--pokebots-text-grouped-secondary",
   /** Row time and centered chat time stamps. */
-  time: "--openbot-text-dim",
+  time: "--pokebots-text-dim",
   /** Section labels and the last gray link of the list. */
-  section: "--openbot-text-grouped-secondary",
+  section: "--pokebots-text-grouped-secondary",
   /** The count beside a section label, lighter than the label. */
-  sectionCount: "--openbot-text-dim",
+  sectionCount: "--pokebots-text-dim",
   /** The one accent: unread dot, unread pill, links, checks. */
-  accent: "--openbot-accent",
-  onAccent: "--openbot-text-on-accent",
+  accent: "--pokebots-accent",
+  onAccent: "--pokebots-text-on-accent",
   /** Agent message bubble. */
-  agentBubble: "--openbot-bg-control",
-  agentText: "--openbot-text-primary",
+  agentBubble: "--pokebots-bg-control",
+  agentText: "--pokebots-text-primary",
   /** Gray circles inside the composer (+, mic). */
-  composerButton: "--openbot-bg-control-active",
-  placeholder: "--openbot-text-muted",
-  icon: "--openbot-text-primary",
+  composerButton: "--pokebots-bg-control-active",
+  placeholder: "--pokebots-text-muted",
+  icon: "--pokebots-text-primary",
   /** The solid stand-in for glass when Liquid Glass is off or Reduce Transparency is on. */
-  glassFallback: "--openbot-bg-surface-raised",
+  glassFallback: "--pokebots-bg-surface-raised",
   /** Quiet lines for tasks and routine runs in a chat. */
-  quietLine: "--openbot-text-muted",
+  quietLine: "--pokebots-text-muted",
   /** Profile and its pages. */
-  pageBackground: "--openbot-bg-native-canvas",
-  groupBackground: "--openbot-bg-grouped",
-  groupSeparator: "--openbot-border-grouped",
+  pageBackground: "--pokebots-bg-native-canvas",
+  groupBackground: "--pokebots-bg-grouped",
+  groupSeparator: "--pokebots-border-grouped",
   /** A value beside a row label, such as "Idle" or "1 active". */
-  rowValue: "--openbot-text-grouped-secondary",
+  rowValue: "--pokebots-text-grouped-secondary",
   /** Group captions and the help text under a group. */
-  groupCaption: "--openbot-text-dim",
+  groupCaption: "--pokebots-text-dim",
   /** The gray Edit pill and the inactive filter chips. */
-  softFill: "--openbot-bg-control-active",
+  softFill: "--pokebots-bg-control-active",
   /** The active filter chip and the Done pill. */
-  strongFill: "--openbot-action",
+  strongFill: "--pokebots-action",
   /** The Library list sits in one gray group. */
-  libraryGroup: "--openbot-bg-grouped",
+  libraryGroup: "--pokebots-bg-grouped",
   /** Settings and the grid sheet. */
-  sheetBackground: "--openbot-bg-sheet",
+  sheetBackground: "--pokebots-bg-sheet",
   /** Sign out and other destructive rows. */
-  danger: "--openbot-danger-text",
+  danger: "--pokebots-danger-text",
 } as const;
 
 export type CalmColors = { readonly [Role in keyof typeof ROLE_TOKENS]: string };

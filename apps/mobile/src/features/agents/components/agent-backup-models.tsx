@@ -265,7 +265,7 @@ export function AgentBackupModelsPage(props: BackupModelsProps) {
   const { agent, available } = props;
   const { t } = useText();
   const { theme } = useUniwind();
-  const [muted, danger] = useCSSVariable(["--openbot-text-grouped-secondary", "--openbot-danger-text"]);
+  const [muted, danger] = useCSSVariable(["--pokebots-text-grouped-secondary", "--pokebots-danger-text"]);
   const { canManage, failed, retry, editor } = useBackupModelEditor(props);
   if (!editor) return <EditorStatus canManage={canManage} available={available} failed={failed} retry={retry} />;
   const { automatic, order, ownModel, entries, addable, enabled, models, error, save } = editor;

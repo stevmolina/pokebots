@@ -2,7 +2,7 @@
 
 .device-panel-header {
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .device-panel-header h2 {
@@ -28,8 +28,8 @@
 
 .device-panel-os {
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -39,8 +39,8 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  padding: var(--openbot-space-3);
-  gap: var(--openbot-space-3);
+  padding: var(--pokebots-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .device-panel-stage {
@@ -58,7 +58,7 @@
   max-width: 100%;
   height: auto;
   max-height: 100%;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -69,7 +69,7 @@
 }
 
 .device-panel-screen:focus-visible {
-  outline: 2px solid var(--openbot-focus-ring);
+  outline: 2px solid var(--pokebots-focus-ring);
   outline-offset: 2px;
 }
 
@@ -82,28 +82,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-8) var(--openbot-space-4);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-8) var(--pokebots-space-4);
   text-align: center;
 }
 
 .device-panel-message-icon {
   width: 20px;
   height: 20px;
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke-lg);
+  color: var(--pokebots-text-muted);
+  stroke-width: var(--pokebots-icon-stroke-lg);
 }
 
 .device-panel-message-title {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .device-panel-message-body {
   max-width: 320px;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }

@@ -67,7 +67,7 @@ export function MessageActionsScreen() {
   const { t, format } = useText();
   const request = useMessageActionsRequest();
   const [foreground, muted] = useThemeColor(["foreground", "muted"]);
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   const [moreEmoji, setMoreEmoji] = useState(false);
   const reading = useReadingAloud(request?.readAloudId ?? "");
   const speed = useVoiceSettings((state) => state.speed);

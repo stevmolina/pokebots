@@ -36,8 +36,8 @@ import {
 /** The text colour of a note: the paper text, or a note colour darkened so that it reads on paper. */
 const noteInk = (color: CanvasColor) =>
   color === "ink"
-    ? "var(--openbot-paper-text)"
-    : `color-mix(in srgb, var(--openbot-file-${color}) 62%, var(--openbot-paper-text))`;
+    ? "var(--pokebots-paper-text)"
+    : `color-mix(in srgb, var(--pokebots-file-${color}) 62%, var(--pokebots-paper-text))`;
 
 type NoteSize = "lg" | "2xl" | "3xl" | "display";
 
@@ -84,7 +84,7 @@ export function NoteNode(props: { id: string; text?: string; tone?: NoteTone }) 
       icon={<StickyNote aria-hidden="true" />}
       kind="note"
       bare
-      style={{ "--wfn-note": `var(--openbot-file-${tone()})`, "--wfn-note-ink": noteInk(ink()) }}
+      style={{ "--wfn-note": `var(--pokebots-file-${tone()})`, "--wfn-note-ink": noteInk(ink()) }}
       toolbar={
         <NodeToolbar id={props.id} name={t("workflow.note.name")} locked={locked()} onLock={setLocked}>
           <Show when={!locked()}>

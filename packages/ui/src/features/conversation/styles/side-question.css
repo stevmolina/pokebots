@@ -6,31 +6,31 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--openbot-space-1-5);
-  padding: var(--openbot-space-8) var(--openbot-space-4);
+  gap: var(--pokebots-space-1-5);
+  padding: var(--pokebots-space-8) var(--pokebots-space-4);
   text-align: center;
 }
 
 .side-question-empty > svg {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
-  margin-bottom: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  stroke-width: var(--openbot-icon-stroke-lg);
+  width: var(--pokebots-icon-lg);
+  height: var(--pokebots-icon-lg);
+  margin-bottom: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
+  stroke-width: var(--pokebots-icon-stroke-lg);
 }
 
 .side-question-empty > strong {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
   font-weight: 500;
 }
 
 .side-question-empty > p {
   max-width: 320px;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /* The chat composer's compact row, without its attach button: the editor and the send button. */

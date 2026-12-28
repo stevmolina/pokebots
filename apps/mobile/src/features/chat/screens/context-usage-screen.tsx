@@ -28,13 +28,13 @@ const BAR_HEIGHT = 10;
 /** The colour of each category, as in the desktop popover. */
 function useCategoryColors(): Record<AgentContextCategory, string> {
   const [systemPrompt, memoryFiles, tools, skills, toolResults, messages, other] = useCSSVariable([
-    "--openbot-chart-storage-workspaces",
-    "--openbot-chart-storage-chats",
-    "--openbot-chart-storage-downloads",
-    "--openbot-chart-storage-runtimes",
-    "--openbot-chart-storage-files",
-    "--openbot-text-secondary",
-    "--openbot-text-dim",
+    "--pokebots-chart-storage-workspaces",
+    "--pokebots-chart-storage-chats",
+    "--pokebots-chart-storage-downloads",
+    "--pokebots-chart-storage-runtimes",
+    "--pokebots-chart-storage-files",
+    "--pokebots-text-secondary",
+    "--pokebots-text-dim",
   ]);
   return {
     systemPrompt: String(systemPrompt),
@@ -71,7 +71,11 @@ export function ContextUsageScreen() {
   );
   const viewOnly = useAgentViewOnly(serverId, agentId);
   const colors = useCategoryColors();
-  const [warning, danger, dim] = useCSSVariable(["--openbot-warning-text", "--openbot-danger", "--openbot-text-dim"]);
+  const [warning, danger, dim] = useCSSVariable([
+    "--pokebots-warning-text",
+    "--pokebots-danger",
+    "--pokebots-text-dim",
+  ]);
   if (!usage)
     return (
       <SettingsContent>

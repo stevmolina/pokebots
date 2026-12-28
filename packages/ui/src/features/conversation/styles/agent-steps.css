@@ -6,7 +6,7 @@
 .agent-activity-body {
   min-height: 0;
   overflow: clip;
-  overflow-clip-margin: var(--openbot-space-3);
+  overflow-clip-margin: var(--pokebots-space-3);
 }
 
 .agent-activity-entry[data-state="exiting"] .agent-activity-body {
@@ -21,7 +21,7 @@
 
 .agent-activity-content .agent-steps-toggle {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* The open list is not a lit toggle, so the chevron has no fill. */
@@ -30,16 +30,16 @@
 }
 
 .agent-activity-steps {
-  padding-block: 0 var(--openbot-space-2);
-  padding-inline: var(--openbot-space-6) 0;
+  padding-block: 0 var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-6) 0;
 }
 
 .agent-steps-chevron {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
-  transition: rotate var(--openbot-duration-fast) var(--openbot-ease-out);
+  color: var(--pokebots-text-muted);
+  transition: rotate var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .agent-steps-toggle[aria-expanded="true"] .agent-steps-chevron {
@@ -54,7 +54,7 @@
 .agent-steps {
   display: grid;
   justify-items: start;
-  margin-bottom: var(--openbot-space-1);
+  margin-bottom: var(--pokebots-space-1);
 }
 
 /* The row looks like the header of the subagents above it. */
@@ -64,14 +64,14 @@
   min-width: 0;
   max-width: 100%;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin-inline-start: calc(-1 * var(--openbot-space-1-5));
-  border-radius: var(--openbot-radius-sm);
-  padding: var(--openbot-space-0-5) var(--openbot-space-1-5);
+  gap: var(--pokebots-space-2);
+  margin-inline-start: calc(-1 * var(--pokebots-space-1-5));
+  border-radius: var(--pokebots-radius-sm);
+  padding: var(--pokebots-space-0-5) var(--pokebots-space-1-5);
   color: inherit;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-regular);
-  line-height: var(--openbot-leading-md);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-regular);
+  line-height: var(--pokebots-leading-md);
   text-align: start;
 }
 
@@ -82,30 +82,30 @@
 }
 
 .agent-step-icon {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .agent-steps-summary {
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-muted);
+  font-weight: var(--pokebots-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agent-steps-failed {
   flex: 0 0 auto;
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
   font-variant-numeric: tabular-nums;
 }
 
 .agent-steps-duration {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -115,8 +115,8 @@
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows var(--openbot-duration-overlay) var(--openbot-ease-out),
-    opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+    grid-template-rows var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+    opacity var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 /* The panel exists only while the row is open, so it opens from its first frame. */
@@ -131,7 +131,7 @@
 .agent-steps-viewport {
   max-height: 220px;
   overflow: hidden;
-  padding-inline-start: var(--openbot-space-3);
+  padding-inline-start: var(--pokebots-space-3);
 }
 
 .agent-steps-viewport[data-scrolls] {
@@ -140,39 +140,39 @@
 
 .agent-steps-panel > .agent-steps-viewport {
   min-height: 0;
-  margin-inline-start: var(--openbot-space-3);
+  margin-inline-start: var(--pokebots-space-3);
 }
 
 .agent-steps-list {
   display: grid;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   margin: 0;
-  padding: var(--openbot-space-1-5) 0;
+  padding: var(--pokebots-space-1-5) 0;
   list-style: none;
-  transition: transform var(--openbot-duration-overlay) var(--openbot-ease-out);
+  transition: transform var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 
 .agent-step {
   display: flex;
   align-items: flex-start;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   overflow-wrap: anywhere;
-  animation: message-in var(--openbot-duration-normal) var(--openbot-ease-out) both;
+  animation: message-in var(--pokebots-duration-normal) var(--pokebots-ease-out) both;
 }
 
 /* The step that the user picked in the trace lights up, then fades back. A colour change is not
  * motion, so it stays with reduced motion. */
 .agent-step[data-focused] {
-  border-radius: var(--openbot-radius-xs);
-  animation: agent-step-picked calc(var(--openbot-duration-overlay) * 6) var(--openbot-ease-out) both;
+  border-radius: var(--pokebots-radius-xs);
+  animation: agent-step-picked calc(var(--pokebots-duration-overlay) * 6) var(--pokebots-ease-out) both;
 }
 
 @keyframes agent-step-picked {
   from {
-    background: var(--openbot-hover);
+    background: var(--pokebots-hover);
   }
 
   to {
@@ -185,7 +185,7 @@
 }
 
 .agent-step[data-kind="thinking"] .agent-step-text {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .agent-step-text.agent-activity-label {
@@ -196,14 +196,14 @@
 .agent-step-memory {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0 var(--openbot-space-2);
-  color: var(--openbot-text-primary);
+  gap: 0 var(--pokebots-space-2);
+  color: var(--pokebots-text-primary);
 }
 
 .agent-step-memory-action,
 .agent-step-memory-previous,
 .agent-step-memory[data-action="forgotten"] s {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 /* A failed tool step: its line, a toggle as quiet as the steps header, and the error it opens. */
@@ -218,13 +218,13 @@
   display: inline-flex;
   height: auto;
   align-items: center;
-  gap: var(--openbot-space-1);
-  margin-inline-start: calc(-1 * var(--openbot-space-1));
-  border-radius: var(--openbot-radius-xs);
-  padding: 0 var(--openbot-space-1);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-1);
+  margin-inline-start: calc(-1 * var(--pokebots-space-1));
+  border-radius: var(--pokebots-radius-xs);
+  padding: 0 var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
   font-size: inherit;
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--pokebots-weight-regular);
   line-height: inherit;
 }
 
@@ -235,16 +235,16 @@
 .agent-step-error {
   max-height: 160px;
   justify-self: stretch;
-  margin: var(--openbot-space-1) 0 0;
+  margin: var(--pokebots-space-1) 0 0;
   overflow: auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-xs);
-  background: var(--openbot-bg-control);
-  padding: var(--openbot-space-1-5) var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-xs);
+  background: var(--pokebots-bg-control);
+  padding: var(--pokebots-space-1-5) var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
+  font-family: var(--pokebots-font-mono);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -279,15 +279,15 @@
   min-width: 0;
   width: 100%;
   justify-items: start;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   max-width: 100%;
-  padding-block: var(--openbot-space-1) 0;
+  padding-block: var(--pokebots-space-1) 0;
 }
 
 .integration-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-1) var(--openbot-space-4);
+  gap: var(--pokebots-space-1) var(--pokebots-space-4);
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -304,14 +304,14 @@
   min-width: 0;
   max-width: 100%;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   padding: 0;
   background: transparent;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
@@ -319,50 +319,50 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .integration-chip-icon svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 .integration-chip-action {
   flex: 0 0 auto;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .integration-chip-separator {
   flex: 0 0 auto;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .integration-chip-detail {
   min-width: 0;
   overflow: hidden;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   text-overflow: ellipsis;
 }
 
 .integration-summary {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .integration-summary-icon {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
   flex: 0 0 auto;
 }
 
 /* The chips of a turn above its answer, when the steps row stands with the message actions. */
 .ui-message-content > .integration-chips {
-  padding-block: 0 var(--openbot-space-1-5);
+  padding-block: 0 var(--pokebots-space-1-5);
 }
 
 /* A row with the author's face is a grid: the chips take the line under the name, and the bubble,
@@ -370,7 +370,7 @@
 .message-entry-with-author .ui-message-content > .integration-chips {
   grid-column: 2;
   grid-row: 2;
-  padding-inline: var(--openbot-space-1);
+  padding-inline: var(--pokebots-space-1);
 }
 
 .message-entry-with-author:has(.ui-message-content > .integration-chips) :is(.message-shell, .message-author-avatar) {

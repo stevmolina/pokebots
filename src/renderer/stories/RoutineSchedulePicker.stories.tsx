@@ -33,11 +33,11 @@ function PickerStage(props: PickerArgs) {
     <main
       style={{
         display: "grid",
-        gap: "var(--openbot-space-3)",
+        gap: "var(--pokebots-space-3)",
         // 296px is the settings panel's default width.
         width: props.width === "panel" ? "296px" : "640px",
-        padding: "var(--openbot-space-4)",
-        background: "var(--openbot-bg-canvas)",
+        padding: "var(--pokebots-space-4)",
+        background: "var(--pokebots-bg-canvas)",
       }}
     >
       <RoutineSchedulePicker

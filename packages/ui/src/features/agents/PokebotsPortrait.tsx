@@ -43,14 +43,14 @@ export function PokebotsPortrait(props: {
       />
       {/* These marks carry the state of the agent. They are part of the avatar artwork. */}
       <Show when={props.mood === "working" || props.mood === "connecting"}>
-        <g class="pokebots-portrait-dots" fill="var(--openbot-text-primary)">
+        <g class="pokebots-portrait-dots" fill="var(--pokebots-text-primary)">
           <circle cx="75" cy="24" r="3" />
           <circle cx="84" cy="24" r="3" />
           <circle cx="93" cy="24" r="3" />
         </g>
       </Show>
       <Show when={props.mood === "waiting"}>
-        <circle cx="87" cy="24" r="5" fill="var(--openbot-accent)" />
+        <circle cx="87" cy="24" r="5" fill="var(--pokebots-accent)" />
       </Show>
       <Show when={props.mood === "failed"}>
         <path d="M83 18l10 10m0-10L83 28" class="pokebots-portrait-mark" />

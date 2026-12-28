@@ -154,7 +154,7 @@ export function ServerProvidersScreen() {
  */
 function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: ProviderAdmin }) {
   const { t, errorMessage } = useText();
-  const [muted, accent] = useCSSVariable(["--openbot-text-grouped-secondary", "--openbot-accent"]);
+  const [muted, accent] = useCSSVariable(["--pokebots-text-grouped-secondary", "--pokebots-accent"]);
   const { list } = useServerCustomProviders(serverId, admin);
   const open = (customProviderId?: string) =>
     router.push({
@@ -226,7 +226,7 @@ function CustomProvidersSection({ serverId, admin }: { serverId: string; admin: 
  */
 function AgentsSection({ serverId, admin }: { serverId: string; admin: ProviderAdmin }) {
   const { t, errorMessage } = useText();
-  const accent = useCSSVariable("--openbot-accent");
+  const accent = useCSSVariable("--pokebots-accent");
   const { list } = useServerCustomAgents(serverId, admin);
   return (
     <SettingsSection

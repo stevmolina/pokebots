@@ -53,7 +53,7 @@ export function ServerWhatsAppLinkScreen() {
   const { startWhatsAppLink, loadWhatsAppLinkState, cancelWhatsAppLink, addWhatsAppOrchestrator } =
     useMobileWorkspaceActions();
   const action = useConnectorAction(whatsapp.refetch);
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const [ownNumber, setOwnNumber] = useState(true);
   const [phone, setPhone] = useState("");
   const [invalid, setInvalid] = useState(false);

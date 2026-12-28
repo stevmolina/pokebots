@@ -346,7 +346,7 @@ function CarouselIcon({
 
 /** The position, as `06 / 10`. Each digit rolls to its new value. */
 function Counter({ progress }: { progress: SharedValue<number> }) {
-  const text = String(useCSSVariable("--openbot-text-primary"));
+  const text = String(useCSSVariable("--pokebots-text-primary"));
   const tens = useSharedValue(0);
   const ones = useSharedValue(0);
   useAnimatedReaction(
@@ -457,10 +457,10 @@ function ActionButton({
   currentLabel: string;
   onPress: () => void;
 }) {
-  const action = String(useCSSVariable("--openbot-action"));
-  const actionText = String(useCSSVariable("--openbot-action-foreground"));
-  const muted = String(useCSSVariable("--openbot-bg-control-active"));
-  const mutedText = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const action = String(useCSSVariable("--pokebots-action"));
+  const actionText = String(useCSSVariable("--pokebots-action-foreground"));
+  const muted = String(useCSSVariable("--pokebots-bg-control-active"));
+  const mutedText = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const current = useDerivedValue(() => {
     const at = progress.get();
     const mix = currentMix.get();

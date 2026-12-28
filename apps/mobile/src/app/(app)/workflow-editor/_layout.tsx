@@ -13,7 +13,7 @@ export const unstable_settings = { anchor: "index" };
 /** The editor: one page with the pages of the editor in its own stack, which share one draft. */
 export default function WorkflowEditorLayout() {
   const { t } = useText();
-  const background = String(useCSSVariable("--openbot-bg-sheet"));
+  const background = String(useCSSVariable("--pokebots-bg-sheet"));
   // The draft lives while the editor is open, so a closed editor does not open on an old draft.
   useEffect(() => () => useWorkflowDraft.getState().clear(), []);
   return (

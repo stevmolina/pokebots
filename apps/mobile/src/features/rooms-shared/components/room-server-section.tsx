@@ -17,7 +17,7 @@ export function RoomServerSection({
   onChange?: (serverId: string) => void;
 }) {
   const { t } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   if (servers.length === 0) return null;
   return (
     <SettingsSection title={t("mobile.channel.room.server")}>

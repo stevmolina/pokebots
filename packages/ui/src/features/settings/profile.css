@@ -3,7 +3,7 @@
 .profile-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
 }
 
 /* ─── Header ─── */
@@ -12,34 +12,34 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .profile-hero-avatar {
   display: grid;
   place-items: center;
   flex: none;
-  width: calc(var(--openbot-space-8) * 1.75);
+  width: calc(var(--pokebots-space-8) * 1.75);
   aspect-ratio: 1;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   overflow: hidden;
-  background: var(--openbot-accent-soft);
-  color: var(--openbot-accent-hover);
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  background: var(--pokebots-accent-soft);
+  color: var(--pokebots-accent-hover);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .profile-hero-avatar > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  outline: 1px solid var(--openbot-image-outline);
+  outline: 1px solid var(--pokebots-image-outline);
   outline-offset: -1px;
   border-radius: inherit;
 }
 
 .profile-hero-text {
-  flex: 1 1 calc(var(--openbot-space-8) * 5);
+  flex: 1 1 calc(var(--pokebots-space-8) * 5);
   min-width: 0;
 }
 
@@ -48,9 +48,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
-  color: var(--openbot-text-primary);
+  font-size: var(--pokebots-text-xl);
+  font-weight: var(--pokebots-weight-semibold);
+  color: var(--pokebots-text-primary);
 }
 
 .profile-hero-text p {
@@ -58,15 +58,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-secondary);
 }
 
 .profile-hero-actions {
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin-inline-start: auto;
 }
 
@@ -76,11 +76,11 @@
 .profile-card {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   margin: 0;
-  padding: var(--openbot-space-4);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  padding: var(--pokebots-space-4);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
 }
 
 /* Lists of rows: the rows give the rhythm, as the rows of a settings card do. */
@@ -88,7 +88,7 @@
 .profile-card.profile-ranking,
 .profile-card.profile-bars {
   row-gap: 0;
-  padding: var(--openbot-space-1) var(--openbot-space-4);
+  padding: var(--pokebots-space-1) var(--pokebots-space-4);
 }
 
 .profile-activity-placeholder {
@@ -98,7 +98,7 @@
 .profile-columns {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   align-items: start;
 }
 
@@ -118,10 +118,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  min-height: calc(var(--openbot-space-8) + var(--openbot-space-3));
-  border-top: 1px solid var(--openbot-border);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-3);
+  min-height: calc(var(--pokebots-space-8) + var(--pokebots-space-3));
+  border-top: 1px solid var(--pokebots-border);
+  font-size: var(--pokebots-text-sm);
 }
 
 .profile-facts > div:first-child,
@@ -131,20 +131,20 @@
 
 .profile-facts dt {
   flex: none;
-  color: var(--openbot-text-secondary);
-  transition: color var(--openbot-duration-normal) var(--openbot-ease-out);
+  color: var(--pokebots-text-secondary);
+  transition: color var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .profile-facts dd {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   min-width: 0;
   margin: 0;
   overflow: hidden;
   white-space: nowrap;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .profile-ranking {
@@ -153,13 +153,13 @@
 
 .profile-ranking li {
   justify-content: flex-start;
-  color: var(--openbot-text-primary);
-  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+  color: var(--pokebots-text-primary);
+  transition: opacity var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .profile-ranking-avatar {
-  width: var(--openbot-space-6);
-  height: var(--openbot-space-6);
+  width: var(--pokebots-space-6);
+  height: var(--pokebots-space-6);
   flex: none;
 }
 
@@ -174,7 +174,7 @@
 .profile-ranking strong,
 .profile-bar-value {
   font-variant-numeric: tabular-nums;
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 /* ─── Bars ─── */
@@ -186,7 +186,7 @@
 .profile-bars {
   display: grid;
   grid-template-columns: fit-content(45%) 1fr auto;
-  column-gap: var(--openbot-space-4);
+  column-gap: var(--pokebots-space-4);
   margin: 0;
   list-style: none;
 }
@@ -196,16 +196,16 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: calc(var(--openbot-space-8) + var(--openbot-space-1));
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-primary);
-  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+  min-height: calc(var(--pokebots-space-8) + var(--pokebots-space-1));
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-primary);
+  transition: opacity var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .profile-bar-label {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   min-width: 0;
   white-space: nowrap;
 }
@@ -216,9 +216,9 @@
 }
 
 .profile-bar-track {
-  height: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-pill);
-  background: color-mix(in srgb, var(--openbot-text-primary) 7%, var(--openbot-transparent));
+  height: var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 7%, var(--pokebots-transparent));
   overflow: hidden;
 }
 
@@ -230,7 +230,7 @@
 
 .profile-bar-value {
   text-align: end;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 /* ─── Heatmap ─── */
@@ -238,7 +238,7 @@
 .profile-heatmap {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   min-width: 0;
 }
 
@@ -248,12 +248,12 @@
   direction: ltr;
   display: grid;
   grid-template-columns: repeat(var(--profile-columns), minmax(0, 1fr));
-  column-gap: var(--openbot-space-0-5);
+  column-gap: var(--pokebots-space-0-5);
 }
 
 .profile-heatmap-months {
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-muted);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-muted);
 }
 
 .profile-heatmap-months span {
@@ -263,38 +263,38 @@
 .profile-heatmap-grid {
   grid-template-rows: repeat(7, auto);
   grid-auto-flow: column;
-  row-gap: var(--openbot-space-0-5);
+  row-gap: var(--pokebots-space-0-5);
 }
 
 .profile-heat-cell {
   display: block;
   aspect-ratio: 1;
-  border-radius: var(--openbot-radius-xs);
-  background: color-mix(in srgb, var(--openbot-text-primary) 7%, var(--openbot-transparent));
+  border-radius: var(--pokebots-radius-xs);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 7%, var(--pokebots-transparent));
 }
 
 .profile-heat-cell[data-empty] {
-  background: var(--openbot-transparent);
+  background: var(--pokebots-transparent);
 }
 
 .profile-heat-cell[data-level="1"] {
-  background: color-mix(in srgb, var(--openbot-accent) 32%, var(--openbot-transparent));
+  background: color-mix(in srgb, var(--pokebots-accent) 32%, var(--pokebots-transparent));
 }
 
 .profile-heat-cell[data-level="2"] {
-  background: color-mix(in srgb, var(--openbot-accent) 55%, var(--openbot-transparent));
+  background: color-mix(in srgb, var(--pokebots-accent) 55%, var(--pokebots-transparent));
 }
 
 .profile-heat-cell[data-level="3"] {
-  background: color-mix(in srgb, var(--openbot-accent) 78%, var(--openbot-transparent));
+  background: color-mix(in srgb, var(--pokebots-accent) 78%, var(--pokebots-transparent));
 }
 
 .profile-heat-cell[data-level="4"] {
-  background: var(--openbot-accent);
+  background: var(--pokebots-accent);
 }
 
 .profile-heatmap-grid .profile-heat-cell[data-active] {
-  outline: 1px solid var(--openbot-text-primary);
+  outline: 1px solid var(--pokebots-text-primary);
   outline-offset: 1px;
 }
 
@@ -302,36 +302,36 @@
    does not cut it. In a dialog it mounts in the dialog, above the overlay. */
 .profile-heat-tooltip {
   position: fixed;
-  z-index: var(--openbot-layer-toast);
-  transform: translate(-50%, calc(-100% - var(--openbot-space-2)));
+  z-index: var(--pokebots-layer-toast);
+  transform: translate(-50%, calc(-100% - var(--pokebots-space-2)));
   pointer-events: none;
   white-space: nowrap;
-  box-shadow: var(--openbot-shadow-raised);
+  box-shadow: var(--pokebots-shadow-raised);
 }
 
 .profile-heatmap-legend {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--openbot-space-1);
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-muted);
+  gap: var(--pokebots-space-1);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-muted);
 }
 
 .profile-heatmap-legend .profile-heat-cell {
-  width: var(--openbot-space-3);
+  width: var(--pokebots-space-3);
 }
 
 /* ─── Dialogs ─── */
 
 .profile-dialog {
-  width: min(var(--openbot-dialog-width-lg), 100%);
-  max-height: calc(100dvh - 2 * var(--openbot-space-6));
+  width: min(var(--pokebots-dialog-width-lg), 100%);
+  max-height: calc(100dvh - 2 * var(--pokebots-space-6));
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   overflow: auto;
-  padding: var(--openbot-space-6);
+  padding: var(--pokebots-space-6);
   outline: 0;
 }
 
@@ -340,7 +340,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .profile-dialog-footer {
@@ -349,51 +349,51 @@
 
 .profile-dialog-title {
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .profile-share-image {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--openbot-radius-card);
-  box-shadow: var(--openbot-shadow-card);
+  border-radius: var(--pokebots-radius-card);
+  box-shadow: var(--pokebots-shadow-card);
 }
 
 .profile-share-placeholder {
   display: grid;
   place-items: center;
   aspect-ratio: 1200 / 690;
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-bg-surface);
 }
 
 .profile-edit {
-  width: min(var(--openbot-dialog-width-sm), 100%);
+  width: min(var(--pokebots-dialog-width-sm), 100%);
 }
 
 .profile-edit-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
 }
 
 .profile-edit-photo {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .profile-edit-photo .profile-edit-photo-trigger {
-  width: calc(var(--openbot-space-8) * 2.5);
-  height: calc(var(--openbot-space-8) * 2.5);
+  width: calc(var(--pokebots-space-8) * 2.5);
+  height: calc(var(--pokebots-space-8) * 2.5);
   overflow: visible;
 }
 
 .profile-edit-photo .profile-edit-avatar {
-  font-size: var(--openbot-text-xl);
+  font-size: var(--pokebots-text-xl);
 }
 
 .profile-edit-photo-badge {
@@ -402,17 +402,17 @@
   inset-inline-end: 0;
   display: grid;
   place-items: center;
-  width: var(--openbot-space-6);
-  height: var(--openbot-space-6);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-secondary);
+  width: var(--pokebots-space-6);
+  height: var(--pokebots-space-6);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface);
+  color: var(--pokebots-text-secondary);
 }
 
 .profile-edit-photo-badge > svg {
-  width: var(--openbot-space-3);
-  height: var(--openbot-space-3);
+  width: var(--pokebots-space-3);
+  height: var(--pokebots-space-3);
 }
 
 /* ─── Tiles (last, so that their descendant rules do not override the ones above) ─── */
@@ -420,43 +420,43 @@
 .profile-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
 }
 
 .profile-tile {
-  --profile-step: calc(var(--openbot-duration-fast) / 3);
+  --profile-step: calc(var(--pokebots-duration-fast) / 3);
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
-  transition: background-color var(--openbot-duration-normal) var(--openbot-ease-out);
+  gap: var(--pokebots-space-1);
+  padding: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
+  transition: background-color var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 .profile-tile dt {
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-secondary);
 }
 
 .profile-tile dd {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   margin: 0;
 }
 
 .profile-tile strong {
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-2xl);
+  font-weight: var(--pokebots-weight-semibold);
   font-variant-numeric: tabular-nums;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .profile-tile dd > span {
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-muted);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-muted);
 }
 
 /* ─── Motion ─── */
@@ -464,7 +464,7 @@
 /* Colour-only hovers stay for every user. Movement is only for users who allow it. */
 
 .profile-tile:hover {
-  background: linear-gradient(var(--openbot-hover), var(--openbot-hover)), var(--openbot-bg-surface);
+  background: linear-gradient(var(--pokebots-hover), var(--pokebots-hover)), var(--pokebots-bg-surface);
 }
 
 .profile-tile-value {
@@ -483,7 +483,7 @@
 }
 
 .profile-facts > div:hover dt {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /* The row under the pointer stays bright; the other rows step back. */
@@ -493,29 +493,29 @@
 }
 
 .profile-bars li:hover .profile-bar-value {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .profile-panel {
-    --profile-step: calc(var(--openbot-duration-fast) / 3);
+    --profile-step: calc(var(--pokebots-duration-fast) / 3);
   }
 
   .profile-tile {
     transition:
-      background-color var(--openbot-duration-normal) var(--openbot-ease-out),
-      transform var(--openbot-duration-normal) var(--openbot-ease-out);
+      background-color var(--pokebots-duration-normal) var(--pokebots-ease-out),
+      transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
   }
 
   .profile-tile:hover {
-    transform: translateY(calc(var(--openbot-space-0-5) * -1));
+    transform: translateY(calc(var(--pokebots-space-0-5) * -1));
   }
 
   /* The year fills in as a wave from the oldest week to this week. */
   .profile-heatmap-grid .profile-heat-cell {
-    animation: profile-cell-in var(--openbot-duration-overlay) var(--openbot-ease-out) backwards;
-    animation-delay: calc(var(--profile-col, 0) * var(--openbot-duration-fast) / 15);
-    transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    animation: profile-cell-in var(--pokebots-duration-overlay) var(--pokebots-ease-out) backwards;
+    animation-delay: calc(var(--profile-col, 0) * var(--pokebots-duration-fast) / 15);
+    transition: transform var(--pokebots-duration-fast) var(--pokebots-ease-out);
   }
 
   .profile-heatmap-grid .profile-heat-cell[data-active] {
@@ -526,19 +526,19 @@
 
   /* The label fades in once, then glides from day to day. */
   .profile-heat-tooltip {
-    animation: profile-tip-in var(--openbot-duration-normal) var(--openbot-ease-out) backwards;
+    animation: profile-tip-in var(--pokebots-duration-normal) var(--pokebots-ease-out) backwards;
     transition:
-      left var(--openbot-duration-fast) var(--openbot-ease-out),
-      top var(--openbot-duration-fast) var(--openbot-ease-out);
+      left var(--pokebots-duration-fast) var(--pokebots-ease-out),
+      top var(--pokebots-duration-fast) var(--pokebots-ease-out);
   }
 
   .profile-ranking li {
-    animation: profile-slide-in var(--openbot-duration-toast-enter) var(--openbot-ease-out) backwards;
-    animation-delay: calc(var(--openbot-duration-slow) + var(--profile-i, 0) * var(--profile-step));
+    animation: profile-slide-in var(--pokebots-duration-toast-enter) var(--pokebots-ease-out) backwards;
+    animation-delay: calc(var(--pokebots-duration-slow) + var(--profile-i, 0) * var(--profile-step));
   }
 
   .profile-ranking-avatar {
-    transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+    transition: transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
   }
 
   .profile-ranking li:hover .profile-ranking-avatar {
@@ -547,8 +547,8 @@
 
   .profile-bar-fill {
     transform-origin: left center;
-    animation: profile-grow calc(var(--openbot-duration-overlay) * 2.5) var(--openbot-ease-out) backwards;
-    animation-delay: calc(var(--openbot-duration-overlay) + var(--profile-i, 0) * var(--profile-step) * 2);
+    animation: profile-grow calc(var(--pokebots-duration-overlay) * 2.5) var(--pokebots-ease-out) backwards;
+    animation-delay: calc(var(--pokebots-duration-overlay) + var(--profile-i, 0) * var(--profile-step) * 2);
   }
 
   /* The fill starts at the right edge of a right-to-left track, so it grows from there. */
@@ -557,11 +557,11 @@
   }
 
   .profile-hero-actions svg {
-    transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+    transition: transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
   }
 
   .profile-hero-actions button:hover .profile-icon-share {
-    transform: translateY(calc(var(--openbot-space-0-5) * -1));
+    transform: translateY(calc(var(--pokebots-space-0-5) * -1));
   }
 
   .profile-hero-actions button:hover .profile-icon-edit {
@@ -579,14 +579,14 @@
 @keyframes profile-tip-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-100% - var(--openbot-space-1)));
+    transform: translate(-50%, calc(-100% - var(--pokebots-space-1)));
   }
 }
 
 @keyframes profile-slide-in {
   from {
     opacity: 0;
-    transform: translateX(calc(var(--openbot-space-2) * -1));
+    transform: translateX(calc(var(--pokebots-space-2) * -1));
   }
 }
 

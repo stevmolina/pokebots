@@ -64,7 +64,7 @@ function PreviewButton({
 function GptLiveVoiceChoice() {
   const { t } = useText();
   const chosen = useVoiceSettings((state) => state.gptLiveVoice);
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const choose = (voice: CodexLiveVoice | null) => {
     if (voice === chosen) return;
     void haptics.selection();
@@ -107,7 +107,7 @@ function VoiceList({ elevenLabs }: { elevenLabs: boolean }) {
   const modelReady = useSupertonicModel((state) => state.phase === "ready");
   const voices = useElevenLabsVoices();
   const preview = useVoicePreview();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   useEffect(() => {
     if (elevenLabs && settings.hasElevenLabsKey && useElevenLabsVoices.getState().phase !== "ready")
       void loadElevenLabsVoices();

@@ -40,7 +40,7 @@ const targetOf = (calls: ShiplyCalls): ShiplyTarget => ({ serverId: "local", cal
 
 function Frame(props: { calls: ShiplyCalls; kind: "session" | "request" }) {
   return (
-    <main style={{ width: "100%", padding: "var(--openbot-space-4)", "box-sizing": "border-box" }}>
+    <main style={{ width: "100%", padding: "var(--pokebots-space-4)", "box-sizing": "border-box" }}>
       {props.kind === "session" ? (
         <ShiplySessionCard
           target={targetOf(props.calls)}
@@ -154,7 +154,7 @@ export const PickerOffline = picker({ link: "offline" });
 
 export const Settings: Story = {
   render: () => (
-    <main style={{ "max-width": "640px", padding: "var(--openbot-space-4)" }}>
+    <main style={{ "max-width": "640px", padding: "var(--pokebots-space-4)" }}>
       <ShiplySettings calls={createShiplyMock()} openUrl={fn()} />
     </main>
   ),
