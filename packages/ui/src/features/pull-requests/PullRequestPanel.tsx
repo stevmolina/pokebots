@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Button, buttonVariants } from "../../button";
 import { DropdownMenu } from "../../complex";
 import type { AgentProfile } from "../../data";
+import { Input } from "../../form";
 import {
   ArrowLeft,
   ArrowUp,
@@ -646,7 +647,7 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
             void send();
           }}
         >
-          <input
+          <Input
             value={draft()}
             placeholder={t("conversation.pulls.comment")}
             aria-label={t("conversation.pulls.comment")}
