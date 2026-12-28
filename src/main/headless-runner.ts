@@ -122,7 +122,7 @@ function createRunnerProviders(dir: string, stopping: { current: boolean }): Run
     preferredProvider: "claude",
     clientFactory: null,
     bundledExecutables: {},
-    credentials: NO_PROVIDER_CREDENTIALS,
+    credentials: { ...NO_PROVIDER_CREDENTIALS, useAntigravityCliProfile: true },
     redactMcp: (text: string) => redactText(text),
   });
   const stopProviders = async (): Promise<void> => {

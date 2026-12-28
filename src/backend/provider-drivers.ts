@@ -356,7 +356,7 @@ function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment:
       : context.apiKey("antigravity");
   return {
     extraEnv: () => {
-      importAntigravityToken(antigravityAppDataDir({ ...process.env, ...account }));
+      if (!context.useAntigravityCliProfile) importAntigravityToken(antigravityAppDataDir(context));
       const saved = key();
       return {
         ...(agentEnvironment ? context.agentEnvironment?.() : {}),
@@ -378,7 +378,7 @@ function antigravityKeyOptions(context: ProviderClientContext, agentEnvironment:
     savedKeyLimitMessage: (detail: string, error?: unknown) =>
       key() ? geminiSavedKeyLimitFailure(detail, error) : null,
     authBlockedMessage: () =>
-      antigravitySettingsUnreadable(antigravityAppDataDir({ ...process.env, ...account }))
+      antigravitySettingsUnreadable(antigravityAppDataDir(context))
         ? sourceText(
             account ? "error.provider.geminiAccountSettingsUnreadable" : "error.provider.geminiSettingsUnreadable",
           )
@@ -413,8 +413,12 @@ const ANTIGRAVITY_ENV = { WSL_DISTRO_NAME: "OpenBot" };
 /** The CLI's app data folder, which holds the sign-in and the sessions. 1.4 kept them there too. */
 const ANTIGRAVITY_APP_DATA = "antigravity-acp";
 
-function antigravityAppDataDir(env: Readonly<Record<string, string | undefined>>): string {
-  return join(antigravityGeminiHome(env), ANTIGRAVITY_APP_DATA);
+function antigravityFolder(context?: ProviderClientContext) {
+  return context?.useAntigravityCliProfile && !context.accountEnvironment ? "antigravity-cli" : ANTIGRAVITY_APP_DATA;
+}
+
+function antigravityAppDataDir(context: ProviderClientContext): string {
+  return join(antigravityGeminiHome({ ...process.env, ...context.accountEnvironment }), antigravityFolder(context));
 }
 
 /**
@@ -423,10 +427,13 @@ function antigravityAppDataDir(env: Readonly<Record<string, string | undefined>>
  * absolute path", and on Windows no relative path reaches another drive. OpenBot keeps each
  * account's folder in `GEMINI_HOME` for itself and passes it here.
  */
-const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): readonly string[] => [
+const antigravityArgv = (
+  env: Readonly<Record<string, string | undefined>>,
+  context?: ProviderClientContext,
+): readonly string[] => [
   "acp",
   `${GEMINI_DIR_FLAG}${antigravityGeminiHome(env)}`,
-  `--app-data-dir=${ANTIGRAVITY_APP_DATA}`,
+  `--app-data-dir=${antigravityFolder(context)}`,
 ];
 
 /**
@@ -598,6 +605,8 @@ const MISTRAL_ARGV: readonly string[] = [];
  * `customProviders` is a getter, because both are read inside a spawn.
  */
 export interface ProviderClientContext {
+  /** Only a headless runner uses the service user's existing CLI account. */
+  readonly useAntigravityCliProfile?: boolean;
   apiKey(provider: AgentProviderId): string | null;
   /**
    * Optional for the same reason as `reportMcpDrops`: without it no provider account that is a key
@@ -1369,7 +1378,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       new AcpAgentClient(cli, timeout, {
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
-        argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }),
+        argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }, context),
         env: ANTIGRAVITY_ENV,
         discoveryCwd: () => discoveryFolder("antigravity"),
         privateTemp: antigravityTemp(context),
@@ -1388,18 +1397,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         readAccount: () =>
           context.apiKey("antigravity") && !context.accountEnvironment
             ? Effect.succeed({ email: null })
-            : readAntigravityEmail(
-                join(antigravityAppDataDir({ ...process.env, ...context.accountEnvironment }), ANTIGRAVITY_TOKEN_FILE),
-              ).pipe(Effect.map((email) => ({ email }))),
+            : readAntigravityEmail(join(antigravityAppDataDir(context), ANTIGRAVITY_TOKEN_FILE)).pipe(
+                Effect.map((email) => ({ email })),
+              ),
         // A saved key has no plan quota.
         readRateLimits: (_connection, model) =>
           context.apiKey("antigravity") && !context.accountEnvironment
             ? Effect.succeed({ rateLimits: null, rateLimitsByLimitId: null })
             : readAntigravityQuota({
-                tokenFile: join(
-                  antigravityAppDataDir({ ...process.env, ...context.accountEnvironment }),
-                  ANTIGRAVITY_TOKEN_FILE,
-                ),
+                tokenFile: join(antigravityAppDataDir(context), ANTIGRAVITY_TOKEN_FILE),
                 model,
                 ...(context.systemProxyFetch ? { fetch: context.systemProxyFetch } : {}),
               }),
@@ -1410,7 +1416,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       new AcpAgentClient(cli, timeout, {
         provider: "antigravity",
         flavor: ANTIGRAVITY_ACP_FLAVOR,
-        argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }),
+        argv: antigravityArgv({ ...process.env, ...context.accountEnvironment }, context),
         env: ANTIGRAVITY_ENV,
         profileGeneration: true,
         discoveryCwd: () => discoveryFolder("antigravity"),
