@@ -628,3 +628,22 @@
   background: var(--pokebots-text-dim);
   content: "";
 }
+
+.pull-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pokebots-space-2);
+}
+.pull-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-muted);
+  overflow-wrap: anywhere;
+}
+.pull-meta-line > span:first-child {
+  min-width: var(--pokebots-space-8);
+  color: var(--pokebots-text-primary);
+}

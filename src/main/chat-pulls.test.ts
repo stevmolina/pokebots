@@ -29,6 +29,11 @@ function fixture(status = 200, drop = false, trusted = true, checks: object[] = 
           if (drop) throw new Error("offline");
           return Response.json({ merged: true, data: {} });
         }
+        if (String(url).includes("/reviews?"))
+          return Response.json([
+            { user: { login: "sam" }, state: "APPROVED" },
+            { user: { login: "sam" }, state: "COMMENTED" },
+          ]);
         if (String(url).endsWith("/pulls/1"))
           return Response.json({
             node_id: "node",
@@ -43,6 +48,7 @@ function fixture(status = 200, drop = false, trusted = true, checks: object[] = 
             deletions: 1,
             changed_files: 1,
             labels: [],
+            requested_reviewers: [{ login: "lee" }],
             mergeable_state: "clean",
           });
         return Response.json(String(url).includes("check-runs") ? { check_runs: checks } : []);
@@ -68,10 +74,10 @@ it("shares reads, fetching patches only on demand", async () => {
   ]);
   expect(a.pulls[0]?.sha).toBe(sha);
   expect(b.error).toBeNull();
-  expect(calls).toHaveLength(4);
-  await service.run({ action: "files", key }, access);
   expect(calls).toHaveLength(5);
-  expect(calls[4]).toContain("/files?");
+  await service.run({ action: "files", key }, access);
+  expect(calls).toHaveLength(6);
+  expect(calls[5]).toContain("/files?");
 });
 it("gives a card and the list the checks without the panel reads", async () => {
   const check = (name: string, conclusion: string | null) => ({
@@ -159,4 +165,61 @@ it("never sends host credentials for a link supplied by a member", async () => {
   const result = await service.run({ action: "summary", key }, { ...access, owner: false, write: false });
   expect(result.error).toBeNull();
   expect(authenticated).toEqual([false]);
+});
+
+it("keeps decisions after comments and records outstanding requests", async () => {
+  const { service } = fixture();
+  expect((await service.run({ action: "detail", key }, access)).pulls[0]?.reviewers).toEqual([
+    { name: "sam", state: "approved" },
+    { name: "lee", state: "requested" },
+  ]);
+});
+it("restricts all edits to known pulls and administrators", async () => {
+  const { service, calls, writes } = fixture();
+  const inputs = [
+    { action: "edit", key, title: "New", body: "", updatedAt: "today" },
+    { action: "label", key, name: "a/b" },
+    { action: "unlabel", key, name: "a/b" },
+    { action: "request", key, name: "lee" },
+    { action: "unrequest", key, name: "lee" },
+  ] as const;
+  for (const input of inputs) {
+    expect((await service.run(input, { ...access, write: false })).error).toBe("access");
+    expect((await service.run({ ...input, key: "demo/private#2" }, access)).error).toBe("access");
+  }
+  expect(calls).toHaveLength(0);
+  expect((await service.run({ ...inputs[0], updatedAt: "old" }, access)).error).toBe("changed");
+  for (const input of inputs) expect((await service.run(input, access)).error).toBeNull();
+  expect(writes.map((x) => JSON.parse(x))).toEqual([
+    { title: "New", body: "" },
+    { labels: ["a/b"] },
+    {},
+    { reviewers: ["lee"] },
+    { reviewers: ["lee"] },
+  ]);
+  expect(calls.some((url) => url.endsWith("/issues/1/labels/a%2Fb"))).toBe(true);
+  expect((await fixture(422).service.run(inputs[1], access)).error).toBe("refused");
+  const lost = fixture(200, true);
+  expect((await lost.service.run(inputs[3], access)).error).toBe("uncertain");
+  expect(lost.writes).toHaveLength(1);
+});
+it("rejects malformed metadata", () => {
+  for (const bad of [
+    { action: "edit", title: " ", body: "", updatedAt: "today" },
+    { action: "request", name: "a/b" },
+    { action: "unlabel", name: ".." },
+    { action: "label", name: "a".repeat(51) },
+  ])
+    expect(() => decodePullInput({ ...bad, key })).toThrow();
+});
+it("expires cached reads for the relayed repository without fetching in the background", async () => {
+  const { service, calls } = fixture();
+  const read = () => service.run({ action: "summary", key }, access);
+  await read();
+  service.invalidate({ repository: { full_name: "other/test" } });
+  await read();
+  service.invalidate({ repository: { full_name: "Demo/Test" } });
+  expect(calls).toHaveLength(2);
+  await read();
+  expect(calls).toHaveLength(4);
 });

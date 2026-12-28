@@ -3952,8 +3952,14 @@ export async function createApplicationServices({
   });
   const eventsRuntime = new HostEventsRuntime(events);
   signalIngress.handleWebhooks((input) => events.receive(input));
+  const chatPulls = new ChatPulls(
+    {
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    },
+    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
+  );
   githubRelay.handle({
-    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery),
+    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery, (body) => chatPulls.invalidate(body)),
     offline: (from, to) =>
       workflowRuntime
         .githubOffline(new Date(from), new Date(to))
@@ -4467,12 +4473,6 @@ export async function createApplicationServices({
     if (mimeType.startsWith("video/")) videoPosters.prepare(id);
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
-  const chatPulls = new ChatPulls(
-    {
-      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
-    },
-    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
-  );
   const host = new HostService({
     chatPulls,
     appVersion: app.getVersion(),

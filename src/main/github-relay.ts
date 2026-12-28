@@ -94,6 +94,7 @@ export class GitHubRelay {
 export const receiveGitHubDelivery = Effect.fn("receiveGitHubDelivery")(function* (
   workflows: Pick<WorkflowsHandle, "receiveGitHub">,
   delivery: GitHubIngressDelivery,
+  invalidate?: (body: unknown) => void,
 ) {
   const answer = (status: GitHubDeliveryStatus) => ({ status });
   const body = yield* Effect.try({
@@ -101,6 +102,7 @@ export const receiveGitHubDelivery = Effect.fn("receiveGitHubDelivery")(function
     catch: () => "invalid",
   }).pipe(Effect.result);
   if (Result.isFailure(body)) return answer(400);
+  invalidate?.(body.success);
   const result = yield* workflows.receiveGitHub({
     event: delivery.event,
     deliveryId: delivery.deliveryId,

@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Button, buttonVariants } from "../../button";
 import { DropdownMenu } from "../../complex";
 import type { AgentProfile } from "../../data";
-import { Input } from "../../form";
+import { Input, Textarea } from "../../form";
 import {
   ArrowLeft,
   ArrowUp,
@@ -259,7 +259,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
             {t("conversation.pulls.fix")}
           </Button>
           <Button type="button" variant="ghost" class="pull-second" onClick={() => props.onShowChecks()}>
-            {t("conversation.pulls.failed")}
+            {t("conversation.pulls.seeFailure")}
           </Button>
         </div>
       </Show>
@@ -298,6 +298,7 @@ function Overview(props: DetailProps & { checksOpen: boolean; onChecks: () => vo
   const media = createMemo(() => pullRequestMedia(props.pull.body));
   return (
     <div class="pull-page">
+      <PullMetadata {...props} />
       <Show when={summary()}>
         {(text) => (
           <section class="pull-summary">
@@ -392,7 +393,14 @@ const OPEN_GROUPS: ReadonlySet<FileKind> = new Set(["code"]);
 
 function Changes(props: DetailProps) {
   const { t } = useText();
-  void props.source.files?.(pullRequestKey(props.pull));
+  const source = props.source;
+  const key = pullRequestKey(props.pull);
+  createEffect(
+    () => props.pull.sha ?? props.pull.updatedAt,
+    () => {
+      void source.files?.(key);
+    },
+  );
   const [closed, setClosed] = createSignal<ReadonlySet<FileKind>>(
     new Set((["code", "tests", "docs", "translations"] as const).filter((kind) => !OPEN_GROUPS.has(kind))),
   );
@@ -656,6 +664,199 @@ function Activity(props: DetailProps & { onSend: (body: string) => Promise<void>
           <Button type="submit" size="icon-sm" aria-label={t("conversation.pulls.send")} disabled={!draft().trim()}>
             <ArrowUp aria-hidden="true" />
           </Button>
+        </form>
+      </Show>
+    </div>
+  );
+}
+
+function PullMetadata(props: DetailProps) {
+  const { t } = useText();
+  const key = () => pullRequestKey(props.pull);
+  const editable = () =>
+    props.pull.state === "open" && !!props.source.write?.() && !!props.source.update && !!props.pull.reviewers;
+  const [form, setForm] = createSignal<"label" | "request" | "edit" | null>(null);
+  const [name, setName] = createSignal("");
+  const [draft, setDraft] = createSignal({ title: "", body: "", updatedAt: "" });
+  const [copy, setCopy] = createSignal<"copied" | "failed" | null>(null);
+  const verdict = {
+    requested: t("conversation.pulls.requested"),
+    approved: t("conversation.pulls.approved"),
+    changes: t("conversation.pulls.needsChanges"),
+    commented: t("conversation.pulls.commented"),
+    dismissed: t("conversation.pulls.dismissed"),
+  };
+  const command = () => `gh pr checkout ${props.pull.number} -R ${props.pull.repository}`;
+  async function checkout() {
+    try {
+      await navigator.clipboard.writeText(command());
+      setCopy("copied");
+    } catch {
+      setCopy("failed");
+    }
+  }
+  async function save() {
+    const action = form();
+    if (!action || !editable()) return;
+    const ok = await props.source.update?.(
+      key(),
+      action === "edit" ? { action, ...draft() } : { action, name: name().trim() },
+    );
+    if (ok) setForm(null);
+  }
+  return (
+    <div class="pull-meta">
+      <Show when={props.pull.reviewers?.length || editable()}>
+        <div class="pull-meta-line">
+          <span>{t("conversation.pulls.reviewers")}</span>
+          <For each={props.pull.reviewers}>
+            {(r) => (
+              <span>
+                {r.name} · {verdict[r.state]}
+                <Show when={editable() && r.state === "requested" && !r.name.startsWith("@")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`${t("common.remove")} ${r.name}`}
+                    onClick={() => void props.source.update?.(key(), { action: "unrequest", name: r.name })}
+                  >
+                    ×
+                  </Button>
+                </Show>
+              </span>
+            )}
+          </For>
+          <Show when={editable()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("conversation.pulls.askReviewer")}
+              onClick={() => {
+                setName("");
+                setForm("request");
+              }}
+            >
+              +
+            </Button>
+          </Show>
+        </div>
+      </Show>
+      <Show when={props.pull.labels.length || editable()}>
+        <div class="pull-meta-line">
+          <span>{t("conversation.pulls.labels")}</span>
+          <For each={props.pull.labels}>
+            {(label) => (
+              <span>
+                {label}
+                <Show when={editable()}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`${t("common.remove")} ${label}`}
+                    onClick={() => void props.source.update?.(key(), { action: "unlabel", name: label })}
+                  >
+                    ×
+                  </Button>
+                </Show>
+              </span>
+            )}
+          </For>
+          <Show when={editable()}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("conversation.pulls.addLabel")}
+              onClick={() => {
+                setName("");
+                setForm("label");
+              }}
+            >
+              +
+            </Button>
+          </Show>
+        </div>
+      </Show>
+      <div class="pull-meta-line">
+        <Show when={editable()}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              const { title, body, updatedAt } = props.pull;
+              setDraft({ title, body, updatedAt });
+              setForm("edit");
+            }}
+          >
+            {t("common.edit")}
+          </Button>
+        </Show>
+        <Button type="button" variant="ghost" title={command()} onClick={() => void checkout()}>
+          {copy() === "copied" ? t("common.copied") : t("conversation.pulls.checkout")}
+        </Button>
+        <Show when={copy() === "failed"}>
+          <code>{command()}</code>
+        </Show>
+      </div>
+      <Show when={form()}>
+        <form
+          class="pull-meta"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <Show
+            when={form() === "edit"}
+            fallback={
+              <Input
+                aria-label={
+                  form() === "request" ? t("conversation.pulls.askReviewer") : t("conversation.pulls.addLabel")
+                }
+                placeholder={
+                  form() === "request" ? t("conversation.pulls.askReviewer") : t("conversation.pulls.addLabel")
+                }
+                maxlength={form() === "request" ? 39 : 50}
+                value={name()}
+                onInput={(e) => setName(e.currentTarget.value)}
+              />
+            }
+          >
+            <Input
+              aria-label={t("conversation.pulls.title")}
+              maxlength={256}
+              value={draft().title}
+              onInput={(e) => setDraft({ ...draft(), title: e.currentTarget.value })}
+            />
+            <Textarea
+              aria-label={t("conversation.pulls.description")}
+              rows={5}
+              maxlength={65536}
+              value={draft().body}
+              onInput={(e) => setDraft({ ...draft(), body: e.currentTarget.value })}
+            />
+          </Show>
+          <div class="pull-meta-line">
+            <Button
+              type="submit"
+              disabled={
+                !editable() ||
+                (form() === "edit"
+                  ? !draft().title.trim()
+                  : form() === "request"
+                    ? !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/iu.test(name().trim())
+                    : !name().trim() || /^\.{1,2}$/u.test(name().trim()))
+              }
+            >
+              {form() === "edit" ? t("common.save") : t("common.add")}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setForm(null)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
         </form>
       </Show>
     </div>
