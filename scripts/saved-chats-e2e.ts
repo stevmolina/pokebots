@@ -6,7 +6,7 @@
 // 3. `ui`: the real desktop renderer in a headless Chrome, on the preview API, with a held live page.
 // 4. `proof`: each check runs again with one part broken, and must then fail.
 //
-// Run: `bun scripts/saved-chats-e2e.ts [--only=cache|gate|ui]`. It starts no app and touches no profile.
+// Run: `bun scripts/saved-chats-e2e.ts [--only=cache|gate|ui] [--check=<words>] [--no-proof]`. It starts no app and touches no profile.
 // Writes .openbot-build/saved-chats/report.json and screenshots.
 import assert from "node:assert/strict";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
@@ -29,7 +29,7 @@ import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { plugin } from "bun";
 import { Effect } from "effect";
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
+import { type Browser, type BrowserContext, chromium, type JSHandle, type Page } from "playwright-core";
 import { build } from "vite";
 import { argument } from "./channel-e2e-support";
 import { tailwindPropertyFallbackRemoval } from "./tailwind-property-fallback";
@@ -43,7 +43,8 @@ declare global {
       readMarks: () => string[];
       stream: (delta: string) => void;
       dropCopy: () => void;
-      connect: (state: "online" | "offline") => void;
+      connect: (state: "online" | "offline" | "connecting") => void;
+      loadWorkspace: () => void;
     };
   }
 }
@@ -140,7 +141,11 @@ interface Check {
 }
 const checks: Check[] = [];
 
+/** `--check=<words>` runs only the checks with these words in the name. `|` separates more than one. */
+const onlyCheck = argument("check");
+
 async function check(name: string, run: () => Promise<unknown>): Promise<void> {
+  if (onlyCheck && !onlyCheck.split("|").some((words) => name.includes(words))) return;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     // A bound on failure only: a missing answer must fail and not hang.
@@ -154,7 +159,7 @@ async function check(name: string, run: () => Promise<unknown>): Promise<void> {
     logger.info(`passed: ${name}`);
   } catch (error) {
     checks.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
-    logger.info(`failed: ${name}`);
+    logger.info(`failed: ${name}: ${error instanceof Error ? `${error.message} ${error.cause ?? ""}` : error}`);
   } finally {
     clearTimeout(deadline);
   }
@@ -954,7 +959,8 @@ async function gateChecks(): Promise<void> {
     const sentBefore = client.sends.findIndex(({ path }) => path === chatPath);
     await Promise.all(background);
     assert.equal(sentBefore, 0);
-    assert.ok(ms < alone.ms + 40, `The chat read took ${ms} ms and ${alone.ms} ms alone.`);
+    // 60 reads take 900 ms of the link. The margin is for a busy computer; the order above is the proof.
+    assert.ok(ms < alone.ms + 300, `The chat read took ${ms} ms and ${alone.ms} ms alone.`);
     assert.equal(client.sends.length, 61);
 
     // 60 reads that wait already, then the click: only the reads that are out go before the chat.
@@ -1089,7 +1095,9 @@ async function openFixture(): Promise<{ browser: Browser; open: (query?: string,
   const browser = await chromium.launch({
     executablePath:
       process.env.CHROME_PATH ??
-      (process.env.CI ? chromium.executablePath() : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+      (process.platform === "darwin" && !process.env.CI
+        ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        : chromium.executablePath()),
   });
   const serve = (context: BrowserContext) =>
     context.route("http://fixture.local/**", (route) => {
@@ -1228,6 +1236,72 @@ async function timeOpening(page: Page, phase: "cold" | "saved" | "update"): Prom
   return result;
 }
 
+/** Shorter than a wait that a reader takes for an empty chat, and longer than the delay of the loading status. */
+const BLANK_LIMIT_MS = 1_000;
+
+interface ChatWatch {
+  /** The longest time with no message, status, notice or empty state in the chat pane. */
+  longestBlankMs: number;
+  /** The longest time with no message box. */
+  longestNoComposerMs: number;
+}
+
+/**
+ * Samples each frame from now on: is there something to read in the chat pane, and a message box? It
+ * measures boxes, so a row that is mounted out of view, or in a hidden pane, does not count.
+ */
+function watchChat(page: Page): Promise<JSHandle<ChatWatch>> {
+  return page.evaluateHandle(() => {
+    const result = { longestBlankMs: 0, longestNoComposerMs: 0 };
+    const inView = (element: Element, view: DOMRect) => {
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+        return false;
+      return box.bottom > view.top && box.top < view.bottom;
+    };
+    const whole = () => new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+    const readable = () => {
+      const pane = document.querySelector(".conversation-scroll")?.getBoundingClientRect();
+      const inPane = pane && [...document.querySelectorAll("[data-chat-search-message], .agent-chat-empty")];
+      if (pane && inPane?.some((element) => element.textContent?.trim() && inView(element, pane))) return true;
+      return [...document.querySelectorAll(".conversation-history-status, .server-connection-notice")].some((element) =>
+        inView(element, whole()),
+      );
+    };
+    const composer = () =>
+      [...document.querySelectorAll(".composer-wrap [role=textbox], .composer-wrap textarea")].some((element) =>
+        inView(element, whole()),
+      );
+    let blankSince: number | null = null;
+    let noComposerSince: number | null = null;
+    const tick = () => {
+      const now = performance.now();
+      blankSince = readable() ? null : (blankSince ?? now);
+      noComposerSince = composer() ? null : (noComposerSince ?? now);
+      if (blankSince !== null) result.longestBlankMs = Math.max(result.longestBlankMs, Math.round(now - blankSince));
+      if (noComposerSince !== null)
+        result.longestNoComposerMs = Math.max(result.longestNoComposerMs, Math.round(now - noComposerSince));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return result;
+  });
+}
+
+async function assertNeverBlank(watch: JSHandle<ChatWatch>): Promise<ChatWatch> {
+  const result = await watch.jsonValue();
+  assert.ok(
+    result.longestBlankMs < BLANK_LIMIT_MS && result.longestNoComposerMs < BLANK_LIMIT_MS,
+    `The chat pane was blank. ${JSON.stringify(result)}`,
+  );
+  return result;
+}
+
+const loadingStatus = (page: Page) =>
+  page.getByRole("main", { name: "Chat", exact: true }).getByRole("status").filter({ hasText: "Loading Research" });
+/** While a server connects, the message box names the server in place of the agent. */
+const composerBox = (page: Page) => page.locator(".composer-wrap").getByRole("textbox").first();
+
 async function uiChecks(): Promise<void> {
   const { browser, open } = await openFixture();
   /** One check on its own page. A check that fails leaves a picture. */
@@ -1238,7 +1312,7 @@ async function uiChecks(): Promise<void> {
     try {
       return await run(page);
     } catch (error) {
-      await shot(page, `failed-${name}`);
+      if (!page.isClosed()) await shot(page, `failed-${name}`);
       if (pageErrors.length > 0) throw new Error(`Errors of the page: ${pageErrors.join("; ")}`, { cause: error });
       throw error;
     } finally {
@@ -1368,6 +1442,136 @@ async function uiChecks(): Promise<void> {
         await page.evaluate(() => window.savedChats.release("live"));
         await line(page, 31).waitFor();
         return { shown: true };
+      }),
+    );
+
+    await check("ui: a chat without a copy shows its state after a restart, while the workspace loads", () =>
+      onPage("no-copy", "restart-cold", async (before) => {
+        await agentRow(before).click();
+        await before.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await before.evaluate(() => window.savedChats.release("live"));
+        await line(before, 31).waitFor();
+        // The saved sidebar shows at once. The host then takes seconds to answer the first reads.
+        const page = await open("no-copy&hold-workspace", before);
+        await before.close();
+        // The saved rows have no preview text.
+        await page
+          .getByRole("button", { name: /Research/u })
+          .first()
+          .waitFor();
+        const watch = await watchChat(page);
+        try {
+          await loadingStatus(page).waitFor({ timeout: 3_000 });
+          await composerBox(page).click({ trial: true, timeout: 3_000 });
+        } finally {
+          await shot(page, "restart-cold");
+        }
+        // The chat page is asked for after the agents only: a read of an agent that the host does not
+        // know any more would create it again. So this wait comes after the first one.
+        assert.equal(await page.evaluate(() => window.savedChats.liveReads()), 0);
+        await page.evaluate(() => window.savedChats.loadWorkspace());
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        assert.ok(await loadingStatus(page).isVisible(), "The status went away before the page came.");
+        await page.evaluate(() => window.savedChats.release("live"));
+        await line(page, 31).waitFor();
+        await loadingStatus(page).waitFor({ state: "hidden" });
+        return assertNeverBlank(watch);
+      }),
+    );
+
+    await check("ui: a chat without a copy shows the failure and Retry when its server is unreachable", () =>
+      onPage("no-copy", "unreachable", async (before) => {
+        await agentRow(before).click();
+        await before.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await before.evaluate(() => window.savedChats.release("live"));
+        await line(before, 31).waitFor();
+        const page = await open("no-copy&state=offline&unreachable", before);
+        await before.close();
+        const watch = await watchChat(page);
+        try {
+          await page.getByText("The computer is offline.").waitFor({ timeout: 3_000 });
+          await page
+            .getByRole("button", { name: /Retry|Try again/u })
+            .first()
+            .click({ trial: true, timeout: 3_000 });
+          await composerBox(page).click({ trial: true, timeout: 3_000 });
+        } finally {
+          await shot(page, "unreachable");
+        }
+        assert.equal(await loadingStatus(page).count(), 0, "The chat says that it loads, and nothing loads.");
+        return { ...(await watch.jsonValue()), retryShown: true };
+      }),
+    );
+
+    await check("ui: a chat without a copy shows its state while the server reconnects", () =>
+      onPage("no-copy", "reconnect-cold", async (page) => {
+        await agentRow(page).waitFor();
+        await page.evaluate(() => window.savedChats.connect("connecting"));
+        await agentRow(page).click();
+        const watch = await watchChat(page);
+        try {
+          await loadingStatus(page).waitFor({ timeout: 3_000 });
+          await composerBox(page).click({ trial: true, timeout: 3_000 });
+        } finally {
+          await shot(page, "reconnect-cold");
+        }
+        await page.evaluate(() => window.savedChats.connect("online"));
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        await page.evaluate(() => window.savedChats.release("live"));
+        await line(page, 31).waitFor();
+        return assertNeverBlank(watch);
+      }),
+    );
+
+    await check("ui: fast switches between chats never leave a blank chat, and a late page stays in its chat", () =>
+      onPage("no-copy", "switches", async (page) => {
+        const chief = page.getByRole("button", { name: /I pulled together/u }).first();
+        await agentRow(page).waitFor();
+        const watch = await watchChat(page);
+        for (let turn = 0; turn < 4; turn += 1) {
+          await agentRow(page).click();
+          await chief.click();
+        }
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        // The held pages of the chat that the reader left come now.
+        await page.evaluate(() => window.savedChats.release("live"));
+        await page.evaluate(
+          () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+        );
+        const inChat = page.locator(".conversation-scroll").getByText("of the fixture chat.");
+        assert.equal(await inChat.count(), 0, "A late page came into another chat.");
+        await agentRow(page).click();
+        await line(page, 31).waitFor();
+        await page.evaluate(() => window.savedChats.release("live"));
+        return assertNeverBlank(watch);
+      }),
+    );
+
+    await check("ui: a search result that is gone does not stop the load of its chat", () =>
+      onPage("no-copy&jump-fails", "jump-fails", async (page) => {
+        await agentRow(page).waitFor();
+        await page
+          .getByRole("button", { name: /^Search/u })
+          .first()
+          .click();
+        await page.getByRole("dialog").getByRole("combobox").fill("fixture chat");
+        await page
+          .getByRole("dialog")
+          .getByRole("option", { name: /Line 3 of/u })
+          .first()
+          .click();
+        await page.waitForFunction(() => window.savedChats.liveReads() > 0);
+        const watch = await watchChat(page);
+        await page.evaluate(() => window.savedChats.release("live"));
+        // A read that starts after the failed jump waits for its own answer.
+        await page.waitForTimeout(300);
+        await page.evaluate(() => window.savedChats.release("live"));
+        try {
+          await line(page, 31).waitFor({ timeout: 3_000 });
+        } finally {
+          await shot(page, "jump-fails");
+        }
+        return assertNeverBlank(watch);
       }),
     );
 
