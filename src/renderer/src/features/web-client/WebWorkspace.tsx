@@ -5253,6 +5253,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 {(target) => (
                   <Loading>
                     <TasksView
+                      responseStyle={responseStyle()}
                       serverId={target().id}
                       hostName={target().name}
                       onBack={closeHostPage}
