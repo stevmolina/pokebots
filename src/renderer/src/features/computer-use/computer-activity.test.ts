@@ -76,8 +76,9 @@ describe("buildComputerActivityEntries", () => {
   });
 
   it("falls back to serverName and merges unnamed screen + chat for older hosts", () => {
+    const { agentNames: _omitted, ...unnamedRemote } = remoteSession();
     const entries = buildComputerActivityEntries(
-      [remoteSession({ agentNames: undefined })],
+      [unnamedRemote],
       [chatSession({ agentName: "" })],
     );
     expect(entries).toHaveLength(1);
