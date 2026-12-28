@@ -482,6 +482,7 @@ export const messages = {
   "chat.errorStatus.readState": "无法将对话标为已读",
   "chat.errorStatus.deleteMessage": "无法删除消息",
   "chat.errorStatus.send": "无法发送消息",
+  "chat.send.moveHome": "移至主服务器",
   "chat.send.failed": "未发送",
   "chat.send.notDelivered": "未送达",
   "chat.send.reconnecting": "连接已断开。正在等待重新连接…",

@@ -1,6 +1,6 @@
 # Run a thread on another server
 
-The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own Claude or Codex sign-in. Only pair machines that you control. The provider can read files and run commands as the runner user.
+The home keeps the agent, messages, settings and tools. A runner starts the provider for a chat or side thread. The runner needs its own Claude, Codex or Antigravity sign-in. For Gemini, install Antigravity, set `OPENBOT_ANTIGRAVITY_PATH` to the absolute path of `agy` in the service environment, sign in as the runner user, then restart the idle runner. A sign-in on the home does not sign in a runner. Only pair machines that you control. The provider can read files and run commands as the runner user.
 
 ## Connect the machines
 

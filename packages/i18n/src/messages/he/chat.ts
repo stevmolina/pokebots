@@ -538,6 +538,7 @@ export const messages = {
   "chat.errorStatus.readState": "לא ניתן היה לסמן את הצ'אט כנקרא",
   "chat.errorStatus.deleteMessage": "לא ניתן היה למחוק את ההודעה",
   "chat.errorStatus.send": "לא ניתן היה לשלוח את ההודעה",
+  "chat.send.moveHome": "העברה לשרת הראשי",
   "chat.send.failed": "לא נשלחה",
   "chat.send.notDelivered": "לא נמסרה",
   "chat.send.reconnecting": "החיבור אבד. ממתין לחיבור מחדש…",

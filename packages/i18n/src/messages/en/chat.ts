@@ -533,6 +533,7 @@ export const messages = defineMessages("chat", {
   "chat.errorStatus.readState": "Could not mark the chat as read",
   "chat.errorStatus.deleteMessage": "Could not delete the message",
   "chat.errorStatus.send": "Could not send the message",
+  "chat.send.moveHome": "Move to home server",
   "chat.send.failed": "Not sent",
   "chat.send.notDelivered": "Not delivered",
   "chat.send.reconnecting": "Connection lost. Waiting to reconnect…",

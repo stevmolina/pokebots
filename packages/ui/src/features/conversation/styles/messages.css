@@ -2195,6 +2195,28 @@ button.chat-action-target:active,
   margin-inline-end: var(--pokebots-space-1);
 }
 
+.pending-send-status[data-recovery] {
+  max-width: min(100%, 28rem);
+  padding: var(--pokebots-space-3);
+  gap: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+}
+
+.pending-send-status[data-recovery] .pending-send-label {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+
+.pending-send-status[data-recovery] .pending-send-error {
+  flex-basis: 100%;
+}
+
+.pending-send-status[data-recovery] .pending-send-error::before {
+  content: none;
+}
+
 .pending-send-action {
   color: var(--pokebots-text-secondary);
 }
