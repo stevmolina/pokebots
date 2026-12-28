@@ -525,7 +525,7 @@ export function createWebConversationRuntime(
       return administers(AGENT_MEMORY_LIMIT_CAPABILITY) ? agentMemoryLimit : undefined;
     },
     // The web runtime has the calls only while its host serves `device-view-v1`.
-    get chatPulls() {
+    get chatPullCalls() {
       return hasCapability?.(PULLS_CAPABILITY) === true ? pulls : undefined;
     },
     get shiplyCalls() {

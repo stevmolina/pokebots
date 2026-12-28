@@ -34,9 +34,9 @@ export function PullRequestStatus(props: { pull: PullRequest }) {
   const { t } = useText();
   const label = () => {
     const key = verdict().title;
-    if (key === "merged" || key === "conflicts") return t(`conversation.pulls.${key}`, { base: props.pull.base });
+    if (key === "merged" || key === "conflicts") return t(pullLabels[key], { base: props.pull.base });
     if (key === "running" || key === "failed") return checksLine(props.pull, t);
-    return t(`conversation.pulls.${key}`);
+    return t(pullLabels[key]);
   };
   const verdict = () => pullRequestVerdict(props.pull);
   return (
@@ -74,3 +74,34 @@ export function checksLine(pull: PullRequest, t: ReturnType<typeof useText>["t"]
   if (running) return `${t("conversation.pulls.running")} · ${running}`;
   return `${t("conversation.pulls.passed")} · ${passed}`;
 }
+
+export const pullLabels = {
+  you: "conversation.pulls.you",
+  working: "conversation.pulls.working",
+  done: "conversation.pulls.done",
+  code: "conversation.pulls.code",
+  tests: "conversation.pulls.tests",
+  docs: "conversation.pulls.docs",
+  translations: "conversation.pulls.translations",
+  squash: "conversation.pulls.squash",
+  mergeAll: "conversation.pulls.mergeAll",
+  rebase: "conversation.pulls.rebase",
+  stopped: "conversation.pulls.stopped",
+  closed: "conversation.pulls.closed",
+  conflicts: "conversation.pulls.conflicts",
+  draft: "conversation.pulls.draft",
+  blocked: "conversation.pulls.blocked",
+  ready: "conversation.pulls.ready",
+  offline: "conversation.pulls.offline",
+  limited: "conversation.pulls.limited",
+  access: "conversation.pulls.access",
+  signin: "conversation.pulls.signin",
+  changed: "conversation.pulls.changed",
+  refused: "conversation.pulls.refused",
+  uncertain: "conversation.pulls.uncertain",
+  auto: "conversation.pulls.auto",
+  merged: "conversation.pulls.merged",
+  failed: "conversation.pulls.failed",
+  running: "conversation.pulls.running",
+  loading: "conversation.pulls.loading",
+} as const;

@@ -87,8 +87,8 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  chatPullCalls?: ((input: PullInput) => Promise<PullResult>) | undefined;
   /** The Shiply devices of this member on the connected host. Absent, the host does not serve `shiply-v1`. */
-  chatPulls?: ((input: PullInput) => Promise<PullResult>) | undefined;
   shiplyCalls?: ShiplyCalls | undefined;
   /** Asks the connected host a side question. Absent, the host does not serve `side-question-v1`. */
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;

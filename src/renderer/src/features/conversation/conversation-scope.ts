@@ -680,7 +680,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const pullRequestSource = createMemo(() => {
     const id = targetPullServer();
     const call = props.runtime
-      ? props.runtime.chatPulls
+      ? props.runtime.chatPullCalls
       : id
         ? (input: Parameters<typeof window.openbot.chatPulls.run>[0]) => window.openbot.chatPulls.run(input, id)
         : undefined;

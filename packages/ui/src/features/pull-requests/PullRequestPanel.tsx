@@ -19,7 +19,7 @@ import { SlidingTabs } from "../../sliding-tabs";
 import { useText } from "../../text";
 import { MarkdownFilePreview } from "../conversation/MarkdownFilePreview";
 import { sidebarElapsedTime } from "../sidebar/sidebar-filtering";
-import { checksLine, LineCount, PullRequestFace, PullRequestStatus } from "./PullRequestParts";
+import { checksLine, LineCount, PullRequestFace, PullRequestStatus, pullLabels } from "./PullRequestParts";
 import {
   diffLines,
   type FileKind,
@@ -68,7 +68,7 @@ export function PullRequestPanel(props: PullRequestPanelProps) {
   return (
     <aside id="pull-request-panel" class="browser-panel pull-panel" aria-label={t("conversation.sidePanel.pane.pulls")}>
       {props.resizer}
-      <Show when={props.source.status?.()}>{(state) => <p role="status">{t(`conversation.pulls.${state()}`)}</p>}</Show>
+      <Show when={props.source.status?.()}>{(state) => <p role="status">{t(pullLabels[state()])}</p>}</Show>
       {/* Keyed, so another pull request starts at its overview, at the top. */}
       <Show when={pull() ? props.selected : null} keyed fallback={<PullRequestList {...props} />}>
         {(_key) => <Show when={pull()}>{(open) => <PullRequestDetail {...props} pull={open()} />}</Show>}
@@ -89,7 +89,7 @@ function PullRequestList(props: PullRequestPanelProps) {
       <For each={groups()}>
         {(group) => (
           <section class="pull-group">
-            <h3 class="pull-group-title">{t(`conversation.pulls.${group.id}`)}</h3>
+            <h3 class="pull-group-title">{t(pullLabels[group.id])}</h3>
             <For each={group.items}>
               {(pull) => (
                 <Button
@@ -228,7 +228,7 @@ function Verdict(props: DetailProps & { onShowChecks: () => void }) {
                   <For each={["squash", "merge", "rebase"] as const}>
                     {(method) => (
                       <DropdownMenu.Item onSelect={() => merge(method)}>
-                        {t(`conversation.pulls.${method === "merge" ? "mergeAll" : method}`)}
+                        {t(pullLabels[method === "merge" ? "mergeAll" : method])}
                       </DropdownMenu.Item>
                     )}
                   </For>
@@ -427,7 +427,7 @@ function Changes(props: DetailProps) {
               onClick={() => setClosed((set) => toggled(set, group.id))}
             >
               <ChevronRight aria-hidden="true" />
-              {t(`conversation.pulls.${group.id}`)} <span class="pull-count">{group.items.length}</span>
+              {t(pullLabels[group.id])} <span class="pull-count">{group.items.length}</span>
             </Button>
             <Show when={!closed().has(group.id)}>
               <For each={group.items}>
@@ -555,7 +555,7 @@ function Checks(props: DetailProps) {
             <span class="pull-check-name">{check.name}</span>
             <span class="pull-check-time" data-state={check.state}>
               {check.state === "failed" || check.state === "running" || check.state === "cancelled"
-                ? t(`conversation.pulls.${check.state === "cancelled" ? "stopped" : check.state}`)
+                ? t(pullLabels[check.state === "cancelled" ? "stopped" : check.state])
                 : checkTime(check, locale())}
             </span>
           </Button>
