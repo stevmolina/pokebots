@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Option } from "effect";
 import { type PullRequestRef, pullRequestKey, threadPullRequests } from "../agent-tasks/thread-pull-requests";
-import { codingWakeText } from "./coding-brief";
+import { ALREADY_DONE_OPTION, ASK_ALREADY_DONE, codingWakeText } from "./coding-brief";
 import { CodingCompletionStore, isFinished } from "./coding-completion-store";
 import {
   codeBlockers,
@@ -179,6 +179,25 @@ function nameRepositories(work: CodingWork, names: readonly string[]): void {
   if (added.length > 0) work.repositories = [...(work.repositories ?? []), ...added].slice(-PULL_REQUEST_LIMIT);
 }
 
+/**
+ * The pull request that a question of the agent offers as the finished work. The person must see the exact
+ * option, so a "yes" to another question that names an old pull request does not end the work.
+ */
+function offeredMerge(question: CodingWork["question"]): PullRequestRef | null {
+  if (question?.code !== "agent" || !question.options.includes(ALREADY_DONE_OPTION)) return null;
+  const named = threadPullRequests([question.explanation]) ?? [];
+  return named.length === 1 ? (named[0] ?? null) : null;
+}
+
+/** From now on the pull request can be the answer, also when it was merged before the request. */
+function acceptMerge(work: CodingWork, ref: PullRequestRef, now: number): void {
+  addPull(work, ref, "agent", now);
+  const pull = work.pullRequests.find((candidate) => pullRequestKey(candidate) === pullRequestKey(ref));
+  if (!pull) return;
+  pull.addedAt = now;
+  pull.confirmed = true;
+}
+
 /** What the person allows with a "yes" to a question of the agent that names pull requests. */
 function takeConfirmation(work: CodingWork, question: string): void {
   const named = threadPullRequests([question]) ?? [];
@@ -284,6 +303,7 @@ export class CodingCompletion {
     // "Do not merge #12" is about this work when #12 is one of its pull requests, also a new one.
     if (chat) this.#adoptOpened(open.id, chat);
     const agentQuestion = open.question?.code === "agent" ? open.question.explanation : null;
+    const merge = offeredMerge(open.question);
     this.#dropQuestion(open);
     const next = this.#change(open.id, (work) => {
       work.messages = [...work.messages, requestId].slice(-MESSAGE_LIMIT);
@@ -298,7 +318,11 @@ export class CodingCompletion {
         return;
       }
       nameRepositories(work, namedRepositories(text));
-      if (agentQuestion !== null && confirms(text)) takeConfirmation(work, agentQuestion);
+      if (agentQuestion !== null && confirms(text)) {
+        takeConfirmation(work, agentQuestion);
+        // "Yes, and add a dark mode" asks for new code, so the old merge is not its answer.
+        if (merge && !hints.builds) acceptMerge(work, merge, now);
+      }
       if (answer === undefined && intent.kind === "pause") {
         applyCriteria(work, explicitCriteria(hints));
         work.state = "paused";
@@ -410,9 +434,15 @@ export class CodingCompletion {
       setOptional(next, "repositories", before.repositories);
       const known = new Map(before.pullRequests.map((pull) => [pullRequestKey(pull), pull]));
       next.pullRequests = next.pullRequests.filter(
-        (pull) => pull.source !== "person" || known.has(pullRequestKey(pull)),
+        (pull) => (pull.source !== "person" && !pull.confirmed) || known.has(pullRequestKey(pull)),
       );
-      for (const pull of next.pullRequests) pull.source = known.get(pullRequestKey(pull))?.source ?? pull.source;
+      for (const pull of next.pullRequests) {
+        const earlier = known.get(pullRequestKey(pull));
+        if (!earlier) continue;
+        pull.source = earlier.source;
+        pull.addedAt = earlier.addedAt;
+        if (!earlier.confirmed) delete pull.confirmed;
+      }
       // A question that came after the message is about the work itself, so it stays.
       if (next.question) return;
       next.state = before.state;
@@ -513,7 +543,7 @@ export class CodingCompletion {
           return refuse("GitHub says that this pull request is closed without a merge. Add the one that has the work.");
         if (isOldMerge(fresh, status))
           return refuse(
-            "This pull request was merged before the person asked for this work. Add the pull request of this work.",
+            `This pull request was merged before the person asked for this work. Add the pull request of this work. ${ASK_ALREADY_DONE}`,
           );
         return this.#toolChange(fresh.id, (next) => {
           addPull(next, ref, "agent", this.#now());
@@ -588,7 +618,7 @@ export class CodingCompletion {
       );
     if (work.explicit)
       return refuse(
-        "The person named a pull request, a merge or a repository, so you cannot release this work. Finish it, or ask the person with needs_user.",
+        `The person named a pull request, a merge or a repository, so you cannot release this work. Finish it, or ask the person with needs_user. ${ASK_ALREADY_DONE}`,
       );
     const opened = this.#host.chat(agentId, taskId)?.opened;
     if (opened === null || opened?.some((ref) => ref.openedAt !== undefined && ref.openedAt >= work.createdAt))
@@ -1074,7 +1104,7 @@ export class CodingCompletion {
         const read = reads.get(pullRequestKey(pull));
         if (!read) return true;
         // The agent added it while GitHub was away, so this is the first look at it.
-        if (pull.source === "agent" && pull.status === null && isOldMerge(work, read)) return false;
+        if (pull.source === "agent" && !pull.confirmed && pull.status === null && isOldMerge(work, read)) return false;
         if (pull.status && read.headSha !== null && pull.status.headSha !== read.headSha) pull.waitingSince = null;
         pull.status = joinStatus(pull.status, read);
         return true;

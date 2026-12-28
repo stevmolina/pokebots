@@ -12,6 +12,7 @@ It is on by default, on a computer and on a server. It needs a GitHub connection
 - "Implement ..." is a coding request for any object, except for things of people such as a hiring process or a budget. A request to build and to merge needs no other word about code.
 - "Do not merge that unrelated PR" sets no limit on this work. "Do not merge #12" limits only the work that has #12. Text that describes a feature ("support cancel and deploy", "workers must not merge ...") sets no limit either.
 - A link to a pull request is a part of the work only when the person asks to merge, ship or finish it. A link that shows an example or a cause is not. A merge from before the request does not answer a request for new code.
+- When the work was already merged before the request, the agent asks with `needs_user`. The question names that one pull request and has the option `Yes, it is already done`. After a "yes" that asks for no new code, the pull request belongs to the work and GitHub still has to confirm the merge.
 - A chat that a person started and that opens a pull request gets the same criteria, also when the message did not read as a coding request.
 - The chat of the request owns the work. Pull requests of its workers belong to it, also of workers of other agents. A worker cannot change or release the request.
 - Only GitHub proves a merge. The text of an agent never does.

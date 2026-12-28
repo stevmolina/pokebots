@@ -145,6 +145,8 @@ export interface TrackedPullRequest {
   status: CodingPullRequestStatus | null;
   /** Who tied it to this work. An older merge counts only when a person named the pull request. */
   source: "person" | "opened" | "agent";
+  /** The person said that it is the finished work, so it counts although its merge is older than the request. */
+  confirmed?: true;
   /** Host time of the creation evidence, or of the message or tool call that named it. */
   addedAt: number;
   /** Since when it waits for the same thing: its checks, or a review. Null while the owner has to act. */
