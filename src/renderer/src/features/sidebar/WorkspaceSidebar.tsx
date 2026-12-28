@@ -31,7 +31,11 @@ import { createAgentActivity } from "../agents/agent-activity";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { ComputerActivityRows } from "../computer-use/ComputerActivity";
-import type { ComputerActivity } from "../computer-use/computer-activity";
+import {
+  buildComputerActivityAvatarLookup,
+  type ComputerActivity,
+  resolveComputerActivityAvatar,
+} from "../computer-use/computer-activity";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
@@ -459,6 +463,24 @@ export function WorkspaceSidebar(props: {
 
   const roomRows = createAllMachinesRoomRows({ agentServers: () => allMachinesSidebar()?.agentServers });
 
+  const activityAvatarLookup = createMemo(() => {
+    const sources: { serverId: string; agents: ReturnType<typeof agentList> }[] = [
+      { serverId: activeServerId(), agents: agentList() },
+    ];
+    const merged = allMachinesSidebar();
+    if (merged) {
+      const byServer = new Map<string, ReturnType<typeof agentList>[number][]>();
+      for (const agent of merged.agents) {
+        const serverId = merged.agentServers.get(agent.id)?.serverId ?? activeServerId();
+        const group = byServer.get(serverId) ?? [];
+        group.push(agent);
+        byServer.set(serverId, group);
+      }
+      for (const [serverId, agents] of byServer) sources.push({ serverId, agents });
+    }
+    return buildComputerActivityAvatarLookup(sources);
+  });
+
   const reconnectingAgentIds = createMemo(() => {
     const merged = allMachinesSidebar();
     return merged
@@ -776,7 +798,11 @@ export function WorkspaceSidebar(props: {
               members={teamPresence().members}
               onOpenStorage={(serverId) => openServerSettings(serverId, null, "storage")}
             />
-            <ComputerActivityRows activity={props.computerActivity} />
+            <ComputerActivityRows
+              activity={props.computerActivity}
+              isMac={platform.appInfo()?.platform === "darwin"}
+              resolveAvatar={(entry) => resolveComputerActivityAvatar(entry, activityAvatarLookup())}
+            />
           </>
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}

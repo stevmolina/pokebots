@@ -1,4 +1,4 @@
-import type { RemoteComputerSession, SessionRunnerSession } from "@pokebots/contracts/ipc";
+import type { AvatarColor, AvatarHue, RemoteComputerSession, SessionRunnerSession } from "@pokebots/contracts/ipc";
 import { toast } from "@pokebots/ui";
 import { useText } from "@pokebots/ui/text";
 import { createMemo, createSignal, onCleanup, onSettled } from "solid-js";
@@ -6,6 +6,38 @@ import { computerUsePort } from "./computer-use-port";
 import { createSessionRunnerState } from "./use-session-runner";
 
 export type ComputerActivityKind = "control" | "chat";
+
+/** Minimal avatar identity used to render a bot's own mascot in the sidebar activity dock. */
+export interface ComputerActivityAvatar {
+  avatarSeed: string;
+  avatarHue: AvatarHue | null;
+  avatarColor: AvatarColor | null;
+  avatarUrl: string | null;
+}
+
+export interface ComputerActivityAvatarSource {
+  serverId: string;
+  agents: readonly {
+    name: string;
+    avatarSeed: string;
+    avatarHue?: AvatarHue | null | undefined;
+    avatarColor?: AvatarColor | null | undefined;
+    avatarUrl?: string | null | undefined;
+  }[];
+}
+
+export interface ComputerActivityAvatarLookup {
+  byServer: ReadonlyMap<string, ReadonlyMap<string, ComputerActivityAvatar>>;
+  byName: ReadonlyMap<string, ComputerActivityAvatar>;
+}
+
+/** Summary counts shown on the collapsed sidebar activity bar. */
+export interface ComputerActivitySummary {
+  totalCount: number;
+  screenCount: number;
+  busyScreenCount: number;
+  anyBusy: boolean;
+}
 
 /** What one bot (or joined server fallback) does on this computer now. */
 export interface ComputerActivityEntry {
@@ -29,7 +61,65 @@ export interface ComputerActivity {
   describe: (entry: ComputerActivityEntry) => string;
   tooltip: (entry: ComputerActivityEntry) => string;
   stop: (entry: ComputerActivityEntry, kind?: ComputerActivityKind) => Promise<void>;
+  stopAll: () => Promise<void>;
   isStopping: (key: string) => boolean;
+  isStoppingAll: () => boolean;
+}
+
+export function summarizeComputerActivity(entries: readonly ComputerActivityEntry[]): ComputerActivitySummary {
+  let screenCount = 0;
+  let busyScreenCount = 0;
+  let anyBusy = false;
+  for (const entry of entries) {
+    if (entry.busy) anyBusy = true;
+    if (entry.kinds.includes("control")) {
+      screenCount += 1;
+      if (entry.busy) busyScreenCount += 1;
+    }
+  }
+  return {
+    totalCount: entries.length,
+    screenCount,
+    busyScreenCount,
+    anyBusy,
+  };
+}
+
+export function buildComputerActivityAvatarLookup(
+  sources: readonly ComputerActivityAvatarSource[],
+): ComputerActivityAvatarLookup {
+  const byServer = new Map<string, Map<string, ComputerActivityAvatar>>();
+  const byName = new Map<string, ComputerActivityAvatar>();
+  for (const source of sources) {
+    let serverMap = byServer.get(source.serverId);
+    if (!serverMap) {
+      serverMap = new Map();
+      byServer.set(source.serverId, serverMap);
+    }
+    for (const agent of source.agents) {
+      const normalized = agent.name.trim().toLowerCase();
+      if (!normalized) continue;
+      const avatar: ComputerActivityAvatar = {
+        avatarSeed: agent.avatarSeed,
+        avatarHue: agent.avatarHue ?? null,
+        avatarColor: agent.avatarColor ?? null,
+        avatarUrl: agent.avatarUrl ?? null,
+      };
+      if (!serverMap.has(normalized)) serverMap.set(normalized, avatar);
+      if (!byName.has(normalized)) byName.set(normalized, avatar);
+    }
+  }
+  return { byServer, byName };
+}
+
+export function resolveComputerActivityAvatar(
+  entry: Pick<ComputerActivityEntry, "serverId" | "agentNames" | "usesServerFallback">,
+  lookup: ComputerActivityAvatarLookup,
+): ComputerActivityAvatar | undefined {
+  if (entry.usesServerFallback || entry.agentNames.length === 0) return undefined;
+  const first = entry.agentNames[0]?.trim().toLowerCase();
+  if (!first) return undefined;
+  return lookup.byServer.get(entry.serverId)?.get(first) ?? lookup.byName.get(first);
 }
 
 function uniqueNames(names: Iterable<string | undefined>): string[] {
@@ -168,6 +258,7 @@ export function createComputerActivity() {
   const { t } = useText();
   const [remote, setRemote] = createSignal<RemoteComputerSession[]>([]);
   const [stopping, setStopping] = createSignal<ReadonlySet<string>>(new Set());
+  const [stoppingAll, setStoppingAll] = createSignal(false);
   const runner = createSessionRunnerState({ sessions: true });
   const { computerUse } = computerUsePort();
 
@@ -211,6 +302,19 @@ export function createComputerActivity() {
     }
   }
 
+  /** Ends every active remote session on this computer. */
+  async function stopAll(): Promise<void> {
+    if (stoppingAll()) return;
+    const current = entries();
+    if (current.length === 0) return;
+    setStoppingAll(true);
+    try {
+      await Promise.allSettled(current.map((entry) => stop(entry)));
+    } finally {
+      if (!runner.isDisposed()) setStoppingAll(false);
+    }
+  }
+
   const describe = (entry: ComputerActivityEntry) => {
     if (entry.kinds.length > 1) return t("computerUse.activity.screenAndChat");
     return entry.kinds[0] === "chat" ? t("computerUse.activity.chat") : t("computerUse.activity.screen");
@@ -224,5 +328,13 @@ export function createComputerActivity() {
     return `${who} · ${describe(entry)}`;
   };
 
-  return { entries, describe, tooltip, stop, isStopping: (key: string) => stopping().has(key) };
+  return {
+    entries,
+    describe,
+    tooltip,
+    stop,
+    stopAll,
+    isStopping: (key: string) => stopping().has(key),
+    isStoppingAll: () => stoppingAll(),
+  };
 }

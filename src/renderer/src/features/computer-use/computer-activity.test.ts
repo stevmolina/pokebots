@@ -8,7 +8,12 @@ import {
   remoteComputerCallEvent,
 } from "@pokebots/contracts/team-protocol/remote-computer-use-v1";
 import { describe, expect, it } from "vitest";
-import { buildComputerActivityEntries } from "./computer-activity";
+import {
+  buildComputerActivityAvatarLookup,
+  buildComputerActivityEntries,
+  resolveComputerActivityAvatar,
+  summarizeComputerActivity,
+} from "./computer-activity";
 
 function chatSession(overrides: Partial<SessionRunnerSession> = {}): SessionRunnerSession {
   return {
@@ -130,5 +135,73 @@ describe("remote-computer-use-v1 agentName wire codec", () => {
     ]);
     expect(decoded[0]?.agentNames).toEqual(["Builder", "Scout"]);
     expect(decoded[1]?.agentNames).toBeUndefined();
+  });
+});
+
+describe("summarizeComputerActivity", () => {
+  it("counts total entries, screen entries, and busy screen entries", () => {
+    const entries = buildComputerActivityEntries(
+      [
+        remoteSession({ serverId: "vps-1", serverName: "Personal VPS", agentNames: ["Builder"], busy: true }),
+        remoteSession({ serverId: "vps-2", serverName: "Work VPS", agentNames: [], busy: false }),
+      ],
+      [chatSession({ serverId: "vps-1", serverName: "Personal VPS", agentName: "Scout", busy: false })],
+    );
+    expect(summarizeComputerActivity(entries)).toEqual({
+      totalCount: 3,
+      screenCount: 2,
+      busyScreenCount: 1,
+      anyBusy: true,
+    });
+  });
+
+  it("reports zero screen counts when only chat sessions are active", () => {
+    const entries = buildComputerActivityEntries([], [chatSession({ agentName: "Scout", busy: false })]);
+    expect(summarizeComputerActivity(entries)).toEqual({
+      totalCount: 1,
+      screenCount: 0,
+      busyScreenCount: 0,
+      anyBusy: false,
+    });
+  });
+});
+
+describe("resolveComputerActivityAvatar", () => {
+  const lookup = buildComputerActivityAvatarLookup([
+    {
+      serverId: "vps-1",
+      agents: [
+        { name: "Builder", avatarSeed: "builder-vps1", avatarHue: 150 },
+        { name: "Scout", avatarSeed: "scout-vps1", avatarHue: 215 },
+      ],
+    },
+    {
+      serverId: "vps-2",
+      agents: [{ name: "Builder", avatarSeed: "builder-vps2", avatarHue: 30 }],
+    },
+  ]);
+
+  it("matches the bot on the same server first, ignoring case", () => {
+    expect(
+      resolveComputerActivityAvatar({ serverId: "vps-2", agentNames: ["builder"], usesServerFallback: false }, lookup),
+    ).toMatchObject({ avatarSeed: "builder-vps2", avatarHue: 30 });
+  });
+
+  it("falls back to a unique name match when the entry server has no loaded list", () => {
+    expect(
+      resolveComputerActivityAvatar({ serverId: "vps-3", agentNames: ["Scout"], usesServerFallback: false }, lookup),
+    ).toMatchObject({ avatarSeed: "scout-vps1", avatarHue: 215 });
+  });
+
+  it("returns undefined for server-fallback or unknown bots so the server icon renders", () => {
+    expect(
+      resolveComputerActivityAvatar({ serverId: "vps-1", agentNames: ["Builder"], usesServerFallback: true }, lookup),
+    ).toBeUndefined();
+    expect(
+      resolveComputerActivityAvatar(
+        { serverId: "vps-1", agentNames: ["UnknownBot"], usesServerFallback: false },
+        lookup,
+      ),
+    ).toBeUndefined();
   });
 });
