@@ -2189,6 +2189,7 @@ if (!hasSingleInstanceLock) {
         powerMonitor.on("resume", () => built.messaging.resume());
         powerMonitor.on("resume", renewHostSignal);
         teardown.push(0, "routine wake", () => childRoutineWake.dispose());
+        Effect.runFork(built.checkSkillWorkspaces);
         void runCauseEffect(built.agentInitialization.start()).catch((error) => {
           logger.error("Unable to initialize the local agent backend:", toLogValue(error));
         });
@@ -2336,6 +2337,7 @@ if (!hasSingleInstanceLock) {
       built.startup?.rendererLoaded();
       // After the first window, so the new process does not compete with the start for the CPU.
       Effect.runFork(built.prewarmAgentDatabase);
+      Effect.runFork(built.checkSkillWorkspaces);
       // After the load: `sendToRenderer` drops events aimed at a window that is still loading.
       await Effect.runPromise(remoteServers.startEventConnections());
       if (!rendererlessServer) {

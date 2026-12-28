@@ -426,6 +426,7 @@ import {
 import {
   DATA_SKILL_SLUG,
   ManagedSkillService,
+  ManagedSkillWorkspaces,
   POKEBOTS_GUIDE_SKILL_SLUG,
   ROOMS_SKILL_SLUG,
   SECOND_BRAIN_SKILL_SLUG,
@@ -758,6 +759,7 @@ const TEARDOWN_ORDER = {
   browserDock: 42,
   browserView: 45,
   deviceView: 45.5,
+  managedSkills: 47,
   providerDetection: 48,
   providerRuntimes: 50,
   /** Before the driver and the remote servers: it tells the hosts the computer is gone, then closes its driver child. */
@@ -1055,6 +1057,8 @@ export interface ApplicationServices {
   analytics: HostAnalytics;
   /** Starts the shared agent database host early. The entry point runs it after the first window loads. */
   prewarmAgentDatabase: Effect.Effect<void>;
+  /** Checks the bundled skills of all agent workspaces in the background. The entry point runs it with the line above. */
+  checkSkillWorkspaces: Effect.Effect<void>;
   trace: TraceFile;
   resourceMonitor: ResourceMonitor;
   /** Null for a local server child: its parent desktop reports the start. */
@@ -1665,16 +1669,15 @@ export async function createApplicationServices({
         slug,
       ),
   );
-  const skillAgents = store.list();
-  // Together: each skill has its own folder in an agent's workspace, and a failed copy is only reported.
-  await Effect.runPromise(
-    Effect.all(
-      [managedSkills, skillCreator, dataSkill, ...appSkills].map((skill) => skill.syncAll(skillAgents)),
-      {
-        concurrency: "unbounded",
-        discard: true,
-      },
-    ),
+  // The start does not wait for the copies. A provider start waits for its own workspace, see
+  // `prepareAgentWorkspace`, and `checkSkillWorkspaces` checks the others after the first window loads.
+  const skillWorkspaces = new ManagedSkillWorkspaces([managedSkills, skillCreator, dataSkill, ...appSkills]);
+  let skillCheck: Fiber.Fiber<void> | null = null;
+  const checkSkillWorkspaces = Effect.sync(() => {
+    skillCheck ??= Effect.runFork(Effect.suspend(() => skillWorkspaces.ensureAll(store.list())));
+  });
+  teardown.push(TEARDOWN_ORDER.managedSkills, "the bundled skill check", () =>
+    Effect.runPromise(skillCheck ? Fiber.interrupt(skillCheck) : Effect.void),
   );
   performance.mark("openbot:services.skills");
   const hostedSites = new HostedSiteDesktopService(centralAuth, () => {
@@ -2908,13 +2911,7 @@ export async function createApplicationServices({
       hostedServer !== null || serverModeEnvironment !== null,
     ),
     bundledExecutables: providerRuntimes.bundledExecutables(),
-    prepareAgentWorkspace: (agent) =>
-      Effect.gen(function* () {
-        yield* managedSkills.syncAgent(agent);
-        yield* skillCreator.syncAgent(agent);
-        yield* dataSkill.syncAgent(agent);
-        for (const skill of appSkills) yield* skill.syncAgent(agent);
-      }),
+    prepareAgentWorkspace: (agent) => skillWorkspaces.ensure(agent),
     hostedSites: {
       list: () => hostedSites.list().pipe(toHostedSiteOperationFailed),
       publish: (input, roots) => hostedSites.publish(input, roots).pipe(toHostedSiteOperationFailed),
@@ -3769,6 +3766,7 @@ export async function createApplicationServices({
         .pipe(Effect.ensuring(Effect.sync(() => service.notifySkillsChanged(agentId)))),
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
+    (agent) => skillWorkspaces.ensure(agent),
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(centralAuth, service, {
@@ -6219,6 +6217,7 @@ export async function createApplicationServices({
     computerUsePermissionHelp,
     analytics,
     prewarmAgentDatabase: tables.prewarm(),
+    checkSkillWorkspaces,
     trace,
     resourceMonitor,
     startup,

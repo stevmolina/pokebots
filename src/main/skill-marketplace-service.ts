@@ -103,6 +103,8 @@ export class SkillMarketplaceService {
       Effect.void,
     readonly localLibrary?: LocalSkillLibrary,
     private readonly github?: GithubSkillSourceReader,
+    /** Returns when the workspace holds the bundled skills of this version. */
+    private readonly prepareWorkspace: (agent: AgentSummary) => Effect.Effect<void> = () => Effect.void,
   ) {}
 
   /** The skills under a link to a public GitHub repository, folder or `SKILL.md`, at one commit. */
@@ -277,6 +279,7 @@ export class SkillMarketplaceService {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<InstalledSkill[], SkillMarketplaceFailure> {
       const agent = yield* skillSync(() => this.requireAgent(agentId));
       const lock = yield* readLock(agent.workspacePath);
+      yield* this.prepareWorkspace(agent);
       const installed: InstalledSkill[] = yield* listManagedSkillsForChat(agent).pipe(toSkillMarketplaceFailure);
       // The skills of a pack are folders of their own, so the folder scan lists them for `$<name>`.
       const parents = new Set(Object.values(lock.skills).map((entry) => entry.slug));

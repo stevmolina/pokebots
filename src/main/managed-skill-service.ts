@@ -4,7 +4,7 @@ import { agentProviderDescriptor } from "@pokebots/contracts/agent-providers";
 import type { AgentSummary, InstalledSkill } from "@pokebots/contracts/ipc";
 import { isDynamicRecord } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@pokebots/logging";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isMissingFileError } from "../backend/file-errors";
@@ -32,6 +32,9 @@ export const OWNERSHIP_MARKER = SKILL_OWNERSHIP_MARKER;
 /** The workspace skill folders OpenBot writes. Each provider reads at least one of them. */
 export const MANAGED_SKILL_FOLDERS = [".agents/skills", ".claude/skills"] as const;
 
+/** How many skills of one workspace are checked at a time. Each skill has two folders. */
+const SKILL_COPY_CONCURRENCY = 2;
+
 const logger = createOpenBotLogger("managed-skill-service");
 
 interface SyncTargetsResult {
@@ -41,6 +44,8 @@ interface SyncTargetsResult {
 
 export class ManagedSkillService {
   #content: string | null = null;
+  /** The collisions and failures already reported since the start: a failed workspace is checked again. */
+  readonly #reported = new Set<string>();
 
   constructor(
     private readonly sourcePath: string,
@@ -53,32 +58,22 @@ export class ManagedSkillService {
     private readonly slug = MANAGED_SKILL_SLUG,
   ) {}
 
-  syncAll(agents: AgentSummary[]): Effect.Effect<void> {
+  /** False when a copy failed. A skill of the user with the same name is a collision, not a failure. */
+  syncAgent(agent: AgentSummary): Effect.Effect<boolean> {
     return Effect.gen({ self: this }, function* () {
       const content = yield* Effect.result(this.content());
       if (Result.isFailure(content)) {
-        this.reportFailure(this.sourcePath, content.failure.cause);
-        return;
+        this.#reportOnce(this.sourcePath, () => this.reportFailure(this.sourcePath, content.failure.cause));
+        return false;
       }
-      const results = yield* Effect.forEach(
-        agents,
-        (agent) => Effect.result(syncTargets(agent.workspacePath, content.success, this.slug)),
-        { concurrency: "unbounded" },
-      );
-      for (const [index, result] of results.entries()) {
-        if (Result.isSuccess(result)) this.reportResult(result.success);
-        else this.reportFailure(agents[index]?.workspacePath ?? "unknown workspace", result.failure.cause);
+      const result = yield* Effect.result(syncTargets(agent.workspacePath, content.success, this.slug));
+      if (Result.isFailure(result)) {
+        const { workspacePath } = agent;
+        this.#reportOnce(workspacePath, () => this.reportFailure(workspacePath, result.failure.cause));
+        return false;
       }
-    });
-  }
-
-  syncAgent(agent: AgentSummary): Effect.Effect<void> {
-    return Effect.gen({ self: this }, function* () {
-      const result = yield* Effect.result(
-        this.content().pipe(Effect.flatMap((content) => syncTargets(agent.workspacePath, content, this.slug))),
-      );
-      if (Result.isSuccess(result)) this.reportResult(result.success);
-      else this.reportFailure(agent.workspacePath, result.failure.cause);
+      this.reportResult(result.success);
+      return result.success.failures.length === 0;
     });
   }
 
@@ -94,8 +89,55 @@ export class ManagedSkillService {
   }
 
   private reportResult(result: SyncTargetsResult): void {
-    for (const target of result.collisions) this.reportCollision(target);
-    for (const failure of result.failures) this.reportFailure(failure.target, failure.error);
+    for (const target of result.collisions) this.#reportOnce(target, () => this.reportCollision(target));
+    for (const failure of result.failures)
+      this.#reportOnce(failure.target, () => this.reportFailure(failure.target, failure.error));
+  }
+
+  #reportOnce(target: string, report: () => void): void {
+    if (this.#reported.has(target)) return;
+    this.#reported.add(target);
+    report();
+  }
+}
+
+/**
+ * Keeps the bundled skills of each agent workspace current. A start does not wait for all workspaces:
+ * `ensure` checks one workspace before its provider starts, and `ensureAll` checks the others later.
+ */
+export class ManagedSkillWorkspaces {
+  readonly #workspaces = new Map<string, { path: string; current: boolean; lock: Semaphore.Semaphore }>();
+
+  constructor(private readonly skills: readonly Pick<ManagedSkillService, "syncAgent">[]) {}
+
+  /**
+   * Returns when the skills of this workspace are current. The first call since the start does the work,
+   * and a call that comes at the same time waits for it. A failed copy is tried again at the next call.
+   */
+  ensure(agent: AgentSummary): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      let workspace = this.#workspaces.get(agent.id);
+      if (workspace?.path !== agent.workspacePath) {
+        workspace = { path: agent.workspacePath, current: false, lock: Semaphore.makeUnsafe(1) };
+        this.#workspaces.set(agent.id, workspace);
+      }
+      const state = workspace;
+      if (state.current) return Effect.void;
+      return state.lock.withPermit(
+        Effect.gen({ self: this }, function* () {
+          if (state.current) return;
+          const copied = yield* Effect.forEach(this.skills, (skill) => skill.syncAgent(agent), {
+            concurrency: SKILL_COPY_CONCURRENCY,
+          });
+          state.current = copied.every(Boolean);
+        }),
+      );
+    });
+  }
+
+  /** One workspace at a time, so the check does not compete with the chat for the disk. */
+  ensureAll(agents: readonly AgentSummary[]): Effect.Effect<void> {
+    return Effect.forEach(agents, (agent) => this.ensure(agent), { discard: true });
   }
 }
 
@@ -137,10 +179,11 @@ const syncTarget = Effect.fn("ManagedSkill.syncTarget")(function* (
   const exists = yield* rejectSymlink(target);
   yield* rejectSymlink(marker);
   if (exists) {
-    if ((yield* optionalText(marker)) !== ownershipContent) return "collision";
+    // Nothing is written yet, so a quit does not wait for these reads on a slow disk.
+    if ((yield* Effect.interruptible(optionalText(marker))) !== ownershipContent) return "collision";
     // Every start comes here for each agent. A write of the same text is a file that an antivirus
     // scans and a provider's file watcher reports, for no change.
-    if ((yield* optionalText(target)) === content) return "synced";
+    if ((yield* Effect.interruptible(optionalText(target))) === content) return "synced";
     yield* atomicWrite(workspaceRoot, target, content);
     return "synced";
   }

@@ -216,6 +216,8 @@ export interface ThreadLifecycleHooks {
 }
 
 export interface ThreadLifecycleOptions {
+  /** Returns when the workspace holds the files that a session reads as it starts, such as the bundled skills. */
+  prepareWorkspace?: (agent: AgentSummary) => Effect.Effect<void>;
   /** A channel that people on other servers read: its threads get no memories of the agent. */
   sharedRoomChannel?: (channelId: string) => boolean;
   homeAgentRules?: () => HomeAgentRulesPreference;
@@ -292,6 +294,7 @@ export class ThreadLifecycle {
   readonly #memories: AgentMemories;
   readonly #compaction: ContextCompaction;
   readonly #hooks: ThreadLifecycleHooks;
+  readonly #prepareWorkspace: (agent: AgentSummary) => Effect.Effect<void>;
   readonly #sharedRoomChannel: (channelId: string) => boolean;
   readonly #mcpServers: McpServerSource;
   readonly #mcpToolRuntimes: McpToolRuntimeSource | undefined;
@@ -364,6 +367,7 @@ export class ThreadLifecycle {
 
   constructor(options: ThreadLifecycleOptions) {
     this.#store = options.store;
+    this.#prepareWorkspace = options.prepareWorkspace ?? (() => Effect.void);
     this.#sharedRoomChannel = options.sharedRoomChannel ?? (() => false);
     this.#mailbox = options.mailbox;
     this.#conversation = options.conversation;
@@ -899,6 +903,7 @@ export class ThreadLifecycle {
   ) {
     const agent = owner;
     yield* checkAgentFolders(agent);
+    yield* this.#prepareWorkspace(agent);
     // One reading of the MCP set for the request and for the manifest below. Read twice, a change
     // that lands while the provider answers would be recorded as what this session was given, and
     // `hasCurrentTools` would then accept a session that never got it.
@@ -1858,6 +1863,7 @@ export class ThreadLifecycle {
     const publicThreadId = this.#conversation.publicThreadId(owner.id, externalThreadId);
     const agent = owner;
     yield* checkAgentFolders(agent);
+    yield* this.#prepareWorkspace(agent);
     const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     return {

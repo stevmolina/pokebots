@@ -409,6 +409,8 @@ export interface ProviderHooks {
   restartsIntoUpdate?(): boolean;
   /** The shared folder, which every Workspace only agent may write besides its workspace. */
   sharedRoot(): string;
+  /** Returns when the workspace holds the files that a provider reads as it starts, such as the bundled skills. */
+  prepareWorkspace?(agent: AgentSummary): Effect.Effect<void>;
   /**
    * Runs after a CLI replacement, and when a provider that waited for a sign-in is signed in again,
    * so deliveries held back during it are delivered.
@@ -3146,6 +3148,7 @@ export class ProviderRuntime implements ProviderPort {
     if (provider === "acp" && this.#removingCustomRuntime)
       return yield* new ProviderOperationFailed({ cause: new Error(sourceText("error.provider.registryRemoveBusy")) });
     yield* checkAgentFolders(agent);
+    yield* this.#hooks.prepareWorkspace?.(agent) ?? Effect.void;
     const own = this.#ownProcessFor(agent);
     // The agent's own process of another provider: the agent changed provider, or a side thread runs on
     // another provider than its agent. While a turn of the agent still runs, that process is in use, and

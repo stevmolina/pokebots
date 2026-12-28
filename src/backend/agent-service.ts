@@ -513,7 +513,11 @@ export interface AgentServiceOptions {
   preferredModel?: AgentModelId | null;
   clientFactory?: AgentClientFactory | null;
   bundledExecutables?: BundledProviderExecutables;
-  prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
+  /**
+   * Writes what OpenBot keeps in an agent's workspace, such as the bundled skills. It runs when an agent is
+   * made and before each provider start, so it returns at once for a workspace that is current.
+   */
+  prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void>;
   hostedSites?: AgentHostedSites | null;
   /** Draws pages for `html_preview`. Without it the tool tells the agent to show the page unchecked. */
   visualPreview?: ChatVisualPreviewHost | null;
@@ -837,7 +841,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #sessionRunners: SessionRunnerPort | null = null;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
   readonly #endpoints: CustomEndpoints;
-  readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
+  readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void>;
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #conversation: ConversationRuntime;
   readonly #attention: AttentionRegistry;
@@ -1420,6 +1424,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         restartsIntoUpdate: () => this.#turnsContinueAfterStop,
         sharedRoot: () => this.#store.sharedRoot,
+        prepareWorkspace: prepareAgentWorkspace,
         isStopping: () => this.#stopping,
         isProviderBusy: (provider, exceptDeliveryId) => this.#isProviderBusy(provider, exceptDeliveryId),
         isAgentBusy: (agentId, provider) =>
@@ -1750,6 +1755,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hasTakeover: (agentId, threadId, tabId) => this.#attention.browserTakeoverBlocks(agentId, threadId, tabId),
     });
     this.#threads = new ThreadLifecycle({
+      prepareWorkspace: prepareAgentWorkspace,
       ...(options.homeAgentRules ? { homeAgentRules: options.homeAgentRules } : {}),
       store,
       mailbox,
@@ -4457,11 +4463,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
-        yield* this.#prepareAgentWorkspace(agent).pipe(
-          Effect.mapError(
-            (failure) => new AgentLifecycleFailed({ operation: "prepare agent workspace", cause: failure.cause }),
-          ),
-        );
+        yield* this.#prepareAgentWorkspace(agent);
         agent = yield* this.#assignNewAgentModel(agent, input, false);
         if (input.title)
           agent = yield* this.#store
