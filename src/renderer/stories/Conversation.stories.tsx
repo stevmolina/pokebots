@@ -8,10 +8,11 @@ import {
 } from "@pokebots/contracts/ui-blocks";
 import type { AgentMessage as RendererAgentMessage, RoutineRunMarkerModel } from "@pokebots/ui/data";
 import { BrowserTakeoverCard } from "@pokebots/ui/features/conversation/ConversationPrompts";
+import { AgentThreadView } from "@pokebots/ui/features/conversation/threads/AgentThreadView";
 import type { VoicePhase } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@pokebots/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { clipboardFiles } from "../../preload/clipboard-files";
@@ -1816,6 +1817,124 @@ export const ReplyBurstWhileReadingLongHistory: Story = {
   },
   render: (storyArgs) => <ReplyBurstConversation args={storyArgs} history={longReadingHistory} />,
 };
+
+/**
+ * A reply that grows below a long code block, a late picture and older pages that load at the top. The
+ * reader scrolls the code, reads above the reply and loads history while the agent works.
+ */
+const readerControlCode = Array.from({ length: 60 }, (_, index) => `const step${index + 1} = ${index + 1};`).join("\n");
+
+function ReaderControlConversation(props: { args: Parameters<typeof Conversation>[0] }) {
+  const [olderPages, setOlderPages] = createSignal(0);
+  const [loadingOlder, setLoadingOlder] = createSignal(false);
+  const [pictureLoaded, setPictureLoaded] = createSignal(false);
+  const picture: RendererAgentMessage = {
+    id: "reader-control-picture",
+    author: "agent",
+    body: "",
+    time: "10:00",
+    kind: "text",
+  };
+  // The picture takes its shape after its row, as one from a joined server does.
+  Object.defineProperty(picture, "body", {
+    configurable: true,
+    enumerable: true,
+    get: () => (pictureLoaded() ? `![Plan](${generatedImagePreview})` : "Loading the plan picture."),
+  });
+  const code: RendererAgentMessage = {
+    id: "reader-control-code",
+    author: "agent",
+    body: `\`\`\`ts\n${readerControlCode}\n\`\`\``,
+    time: "10:00",
+    kind: "text",
+  };
+  const history = createMemo(() => [
+    ...Array.from({ length: olderPages() }, (_, page) =>
+      readingHistoryMessages(20).map((message) => ({ ...message, id: `older-${olderPages() - page}-${message.id}` })),
+    ).flat(),
+    ...shortReadingHistory.slice(0, 34),
+    picture,
+    ...shortReadingHistory.slice(34),
+    code,
+  ]);
+  let olderTimer: number | undefined;
+  const loadPicture = () => setPictureLoaded(true);
+  window.addEventListener("reader-control-picture", loadPicture);
+  onCleanup(() => {
+    window.clearTimeout(olderTimer);
+    window.removeEventListener("reader-control-picture", loadPicture);
+  });
+  return (
+    <StreamingWhileReadingHistoryConversation
+      args={{
+        ...props.args,
+        get hasOlder() {
+          return olderPages() < 4;
+        },
+        get loadingOlder() {
+          return loadingOlder();
+        },
+        onLoadOlder: () => {
+          setLoadingOlder(true);
+          olderTimer = window.setTimeout(() => {
+            setOlderPages((pages) => pages + 1);
+            setLoadingOlder(false);
+          }, 1_500);
+        },
+      }}
+      history={history()}
+    />
+  );
+}
+
+export const ReaderControlWhileStreaming: Story = {
+  args: {
+    messages: shortReadingHistory,
+    activeTurnId: "reading-history-turn",
+    unreadCount: 0,
+    firstUnreadMessageId: null,
+  },
+  render: (storyArgs) => <ReaderControlConversation args={storyArgs} />,
+};
+
+/** The side thread of an agent, with a reply that grows for as long as the story is open. */
+function ReaderControlThread() {
+  const [tick, setTick] = createSignal(0);
+  const interval = window.setInterval(() => setTick((current) => current + 1), 150);
+  onCleanup(() => window.clearInterval(interval));
+  const messages = () => [
+    ...shortReadingHistory,
+    {
+      id: "reading-history-reply",
+      author: "agent",
+      body: readingHistoryStreamSentence.repeat(tick() + 1),
+      time: "10:01",
+      kind: "text",
+      streaming: true,
+    } satisfies RendererAgentMessage,
+  ];
+  return (
+    <div class="conversation" style={{ height: "100vh", display: "flex", "flex-direction": "column" }}>
+      <AgentThreadView
+        task={null}
+        limit={4}
+        agent={STORY_AGENTS[0]}
+        agents={STORY_AGENTS}
+        messages={messages()}
+        draft=""
+        onDraftChange={() => undefined}
+        onSend={async () => false}
+        onStop={() => undefined}
+        onRespondApproval={async () => false}
+        onOpenLink={() => undefined}
+        onPreview={() => undefined}
+        onAttachmentAction={() => undefined}
+      />
+    </div>
+  );
+}
+
+export const ReaderControlInThread: Story = { render: () => <ReaderControlThread /> };
 
 export const ComparisonTableInChat: Story = {
   name: "Comparison table in chat",

@@ -112,8 +112,16 @@ import { createVoiceConversation } from "./stores/voice-conversation-store";
 import type { VoiceTarget } from "./stores/voice-session-store";
 import { createVoiceStore } from "./stores/voice-store";
 
-/** A keyboard or wheel scroll moves the chat within a few frames of its input. */
+/**
+ * How long a wheel, touch or key input waits for the scroll that it causes: both this time and this
+ * number of frames. A busy page can paint one frame in 250ms, and the scroll then comes after that time.
+ */
 const READER_INPUT_WINDOW_MS = 250;
+const READER_INPUT_FRAMES = 15;
+/** A reader who scrolls down follows again at the bottom, within the rounding of a fractional scroll. */
+const READER_RETURN_PX = 4;
+/** The browser scrolls to the bottom that it last painted, which can be this many layouts old. */
+const READER_RETURN_LAYOUTS = 3;
 
 /**
  * Settings requests that a chat has already opened. The request stays set after it is handled, and the
@@ -135,8 +143,17 @@ function builtInBrowserPage(url: string): boolean {
   return (page?.protocol === "http:" || page?.protocol === "https:") && relayableSignInLink(url) === null;
 }
 
-function followConversationBottom(element: HTMLDivElement): void {
-  element.scrollTop = element.scrollHeight - element.clientHeight;
+/**
+ * Whether a wheel or a swipe over `target` scrolls something inside the chat, such as a long code block.
+ * It stops there until that part is at its end.
+ */
+function nestedScrollTakes(target: EventTarget | null, chat: HTMLElement, up: boolean): boolean {
+  let element = target instanceof Element ? target : null;
+  for (; element && element !== chat; element = element.parentElement) {
+    const room = up ? element.scrollTop : element.scrollHeight - element.clientHeight - element.scrollTop;
+    if (room >= 1 && /auto|scroll/.test(getComputedStyle(element).overflowY)) return true;
+  }
+  return false;
 }
 
 /**
@@ -1539,7 +1556,13 @@ export function createConversationViewScope(props: ConversationProps) {
   let lastMaxScrollTop = 0;
   let readerLeftLatest = false;
   let readerDragging = false;
-  let readerIntent: { up: boolean; at: number } | undefined;
+  /** The reader scrolls down after a scroll up. The chat follows again when they get to the bottom. */
+  let readerReturning = false;
+  /** The newest places of the bottom since the reader left it. */
+  let bottomsSinceLeft: number[] = [];
+  /** The reader's last input, until its scroll has had time to arrive. */
+  let readerIntent: { up: boolean; at: number; frames: number } | undefined;
+  let readerIntentFrame: number | undefined;
   let lastTouchY: number | undefined;
   let currentUnreadCount = 0;
   let unreadOpening: {
@@ -1582,6 +1605,15 @@ export function createConversationViewScope(props: ConversationProps) {
     stopChatGlides();
     sentMessagePinUntil = performance.now() + SENT_MESSAGE_PIN_MS;
   }
+  /** Each move that the chat makes itself. `followReaderScroll` then sees only the moves of the reader. */
+  function moveConversation(element: HTMLDivElement, top: number): void {
+    element.scrollTop = top;
+    lastScrollTop = element.scrollTop;
+  }
+  function followConversationBottom(element: HTMLDivElement): void {
+    if (readerScrollsUp()) return;
+    moveConversation(element, element.scrollHeight - element.clientHeight);
+  }
   /**
    * Follows the bottom as `followConversationBottom` does, but scrolls over about 280ms
    * instead of at once. Each frame covers a share of the distance that is left, by the time that the
@@ -1589,6 +1621,7 @@ export function createConversationViewScope(props: ConversationProps) {
    * chat back. A follow during a glide keeps that glide: it aims at the bottom of each frame.
    */
   function glideConversationBottom(element: HTMLDivElement): void {
+    if (readerScrollsUp()) return;
     if (performance.now() < sentMessagePinUntil) {
       stopChatGlides();
       followConversationBottom(element);
@@ -1617,7 +1650,7 @@ export function createConversationViewScope(props: ConversationProps) {
       // Chromium can round away a fractional step and keep this callback running forever.
       // Move at least one CSS pixel on the last frames. The scroller clamps at the bottom.
       const stepSize = left * (1 - Math.exp(-elapsed / CHAT_GLIDE_TIME_CONSTANT_MS));
-      element.scrollTop = current + Math.max(1, stepSize);
+      moveConversation(element, current + Math.max(1, stepSize));
       chatGlideFrame = requestAnimationFrame(step);
     };
     chatGlideFrame = requestAnimationFrame(step);
@@ -2043,7 +2076,8 @@ export function createConversationViewScope(props: ConversationProps) {
       // A glide that is running keeps the distance that it has left.
       const viewportGrowth = scrollElement ? scrollElement.clientHeight - viewportHeight : 0;
       viewportHeight = scrollElement?.clientHeight ?? 0;
-      if (scrollElement && stickToLatest && viewportGrowth < 0) scrollElement.scrollTop -= viewportGrowth;
+      if (scrollElement && stickToLatest && viewportGrowth < 0 && !readerScrollsUp())
+        moveConversation(scrollElement, scrollElement.scrollTop - viewportGrowth);
       const contentGrew =
         scrollElement !== undefined && scrollElement.scrollHeight - scrollElement.clientHeight > lastMaxScrollTop;
       const readerAbove = scrollElement !== undefined && readerAboveShrinkingContent(scrollElement);
@@ -2052,7 +2086,8 @@ export function createConversationViewScope(props: ConversationProps) {
       }
       // An image or a preview that lays out after the opening grows a row above the divider. The chat
       // has no browser scroll anchoring, so without this the divider moves down out of view.
-      else if (scrollElement && unreadOpening.holding) {
+      // An input of the reader that waits for its scroll ends the hold, so the chat does not move first.
+      else if (scrollElement && unreadOpening.holding && !readerIntent) {
         // A reply that the agent still writes grows below the view. The reader did not move the chat
         // since it opened, so the chat follows the reply, and the divider can go above the view.
         if (unreadOpening.settled && contentGrew && props.activeTurnId) {
@@ -2390,6 +2425,10 @@ export function createConversationViewScope(props: ConversationProps) {
         requestAnimationFrame(() => {
           // A scroll by the reader or a jump ends the hold, so it also cancels these frames.
           if (unreadOpening !== opening || !opening.holding || !scrollElement || !viewIsMounted()) return;
+          if (readerIntent) {
+            opening.settled = true;
+            return;
+          }
           // A scroll event that an earlier follow queued can land at the bottom before this frame.
           stickToLatest = false;
           // The first jump can still meet the previous page's height. Use the existing opening
@@ -2412,6 +2451,7 @@ export function createConversationViewScope(props: ConversationProps) {
     clearQuotedTextHighlight();
     if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
     if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
+    clearReaderIntent();
   });
 
   createEffect(
@@ -2830,6 +2870,8 @@ export function createConversationViewScope(props: ConversationProps) {
     stickToLatest = true;
     readerLeftLatest = false;
     unreadOpening.holding = false;
+    // The request is newer than an input that still waits for its scroll.
+    clearReaderIntent();
   }
   /**
    * The reader moved up, so the chat stops following new content until the reader moves down again
@@ -2840,6 +2882,8 @@ export function createConversationViewScope(props: ConversationProps) {
    */
   function leaveLatest() {
     readerLeftLatest = true;
+    readerReturning = false;
+    bottomsSinceLeft = [lastMaxScrollTop];
     stopFollowingLatest();
   }
   function stopFollowingLatest() {
@@ -2879,7 +2923,7 @@ export function createConversationViewScope(props: ConversationProps) {
   function readerAboveShrinkingContent(element: HTMLDivElement): boolean {
     const maxScrollTop = element.scrollHeight - element.clientHeight;
     const previousMaxScrollTop = lastMaxScrollTop;
-    lastMaxScrollTop = maxScrollTop;
+    noteBottom(maxScrollTop);
     return (
       maxScrollTop < previousMaxScrollTop &&
       maxScrollTop - element.scrollTop > 1 &&
@@ -2893,30 +2937,69 @@ export function createConversationViewScope(props: ConversationProps) {
    */
   const followReaderScroll = (element: HTMLElement) => {
     const moved = element.scrollTop - lastScrollTop;
+    const maxScrollTop = element.scrollHeight - element.clientHeight;
     lastScrollTop = element.scrollTop;
-    lastMaxScrollTop = element.scrollHeight - element.clientHeight;
-    const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
-    if (moved < 0 && (readerDragging || intent?.up === true)) leaveLatest();
-    else if (moved > 0 && (readerDragging || intent?.up === false)) {
-      readerLeftLatest = false;
+    noteBottom(maxScrollTop);
+    if (moved < 0 && (readerDragging || readerIntent?.up === true)) leaveLatest();
+    else if (moved > 0 && (readerDragging || readerIntent?.up === false)) {
+      readerReturning = true;
       // A scroll up ends the hold at the unread divider in `leaveLatest`; a scroll down ends it here.
       unreadOpening.holding = false;
     }
+    if (readerLeftLatest) {
+      // A small move down, as a finger makes when it leaves a trackpad, does not follow again.
+      if (readerReturning && element.scrollTop >= Math.min(...bottomsSinceLeft) - READER_RETURN_PX) {
+        readerLeftLatest = false;
+        stickToLatest = true;
+      }
+      return;
+    }
     // Distance only rejoins. A follow that has not yet landed, or a correction to the last row
     // above the activity line, can sit more than 80px from the real bottom while a turn runs.
-    if (!readerLeftLatest && element.scrollHeight - element.scrollTop - element.clientHeight <= 80) {
-      stickToLatest = true;
-    }
+    if (maxScrollTop - element.scrollTop <= 80) stickToLatest = true;
   };
+  /** Content can grow between the reader's scroll and its event, so the bottom that the reader saw counts too. */
+  function noteBottom(maxScrollTop: number) {
+    lastMaxScrollTop = maxScrollTop;
+    if (bottomsSinceLeft.at(-1) !== maxScrollTop)
+      bottomsSinceLeft = [...bottomsSinceLeft, maxScrollTop].slice(-READER_RETURN_LAYOUTS);
+  }
+  /**
+   * The reader asked to scroll up, and the browser has not reported the scroll yet. A follow in this
+   * time would move the chat back to the bottom, and the scroll up would be lost.
+   */
+  function readerScrollsUp(): boolean {
+    return readerIntent?.up === true;
+  }
+  function clearReaderIntent() {
+    readerIntent = undefined;
+    if (readerIntentFrame !== undefined) cancelAnimationFrame(readerIntentFrame);
+    readerIntentFrame = undefined;
+  }
   function noteReaderIntent(up: boolean) {
-    readerIntent = { up, at: performance.now() };
+    readerIntent = { up, at: performance.now(), frames: 0 };
     // The reader takes the scroll: the content shows at its real place at once.
     stopChatGlides();
+    readerIntentFrame ??= requestAnimationFrame(expireReaderIntent);
+  }
+  function expireReaderIntent() {
+    readerIntentFrame = undefined;
+    if (!readerIntent) return;
+    readerIntent.frames += 1;
+    if (readerIntent.frames < READER_INPUT_FRAMES || performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS) {
+      readerIntentFrame = requestAnimationFrame(expireReaderIntent);
+      return;
+    }
+    readerIntent = undefined;
+    // The input did not move the chat, so the chat goes to the content that arrived in this time.
+    if (scrollElement && stickToLatest) glideConversationBottom(scrollElement);
   }
   function readerWheel(event: WheelEvent) {
     // Ctrl with the wheel zooms, and a sideways swipe can report a small vertical delta.
     if (event.ctrlKey || event.deltaY === 0 || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-    noteReaderIntent(event.deltaY < 0);
+    const up = event.deltaY < 0;
+    if (scrollElement && nestedScrollTakes(event.target, scrollElement, up)) return;
+    noteReaderIntent(up);
   }
   function readerKeyDown(event: KeyboardEvent) {
     // A control that used the key, such as the rows of a trace dialog, did not scroll the chat. A key in
@@ -2937,7 +3020,10 @@ export function createConversationViewScope(props: ConversationProps) {
   function readerTouchMove(event: TouchEvent) {
     const y = event.touches.length === 1 ? event.touches[0]?.clientY : undefined;
     // A finger that moves down scrolls the chat up.
-    if (y !== undefined && lastTouchY !== undefined && y !== lastTouchY) noteReaderIntent(y > lastTouchY);
+    if (y !== undefined && lastTouchY !== undefined && y !== lastTouchY) {
+      const up = y > lastTouchY;
+      if (!scrollElement || !nestedScrollTakes(event.target, scrollElement, up)) noteReaderIntent(up);
+    }
     lastTouchY = y;
   }
   function readerTouchEnd() {
