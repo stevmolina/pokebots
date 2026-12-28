@@ -84,6 +84,7 @@ import { localSkillTools } from "./local-skill-tools";
 import { hidePanelFromWindowSwitchers } from "./mac-panel-activation";
 import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import { NativeIntegrationAccess } from "./native-integration-access";
+import { createNativeIntegrationCheck, trackToolAdditions } from "./native-integration-changes";
 import { PushNotificationStore } from "./push-notification-store";
 import { DESKTOP_USE_MS } from "./push-notifications";
 import { RemoteWorkflowError, toRemoteWorkflowError } from "./remote-service-effects";
@@ -235,7 +236,7 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
-import { AGENT_RESUME_FILE, clearAgentResume, takeAgentResume, writeAgentResume } from "./agent-resume-file";
+import { AGENT_RESUME_FILE, openAgentResume, writeAgentResume } from "./agent-resume-file";
 import { AgentTemplateService } from "./agent-template-service";
 import { HostAnalytics } from "./analytics";
 import { readAnalyticsInstallId } from "./analytics-install-id";
@@ -262,6 +263,7 @@ import { BrowserViewClient } from "./browser-view-client";
 import { BrowsingMemoryPreferenceStore } from "./browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "./busy-message-mode-preference-store";
 import { type CentralAuthManager, isHostNotOnAccount } from "./central-auth-manager";
+import { ChatPulls } from "./chat-pulls";
 import { ChatVisualPreviewer } from "./chat-visual-preview";
 import {
   type ClaudeAiToolsControl,
@@ -429,7 +431,13 @@ import {
   SECOND_BRAIN_SKILL_SLUG,
   SKILL_CREATOR_SKILL_SLUG,
 } from "./managed-skill-service";
-import { MCP_ACCESS_FILE, type McpAccessControl, McpAccessStore, sameMcpAgents } from "./mcp-access-store";
+import {
+  MCP_ACCESS_FILE,
+  type McpAccessControl,
+  McpAccessStore,
+  mcpAgentsRefresh,
+  sameMcpAgents,
+} from "./mcp-access-store";
 import { McpHostSignIns } from "./mcp-host-sign-ins";
 import { McpOAuthProxySettingsFile } from "./mcp-oauth-proxy-store";
 import {
@@ -914,6 +922,7 @@ export interface ApplicationServices {
   agentComputer: AgentComputerService;
   /** The Shiply links of the members of this computer. */
   shiply: ShiplyHost;
+  chatPulls: ChatPulls;
   passwordManagers: PasswordManagersService;
   vault: VaultService;
   mailbox: MailboxStore;
@@ -2480,6 +2489,7 @@ export async function createApplicationServices({
   const computerUseLabel = cachedComputerUseActorLabels(computerUseActors);
   const cuaDriver = new CuaDriverRuntime({
     coordinator: computerUseCoordinator,
+    mirroringWindows: () => computerUseReads.listWindows(false),
     refusalText: (refused) =>
       computerUseRefusalText(
         computerUseActors,
@@ -2527,6 +2537,7 @@ export async function createApplicationServices({
       const workspace = service.listAgents().find((agent) => agent.id === agentId)?.workspacePath;
       return workspace ? join(workspace, "from-mac") : null;
     },
+    agentName: (agentId) => service.listAgents().find((agent) => agent.id === agentId)?.name ?? null,
   });
   teardown.push(TEARDOWN_ORDER.remoteComputers, "members' computers", () => runCauseEffect(remoteComputers.stop()));
   // The host end of `session-runner-v1`: members' own computers that run sessions of their agents.
@@ -3076,7 +3087,9 @@ export async function createApplicationServices({
   shiply.service.onChanged(() => {
     if (shiply.toolsShown() === shiplyToolsWereShown) return;
     shiplyToolsWereShown = !shiplyToolsWereShown;
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    // Tools that appear take nothing away. Tools that go mean an unlinked account or device.
+    const reason = shiplyToolsWereShown ? "changed" : "revoked";
+    void runCauseEffect(service.refreshAllAgentRuntimes(reason).pipe(Effect.ignore));
   });
   shiply.onApproved((member, origin, session) => service.deviceSessionApproved(member, origin, session));
   /*
@@ -3512,8 +3525,9 @@ export async function createApplicationServices({
     openLink,
   });
   // A connect, a disconnect or an expiry changes the tools and the `gh` sign-in of every agent.
+  const githubToolsReason = trackToolAdditions(() => (githubConnector.mcpServer() ? ["github"] : []));
   githubConnector.onAgentAccessChanged(() => {
-    void runCauseEffect(service.notifyGitHubConnectorChanged()).catch((error) =>
+    void runCauseEffect(service.notifyGitHubConnectorChanged(githubToolsReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3527,16 +3541,18 @@ export async function createApplicationServices({
   // Only when a live session would hold the wrong tool set: this deactivates every agent's stored
   // provider session, so the driver stays quiet for a grant, for the warm-up below, and from the
   // moment OpenBot quits, where the sessions are being left for the next run.
+  const computerUseReason = trackToolAdditions(() => (cuaDriver.mcpServerForProviders() ? ["computer-use"] : []));
   cuaDriver.onMcpServerChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(computerUseReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
   // Sessions placed on a member's computer reach it through this host.
   service.setSessionRunners(sessionRunners);
   // A member's computer came, went or was renamed, so the agents of that member hold the wrong tools.
+  const remoteComputersReason = trackToolAdditions(() => remoteComputers.mcpServers().map((config) => config.id));
   remoteComputers.onChanged(() => {
-    void runCauseEffect(service.notifyComputerUseChanged()).catch((error) =>
+    void runCauseEffect(service.notifyComputerUseChanged(remoteComputersReason())).catch((error) =>
       logger.warn("Provider tools did not refresh.", toLogValue(error)),
     );
   });
@@ -3713,7 +3729,7 @@ export async function createApplicationServices({
   // marked for refresh, and the deferred mechanism spends the mark before each agent's next
   // turn. Provider CLI updates change no MCP resolution, so only tool runtimes refresh.
   providerRuntimes.on("ready", (runtime) => {
-    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes());
+    if (isManagedToolRuntime(runtime)) Effect.runFork(service.refreshAllAgentRuntimes("changed"));
   });
   // A deleted, created, renamed, or moved agent changes storage scopes. Turn activity ticks also
   // emit `agents-changed`, so only invalidate when agent identities/names/workspaces actually change.
@@ -3959,8 +3975,14 @@ export async function createApplicationServices({
   });
   const eventsRuntime = new HostEventsRuntime(events);
   signalIngress.handleWebhooks((input) => events.receive(input));
+  const chatPulls = new ChatPulls(
+    {
+      connectionToken: () => githubConnector.accessToken().pipe(Effect.orElseSucceed(() => null)),
+    },
+    (owner, visible, requested) => service.chatPullKeys(owner, visible, requested),
+  );
   githubRelay.handle({
-    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery),
+    deliver: (delivery) => receiveGitHubDelivery(workflowRuntime, delivery, (body) => chatPulls.invalidate(body)),
     offline: (from, to) =>
       workflowRuntime
         .githubOffline(new Date(from), new Date(to))
@@ -4388,11 +4410,14 @@ export async function createApplicationServices({
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;
+        const after = change.access.agents;
         return mcpAccessStore
           .set(change, existing)
           .pipe(
             Effect.andThen(
-              sameMcpAgents(before, change.access.agents) ? Effect.void : service.refreshAllAgentRuntimes(),
+              sameMcpAgents(before, after)
+                ? Effect.void
+                : service.refreshAllAgentRuntimes(mcpAgentsRefresh(before, after)),
             ),
           );
       }),
@@ -4419,16 +4444,10 @@ export async function createApplicationServices({
   /*
    * The agents get Second Brain, Rooms and the `computer_*` tools only while a token or a key can be
    * had. A change of the account here, or of the owner's grant on a server, gives every agent a fresh
-   * provider session with the new tools at its next turn.
+   * provider session at its next turn. A sign-out or a removed grant closes the sessions at once.
    */
   const voiceDictionaryHolder: { store?: VoiceDictionaryStore } = {};
-  const nativeAvailability = () =>
-    [
-      nativeIntegrations.available("brain"),
-      nativeIntegrations.available("rooms"),
-      nativeIntegrations.available("computer") || agentComputer.key() !== null,
-    ].join();
-  let lastNativeAvailability = nativeAvailability();
+  const integrationCheck = createNativeIntegrationCheck({ access: nativeIntegrations, agents: service });
   let lastIntegrationUser = signedInUserId(centralAuth);
   const checkNativeIntegrations = () => {
     const user = signedInUserId(centralAuth);
@@ -4436,19 +4455,19 @@ export async function createApplicationServices({
       lastIntegrationUser = user;
       nativeIntegrations.clear();
     }
-    const next = nativeAvailability();
-    if (next === lastNativeAvailability) return;
-    lastNativeAvailability = next;
-    logger.info("The Pokebots account integrations changed; agents get fresh sessions.", { available: next });
-    void runCauseEffect(service.refreshAllAgentRuntimes().pipe(Effect.ignore));
+    const work = integrationCheck();
+    if (!work) return;
+    void runCauseEffect(work.pipe(Effect.ignore));
     roomsListener?.refresh();
   };
+  teamStore.onIntegrationGrantRevoked = checkNativeIntegrations;
   centralAuth.on("changed", checkNativeIntegrations);
   const nativeIntegrationCheck = setInterval(checkNativeIntegrations, 60_000);
   nativeIntegrationCheck.unref?.();
   teardown.push(TEARDOWN_ORDER.nativeIntegrationCheck, "the Pokebots integration check", () => {
     clearInterval(nativeIntegrationCheck);
     centralAuth.off("changed", checkNativeIntegrations);
+    teamStore.onIntegrationGrantRevoked = null;
   });
   /**
    * The Pokebots account credential of a person for Agent Computer: this computer's own signed-in
@@ -4475,6 +4494,7 @@ export async function createApplicationServices({
   };
   teardown.push(TEARDOWN_ORDER.videoPosters, "the video posters", () => videoPosters.dispose());
   const host = new HostService({
+    chatPulls,
     appVersion: app.getVersion(),
     // Present when a simulator or a Limrun sign-in can serve devices, so the host advertises `device-view-v1`.
     ...(devices ? { devices, scaleDeviceFrame } : {}),
@@ -5287,17 +5307,37 @@ export async function createApplicationServices({
   // its own sign-ins. The Personal VPS can be a home, but it never offers to run sessions for a joined server.
   let localServersForRestart: LocalServers | null = null;
   let returnsAfterUpdate = false;
-  /** Before a quit into an update: the next start continues the turns that the quit stops. False takes it back. */
+  let cancelResume: (() => void) | null = null;
+  /**
+   * Before a quit into an update: writes what the quit stops, so the next start continues it. False
+   * takes it back.
+   */
   const resumeAgentsAfterRestart = (resume: boolean): void => {
     returnsAfterUpdate = resume;
     service.continueTurnsAfterStop(resume);
     localServersForRestart?.continueTurnsAfterStop(resume);
     try {
-      if (resume) writeAgentResume(agentResumeFile);
-      else clearAgentResume(agentResumeFile);
+      if (!resume) {
+        cancelResume?.();
+        cancelResume = null;
+        return;
+      }
+      const started = performance.now();
+      let work: ReturnType<typeof service.restartSnapshot> = [];
+      try {
+        work = service.restartSnapshot();
+      } catch (error) {
+        // The turns still continue: the next start takes each open one.
+        logger.warn("The work of the agents could not be recorded.", toLogValue(error));
+      }
+      const cancel = writeAgentResume(agentResumeFile, work);
+      cancelResume ??= cancel;
+      logger.info(
+        `The agent resume checkpoint was written in ${Math.round(performance.now() - started)} ms (${work.length} chats).`,
+      );
     } catch (error) {
       // The restart goes on: the turns that it stops then stay interrupted.
-      logger.warn(`The agent resume mark could not be changed: ${String(error)}`);
+      logger.warn(`The agent resume checkpoint could not be changed: ${String(error)}`);
     }
   };
   const sessionRunnerClient =
@@ -5463,7 +5503,8 @@ export async function createApplicationServices({
       }),
     );
     reportLocalServerWorkingAgents({
-      read: () => service.workingAgents(),
+      // With the agents that run only background work, so the parent does not update over it.
+      read: () => service.workingAgents({ background: true }),
       subscribe: (listener) => service.on("event", listener),
       write: (line) => process.stdout.write(line),
     });
@@ -5720,7 +5761,7 @@ export async function createApplicationServices({
       // there, and a session made while it still probes would keep a command that it can stop.
       yield* service
         .initialize({
-          continueTurns: takeAgentResume(agentResumeFile, (message) => logger.warn(message)),
+          continueTurns: openAgentResume(agentResumeFile, (message) => logger.warn(message)),
           heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
           rosterLoaded,
           beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
@@ -5757,7 +5798,6 @@ export async function createApplicationServices({
       activeFileTransfers: remoteServers.hasActiveTransfers(),
       updaterBusy: !updater.getStatus().managedByHost && isUpdateBusyPhase(updater.getStatus().phase),
       initializationPending: !agentInitialization.succeeded,
-      writingAnswer: service.writingAnswer(),
     });
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,
@@ -6052,6 +6092,7 @@ export async function createApplicationServices({
     sharedRooms,
     agentComputer,
     shiply,
+    chatPulls,
     passwordManagers,
     vault,
     mailbox,

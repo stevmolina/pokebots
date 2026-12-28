@@ -77,8 +77,8 @@ function MachineKindIcon({ machine, muted }: { machine: SessionMachine; muted: s
 
 export function AgentRunOnScreen() {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const {
     agentId,
     serverId: serverParam,

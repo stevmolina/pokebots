@@ -52,6 +52,7 @@ import {
   withWhatsAppWorkingMessages,
   withWorkspaceOnlyLimit,
 } from "@pokebots/contracts/ipc";
+import { guardedDecoder } from "@pokebots/contracts/ipc-decoding";
 import type { RoomsRequest, RoomsResult } from "@pokebots/contracts/rooms";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
@@ -112,6 +113,12 @@ import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
 } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import {
+  AGENT_TASKS_SUMMARY_CAPABILITY,
+  AGENT_TASKS_SUMMARY_ROUTES,
+  isAgentTasksSummary,
+  mergeAgentTasksSummary,
+} from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 import {
   AGENT_THREAD_BRANCHES_CAPABILITY,
@@ -500,6 +507,8 @@ import type {
 } from "@/features/workspace/model/workspace-types";
 import { decodeAgentWorkers, decodeThreadRequests } from "../model/thread-work";
 import { decodeRoomsResultFromHost } from "./rooms-decoding";
+
+const decodeTasksSummary = guardedDecoder(isAgentTasksSummary, "agent tasks summary response");
 
 /** Sends one Team API request to a server; without a server ID it uses the active server. */
 export type WorkspaceRequest = <T>(
@@ -1608,7 +1617,26 @@ export function createHostRequestActions({
       return { waits: queueWaitsFromQueues(queues), live: false };
     },
     loadAgentTasks: async (agentId, serverId) => {
-      const tasks = await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
+      const bundled = has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY);
+      const tasks = bundled
+        ? mergeAgentTasksSummary(
+            await request("POST", AGENT_TASKS_SUMMARY_ROUTES.summary, decodeTasksSummary, { agentId }, serverId),
+          ).snapshot
+        : await runTeamRequest(listAgentTasks(tasksApi(serverId), agentId));
+      if (tasks.tasks.length === 0) return tasks;
+      // Purpose and pending runtime are separate even on a host with the summary.
+      const withPurposes = async (snapshot: AgentTasksSnapshot) =>
+        has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
+          ? withKnownPurposes(
+              await runTeamRequest(readAgentThreadPurposes(threadPurposeApi(serverId), snapshot)),
+              queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
+            )
+          : snapshot;
+      const withPending = (snapshot: AgentTasksSnapshot) =>
+        has(serverId, AGENT_THREAD_RUNTIME_CAPABILITY) && has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
+          ? runTeamRequest(readPendingThreadRuntimes(threadRuntimeApi(serverId), snapshot))
+          : snapshot;
+      if (bundled) return withPending(await withPurposes(tasks));
       // Only a running thread that an agent started can be a worker of another chat.
       const listed =
         has(serverId, AGENT_WORKERS_CAPABILITY) &&
@@ -1622,12 +1650,7 @@ export function createHostRequestActions({
         has(serverId, AGENT_THREAD_LINEAGE_CAPABILITY) && tasks.tasks.some((task) => task.origin === "agent")
           ? withAgentThreadLineage(listed, await runTeamRequest(listAgentThreadLineage(tasksApi(serverId), agentId)))
           : listed;
-      const linked = has(serverId, AGENT_THREAD_PURPOSE_CAPABILITY)
-        ? withKnownPurposes(
-            await runTeamRequest(readAgentThreadPurposes(threadPurposeApi(serverId), parented)),
-            queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope, serverId, agentId)),
-          )
-        : parented;
+      const linked = await withPurposes(parented);
       const snapshot = has(serverId, AGENT_THREAD_REQUESTS_CAPABILITY)
         ? withAgentThreadRequests(
             linked,
@@ -1646,9 +1669,7 @@ export function createHostRequestActions({
         branched,
         await runTeamRequest(listAgentThreadRuntimes(threadRuntimeApi(serverId), agentId)),
       );
-      return has(serverId, AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
-        ? runTeamRequest(readPendingThreadRuntimes(threadRuntimeApi(serverId), withRuntime))
-        : withRuntime;
+      return withPending(withRuntime);
     },
     loadAgentTaskConversation: async (input, serverId) => runTeamRequest(readAgentTask(tasksApi(serverId), input)),
     startAgentTask: async (input, serverId) => {

@@ -6,7 +6,7 @@ import { MessageSelectionActions } from "@pokebots/ui/features/conversation/Sele
 import { CoveredVoiceRecording } from "@pokebots/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@pokebots/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { agentFolderCalls } from "./agent-folders-port";
 import { ConversationComposer } from "./ConversationComposer";
@@ -55,8 +55,11 @@ export function ConversationView(props: ConversationProps) {
     cancelVoiceRecording,
   } = scope;
   const { t } = useText();
-  const loadingHistoryFor = () =>
-    props.historyLoading && !props.historyLoadError && !sideThreadOpen() ? props.agent?.id : undefined;
+  // A memo: an effect runs again for each change of a source, also when its value stays the same. Each
+  // update of the agents or of the server would then hide the status and start its delay again.
+  const loadingHistoryFor = createMemo(() =>
+    props.historyLoading && !props.historyLoadError && !sideThreadOpen() ? props.agent?.id : undefined,
+  );
   const [historyStatusFor, setHistoryStatusFor] = createSignal<string>();
   createEffect(loadingHistoryFor, (agentId) => {
     setHistoryStatusFor(undefined);

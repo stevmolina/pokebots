@@ -36,7 +36,7 @@ export function QueuedMessageActionsScreen() {
   // The stack inside the queued messages sheet. Its parent is the app stack, where the thread opens.
   const sheetStack = useNavigation().getParent();
   const foreground = useThemeColor("foreground");
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   const held = queue?.edit?.delivery ?? null;
   // A teammate's answer is not the user's message: steer is its only action.
   const reply = queue?.replies.find((item) => item.id === deliveryId);

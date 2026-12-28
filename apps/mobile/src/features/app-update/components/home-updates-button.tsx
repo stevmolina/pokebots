@@ -31,7 +31,7 @@ export function HomeUpdatesButton({ serverId, serverName, appUpdate }: HomeUpdat
   const { t } = useText();
   const liquidGlass = useLiquidGlass();
   const [foreground, fieldBackground] = useThemeColor(["foreground", "default"]);
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const colors = useBloubColors();
   const reloadColor = colors.dark ? colors.dimBody : colors.body;
   const { startServerUpdate } = useMobileWorkspaceActions();

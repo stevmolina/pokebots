@@ -23,20 +23,8 @@ import {
   Trash2,
   Wallpaper,
 } from "@pokebots/ui";
-import { prefersReducedMotion } from "@pokebots/ui/utils";
 import type { JSX } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  onCleanup,
-  Show,
-  Switch,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Match, Show, Switch, untrack } from "solid-js";
 import type { AgentMessage, ComposerAgent } from "../../data";
 import { useText } from "../../text";
 import {
@@ -58,7 +46,6 @@ import {
   ReplyIcon,
   StopIcon,
 } from "./ConversationIcons";
-import { createSmoothHeightResize } from "./createSmoothHeightResize";
 import { DataTable, type MessageContentBlock, messageContentBlocks, reuseUnchangedBlocks } from "./DataTable";
 import { messageFileReferences } from "./FileReference";
 import { ImageGeneration } from "./ImageGeneration";
@@ -71,13 +58,6 @@ import {
   messageImageFiles,
 } from "./MarkdownMessageText";
 import { ReplyQuote } from "./ReplyQuote";
-import {
-  nextStreamingReveal,
-  type StreamingRevealChunk,
-  StreamingRevealContext,
-  sameStreamingTailOffsets,
-  streamingTrailReach,
-} from "./streamingReveal";
 import { VideoGeneration } from "./VideoGeneration";
 
 let lastContentBlocks: { body: string; streaming: boolean; blocks: MessageContentBlock[] } | undefined;
@@ -128,194 +108,6 @@ export function conversationBubbleVariant(message: AgentMessage): BubbleVariant 
   return "muted";
 }
 
-function cssDurationMs(style: CSSStyleDeclaration, property: string, fallback: number): number {
-  const value = style.getPropertyValue(property).trim();
-  if (!value) return fallback;
-  const amount = Number.parseFloat(value);
-  if (!Number.isFinite(amount)) return fallback;
-  return value.endsWith("s") && !value.endsWith("ms") ? amount * 1000 : amount;
-}
-
-let readStreamingTimings: { stepMs: number; fadeMs: number; catchUpMs: number } | undefined;
-
-/* Read once per page: the tokens are fixed on the root. Reading computed style forces the browser to
-   recalculate the style of the whole page, which takes tens of milliseconds on a tablet. */
-function streamingTimings() {
-  if (readStreamingTimings) return readStreamingTimings;
-  const style = getComputedStyle(document.documentElement);
-  const timings = {
-    stepMs: Math.max(16, cssDurationMs(style, "--stream-gap", 40)),
-    fadeMs: cssDurationMs(style, "--stream-fade", 300),
-    catchUpMs: cssDurationMs(style, "--stream-catch-up", 400),
-  };
-  // A page whose stylesheet has not loaded yet reads the defaults, and reads again later.
-  if (style.getPropertyValue("--stream-gap").trim()) readStreamingTimings = timings;
-  return timings;
-}
-
-function createStreamingBody(message: () => AgentMessage, animate?: boolean) {
-  const initialMessage = untrack(message);
-  const animateInitialText =
-    untrack(() => initialMessage.author === "agent" && (animate ?? initialMessage.animate) === true) &&
-    !prefersReducedMotion();
-  let targetBody = untrack(() => initialMessage.body);
-  let targetStreaming = untrack(() => initialMessage.author === "agent" && initialMessage.streaming === true);
-  /* A virtual chat row can show a different message later. The reveal buffer belongs to one
-     message id, so the row does not keep the text of the message it showed first. */
-  let shownId = untrack(() => initialMessage.id);
-  /* A plain copy of `body`, because the signal can still hold its earlier value until the
-     next flush. */
-  let shownBody = animateInitialText ? "" : targetBody;
-  const [buffer, setBuffer] = createSignal({ id: shownId, text: shownBody });
-  const [trail, setTrail] = createSignal<StreamingRevealChunk[]>([]);
-  const [animateTail, setAnimateTail] = createSignal(false);
-  const [smoothHeight, setSmoothHeight] = createSignal(targetStreaming || animateInitialText);
-  let smoothingActive = targetStreaming || animateInitialText;
-  /* A plain copy, for the same reason as `shownBody`: true when the height smoothing, tail and
-     trail are all off and no timer will change them. */
-  let smoothingSettled = !smoothingActive;
-  let timings: ReturnType<typeof streamingTimings> | undefined;
-  const timing = () => {
-    timings ??= streamingTimings();
-    return timings;
-  };
-  let revealBudget = 0;
-  let revealTimer: number | undefined;
-  let smoothHeightTimer: number | undefined;
-
-  const showBody = (next: string) => {
-    shownBody = next;
-    setBuffer({ id: shownId, text: next });
-  };
-  const clearRevealTimer = () => {
-    if (revealTimer === undefined) return;
-    window.clearTimeout(revealTimer);
-    revealTimer = undefined;
-  };
-  const keepHeightSmoothingActive = () => {
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
-    smoothHeightTimer = undefined;
-    smoothingSettled = false;
-    setSmoothHeight(true);
-  };
-  const settleHeightSmoothing = () => {
-    /* Each row that the virtual list mounts comes here. When nothing animated, there is nothing to
-       settle, and reading the timing tokens would force a style recalculation per row. */
-    if (smoothingSettled) return;
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
-    smoothHeightTimer = window.setTimeout(
-      () => {
-        smoothHeightTimer = undefined;
-        smoothingSettled = true;
-        setSmoothHeight(false);
-        setAnimateTail(false);
-        setTrail([]);
-      },
-      Math.max(timing().stepMs * 2, timing().fadeMs),
-    );
-  };
-  const revealStep = () => {
-    const { stepMs, fadeMs, catchUpMs } = timing();
-    const step = nextStreamingReveal({
-      shownLength: shownBody.length,
-      target: targetBody,
-      streaming: targetStreaming,
-      budget: revealBudget,
-      stepMs,
-      catchUpMs,
-    });
-    revealBudget = step.budget;
-    if (step.length <= shownBody.length) return false;
-    const now = performance.now();
-    setTrail((steps) => [
-      ...steps.filter((chunk) => now - chunk.revealedAt < fadeMs),
-      { length: step.length - shownBody.length, revealedAt: now },
-    ]);
-    smoothingSettled = false;
-    setAnimateTail(true);
-    showBody(targetBody.slice(0, step.length));
-    return true;
-  };
-  const scheduleReveal = () => {
-    if (revealTimer !== undefined) return;
-    revealTimer = window.setTimeout(() => {
-      revealTimer = undefined;
-      const advanced = revealStep();
-      if (shownBody !== targetBody) {
-        // With no step and no debt, the last word is still incomplete: the next body restarts this.
-        if (advanced || revealBudget < 0) scheduleReveal();
-      } else if (!targetStreaming) {
-        smoothingActive = false;
-        settleHeightSmoothing();
-      }
-    }, timing().stepMs);
-  };
-
-  createEffect(
-    () => ({
-      id: message().id,
-      body: message().body,
-      streaming: message().author === "agent" && message().streaming === true,
-    }),
-    ({ id, body: nextBody, streaming }) => {
-      const replaced = id !== shownId;
-      shownId = id;
-      targetBody = nextBody;
-      targetStreaming = streaming;
-      if (streaming) {
-        smoothingActive = true;
-        keepHeightSmoothingActive();
-      }
-      if (replaced || prefersReducedMotion() || !nextBody.startsWith(shownBody) || (!streaming && !smoothingActive)) {
-        clearRevealTimer();
-        revealBudget = 0;
-        setAnimateTail(false);
-        setTrail([]);
-        showBody(nextBody);
-        smoothingActive = false;
-        settleHeightSmoothing();
-        return;
-      }
-      if (shownBody !== nextBody) {
-        scheduleReveal();
-      } else if (!streaming) {
-        smoothingActive = false;
-        settleHeightSmoothing();
-      }
-    },
-  );
-  onCleanup(() => {
-    clearRevealTimer();
-    if (smoothHeightTimer !== undefined) window.clearTimeout(smoothHeightTimer);
-  });
-  /* The effect above runs after the render. Until it does, and if a later update does not reach
-     it, a buffer of another message, or one that is not the start of the body, shows the body. */
-  const body = createMemo(() => {
-    const current = message();
-    const shown = buffer();
-    return shown.id === current.id && current.body.startsWith(shown.text) ? shown.text : current.body;
-  });
-  const revealing = createMemo(() => message().streaming === true || body() !== message().body);
-  return { animateTail, body, smoothHeight, revealing, trail };
-}
-
-/**
- * The characters of the body after each text block that the fading steps reach. The search for a
- * block starts after the previous one, and a code block can hold the same text, so an offset can
- * only be too large: that shows words without a fade instead of fading shown words again.
- */
-function textBlockTailOffsets(body: string, blocks: readonly MessageContentBlock[], reach: number) {
-  let cursor = 0;
-  return blocks.map((block) => {
-    if (block.type !== "text") return undefined;
-    const start = body.indexOf(block.text, cursor);
-    if (start < 0) return undefined;
-    cursor = start + block.text.length;
-    const after = body.length - cursor;
-    return after < reach ? after : undefined;
-  });
-}
-
 const comparisonTableContent = (block: MessageContentBlock) => (block.type === "comparison-table" ? block : undefined);
 const dataTableContent = (block: MessageContentBlock) => (block.type === "table" ? block : undefined);
 const codeContent = (block: MessageContentBlock) => (block.type === "code" ? block : undefined);
@@ -339,7 +131,6 @@ function fileImage(file: MessageImageFile, url: string): AttachmentSummary {
 }
 
 export function MessageBody(props: {
-  animate?: boolean | undefined;
   message: AgentMessage;
   referencedMessage?: AgentMessage | undefined;
   /**
@@ -397,11 +188,6 @@ export function MessageBody(props: {
   open?: boolean | undefined;
 }) {
   const { t } = useText();
-  const streamingBody = createStreamingBody(
-    () => props.message,
-    untrack(() => props.animate),
-  );
-  const streamedBody = streamingBody.body;
   const referenceOpens = () => Boolean(props.onOpenReference);
   const referenceTextId = `message-reply-${createUniqueId()}`;
   const selectionInstruction = createMemo(() =>
@@ -409,17 +195,14 @@ export function MessageBody(props: {
       ? parseSelectionInstruction(props.message.body)
       : null,
   );
-  const fullText = () =>
-    props.message.author === "agent" ? streamedBody() : (selectionInstruction()?.instruction ?? props.message.body);
+  const fullText = () => selectionInstruction()?.instruction ?? props.message.body;
   // A long message draws only its start until the reader asks for the rest: a text of hundreds of
-  // kilobytes holds the window for seconds. A reply that still streams or reveals draws in full.
-  const longMessage = createMemo(
-    () => props.message.streaming !== true && !streamingBody.revealing() && fullText().length > LONG_MESSAGE_CHARACTERS,
-  );
+  // kilobytes holds the window for seconds. A reply that still streams draws in full.
+  const longMessage = createMemo(() => props.message.streaming !== true && fullText().length > LONG_MESSAGE_CHARACTERS);
   // A reply that the reader saw stream stays open when it ends, so the text under the reader does not
   // fold away. Only a message that arrives finished starts folded.
   untrack(() => {
-    if (props.message.streaming === true || streamingBody.revealing()) rememberExpandedLongMessage(props.message.id);
+    if (props.message.streaming === true) rememberExpandedLongMessage(props.message.id);
   });
   const [expanded, setExpanded] = createSignal(() => {
     if (props.open === true) rememberExpandedLongMessage(props.message.id);
@@ -639,16 +422,9 @@ export function MessageBody(props: {
         : // The preview stays out of the shared cache, which holds the full body.
           folded
           ? messageContentBlocks(text, false)
-          : sharedContentBlocks(text, streamingBody.revealing()),
+          : sharedContentBlocks(text, props.message.streaming === true),
     );
   });
-  const textTailAfter = createMemo(
-    () =>
-      streamingBody.animateTail()
-        ? textBlockTailOffsets(streamedBody(), contentBlocks(), streamingTrailReach(streamingBody.trail()))
-        : [],
-    { equals: sameStreamingTailOffsets },
-  );
   const lastTextBlockIndex = createMemo(() => {
     const blocks = contentBlocks();
     for (let index = blocks.length - 1; index >= 0; index -= 1) {
@@ -659,11 +435,6 @@ export function MessageBody(props: {
   let messageContentResize: HTMLDivElement | undefined;
   let mediaBefore: HTMLDivElement | undefined;
   let messageContent: HTMLDivElement | undefined;
-  createSmoothHeightResize({
-    container: () => messageContentResize,
-    content: () => messageContent,
-    enabled: () => props.message.author === "agent" && streamingBody.smoothHeight(),
-  });
   /* A named image file downloads by its path. A markdown image is a web address, so it has no download. */
   const namedImageFile = (image: AttachmentSummary) => namedImageFiles().find((file) => fileImageId(file) === image.id);
   const downloadImage = (image: AttachmentSummary) => {
@@ -854,88 +625,85 @@ export function MessageBody(props: {
           ref={(element) => (messageContent = element)}
           data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
         >
-          <StreamingRevealContext value={streamingBody.trail}>
-            <Show when={props.message.author === "agent" ? streamedBody() : props.message.body}>
-              {/* Unkeyed, so a growing reply keeps each block mounted and updates only the block that grew. */}
-              <For each={contentBlocks()} keyed={false}>
-                {(block, index) => (
-                  <Switch>
-                    <Match when={comparisonTableContent(block())}>
-                      {(table) => <ComparisonTable table={table()} renderCell={renderMarkdownInline} />}
-                    </Match>
-                    <Match when={dataTableContent(block())}>
-                      {(table) => <DataTable table={table()} renderCell={renderMarkdownInline} />}
-                    </Match>
-                    <Match when={codeContent(block())}>
-                      {(code) => (
-                        <div>
-                          <Show
-                            when={chatPreviewKind(code().language)}
-                            fallback={
-                              <CodeBlock
-                                block={code()}
-                                streaming={streamingBody.revealing() && index === contentBlocks().length - 1}
-                              />
-                            }
-                          >
-                            {(preview) => (
-                              <CodePreview
-                                block={code()}
-                                kind={preview()}
-                                streaming={streamingBody.revealing() && index === contentBlocks().length - 1}
-                                onOpenLink={props.onOpenLink}
-                              />
-                            )}
-                          </Show>
-                        </div>
-                      )}
-                    </Match>
-                    <Match when={textContent(block())}>
-                      {(text) => (
-                        <div class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}>
-                          <MarkdownMessageText
-                            body={text().text}
-                            agents={props.agents}
-                            skills={props.skills}
-                            attachments={props.message.attachments}
-                            loadedImageNames={shownNamedImages()}
-                            citations={props.message.citations}
-                            onSelectAgent={props.onSelectAgent}
-                            onOpenLink={props.onOpenLink}
-                            onOpenAttachment={openAttachment}
-                            onOpenImage={openMarkdownImage}
-                            onOpenSharedFile={props.onOpenSharedFile}
-                            onOpenWorkspaceFile={props.onOpenWorkspaceFile}
-                            onOpenFolderPath={props.onOpenFolderPath}
-                            onOpenQuote={props.onOpenQuote}
-                            onOpenTag={props.onOpenTag}
-                            showCitationFooter={index === lastTextBlockIndex()}
-                            streaming={streamingBody.revealing() && index === contentBlocks().length - 1}
-                            streamingTailAfter={textTailAfter()[index]}
-                          />
-                        </div>
-                      )}
-                    </Match>
-                  </Switch>
-                )}
-              </For>
-              <Show when={longMessage() && props.showFull !== true}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  class="message-show-full"
-                  aria-expanded={expanded() ? "true" : "false"}
-                  onClick={toggleExpanded}
-                >
-                  {expanded() ? t("chat.message.showLess") : t("chat.message.showFull")}
-                </Button>
-              </Show>
-              <Show when={selectionInstruction()}>
-                {(selection) => <blockquote class="message-selection-quote">{selection().quote}</blockquote>}
-              </Show>
+          <Show when={props.message.body}>
+            {/* Unkeyed, so a growing reply keeps each block mounted and updates only the block that grew. */}
+            <For each={contentBlocks()} keyed={false}>
+              {(block, index) => (
+                <Switch>
+                  <Match when={comparisonTableContent(block())}>
+                    {(table) => <ComparisonTable table={table()} renderCell={renderMarkdownInline} />}
+                  </Match>
+                  <Match when={dataTableContent(block())}>
+                    {(table) => <DataTable table={table()} renderCell={renderMarkdownInline} />}
+                  </Match>
+                  <Match when={codeContent(block())}>
+                    {(code) => (
+                      <div>
+                        <Show
+                          when={chatPreviewKind(code().language)}
+                          fallback={
+                            <CodeBlock
+                              block={code()}
+                              streaming={props.message.streaming === true && index === contentBlocks().length - 1}
+                            />
+                          }
+                        >
+                          {(preview) => (
+                            <CodePreview
+                              block={code()}
+                              kind={preview()}
+                              streaming={props.message.streaming === true && index === contentBlocks().length - 1}
+                              onOpenLink={props.onOpenLink}
+                            />
+                          )}
+                        </Show>
+                      </div>
+                    )}
+                  </Match>
+                  <Match when={textContent(block())}>
+                    {(text) => (
+                      <div class="message-copy message-markdown">
+                        <MarkdownMessageText
+                          body={text().text}
+                          agents={props.agents}
+                          skills={props.skills}
+                          attachments={props.message.attachments}
+                          loadedImageNames={shownNamedImages()}
+                          citations={props.message.citations}
+                          onSelectAgent={props.onSelectAgent}
+                          onOpenLink={props.onOpenLink}
+                          onOpenAttachment={openAttachment}
+                          onOpenImage={openMarkdownImage}
+                          onOpenSharedFile={props.onOpenSharedFile}
+                          onOpenWorkspaceFile={props.onOpenWorkspaceFile}
+                          onOpenFolderPath={props.onOpenFolderPath}
+                          onOpenQuote={props.onOpenQuote}
+                          onOpenTag={props.onOpenTag}
+                          showCitationFooter={index === lastTextBlockIndex()}
+                          streaming={props.message.streaming === true && index === contentBlocks().length - 1}
+                        />
+                      </div>
+                    )}
+                  </Match>
+                </Switch>
+              )}
+            </For>
+            <Show when={longMessage() && props.showFull !== true}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                class="message-show-full"
+                aria-expanded={expanded() ? "true" : "false"}
+                onClick={toggleExpanded}
+              >
+                {expanded() ? t("chat.message.showLess") : t("chat.message.showFull")}
+              </Button>
             </Show>
-          </StreamingRevealContext>
+            <Show when={selectionInstruction()}>
+              {(selection) => <blockquote class="message-selection-quote">{selection().quote}</blockquote>}
+            </Show>
+          </Show>
         </div>
       </div>
       <Show when={generatedImageShown() && props.message.imageGeneration}>

@@ -7,27 +7,27 @@
 @import "@pokebots/brand/tokens-native.css";
 
 @theme inline {
-  --color-sheet: var(--openbot-bg-sheet);
-  --color-grouped: var(--openbot-bg-grouped);
-  --color-grouped-secondary: var(--openbot-text-grouped-secondary);
-  --color-grouped-border: var(--openbot-border-grouped);
-  --radius-grouped: var(--openbot-radius-grouped);
-  --color-canvas: var(--openbot-bg-native-canvas);
-  --color-sidebar: var(--openbot-bg-native-sidebar);
-  --color-control: var(--openbot-bg-control);
-  --color-control-active: var(--openbot-bg-control-active);
-  --color-raised: var(--openbot-bg-surface-raised);
-  --color-text-secondary: var(--openbot-text-secondary);
-  --color-text-dim: var(--openbot-text-dim);
-  --color-accent-text: var(--openbot-accent-text);
-  --color-success-text: var(--openbot-success-text);
-  --color-warning-text: var(--openbot-warning-text);
-  --color-danger-text: var(--openbot-danger-text);
-  --color-brand-logo: var(--openbot-logo-production);
-  --color-action: var(--openbot-action);
-  --color-action-foreground: var(--openbot-action-foreground);
-  --color-drawer-scrim: var(--openbot-drawer-scrim);
-  --color-scroll-edge-overlay: var(--openbot-scroll-edge-overlay);
+  --color-sheet: var(--pokebots-bg-sheet);
+  --color-grouped: var(--pokebots-bg-grouped);
+  --color-grouped-secondary: var(--pokebots-text-grouped-secondary);
+  --color-grouped-border: var(--pokebots-border-grouped);
+  --radius-grouped: var(--pokebots-radius-grouped);
+  --color-canvas: var(--pokebots-bg-native-canvas);
+  --color-sidebar: var(--pokebots-bg-native-sidebar);
+  --color-control: var(--pokebots-bg-control);
+  --color-control-active: var(--pokebots-bg-control-active);
+  --color-raised: var(--pokebots-bg-surface-raised);
+  --color-text-secondary: var(--pokebots-text-secondary);
+  --color-text-dim: var(--pokebots-text-dim);
+  --color-accent-text: var(--pokebots-accent-text);
+  --color-success-text: var(--pokebots-success-text);
+  --color-warning-text: var(--pokebots-warning-text);
+  --color-danger-text: var(--pokebots-danger-text);
+  --color-brand-logo: var(--pokebots-logo-production);
+  --color-action: var(--pokebots-action);
+  --color-action-foreground: var(--pokebots-action-foreground);
+  --color-drawer-scrim: var(--pokebots-drawer-scrim);
+  --color-scroll-edge-overlay: var(--pokebots-scroll-edge-overlay);
 
   --text-display: 2rem;
   --text-display--line-height: 2.375rem;
@@ -42,8 +42,8 @@
   --text-caption: 0.75rem;
   --text-caption--line-height: 1rem;
 
-  --tracking-openbot-tight: var(--openbot-tracking-tight);
-  --tracking-openbot-wide: var(--openbot-tracking-wide);
+  --tracking-pokebots-tight: var(--pokebots-tracking-tight);
+  --tracking-pokebots-wide: var(--pokebots-tracking-wide);
 }
 
 /* The press highlight of a primary button. HeroUI mixes it from the accent, which flashed blue on
@@ -51,7 +51,7 @@
  * `static`: without it Tailwind keeps only the variables that a class uses, the variable is missing,
  * and the Android ripple of every primary button gets the color "invalid" and stops the app. */
 @theme static {
-  --color-accent-hover: color-mix(in oklab, var(--openbot-action) 90%, var(--openbot-action-foreground) 10%);
+  --color-accent-hover: color-mix(in oklab, var(--pokebots-action) 90%, var(--pokebots-action-foreground) 10%);
 }
 
 /* A primary button uses the action color, white on dark and black on light, as on desktop. The accent
@@ -73,46 +73,46 @@
     /* uniwind reads theme values only from @variant blocks, so a plain :root alias
      * loses to HeroUI's own near-black dark --background. */
     @variant dark {
-      --background: var(--openbot-bg-native-canvas);
+      --background: var(--pokebots-bg-native-canvas);
       /* Only the Android menu draws on --overlay. HeroUI's light value is already #ffffff. */
-      --overlay: var(--openbot-bg-surface-raised);
+      --overlay: var(--pokebots-bg-surface-raised);
     }
 
     /* HeroUI consumes these aliases; OpenBot tokens remain the source of truth. */
-    --foreground: var(--openbot-text-primary);
-    --surface: var(--openbot-bg-surface);
-    --surface-foreground: var(--openbot-text-primary);
-    --surface-secondary: var(--openbot-bg-control);
-    --surface-secondary-foreground: var(--openbot-text-primary);
-    --surface-tertiary: var(--openbot-bg-surface-raised);
-    --surface-tertiary-foreground: var(--openbot-text-primary);
-    --overlay-foreground: var(--openbot-text-primary);
-    --backdrop: var(--openbot-bg-overlay);
-    --muted: var(--openbot-text-muted);
-    --default: var(--openbot-bg-control);
-    --default-foreground: var(--openbot-text-primary);
-    --accent: var(--openbot-accent);
-    --accent-foreground: var(--openbot-text-on-accent);
-    --success: var(--openbot-success);
-    --success-foreground: var(--openbot-text-on-status);
-    --warning: var(--openbot-warning);
-    --warning-foreground: var(--openbot-text-on-status);
-    --danger: var(--openbot-danger);
-    --danger-foreground: var(--openbot-text-on-accent);
-    --border: var(--openbot-border);
-    --separator: var(--openbot-border-strong);
-    --focus: var(--openbot-accent);
-    --link: var(--openbot-accent-text);
-    --field-background: var(--openbot-bg-control);
-    --field-foreground: var(--openbot-text-primary);
-    --field-placeholder: var(--openbot-text-muted);
-    --field-border: var(--openbot-border-strong);
+    --foreground: var(--pokebots-text-primary);
+    --surface: var(--pokebots-bg-surface);
+    --surface-foreground: var(--pokebots-text-primary);
+    --surface-secondary: var(--pokebots-bg-control);
+    --surface-secondary-foreground: var(--pokebots-text-primary);
+    --surface-tertiary: var(--pokebots-bg-surface-raised);
+    --surface-tertiary-foreground: var(--pokebots-text-primary);
+    --overlay-foreground: var(--pokebots-text-primary);
+    --backdrop: var(--pokebots-bg-overlay);
+    --muted: var(--pokebots-text-muted);
+    --default: var(--pokebots-bg-control);
+    --default-foreground: var(--pokebots-text-primary);
+    --accent: var(--pokebots-accent);
+    --accent-foreground: var(--pokebots-text-on-accent);
+    --success: var(--pokebots-success);
+    --success-foreground: var(--pokebots-text-on-status);
+    --warning: var(--pokebots-warning);
+    --warning-foreground: var(--pokebots-text-on-status);
+    --danger: var(--pokebots-danger);
+    --danger-foreground: var(--pokebots-text-on-accent);
+    --border: var(--pokebots-border);
+    --separator: var(--pokebots-border-strong);
+    --focus: var(--pokebots-accent);
+    --link: var(--pokebots-accent-text);
+    --field-background: var(--pokebots-bg-control);
+    --field-foreground: var(--pokebots-text-primary);
+    --field-placeholder: var(--pokebots-text-muted);
+    --field-border: var(--pokebots-border-strong);
 
     /* A 4 pt base produces the 8 / 12 / 16 px radius family used on desktop. */
     --radius: 0.25rem;
     --field-radius: 0.75rem;
-    --surface-shadow: var(--openbot-shadow-card);
-    --overlay-shadow: var(--openbot-shadow-overlay);
+    --surface-shadow: var(--pokebots-shadow-card);
+    --overlay-shadow: var(--pokebots-shadow-overlay);
     --field-shadow: 0 0 0 0 transparent inset;
   }
 }

@@ -46,7 +46,7 @@ export function PlanLimitsScreen() {
 function PlanLimitWindowRow({ window }: { window: PlanLimitWindow }) {
   const { t, format } = useText();
   const track = String(useThemeColor("foreground"));
-  const [success, warning, danger] = useCSSVariable(["--openbot-success", "--openbot-warning", "--openbot-danger"]);
+  const [success, warning, danger] = useCSSVariable(["--pokebots-success", "--pokebots-warning", "--pokebots-danger"]);
   const fill = { neutral: success, warning, critical: danger }[window.tone];
   const resetsAt = planLimitResetDate(window);
   // The amount left at an even pace, as on desktop. A fill that ends before the mark runs out before the reset.

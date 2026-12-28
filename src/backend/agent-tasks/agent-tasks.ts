@@ -61,7 +61,12 @@ import type { DynamicToolCallParams } from "../protocol";
 import { readSharedRoomLaunchMark } from "../shared-room-proposals";
 import { storedSync } from "../stored-state-effects";
 import type { CodingJobs, ScopedCodingComputer } from "./coding-jobs";
-import { RUN_CODING_TASK_TOOL, remoteCodingBrief, runCodingTaskToolSchema } from "./remote-coding-task";
+import {
+  REMOTE_CODING_BRIEF_HEADER,
+  RUN_CODING_TASK_TOOL,
+  remoteCodingBrief,
+  runCodingTaskToolSchema,
+} from "./remote-coding-task";
 import { taskTitle } from "./task-title";
 import type { PullRequestTextOptions } from "./thread-pull-requests";
 
@@ -1178,7 +1183,16 @@ export class AgentTasks implements TaskLanes {
    * run at each start.
    */
   repairOwnership(): void {
-    const { people, automatic, routines } = this.#mailbox.taskSenders();
+    const { people, automatic, routines, detached } = this.#mailbox.taskSenders();
+    // Before #810, even a requested chat was already marked internal, so unsettledOwnership skips it.
+    // Only start_task and run_coding_task save a detached origin. Keep coding jobs in their parent.
+    if (detached.size > 0) {
+      for (const task of this.#store.openInternal()) {
+        const brief = detached.get(task.taskId);
+        if (brief?.agentId === task.agentId && !brief.text.startsWith(REMOTE_CODING_BRIEF_HEADER))
+          this.#store.settleOwnership(task.threadId, { purpose: "independent", parent: null });
+      }
+    }
     this.#restoreRoutineSenders(routines);
     const threads = this.#store.unsettledOwnership();
     if (threads.length === 0) return;

@@ -38,6 +38,7 @@ import {
   OutboxStore,
 } from "../model/outbox-store";
 import { ChatUploadCancelledError, uploadChatAttachments } from "../model/upload-chat-attachments";
+import { noteSendReceipt } from "../model/visible-timing";
 
 const OutboxContext = createContext<{ chat: OutboxStore; task: OutboxStore } | null>(null);
 const NO_SERVERS: ReadonlySet<string> = new Set();
@@ -57,7 +58,9 @@ function createAccountOutbox(scope: string | null, kind: "chat" | "task"): Accou
     storage: scope ? createOutboxFiles(scope, kind === "task" ? "task-outbox" : "outbox") : null,
     deliver: async (message, controls) => {
       if (!delivery.current) throw new Error(currentText().t("mobile.workspace.error.transportNotReady"));
-      return delivery.current(message, controls);
+      const result = await delivery.current(message, controls);
+      noteSendReceipt(message.clientMessageId);
+      return result;
     },
     describeError: (error) => {
       const { t, errorMessage } = currentText();

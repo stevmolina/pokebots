@@ -72,7 +72,7 @@ export function CalmSettingsScreen() {
   const { t, errorMessage } = text;
   const { theme } = useUniwind();
   const { openDrawer } = useAppDrawer();
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   const accent = useCalmColors().accent;
   const servers = useMobileWorkspaceSelector((current) => current.servers);
   const activeServerId = useMobileWorkspaceSelector((current) => current.activeServer.id);

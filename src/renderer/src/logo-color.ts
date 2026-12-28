@@ -9,8 +9,8 @@ import { appPort } from "./app-port";
 
 /** Sets the release logo color and its eye color in this window. */
 function applyLogoColor(color: AppLogoColor): void {
-  document.documentElement.style.setProperty("--openbot-logo-production", APP_LOGO_COLOR_HEX[color]);
-  document.documentElement.style.setProperty("--openbot-logo-production-eye", APP_LOGO_EYE_HEX[color]);
+  document.documentElement.style.setProperty("--pokebots-logo-production", APP_LOGO_COLOR_HEX[color]);
+  document.documentElement.style.setProperty("--pokebots-logo-production-eye", APP_LOGO_EYE_HEX[color]);
 }
 
 /**
@@ -39,8 +39,8 @@ export function syncLogoColor(): () => void {
   return () => {
     active = false;
     unsubscribe();
-    document.documentElement.style.removeProperty("--openbot-logo-production");
-    document.documentElement.style.removeProperty("--openbot-logo-production-eye");
+    document.documentElement.style.removeProperty("--pokebots-logo-production");
+    document.documentElement.style.removeProperty("--pokebots-logo-production-eye");
   };
 }
 

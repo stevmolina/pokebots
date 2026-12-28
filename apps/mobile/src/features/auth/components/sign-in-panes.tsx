@@ -344,7 +344,7 @@ export function OptionsPane({
               : undefined
           }
         >
-          <Typography.Heading type="h1" accessibilityRole="header" className="tracking-openbot-tight">
+          <Typography.Heading type="h1" accessibilityRole="header" className="tracking-pokebots-tight">
             {t("mobile.auth.signIn.title")}
           </Typography.Heading>
         </Pressable>
@@ -430,7 +430,7 @@ export function EmailPane({
   return (
     <View onLayout={({ nativeEvent: { layout } }) => onLayout(layout.height)}>
       <PaneItem index={0} motion={motion}>
-        <Typography.Heading type="h2" accessibilityRole="header" className="tracking-openbot-tight">
+        <Typography.Heading type="h2" accessibilityRole="header" className="tracking-pokebots-tight">
           {t("mobile.auth.email.title")}
         </Typography.Heading>
       </PaneItem>
@@ -536,7 +536,7 @@ export function CodePane({
   return (
     <View onLayout={({ nativeEvent: { layout } }) => onLayout(layout.height)}>
       <PaneItem index={0} motion={motion}>
-        <Typography.Heading type="h2" accessibilityRole="header" className="tracking-openbot-tight">
+        <Typography.Heading type="h2" accessibilityRole="header" className="tracking-pokebots-tight">
           {t("mobile.auth.email.codeTitle")}
         </Typography.Heading>
       </PaneItem>

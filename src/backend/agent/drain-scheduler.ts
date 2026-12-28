@@ -1012,7 +1012,7 @@ export class DrainScheduler {
       // is still in memory. Otherwise its deliveries end as their last turn did, and the drain runs again.
       // One that a restart into an update stopped keeps its mark in the database, and always runs.
       const planNote = context.planContinuation?.restarted
-        ? restartContinuationPrompt()
+        ? restartContinuationPrompt(context.planContinuation)
         : context.planContinuation?.queued
           ? this.#planContinuation.claim(
               agentId,

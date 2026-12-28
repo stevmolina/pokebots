@@ -153,6 +153,7 @@ export const messages = {
   "status.agent.planContinues": "في الخطة خطوات مفتوحة. سيتابع الوكيل ({current} من {limit}).",
   "status.agent.planStopped": "توقف الوكيل وفي خطته خطوات مفتوحة. أرسل رسالة للمتابعة.",
   "status.agent.compactionContinues": "توقف الاتصال أثناء ضغط الوكيل لسياقه. يتابع الوكيل.",
+  "status.agent.updateWorkNotResumed": "أوقف التحديث عملاً في الخلفية لم يستأنف من تلقاء نفسه. أرسل رسالة لمتابعته.",
   "status.agent.providerExitContinues": "توقف الوكيل قبل أن يكمل إجابته. يتابع الوكيل.",
   "status.agent.updateRestartContinues": "أعيد تشغيل Pokebots لتثبيت تحديث. يتابع الوكيل.",
   "status.agent.branchTitle": "دردشة متفرعة",
@@ -163,4 +164,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "مرّر وكيلك {bot} طلبًا من شخص آخر في الغرفة {room}، ويريد {agent} القيام بهذا. لا يعمل أي شيء قبل أن توافق.",
   "status.agent.sharedRoomResult": "أنت فقط ترى نتيجة {agent} هذه. هل تريد مشاركتها في الغرفة {room}؟",
+  "status.agent.subagentResumed": "وكيل فرعي مستأنَف",
+  "status.agent.subagentProcessEnded": "انتهت عملية Claude قبل أن ينهي هذا الوكيل الفرعي عمله.",
 } as const satisfies PartialTranslation<typeof source>;

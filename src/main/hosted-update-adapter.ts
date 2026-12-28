@@ -302,7 +302,8 @@ export class HostedUpdateAdapter implements UpdateAdapter {
     await writeFile(request, "", { mode: 0o600 });
     const deadline = Date.now() + (this.#options.prepareWaitMs ?? PREPARE_WAIT_MS);
     while (Date.now() < deadline) {
-      await delay(this.#options.pollIntervalMs ?? 2_000);
+      // A person waits for the restart, and the answer of the host takes under a second.
+      await delay(this.#options.pollIntervalMs ?? 250);
       // Root removes the request after it wrote "running", and the state when it is done.
       if ((await this.#exists(request)) || (await this.#exists(state))) continue;
       const result = await readFile(prepareResult, "utf8").then(

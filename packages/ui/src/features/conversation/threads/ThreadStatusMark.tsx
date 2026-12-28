@@ -1,4 +1,5 @@
 import type { AppTextKey } from "@pokebots/i18n";
+import { chatFailed } from "@pokebots/team-client/chat-state";
 import {
   BookOpen,
   BriefcaseBusiness,
@@ -75,12 +76,11 @@ function chatWait(chat: SessionChat): ThreadStatus {
 function chatMark(chat: SessionChat): ThreadMark {
   switch (chat.state) {
     case "needsYou":
-      if (chat.phase === "limited") return { kind: "limited" };
-      return chat.phase === "waiting" ? chatWait(chat) : { kind: "failed" };
+      return chat.phase === "limited" ? { kind: "limited" } : chatWait(chat);
     case "working":
       return { kind: "working" };
     default:
-      return { kind: "idle" };
+      return chatFailed(chat, chat.state) ? { kind: "failed" } : { kind: "idle" };
   }
 }
 
@@ -88,15 +88,12 @@ function chatMark(chat: SessionChat): ThreadMark {
 function chatStateLabel(chat: SessionChat, t: TextValue["t"]): string {
   switch (chat.state) {
     case "needsYou":
-      if (chat.phase === "limited") return t("sidebar.state.usageLimit");
-      if (chat.phase === "interrupted") return t("conversation.chats.state.interrupted");
-      return chat.phase === "waiting" ? threadStatusLabel(chatWait(chat), t) : t("conversation.threads.state.failed");
+      return chat.phase === "limited" ? t("sidebar.state.usageLimit") : threadStatusLabel(chatWait(chat), t);
     case "working":
       return t("sidebar.state.working");
-    case "doneUnread":
-      return t("sidebar.state.unread", { count: chat.session.unread ?? 1 });
     default:
-      return "";
+      if (chatFailed(chat, chat.state)) return t("conversation.threads.state.failed");
+      return chat.state === "doneUnread" ? t("sidebar.state.unread", { count: chat.session.unread ?? 1 }) : "";
   }
 }
 

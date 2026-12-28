@@ -35,7 +35,7 @@ export function McpRelaySignInSteps({
   onReopen: () => void;
 }) {
   const { t } = useText();
-  const actionForeground = String(useCSSVariable("--openbot-action-foreground"));
+  const actionForeground = String(useCSSVariable("--pokebots-action-foreground"));
   const [address, setAddress] = useState("");
   const signingIn = state.phase === "signIn" ? state : null;
   // The step the browser sign-in is on: 0 before the page opens, 1 while the user signs in.

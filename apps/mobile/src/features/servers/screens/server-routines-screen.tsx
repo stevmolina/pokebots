@@ -94,7 +94,7 @@ function rangeAround(first: CalendarDay, last: CalendarDay) {
 export function ServerRoutinesScreen() {
   const { t, format } = useText();
   const { theme } = useUniwind();
-  const foreground = String(useCSSVariable("--openbot-text-primary"));
+  const foreground = String(useCSSVariable("--pokebots-text-primary"));
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const queryScope = useQueryScope();
   const { servers, agents, loadRoutineCalendar } = useMobileWorkspace();
@@ -470,10 +470,10 @@ function AgentStack({ agents, serverId }: { agents: MobileAgent[]; serverId: str
 
 /** As on desktop: a dot for a planned run, and a mark for a paused, failed or completed one. */
 function StatusMark({ status }: { status: RunStatus }) {
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
-  const accent = String(useCSSVariable("--openbot-accent-text"));
-  const success = String(useCSSVariable("--openbot-success-text"));
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
+  const accent = String(useCSSVariable("--pokebots-accent-text"));
+  const success = String(useCSSVariable("--pokebots-success-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   return (
     <View className="size-4 items-center justify-center">
       {status === "paused" ? (

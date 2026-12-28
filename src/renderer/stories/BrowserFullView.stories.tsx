@@ -262,9 +262,9 @@ function remoteLiveViewRuntime(): BrowserViewRuntime {
       const context = canvas.getContext("2d");
       const theme = getComputedStyle(document.documentElement);
       if (context) {
-        context.fillStyle = theme.getPropertyValue("--openbot-bg-surface");
+        context.fillStyle = theme.getPropertyValue("--pokebots-bg-surface");
         context.fillRect(0, 0, width, height);
-        context.fillStyle = theme.getPropertyValue("--openbot-text-primary");
+        context.fillStyle = theme.getPropertyValue("--pokebots-text-primary");
         context.font = "48px sans-serif";
         context.fillText("Page on the host", 64, 128);
       }

@@ -40,6 +40,7 @@ import { sourceText } from "@pokebots/i18n/source";
 import { redactText } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { isAutomaticSender } from "./agent/automatic-senders";
+import type { StoppedWork } from "./agent/restart-checkpoint";
 import { requireNativeWriter } from "./agent-threads/independent-migration";
 import { isOwnerThread } from "./agent-threads/owner-thread";
 import {
@@ -210,6 +211,10 @@ interface PlanContinuationMarker {
    * needs nothing from memory, so it also runs after one more restart and before other messages.
    */
   restarted?: true;
+  /** With `restarted`: the subagents and commands that stopped with the restart, for the note. */
+  work?: StoppedWork[];
+  /** With `restarted`: the turn had ended, and only its background work stopped. */
+  background?: true;
 }
 
 interface StoredDelivery {
@@ -256,6 +261,7 @@ interface ConversationIndexEntry {
  * the main thread of a busy server busy (#11884).
  */
 interface ConversationIndex {
+  version: number;
   state: StoredState;
   messages: StoredMessage[];
   deliveries: StoredDelivery[];
@@ -443,6 +449,7 @@ export class MailboxStore {
    * A change that waits to be saved has row marks, so no index of it is kept.
    */
   #keptConversationIndex: ConversationIndex | undefined;
+  #conversationIndexes = 0;
   /**
    * O(1) lookup index of all drafts, message attachments, and generated attachments in `#state`,
    * invalidated whenever `#persist` or `#clearChanges` runs (and bypassed if unsaved attachment
@@ -1259,17 +1266,19 @@ export class MailboxStore {
     return this.#state.messages.find((message) => message.id === messageId)?.taskId ?? null;
   }
 
-  /** The side threads that a person wrote in, that the host wrote in itself, and with a message of a routine. */
-  taskSenders(): { people: Set<string>; automatic: Set<string>; routines: Set<string> } {
+  /** Collect sender evidence and the original detached briefs in one pass during startup. */
+  taskSenders() {
+    const detached = new Map<string, { agentId: string; text: string }>();
     const people = new Set<string>();
     const automatic = new Set<string>();
     const routines = new Set<string>();
-    for (const { taskId, sender, senderMember } of this.#state.messages) {
+    for (const { taskId, sender, senderMember, taskOriginThreadId, text } of this.#state.messages) {
       if (!taskId) continue;
+      if (taskOriginThreadId && sender.kind === "agent") detached.set(taskId, { agentId: sender.agentId, text });
       if (sender.kind === "routine") routines.add(taskId);
       if (sender.kind === "user") (isAutomaticSender(senderMember) ? automatic : people).add(taskId);
     }
-    return { people, automatic, routines };
+    return { people, automatic, routines, detached };
   }
 
   /** The side threads that `start_agent_task` made. */
@@ -2071,12 +2080,24 @@ export class MailboxStore {
   }
 
   /**
+   * Names the saved mailbox state: two calls that give the same version have the same messages,
+   * deliveries, queue positions and reactions. Null while a change waits to be saved.
+   */
+  conversationVersion(): number | null {
+    return this.#hasUnsavedChanges() ? null : this.#conversationIndex().version;
+  }
+
+  #hasUnsavedChanges(): boolean {
+    return Object.values(this.#changes).some((keys) => keys.size > 0);
+  }
+
+  /**
    * The index of the current mailbox state. A change that is not saved yet can still be undone, so
    * the store keeps an index only while no change waits.
    */
   #conversationIndex(): ConversationIndex {
     const state = this.#state;
-    const unsaved = Object.values(this.#changes).some((keys) => keys.size > 0);
+    const unsaved = this.#hasUnsavedChanges();
     const kept = this.#keptConversationIndex;
     if (
       !unsaved &&
@@ -2092,7 +2113,9 @@ export class MailboxStore {
       deliveries.push(delivery);
       deliveriesByMessage.set(delivery.messageId, deliveries);
     }
+    this.#conversationIndexes += 1;
     const index: ConversationIndex = {
+      version: this.#conversationIndexes,
       state,
       messages: state.messages,
       deliveries: state.deliveries,
@@ -3923,26 +3946,67 @@ export class MailboxStore {
 
   /**
    * A delivery whose turn a restart into an update stopped, back at its place in the queue, so the agent
-   * continues by itself. As `requeueForPlan`, the queue shows it as running.
+   * continues by itself. As `requeueForPlan`, the queue shows it as running. With `background`, the
+   * delivery had completed, and the background work of its turn stopped. `key` records the continuation.
    */
   requeueForRestart = Effect.fn("MailboxStore.requeueForRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
     turnId: string,
+    options: { key?: string; work?: readonly StoppedWork[]; background?: true } = {},
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
-      const turnIds = this.#state.deliveries.find((candidate) => candidate.id === deliveryId)?.planContinuation
-        ?.turnIds;
-      yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
+      const delivery = this.#state.deliveries.find((candidate) => candidate.id === deliveryId);
+      // Before the update, so that its write stores the key too.
+      if (options.key && delivery) this.#state.idempotency[options.key] = delivery.messageId;
+      const turnIds = delivery?.planContinuation?.turnIds;
+      const work = options.work?.map(({ kind, taskId, toolUseId, title, unnamed }) => ({
+        kind,
+        taskId,
+        toolUseId,
+        title,
+        ...(unnamed ? { unnamed } : {}),
+      }));
+      yield* this.#updateDeliveryEffect(deliveryId, options.background ? ["completed"] : ["starting", "running"], {
         status: "queued",
         turnId: null,
         error: null,
-        planContinuation: { turnIds: [...new Set([...(turnIds ?? []), turnId])], queued: true, restarted: true },
+        planContinuation: {
+          turnIds: [...new Set([...(turnIds ?? []), turnId])],
+          queued: true,
+          restarted: true,
+          ...(work?.length ? { work } : {}),
+          ...(options.background ? { background: true as const } : {}),
+        },
       });
     } catch (cause) {
+      if (options.key) delete this.#state.idempotency[options.key];
       return yield* new StoredStateFailure({ cause });
     }
   }, Effect.uninterruptible).bind(this);
+
+  /** Whether `requeueForRestart` stored a continuation with this key. */
+  restartContinued(key: string): boolean {
+    return this.#state.idempotency[key] !== undefined;
+  }
+
+  /** The completed delivery of this agent to continue: one of a turn in `turnIds`, else the newest that `matches`. */
+  lastCompletedDelivery(
+    agentId: string,
+    turnIds: readonly string[],
+    matches: (deliveryId: string) => boolean,
+  ): { id: string; turnId: string } | null {
+    const completed = this.#state.deliveries.flatMap((delivery) =>
+      delivery.recipientAgentId === agentId && delivery.status === "completed" && delivery.turnId
+        ? [{ id: delivery.id, turnId: delivery.turnId, createdAt: delivery.createdAt }]
+        : [],
+    );
+    completed.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const found =
+      completed.find((delivery) => turnIds.includes(delivery.turnId) && matches(delivery.id)) ??
+      completed.find((delivery) => matches(delivery.id));
+    return found ? { id: found.id, turnId: found.turnId } : null;
+  }
 
   /**
    * Ends the deliveries of this lane that wait for an automatic plan continuation that will not run:

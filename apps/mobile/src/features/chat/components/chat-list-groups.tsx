@@ -144,7 +144,7 @@ export function ChatListHeader({
   onToggle,
 }: Pick<Extract<ChatListItem<AgentChat>, { kind: "header" }>, "section" | "count" | "expanded" | "onToggle">) {
   const { t, format } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   return (
     <Pressable
       accessibilityRole="button"

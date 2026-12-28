@@ -148,6 +148,7 @@ export const messages = {
   "status.agent.planContinues": "בתוכנית יש שלבים פתוחים. הסוכן ממשיך ({current} מתוך {limit}).",
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
+  "status.agent.updateWorkNotResumed": "העדכון עצר עבודת רקע שלא המשיכה מעצמה. שלחו הודעה כדי להמשיך אותה.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
   "status.agent.updateRestartContinues": "Pokebots הופעל מחדש כדי להתקין עדכון. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
@@ -158,4 +159,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "הסוכן שלך {bot} העביר בקשה של אדם אחר בחדר {room}, ו-{agent} רוצה לעשות את זה. שום דבר לא ירוץ לפני אישורך.",
   "status.agent.sharedRoomResult": "רק לך מוצגת התוצאה הזאת של {agent}. לשתף אותה בחדר {room}?",
+  "status.agent.subagentResumed": "סוכן משנה שחודש",
+  "status.agent.subagentProcessEnded": "התהליך של Claude הסתיים לפני שסוכן המשנה הזה סיים.",
 } as const satisfies PartialTranslation<typeof source>;

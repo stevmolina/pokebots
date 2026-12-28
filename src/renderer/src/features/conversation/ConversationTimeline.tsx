@@ -54,6 +54,7 @@ import { useShowAgentSteps } from "../../agent-steps-preference";
 import { planItems, planTitle, replacedPlanIds } from "../../app-message-projection";
 import { writeClipboardText } from "../../clipboard";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
+import { PullRequestChatCards } from "../pull-requests/PullRequestChatCards";
 import {
   remoteRoutineRecovery,
   serverRoleCanAdminister,
@@ -197,6 +198,10 @@ export function ConversationTimeline() {
     unreadBoundaryMessageId,
     moveChatSearch,
     openPanelThread,
+    messageWithCards,
+    openPullRequestKey,
+    pullRequestSource,
+    showPullRequest,
     activeRightPanel,
     shownPanelThreadId,
     openExternalMessageUrl,
@@ -1742,7 +1747,7 @@ export function ConversationTimeline() {
                         keyed
                         fallback={
                           <ChatMessageRow
-                            message={message() ?? initialMessage}
+                            message={messageWithCards(message() ?? initialMessage)}
                             author={author()}
                             showFull={
                               chatSearchOpen() && chatSearchOpensMessage(message()?.body ?? "", chatSearchQuery())
@@ -1760,10 +1765,6 @@ export function ConversationTimeline() {
                             before={stepsInRow() ? stepChips() : undefined}
                             actionsBeside={actionsBeside()}
                             animate={animateEntrance}
-                            // Natural shows a message once it is complete, in an agent chat and in a channel.
-                            // Its bubble enters with all of its text, so the height does not grow while the
-                            // words fade in, and a complete answer does not look as if it still arrives.
-                            textAtOnce={props.responseStyle === "natural"}
                             agents={mentionable()}
                             skills={installedSkills()}
                             referencedMessage={referencedMessage()}
@@ -1907,6 +1908,13 @@ export function ConversationTimeline() {
                                 />
                               )}
                             </Show>
+                            <PullRequestChatCards
+                              source={pullRequestSource()}
+                              text={message()?.body ?? initialMessage.body}
+                              agent={props.agent}
+                              openKey={activeRightPanel() === "pulls" ? openPullRequestKey() : null}
+                              onOpen={showPullRequest}
+                            />
                           </ChatMessageRow>
                         }
                       >

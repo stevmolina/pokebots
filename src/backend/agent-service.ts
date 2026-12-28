@@ -191,7 +191,7 @@ import { ContextResetBusyError } from "@pokebots/contracts/team-protocol/context
 import type { QueueEditRequest } from "@pokebots/contracts/team-protocol/queue-edit-v1";
 import type { ShiplySession } from "@pokebots/contracts/team-protocol/shiply-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import { createOpenBotLogger } from "@pokebots/logging";
+import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { type CauseCode, classifyFailure, isCauseCode } from "@pokebots/telemetry";
 import { Cause, Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { AgentMemories } from "./agent/agent-memories";
@@ -282,6 +282,13 @@ import { isBalanceDiagnostic, isPlanLimitDiagnostic, providerResetDelayMs } from
 import { type AgentClientFactory, ProviderRuntime, toProviderOperationFailed } from "./agent/provider-runtime";
 import { QueueControls } from "./agent/queue-controls";
 import { QueueWaitTracker } from "./agent/queue-waits";
+import {
+  type AgentResume,
+  type CheckpointWork,
+  openTurnsResume,
+  type RestartThread,
+  restartThreadKey,
+} from "./agent/restart-checkpoint";
 import { quietRoutineRun } from "./agent/routine-quiet-runs";
 import {
   type RoutineMutationOptions,
@@ -304,7 +311,7 @@ import {
   providerLabel,
   type ToolUsageSignal,
 } from "./agent/thread-items";
-import { ThreadLifecycle } from "./agent/thread-lifecycle";
+import { type RuntimeRefreshReason, ThreadLifecycle } from "./agent/thread-lifecycle";
 import { showAgentComputerTools, showDeviceTools } from "./agent/tool-catalog";
 import { ToolOperationFailed, toToolOperationFailed } from "./agent/tool-operation";
 import { TurnContext } from "./agent/turn-context";
@@ -354,6 +361,7 @@ import {
   type PullRequestClosure,
   type PullRequestRef,
   type PullRequestStates,
+  pullRequestKey,
   threadPullRequests,
 } from "./agent-tasks/thread-pull-requests";
 import {
@@ -876,6 +884,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #defaultTaskLimit: () => number;
   /** The last turn of each agent's chat that the user stopped. One per agent, so it needs no clean-up. */
   readonly #stoppedTurns = new Map<string, string>();
+  /** Each turn that the user stopped, in any thread, so a restart into an update does not continue it. */
+  readonly #userStoppedTurns = new Set<string>();
 
   /** The agents that asked for a new chat with `start_new_chat`. A restart forgets the request. */
   readonly #requestedNewChats = new Set<string>();
@@ -941,12 +951,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       remoteComputerMcpServers,
       githubConnector,
       nativeIntegrations: options.nativeIntegrations ?? null,
+      agentAllowed: (mcpServerId, agentId) => this.#mcpAgentAccess?.(mcpServerId, agentId) ?? true,
       agents: () => store.list(),
       logger,
       hooks: {
         emitError: (code, error) => this.#emitError(code, error),
         // Read late: the threads are built further down this constructor.
-        refreshAllAgentRuntimes: () => this.#threads.refreshAllAgentRuntimes(),
+        refreshAllAgentRuntimes: (reason) => this.#threads.refreshAllAgentRuntimes(reason),
       },
     });
     this.#mediaCatalog = new WorkflowMediaCatalogCache({
@@ -1394,13 +1405,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#boot.orphanDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
           return this.#recoverTurnsOf(agentId, client);
         },
-        onRunnerAway: (agentId, client) =>
-          Effect.gen({ self: this }, function* () {
+        onRunnerAway: (agentId, client) => {
+          const stopped = this.restartSnapshot(client);
+          return Effect.gen({ self: this }, function* () {
             this.#codexIdleSessions.clientStopped(client);
             yield* this.#warmGenerations.ownerStopped(client);
             this.#boot.continueDeliveriesOf(({ id, turnId }) => this.#turn.deliveryClient(id, turnId) === client);
+            this.#boot.continueRunnerWork(stopped);
+            for (const { agentId: owner, work } of stopped)
+              this.#turn.forgetSubagents(
+                owner,
+                work.flatMap((item) => (item.turnId ? [item.turnId] : [])),
+              );
             yield* this.#recoverTurnsOf(agentId, client);
-          }),
+          });
+        },
         restartsIntoUpdate: () => this.#turnsContinueAfterStop,
         sharedRoot: () => this.#store.sharedRoot,
         isStopping: () => this.#stopping,
@@ -1505,8 +1524,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         // Every MCP set that leaves for a provider is remembered, so its secrets stay redactable
         // after the user edits them. This is the second of the two ways one leaves; the other is
         // `enabledMcpServers`, which the Codex thread configuration reads.
-        mcpServers: (agentId, audience) =>
-          this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId)),
+        mcpServers: (agentId, audience) => {
+          if (agentId) this.#threads.keepRuntimeRefresh(agentId);
+          return this.#mcp.record(this.#mcpServersFor(credentials.mcpServers(undefined, audience), agentId));
+        },
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
         mcpEndpoint: (config, agentId) => this.#mcp.endpoint(config, agentId).pipe(toMcpOperationError),
         mcpSignInOffer: (config) => this.#mcp.signInOffer(config),
@@ -2947,8 +2968,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * the agents with a delivery whose turn has not started. A quit stops this work, so `Cmd + Q` asks
    * for a hold or a second press only while this is not empty.
    */
-  workingAgents(): AgentSummary[] {
-    const working = new Set<string>();
+  workingAgents({ background = false } = {}): AgentSummary[] {
+    const working = new Set<string>(
+      background
+        ? this.#turn
+            .liveSessions()
+            .filter((session) => session.background)
+            .map((session) => session.agentId)
+        : [],
+    );
     for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
       if (snapshot.activeTurnId) working.add(agentId);
     }
@@ -2992,7 +3020,96 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#routines.hasActiveRuns(limitHeld) || this.#channelRoutines.hasActiveRuns()) reasons.push("routine-run");
     if (this.channels.hasActiveWork()) reasons.push("channel-work");
     if (this.#providers.activeProcessCount() > 0) reasons.push("provider-process");
+    if (this.#turn.liveSessions().some((session) => session.background && session.turnId === null))
+      reasons.push("background-work");
     return reasons;
+  }
+
+  /**
+   * What a restart into an update stops in each chat: the turn, its deliveries, and the subagents and
+   * commands that run. Synchronous, because the restart follows. Ids and titles only, no prompt or output.
+   */
+  restartSnapshot(only?: AgentClient): RestartThread[] {
+    const threads = new Map<string, RestartThread>();
+    const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
+    const thread = (agentId: string, threadId: string): RestartThread | null => {
+      const agent = agents.get(agentId);
+      if (!agent) return null;
+      const key = restartThreadKey({ agentId, threadId });
+      const found = threads.get(key);
+      if (found) return found;
+      const provider = agentForThread(this.#store.database, agent, threadId).provider;
+      const added: RestartThread = {
+        agentId,
+        threadId,
+        provider,
+        sessionId: this.#store.database.activeProviderSession(threadId, provider)?.externalSessionId ?? null,
+        turnId: null,
+        deliveryIds: [],
+        work: [],
+      };
+      threads.set(key, added);
+      return added;
+    };
+    const stopped = (agentId: string, threadId: string, turnIds: readonly string[]) => {
+      const taskId = this.#tasks.taskForThread(threadId);
+      const turnId = taskId === null ? this.#stoppedTurns.get(agentId) : this.#tasks.stoppedTurn(taskId);
+      return (
+        (turnId !== undefined && turnId !== null && turnIds.includes(turnId)) ||
+        turnIds.some((id) => this.#userStoppedTurns.has(id)) ||
+        this.#turn.backgroundLaunchStopping(threadId)
+      );
+    };
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      if (only && (!delivery.turnId || this.#turn.deliveryClient(delivery.id, delivery.turnId) !== only)) continue;
+      const threadId = this.#deliveryThreadId(delivery.id) ?? agents.get(delivery.recipientAgentId)?.threadId;
+      const entry = threadId ? thread(delivery.recipientAgentId, threadId) : null;
+      if (!entry) continue;
+      entry.deliveryIds.push(delivery.id);
+      entry.turnId = delivery.turnId;
+      if (delivery.turnId && stopped(entry.agentId, entry.threadId, [delivery.turnId])) entry.stopped = true;
+    }
+    for (const session of this.#turn.liveSessions()) {
+      if (only && this.#conversation.openClientFor(session.providerThreadId) !== only) continue;
+      const entry = thread(
+        session.agentId,
+        this.#conversation.publicThreadId(session.agentId, session.providerThreadId),
+      );
+      if (!entry) continue;
+      entry.sessionId = session.providerThreadId;
+      entry.turnId = session.turnId ?? entry.turnId;
+      if (session.background) entry.background = true;
+      if (stopped(entry.agentId, entry.threadId, session.turnIds)) entry.stopped = true;
+      const messages = this.#conversation.ensureSnapshot(session.agentId, session.providerThreadId).messages;
+      const cards = messages.flatMap((message) =>
+        (message.subagents ?? [])
+          .filter((subagent) => subagent.status === "running")
+          .map((subagent) => ({ subagent, turnId: message.turnId ?? null })),
+      );
+      const client = this.#conversation.openClientFor(session.providerThreadId);
+      const reported: CheckpointWork[] = (client?.runningBackgroundWork?.(session.providerThreadId) ?? []).map(
+        (item) => ({
+          ...item,
+          turnId: cards.find((card) => card.subagent.id === item.toolUseId)?.turnId ?? null,
+        }),
+      );
+      // A card that the provider does not name is all that a provider without that report has.
+      const unreported: CheckpointWork[] = cards
+        .filter(({ subagent }) => !reported.some((item) => item.toolUseId === subagent.id))
+        .map(({ subagent, turnId }) => ({
+          kind: "subagent",
+          taskId: subagent.id,
+          toolUseId: subagent.id,
+          title: subagent.title,
+          turnId,
+          // The id of a Codex subagent's card is its thread id.
+          ...(entry.provider === "codex" ? {} : { unnamed: true as const }),
+        }));
+      for (const item of [...reported, ...unreported])
+        if (!entry.work.some((known) => known.taskId === item.taskId))
+          entry.work.push({ ...item, title: redactText(this.#mcp.redact(item.title)).slice(0, 300) });
+    }
+    return [...threads.values()];
   }
 
   /**
@@ -3311,8 +3428,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * `npx` servers before Bun finished downloading is replaced once they can start. Mid-turn
    * sessions keep the mark until the turn ends, and the public threads and their histories stay.
    */
-  refreshAllAgentRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#threads.refreshAllAgentRuntimes();
+  refreshAllAgentRuntimes(
+    reason?: RuntimeRefreshReason | ((agentId: string) => RuntimeRefreshReason),
+  ): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.refreshAllAgentRuntimes(reason);
+  }
+
+  /** The tools of an `unavailable` refresh are back. */
+  restoreUnavailableRuntimes(): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#threads.restoreUnavailableRuntimes();
   }
 
   testMcpServer(
@@ -3415,8 +3539,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
    * Same treatment as a saved or removed server: the agents are marked for a fresh provider session
    * and the public thread is untouched.
    */
-  notifyComputerUseChanged(): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#mcp.changed().pipe(
+  notifyComputerUseChanged(reason?: RuntimeRefreshReason): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.#mcp.changed(reason).pipe(
       Effect.asVoid,
       Effect.mapError(
         (failure) => new AgentLifecycleFailed({ operation: "refresh computer use", cause: failure.cause }),
@@ -3432,20 +3556,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#turn.earliestRunningTurnStartedAt();
   }
 
-  /** Whether an agent writes text to the user now, which a restart would cut in the middle. */
-  writingAnswer(): boolean {
-    return this.#turn.writingAnswer();
-  }
-
   /**
    * GitHub was connected, disconnected or expired. The same treatment as the Computer Use entry,
    * and the processes that read the `gh` and `git` variables only at spawn start again.
    */
   readonly notifyGitHubConnectorChanged = Effect.fn("AgentService.notifyGitHubConnectorChanged")(function* (
     this: AgentService,
+    reason?: RuntimeRefreshReason,
   ) {
     yield* this.#mcp
-      .changed()
+      .changed(reason)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "refresh GitHub tools", cause: failure.cause }),
@@ -6172,7 +6292,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
-      continueTurns?: boolean | undefined;
+      continueTurns?: boolean | AgentResume | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -6228,7 +6348,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("recover agent state", () => {
       // Before the recovery loads a chat, so no loaded copy has the old senders.
       this.#repairThreadOwnership();
-      this.#boot.recoverPersistedTurns(options.continueTurns);
+      this.#boot.recoverPersistedTurns(
+        options.continueTurns === true ? openTurnsResume() : options.continueTurns || undefined,
+      );
       this.#hostedSites.restore();
       // Before the timer reads the due routines, so an agent hidden by an earlier version starts none.
       const paused = this.#routines.pauseForAgentsHiddenBeforeWork();
@@ -8939,6 +9061,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     // The people whose request a message of the host continues. Only for `CODING_SENDER_ID`.
     requesterIds?: string[],
   ) {
+    const receivedAt = performance.now();
     const validateRecipient = yield* lifecycleStep("prepare message delivery", () =>
       this.#mailbox.prepareDelivery([input.agentId]),
     );
@@ -9016,6 +9139,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.queuedMessageCreateFailed")),
       });
+    if (input.clientMessageId) this.#turn.sendStages.stored(input.clientMessageId, delivery.delivery.id, receivedAt);
     // Durable before the drain below can start the message.
     this.#coding.readRequest(delivery);
     const fromCodingHost = isCodingSender(sender);
@@ -9401,6 +9525,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #stopTurn(agentId: string, turnId: string, executionThreadId?: string): Effect.Effect<void, AgentLifecycleFailed> {
     return Effect.suspend(() => {
       if (!executionThreadId) this.#stoppedTurns.set(agentId, turnId);
+      this.#userStoppedTurns.add(turnId);
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       // A Stop also ends the automatic plan continuation of its lane. A channel turn has none.
       const endContinuation =
@@ -9413,6 +9538,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.ensuring(Effect.forkDetach(release)),
       );
     }).pipe(Effect.asVoid);
+  }
+
+  /** Only the owner or a tracked creation can authorize a credentialed GitHub read. */
+  chatPullKeys(owner: boolean, visible: (agentId: string) => boolean, requested?: string) {
+    const keys = new Map<string, boolean>();
+    const threads = [...this.#tasks.openExecutionThreads(), ...this.#store.list()];
+    for (const { id, threadId } of threads) {
+      if (
+        !threadId ||
+        !visible(id) ||
+        (!owner && isOwnerThread(threadId)) ||
+        this.channels.store.channelForThread(threadId) ||
+        this.messaging.store.linkForThread(threadId)
+      )
+        continue;
+      const opened = new Map<string, number>();
+      const texts = this.#tasks.pullRequestTextsOf(threadId, opened);
+      for (const text of texts.reverse()) {
+        for (const ref of threadPullRequests([text]) ?? []) {
+          if (!ref.number) continue;
+          const key = pullRequestKey(ref);
+          if (requested && key !== requested) continue;
+          const trusted = owner || opened.has(text.toLowerCase()) || keys.get(key) === true;
+          keys.set(key, trusted);
+          if ((requested && trusted) || (!requested && keys.size >= 20)) return keys;
+        }
+      }
+    }
+    return keys;
   }
 
   /** Resolves a public chat id for a device card. Closed and external chats do not receive cards. */

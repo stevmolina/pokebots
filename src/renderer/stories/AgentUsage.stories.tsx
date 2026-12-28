@@ -68,7 +68,7 @@ function UsageStory(props: {
         width: props.narrow ? "390px" : "100%",
         height: "900px",
         overflow: "hidden",
-        background: "var(--openbot-bg-canvas)",
+        background: "var(--pokebots-bg-canvas)",
       }}
     >
       <AgentUsagePanel

@@ -65,10 +65,10 @@ large title does not work under the custom scroll edge effect on iOS 27, and And
   blur described below (the surface solid under the bar and a 32 dp fade below it before Android 12),
   a 22 dp regular small title on the 72 dp line, and 48 dp icon buttons with a round ripple: a 40 dp filled circle on full screens, the plain icon in sheets.
 - Android has no Liquid Glass. The search fields and the bar buttons are plain: the opaque HeroUI
-  `default` fill (`--openbot-bg-control`) of the chat composer and its buttons, with no edge, shadow,
+  `default` fill (`--pokebots-bg-control`) of the chat composer and its buttons, with no edge, shadow,
   sheen or blur. `GlassCapsule` and `useChromeGlass()` give them that fill. iOS without Liquid Glass
   keeps the solid `default` capsule with a soft shadow for the search fields, and the solid glass of
-  the design (`--openbot-bg-chrome-glass`) for the bar buttons.
+  the design (`--pokebots-bg-chrome-glass`) for the bar buttons.
 - Android 12 and later blur the content under the bar with `AndroidHeaderBlur`
   (`src/shared/components/android-header-blur.tsx`): the scroll content is in an `AndroidBlurTarget`
   on the surface color. The bar draws the usual Expo progressive blur: a `BlurView` of the target
@@ -196,7 +196,7 @@ a standalone sheet with a native title is:
 }
 ```
 
-Resolve `sheetBackground` from `--openbot-bg-sheet`, as in `src/app/(app)/_layout.tsx`.
+Resolve `sheetBackground` from `--pokebots-bg-sheet`, as in `src/app/(app)/_layout.tsx`.
 Keep `headerShadowVisible: false` from the parent stack. A headerless sheet uses
 `headerShown: false`; do not add a fake navigation bar. Full-height detents are appropriate for
 search or similarly large content, not the default for a short form.

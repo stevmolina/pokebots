@@ -36,7 +36,7 @@ export function mobileActivityToggleKey(id: ActivityGroup): string {
 
 /**
  * Needs you, Done, Working and Snoozed, above the folders, as `groupSidebarChats` of the desktop. Only a
- * wait goes in Needs you; an unread failure or usage limit is first in Working. The group comes from the
+ * wait goes in Needs you; a chat whose work a usage limit holds is first in Working. A failed chat is in Done. The group comes from the
  * place of the chat, so a chat that the member read stays in Done.
  */
 export function mobileActivityItems(

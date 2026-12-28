@@ -562,8 +562,13 @@ another account signs in, when the server leaves your list, and when the server 
 you delete messages, clear a chat, or delete a side thread or an agent, the app deletes that copy too.
 When this happens on another device, the app changes or deletes the copy after the server tells it, usually
 in less than a minute, or after the app connects to that server again. **While the app cannot reach the server, a
-message that was deleted on another device can still show in the copy.** The web client keeps no copy of
-chats.
+message that was deleted on another device can still show in the copy.** The web client saves no chats to disk.
+
+During a WebRTC connection, desktop, web and mobile can hold one chat page in memory for up to
+one minute. The client sends the page tag back to the same server when it requests that page again.
+The server checks access and reads the page again. If only the read position changed, it can send
+just the new read position. The connection log can include request times, route types, sizes, counts
+and a hash of the server ID. It does not include page tags or messages.
 
 Account avatar URLs are public, long-lived resources. A person who has the complete URL can request
 the avatar without an account session.

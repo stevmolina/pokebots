@@ -122,7 +122,7 @@ function CloudComputerAccount({ serverId }: { serverId: string }) {
   const { canControlComputers, canListAccountComputers } = useMobileWorkspace();
   const listAccountComputers = canListAccountComputers(serverId);
   const controlComputers = canControlComputers(serverId);
-  const iconColor = String(useCSSVariable("--openbot-text-secondary"));
+  const iconColor = String(useCSSVariable("--pokebots-text-secondary"));
   const [context, setContext] = useState("");
   const [size, setSize] = useState<"standard" | "large">("standard");
   const [screenshots, setScreenshots] = useState<Record<string, string>>({});
@@ -451,7 +451,7 @@ function ComputerRow({
   onOpen: (url: string) => void;
 }) {
   const { t, format } = useText();
-  const iconColor = String(useCSSVariable("--openbot-text-secondary"));
+  const iconColor = String(useCSSVariable("--pokebots-text-secondary"));
   const running = machine.status === "running";
   const status = running
     ? t("mobile.server.computers.running")

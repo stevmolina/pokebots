@@ -312,12 +312,12 @@ export function ServerStorageScreen() {
 
 function useStorageGroupColors(): Record<StorageGroup, string> {
   return {
-    workspaces: String(useCSSVariable("--openbot-chart-storage-workspaces")),
-    files: String(useCSSVariable("--openbot-chart-storage-files")),
-    chats: String(useCSSVariable("--openbot-chart-storage-chats")),
-    downloads: String(useCSSVariable("--openbot-chart-storage-downloads")),
-    runtimes: String(useCSSVariable("--openbot-chart-storage-runtimes")),
-    app: String(useCSSVariable("--openbot-chart-storage-app")),
+    workspaces: String(useCSSVariable("--pokebots-chart-storage-workspaces")),
+    files: String(useCSSVariable("--pokebots-chart-storage-files")),
+    chats: String(useCSSVariable("--pokebots-chart-storage-chats")),
+    downloads: String(useCSSVariable("--pokebots-chart-storage-downloads")),
+    runtimes: String(useCSSVariable("--pokebots-chart-storage-runtimes")),
+    app: String(useCSSVariable("--pokebots-chart-storage-app")),
   };
 }
 

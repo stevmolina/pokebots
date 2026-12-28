@@ -20,6 +20,7 @@ import { installAppLock } from "@/features/app-lock/model/app-lock";
 import { UpdateRequiredOverlay } from "@/features/app-update/components/update-required-overlay";
 import { DevelopmentConnectLinkHandler } from "@/features/auth/components/development-connect-link-handler";
 import { MobileSessionProvider, useMobileSession } from "@/features/auth/context/mobile-session-context";
+import { noteTouchEnd } from "@/features/chat/model/visible-timing";
 import { loadDesignPreview, useDesignPreview } from "@/features/design-preview/model/preview-switch";
 import { loadOnboardingProgress } from "@/features/onboarding/model/onboarding-progress";
 import { resetNotificationAvatars } from "@/features/push-notifications/notification-avatars";
@@ -167,7 +168,7 @@ function RootNavigator() {
 
   return (
     <SplashContentReadyContext.Provider value={reportContentReady}>
-      <View className="flex-1">
+      <View className="flex-1" onTouchEnd={noteTouchEnd}>
         <View
           className="flex-1"
           pointerEvents={blocked ? "none" : "auto"}
@@ -236,7 +237,7 @@ export default function RootLayout() {
   const { theme: colorScheme } = useUniwind();
   const animations = useMotionPreferences((state) => state.allAnimations);
   const heroConfig = useMemo(() => (animations ? {} : { animation: "disable-all" as const }), [animations]);
-  const canvas = String(useCSSVariable("--openbot-bg-native-canvas"));
+  const canvas = String(useCSSVariable("--pokebots-bg-native-canvas"));
   const bloub = useBloubColors();
   // The reload screen of a direction restart has the color of the splash.
   const splashColor = useRef("");

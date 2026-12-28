@@ -1003,6 +1003,58 @@ the machine. The runner side is in [Computer Use](computer-use.md#bot-sessions-o
 the isolation between servers and the restart into an update. Run them with `bun run test:session-runner`,
 `test:session-runner-switch`, `test:session-runner-isolation` and `test:session-runner-pause`.
 
+## Claude subagent cards
+
+An `Agent` call of the main agent starts a card in its turn. `SendMessage` can resume a finished or
+stopped subagent. The call alone does not start a card: the message can go to a subagent that runs
+(the CLI queues it) or to an unknown id (`success: false`, with no error flag). The CLI confirms a
+resumption with `task_started` for that agent id, or with `resumedAgentId` in the result. The new run
+gets a new card in the turn that resumed it, and the old card keeps its end.
+
+- The agent id is the CLI `task_id`. It stays for each run, and each run has a new `run_id`. A late or
+  repeated frame of an earlier run changes nothing.
+- The title and agent type come from the first run. After a restart, the CLI sends them in
+  `task_started` from its own saved settings, so the host stores no map and the Team API does not
+  change. With no description, the card takes the summary of the message.
+- The messages of a resumed subagent name the first `Agent` call in `parent_tool_use_id`. The client
+  routes them by `agent_id`.
+- When the Claude process closes, each running card ends as stopped, with a text that the process
+  ended.
+- `ClaudeAgentClient.runningBackgroundWork` lists the live background subagents and commands from the
+  last `background_tasks_changed` level. The `taskId` of a subagent is the id that `SendMessage` takes.
+
+`bun run test:claude-subagent-resume` checks these cases.
+
+## Recovery after an update restart
+
+A restart into an update stops turns, and the subagents and commands that run in the background.
+
+1. **Checkpoint.** Just before the quit, `AgentService.restartSnapshot` lists each chat with a turn or
+   background work, and `agent-resume-file.ts` writes `agent-resume.json` (atomic, mode 0600): ids and
+   titles, no prompt and no output. `version` is 1, so an older app after a rollback still continues the
+   cut turns. A second restart during a recovery merges the entries.
+2. **Recovery.** The next start counts the read and keeps the file. A cut turn goes back to the queue. A
+   chat whose turn had ended gets one continuation too: the completed request goes back to the queue in the
+   same provider session. Both get a note that names the stopped subagents and commands, and tells the agent
+   to check what finished and not to repeat an external action that it cannot confirm. The host replays no
+   tool call. The chat shows no new message, and each stopped subagent card says that the update stopped it.
+3. **Once.** An entry leaves the file when the database holds its continuation under a key of the checkpoint
+   and the chat, so a repeated start cannot queue it twice.
+4. **Limits.** Nothing continues after a Stop, after 24 hours, or after 3 starts that did not settle it.
+   Background work also does not continue when its session is gone or its provider needs a sign-in. The chat
+   then says that the work did not continue.
+
+A crash or an ordinary quit writes no checkpoint. `hasActiveWork` reports `background-work` while a chat
+has only background work, so an automatic update waits for it. `bun run test:update-agent-recovery` checks
+these rules.
+
+**Runners of a joined server.** A runner reports active work while one of its sessions has background
+work, so its automatic update waits. A manual update does not. When a runner pauses for an update, the
+home reads what runs in its sessions before it unloads them (`BootRecovery.continueRunnerWork`), and
+queues the same one continuation, with no checkpoint file. The drain holds it until the runner returns.
+The home does not know the id that resumes a runner's Claude subagent, so the note gives the tool call id
+and says so. `bun run test:session-runner-pause` checks these rules.
+
 ## Deleted chat messages
 
 `AgentService.deleteConversationMessage` (`src/backend/agent/message-deletion.ts`) deletes one shown

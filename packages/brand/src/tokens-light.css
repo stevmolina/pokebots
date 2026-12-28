@@ -24,128 +24,128 @@
 
   /* One white for the page, the window frame, the sidebar, sheets and surfaces. Gray is only a fill:
      hover, pills, inputs and the selected row (bg-control-hover, bg-control-active, bg-sheet-inset). */
-  --openbot-bg-canvas: #ffffff;
-  --openbot-bg-canvas-clear: rgba(255, 255, 255, 0);
-  --openbot-bg-frame: #ffffff;
-  --openbot-bg-sidebar: #ffffff;
-  --openbot-bg-native-sidebar: #ffffff;
-  --openbot-bg-sheet: #ffffff;
-  --openbot-bg-sheet-inset: #f0f0f2;
-  --openbot-bg-grouped: #ffffff;
-  --openbot-text-grouped-secondary: #6b6b70;
-  --openbot-border-grouped: #e3e3e6;
-  --openbot-marketplace-detail-bg: #ececee;
-  --openbot-bg-surface: #ffffff;
-  --openbot-bg-surface-raised: #ffffff;
-  --openbot-bg-control: #ffffff;
-  --openbot-bg-control-hover: #f0f0f2;
-  --openbot-bg-control-active: #e8e8eb;
-  --openbot-tabs-bar-bg: #ececee;
-  --openbot-tabs-pill-bg: #ffffff;
-  --openbot-bg-overlay: rgba(255, 255, 255, 0.92);
-  --openbot-dialog-overlay: rgba(20, 20, 20, 0.12);
-  --openbot-dialog-ring: rgba(20, 20, 20, 0.1);
-  --openbot-bg-glass: rgba(255, 255, 255, 0.76);
-  --openbot-glass-surface: rgba(20, 20, 20, 0.04);
-  --openbot-glass-surface-hover: rgba(20, 20, 20, 0.07);
-  --openbot-glass-border: rgba(20, 20, 20, 0.12);
-  --openbot-glass-highlight: rgba(255, 255, 255, 0.6);
-  --openbot-glass-shadow: transparent;
-  --openbot-scroll-edge-overlay: rgba(255, 255, 255, 0.72);
+  --pokebots-bg-canvas: #ffffff;
+  --pokebots-bg-canvas-clear: rgba(255, 255, 255, 0);
+  --pokebots-bg-frame: #ffffff;
+  --pokebots-bg-sidebar: #ffffff;
+  --pokebots-bg-native-sidebar: #ffffff;
+  --pokebots-bg-sheet: #ffffff;
+  --pokebots-bg-sheet-inset: #f0f0f2;
+  --pokebots-bg-grouped: #ffffff;
+  --pokebots-text-grouped-secondary: #6b6b70;
+  --pokebots-border-grouped: #e3e3e6;
+  --pokebots-marketplace-detail-bg: #ececee;
+  --pokebots-bg-surface: #ffffff;
+  --pokebots-bg-surface-raised: #ffffff;
+  --pokebots-bg-control: #ffffff;
+  --pokebots-bg-control-hover: #f0f0f2;
+  --pokebots-bg-control-active: #e8e8eb;
+  --pokebots-tabs-bar-bg: #ececee;
+  --pokebots-tabs-pill-bg: #ffffff;
+  --pokebots-bg-overlay: rgba(255, 255, 255, 0.92);
+  --pokebots-dialog-overlay: rgba(20, 20, 20, 0.12);
+  --pokebots-dialog-ring: rgba(20, 20, 20, 0.1);
+  --pokebots-bg-glass: rgba(255, 255, 255, 0.76);
+  --pokebots-glass-surface: rgba(20, 20, 20, 0.04);
+  --pokebots-glass-surface-hover: rgba(20, 20, 20, 0.07);
+  --pokebots-glass-border: rgba(20, 20, 20, 0.12);
+  --pokebots-glass-highlight: rgba(255, 255, 255, 0.6);
+  --pokebots-glass-shadow: transparent;
+  --pokebots-scroll-edge-overlay: rgba(255, 255, 255, 0.72);
 
-  --openbot-border: rgba(28, 28, 28, 0.08);
-  --openbot-border-strong: rgba(20, 20, 20, 0.1);
-  --openbot-image-outline: rgba(20, 20, 20, 0.1);
-  --openbot-hover: rgba(20, 20, 20, 0.05);
+  --pokebots-border: rgba(28, 28, 28, 0.08);
+  --pokebots-border-strong: rgba(20, 20, 20, 0.1);
+  --pokebots-image-outline: rgba(20, 20, 20, 0.1);
+  --pokebots-hover: rgba(20, 20, 20, 0.05);
 
   /* One ink color sets the text hierarchy through opacity. Muted and placeholder stay at 4.5:1 or
      more on #ffffff and on the #f0f0f2 fill. Dim is for marks and disabled text, as in the dark palette. */
-  --openbot-text-primary: #1c1c1c;
-  --openbot-text-secondary: rgba(28, 28, 28, 0.68);
-  --openbot-text-muted: rgba(28, 28, 28, 0.62);
-  --openbot-text-dim: rgba(28, 28, 28, 0.5);
-  --openbot-text-placeholder: rgba(28, 28, 28, 0.62);
-  --openbot-text-readable: rgba(28, 28, 28, 0.68);
-  --openbot-settings-text-muted: rgba(28, 28, 28, 0.68);
+  --pokebots-text-primary: #1c1c1c;
+  --pokebots-text-secondary: rgba(28, 28, 28, 0.68);
+  --pokebots-text-muted: rgba(28, 28, 28, 0.62);
+  --pokebots-text-dim: rgba(28, 28, 28, 0.5);
+  --pokebots-text-placeholder: rgba(28, 28, 28, 0.62);
+  --pokebots-text-readable: rgba(28, 28, 28, 0.68);
+  --pokebots-settings-text-muted: rgba(28, 28, 28, 0.68);
 
   /* The on-light family is the high-contrast inverted element: the default button, a checked
      switch, the user's bubble, the light tooltip. On a light canvas it turns dark. */
-  --openbot-surface-light: #1c1c1e;
-  --openbot-text-on-light: #ffffff;
-  --openbot-text-muted-on-light: rgba(255, 255, 255, 0.64);
-  --openbot-text-dim-on-light: rgba(255, 255, 255, 0.4);
-  --openbot-border-on-light: rgba(255, 255, 255, 0.16);
+  --pokebots-surface-light: #1c1c1e;
+  --pokebots-text-on-light: #ffffff;
+  --pokebots-text-muted-on-light: rgba(255, 255, 255, 0.64);
+  --pokebots-text-dim-on-light: rgba(255, 255, 255, 0.4);
+  --pokebots-border-on-light: rgba(255, 255, 255, 0.16);
 
   /* The same hue 210 as the dark accent. The fill keeps its value, so a button looks the same
      in both themes; text and hover go darker for contrast (accent-text 5.3:1 on the canvas). */
-  --openbot-accent-hover: #006ad4;
-  --openbot-accent-text: #0064c8;
-  --openbot-accent-soft: rgba(0, 124, 247, 0.12);
-  --openbot-accent-strong: rgba(0, 124, 247, 0.26);
+  --pokebots-accent-hover: #006ad4;
+  --pokebots-accent-text: #0064c8;
+  --pokebots-accent-soft: rgba(0, 124, 247, 0.12);
+  --pokebots-accent-strong: rgba(0, 124, 247, 0.26);
 
   /* Chart series: darker steps of the dark-palette hues, so each series reads on white.
      Not yet checked with the dataviz palette validator in light mode. */
-  --openbot-chart-series-codex: #8e4fc0;
-  --openbot-chart-series-grok: #16849b;
-  --openbot-chart-storage-workspaces: #2f74c9;
-  --openbot-chart-storage-files: #c64d1d;
-  --openbot-chart-storage-chats: #148a61;
-  --openbot-chart-storage-downloads: #6f62d6;
-  --openbot-chart-storage-runtimes: #a86f00;
+  --pokebots-chart-series-codex: #8e4fc0;
+  --pokebots-chart-series-grok: #16849b;
+  --pokebots-chart-storage-workspaces: #2f74c9;
+  --pokebots-chart-storage-files: #c64d1d;
+  --pokebots-chart-storage-chats: #148a61;
+  --pokebots-chart-storage-downloads: #6f62d6;
+  --pokebots-chart-storage-runtimes: #a86f00;
 
   /* Status fills keep their hue. Status text is darker, for AA on white. */
-  --openbot-success: #1fa85a;
-  --openbot-success-text: #187a41;
-  --openbot-success-soft: rgba(31, 168, 90, 0.12);
-  --openbot-success-wash: rgba(31, 168, 90, 0.06);
-  --openbot-warning: #f08a00;
-  --openbot-warning-text: #9c5200;
-  --openbot-warning-soft: rgba(240, 138, 0, 0.14);
-  --openbot-approval-badge-soft: rgba(240, 138, 0, 0.18);
-  --openbot-danger: #e8222d;
-  --openbot-danger-hover: #f04a53;
-  --openbot-danger-text: #c0141d;
-  --openbot-danger-soft: rgba(232, 34, 45, 0.12);
-  --openbot-danger-soft-hover: rgba(232, 34, 45, 0.2);
-  --openbot-danger-focus: rgba(232, 34, 45, 0.36);
-  --openbot-danger-border: rgba(232, 34, 45, 0.45);
+  --pokebots-success: #1fa85a;
+  --pokebots-success-text: #187a41;
+  --pokebots-success-soft: rgba(31, 168, 90, 0.12);
+  --pokebots-success-wash: rgba(31, 168, 90, 0.06);
+  --pokebots-warning: #f08a00;
+  --pokebots-warning-text: #9c5200;
+  --pokebots-warning-soft: rgba(240, 138, 0, 0.14);
+  --pokebots-approval-badge-soft: rgba(240, 138, 0, 0.18);
+  --pokebots-danger: #e8222d;
+  --pokebots-danger-hover: #f04a53;
+  --pokebots-danger-text: #c0141d;
+  --pokebots-danger-soft: rgba(232, 34, 45, 0.12);
+  --pokebots-danger-soft-hover: rgba(232, 34, 45, 0.2);
+  --pokebots-danger-focus: rgba(232, 34, 45, 0.36);
+  --pokebots-danger-border: rgba(232, 34, 45, 0.45);
 
-  --openbot-question-option: #16849b;
-  --openbot-question-option-soft: rgba(22, 132, 155, 0.12);
-  --openbot-question-option-hover: rgba(22, 132, 155, 0.18);
-  --openbot-question-option-pressed: rgba(22, 132, 155, 0.24);
-  --openbot-question-badge-text: #0f6a7d;
-  --openbot-question-badge-soft: rgba(22, 132, 155, 0.14);
-  --openbot-message-badge-text: #0a5fb8;
-  --openbot-message-badge-soft: rgba(0, 124, 247, 0.12);
-  --openbot-badge-new: #e0004a;
-  --openbot-badge-new-soft: rgba(224, 0, 74, 0.12);
+  --pokebots-question-option: #16849b;
+  --pokebots-question-option-soft: rgba(22, 132, 155, 0.12);
+  --pokebots-question-option-hover: rgba(22, 132, 155, 0.18);
+  --pokebots-question-option-pressed: rgba(22, 132, 155, 0.24);
+  --pokebots-question-badge-text: #0f6a7d;
+  --pokebots-question-badge-soft: rgba(22, 132, 155, 0.14);
+  --pokebots-message-badge-text: #0a5fb8;
+  --pokebots-message-badge-soft: rgba(0, 124, 247, 0.12);
+  --pokebots-badge-new: #e0004a;
+  --pokebots-badge-new-soft: rgba(224, 0, 74, 0.12);
 
   /* File references: the hues of the dark palette, darker so the name reads on white. */
-  --openbot-file-blue: #1a66c4;
-  --openbot-file-blue-soft: rgba(31, 111, 209, 0.12);
-  --openbot-file-yellow: #9c5200;
-  --openbot-file-yellow-soft: rgba(240, 138, 0, 0.14);
-  --openbot-file-orange: #a8521a;
-  --openbot-file-orange-soft: rgba(181, 90, 31, 0.12);
-  --openbot-file-teal: #127589;
-  --openbot-file-teal-soft: rgba(22, 132, 155, 0.12);
-  --openbot-file-green: #187a41;
-  --openbot-file-green-soft: rgba(31, 168, 90, 0.12);
-  --openbot-file-red: #c0141d;
-  --openbot-file-red-soft: rgba(232, 34, 45, 0.12);
-  --openbot-file-pink: #a3478f;
-  --openbot-file-pink-soft: rgba(163, 71, 143, 0.12);
-  --openbot-file-default: #0064c8;
-  --openbot-file-default-soft: rgba(0, 124, 247, 0.12);
+  --pokebots-file-blue: #1a66c4;
+  --pokebots-file-blue-soft: rgba(31, 111, 209, 0.12);
+  --pokebots-file-yellow: #9c5200;
+  --pokebots-file-yellow-soft: rgba(240, 138, 0, 0.14);
+  --pokebots-file-orange: #a8521a;
+  --pokebots-file-orange-soft: rgba(181, 90, 31, 0.12);
+  --pokebots-file-teal: #127589;
+  --pokebots-file-teal-soft: rgba(22, 132, 155, 0.12);
+  --pokebots-file-green: #187a41;
+  --pokebots-file-green-soft: rgba(31, 168, 90, 0.12);
+  --pokebots-file-red: #c0141d;
+  --pokebots-file-red-soft: rgba(232, 34, 45, 0.12);
+  --pokebots-file-pink: #a3478f;
+  --pokebots-file-pink-soft: rgba(163, 71, 143, 0.12);
+  --pokebots-file-default: #0064c8;
+  --pokebots-file-default-soft: rgba(0, 124, 247, 0.12);
 
-  --openbot-data-table-border: #e3e3e6;
-  --openbot-data-table-header-text: #6b6b70;
-  --openbot-data-table-text: #1c1c1e;
-  --openbot-data-table-outer-border: rgba(20, 20, 20, 0);
-  --openbot-data-table-ring: rgba(20, 20, 20, 0.1);
+  --pokebots-data-table-border: #e3e3e6;
+  --pokebots-data-table-header-text: #6b6b70;
+  --pokebots-data-table-text: #1c1c1e;
+  --pokebots-data-table-outer-border: rgba(20, 20, 20, 0);
+  --pokebots-data-table-ring: rgba(20, 20, 20, 0.1);
 
   /* One soft shadow, for menus and dialogs only (shadow-float in tokens.css). */
-  --openbot-shadow-float-color: rgba(20, 20, 20, 0.1);
-  --openbot-shadow-ring: rgba(20, 20, 20, 0.04);
+  --pokebots-shadow-float-color: rgba(20, 20, 20, 0.1);
+  --pokebots-shadow-ring: rgba(20, 20, 20, 0.04);
 }

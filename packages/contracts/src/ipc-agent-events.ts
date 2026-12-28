@@ -163,6 +163,8 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      /** The type of the message. Absent while the host does not know it, and from a host before `conversation-delta-type-v1`. */
+      itemType?: string;
     }
   | { type: "queue-invalidated"; agentId: string }
   | { type: "queue-changed"; snapshot: QueueSnapshot }
@@ -183,6 +185,8 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      /** As in `conversation-delta`. The Team API does not send it. */
+      itemType?: string;
     }
   | {
       type: "turn-progress";
@@ -378,7 +382,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isIdentifier(value.itemType))
       );
     case "queue-invalidated":
       return isIdentifier(value.agentId);
@@ -401,7 +406,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isIdentifier(value.itemType))
       );
     case "turn-progress":
       return (

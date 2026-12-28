@@ -34,7 +34,9 @@ table, IPC channel or product string, or when a term in the code disagrees with 
     Do not show "Waiting" or "Thinking" as the state of a chat. "Queued" is a detail of Working.
   - **Working**, **Done** and **Settled**: the three sections of each chat list (`chatPlaceState`). Working
     holds the chats that need the user, then the chats at work. Done holds the finished chats, read or not.
-    A failed chat or a chat with a usage limit goes to Done after the user reads it.
+    A chat whose last run failed is in Done with "Failed", read or not. A chat with a message that waits
+    for a usage limit is in Working as Needs you, read or not. The host says which chats have work, so a
+    chat that a client did not open yet is in the correct section.
     Settled holds the chats that the user or the host settled, and the read chats with no change for a day.
     A click or a read never moves a chat. **Settle** is the verb.
   - **Lineage**: the workers that a chat started, in the details pane of that chat ("From {chat}" in

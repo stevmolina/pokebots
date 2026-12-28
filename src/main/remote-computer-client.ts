@@ -118,6 +118,8 @@ export interface RemoteComputerClientOptions {
 
 interface Session {
   serverName: string;
+  /** Most recent call timestamp per agent name on this server, for the activity bar. */
+  readonly agentLastCallAt: Map<string, number>;
   startedAt: number;
   lastCallAt: number;
   running: number;
@@ -217,12 +219,18 @@ export class RemoteComputerClient {
   }
 
   sessions(): RemoteComputerSession[] {
-    return [...this.#sessions].map(([serverId, session]) => ({
-      serverId,
-      serverName: session.serverName,
-      startedAt: session.startedAt,
-      busy: this.#busy(session),
-    }));
+    return [...this.#sessions].map(([serverId, session]) => {
+      const agentNames = [...session.agentLastCallAt.entries()]
+        .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+        .map(([name]) => name);
+      return {
+        serverId,
+        serverName: session.serverName,
+        ...(agentNames.length > 0 ? { agentNames } : {}),
+        startedAt: session.startedAt,
+        busy: this.#busy(session),
+      };
+    });
   }
 
   #busy(session: Session): boolean {
@@ -397,7 +405,8 @@ export class RemoteComputerClient {
         .pipe(Effect.asVoid);
     if (!server) return yield* reply(false, "This computer does not let the agents of this server use it now.");
     const controller = new AbortController();
-    const session = this.#begin(serverId, server.serverName, controller);
+    const agentName = event.operation === "call-tool" ? event.agentName : undefined;
+    const session = this.#begin(serverId, server.serverName, controller, agentName);
     const terminalCall = event.operation === "call-tool" && TERMINAL_TOOL_NAMES.has(event.tool);
     if (terminalCall) session.terminalCalls.add(controller);
     // Every end gets an answer, a defect included, so the agent never waits for the host's timeout.
@@ -623,13 +632,14 @@ export class RemoteComputerClient {
     if (connection) void connection.client.close().catch(() => undefined);
   }
 
-  #begin(serverId: string, serverName: string, controller: AbortController): Session {
+  #begin(serverId: string, serverName: string, controller: AbortController, agentName?: string): Session {
     const now = this.#now();
     let session = this.#sessions.get(serverId);
     const started = !session;
     if (!session) {
       session = {
         serverName,
+        agentLastCallAt: new Map(),
         startedAt: now,
         lastCallAt: now,
         running: 0,
@@ -643,10 +653,16 @@ export class RemoteComputerClient {
     session.lastCallAt = now;
     session.running += 1;
     session.calls.add(controller);
+    let agentsChanged = false;
+    const trimmedAgent = agentName?.trim();
+    if (trimmedAgent) {
+      if (!session.agentLastCallAt.has(trimmedAgent)) agentsChanged = true;
+      session.agentLastCallAt.set(trimmedAgent, now);
+    }
     if (started) {
       this.#startSessionCheck();
       this.#emitSessions();
-    } else if (!session.shownBusy) {
+    } else if (!session.shownBusy || agentsChanged) {
       session.shownBusy = true;
       this.#emitSessions();
     }
@@ -675,15 +691,22 @@ export class RemoteComputerClient {
       const cutoff = this.#now() - SESSION_IDLE_MS;
       for (const [serverId, session] of [...this.#sessions])
         if (session.running === 0 && session.lastCallAt < cutoff) this.#endSession(serverId);
-      // A session that went quiet tells the window once, so its indicator goes away.
-      let quieted = false;
+      // A session that went quiet or dropped an idle agent tells the window once.
+      let changed = false;
       for (const session of this.#sessions.values()) {
+        for (const [name, seenAt] of [...session.agentLastCallAt]) {
+          if (seenAt < cutoff) {
+            session.agentLastCallAt.delete(name);
+            changed = true;
+          }
+        }
         const busy = this.#busy(session);
-        if (busy === session.shownBusy) continue;
-        session.shownBusy = busy;
-        quieted = true;
+        if (busy !== session.shownBusy) {
+          session.shownBusy = busy;
+          changed = true;
+        }
       }
-      if (quieted) this.#emitSessions();
+      if (changed) this.#emitSessions();
       if (this.#sessions.size === 0 && this.#sessionCheck) {
         clearInterval(this.#sessionCheck);
         this.#sessionCheck = null;

@@ -1,5 +1,6 @@
 import { createStore } from "solid-js";
 import { isConnectionLoss } from "../../../connection-loss";
+import { noteSend, noteSendFailed, noteSendReceipt } from "../../../visible-timing";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft, ConversationTarget, SendMessageResult } from "../conversation-types";
 
@@ -232,6 +233,7 @@ export function createPendingSendStore(
         if (!current || current.send !== next) return;
         const currentKey = current.key;
         if ("messageId" in result) {
+          noteSendReceipt(next.clientMessageId);
           deliverers.delete(next.clientMessageId);
           linkRetries.delete(next.clientMessageId);
           next.state = "sent";
@@ -270,6 +272,7 @@ export function createPendingSendStore(
           next.errorReference = result.reference ?? null;
           startCheck(next);
         }
+        if (next.state === "failed") noteSendFailed(next.clientMessageId);
         publish(currentKey);
         pump(currentKey);
         if (currentKey !== key) pump(key);
@@ -416,6 +419,7 @@ export function createPendingSendStore(
     };
     deliverers.set(send.clientMessageId, deliver);
     queues.set(key, [...(queues.get(key) ?? []), send]);
+    if (typeof target !== "string" && target.agentId) noteSend(target.agentId, send.clientMessageId);
     if (send.queued)
       window.setTimeout(() => {
         const live = locate(send.clientMessageId);

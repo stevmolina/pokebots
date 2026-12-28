@@ -110,7 +110,9 @@ import { CONNECTORS_CAPABILITY } from "./connectors-v1";
 import { CONTEXT_COMPACT_CAPABILITY } from "./context-compact-v1";
 import { CONTEXT_RESET_CAPABILITY } from "./context-reset-v1";
 import { TEAM_CONTEXT_USAGE_CAPABILITY } from "./context-usage-v1";
+import { CONVERSATION_DELTA_TYPE_CAPABILITY } from "./conversation-delta-type-v1";
 import { CONVERSATION_FILE_SEARCH_CAPABILITY } from "./conversation-file-search-v1";
+import { CONVERSATION_PAGE_REUSE_CAPABILITY } from "./conversation-page-reuse-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "./conversation-unread-from-v1";
 import { CRM_CAPABILITY } from "./crm-v1";
 import { CUSTOM_AGENTS_CAPABILITY } from "./custom-agents-v1";
@@ -195,6 +197,7 @@ import { PROVIDERS_SIGN_IN_V3_CAPABILITY } from "./providers-v3";
 import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
+import { PULLS_CAPABILITY } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
@@ -947,6 +950,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_HOME_CAPABILITY, POKEBOTS],
   [ATTACHMENT_POSTER_CAPABILITY, POKEBOTS],
   [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
+  [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
+  [PULLS_CAPABILITY, V10],
+  [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

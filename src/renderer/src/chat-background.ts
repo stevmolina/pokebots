@@ -24,7 +24,7 @@ function render(): void {
   const root = document.documentElement;
   for (const scheme of SCHEMES) {
     const color = colorOf(scheme);
-    const property = `--openbot-chat-background-${scheme}`;
+    const property = `--pokebots-chat-background-${scheme}`;
     if (color === null) root.style.removeProperty(property);
     else root.style.setProperty(property, color);
     root.toggleAttribute(`data-openbot-chat-background-${scheme}`, color !== null);

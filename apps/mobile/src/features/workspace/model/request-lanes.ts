@@ -1,4 +1,5 @@
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
+import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
 
 /**
@@ -8,6 +9,7 @@ import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-task
  */
 const BACKGROUND_READS: readonly { method: string; route: RegExp }[] = [
   { method: "POST", route: new RegExp(`^${AGENT_TASKS_ROUTES.list}$`) },
+  { method: "POST", route: new RegExp(`^${AGENT_TASKS_SUMMARY_ROUTES.summary}$`) },
   { method: "GET", route: new RegExp(`^${TEAM_API_ROUTES.analytics}$`) },
   { method: "GET", route: /^\/v1\/agents\/[^/]+\/(avatar|routines|routines\/[^/]+\/runs)$/ },
 ];

@@ -1,6 +1,6 @@
 .computer-use-settings {
   display: grid;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
 }
 
 .computer-use-card:is(.ui-item-group) {
@@ -13,20 +13,20 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-accent-soft);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-accent-soft);
 }
 
 .computer-use-permission-icon svg {
   width: 16px;
   height: 16px;
   /* A 16px icon in an item row keeps the line of the small icons. */
-  stroke-width: var(--openbot-icon-stroke);
-  color: var(--openbot-accent-text);
+  stroke-width: var(--pokebots-icon-stroke);
+  color: var(--pokebots-accent-text);
 }
 
 .computer-use-alert {
-  margin-top: var(--openbot-space-3);
+  margin-top: var(--pokebots-space-3);
 }
 
 .computer-use-settings > .computer-use-alert:first-child,
@@ -41,7 +41,7 @@
 .computer-use-skeleton-icon {
   width: 30px;
   height: 30px;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .computer-use-skeleton-title {
@@ -52,7 +52,7 @@
 .computer-use-skeleton-description {
   width: min(220px, 70%);
   height: 10px;
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--pokebots-space-2);
 }
 
 /*
@@ -62,7 +62,7 @@
  */
 .computer-use-compact {
   width: min(100%, 520px);
-  margin-top: var(--openbot-space-4);
+  margin-top: var(--pokebots-space-4);
   text-align: start;
 }
 
@@ -70,23 +70,23 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  margin: 0 var(--openbot-space-1) var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  margin: 0 var(--pokebots-space-1) var(--pokebots-space-2);
 }
 
 .computer-use-compact-header h2 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-md);
 }
 
 .computer-use-compact-header p {
-  margin: var(--openbot-space-0-5) 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  margin: var(--pokebots-space-0-5) 0 0;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /*
@@ -98,28 +98,28 @@
 }
 
 .computer-use-compact .computer-use-card {
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-control);
 }
 
 .computer-use-compact .computer-use-row {
   min-height: 58px;
-  padding: var(--openbot-space-2) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 .computer-use-compact .computer-use-row + .computer-use-row {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
 }
 
 .computer-use-compact .ui-item-title {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .computer-use-compact .ui-item-description {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 @media (max-width: 640px) {
@@ -129,14 +129,14 @@
 
   .computer-use-row .ui-item-actions {
     width: auto;
-    padding-top: var(--openbot-space-1);
+    padding-top: var(--pokebots-space-1);
   }
 }
 
 .computer-use-recheck {
   display: flex;
   justify-content: flex-end;
-  margin-top: var(--openbot-space-2);
+  margin-top: var(--pokebots-space-2);
 }
 
 /* A label-and-icon button carries no size of its own for the mark beside the word, and a 24px icon
@@ -144,10 +144,10 @@
 .computer-use-recheck .ui-button > svg,
 .computer-use-compact-header .ui-button > svg,
 .computer-use-alert .ui-button > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
-  stroke-width: var(--openbot-icon-stroke);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 /*
@@ -168,9 +168,9 @@
    * are even the whole way round.
    */
   box-shadow:
-    inset 0 0 0 2px var(--openbot-accent),
-    inset 0 0 44px -4px var(--openbot-accent-strong),
-    inset 0 0 120px -8px var(--openbot-accent-soft);
+    inset 0 0 0 2px var(--pokebots-accent),
+    inset 0 0 44px -4px var(--pokebots-accent-strong),
+    inset 0 0 120px -8px var(--pokebots-accent-soft);
   /* The surface itself is click-through; this keeps a stray pointer rule from undoing that. */
   pointer-events: none;
 }
@@ -212,7 +212,7 @@
  */
 .computer-use-agent-cursor {
   /* The agent's own colour when main sends one, the accent otherwise. */
-  --computer-use-cursor-fill: var(--computer-use-cursor-color, var(--openbot-accent));
+  --computer-use-cursor-fill: var(--computer-use-cursor-color, var(--pokebots-accent));
   position: absolute;
   left: 0;
   top: 0;
@@ -230,11 +230,11 @@
   overflow: visible;
   fill: var(--computer-use-cursor-fill);
   /* The colour the accent carries text in, so the outline holds over any wallpaper. */
-  stroke: var(--openbot-text-on-accent);
+  stroke: var(--pokebots-text-on-accent);
   stroke-width: 5;
   /* Under the fill, so the outline reads as an edge rather than as a second, thicker dart. */
   paint-order: stroke fill;
-  filter: drop-shadow(0 0 6px var(--openbot-accent-strong));
+  filter: drop-shadow(0 0 6px var(--pokebots-accent-strong));
 }
 
 /* The agent's name below the dart, so two cursors on one desktop say whose each is. */
@@ -245,30 +245,30 @@
   max-width: 180px;
   padding: 2px 8px;
   overflow: hidden;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--computer-use-cursor-fill);
-  color: var(--openbot-text-on-accent);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-on-accent);
+  font-size: var(--pokebots-text-sm);
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
-  box-shadow: 0 1px 4px var(--openbot-shadow-popover-ambient);
+  box-shadow: 0 1px 4px var(--pokebots-shadow-popover-ambient);
 }
 
 /*
- * The accent on the one row that still needs the user. `--openbot-accent` is the colour of an
+ * The accent on the one row that still needs the user. `--pokebots-accent` is the colour of an
  * action here, and a panel of two rows says at a glance which one is left when only the ungranted
  * one carries it.
  */
 .computer-use-grant:is(.ui-button) {
   border-color: transparent;
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
+  background: var(--pokebots-accent);
+  color: var(--pokebots-text-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 601px) {
   .computer-use-grant:is(.ui-button):hover:not(:disabled):not([data-disabled]) {
-    background: var(--openbot-accent-hover);
+    background: var(--pokebots-accent-hover);
   }
 }
 
@@ -281,17 +281,17 @@
   height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
   /* Clear of the traffic lights, which sit over this surface on macOS. */
-  padding: 44px var(--openbot-space-4) var(--openbot-space-4);
-  background: var(--openbot-bg-canvas);
+  padding: 44px var(--pokebots-space-4) var(--pokebots-space-4);
+  background: var(--pokebots-bg-canvas);
   text-align: start;
 }
 
 .computer-use-help-header {
   display: flex;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .computer-use-help-icon {
@@ -300,65 +300,65 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-accent-soft);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-accent-soft);
 }
 
 .computer-use-help-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-accent-text);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  color: var(--pokebots-accent-text);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .computer-use-help h1 {
   margin: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
+  line-height: var(--pokebots-leading-md);
 }
 
 .computer-use-help-header p {
-  margin: var(--openbot-space-0-5) 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  margin: var(--pokebots-space-0-5) 0 0;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .computer-use-help-steps {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
-  padding-inline-start: var(--openbot-space-4);
+  padding-inline-start: var(--pokebots-space-4);
   /* The order of the two steps is the whole of the instruction, so the numbers have to be drawn. */
   list-style: decimal;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .computer-use-help-status {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .computer-use-help-status svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
-  color: var(--openbot-success);
-  stroke-width: var(--openbot-icon-stroke);
+  color: var(--pokebots-success);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .computer-use-help-status.is-error {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 /*
@@ -372,20 +372,20 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   align-self: center;
   box-sizing: border-box;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-primary);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-primary);
   cursor: grab;
   -webkit-app-region: no-drag;
 }
 
 .computer-use-drag-card:hover {
-  border-color: var(--openbot-accent-strong);
-  background: var(--openbot-bg-control-hover);
+  border-color: var(--pokebots-accent-strong);
+  background: var(--pokebots-bg-control-hover);
 }
 
 .computer-use-drag-card:active,
@@ -395,14 +395,14 @@
 
 .computer-use-drag-handle {
   position: absolute;
-  top: var(--openbot-space-2);
-  inset-inline-end: var(--openbot-space-2);
-  color: var(--openbot-text-dim);
+  top: var(--pokebots-space-2);
+  inset-inline-end: var(--pokebots-space-2);
+  color: var(--pokebots-text-dim);
 }
 
 .computer-use-drag-handle svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .computer-use-drag-icon {
@@ -419,88 +419,104 @@
 }
 
 .computer-use-drag-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  color: var(--openbot-text-secondary);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  color: var(--pokebots-text-secondary);
 }
 
 .computer-use-drag-card strong {
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .computer-use-drag-card > span:last-child {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 .computer-use-help-footer {
   display: flex;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
-/* The joined servers that act on this computer, at the foot of the sidebar. The rows are in the
- * sidebar's own column, so they never cover another control. */
+/* Compact one-line rows for bots acting on this computer, at the foot of the sidebar. */
 .computer-activity-rows {
   display: grid;
-  gap: var(--openbot-space-1);
-  padding: var(--openbot-space-1) var(--openbot-space-3);
+  gap: 2px;
+  padding: var(--pokebots-space-1) var(--pokebots-space-2);
 }
 
 .computer-activity-row {
   display: flex;
   min-width: 0;
+  min-height: 28px;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-2) 0;
+  gap: var(--pokebots-space-2);
+  padding: 2px 2px 2px var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .computer-activity-row > svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: none;
 }
 
-.computer-activity-row > .ui-button {
-  flex: none;
-  font-size: var(--openbot-text-sm);
-}
-
-/* The icon has the warning colour while the server acts, and is quiet between two steps. */
+/* The icon has the warning colour while the bot acts, and is quiet between two steps. */
 .computer-activity-row > svg,
 .computer-activity-button > svg {
-  color: var(--openbot-text-muted);
-  transition: color var(--openbot-duration-hover) ease;
+  color: var(--pokebots-text-muted);
+  transition: color var(--pokebots-duration-hover) ease;
 }
 
 .computer-activity-row[data-busy] > svg,
 .computer-activity-button[data-busy] > svg {
-  color: var(--openbot-warning);
+  color: var(--pokebots-warning);
 }
 
 .computer-activity-text {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
-}
-
-.computer-activity-server,
-.computer-activity-what {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  align-items: baseline;
+  gap: 5px;
+  font-size: var(--pokebots-text-xs);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
-.computer-activity-server {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+.computer-activity-actor {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
+  text-overflow: ellipsis;
+}
+
+.computer-activity-sep {
+  flex: none;
+  color: var(--pokebots-text-muted);
 }
 
 .computer-activity-what {
-  color: var(--openbot-text-muted);
+  flex: none;
+  color: var(--pokebots-text-muted);
+}
+
+.computer-activity-stop {
+  flex: none;
+  color: var(--pokebots-text-muted);
+}
+
+.computer-activity-stop:hover {
+  color: var(--pokebots-danger);
+}
+
+.computer-activity-stop > svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
 }
 
 .computer-activity-button {
@@ -509,7 +525,7 @@
 
 .computer-activity-menu-heading {
   margin: 0;
-  padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-1);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3) var(--pokebots-space-1);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }

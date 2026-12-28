@@ -52,7 +52,7 @@ const CONNECTOR_HEIGHT = 6;
 /** The ring of a step that runs: a faint edge and a bright arc that goes round it. */
 export function RunningRing({ width, height, radius }: { width: number; height: number; radius: number }) {
   const reduced = useReducedMotion();
-  const text = String(useCSSVariable("--openbot-text-primary"));
+  const text = String(useCSSVariable("--pokebots-text-primary"));
   const w = width - STROKE;
   const h = height - STROKE;
   const r = Math.max(0, radius - STROKE / 2);
@@ -103,7 +103,7 @@ export type RunTone = "idle" | "run" | "done";
 /** A line between two steps of a run, from left to right. */
 export function RunConnector({ tone }: { tone: RunTone }) {
   const reduced = useReducedMotion();
-  const text = String(useCSSVariable("--openbot-text-primary"));
+  const text = String(useCSSVariable("--pokebots-text-primary"));
   const moving = tone === "run" && !reduced;
   const march = useSharedValue(0);
   const comet = useSharedValue(0);
@@ -179,10 +179,10 @@ function useElapsed(startedAt: string | null): string | null {
 export function RunStepStatus({ step }: { step: WorkflowStep | undefined }) {
   const { t } = useText();
   const [secondary, warning, success, danger] = useCSSVariable([
-    "--openbot-text-secondary",
-    "--openbot-warning-text",
-    "--openbot-success-text",
-    "--openbot-danger-text",
+    "--pokebots-text-secondary",
+    "--pokebots-warning-text",
+    "--pokebots-success-text",
+    "--pokebots-danger-text",
   ]);
   const status = step?.status;
   const elapsed = useElapsed(status === "running" ? (step?.startedAt ?? null) : null);

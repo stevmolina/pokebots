@@ -9,7 +9,7 @@ const meta = {
   title: "Conversation/Server install card",
   component: ServerInstallCard,
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <ServerInstallCard {...args} />
     </main>
   ),
@@ -48,7 +48,7 @@ export const Reveal: Story = {
       };
     });
     return (
-      <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+      <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
         <ServerInstallCard
           step={step()}
           name={args.name}

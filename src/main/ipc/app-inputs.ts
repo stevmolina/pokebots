@@ -59,6 +59,7 @@ import type {
   UninstallSkillInput,
   UpdatePreferenceChange,
   VerifyEmailCodeInput,
+  VisibleTiming,
 } from "@pokebots/contracts/ipc";
 import {
   decodeExternalLinkTarget,
@@ -101,6 +102,8 @@ import {
   MAC_AUTOMATION_TARGETS,
   QUIT_GUARDS,
   RENDERER_TIMING_LIMITS,
+  VISIBLE_TIMING_OUTCOMES,
+  VISIBLE_TIMING_STAGES,
 } from "@pokebots/contracts/ipc";
 import {
   type DynamicRecord,
@@ -162,7 +165,41 @@ export function parseRendererTimingReport(input: unknown): RendererTimingReport 
   ) {
     throw new Error("Input delays are not valid.");
   }
-  return { ...(workspaceReady ? { workspaceReady } : {}), longTasks, inputs, inputDelaysMs: [...inputDelaysMs] };
+  const visible = input.visible === undefined ? [] : parseVisibleTimings(input.visible);
+  return {
+    ...(workspaceReady ? { workspaceReady } : {}),
+    longTasks,
+    inputs,
+    inputDelaysMs: [...inputDelaysMs],
+    ...(visible.length > 0 ? { visible } : {}),
+  };
+}
+
+/** Fixed names, a short hash and milliseconds only, so no text of the window can reach the log. */
+function parseVisibleTimings(input: unknown): VisibleTiming[] {
+  if (!Array.isArray(input) || input.length > RENDERER_TIMING_LIMITS.visibleTimings)
+    throw new Error("Visible timings are not valid.");
+  return input.map((value: unknown) => {
+    if (!isDynamicRecord(value) || !isDynamicRecord(value.stagesMs)) throw new Error("Visible timing is not valid.");
+    const { kind, action, cache, stagesMs } = value;
+    const outcome = VISIBLE_TIMING_OUTCOMES.find((name) => name === value.outcome);
+    if (
+      (kind !== "chat-open" && kind !== "send") ||
+      !isString(action) ||
+      !/^[0-9a-f]{8}$/u.test(action) ||
+      !outcome ||
+      (cache !== undefined && cache !== "hit" && cache !== "miss")
+    )
+      throw new Error("Visible timing is not valid.");
+    const stages: VisibleTiming["stagesMs"] = {};
+    for (const stage of VISIBLE_TIMING_STAGES) {
+      const ms = stagesMs[stage];
+      if (ms === undefined) continue;
+      if (!isCount(ms, RENDERER_TIMING_LIMITS.inputDelayMs)) throw new Error("Visible timing is not valid.");
+      stages[stage] = ms;
+    }
+    return { kind, action, outcome, ...(cache ? { cache } : {}), stagesMs: stages };
+  });
 }
 
 export function parseBusyMessageModePreference(input: unknown): BusyMessageModePreference {

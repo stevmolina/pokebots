@@ -23,7 +23,12 @@ import { hiddenProviderAgentIds, isPeerHiddenProvider } from "./provider-visibil
 import { readFile } from "node:fs/promises";
 import { isAvatarMimeType } from "@pokebots/contracts/avatar-images";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { type CreateAgentInput, type DuplicateAgentResult, WORKFLOWS_USAGE_ID } from "@pokebots/contracts/ipc";
+import {
+  type AgentSummary,
+  type CreateAgentInput,
+  type DuplicateAgentResult,
+  WORKFLOWS_USAGE_ID,
+} from "@pokebots/contracts/ipc";
 import { TEAM_API_ROUTES } from "@pokebots/contracts/team-api-routes";
 import { AGENT_WELCOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-welcome-v1";
 import {
@@ -82,6 +87,8 @@ export interface AgentRouteDependencies {
   // The whole service, unlike every other module here, because this one forwards it to four
   // sub-modules that between them reach most of it. The narrowing that means something is theirs.
   agents: TeamApiAgents;
+  /** The agents that the router checked this request's access against. A route that waits lists them again. */
+  checkedAgents: readonly AgentSummary[];
   skills?: TeamApiOptions["skills"];
   sidebarLayout: Pick<TeamApiSidebarLayout, "getSnapshot" | "mutate" | "removeAgent" | "withProfileAssignment">;
   /** The Library folders of this host: a deleted agent takes its folders with it. */
@@ -95,10 +102,20 @@ export interface AgentRouteDependencies {
 
 export async function routeAgents(
   context: TeamApiRequestContext,
-  { agents, skills, sidebarLayout, libraryFolders, duplicateAgent, visibleModels, channels }: AgentRouteDependencies,
+  {
+    agents,
+    checkedAgents,
+    skills,
+    sidebarLayout,
+    libraryFolders,
+    duplicateAgent,
+    visibleModels,
+    channels,
+  }: AgentRouteDependencies,
 ): Promise<RouteOutcome> {
   const { method, url, request, response, member, capabilities, json, empty } = context;
-  const hidden = hiddenProviderAgentIds(agents.listAgents(), context.protocol);
+  // Read when a route needs it: most routes do not, and the router has checked the agent in the path.
+  const hidden = () => hiddenProviderAgentIds(agents.listAgents(), context.protocol);
   function requireCompatibleDefault(): void {
     if (context.protocol < 4 && agents.preferredProvider() === "opencode") {
       throw new HttpError(400, sourceText("error.team.defaultProviderRequiresV4"));
@@ -120,7 +137,7 @@ export async function routeAgents(
     }
   }
   function requireVisible(id: string | undefined | null): void {
-    if (id && hidden.has(id)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
+    if (id && hidden().has(id)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   }
   // An answer to a prompt, an approval or a browser request acts for its agent, so it needs `chat`.
   // The agent service refuses a request that is not pending.
@@ -214,7 +231,7 @@ export async function routeAgents(
       row.modelSource ? [{ provider: row.id, source: row.modelSource }] : [],
     );
     const listedAgents = agents.listAgents();
-    const invisible = new Set<string>(hidden);
+    const invisible = hiddenProviderAgentIds(listedAgents, context.protocol);
     for (const agent of listedAgents) {
       if (context.agentLevel(agent.id) === "none") invisible.add(agent.id);
     }
@@ -387,7 +404,7 @@ export async function routeAgents(
     const target = { agentId, action };
     if ((await routeAgentMemories(context, target, { agents })) === "handled") return "handled";
     if ((await routeAgentRoutines(context, target, { agents })) === "handled") return "handled";
-    if ((await routeAgentConversation(context, target, { agents })) === "handled") return "handled";
+    if ((await routeAgentConversation(context, target, { agents, checkedAgents })) === "handled") return "handled";
     if ((await routeAgentQueue(context, target, { agents })) === "handled") return "handled";
   }
 

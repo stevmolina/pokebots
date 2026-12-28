@@ -172,7 +172,7 @@ export const messages = {
     "에이전트가 작업하거나 쉬는 동안 아바타의 얼굴이 움직여요. 끄면 얼굴이 가만히 있고, 환영 화면과 빈 홈 화면의 캐릭터도 더 이상 떠다니지 않아요.",
   "mobile.settings.animations.textReveal": "답변 애니메이션",
   "mobile.settings.animations.textRevealFooter":
-    "답변이 단어 단위로 입력되고 말풍선이 부드럽게 커져요. 끄면 텍스트가 도착하는 대로 표시돼요.",
+    "답변의 새 단어가 서서히 나타나고 말풍선이 부드럽게 커져요. 끄면 텍스트가 애니메이션 없이 표시돼요.",
   "mobile.settings.animations.searchTransitions": "검색 결과 애니메이션",
   "mobile.settings.animations.searchTransitionsFooter":
     "검색 결과와 검색 메시지가 바뀔 때 짧은 흐림 효과와 함께 나타나고 사라져요. 동작이 줄어든 경우에는 페이드만 적용돼요. 끄면 바로 바뀌어요.",

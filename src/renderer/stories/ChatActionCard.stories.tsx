@@ -13,7 +13,7 @@ type CardArgs = Omit<ChatActionCardProps, "icon" | "children"> & { body?: string
 const meta = {
   title: "Conversation/Chat action card",
   render: (args) => (
-    <main style={{ width: "min(560px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(560px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <ChatActionCard {...args} icon={<CalendarClock />}>
         {args.body ? <p style={{ margin: 0 }}>{args.body}</p> : undefined}
       </ChatActionCard>

@@ -1,3 +1,7 @@
+import type { UpdateStatus } from "@pokebots/contracts/ipc";
+import { Effect } from "effect";
+import type { UpdateOperationFailure } from "./update-service";
+
 /**
  * Whether this instance may restart for a host-managed update right now.
  *
@@ -18,15 +22,11 @@ export interface RestartReadinessInput {
   updaterBusy: boolean;
   /** First initialization — including database migrations — has not succeeded yet. */
   initializationPending: boolean;
-  /** AgentService.writingAnswer: an agent writes text to the user now. */
-  writingAnswer?: boolean;
 }
 
 export interface RestartReadiness {
   safeToRestart: boolean;
   reasons: string[];
-  /** An agent writes text to the user now. Not a reason: released clients show reasons, and the turn is one. */
-  writingAnswer?: boolean;
 }
 
 export function checkRestartReadiness(input: RestartReadinessInput): RestartReadiness {
@@ -35,17 +35,8 @@ export function checkRestartReadiness(input: RestartReadinessInput): RestartRead
   if (input.activeFileTransfers) reasons.push("file-transfer");
   if (input.updaterBusy) reasons.push("update-operation");
   if (input.initializationPending) reasons.push("initialization");
-  return { safeToRestart: reasons.length === 0, reasons, writingAnswer: input.writingAnswer === true };
+  return { safeToRestart: reasons.length === 0, reasons };
 }
-
-/** How long a restart that the user asked for lets running agents work. They continue after it. */
-export const TIMED_RESTART_AGENT_TIME_MS = 15_000;
-
-/**
- * How much longer a timed restart waits for an answer that an agent writes at that moment. Stopped there,
- * the user sees half an answer. A stop during a tool step or while the agent thinks shows nothing.
- */
-export const TIMED_RESTART_ANSWER_TIME_MS = 120_000;
 
 /**
  * The runner work of a joined server that cannot continue it: a server without
@@ -54,8 +45,8 @@ export const TIMED_RESTART_ANSWER_TIME_MS = 120_000;
 export const RUNNER_WORK_WITHOUT_PAUSE = "session-runner-without-pause";
 
 /**
- * What a timed restart always waits for: a stop here loses data or breaks the update. Each ends by
- * itself. Other work continues after the restart, so it holds the restart for a short time only.
+ * What a restart that a person asked for still waits for: a stop here loses data or breaks the update.
+ * Each ends by itself. All other work continues after the restart.
  */
 const ALWAYS_WAITS_FOR: ReadonlySet<string> = new Set([
   "file-transfer",
@@ -65,9 +56,36 @@ const ALWAYS_WAITS_FOR: ReadonlySet<string> = new Set([
   RUNNER_WORK_WITHOUT_PAUSE,
 ]);
 
-/** Whether one of these reasons holds a timed restart with no limit. */
-export function holdsTimedRestart(reasons: readonly string[]): boolean {
-  return reasons.some((reason) => ALWAYS_WAITS_FOR.has(reason));
+/** The reasons that hold a restart that a person asked for. */
+export function manualRestartBlockers({ safeToRestart, reasons }: RestartReadiness): string[] {
+  if (safeToRestart) return [];
+  // Not safe with no reason is unknown work.
+  if (reasons.length === 0) return ["other"];
+  return [...new Set(reasons.filter((reason) => ALWAYS_WAITS_FOR.has(reason)))];
+}
+
+/**
+ * Installs the downloaded update, and marks first that the next start continues the turns that the
+ * restart stops. The mark goes away only when the install stopped no work: after a failure in or after
+ * the teardown, and while another install runs, it stays.
+ */
+export function installWithResumeMark(
+  updater: { getStatus(): UpdateStatus; installUpdate(): Effect.Effect<void, UpdateOperationFailure> },
+  resumeAgentsAfterRestart: (resume: boolean) => void,
+): Effect.Effect<void, UpdateOperationFailure> {
+  return Effect.suspend(() => {
+    // The updater refuses it, and a mark must not replace the one of an install that runs.
+    if (updater.getStatus().phase !== "ready") return updater.installUpdate();
+    resumeAgentsAfterRestart(true);
+    return updater.installUpdate().pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          const { phase, errorCode } = updater.getStatus();
+          if (phase !== "installing" && errorCode !== "install_failed") resumeAgentsAfterRestart(false);
+        }),
+      ),
+    );
+  });
 }
 
 /**

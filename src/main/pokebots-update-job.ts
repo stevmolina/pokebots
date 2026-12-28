@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { decodeRecord } from "@pokebots/contracts/ipc-decoding";
 import { sourceText } from "@pokebots/i18n/source";
-import { holdsTimedRestart, type RestartReadiness, TIMED_RESTART_AGENT_TIME_MS } from "./update-readiness";
+import { manualRestartBlockers, type RestartReadiness } from "./update-readiness";
 
 const run = promisify(execFile);
 
@@ -17,11 +17,6 @@ const STALE_GRACE_MS = 2 * 60_000;
 const LOADED_CHECK_EVERY_MS = 60_000;
 /** A setup run reloads the job, which is unloaded for a moment. Two misses in a row mean it is off. */
 const NOT_LOADED_MISSES = 2;
-/**
- * How long an answer that an agent writes holds the quit. The job waits 60 seconds for the quit, then reads
- * the silence as an app that does not respond, so this must stay well below that.
- */
-const ANSWER_HOLD_MS = 40_000;
 /** Results of the job that Retry builds again. */
 const FAILED_STATUSES = new Set(["build_failed", "install_failed", "launch_failed"]);
 
@@ -30,8 +25,8 @@ export interface PokebotsUpdateJobOptions {
   stateDirectory: string;
   plist: string;
   now?: () => number;
-  /** How long running agents hold an approved install. */
-  agentTimeMs?: number;
+  /** A test runs the real job script with a stand-in. */
+  launchctl?: string;
 }
 
 /**
@@ -42,23 +37,13 @@ export interface PokebotsUpdateJobOptions {
 export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   const { label, stateDirectory, plist } = options;
   const now = options.now ?? Date.now;
+  const launchctl = options.launchctl ?? "/bin/launchctl";
   const service = `gui/${userInfo().uid}/${label}`;
   let lastLoadedCheck = Number.NEGATIVE_INFINITY;
   let loadedCheckRunning = false;
   let notLoadedMisses = 0;
   let staleSince: number | null = null;
   let retriedWait: number | null = null;
-  /** When running agents stop holding the install of this approved build. */
-  let agentDeadline: { commit: string; at: number } | null = null;
-  /** The quit request that the job waits on, and when the app read it first. */
-  let quitRequest: { token: string; at: number } | null = null;
-
-  /** The time starts at the approval, or at the first request after a start of the app. */
-  function agentTimeEnded(commit: string): boolean {
-    if (agentDeadline?.commit !== commit)
-      agentDeadline = { commit, at: now() + (options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS) };
-    return now() >= agentDeadline.at;
-  }
 
   function readCommit(name: "staged-commit" | "approved-commit" | "built-commit" | "failed-commit"): string | null {
     try {
@@ -70,6 +55,18 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   }
 
   const enabled = () => existsSync(join(stateDirectory, "manual-updates"));
+
+  /**
+   * Marks that the approval is the automatic one. A separate file, which an older job and an older app
+   * ignore. The job keeps it when it moves the approval to a newer build.
+   */
+  const automaticMark = join(stateDirectory, "approved-automatically");
+
+  /** True while this install must not restart the app. */
+  function holdsInstall(work: RestartReadiness, inUse: () => boolean): boolean {
+    if (!existsSync(automaticMark)) return manualRestartBlockers(work).length > 0;
+    return !work.safeToRestart || inUse();
+  }
 
   /** The last result of the job (`status.json`). The job writes it; a missing or torn file reads as none. */
   function readJobStatus(): { status: string; commit: string } | null {
@@ -118,7 +115,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
 
   async function isLoaded(): Promise<boolean> {
     try {
-      await run("/bin/launchctl", ["print", service], { timeout: 5_000 });
+      await run(launchctl, ["print", service], { timeout: 5_000 });
       return true;
     } catch {
       return false;
@@ -163,7 +160,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     if (staleSince === null) {
       staleSince = now();
       // A loaded job that missed its runs gets one now. It does not stop a run that is under way.
-      void run("/bin/launchctl", ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
+      void run(launchctl, ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
     }
     return now() - staleSince >= STALE_GRACE_MS;
   }
@@ -185,6 +182,10 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       const approved = readCommit("approved-commit") === staged;
       if (!approved) return { ...base, phase: "ready", message: null, errorCode: null };
       const result = job?.commit === staged ? job.status : null;
+      // The automatic approval can wait for hours. The user still gets Restart, which does not wait for agents.
+      if (result === "waiting" && existsSync(automaticMark)) {
+        return { ...base, phase: "ready", message: sourceText("status.update.waitingForWork"), errorCode: null };
+      }
       if (result === "restart_required" || (result !== "waiting" && approvalStalled())) {
         return { ...base, phase: "error", message: sourceText("error.update.restartRequired"), errorCode: null };
       }
@@ -249,8 +250,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   }
 
   // Only a confirmed busy reply gets an early retry. A silent app must never start a retry loop.
-  // Agent work does not hold an approved install, so only the other reasons delay the retry.
-  function retryWhenIdle(readiness: () => RestartReadiness): boolean {
+  function retryWhenIdle(readiness: () => RestartReadiness, inUse: () => boolean = () => false): boolean {
     const job = readJobStatus();
     if (
       job?.status !== "waiting" ||
@@ -262,7 +262,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       return false;
     try {
       const wait = statSync(join(stateDirectory, "status.json")).mtimeMs;
-      if (wait === retriedWait || holdsTimedRestart(blockersOf(readiness()))) return false;
+      if (wait === retriedWait || holdsInstall(readiness(), inUse)) return false;
       retriedWait = wait;
     } catch {
       return false;
@@ -278,7 +278,7 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
     if (!(await isLoaded())) {
       if (!existsSync(plist)) throw new Error(sourceText("error.update.jobStartFailed"));
       for (let attempt = 0; attempt < 10 && !(await isLoaded()); attempt += 1) {
-        await run("/bin/launchctl", ["bootstrap", `gui/${userInfo().uid}`, plist], { timeout: 5_000 }).catch(
+        await run(launchctl, ["bootstrap", `gui/${userInfo().uid}`, plist], { timeout: 5_000 }).catch(
           () => new Promise((resolve) => setTimeout(resolve, 500)),
         );
       }
@@ -293,26 +293,27 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       writeFileSync(join(stateDirectory, "retry-requested"), "", { mode: 0o600 });
     }
     // No -k: `kickstart -k` stops a running build.
-    await run("/bin/launchctl", ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
+    await run(launchctl, ["kickstart", service], { timeout: 5_000 }).catch(() => undefined);
   }
 
-  function approve(): Promise<void> {
+  function approve({ automatic = false } = {}): Promise<void> {
     const staged = installableCommit();
     if (!staged) throw new Error(sourceText("error.update.notReady"));
+    // Before the approval, so no reader sees an automatic one without its mark.
+    if (automatic) writeFileSync(automaticMark, "", { mode: 0o600 });
+    else rmSync(automaticMark, { force: true });
     const pending = join(stateDirectory, "approved-commit.new");
     writeFileSync(pending, `${staged}\n`, { mode: 0o600 });
     renameSync(pending, join(stateDirectory, "approved-commit"));
-    agentDeadline = null;
-    agentTimeEnded(staged);
     return check();
   }
 
   // The job asks before copying the bundle, then asks again just before the swap. Only the
-  // app can check for new turns and initiate its own quit in the same event loop turn.
-  // The user approved the install, so running agents hold it for a short time only: the bundle is
-  // copied while they work, and the quit waits for them without a reply. The job waits 60 seconds
-  // for the quit. Work that a stop would lose gets a busy reply, and the job asks again later.
-  function shouldQuitForInstall(readiness: () => RestartReadiness): boolean {
+  // app can check for new work and initiate its own quit in the same event loop turn.
+  // An install that the user approved does not wait for agent work, which continues after the restart.
+  // An automatic one also waits for all work, and for `inUse`: a person at this computer. What holds
+  // gets a busy reply, and the job asks again later.
+  function shouldQuitForInstall(readiness: () => RestartReadiness, inUse: () => boolean = () => false): boolean {
     const lock = join(stateDirectory, "lock");
     const request = join(lock, "install-request");
     if (!existsSync(request)) return false;
@@ -327,18 +328,11 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
       process.kill(Number(owner), 0);
       const busy = join(lock, "busy");
       if (existsSync(busy)) return false;
-      const work = readiness();
-      const blockers = blockersOf(work);
-      if (holdsTimedRestart(blockers)) {
+      if (holdsInstall(readiness(), inUse)) {
         writeFileSync(busy, token, { mode: 0o600 });
         return false;
       }
-      const timeEnded = agentTimeEnded(staged);
-      if (command === `quit ${token}`) {
-        if (quitRequest?.token !== token) quitRequest = { token, at: now() };
-        if (blockers.length === 0) return true;
-        return timeEnded && (!work.writingAnswer || now() - quitRequest.at >= ANSWER_HOLD_MS);
-      }
+      if (command === `quit ${token}`) return true;
       writeFileSync(join(lock, "idle"), token, { mode: 0o600 });
     } catch {
       // The lock or the job can disappear at any time. Never quit on incomplete information.
@@ -347,11 +341,6 @@ export function createPokebotsUpdateJob(options: PokebotsUpdateJobOptions) {
   }
 
   return { status, check, approve, shouldQuitForInstall, retryWhenIdle };
-}
-
-/** An app that is not safe to restart and gives no reason has unknown work, which always holds. */
-function blockersOf({ safeToRestart, reasons }: RestartReadiness): readonly string[] {
-  return safeToRestart ? [] : reasons.length > 0 ? reasons : ["other"];
 }
 
 const pokebotsUpdateJob = createPokebotsUpdateJob({

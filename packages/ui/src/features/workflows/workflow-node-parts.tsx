@@ -876,7 +876,7 @@ export const translated = <T extends string>(t: AppTranslate, choices: readonly 
   choices.map((choice) => ({ value: choice.value, label: t(choice.label) }));
 
 export const colorVar = (color: CanvasColor) =>
-  color === "ink" ? "var(--openbot-text-primary)" : `var(--openbot-file-${color})`;
+  color === "ink" ? "var(--pokebots-text-primary)" : `var(--pokebots-file-${color})`;
 
 /** A round colour sample, for a toolbar button or a menu item. */
 export function Swatch(props: { color: CanvasColor }) {

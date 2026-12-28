@@ -5,8 +5,8 @@
 // It gives each script:
 // - a stand-in `claude` executable. It logs the working folder, the session and the text of every user
 //   message. A prompt can ask for a behavior: `[turn:ID]` names the answer ("Done: ID"), `[write:NAME]`
-//   writes the file NAME in the working folder, and `[wait]` holds the answer until the file `release`
-//   exists in the temporary folder.
+//   writes the file NAME in the working folder, `[spawn]` starts a background subagent "Survey ID" that
+//   never ends, and `[wait]` holds the answer until the file `release` exists in the temporary folder.
 // - `createHome()`: the real `AgentService` on a temporary profile, with `SessionRunnerHost` linked to
 //   `SessionRunnerClient`s directly (no HTTP). An event goes to `handleCall` of the client, and a
 //   message of the client goes to `setState` or `receive` of the host, as the Team API routes do.
@@ -26,6 +26,7 @@ import {
 } from "@pokebots/contracts/team-protocol/session-runner-v1";
 import { SESSION_RUNNER_V2_ROUTES } from "@pokebots/contracts/team-protocol/session-runner-v2";
 import { Effect } from "effect";
+import type { AgentResume } from "../src/backend/agent/restart-checkpoint";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
@@ -93,6 +94,20 @@ const finish = (tag) => {
   write({ type: "result", subtype: "success", is_error: false, result: text, session_id: sessionId, uuid: randomUUID(),
     duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0.01, usage, permission_denials: [] });
 };
+const spawn = (title) => {
+  const id = "toolu_" + randomUUID();
+  const task = "task-" + randomUUID().slice(0, 8);
+  const own = { session_id: sessionId, uuid: randomUUID() };
+  write({ ...own, type: "assistant", parent_tool_use_id: null, message: { id: "msg_" + randomUUID(), type: "message",
+    role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)}, stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 },
+    content: [{ type: "tool_use", id, name: "Agent", input: { description: title, prompt: "Look.", run_in_background: true } }] } });
+  write({ ...own, type: "user", parent_tool_use_id: null, tool_use_result: { isAsync: true },
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Launched." }] } });
+  write({ ...own, type: "system", subtype: "task_started", task_id: task, run_id: "run-1", tool_use_id: id,
+    description: title, task_type: "local_agent", is_backgrounded: true });
+  write({ ...own, type: "system", subtype: "background_tasks_changed",
+    tasks: [{ task_id: task, run_id: "run-1", task_type: "local_agent", description: title }] });
+};
 const turn = (message) => {
   const content = message.message?.content;
   const blocks = typeof content === "string" ? [content]
@@ -105,6 +120,7 @@ const turn = (message) => {
   log({ event: "turn", pid: process.pid, cwd: process.cwd(), resume, sessionId, tag, blocks });
   const written = /\\[write:([A-Za-z0-9._-]+)\\]/.exec(own);
   if (written) fs.writeFileSync(path.join(process.cwd(), written[1]), "content of " + written[1] + " from " + tag + "\\n");
+  if (own.includes("[spawn]")) spawn("Survey " + tag);
   if (!own.includes("[wait]")) return finish(tag);
   const timer = setInterval(() => {
     if (!fs.existsSync(${JSON.stringify(releaseFile)})) return;
@@ -282,6 +298,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
 
   canReleaseProcess = () => this.#real.canReleaseProcess();
 
+  runningBackgroundWork = (externalThreadId: string) => this.#real.runningBackgroundWork(externalThreadId);
+
   releaseThread(externalThreadId: string, resumes?: boolean) {
     return this.#real.releaseThread(externalThreadId, resumes);
   }
@@ -409,7 +427,7 @@ export async function createHome(
     awayMs?: number;
     pairingDir?: string;
     storePath?: string;
-    continueTurns?: boolean;
+    continueTurns?: boolean | AgentResume;
     agentIds?: Set<string>;
   } = {},
 ): Promise<Home> {
@@ -431,7 +449,7 @@ export async function createHome(
   });
   // As the app does: the runners are set before the agents start, and the Team API attaches after it.
   service.setSessionRunners(host);
-  await runCauseEffect(service.initialize({ continueTurns: options.continueTurns === true }));
+  await runCauseEffect(service.initialize({ continueTurns: options.continueTurns ?? false }));
   const agentIds = options.agentIds ?? new Set<string>();
   const links = new Map<string, RunnerLink>();
   const ignores = new Map<string, (event: SessionRunnerCallEvent) => boolean>();

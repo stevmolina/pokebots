@@ -715,7 +715,7 @@ function Presets(props: {
 // The popover and the select-like trigger
 // ---------------------------------------------------------------------------
 
-/** A duration token in milliseconds, for example `--openbot-duration-dialog: 180ms`. */
+/** A duration token in milliseconds, for example `--pokebots-duration-dialog: 180ms`. */
 function durationToken(element: Element, name: string): number {
   return Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0;
 }
@@ -725,7 +725,7 @@ async function playClose(panel: HTMLElement, shift: number): Promise<void> {
   if (reducedMotion()) return;
   const animation = panel.animate(
     { opacity: [1, 0], transform: ["none", `translateY(${shift}px) scale(0.96)`] },
-    { duration: durationToken(panel, "--openbot-duration-dialog"), easing: "ease-in", fill: "forwards" },
+    { duration: durationToken(panel, "--pokebots-duration-dialog"), easing: "ease-in", fill: "forwards" },
   );
   await animation.finished.catch(() => undefined);
 }

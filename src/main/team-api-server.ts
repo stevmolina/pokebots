@@ -101,6 +101,10 @@ import { CLAUDE_USER_SETUP_CAPABILITY } from "@pokebots/contracts/team-protocol/
 import { CODEX_API_KEY_CAPABILITY } from "@pokebots/contracts/team-protocol/codex-api-key-v1";
 import { COMPUTER_LIVE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-live-view-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
+import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import {
   AGENT_ADMIN_CAPABILITY,
@@ -274,6 +278,7 @@ import { PROVIDER_DETECTION_CAPABILITY } from "@pokebots/contracts/team-protocol
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_USE_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-use-v1";
 import { PROVIDERS_V8_CAPABILITY } from "@pokebots/contracts/team-protocol/providers-v8";
+import { PULLS_CAPABILITY } from "@pokebots/contracts/team-protocol/pulls-v1";
 import {
   TEAM_REASONING_EFFORTS_CAPABILITY,
   withLegacyReasoningEfforts,
@@ -461,6 +466,7 @@ import { routeChannelBridge } from "./team-api/route-channel-bridge";
 import { routeChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChatHistory } from "./team-api/route-chat-history";
+import { routeChatPulls } from "./team-api/route-chat-pulls";
 import { routeClaudeAiTools } from "./team-api/route-claude-ai-tools";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
@@ -1623,7 +1629,9 @@ export class TeamApiServer {
         await runCauseEffect(this.#options.agentsReady());
       }
       // A member also gets the agents that the roles close to them as hidden.
-      const hidden = this.hiddenAgentIds(context.protocol, context.capabilities, context.member);
+      // The agents are read once for this check and for the reads that follow it with no wait.
+      const checkedAgents = this.#options.agents.listAgents();
+      const hidden = this.#hiddenAgentIdsOf(checkedAgents, context.protocol, context.capabilities, context.member);
       // Every protocol gets the projection, also with no hidden agent: a provider status row, a
       // model or an auth state of a local-only provider can be in the response.
       const responseRoute = this.#responseRoutes.get(response);
@@ -1704,6 +1712,7 @@ export class TeamApiServer {
       if ((await routeSharedRooms(context, this.#options.sharedRooms)) === "handled") return;
       if ((await routeDevices(context, this.#options.deviceView, this.#options.remoteControlAccess)) === "handled")
         return;
+      if ((await routeChatPulls(context, this.#options.chatPulls, hidden)) === "handled") return;
       if ((await routeShiply(context, this.#options.shiply, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeAgentComputer(
@@ -1939,7 +1948,7 @@ export class TeamApiServer {
         "handled"
       )
         return;
-      if ((await this.#routeAgents(context)) === "handled") return;
+      if ((await this.#routeAgents(context, checkedAgents)) === "handled") return;
 
       // The only 404 in the Team API.
       return this.#json(response, 404, { error: sourceText("error.team.routeNotFound") });
@@ -2184,9 +2193,10 @@ export class TeamApiServer {
     });
   }
 
-  #routeAgents(context: TeamApiRequestContext): Promise<RouteOutcome> {
+  #routeAgents(context: TeamApiRequestContext, checkedAgents: readonly AgentSummary[]): Promise<RouteOutcome> {
     return routeAgents(context, {
       agents: this.#options.agents,
+      checkedAgents,
       skills: this.#options.skills,
       sidebarLayout: this.#options.sidebarLayout,
       libraryFolders: this.#options.libraryFolders,
@@ -2305,7 +2315,10 @@ export class TeamApiServer {
       const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
         ? withUiBlockVaultRequests(answered, visible)
         : answered;
-      return capabilities.has(SKILL_LEARNING_CAPABILITY) ? withSkillSuggestionNames(withVault, visible) : withVault;
+      const withNames = capabilities.has(SKILL_LEARNING_CAPABILITY)
+        ? withSkillSuggestionNames(withVault, visible)
+        : withVault;
+      return capabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY) ? withDeltaItemType(withNames, visible) : withNames;
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);
   }
@@ -3597,6 +3610,7 @@ export class TeamApiServer {
           return this.#options.agentComputer !== undefined && this.#options.computerAccountCredential !== undefined;
         if (capability === COMPUTER_LIVE_VIEW_CAPABILITY) return this.#options.computerLiveView !== undefined;
         if (capability === DEVICE_VIEW_CAPABILITY) return this.#options.deviceView !== undefined;
+        if (capability === PULLS_CAPABILITY) return this.#options.chatPulls !== undefined;
         if (capability === SHIPLY_CAPABILITY) return this.#options.shiply !== undefined;
         if (capability === PASSWORD_MANAGERS_CAPABILITY) return this.#options.passwordManagers !== undefined;
         if (capability === VAULT_CAPABILITY) return this.#options.vault !== undefined;
@@ -3982,6 +3996,7 @@ function eventProtocol(capabilities: ReadonlySet<string>): 1 | 4 | 5 | 6 | 7 | 8
 
 /** The capabilities that `#encodeProviderEvent` reads, besides the protocol. */
 const EVENT_ENCODING_CAPABILITIES = [
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
   TEAM_REASONING_EFFORTS_CAPABILITY,
   "browser-secret-handoff",
   BROWSER_SIGN_IN_CAPABILITY,

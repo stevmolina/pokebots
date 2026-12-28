@@ -11,7 +11,7 @@
 }
 
 .screen-picker {
-  --screen-picker-color: var(--openbot-accent);
+  --screen-picker-color: var(--pokebots-accent);
 
   position: fixed;
   inset: 0;
@@ -25,19 +25,19 @@
   position: absolute;
   box-sizing: border-box;
   border: 2px solid var(--screen-picker-color);
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   background: color-mix(in srgb, var(--screen-picker-color) 8%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--openbot-bg-frame) 35%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pokebots-bg-frame) 35%, transparent);
   pointer-events: none;
 }
 
 /* A new outline shows at once. Only a move to another item has motion. */
 .screen-picker-hover {
   transition:
-    left 90ms var(--openbot-ease-out),
-    top 90ms var(--openbot-ease-out),
-    width 90ms var(--openbot-ease-out),
-    height 90ms var(--openbot-ease-out);
+    left 90ms var(--pokebots-ease-out),
+    top 90ms var(--pokebots-ease-out),
+    width 90ms var(--pokebots-ease-out),
+    height 90ms var(--pokebots-ease-out);
 }
 
 .screen-picker-picked {
@@ -46,27 +46,27 @@
 
 .screen-picker-label {
   position: absolute;
-  bottom: calc(100% + var(--openbot-space-1));
+  bottom: calc(100% + var(--pokebots-space-1));
   left: -2px;
   max-width: 320px;
-  padding: 2px var(--openbot-space-2);
+  padding: 2px var(--pokebots-space-2);
   overflow: hidden;
-  border-radius: var(--openbot-radius-sm);
-  background: var(--openbot-bg-frame);
+  border-radius: var(--pokebots-radius-sm);
+  background: var(--pokebots-bg-frame);
   box-shadow: 0 0 0 1px var(--screen-picker-color);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--pokebots-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* An item at the top of the display has no room above it. */
 .screen-picker-label[data-inside] {
-  top: var(--openbot-space-2);
+  top: var(--pokebots-space-2);
   bottom: auto;
-  left: var(--openbot-space-2);
+  left: var(--pokebots-space-2);
 }
 
 /* Says that the click made a pick, then goes away. The outline stays. */
@@ -77,13 +77,13 @@
   display: grid;
   width: 36px;
   height: 36px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-frame);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-frame);
   box-shadow: 0 0 0 2px var(--screen-picker-color);
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   opacity: 0;
   place-items: center;
-  animation: screen-picker-check 700ms var(--openbot-ease-out);
+  animation: screen-picker-check 700ms var(--pokebots-ease-out);
 }
 
 .screen-picker-check svg {

@@ -43,6 +43,7 @@
 @import "./styles/voice.css";
 @import "./styles/panel-layout.css";
 @import "./styles/side-panel.css";
+@import "../pull-requests/pull-requests.css";
 @import "./styles/notices.css";
 @import "./styles/context-usage.css";
 @import "./styles/composer-stack.css";

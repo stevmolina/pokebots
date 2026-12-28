@@ -18,6 +18,8 @@ declare global {
       /** The main process deletes a copy when the host says that the chat is gone. */
       dropCopy: () => void;
       connect: (state: ServerSummary["state"]) => void;
+      /** Lets the first reads of the workspace go, with `hold-workspace` in the address. */
+      loadWorkspace: () => void;
     };
   }
 }
@@ -60,14 +62,23 @@ let servers: ServerSummary[] = [
     active: true,
     state: options.get("state") === "offline" ? "offline" : "online",
     connectionSequence: 1,
+    // As when Signal says that the computer of the server is off.
+    ...(options.has("unreachable")
+      ? { issue: { code: "network_unavailable" as const, message: "The computer is offline." } }
+      : {}),
   },
 ];
 const mock = createMockOpenBot({ servers, agents: STORY_AGENT_SUMMARIES.slice(0, 2) });
 const { api } = mock;
 const offline = () => servers[1]?.state !== "online";
 
+/** With `hold-workspace` the server is online, but its first reads are slow, as over a bad connection. */
+const workspace = Promise.withResolvers<void>();
+if (!options.has("hold-workspace")) workspace.resolve();
+
 const { listAgents } = api.agent;
 api.agent.listAgents = async (serverId) => {
+  if (serverId === team.id) await workspace.promise;
   if (serverId === team.id && offline()) throw new Error("The server is offline.");
   return listAgents(serverId);
 };
@@ -90,6 +101,8 @@ const readMarks: string[] = [];
 const { readConversationPage } = api.agent;
 api.agent.readConversationPage = async (input, serverId) => {
   if (input.agentId !== AGENT) return readConversationPage(input, serverId);
+  // A search result opens the page around its message. With `jump-fails` the host does not find it.
+  if (input.anchor?.type === "around" && options.has("jump-fails")) throw new Error("The message is not available.");
   if ((input.limit ?? 0) > 1) liveReads += 1;
   const page = livePage();
   await live.promise;
@@ -102,6 +115,12 @@ api.agent.readConversationPage = async (input, serverId) => {
 };
 api.agent.readSavedConversationPage = async ({ agentId, taskId }) =>
   copyGone || agentId !== AGENT || taskId ? null : chatPage(SAVED_COUNT, 80);
+if (options.has("jump-fails"))
+  api.agent.searchConversationMessages = async () => ({
+    results: [{ agentId: AGENT, message: chatMessage(3) }],
+    total: 1,
+    nextCursor: null,
+  });
 const { markConversationRead } = api.agent;
 api.agent.markConversationRead = async (input, serverId) => {
   if (input.agentId === AGENT) readMarks.push(input.throughMessageId ?? "all");
@@ -115,6 +134,7 @@ api.servers.onEvent = (listener) => {
 };
 
 window.savedChats = {
+  loadWorkspace: () => workspace.resolve(),
   release: (answer) => {
     const held = live;
     live = Promise.withResolvers<void>();

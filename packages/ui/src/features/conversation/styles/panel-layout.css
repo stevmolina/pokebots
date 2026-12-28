@@ -53,6 +53,17 @@
 
 /* A new chat bubble rises 8px and grows from 97% as Grok Bot's do. The timing curve passes 100% a
    little and comes back, so the bubble settles with a small bounce. */
+@keyframes message-answer-in {
+  from {
+    opacity: 0.6;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes message-bubble-in {
   from {
     opacity: 0;
@@ -151,8 +162,7 @@
     transition: none;
   }
 
-  .agent-queue-panel-resize,
-  .message-content-resize {
+  .agent-queue-panel-resize {
     will-change: auto;
   }
 }
@@ -183,11 +193,11 @@
   inset: 12px;
   display: grid;
   place-items: center;
-  border: 1px dashed color-mix(in srgb, var(--accent) 70%, var(--openbot-text-primary));
-  border-radius: var(--openbot-radius-lg);
+  border: 1px dashed color-mix(in srgb, var(--accent) 70%, var(--pokebots-text-primary));
+  border-radius: var(--pokebots-radius-lg);
   background: color-mix(in srgb, var(--background) 38%, transparent);
   color: var(--text-primary);
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   font-weight: 650;
   backdrop-filter: blur(3px);
   pointer-events: none;

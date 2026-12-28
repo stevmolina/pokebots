@@ -70,7 +70,8 @@ try {
       },
     });
   const tasks = makeTasks();
-  const caller = { agentId: agent.id, inExecutionThread: true };
+  assert.ok(agent.threadId);
+  const caller = { agentId: agent.id, threadId: agent.threadId, inExecutionThread: true };
   const call: DynamicToolCallParams = {
     namespace: "openbot",
     threadId: "side-thread",
@@ -97,8 +98,10 @@ try {
   assert.ok(brief.includes("checkpoint.json"));
   assert.ok(brief.includes("stops the verified remote process group"));
   assert.ok(brief.includes("Fix the approved bug"));
-  assert.equal(new AgentThreadStore(database).task(task.id)?.title, "Fix a bug");
-  checks.push("catalog dispatch creates a persisted visible task and queues its complete recovery brief");
+  tasks.repairOwnership();
+  assert.equal(store.task(task.id)?.purpose, "internal");
+  assert.equal(store.task(task.id)?.title, "Fix a bug");
+  checks.push("catalog dispatch creates a persisted internal task and queues its complete recovery brief");
   await Effect.runPromise(tasks.handleTool(call, caller));
   assert.equal(tasks.snapshot(agent.id).tasks.length, 1);
   assert.equal(queued, 1);

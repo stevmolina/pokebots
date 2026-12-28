@@ -11,6 +11,8 @@
 // holds no host name, message, token or account value, and it never leaves the browser unless the
 // user copies it.
 
+import { visibleTimingLog } from "../../visible-timing";
+
 const STORAGE_KEY = "openbot:web-connection-log";
 const MARK_PREFIX = "openbot:remote-";
 const MAX_SESSIONS = 4;
@@ -109,6 +111,8 @@ export function formatConnectionLog(
     lines.push("", "Slow calls and actions:");
     for (const entry of slowEvents) lines.push(`  ${entry}`);
   }
+  const visible = visibleTimingLog();
+  if (visible.length > 0) lines.push("", "Chat opens and sends on this page:", ...visible.map((line) => `  ${line}`));
   return lines.join("\n");
 }
 

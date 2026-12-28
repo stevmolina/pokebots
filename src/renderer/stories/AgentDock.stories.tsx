@@ -421,7 +421,7 @@ function AgentDockStory(props: {
   };
 
   return (
-    <div style={{ height: "100vh", background: "var(--openbot-bg-canvas)" }}>
+    <div style={{ height: "100vh", background: "var(--pokebots-bg-canvas)" }}>
       <AgentDock
         seats={seats()}
         available={AGENTS.filter((agent) => !state.seats.includes(agentDockSeatKey({ kind: "agent", id: agent.id })))}

@@ -14,6 +14,7 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
+import { backgroundWorkKey } from "../conversation/background-work-key";
 import { useConversation } from "../conversation/conversation-context";
 import { sidebarMainThreadActivity } from "../sidebar/sidebar-active-threads";
 import { useAgentThreads } from "./agent-threads-context";
@@ -72,11 +73,14 @@ export function createThreadActivity() {
     withRaisedWait(mainStates()[agentId], raised().get(shownChatKey({ agentId, taskId: null })));
 
   /** The agent's own chat: a wait for the user first, then a running turn. */
+  const mainBackgroundWork = (agentId: string) => turns.backgroundWork()[backgroundWorkKey(agentId, null)];
+
   function mainState(agentId: string): ThreadActivityState | null {
     const state = mainBadge(agentId);
     if (state?.kind === "waiting") return state;
-    // A background subagent that runs on after its turn keeps the agent's own chat at work.
-    if (turns.sendingTurns()[agentId] !== undefined || turns.subagentTurns()[agentId]) return { kind: "working" };
+    // Work that runs on after its turn, such as a background subagent, keeps the agent's own chat at work.
+    if (turns.sendingTurns()[agentId] !== undefined || mainBackgroundWork(agentId) !== undefined)
+      return { kind: "working" };
     // A message that waits for its turn is work to do, so the chat is not at rest.
     if (chatQueueWait(turns.queueWaits(), agentId)) return { kind: "working" };
     return isAgentWorking(agentId, turns.activeTurns(), turns.queues()) ? { kind: "working" } : null;
@@ -115,10 +119,8 @@ export function createThreadActivity() {
       progress: turns.turnProgress()[agentId],
       state: mainBadge(agentId),
       updatedAt: undefined,
-      workId:
-        turns.activeTurns()[agentId] ??
-        turns.subagentTurns()[agentId] ??
-        (turns.sendingTurns()[agentId] !== undefined ? "sending" : undefined),
+      workId: turns.activeTurns()[agentId] ?? (turns.sendingTurns()[agentId] !== undefined ? "sending" : undefined),
+      backgroundWorkSince: mainBackgroundWork(agentId),
       failed: Boolean(turns.failedTurns()[agentId]),
       limited: turns.usageLimits()[agentId] !== undefined,
       messages: conversations[agentId]?.messages ?? [],

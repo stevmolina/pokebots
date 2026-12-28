@@ -530,9 +530,9 @@ function FileCard({
 }) {
   const { t } = useText();
   const [control, iconColor, iconBackground] = useCSSVariable([
-    "--openbot-bg-control",
-    "--openbot-file-default",
-    "--openbot-file-default-soft",
+    "--pokebots-bg-control",
+    "--pokebots-file-default",
+    "--pokebots-file-default-soft",
   ]);
   const Icon = TYPE_ICON[fileTypeOf(file)];
   // The large square of a block shows a larger icon and more of the name.

@@ -276,7 +276,43 @@ export const RENDERER_TIMING_LIMITS = {
   /** Timed inputs in one report. Inputs past this count are left out of `inputs` too. */
   inputDelays: 64,
   inputDelayMs: 600_000,
+  visibleTimings: 32,
 } as const;
+
+/** The stages of `VisibleTiming`, each from the start of the action on this device's own clock. */
+export const VISIBLE_TIMING_STAGES = [
+  // An open of a chat: a message of the chat is readable, and so with the current data of the server.
+  "readable",
+  "fresh",
+  // A send: the waiting message is readable, the host took it, the first text came, and it is readable.
+  "pending",
+  "receipt",
+  "firstText",
+  "answer",
+] as const;
+export const VISIBLE_TIMING_OUTCOMES = [
+  "done",
+  "failed",
+  "empty",
+  "superseded",
+  "hidden",
+  "timeout",
+  "no-text",
+] as const;
+
+/**
+ * What a person waited for: one open of a chat, or one send. It stays on this computer. It has no
+ * chat, account or message: `action` is a short hash of a random id.
+ */
+export interface VisibleTiming {
+  kind: "chat-open" | "send";
+  action: string;
+  /** `superseded`, `hidden` and `timeout` did not measure the wait, so they are neither fast nor slow. */
+  outcome: (typeof VISIBLE_TIMING_OUTCOMES)[number];
+  /** Whether this device had messages of the chat at the click. */
+  cache?: "hit" | "miss";
+  stagesMs: Partial<Record<(typeof VISIBLE_TIMING_STAGES)[number], number>>;
+}
 
 export interface RendererTimingReport {
   /** The main window's workspace finished its first load. Main times it on its own clock. */
@@ -287,6 +323,8 @@ export interface RendererTimingReport {
   inputs: number;
   /** The input delay of each of those inputs that the browser timed (16 ms or more of handling), in ms. */
   inputDelaysMs: number[];
+  /** The waits since the last report. Main writes them to its log only, never to analytics. */
+  visible?: VisibleTiming[];
 }
 
 /**

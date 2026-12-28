@@ -12,8 +12,8 @@ interface FontOption {
 const DEFAULT_OPTION: FontOption = { font: null };
 
 const DEFAULT_FONTS = {
-  interface: "var(--openbot-font-sans-default)",
-  code: "var(--openbot-font-mono-default)",
+  interface: "var(--pokebots-font-sans-default)",
+  code: "var(--pokebots-font-mono-default)",
 } as const;
 
 export interface FontSelectProps {

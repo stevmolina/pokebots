@@ -120,6 +120,7 @@ import {
   decodeWebhookSecret,
   decodeWebhookTestResult,
 } from "@pokebots/contracts/ipc-events";
+import { decodePullResult } from "@pokebots/contracts/team-protocol/pulls-v1";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   decodeAgentComputerAllowanceFromMain,
@@ -1260,6 +1261,7 @@ const openbotApi: OpenBotDesktopApi = {
     machines: decodeAgentComputerMachineListFromMain,
     liveView: decodeComputerLiveViewFromMain,
   }),
+  chatPulls: bridgeGroup(IPC_ENDPOINTS.chatPulls, { run: decodePullResult }),
   shiply: bridgeGroup(IPC_ENDPOINTS.shiply, {
     status: decodeShiplyStatusFromMain,
     linkStart: decodeShiplyStatusFromMain,

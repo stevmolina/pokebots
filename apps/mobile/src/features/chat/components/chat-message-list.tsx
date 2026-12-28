@@ -229,9 +229,6 @@ const USER_MESSAGE_ENTRANCE = FadeInDown.duration(240)
   .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })
   .reduceMotion(ReduceMotion.System);
 const REPLY_SIZE = { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.System };
-// The pill takes over from the activity row, so it fades rather than grows from nothing: its first
-// measurement is already the size of the first revealed word.
-const REPLY_APPEAR = { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), reduceMotion: ReduceMotion.Never };
 /**
  * The corner of a message bubble. React Native draws a radius as at most half of the shorter side,
  * so a one-line bubble is a pill and a taller one keeps this corner, with no measurement.
@@ -241,7 +238,6 @@ const BUBBLE_CORNER = { borderCurve: "circular", borderRadius: 22 } as const;
 function ChatBubble({
   children,
   agent,
-  collapsed = false,
   animateSize,
   className,
   style,
@@ -250,7 +246,6 @@ function ChatBubble({
   agent: boolean;
   /** The solid fill of an agent bubble, or unset for the see-through fill. */
   fill: string | undefined;
-  collapsed?: boolean;
   /** Off when Settings turns reply animation off: the background takes each new size at once. */
   animateSize: boolean;
   className: string;
@@ -264,16 +259,11 @@ function ChatBubble({
   const calmFill = useContext(CalmBubbleContext);
   const bubbleFill = calmFill ?? fill;
   const size = useSharedValue({ width: 0, height: 0, measured: false });
-  const shown = useSharedValue(collapsed ? 0 : 1);
-  useEffect(() => {
-    shown.set(collapsed ? 0 : withTiming(1, REPLY_APPEAR));
-  }, [collapsed, shown]);
   const background = useAnimatedStyle(() => {
-    if (!sized) return { opacity: shown.get() };
+    if (!sized) return {};
     const { width, height, measured } = size.get();
     // The first measurement is adopted without motion; only later growth during streaming animates.
     return {
-      opacity: shown.get(),
       width: measured ? withTiming(width, REPLY_SIZE) : width,
       height: measured ? withTiming(height, REPLY_SIZE) : height,
     };
@@ -485,14 +475,13 @@ interface MessageRowShared {
   firstMessageStyle: ComponentProps<typeof Animated.View>["style"];
   /** Arriving replies animate: the screen is focused, online, active, and shows the response. */
   animationActive: boolean;
-  /** Arriving replies also play back word by word: motion and screen reader settings allow it. */
+  /** The words of arriving replies fade in and play their haptics: motion and screen reader settings allow it. */
   playbackActive: boolean;
   /** A screen reader cannot touch and hold, so each message gets a button for its actions. */
   screenReaderEnabled: boolean;
   /** Replies animate as they arrive: Settings and reduced motion allow it. */
   textReveal: boolean;
-  replySession: { progress: Map<string, number>; revealed: Set<string> };
-  markRevealed: (id: string) => void;
+  replySession: { progress: Map<string, number> };
   replyHaptics: ReturnType<typeof useReplyHaptics>;
   canReply: boolean;
   canReact: boolean;
@@ -710,18 +699,6 @@ function playbackEnabled(message: VisibleMessage, shared: MessageRowShared, arri
   return playbackEligible(message) && shared.playbackActive && arriving;
 }
 
-// The activity row stands in for a reply until its first word is played back. Rendering the
-// padded bubble before then leaves an empty pill beside the row.
-function awaitingFirstWord(message: VisibleMessage, shared: MessageRowShared, arriving: boolean, revealed: boolean) {
-  return (
-    message.kind === "message" &&
-    message.body.trim().length > 0 &&
-    playbackEnabled(message, shared, arriving) &&
-    !revealed &&
-    (shared.replySession.progress.get(message.id) ?? 0) === 0
-  );
-}
-
 const MessageRow = memo(function MessageRow({
   message,
   isFirstUser,
@@ -731,14 +708,12 @@ const MessageRow = memo(function MessageRow({
   outbox,
   selecting = false,
   arriving,
-  revealed,
   shared,
 }: {
   message: MessageRowMessage;
   /** The first message of the chat, sent from this phone: it rises from the composer. */
   isFirstUser: boolean;
   arriving: boolean;
-  revealed: boolean;
   /** The message this one replies to. */
   source?: ChatMessage;
   /** Set only on the row of the question it controls. */
@@ -753,10 +728,9 @@ const MessageRow = memo(function MessageRow({
 }) {
   const { t } = useText();
   const [selectionHeight, setSelectionHeight] = useState(0);
-  const waiting = awaitingFirstWord(message, shared, arriving, revealed);
   // A message that the host does not have yet, or that still streams, has no host ID to act on:
   // it has no actions.
-  const bubble = message.kind === "message" && !outbox && !message.streaming && !waiting ? message : null;
+  const bubble = message.kind === "message" && !outbox && !message.streaming ? message : null;
   // A touch and hold on the bubble opens the sheet with its actions, so the text selects only after
   // Select text in that sheet, in a read-only field that covers it with all of its text selected.
   const selectable = Boolean(bubble?.body.trim()) && shared.canSelectText;
@@ -822,7 +796,6 @@ const MessageRow = memo(function MessageRow({
     solidBubbleSurface,
     firstMessageStyle,
     replySession,
-    markRevealed,
     replyHaptics,
     actions,
   } = shared;
@@ -837,18 +810,12 @@ const MessageRow = memo(function MessageRow({
             complete,
             progress: replySession.progress,
             enabled,
-            onWord: (word: string, index: number) => {
-              markRevealed(message.id);
-              replyHaptics.onWord(word, index);
-            },
-            onFlush: () => {
-              markRevealed(message.id);
-              replyHaptics.onFlush();
-            },
+            onWord: replyHaptics.onWord,
+            onFlush: replyHaptics.onFlush,
             onComplete: replyHaptics.onComplete,
           }
         : undefined,
-    [eligible, message.id, complete, replySession.progress, enabled, markRevealed, replyHaptics],
+    [eligible, message.id, complete, replySession.progress, enabled, replyHaptics],
   );
   // The author of a channel message: its agent, or a person.
   const speaker = message.kind === "message" && message.speaker ? agentsById.get(message.speaker.id) : undefined;
@@ -952,14 +919,13 @@ const MessageRow = memo(function MessageRow({
           key={key}
           agent={message.author === "agent" && !personBubble}
           fill={plainBubbleFill}
-          collapsed={waiting}
           animateSize={shared.textReveal}
           className={
             message.author === "user"
               ? `max-w-full self-end px-4 py-3 ${userBubbleStyle || memberColor || plainBubbleFill ? "" : "bg-control/60"}`
               : personBubble
                 ? `max-w-full self-start px-4 py-3 ${plainBubbleFill ? "" : "bg-control/60"}`
-                : `max-w-full self-start ${waiting ? "" : "px-4 py-3"}`
+                : "max-w-full self-start px-4 py-3"
           }
           style={[
             { borderCurve: "circular", overflow: "hidden" },
@@ -987,7 +953,6 @@ const MessageRow = memo(function MessageRow({
     [
       message,
       personBubble,
-      waiting,
       shared.textReveal,
       shared.listWidth,
       userBubbleStyle,
@@ -1302,7 +1267,6 @@ interface RowContextValue {
   /** Each row of the list as it is now, by its id. */
   rowsById: ReadonlyMap<string, VisibleMessage>;
   arrivals: ReadonlySet<string>;
-  revealedIds: ReadonlySet<string>;
   /** The rows after the latest user message, which hide while the first message rises. */
   responseIds: ReadonlySet<string>;
   responseVisible: boolean;
@@ -1469,7 +1433,6 @@ function ChatRow({ item }: { item: VisibleMessage }) {
         outbox={row.outboxStatuses?.get(message.id)}
         selecting={message.id === row.selectingMessageId}
         arriving={row.arrivals.has(message.id)}
-        revealed={row.revealedIds.has(message.id)}
         shared={row.shared}
       />
     );
@@ -1613,7 +1576,7 @@ function messageCopyText(message: ChatBubbleMessage): string {
 /** Under a user message whose turn failed. A reason that is missing or not safe to show uses the fallback. */
 function TurnFailure({ reason }: { reason: string | undefined }) {
   const { t, errorMessage } = useText();
-  const [danger] = useCSSVariable(["--openbot-danger-text"]);
+  const [danger] = useCSSVariable(["--pokebots-danger-text"]);
   const text = errorMessage(reason, t("mobile.chat.failure.fallback"));
   return (
     <View
@@ -1789,7 +1752,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       );
     }
   }, [approvals, agentsById, target.name, t]);
-  const [themeForegroundColor, themeMutedColor] = useCSSVariable(["--openbot-text-primary", "--openbot-text-muted"]);
+  const [themeForegroundColor, themeMutedColor] = useCSSVariable(["--pokebots-text-primary", "--pokebots-text-muted"]);
   const themeForeground = String(themeForegroundColor);
   const themeMuted = String(themeMutedColor);
   const reducedMotion = useReducedMotion();
@@ -1803,24 +1766,10 @@ export const ChatMessageList = memo(function ChatMessageList({
     () => ({
       key: conversationKey,
       progress: new Map<string, number>(),
-      revealed: new Set<string>(),
       // The rows that the reader opened or closed in this chat, for a row that the list mounts again.
       keptOpen: new Map<string, boolean>(),
     }),
     [conversationKey],
-  );
-  const [revealedState, setRevealedState] = useState<{ session: typeof replySession; ids: ReadonlySet<string> }>({
-    session: replySession,
-    ids: NO_IDS,
-  });
-  const revealedIds = revealedState.session === replySession ? revealedState.ids : NO_IDS;
-  const markRevealed = useCallback(
-    (id: string) => {
-      if (replySession.revealed.has(id)) return;
-      replySession.revealed.add(id);
-      setRevealedState({ session: replySession, ids: new Set(replySession.revealed) });
-    },
-    [replySession],
   );
   const arrivals = useMessageArrivals(replySession.key, messages, watchesArrivals);
   const messageColorMode = useMessageColor((state) => state.mode);
@@ -1830,7 +1779,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const backdropBubbleColor = useChatBackdrop((state) =>
     state.choice === "agent" ? state.agentPage?.bubbles?.yours : undefined,
   );
-  const [themeSurface, controlFill] = useCSSVariable(["--openbot-bg-surface", "--openbot-bg-control"]);
+  const [themeSurface, controlFill] = useCSSVariable(["--pokebots-bg-surface", "--pokebots-bg-control"]);
   // See-through bubbles apply only over a backdrop. With no backdrop, bubbles are always solid.
   const seeThroughSetting = useMessageColor((state) => state.seeThrough);
   const backdropShown = useChatBackdropBase() !== null;
@@ -1930,7 +1879,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   // The row that the chat opened at shows a short highlight once it is in place, as on desktop.
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const highlightShown = useRef(new Set<string>());
-  const highlightColor = String(useCSSVariable("--openbot-accent"));
+  const highlightColor = String(useCSSVariable("--pokebots-accent"));
   useEffect(() => {
     if (!focusId || !motion.listPlaced || placedFocus.current === focusId) return;
     placedFocus.current = focusId;
@@ -2102,7 +2051,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       screenReaderEnabled,
       textReveal,
       replySession,
-      markRevealed,
       replyHaptics,
       canReply,
       canReact,
@@ -2145,7 +2093,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       animationActive,
       textReveal,
       replySession,
-      markRevealed,
       replyHaptics,
       canReply,
       canReact,
@@ -2167,9 +2114,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       messageFiles.open,
       actions,
     ],
-  );
-  const pendingReveal = visibleMessages.some((message) =>
-    awaitingFirstWord(message, shared, arrivals.has(message.id), revealedIds.has(message.id)),
   );
   const { responseStyle, responseVisible } = motion;
   // The prompt controller is a new object on each render. Without a prompt it is left out, so the
@@ -2222,7 +2166,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       shared,
       rowsById,
       arrivals,
-      revealedIds,
       responseIds,
       responseVisible,
       responseStyle,
@@ -2249,7 +2192,6 @@ export const ChatMessageList = memo(function ChatMessageList({
       shared,
       rowsById,
       arrivals,
-      revealedIds,
       responseIds,
       responseVisible,
       responseStyle,
@@ -2326,8 +2268,7 @@ export const ChatMessageList = memo(function ChatMessageList({
         : undefined;
     const turnId = activity?.turnId ?? activeTurnId;
     // As on desktop, the conversation's own turn keeps the row: turn events can arrive late.
-    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply) || pendingReveal))
-      return null;
+    if (!(activity || sending || awaitingTurn || activeTurnId || messages.some(isStreamingReply))) return null;
     return {
       // The agent, not the signal that reported it: a turn moves from the local send flag to the
       // host's activity to the reply without remounting the avatar.

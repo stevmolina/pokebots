@@ -33,7 +33,7 @@ const { code } = entry;
 const { source: style } = css;
 
 const hosts = ["Open", "Online", "Reconnecting", "Offline", "Unanswered", "Busy", "Older"];
-const chats = ["Finished", "New answer", "Stopped", "Read failure", "Read limit"];
+const chats = ["Finished", "New answer", "Stopped", "Read failure", "New failure"];
 const all = hosts.flatMap((host) => chats.map((chat) => `${host} / ${chat}`)).sort();
 const report: { width: number; open: string; noSettle: string[]; lost: string[]; notUndone: string[] }[] = [];
 

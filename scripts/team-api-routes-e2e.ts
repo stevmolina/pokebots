@@ -1,6 +1,7 @@
 import { BRAIN_CAPABILITY, BRAIN_ROUTE } from "@pokebots/contracts/brain";
 import type { McpServerConfig } from "@pokebots/contracts/ipc";
 import { CHANNEL_BRIDGE_CAPABILITY, CHANNEL_BRIDGE_ROUTE } from "@pokebots/contracts/team-protocol/channel-bridge-v1";
+import { CONVERSATION_DELTA_TYPE_CAPABILITY } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { EVENTS_CAPABILITY, EVENTS_ROUTES } from "@pokebots/contracts/team-protocol/events-v1";
 import {
   integrationRequest,
@@ -6112,6 +6113,59 @@ async function runRouteChecks() {
     );
   }
 
+  // ---- The type of streamed text (conversation-delta-type-v1) ----
+  {
+    const delta = {
+      type: "conversation-delta" as const,
+      agentId: "agent-ada",
+      threadId: "thread-ada",
+      turnId: "turn-typed",
+      messageId: "message-typed",
+      delta: "Hello",
+      createdAt: "2026-12-28T00:00:00.000Z",
+      revision: 1,
+      itemType: "final_answer",
+    };
+    /** The first text event that a socket with these capabilities gets. */
+    const streamed = async (capabilities: readonly string[]) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+        TEAM_PROTOCOL_V1_WEBSOCKET,
+        `openbot-token.${bobToken}`,
+      ]);
+      const event = new Promise<Json>((resolveEvent, reject) => {
+        const timer = setTimeout(() => reject(new Error("No text event came.")), 5_000);
+        socket.addEventListener("message", (message) => {
+          const value: Json = JSON.parse(String(message.data));
+          if (field(value, "type") !== "conversation-delta") return;
+          clearTimeout(timer);
+          resolveEvent(value);
+        });
+      });
+      await new Promise<void>((resolveOpen, reject) => {
+        socket.addEventListener("open", () => resolveOpen(), { once: true });
+        socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+      });
+      socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: true, capabilities }));
+      // The host answers a request after it read the scope of the socket.
+      await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+      for (const listener of agentEventListeners) listener(delta);
+      const value = await event;
+      socket.close();
+      return value;
+    };
+    const base = ["agent-runtime-snapshots", "opencode"];
+    const typed = await streamed([...base, CONVERSATION_DELTA_TYPE_CAPABILITY]);
+    const older = await streamed(base);
+    check(
+      "streamed text has its type only for a client with conversation-delta-type-v1",
+      field(typed, "itemType") === "final_answer" &&
+        field(typed, "delta") === "Hello" &&
+        field(older, "delta") === "Hello" &&
+        field(older, "itemType") === undefined,
+      [typed, older],
+    );
+  }
+
   // ---- Agent new chats (agent-new-chat-v1) ----
   {
     const newChatCapabilities = [AGENT_HIDDEN_CAPABILITY, TEAM_QUEUE_EDIT_CAPABILITY, AGENT_NEW_CHAT_CAPABILITY];
@@ -8150,7 +8204,7 @@ async function runRouteChecks() {
     await runCauseEffect(providerUpdates.setPreference({ allowRemoteUpdates: true }));
   }
 
-  // ---- An update that gives running agents a short time (host-update-timed-v1) ----
+  // ---- An update that does not wait for running agents (host-update-timed-v1) ----
   {
     const start = HOST_UPDATE_TIMED_ROUTES.start;
     const capabilities = [HOST_UPDATE_CAPABILITY, HOST_UPDATE_TIMED_CAPABILITY];

@@ -122,6 +122,8 @@ export const messages = {
   "status.agent.planContinues": "계획에 남은 단계가 있어요. 에이전트가 계속해요 ({current}/{limit}).",
   "status.agent.planStopped": "계획에 남은 단계가 있는데 에이전트가 멈췄어요. 계속하려면 메시지를 보내세요.",
   "status.agent.compactionContinues": "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겼어요. 에이전트가 계속해요.",
+  "status.agent.updateWorkNotResumed":
+    "업데이트로 중지된 백그라운드 작업이 자동으로 이어지지 않았습니다. 계속하려면 메시지를 보내세요.",
   "status.agent.providerExitContinues": "에이전트가 답변을 끝내기 전에 멈췄어요. 에이전트가 계속해요.",
   "status.agent.updateRestartContinues": "Pokebots가 업데이트를 설치하려고 다시 시작했어요. 에이전트가 계속해요.",
   "status.agent.branchTitle": "분기된 채팅",
@@ -132,4 +134,6 @@ export const messages = {
   "status.agent.sharedRoomActionFromMine":
     "내 에이전트 {bot}이(가) {room} 방에서 다른 사람의 요청을 전달했고, {agent}이(가) 이 작업을 하려고 합니다. 승인하기 전에는 아무것도 실행되지 않습니다.",
   "status.agent.sharedRoomResult": "{agent}의 이 결과는 나에게만 보입니다. {room} 방에 공유할까요?",
+  "status.agent.subagentResumed": "재개된 하위 에이전트",
+  "status.agent.subagentProcessEnded": "이 하위 에이전트가 끝나기 전에 Claude 프로세스가 종료되었습니다.",
 } as const satisfies PartialTranslation<typeof source>;

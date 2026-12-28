@@ -138,18 +138,20 @@ function SubagentStatus(props: { status: ConversationSubagentStatus }) {
 
 /** What the subagent does now, with the icon of that kind of step, or how it ended. */
 function LiveLine(props: { subagent: ConversationSubagent }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
+  /** Why the subagent ended without its answer. */
+  const problem = () => {
+    const { status, error } = props.subagent;
+    if (status !== "failed" && status !== "stopped") return undefined;
+    return error ? sourceText(error) : undefined;
+  };
   /** The step that the line shows: the current step, or the answer of a subagent that ended. */
   const shown = () => {
     const last = props.subagent.steps.at(-1);
     if (props.subagent.status === "running") return last;
-    return props.subagent.status !== "failed" && last?.kind === "text" ? last : undefined;
+    return !problem() && props.subagent.status !== "failed" && last?.kind === "text" ? last : undefined;
   };
-  const text = () => {
-    const subagent = props.subagent;
-    if (subagent.status === "failed") return subagent.error ?? t(STATE_LABEL.failed);
-    return shown()?.text ?? t(STATE_LABEL[subagent.status]);
-  };
+  const text = () => problem() ?? shown()?.text ?? t(STATE_LABEL[props.subagent.status]);
   return (
     <span class="subagents-live" data-state={props.subagent.status}>
       <Show when={shown()}>{(step) => <StepGlyph kind={step().kind} class="subagents-live-glyph" />}</Show>
@@ -209,7 +211,7 @@ export interface SubagentGroupProps {
  * what its subagent does now. A click on a row opens its steps in the side panel.
  */
 export function SubagentGroup(props: SubagentGroupProps) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const duration = useDuration();
   const listId = createUniqueId();
   const { total, running, failed, finished, now, elapsed: groupElapsed } = createGroupProgress(() => props.subagents);
@@ -217,7 +219,7 @@ export function SubagentGroup(props: SubagentGroupProps) {
   const expanded = () => choice() ?? running() > 0;
   const rowLabel = (subagent: ConversationSubagent) =>
     t("chat.subagents.open", {
-      title: subagent.title,
+      title: sourceText(subagent.title),
       state: t(STATE_LABEL[subagent.status]).toLocaleLowerCase(),
     });
   return (
@@ -268,7 +270,7 @@ export function SubagentGroup(props: SubagentGroupProps) {
                   >
                     <SubagentStatus status={subagent().status} />
                     <span class="subagents-row-copy">
-                      <span class="subagents-row-title">{subagent().title}</span>
+                      <span class="subagents-row-title">{sourceText(subagent().title)}</span>
                       <LiveLine subagent={subagent()} />
                     </span>
                     <span class="subagents-elapsed">{duration(elapsedMs(subagent(), now()))}</span>
@@ -427,7 +429,7 @@ export interface SubagentPanelProps {
 
 /** The side panel pane of one subagent: its task, its state, and all of its steps. */
 export function SubagentPanel(props: SubagentPanelProps) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const duration = useDuration();
   const now = createClock(() => props.subagent?.status === "running");
   return (
@@ -451,10 +453,10 @@ export function SubagentPanel(props: SubagentPanelProps) {
       </header>
       <Show when={props.subagent}>
         {(subagent) => (
-          <section class="subagents-panel-detail" aria-label={subagent().title}>
+          <section class="subagents-panel-detail" aria-label={sourceText(subagent().title)}>
             <div class="subagents-panel-head">
               <SubagentStatus status={subagent().status} />
-              <h3 dir="auto">{subagent().title}</h3>
+              <h3 dir="auto">{sourceText(subagent().title)}</h3>
             </div>
             <p class="subagents-panel-meta">
               {[
@@ -477,7 +479,10 @@ export function SubagentPanel(props: SubagentPanelProps) {
                   </p>
                 )}
               </Show>
-              <ol class="subagents-step-list" aria-label={t("chat.subagents.steps", { title: subagent().title })}>
+              <ol
+                class="subagents-step-list"
+                aria-label={t("chat.subagents.steps", { title: sourceText(subagent().title) })}
+              >
                 <For each={subagent().steps} keyed={(step) => step.id}>
                   {(step, index) => (
                     <SubagentStepRow
@@ -491,7 +496,7 @@ export function SubagentPanel(props: SubagentPanelProps) {
                 {(error) => (
                   <p class="subagents-error">
                     <TriangleAlert class="subagents-error-icon" aria-hidden="true" />
-                    {error()}
+                    {sourceText(error())}
                   </p>
                 )}
               </Show>

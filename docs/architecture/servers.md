@@ -1175,7 +1175,11 @@ higher limit lets start. `openbot status` shows the limit that runs.
 `host-personality-v1` reads and sets how the agents of a server talk while they work
 (`openbot-server-personality-v1.json`, Server settings → Personality). `natural`, the default, tells
 the agents to send short updates between their steps, and the chat shows them as messages.
-`classic` keeps the earlier prompt, and the chat keeps those updates in the steps. Any member reads
+`classic` keeps the earlier prompt, and the chat keeps those updates in the steps. In both styles, an
+answer shows as it arrives. A progress note shows when it is complete. Some text waits until it is
+complete (`streamingAnswerWaits` in `packages/contracts/src/conversation-narration.ts`): a message that
+no page described yet, the start of a silent marker, an answer that the host can still make quiet, and,
+in `natural`, text of a provider that names a note only when its next step starts. Any member reads
 the style, so each client knows what to show; only an owner or admin changes it. A change unloads the
 agents' threads, so the next turn uses the new prompt. A host without the capability reads as
 `classic`. Other clients see a change when they open the server again.
@@ -1394,10 +1398,14 @@ reads the status again every second while a check, a download or a restart runs.
 set the host's automatic download and automatic install through the settings route; an
 automatic install is a schedule with no requester. It installs at night (`src/main/night-window.ts`):
 from 4:00 in the time zone of the host, for two hours, or from the hour in
-`OPENBOT_NIGHT_UPDATE_HOUR`. Working agents get 15 seconds and continue after the restart. A night
-brings one update at most, so the versions of a day go in together. The Mac app of the update job
-approves its build in the same hours, when nobody used the Mac for 10 minutes. A hosted server and a
-version below the lowest supported one do not wait for the night: they install when idle.
+`OPENBOT_NIGHT_UPDATE_HOUR`. An automatic install waits until no work runs, background work included,
+with no time limit. When the night ends while it waits, the schedule stays and the server restarts at the
+first moment with no work. The night brings one schedule, so the versions of a day go in together. The
+Mac app of the update job approves its build in the same hours, when nobody used the Mac for 10 minutes.
+It marks that approval (`approved-automatically` in the state directory of the job) and quits only when
+no work runs and nobody used the Mac for 10 minutes. The Restart button stays, and a click replaces the
+automatic approval. A hosted server and a version below the lowest supported one do not wait for the
+night: they install when idle.
 
 A restart that no person asked to happen now (the automatic install, the night install, and a
 `when-idle` request) also waits 3 hours after the last install (`MIN_INSTALL_SPACING_MS`).
@@ -1832,7 +1840,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   Electron replaces `process.stdin` with a stream that only ends (#4868). Teardown step 57 stops
   all children before the joined-server connections close (step 60). The sibling scan before an
   update leaves out the child PIDs. The desktop installs the update for its children too, so a
-  restart when idle also waits, and the automatic install gives its 15 seconds, while an agent of a child works (the
+  restart when idle and an automatic install also wait while an agent of a child works (the
   child's `OPENBOT_LOCAL_SERVER_WORKING` line, reason `agent-turn`). After an unexpected exit, the desktop starts the child again
   after 5 seconds, at most 3 times in 10 minutes. The owner password is registered for redaction
   and is never logged.
@@ -1981,27 +1989,24 @@ server starts the update, when it refuses, after one hour with no newer version,
 client is connected to one server at a time, so it asks that server only.
 
 These requests use `host-update-timed-v1` (Pokebots only). A `when-idle` restart can wait for hours on a
-busy server. A timed restart makes the backup copy while the agents work, gives them 15 seconds, then
-restarts. An agent that writes an answer at that moment gets up to 2 minutes more, so the user does not see
-half of it (`writingAnswer`). The restart still waits for work that a stop would lose, such as a file
-transfer (`holdsTimedRestart` in `update-readiness.ts`). The snapshot reports `when-idle`, because the mode list of
+busy server. A timed restart is a person's request: the backup copy runs while the agents work, and the
+restart begins when the copy ends. It does not wait for agent turns, answers that an agent writes, queues,
+routines, channel work, browser control or background work. It still waits for work that a stop would
+lose, such as a file transfer (`manualRestartBlockers` in `update-readiness.ts`). `now` waits for nothing,
+also not for a file transfer. The snapshot reports `when-idle`, because the mode list of
 `host-update-v1` is frozen. A client falls back to `when-idle` for a host without the capability.
 
-Before a timed restart, `agent-resume-file.ts` writes `agent-resume.json`, and the agent service keeps
-the messages of the running turns open in place of marking them failed. The next start reads the mark
-once (24 h at most). `boot-recovery.ts` then sends each stopped turn again with a note that tells the
-agent to check what it finished before it continues. The chat shows nothing about the restart: a cut answer
-is removed, and the agent writes it again from its start. In a channel, that text becomes a step of the
-turn. A turn that
-waited for an approval asks again. A command that ran, such as a build, stopped with the restart. Work
-that an agent left in the background after its turn ended does not start again. A crash has no mark, so
-its turns stay interrupted. `bun run test:update-resume` and `bun run test:update-all-servers` check both
-parts.
+Before an install, also the install button of the desktop app, `agent-resume-file.ts` writes the checkpoint
+`agent-resume.json`, and the agent service keeps the messages of the running turns open in place of marking
+them failed. See [Recovery after an update restart](agents.md#recovery-after-an-update-restart).
+`bun run test:update-resume`, `bun run test:update-agent-recovery` and `bun run test:update-all-servers` check
+these parts.
 
 An approved update of the desktop app follows the same rule. `pokebots-update-job.ts` lets the job copy the
-app while the agents work. It then quits when they stop, or 15 seconds after the approval, with the mark
-set. An answer that an agent writes holds the quit for at most 40 seconds, because the job waits 60. Each server on this computer gets a `continue-turns` command and writes its own mark. A quit that
-does not start takes the mark back. Turns that this computer runs for a joined server continue too, when
+app while the agents work. The app reads the request of the job every second and quits at once, with the
+checkpoint written. Each server on this computer gets a `continue-turns` command and writes its own checkpoint.
+It reports an agent with only background work as working, so this app does not install on its own over it. A quit
+that does not start takes the checkpoint back. Turns that this computer runs for a joined server continue too, when
 that server has `session-runner-pause-v1`. A server without it would fail them, so they hold the quit as
 before.
 
@@ -2145,8 +2150,9 @@ and replaces it when the host answers (`src/renderer/src/features/servers/remote
   for each server, 30 days). `RemoteServerManager.#hostRequest` writes a copy after each read of the
   newest page, and the renderer reads it with `readSavedConversationPage`. The copy shows until the
   live page comes. It marks nothing read, sends no notice, and has no active turn or open prompt.
-  Text that streams while the copy shows waits, and applies after the live page. Web keeps no chats, and
-  mobile has its own cache.
+  Text that streams while the copy shows waits, and applies after the live page. Web saves no
+  chats: `web-conversation-cache.ts` keeps the newest page of 30 chats (16 MB) in the memory of the tab, until
+  a reload, sign-out, server removal or the end of access. Mobile has its own cache.
 - The copy follows the host. A request that deletes messages, a 403 or 404 for the chat, a list without
   the agent or the thread, sign-out, server removal and the end of access delete the copy. A read that
   started before the delete saves nothing. An event for a side thread changes its copy.

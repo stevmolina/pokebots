@@ -109,6 +109,7 @@ export const messages = {
     "{provider} ha annullato questo messaggio prima che iniziasse. Invia di nuovo il messaggio.",
   "error.agent.toolLoopStopped":
     "{provider} ha ripetuto molte volte un passaggio non riuscito, quindi Pokebots ha interrotto questo turno. Invia di nuovo il messaggio o scegli un altro modello.",
+  "error.agent.subagentStoppedByUpdate": "L’aggiornamento ha fermato questo subagente.",
   "error.agent.answerCutOff":
     "L’agente si è fermato prima di finire la risposta, quindi la risposta non è completa. Invia di nuovo il messaggio.",
   "error.agent.compactionConnectionLost":

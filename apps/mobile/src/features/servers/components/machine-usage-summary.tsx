@@ -186,9 +186,9 @@ function MachineMetricRing({
   tone: MachineMetricTone;
 }) {
   const [muted, warning, danger] = useCSSVariable([
-    "--openbot-text-grouped-secondary",
-    "--openbot-warning",
-    "--openbot-danger",
+    "--pokebots-text-grouped-secondary",
+    "--pokebots-warning",
+    "--pokebots-danger",
   ]);
   const color = String(tone === "danger" ? danger : tone === "warning" ? warning : muted);
   const track = String(useThemeColor("foreground"));

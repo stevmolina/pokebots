@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
-import { chatListText, SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
+import { chatFailed, chatListText, SETTLED_PAGE_SIZE } from "@pokebots/team-client/chat-state";
 import {
   Archive,
   ArchiveRestore,
@@ -170,6 +170,7 @@ function ChatRow(props: ChatRowProps & { now: number }) {
   const current = () => (session().id === props.activeId ? "true" : undefined);
   const activity = () => (props.chat.state === "working" ? (session().activity ?? "working") : undefined);
   const attention = () => {
+    if (props.chat.section !== "settled" && chatFailed(props.chat, props.chat.state)) return t(chatListText.failed);
     if (props.chat.state !== "needsYou") return undefined;
     const status = session().status;
     return chatAttentionLabel(props.chat.phase, status.kind === "waiting" ? status.reason : undefined, t);

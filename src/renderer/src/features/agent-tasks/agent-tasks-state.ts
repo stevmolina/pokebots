@@ -681,6 +681,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
       if (existing) {
         existing.text += event.delta;
         existing.status = "streaming";
+        if (event.itemType) existing.itemType ??= event.itemType;
         return;
       }
       conversation.messages.push({
@@ -690,6 +691,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
         text: event.delta,
         createdAt: event.createdAt,
         status: "streaming",
+        ...(event.itemType ? { itemType: event.itemType } : {}),
       });
     });
   }

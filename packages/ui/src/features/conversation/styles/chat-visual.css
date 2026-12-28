@@ -21,7 +21,7 @@
 
 /* In a chat with agent faces, the page starts after the face column, as the agent's bubbles do. */
 .chat-visual-with-author {
-  padding-inline-start: calc(var(--message-author-column) + var(--openbot-space-2));
+  padding-inline-start: calc(var(--message-author-column) + var(--pokebots-space-2));
 }
 
 /* A page that fills a panel. The page has no margin, so the frame gives it one. */
@@ -37,8 +37,8 @@
   align-items: center;
   justify-content: center;
   min-width: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xs);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xs);
 }
 
 /*
@@ -85,11 +85,11 @@
   place-items: center;
   margin: 0;
   border: 0;
-  padding: var(--openbot-space-6);
-  background: var(--openbot-dialog-overlay);
+  padding: var(--pokebots-space-6);
+  background: var(--pokebots-dialog-overlay);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   -webkit-app-region: no-drag;
 }
 
@@ -103,31 +103,31 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-control);
-  box-shadow: 0 0 0 1px var(--openbot-dialog-ring);
+  border-radius: var(--pokebots-radius-xl);
+  background: var(--pokebots-bg-control);
+  box-shadow: 0 0 0 1px var(--pokebots-dialog-ring);
 }
 
 .chat-visual-box:popover-open .chat-visual-frame {
   min-height: 0;
   flex: 1;
-  background: var(--openbot-bg-sidebar);
+  background: var(--pokebots-bg-sidebar);
 }
 
 /* The page buttons show when the pointer or the focus is on the page. */
 .chat-visual-actions {
   position: absolute;
-  top: var(--openbot-space-2);
-  inset-inline-end: var(--openbot-space-2);
+  top: var(--pokebots-space-2);
+  inset-inline-end: var(--pokebots-space-2);
   display: flex;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   opacity: 0;
-  transition: opacity var(--openbot-duration-hover) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-hover) var(--pokebots-ease-out);
 }
 
 .chat-visual-actions svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 .chat-visual-box:popover-open > .chat-visual-actions {

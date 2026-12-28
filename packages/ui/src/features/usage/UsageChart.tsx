@@ -49,14 +49,14 @@ export function UsageChart(props: { result: HostAnalytics; metric: UsageMetric }
         tabIndex={0}
         aria-label={props.metric === "cost" ? t("usage.chart.costLabel") : t("usage.chart.tokensLabel")}
       >
-        <CartesianGrid vertical={false} stroke="var(--openbot-border-strong)" />
+        <CartesianGrid vertical={false} stroke="var(--pokebots-border-strong)" />
         <XAxis
           dataKey="date"
           tickLine={false}
           axisLine={false}
           minTickGap={48}
           tickMargin={12}
-          stroke="var(--openbot-text-muted)"
+          stroke="var(--pokebots-text-muted)"
           // Uppercased here rather than in CSS: a .recharts-* rule is a class no component
           // names, which the dead-class scan in check:ui reports.
           tickFormatter={(value) => {
@@ -77,13 +77,13 @@ export function UsageChart(props: { result: HostAnalytics; metric: UsageMetric }
           // Every tick at its own grid line. The default fit moves the top label into the plot and then
           // drops the zero label, which it finds too close.
           interval={0}
-          stroke="var(--openbot-text-muted)"
+          stroke="var(--pokebots-text-muted)"
           tickFormatter={(value) =>
             props.metric === "cost" ? usageCost(Number(value), text) : usageCompact(Number(value), text)
           }
         />
         <ChartTooltip
-          cursor={{ stroke: "var(--openbot-text-muted)", strokeWidth: 1 }}
+          cursor={{ stroke: "var(--pokebots-text-muted)", strokeWidth: 1 }}
           content={(contentProps: TooltipContentProps) => (
             <ChartTooltipContent
               {...contentProps}

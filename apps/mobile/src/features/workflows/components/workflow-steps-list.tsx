@@ -42,7 +42,7 @@ export function FlowRowNote({
   labelOf: (id: string) => string;
 }) {
   const { t } = useText();
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   if (row.type === "path" || row.type === "loose") {
     const text =
       row.type === "loose"

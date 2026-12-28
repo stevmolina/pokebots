@@ -649,7 +649,7 @@ export interface WebRuntimeEvents {
   hostAgentsChanged?(hostId: string, agents: ClientAgentSummary[]): void;
   hostBackgroundWork?(hostId: string, work: AgentRuntimeSnapshot["backgroundWork"]): void;
   /** A host that this tab has not opened revoked its session. */
-  hostSessionRevoked?(): void;
+  hostSessionRevoked?(hostId: string): void;
   /** Another tab took the host that this tab has open. The runtime closes it after this call. */
   hostTaken?(hostId: string): void;
   /** An event of a host this tab has not opened that a notification can show. */
@@ -909,9 +909,10 @@ export function createWebWorkspaceRuntime(
     },
     onTeamEvent: async (id, event) => events.event(id, event),
     onDiagnostic: async ({ step, detail }: RemoteTeamDiagnostic) => {
-      if (step !== "slow-rpc" || !detail) return;
-      recordSlowWebDiagnostic(`slow-rpc ${detail}`);
-      slowCallLogger.warn("Slow WebRTC RPC", { detail });
+      if ((step !== "slow-rpc" && step !== "rpc-sample") || !detail) return;
+      recordSlowWebDiagnostic(`${step} ${detail}`);
+      if (step === "slow-rpc") slowCallLogger.warn("Slow WebRTC RPC", { detail });
+      else slowCallLogger.info("WebRTC request sample", { detail });
     },
     onAccountProfileChanged: events.accountChanged,
   };
@@ -977,7 +978,7 @@ export function createWebWorkspaceRuntime(
         onState: (hostId, state) => events.hostState?.(hostId, state),
         onAgentsChanged: (hostId, agents) => events.hostAgentsChanged?.(hostId, agents),
         onBackgroundWork: (hostId, work) => events.hostBackgroundWork?.(hostId, work),
-        onSessionRevoked: () => events.hostSessionRevoked?.(),
+        onSessionRevoked: (hostId) => events.hostSessionRevoked?.(hostId),
         // Without a listener, the status connections read no agent list.
         ...(events.hostNotice
           ? {

@@ -184,6 +184,8 @@ export class DeltaBuffer {
 
   #send(snapshot: ConversationSnapshot, pending: BufferedDelta, revision: number): void {
     snapshot.revision = revision;
+    // The message is near the end. Its type can be unknown: a delta can come before its `item/started`.
+    const itemType = snapshot.messages.findLast((message) => message.id === pending.messageId)?.itemType;
     this.#hooks.emit({
       type: "conversation-delta",
       agentId: pending.agentId,
@@ -193,6 +195,7 @@ export class DeltaBuffer {
       delta: pending.text,
       createdAt: pending.createdAt,
       revision,
+      ...(itemType ? { itemType } : {}),
     });
   }
 

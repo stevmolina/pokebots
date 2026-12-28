@@ -28,12 +28,7 @@ import { Effect, Exit, Schema, Scope } from "effect";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { NightWindow } from "./night-window";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
-import {
-  holdsTimedRestart,
-  type RestartReadiness,
-  TIMED_RESTART_AGENT_TIME_MS,
-  TIMED_RESTART_ANSWER_TIME_MS,
-} from "./update-readiness";
+import { installWithResumeMark, manualRestartBlockers, type RestartReadiness } from "./update-readiness";
 import type { InstallPreparation } from "./update-service";
 
 export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
@@ -77,7 +72,7 @@ export interface RequestedUpdateOptions {
   describeReadiness: () => RestartReadiness;
   /**
    * Called with `true` just before a restart into an update, so the next start continues the agent turns
-   * that the restart stops, and with `false` when that restart does not happen.
+   * that the restart stops, and with `false` when the install fails before it stops them.
    */
   resumeAgentsAfterRestart?: (resume: boolean) => void;
   preference: UpdatePreference;
@@ -94,10 +89,6 @@ export interface RequestedUpdateOptions {
    * to the request that asked for it must have left first.
    */
   graceMs?: number;
-  /** How long a `timed` restart lets running agents work after the update is prepared. */
-  agentTimeMs?: number;
-  /** How much longer an answer that an agent writes at that moment holds a `timed` restart. */
-  answerTimeMs?: number;
   /**
    * Set on a hosted server. It installs each release by itself, as its start applied the staged one
    * before, and the automatic restart also waits until no client uses the server.
@@ -115,10 +106,8 @@ interface Schedule {
   requestedBy: string | null;
   mode: UpdateRestartMode;
   waitingFor: string[];
-  /** A `timed` restart: it waits as `when-idle` does, but for running agents only until `deadline`. */
+  /** A `timed` request of a person: the frozen mode `when-idle`, but running agent work does not hold it. */
   timed: boolean;
-  /** When a `timed` restart stops to wait for running agents. Null until the update is prepared. */
-  deadline: number | null;
 }
 
 const DEFAULT_POLL_MS = 5_000;
@@ -140,8 +129,6 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   #announced: { state: HostRestartState; version: string | null } = { state: "none", version: null };
   readonly #pollMs: number;
   readonly #graceMs: number;
-  readonly #agentTimeMs: number;
-  readonly #answerTimeMs: number;
   readonly #resumeAgentsAfterRestart: (resume: boolean) => void;
   #allowed: boolean;
   #autoInstall: boolean;
@@ -185,8 +172,6 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#lastInstalledAt = options.lastInstalledAt ?? null;
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
-    this.#agentTimeMs = options.agentTimeMs ?? TIMED_RESTART_AGENT_TIME_MS;
-    this.#answerTimeMs = options.answerTimeMs ?? TIMED_RESTART_ANSWER_TIME_MS;
     this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart ?? (() => undefined);
     this.#updater.on("status", this.#onStatus);
     this.#onStatus(this.#updater.getStatus());
@@ -222,7 +207,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   /**
    * Checks, downloads, and restarts into the update. A second request replaces the mode of the first,
    * which is how an admin skips the wait. Nothing is scheduled when there is no update to install.
-   * `timed` waits for running agents for a short time only, and they continue after the restart.
+   * `timed` does not wait for agent work: the turns that the restart stops continue after it.
    */
   readonly start = Effect.fn("RequestedUpdate.start")(function* (
     this: RequestedUpdate,
@@ -236,7 +221,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "error" && status.errorCode === "install_failed") return this.snapshot();
     // A second request, such as one from another client of the same user, must not start the time again.
     // The automatic schedule does not count: it can wait hours, and a person who asks must not wait with it.
-    if (mode === "timed" && this.#schedule?.timed && this.#schedule.memberId !== null) return this.snapshot();
+    if (mode === "timed" && this.#schedule?.timed) return this.snapshot();
     this.#installError = null;
     this.#declinedVersion = null;
     this.#schedule = this.#newSchedule(member, mode);
@@ -394,16 +379,16 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (status.phase === "available")
       yield* Effect.forkIn(this.#updater.downloadUpdate(), this.#workScope, { startImmediately: true });
     else if (status.phase === "ready") {
-      // The switch installs the updates of a day together, at night. Agents get a short time then, because
-      // a server that always works would never be idle. A hosted server or a version that is no longer
-      // supported installs at any time, when idle.
+      // The switch installs the updates of a day together: it starts at night. A hosted server or a version
+      // that is no longer supported starts at any time. Each waits until no work runs, with no limit, also
+      // after the night ends.
       const nightly = this.#night !== null && this.#clientInUse === null && !this.#required;
       if (nightly && !this.#night?.isOpen()) {
         this.#waitForNight();
         return;
       }
       this.#installError = null;
-      this.#schedule = this.#newSchedule(null, nightly ? "timed" : "when-idle");
+      this.#schedule = this.#newSchedule(null, "when-idle");
       this.#log(`Scheduled the automatic restart into ${status.availableVersion}.`);
       this.#publish();
       this.#scheduleAttempt(this.#graceMs);
@@ -434,7 +419,6 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       mode,
       waitingFor: [],
       timed,
-      deadline: null,
     };
     if (mode === "when-idle") schedule.waitingFor = this.#blockers(schedule);
     if (this.#holdsForRecentInstall(schedule))
@@ -455,9 +439,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #attemptEffect = Effect.fn("RequestedUpdate.attempt")(function* (this: RequestedUpdate) {
     const schedule = this.#schedule;
     if (!schedule || this.#updater.getStatus().phase !== "ready") return;
-    // A timed restart makes the copy while the agents work, so their time starts after it.
     if (!this.#holdIfBusy(schedule)) return;
-    if (this.#updater.prepareInstall && schedule.deadline === null) {
+    if (this.#updater.prepareInstall) {
       // The server keeps serving while the host copies its data. Members hear of a restart only after.
       this.#log("Preparing the backup copy while the server serves.");
       this.#preparing = true;
@@ -486,10 +469,6 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         return;
       }
     }
-    if (schedule.timed && schedule.deadline === null) {
-      schedule.deadline = Date.now() + this.#agentTimeMs;
-      if (!this.#holdIfBusy(schedule)) return;
-    }
     this.#setWaitingFor(schedule, []);
     if (this.#updater.refreshReadyVersion) yield* this.#updater.refreshReadyVersion();
     // The last host read can also race a cancellation or new work.
@@ -498,15 +477,12 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#log(`Restarting to install the update that ${describe(schedule)} asked for.`);
     this.#announceState("restarting");
     this.#installing = true;
-    this.#resumeAgentsAfterRestart(true);
-    yield* this.#updater
-      .installUpdate()
+    yield* installWithResumeMark(this.#updater, this.#resumeAgentsAfterRestart)
       .pipe(Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause })))
       .pipe(
         Effect.catch((failure) =>
           Effect.sync(() => {
             const error = failure.cause;
-            this.#resumeAgentsAfterRestart(false);
             // A refusal before teardown (another macOS session runs OpenBot) leaves the update ready.
             this.#log(`The requested update restart failed: ${error instanceof Error ? error.message : String(error)}`);
             if (this.#schedule === schedule) {
@@ -527,14 +503,16 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   });
 
   #blockers(schedule: Schedule): string[] {
-    const { safeToRestart, reasons } = this.#describeReadiness();
+    const readiness = this.#describeReadiness();
+    if (schedule.timed) return manualRestartBlockers(readiness);
+    const { safeToRestart, reasons } = readiness;
     // A member who asks for the restart is a client too, so only the automatic one waits for clients.
     const clientUse = schedule.memberId === null && this.#clientInUse?.() === true;
     const recent = this.#holdsForRecentInstall(schedule);
     if (safeToRestart && !clientUse && !recent) return [];
     const blockers = new Set(reasons);
     if (clientUse) blockers.add("client-use");
-    // `host-update-v1` is frozen and has no reason for the spacing. `other` also holds a timed restart.
+    // `host-update-v1` is frozen and has no reason for the spacing.
     if (recent || (!safeToRestart && blockers.size === 0)) blockers.add("other");
     return [...blockers];
   }
@@ -544,7 +522,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
    * restart now (`now` or `timed`) does not.
    */
   #holdsForRecentInstall(schedule: Schedule): boolean {
-    if (schedule.mode !== "when-idle" || (schedule.memberId !== null && schedule.timed)) return false;
+    if (schedule.mode !== "when-idle" || schedule.timed) return false;
     if (this.#lastInstalledAt === null) return false;
     const age = Date.now() - this.#lastInstalledAt;
     // A negative age is a clock that moved back. It must not hold the restart for more than the spacing.
@@ -562,20 +540,8 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     if (schedule.mode !== "when-idle") return true;
     const waitingFor = this.#blockers(schedule);
     if (waitingFor.length === 0) return true;
-    if (schedule.timed && !holdsTimedRestart(waitingFor)) {
-      // Before the copy, agents do not hold it. After their time, the restart stops them.
-      // An answer that is being written gets more time, so the user does not see half of it.
-      if (schedule.deadline === null) return true;
-      const late = Date.now() - schedule.deadline;
-      if (late >= 0 && (late >= this.#answerTimeMs || !this.#describeReadiness().writingAnswer)) return true;
-    }
-    if (waitingFor.join() !== schedule.waitingFor.join()) {
-      schedule.waitingFor = waitingFor;
-      this.#publish();
-    }
-    // The time of the agents ends between two checks, so the next check comes at that moment.
-    const timeLeft = schedule.deadline === null ? 0 : schedule.deadline - Date.now();
-    this.#scheduleAttempt(timeLeft > 0 ? Math.min(this.#pollMs, timeLeft) : this.#pollMs);
+    this.#setWaitingFor(schedule, waitingFor);
+    this.#scheduleAttempt(this.#pollMs);
     return false;
   }
 

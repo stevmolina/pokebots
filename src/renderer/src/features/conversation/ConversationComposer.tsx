@@ -19,7 +19,7 @@ import {
 import { sourceText } from "@pokebots/i18n/source";
 import { spentUsageWindow } from "@pokebots/team-client/plan-limits";
 import { Button, CopyButton, Input, toast } from "@pokebots/ui";
-import { ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
+import { createEffortShortcut, ProviderModelPicker } from "@pokebots/ui/components/ProviderModelPicker";
 import { AwaitingReplies, composerProgress } from "@pokebots/ui/features/conversation/AwaitingReplies";
 import { BackgroundWorkers } from "@pokebots/ui/features/conversation/BackgroundWorkers";
 import { ComposerAddMenu, ComposerArtifactChip } from "@pokebots/ui/features/conversation/ComposerAddMenu";
@@ -153,6 +153,7 @@ export function ConversationComposer() {
     setShiplyPickerOpen,
   } = useConversationViewScope();
   const modelPicker = useAgentModelPicker("composer");
+  const effortShortcut = createEffortShortcut();
   const { t, sourceText: localizeSourceText } = useText();
   const messageLabel = () =>
     channel
@@ -840,6 +841,7 @@ export function ConversationComposer() {
           />
           <div class="composer-input-label">
             <ComposerEditor
+              onStepEffort={effortShortcut.move}
               agentId={props.agent?.id}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={
@@ -935,7 +937,7 @@ export function ConversationComposer() {
             <div class="composer-primary-actions">
               {surface.below()}
               <Show when={props.agent && !channel && !modelPicker().foreignProvider}>
-                <ProviderModelPicker {...modelPicker()} />
+                <ProviderModelPicker {...modelPicker()} bindEffortShortcut={effortShortcut.bind} />
               </Show>
               <Show when={contextUsageView(context())}>
                 {(usage) => (

@@ -282,6 +282,15 @@ export function WorkspaceShell(props: {
    * answers. The connection then shows as it does over a loaded workspace: a banner, or "Connecting...".
    */
   const savedChatShown = () => agentChatOpen() && savedChat(activeAgent()?.id ?? "") !== undefined;
+  /**
+   * The pane waits for the first answer of the server. A saved sidebar already names the agent, so its
+   * chat shows at once, with the message box and a loading status.
+   */
+  const paneCovered = () =>
+    !serversLoaded() ||
+    (!scope.connection.synced &&
+      !savedChatShown() &&
+      !(agentChatOpen() && activeAgent() !== undefined && scope.connection.hasContent));
   const connectionShown = () =>
     (!serversLoaded() || !scope.connection.synced || (remote() && !scope.loaded())) && !blockedRemoteServer();
   // Above `reconnectingServers`: that memo reads it at once, when the window opens on a saved workspace.
@@ -296,10 +305,12 @@ export function WorkspaceShell(props: {
     });
   /**
    * The open server failed and will try again, and the workspace was already on screen.
-   * The sidebar shows a count. The pane shows no banner. A first load still uses its screen.
+   * The sidebar shows a count. The pane shows no banner. A first load still uses its screen, and a
+   * covered pane always has a notice: without one, the window is blank until the server answers.
    */
   const quietReconnect = () =>
     remote() &&
+    !paneCovered() &&
     scope.connection.hasContent &&
     !scope.loaded() &&
     !activeServer()?.hostedIssue &&
@@ -348,12 +359,27 @@ export function WorkspaceShell(props: {
       if (loaded) firstLoadDone = true;
     },
   );
+  const chatEmpty = () => agentChatOpen() && !activeConversation()?.loaded && !savedChatShown();
+  /**
+   * The phase of the notice in the pane. A connection that mends itself is quiet, but a chat with nothing
+   * to show must say that the connection failed, and give Retry: no read runs that could fail later.
+   */
+  const panePhase = () =>
+    chatEmpty() && connectionFailure() && isQuietServerPhase(connectionPhase()) ? "waiting" : connectionPhase();
+  /** A notice in the pane tells why the chat waits, so the chat shows no loading status of its own. */
+  const paneNoticeShown = () =>
+    connectionShown() &&
+    !fullWindowLoading() &&
+    !quietReconnect() &&
+    (!isQuietServerPhase(panePhase()) || Boolean(activeServer()?.hostedIssue));
+  /** The open chat has no message to show yet, whether its page loads or its server has yet to answer. */
+  const historyLoading = () => chatEmpty() && !serverOnboardingOpen() && !paneNoticeShown();
   const connectionNotice = (cover = false, screen = true) => (
     <ServerConnectionNotice
       screen={screen}
       onLoadingNotice={cover && !screen ? props.onStartupNotice : undefined}
       name={activeServer()?.name ?? ""}
-      initial={cover || (!scope.connection.synced && !savedChatShown())}
+      initial={cover || paneCovered()}
       ready={cover ? !fullWindowLoading() : undefined}
       onExited={cover ? () => setLoadingCover(false) : undefined}
       onMountViews={cover ? () => setCoverOpen(true) : undefined}
@@ -362,7 +388,7 @@ export function WorkspaceShell(props: {
       detail={connectionFailure()?.message ?? null}
       reference={connectionFailure()?.reference ?? null}
       updateVersion={activeServer()?.hostRestart?.version ?? null}
-      phase={connectionPhase()}
+      phase={cover ? connectionPhase() : panePhase()}
       fullWindow={fullWindowLoading()}
       remainingSeconds={
         scope.connection.recovery.phase === "waiting" || scope.connection.recovery.phase === "cooldown"
@@ -433,7 +459,7 @@ export function WorkspaceShell(props: {
           compact={layout.leftPanelCompact()}
           sidebarToggle={!chatWindow}
           closedSidebarNotice={() => <ComputerActivityButton activity={computerActivity} />}
-          initialLoading={!serversLoaded() || (!scope.connection.synced && !savedChatShown())}
+          initialLoading={paneCovered()}
           connection={
             <>
               <Show when={connectionShown() && !fullWindowLoading() && !quietReconnect()}>{connectionNotice()}</Show>
@@ -526,13 +552,7 @@ export function WorkspaceShell(props: {
           <Show when={agentChatOpen() && !chatHeld()}>
             <WorkspaceConversation
               account={props.account}
-              historyLoading={
-                scope.loaded() &&
-                !serverOnboardingOpen() &&
-                !activeConversation()?.loaded &&
-                activeConversation()?.loading === true &&
-                !savedChatShown()
-              }
+              historyLoading={historyLoading()}
               onRetryHistory={retryConversationLoad}
             />
           </Show>

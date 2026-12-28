@@ -21,6 +21,11 @@ import {
   isCompactRpcKey,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
 import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
+import { isLatestAgentPage, isPageTag } from "@pokebots/contracts/team-protocol/conversation-page-reuse-v1";
+import {
   BROWSER_SIGN_IN_CAPABILITY,
   BROWSER_VAULT_SKIP_CAPABILITY,
   CHANNEL_BROWSER_CAPABILITY,
@@ -810,9 +815,12 @@ export class TeamWebRtcHostPeer {
         });
       }
       const answer = yield* this.#dispatchHttpEffect(request.payload, reqBytes);
-      const compressed =
-        request.payload.compressResponse === true ? yield* Effect.promise(() => compressedRpcResult(answer)) : answer;
-      const result = withRpcTimingHeaders(compressed, Math.max(0, performance.now() - startedAt));
+      const payload = request.payload;
+      const resultBody =
+        payload.compressResponse || payload.pageTag !== undefined
+          ? yield* Effect.promise(() => rpcBody(answer, payload))
+          : answer;
+      const result = withRpcTimingHeaders(resultBody, Math.max(0, performance.now() - startedAt));
       return { version: 2, type: "response", requestId: request.requestId, result } as const;
     }).pipe(
       Effect.catch(({ cause: error }) =>
@@ -1248,6 +1256,7 @@ export class TeamWebRtcHostPeer {
           frame = withUiBlockAutoAnswers(frame, event);
         if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
         if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
+        if (this.#peerCapabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY)) frame = withDeltaItemType(frame, event);
       } catch {
         return;
       }
@@ -1538,6 +1547,7 @@ interface HttpRequestPayload {
   capabilitiesKey?: string;
   /** compact-rpc-v1 */
   compressResponse?: boolean;
+  pageTag?: string;
   /** The baseline capabilities that a protocol 10 peer does not serve. Released hosts ignore it. */
   absent?: string[];
 }
@@ -1597,6 +1607,7 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
           ] &&
         value.capabilities.every(isString))) &&
     (value.capabilitiesKey === undefined || isCompactRpcKey(value.capabilitiesKey)) &&
+    (value.pageTag === undefined || value.pageTag === "" || isPageTag(value.pageTag)) &&
     (value.compressResponse === undefined || typeof value.compressResponse === "boolean") &&
     (value.absent === undefined ||
       (Array.isArray(value.absent) &&
@@ -1607,10 +1618,34 @@ function isHttpRequest(value: TeamProtocolV2Json): value is TeamProtocolV2Json &
   );
 }
 
-/**
- * A response larger than one JSON frame cannot be sent. The client gets an error for its request and
- * the connection stays open: a dropped connection makes the client reconnect and ask again.
- */
+// Always authorize and project for the requesting member first. Revision alone cannot distinguish
+// a thread switch, a deletion, or a change in the fields that this client is allowed to see.
+async function rpcBody(answer: TeamProtocolV2Json, request: HttpRequestPayload): Promise<TeamProtocolV2Json> {
+  if (
+    request.pageTag !== undefined &&
+    isLatestAgentPage(request.method, request.path) &&
+    answer &&
+    typeof answer === "object" &&
+    !Array.isArray(answer) &&
+    answer.status === 200 &&
+    answer.body &&
+    typeof answer.body === "object" &&
+    !Array.isArray(answer.body) &&
+    Array.isArray(answer.body.messages)
+  ) {
+    const { readState, ...page } = answer.body;
+    const text = JSON.stringify(page);
+    if (text.length >= COMPACT_RPC_MIN_COMPRESSED_BYTES) {
+      const pageTag = createHash("sha256").update(text).digest("base64url");
+      if (request.pageTag === pageTag)
+        return { status: 200, samePage: pageTag, body: readState === undefined ? {} : { readState } };
+      const full = request.compressResponse ? await compressedRpcResult(answer) : answer;
+      if (full && typeof full === "object" && !Array.isArray(full)) return { ...full, pageTag };
+    }
+  }
+  return request.compressResponse ? compressedRpcResult(answer) : answer;
+}
+
 /**
  * compact-rpc-v1: a JSON body of `COMPACT_RPC_MIN_COMPRESSED_BYTES` or more goes as raw DEFLATE in
  * base64url. A fresh data channel sends little in its first round trips, so the first reads of a far

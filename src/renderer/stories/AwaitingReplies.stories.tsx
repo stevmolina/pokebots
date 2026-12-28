@@ -31,7 +31,7 @@ const meta = {
   title: "Conversation/Awaiting replies",
   component: AwaitingReplies,
   render: (args) => (
-    <main style={{ width: "min(640px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(640px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <AwaitingReplies {...args} />
     </main>
   ),

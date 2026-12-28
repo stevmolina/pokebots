@@ -1317,6 +1317,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   ): void {
     const snapshot = getSnapshot(event.agentId);
     snapshot.revision += 1;
+    // As on a host: a page read during the stream holds the text so far.
+    const message = snapshot.messages.findLast((entry) => entry.id === event.messageId);
+    if (message) message.text += event.delta;
     snapshots[event.agentId] = snapshot;
     emitAgentEvent({ ...event, type: "conversation-delta", revision: snapshot.revision });
   }
@@ -1659,6 +1662,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       request: async (targets) => targets.map((target) => ({ target, status: "granted" })),
     },
     device: previewDevice(),
+    chatPulls: { run: async () => ({ write: false, error: null, pulls: [] }) },
     shiply: previewShiply(createShiplyMock(options.shiply), () => emitAgentEvent({ type: "shiply-changed" })),
     backgroundProcesses: {
       list: async () => clone(backgroundProcesses),

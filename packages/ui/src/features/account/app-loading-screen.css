@@ -10,12 +10,12 @@
   --app-loading-at: 0s;
   --app-loading-exit-delay: 300ms;
   position: absolute;
-  z-index: var(--openbot-layer-dialog);
+  z-index: var(--pokebots-layer-dialog);
   inset: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
   -webkit-app-region: drag;
 }
 
@@ -73,7 +73,7 @@
 .app-loading-mascot img {
   display: block;
   user-select: none;
-  filter: drop-shadow(0 14px 18px color-mix(in srgb, var(--openbot-accent) 22%, transparent));
+  filter: drop-shadow(0 14px 18px color-mix(in srgb, var(--pokebots-accent) 22%, transparent));
 }
 
 .app-loading-mascot::after {
@@ -83,16 +83,16 @@
   left: 50%;
   width: 72px;
   height: 10px;
-  border-radius: var(--openbot-radius-pill);
-  background: color-mix(in srgb, var(--openbot-text-muted) 30%, transparent);
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--pokebots-text-muted) 30%, transparent);
   translate: -50% 0;
 }
 
 .app-loading-status {
   min-height: 20px;
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
 }
 
 .app-loading-line {
@@ -106,7 +106,7 @@
 
 /* The fade also runs with reduced motion: its animationend removes the screen. */
 .app-loading:is([data-phase="fade"], [data-phase="exit"]) {
-  animation: app-loading-exit var(--openbot-duration-overlay) var(--openbot-ease-in-out) forwards;
+  animation: app-loading-exit var(--pokebots-duration-overlay) var(--pokebots-ease-in-out) forwards;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -118,24 +118,24 @@
 
   /* The stage waits before it shows, so a fast load does not flash the crew. */
   .app-loading-stage {
-    animation: app-loading-enter var(--openbot-duration-overlay) var(--openbot-ease-out)
+    animation: app-loading-enter var(--pokebots-duration-overlay) var(--pokebots-ease-out)
       calc(250ms - var(--app-loading-at)) both;
   }
 
   .app-loading-mascot img {
-    animation: app-loading-bob 1.6s var(--openbot-ease-in-out) infinite;
+    animation: app-loading-bob 1.6s var(--pokebots-ease-in-out) infinite;
   }
 
   .app-loading-mascot::after {
-    animation: app-loading-shadow 1.6s var(--openbot-ease-in-out) infinite;
+    animation: app-loading-shadow 1.6s var(--pokebots-ease-in-out) infinite;
   }
 
   .app-loading-line {
-    animation: app-loading-line-in 280ms var(--openbot-ease-out);
+    animation: app-loading-line-in 280ms var(--pokebots-ease-out);
   }
 
   .app-loading:not([data-phase="loading"]) .app-loading-status {
-    animation: app-loading-fade 200ms var(--openbot-ease-out) forwards;
+    animation: app-loading-fade 200ms var(--pokebots-ease-out) forwards;
   }
 }
 
@@ -171,10 +171,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-3);
-  background: var(--openbot-bg-canvas);
-  border-bottom: 1px solid var(--openbot-border);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-3);
+  background: var(--pokebots-bg-canvas);
+  border-bottom: 1px solid var(--pokebots-border);
 }
 .server-connection-notice > :first-child {
   flex: 1 1 16rem;
@@ -184,14 +184,14 @@
   margin: 0;
 }
 .server-connection-detail {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   font-variant-numeric: tabular-nums;
   text-wrap: pretty;
 }
 .server-connection-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   -webkit-app-region: no-drag;
 }
 /* The first-load controls must receive clicks, including the error-code copy button, while the
@@ -200,12 +200,12 @@
   -webkit-app-region: no-drag;
   display: grid;
   justify-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   max-width: min(28rem, 100%);
-  padding-inline: var(--openbot-space-4);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding-inline: var(--pokebots-space-4);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-align: center;
 }
 .server-connection-first-load > p {

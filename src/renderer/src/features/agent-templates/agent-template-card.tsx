@@ -61,12 +61,12 @@ function themeColors(): ThemeColors {
     return value;
   };
   return {
-    canvas: token("--openbot-bg-native-canvas"),
-    primary: token("--openbot-text-primary"),
-    secondary: token("--openbot-text-secondary"),
-    muted: token("--openbot-text-muted"),
-    logo: token("--openbot-logo-production"),
-    logoEye: token("--openbot-logo-production-eye"),
+    canvas: token("--pokebots-bg-native-canvas"),
+    primary: token("--pokebots-text-primary"),
+    secondary: token("--pokebots-text-secondary"),
+    muted: token("--pokebots-text-muted"),
+    logo: token("--pokebots-logo-production"),
+    logoEye: token("--pokebots-logo-production-eye"),
   };
 }
 

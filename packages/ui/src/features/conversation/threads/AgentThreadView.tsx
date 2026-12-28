@@ -1,4 +1,5 @@
 import { limitedQuoteText } from "@pokebots/contracts/chat-tag-references";
+import { isThinkingItemId } from "@pokebots/contracts/conversation-narration";
 import type {
   AgentApproval,
   AgentQueueWait,
@@ -111,8 +112,8 @@ const HOLD_TEXT = {
   "one-turn": "conversation.threads.hold.oneTurn",
 } as const satisfies Record<Exclude<AgentTaskHold, "task-limit">, AppTextKey>;
 
-/** The list stays at its end while new text comes in, when the user has not scrolled up. */
-const STICK_DISTANCE = 48;
+/** A reader who scrolls down follows new text again at the end, within the rounding of a fractional scroll. */
+const RETURN_DISTANCE = 4;
 /** A message this many view heights from the middle of the view or nearer slides into place. */
 const NEAR_SCROLL_VIEWS = 2;
 
@@ -122,6 +123,8 @@ const NEAR_SCROLL_VIEWS = 2;
  */
 function shownInThread(message: AgentMessage): boolean {
   if (message.kind === "thinking" || message.kind === "memory-changes") return false;
+  // A text event does not say what it is. Until a read describes the message, its id can say that it is thinking.
+  if (message.streaming === true && message.itemType === undefined && isThinkingItemId(message.id)) return false;
   return (
     message.author === "you" ||
     message.streaming === true ||
@@ -268,6 +271,7 @@ export interface AgentThreadViewProps {
   workers?: readonly BackgroundWorker[] | undefined;
   /** Controls at the start of the toolbar's end group, such as the model chip of the agent. */
   composerControls?: JSX.Element | undefined;
+  onStepEffort?: ((direction: 1 | -1) => boolean) | undefined;
   /** Hide the inline thread title row when the parent header already displays the active session title. */
   hideTitle?: boolean | undefined;
   /**
@@ -615,27 +619,38 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (!element || !list) return fades.stop;
     let lastTop = element.scrollTop;
     let lastHeight = element.scrollHeight;
-    // The scroll event of the view's own follow can come after more text, far from the new end (#5002).
-    // That follow moves the view down, so only a move up, with no shorter content, stops the follow.
+    const recordPosition = () => {
+      lastTop = element.scrollTop;
+      lastHeight = element.scrollHeight;
+    };
+    // The view records each of its own moves, so a move up with no shorter content is the reader's. A
+    // short one counts too: the next text would otherwise take the reader back to the end.
+    const readerMovedUp = () => element.scrollTop < lastTop && element.scrollHeight >= lastHeight;
     const onScroll = () => {
-      const { scrollTop, scrollHeight } = element;
-      if (scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
-      else if (scrollTop < lastTop && scrollHeight >= lastHeight) atEnd = false;
-      lastTop = scrollTop;
-      lastHeight = scrollHeight;
+      // The text can grow between the scroll and this event (#5002). The end that the reader saw counts.
+      const end = Math.min(element.scrollHeight, lastHeight) - element.clientHeight;
+      if (element.scrollTop >= end - RETURN_DISTANCE) atEnd = true;
+      else if (readerMovedUp()) atEnd = false;
+      recordPosition();
     };
     const follow = new ResizeObserver(() => {
       const anchor = olderAnchor;
       if (anchor && untrack(() => props.messages[0]?.id) !== anchor.firstId) {
         olderAnchor = undefined;
         element.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top;
+        recordPosition();
         return;
       }
-      if (atEnd) element.scrollTop = element.scrollHeight;
+      // The scroll event of the reader can come after this growth. A follow here would undo the scroll.
+      if (atEnd && readerMovedUp()) atEnd = false;
+      if (!atEnd) return;
+      element.scrollTop = element.scrollHeight;
+      recordPosition();
     });
     follow.observe(list);
     // A thread that opens at a message, such as a pin, stays at it.
     if (atEnd) element.scrollTop = element.scrollHeight;
+    recordPosition();
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       follow.disconnect();
@@ -1700,6 +1715,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onValueChange={props.onDraftChange}
               onPasteFiles={props.onPasteFiles}
               onOpenAttachment={props.onOpenDraftAttachment}
+              onStepEffort={props.onStepEffort}
               onSteer={props.surface?.editor?.onSteer}
               onSearchThreads={props.surface?.editor?.onSearchThreads}
               onCopyAttachments={props.surface?.editor?.onCopyAttachments}

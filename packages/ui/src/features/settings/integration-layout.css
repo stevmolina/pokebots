@@ -7,21 +7,21 @@
   width: var(--integration-tile);
   height: var(--integration-tile);
   place-items: center;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-surface-raised);
-  color: var(--openbot-text-primary);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-surface-raised);
+  color: var(--pokebots-text-primary);
 }
 
 .integration-logo-tile[data-size="lg"] {
   --integration-tile: 48px;
-  border-radius: var(--openbot-radius-lg);
+  border-radius: var(--pokebots-radius-lg);
 }
 
 .integration-logo-tile > svg {
   width: 55%;
   height: 55%;
-  stroke-width: var(--openbot-icon-stroke-lg);
+  stroke-width: var(--pokebots-icon-stroke-lg);
 }
 
 /* An app icon fills its tile. */
@@ -40,18 +40,18 @@
 }
 
 .integration-status {
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .integration-status-dot {
   width: 6px;
   height: 6px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: currentColor;
 }
 
 .integration-status[data-status="unavailable"] .integration-status-dot {
-  background: var(--openbot-transparent);
+  background: var(--pokebots-transparent);
   box-shadow: inset 0 0 0 1px currentColor;
 }
 
@@ -60,64 +60,64 @@
 /* One gap between every part of an integration page. */
 .integration-page {
   display: grid;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
 }
 
 .integration-detail-header {
   display: flex;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
 }
 
 .integration-detail-copy {
   display: grid;
   flex: 1;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   min-width: 0;
 }
 
 .integration-detail-title {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
 }
 
 /* A mark after the name, such as a shield, sits on the name's centre line. */
 .integration-detail-name {
   display: inline-flex;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
   align-items: center;
 }
 
 .integration-detail-actions {
   display: flex;
   flex: none;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 /* ------------------------------------------------ connect dialog */
 
 .integration-wizard {
   display: grid;
-  gap: var(--openbot-space-4);
-  padding: var(--openbot-space-6);
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-sheet);
-  box-shadow: var(--openbot-shadow-dialog);
+  gap: var(--pokebots-space-4);
+  padding: var(--pokebots-space-6);
+  border-radius: var(--pokebots-radius-xl);
+  background: var(--pokebots-bg-sheet);
+  box-shadow: var(--pokebots-shadow-dialog);
 }
 
 .integration-wizard-head {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   justify-items: center;
   text-align: center;
 }
 
 .integration-wizard-logos {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   align-items: center;
-  margin-bottom: var(--openbot-space-2);
+  margin-bottom: var(--pokebots-space-2);
 }
 
 .integration-wizard-app {
@@ -129,9 +129,9 @@
 .integration-wizard-link {
   width: 40px;
   height: 2px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background:
-    radial-gradient(circle, var(--openbot-accent) 0 1px, var(--openbot-transparent) 1.5px) 0 50% / 8px 2px repeat-x;
+    radial-gradient(circle, var(--pokebots-accent) 0 1px, var(--pokebots-transparent) 1.5px) 0 50% / 8px 2px repeat-x;
   animation: integration-wizard-flow 0.6s linear infinite;
 }
 
@@ -142,13 +142,13 @@
 }
 
 .integration-wizard-logos[data-link="connected"] .integration-wizard-link {
-  background: var(--openbot-success);
+  background: var(--pokebots-success);
   animation: none;
 }
 
 .integration-wizard-logos[data-link="broken"] .integration-wizard-link {
   background:
-    radial-gradient(circle, var(--openbot-border-strong) 0 1px, var(--openbot-transparent) 1.5px) 0 50% / 8px 2px
+    radial-gradient(circle, var(--pokebots-border-strong) 0 1px, var(--pokebots-transparent) 1.5px) 0 50% / 8px 2px
     repeat-x;
   animation: none;
 }
@@ -156,23 +156,23 @@
 /* The other app breathes while OpenBot waits for it. */
 .integration-wizard-target {
   display: inline-grid;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .integration-wizard-logos[data-link="connecting"] .integration-wizard-target {
-  animation: integration-wizard-pulse 1.8s var(--openbot-ease-out) infinite;
+  animation: integration-wizard-pulse 1.8s var(--pokebots-ease-out) infinite;
 }
 
 .integration-wizard-logos[data-link="connected"] .integration-wizard-target {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--openbot-success) 30%, var(--openbot-transparent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pokebots-success) 30%, var(--pokebots-transparent));
 }
 
 @keyframes integration-wizard-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--openbot-accent) 45%, var(--openbot-transparent));
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pokebots-accent) 45%, var(--pokebots-transparent));
   }
   100% {
-    box-shadow: 0 0 0 8px var(--openbot-transparent);
+    box-shadow: 0 0 0 8px var(--pokebots-transparent);
   }
 }
 
@@ -185,7 +185,7 @@
 
 .integration-wizard-body {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 /* A body whose parts are all hidden, such as a plugin dialog before a failure, takes no gap. */
@@ -195,33 +195,33 @@
 
 .integration-wizard-form {
   display: grid;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
 }
 
 .integration-wizard-foot {
   display: flex;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   justify-content: flex-end;
 }
 
 /* CopyButton draws its icon at full size; match the 14px icons of the other footer buttons. */
 .integration-wizard-foot .ui-button > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 /* Above the settings window the flow opens from. */
 .integration-dialog-backdrop {
-  z-index: calc(var(--openbot-layer-dialog) + 1);
+  z-index: calc(var(--pokebots-layer-dialog) + 1);
 }
 
 .integration-wizard-dialog {
   position: fixed;
   top: 50%;
   left: 50%;
-  z-index: calc(var(--openbot-layer-dialog) + 1);
-  width: min(440px, calc(100vw - var(--openbot-space-6) * 2));
-  max-height: calc(100dvh - var(--openbot-space-6) * 2);
+  z-index: calc(var(--pokebots-layer-dialog) + 1);
+  width: min(440px, calc(100vw - var(--pokebots-space-6) * 2));
+  max-height: calc(100dvh - var(--pokebots-space-6) * 2);
   overflow-y: auto;
   outline: 0;
   transform: translate(-50%, -50%);
@@ -229,13 +229,13 @@
 
 /* A page drawn in the dialog, such as a joined server's sign-in page, needs room to type in. */
 .integration-wizard-dialog[data-wide] {
-  width: min(720px, calc(100vw - var(--openbot-space-6) * 2));
+  width: min(720px, calc(100vw - var(--pokebots-space-6) * 2));
 }
 
 /* Over the Marketplace window and the menus it opens. Both portals are children of `body`, so the
    order of insertion alone cannot put this one on top. */
 :is(.integration-dialog-backdrop, .integration-wizard-dialog)[data-nested] {
-  z-index: calc(var(--openbot-layer-dialog-host) + 2);
+  z-index: calc(var(--pokebots-layer-dialog-host) + 2);
 }
 
 .integration-wizard-dialog h2 {
@@ -244,8 +244,8 @@
 
 .integration-dialog-close {
   position: absolute;
-  top: var(--openbot-space-3);
-  inset-inline-end: var(--openbot-space-3);
+  top: var(--pokebots-space-3);
+  inset-inline-end: var(--pokebots-space-3);
 }
 
 /* ------------------------------------------------ stepper */
@@ -253,7 +253,7 @@
 .integration-stepper {
   display: flex;
   align-items: center;
-  margin: 0 0 var(--openbot-space-2);
+  margin: 0 0 var(--pokebots-space-2);
   padding: 0;
   list-style: none;
 }
@@ -261,8 +261,8 @@
 .integration-step {
   display: flex;
   align-items: center;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The line to a step: quiet until the flow reaches that step, then it fills from the left. */
@@ -270,11 +270,11 @@
   display: block;
   width: 24px;
   height: 2px;
-  margin-inline: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-pill);
+  margin-inline: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-pill);
   background:
-    linear-gradient(to right, var(--openbot-success), var(--openbot-accent)) no-repeat,
-    var(--openbot-border-strong);
+    linear-gradient(to right, var(--pokebots-success), var(--pokebots-accent)) no-repeat,
+    var(--pokebots-border-strong);
   background-size:
     0% 100%,
     auto;
@@ -285,17 +285,17 @@
   background-size:
     100% 100%,
     auto;
-  animation: integration-step-fill 0.4s var(--openbot-ease-out);
+  animation: integration-step-fill 0.4s var(--pokebots-ease-out);
 }
 
 .integration-step + .integration-step[data-state="done"]::before {
   background:
-    linear-gradient(var(--openbot-success), var(--openbot-success)) no-repeat,
-    var(--openbot-border-strong);
+    linear-gradient(var(--pokebots-success), var(--pokebots-success)) no-repeat,
+    var(--pokebots-border-strong);
   background-size:
     100% 100%,
     auto;
-  animation: integration-step-fill 0.4s var(--openbot-ease-out);
+  animation: integration-step-fill 0.4s var(--pokebots-ease-out);
 }
 
 @keyframes integration-step-fill {
@@ -319,27 +319,27 @@
   width: 20px;
   height: 20px;
   place-items: center;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
-  font-size: var(--openbot-text-sm);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-pill);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--pokebots-weight-medium);
   line-height: 1;
 }
 
 .integration-step[data-state="current"] {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .integration-step[data-state="current"] .integration-step-index {
-  border-color: var(--openbot-accent);
-  background: var(--openbot-accent);
-  color: var(--openbot-text-on-accent);
+  border-color: var(--pokebots-accent);
+  background: var(--pokebots-accent);
+  color: var(--pokebots-text-on-accent);
 }
 
 .integration-step[data-state="done"] .integration-step-index {
-  border-color: var(--openbot-success);
-  color: var(--openbot-success);
+  border-color: var(--pokebots-success);
+  color: var(--pokebots-success);
 }
 
 /* ------------------------------------------------ card content */
@@ -347,24 +347,24 @@
 /* Content of a card that is not rows: a form, a list, information. One body, so no row divider cuts it. */
 .integration-card-body {
   display: grid;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-3) var(--openbot-space-4);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4);
 }
 
 /* A field in a card has the size of the buttons beside it, as in Server settings. */
 .integration-card-body :where(.ui-input) {
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 
 /* The last line of a card: what the rows above it mean. */
 .integration-card-note {
-  padding: var(--openbot-space-3) var(--openbot-space-4);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4);
 }
 
 /* On the card fill, the danger tone needs its text step for contrast. */
 .integration-card-note[data-tone="danger"] {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 /* ------------------------------------------------ disconnect dialog */
@@ -373,23 +373,23 @@
 .integration-effects {
   display: grid;
   margin: 0;
-  padding: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-surface);
+  padding: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-surface);
   list-style: none;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .integration-effects li {
   display: flex;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   align-items: center;
-  padding: var(--openbot-space-2);
+  padding: var(--pokebots-space-2);
 }
 
 .integration-effects li + li {
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
 }
 
 .integration-effect-icon {
@@ -398,29 +398,29 @@
   width: 28px;
   height: 28px;
   place-items: center;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-surface-raised);
-  color: var(--openbot-text-muted);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-bg-surface-raised);
+  color: var(--pokebots-text-muted);
 }
 
 .integration-effects .integration-effect-icon > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .integration-effects li[data-tone="danger"] .integration-effect-icon {
-  background: var(--openbot-danger-soft);
-  color: var(--openbot-danger-text);
+  background: var(--pokebots-danger-soft);
+  color: var(--pokebots-danger-text);
 }
 
 .integration-effects li[data-tone="success"] .integration-effect-icon {
-  background: var(--openbot-success-soft);
-  color: var(--openbot-success);
+  background: var(--pokebots-success-soft);
+  color: var(--pokebots-success);
 }
 
 /* The label on the soft danger fill reads the text step, as the shared confirmation does for contrast. */
 .integration-confirm.ui-button-variant-destructive {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 /* ------------------------------------------------ linked rows */
@@ -428,12 +428,12 @@
 /* The whole row opens the integration, as on Marketplace cards. Buttons in the row stay on top. */
 .integrations-hub-row {
   position: relative;
-  border-radius: var(--openbot-radius-md);
-  transition: background-color var(--openbot-duration-hover) var(--openbot-ease-out);
+  border-radius: var(--pokebots-radius-md);
+  transition: background-color var(--pokebots-duration-hover) var(--pokebots-ease-out);
 }
 
 .integrations-hub-row:has(> .integrations-hub-hitarea:hover) {
-  background: var(--openbot-hover);
+  background: var(--pokebots-hover);
 }
 
 .integrations-hub-hitarea {
@@ -445,22 +445,22 @@
   padding: 0;
   border: 0;
   border-radius: inherit;
-  background: var(--openbot-transparent);
+  background: var(--pokebots-transparent);
   cursor: pointer;
   transition: none;
 }
 
 .integrations-hub-hitarea:hover:not(:disabled):not([data-disabled]) {
-  background: var(--openbot-transparent);
+  background: var(--pokebots-transparent);
 }
 
 .integrations-hub-hitarea:focus-visible {
-  outline: 2px solid var(--openbot-border-focus);
+  outline: 2px solid var(--pokebots-border-focus);
   outline-offset: -2px;
 }
 
 .integrations-hub-actions {
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .integrations-hub-actions .ui-button {
@@ -469,10 +469,10 @@
 }
 
 .integrations-hub-chevron {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  margin: 0 var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  margin: 0 var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
 }
 
 /* Right to left, the arrow points the other way. */
@@ -482,7 +482,7 @@
 
 .integrations-face-stack {
   display: inline-flex;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   align-items: center;
 }
 
@@ -490,12 +490,12 @@
   display: inline-grid;
   min-width: 24px;
   height: 24px;
-  padding: 0 var(--openbot-space-1);
+  padding: 0 var(--pokebots-space-1);
   place-items: center;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-control);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-control);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .integrations-agent-face {
@@ -512,7 +512,7 @@
 
 /* In a list that also has agent faces, an icon stays in the middle of the same column, so the titles align. */
 .ui-item-group:has(.integrations-agent-face:not([data-size="sm"])) .ui-item-media > svg {
-  margin-inline: calc((32px - var(--openbot-icon-lg)) / 2);
+  margin-inline: calc((32px - var(--pokebots-icon-lg)) / 2);
 }
 
 /* An agent avatar stands low in its box. Lift it to the middle, as the marketplace avatar does. */
