@@ -2,7 +2,8 @@
 // Checks that the reader can scroll away from a reply that is still arriving, and from new messages
 // that arrive in a burst, in a running Storybook that renders the real agent chat and channel chat
 // against the preview mock. Read-only. Pass the URL that `bun run storybook` reports:
-// `bun scripts/chat-scroll-streaming-e2e.ts --storybook=http://localhost:6006 [--stories=burst,channel]`.
+// `bun scripts/chat-scroll-streaming-e2e.ts --storybook=http://localhost:6006 [--stories=burst,channel]
+// [--browser-executable=<path>]`.
 // The chat must follow new content while the reader is at the bottom, also after a sideways swipe, stay
 // at the bottom across growth while a turn runs, hold still after a short scroll up and after a long
 // one, follow again when the reader goes back to the bottom, hold still after a scroll up with the
@@ -53,7 +54,7 @@ const STORIES: StoryCase[] = [
   { id: "conversation-channel--reply-burst-while-reading-history", composer: AGENT_COMPOSER },
   { id: "conversation-channel--reply-burst-while-reading-long-history", composer: AGENT_COMPOSER },
 ];
-/* Enough growth for several reveal steps of a reply, several resizes of the thinking line, or several new rows. */
+/* Enough growth for several additions to a reply, several resizes of the thinking line, or several new rows. */
 const GROWTH = 400;
 const TOLERANCE = 2;
 /* The most frames in a row that a chat can be away from the bottom while it glides to a new message. */
@@ -649,7 +650,8 @@ async function checkReaderControl({ story, name, replyAway, scroll }: ReaderChec
 }
 
 mkdirSync(OUT, { recursive: true });
-const chrome = process.env.CI ? {} : { channel: "chrome" };
+const executablePath = option("browser-executable");
+const chrome = executablePath ? { executablePath } : process.env.CI ? {} : { channel: "chrome" };
 const browser = await chromium.launch({ ...chrome, args: ["--disable-smooth-scrolling"] });
 const smoothBrowser = await chromium.launch(chrome);
 const viewport = { width: 1200, height: 860 };

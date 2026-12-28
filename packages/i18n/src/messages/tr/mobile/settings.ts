@@ -174,7 +174,7 @@ export const messages = {
     "Ajanlar çalışırken ve dinlenirken avatarlarının yüzleri hareket eder. Kapalıyken yüzler sabit kalır, karşılama ekranındaki ve boş ana ekrandaki karakterler de süzülmeyi bırakır.",
   "mobile.settings.animations.textReveal": "Yanıtları canlandır",
   "mobile.settings.animations.textRevealFooter":
-    "Yanıt kelime kelime yazılır ve balonu yumuşakça büyür. Kapalıyken metin geldiği anda görünür.",
+    "Yanıtın yeni kelimeleri yavaşça belirir ve balonu yumuşakça büyür. Kapalıyken metin animasyonsuz görünür.",
   "mobile.settings.animations.searchTransitions": "Arama sonuçlarını canlandır",
   "mobile.settings.animations.searchTransitionsFooter":
     "Arama sonuçları ve arama mesajları değiştiğinde kısa bir bulanıklıkla belirip kaybolur. Hareket azaltıldığında yalnızca solarak değişir. Bu kapalıyken hemen değişir.",

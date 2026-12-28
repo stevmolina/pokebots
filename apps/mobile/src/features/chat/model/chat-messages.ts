@@ -1,6 +1,13 @@
 import type { AgentProviderRef } from "@pokebots/contracts/agent-providers";
 import { chatVisualReply } from "@pokebots/contracts/chat-visual";
-import { isNarrationItemId, showsNarration } from "@pokebots/contracts/conversation-narration";
+import {
+  isNarrationItemId,
+  isThinkingItemId,
+  mayBecomeSilentAnswer,
+  possiblyQuietTurns,
+  showsNarration,
+  streamingAnswerWaits,
+} from "@pokebots/contracts/conversation-narration";
 import { sortConversationMessages } from "@pokebots/contracts/conversation-order";
 import { itemTypeCountsAsUnread } from "@pokebots/contracts/conversation-read";
 import type {
@@ -462,6 +469,18 @@ function projectSubagents(message: ConversationMessage): ChatMessage | null {
   return { id: message.id, kind: "subagents", subagents: message.subagents };
 }
 
+/** Agent text that the host still writes. A plan, the subagents and a generation show while they run. */
+function streamsText(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    message.status === "streaming" &&
+    message.itemType !== CONVERSATION_PLAN_ITEM_TYPE &&
+    message.itemType !== CONVERSATION_SUBAGENTS_ITEM_TYPE &&
+    !message.imageGeneration &&
+    !message.videoGeneration
+  );
+}
+
 /** Reuse the item projected from the same host message, so memoized rows skip unchanged items. */
 function projectedMarker(
   cache: WeakMap<ConversationMessage, ChatMessage>,
@@ -521,12 +540,16 @@ export function sortedConversationMessages(messages: readonly ConversationMessag
  *
  * `accountUserId` is the reader's account. A host with no membership for its own user stamps
  * `local-user:<account>`, so that sender is also the reader when they read their own server.
+ *
+ * `activeTurnId` is the turn that runs. Its answers show as they arrive, except the text that waits
+ * until it is complete (`streamingAnswerWaits`), as on desktop.
  */
 export function projectChatMessages(
   messages: ConversationMessage[],
   memberId: string | null = null,
   accountUserId: string | null = null,
   progressUpdates?: ProgressUpdates,
+  activeTurnId?: string | null,
 ): ChatMessage[] {
   // A server that is still connecting has an empty membership, which names no reader.
   const reader = memberId || null;
@@ -538,6 +561,15 @@ export function projectChatMessages(
   const latestRuns = latestRoutineRunMessages(sorted);
   const answered = progressUpdates ? answerTimes(sorted) : undefined;
   const shownNotes = turnShownNotes();
+  const running = activeTurnId ?? null;
+  const quiet = running !== null && possiblyQuietTurns(sorted, (message) => message.author === "user").has(running);
+  const waits = (message: ConversationMessage) =>
+    streamsText(message) &&
+    ((message.itemType === undefined && isThinkingItemId(message.id)) ||
+      mayBecomeSilentAnswer(message.text) ||
+      (running !== null &&
+        message.turnId === running &&
+        (quiet || streamingAnswerWaits(message, progressUpdates !== undefined))));
   // As on desktop, only the agent's own output counts: not an exchange with a teammate or a routine marker.
   const replacedIds = replacedConversationPlans(
     sorted.map((message) => ({
@@ -677,6 +709,7 @@ export function projectChatMessages(
       });
       if (update) result.push(projectedMarker(projectedUpdates, message, () => progressBubble(message.id, message)));
     } else {
+      if (waits(message)) continue;
       const cached = projectedBubbles.get(message);
       const replaced = replacedIds.has(message.id);
       let bubble = cached?.readerKey === readerKey && cached.replaced === replaced ? cached.bubble : undefined;
@@ -1167,11 +1200,13 @@ export function projectChannelMessages(
   return messages
     .filter(
       (entry) =>
-        entry.message.questionPrompt ||
-        entry.message.imageGeneration ||
-        entry.message.videoGeneration ||
-        entry.message.text.trim() ||
-        entry.message.attachments?.length,
+        // As in an agent's chat: the start of an answer that the host can still remove waits.
+        !(entry.author.kind === "agent" && streamsText(entry.message) && mayBecomeSilentAnswer(entry.message.text)) &&
+        (entry.message.questionPrompt ||
+          entry.message.imageGeneration ||
+          entry.message.videoGeneration ||
+          entry.message.text.trim() ||
+          entry.message.attachments?.length),
     )
     .flatMap((entry) => {
       // In a shared room, a message of this person from another device has a different author ID.

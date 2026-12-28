@@ -175,7 +175,7 @@ export const messages = {
     "エージェントが作業中や待機中に、アバターの表情が動きます。オフにすると、表情は動かず、ようこそ画面と空のホーム画面のキャラクターも浮遊しなくなります。",
   "mobile.settings.animations.textReveal": "返信のアニメーション",
   "mobile.settings.animations.textRevealFooter":
-    "返信が一語ずつ表示され、吹き出しがなめらかに大きくなります。オフにすると、テキストは届いた時点で表示されます。",
+    "返信の新しい言葉がフェードインし、吹き出しがなめらかに大きくなります。オフにすると、テキストはアニメーションなしで表示されます。",
   "mobile.settings.animations.searchTransitions": "検索結果のアニメーション",
   "mobile.settings.animations.searchTransitionsFooter":
     "検索結果と検索メッセージは、変わるときに短いぼかしでフェードイン・フェードアウトします。動きを減らしているときはフェードのみです。オフにすると、すぐに切り替わります。",

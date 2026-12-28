@@ -171,6 +171,8 @@ const CHAT_PUSH_DURATION_MS = 280;
 const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 /** After a chat opens or loads, its first follows jump: the reader did not see the earlier place. */
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
+/** How long after the last streamed text of an answer the chat still follows at once. */
+const ANSWER_SETTLE_MS = 300;
 /** How long after a media load the chat follows the bottom at once: the layout that the load causes. */
 const MEDIA_SETTLE_MS = 150;
 /** The events after which a picture or a video can change its size in the transcript. */
@@ -1693,19 +1695,23 @@ export function createConversationViewScope(props: ConversationProps) {
     return true;
   }
   /**
-   * While a chat opens, and in the frame after an image or a video loads, the chat goes to the bottom
-   * at once. A picture from a joined server arrives seconds after its row, as a square box that then
-   * takes the picture's shape. A glide would show each of these changes as a move of the transcript.
+   * While a chat opens, while an answer shows as it arrives, and in the frame after an image or a video
+   * loads, the chat goes to the bottom at once. A glide would keep the new lines of an answer below the
+   * view. The last text comes with the end of its stream, so the follow stays at once a moment longer.
+   * A picture from a joined server arrives seconds after its row, as a square box that then takes the
+   * picture's shape. A glide would show each of these changes as a move of the transcript.
    */
   function followAtOnce(): boolean {
     const now = performance.now();
-    return now < chatGlideAfter || now < mediaSettleUntil;
+    if (scroll.answerStreams()) answerSettleUntil = now + ANSWER_SETTLE_MS;
+    return now < chatGlideAfter || now < mediaSettleUntil || now < answerSettleUntil;
   }
   /** True when a follow of this chat goes to the bottom at once, not with a glide. */
   function followJumps(element: HTMLDivElement): boolean {
     return followAtOnce() || element.scrollHeight - element.clientHeight - element.scrollTop > element.clientHeight;
   }
   let mediaSettleUntil = 0;
+  let answerSettleUntil = 0;
   function mediaLoaded(): void {
     mediaSettleUntil = performance.now() + MEDIA_SETTLE_MS;
   }

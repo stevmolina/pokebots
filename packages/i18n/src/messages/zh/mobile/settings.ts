@@ -166,7 +166,8 @@ export const messages = {
   "mobile.settings.animations.agentFacesFooter":
     "助手工作时和休息时，头像上的表情会动。关闭该选项后表情保持静止，欢迎页和空白主页上的角色也不再漂浮。",
   "mobile.settings.animations.textReveal": "回复打字动画",
-  "mobile.settings.animations.textRevealFooter": "回复会逐词显示，气泡平滑变大。关闭该选项后文字随到随显。",
+  "mobile.settings.animations.textRevealFooter":
+    "回复中的新文字会淡入显示，气泡平滑变大。关闭该选项后，文字直接显示，没有动画。",
   "mobile.settings.animations.searchTransitions": "搜索结果动画",
   "mobile.settings.animations.searchTransitionsFooter":
     "搜索结果和搜索消息变化时会带短促的模糊淡入淡出。开启减弱动效时只做淡入淡出。关闭该选项后立即切换。",

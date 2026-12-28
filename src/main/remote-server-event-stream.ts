@@ -1,3 +1,4 @@
+import { addDeltaItemType } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import type { HostAppearanceEvent } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@pokebots/contracts/team-protocol/host-update-v1";
 import type { LiveVoiceEvent } from "@pokebots/contracts/team-protocol/live-voice-v1";
@@ -808,6 +809,7 @@ export class RemoteEventStream {
             const event = decoded.event;
             // The frozen event codec leaves the skill name of a skill question out; the wire value has it.
             if (this.#advertises(serverId, SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(event, value);
+            addDeltaItemType(event, value);
             if (event.type === "team-identity") {
               this.#onServerIdentity(serverId, { serverName: event.serverName, logoVersion: event.logoVersion });
             } else if (event.type === "team-presence") {

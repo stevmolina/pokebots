@@ -53,6 +53,17 @@
 
 /* A new chat bubble rises 8px and grows from 97% as Grok Bot's do. The timing curve passes 100% a
    little and comes back, so the bubble settles with a small bounce. */
+@keyframes message-answer-in {
+  from {
+    opacity: 0.6;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes message-bubble-in {
   from {
     opacity: 0;
@@ -151,8 +162,7 @@
     transition: none;
   }
 
-  .agent-queue-panel-resize,
-  .message-content-resize {
+  .agent-queue-panel-resize {
     will-change: auto;
   }
 }

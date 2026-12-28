@@ -20,6 +20,10 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   isCompactRpcKey,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { isLatestAgentPage, isPageTag } from "@pokebots/contracts/team-protocol/conversation-page-reuse-v1";
 import {
   BROWSER_SIGN_IN_CAPABILITY,
@@ -1252,6 +1256,7 @@ export class TeamWebRtcHostPeer {
           frame = withUiBlockAutoAnswers(frame, event);
         if (this.#peerCapabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)) frame = withUiBlockVaultRequests(frame, event);
         if (this.#peerCapabilities.has(SKILL_LEARNING_CAPABILITY)) frame = withSkillSuggestionNames(frame, event);
+        if (this.#peerCapabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY)) frame = withDeltaItemType(frame, event);
       } catch {
         return;
       }

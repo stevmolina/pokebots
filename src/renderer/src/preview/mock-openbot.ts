@@ -1315,6 +1315,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   ): void {
     const snapshot = getSnapshot(event.agentId);
     snapshot.revision += 1;
+    // As on a host: a page read during the stream holds the text so far.
+    const message = snapshot.messages.findLast((entry) => entry.id === event.messageId);
+    if (message) message.text += event.delta;
     snapshots[event.agentId] = snapshot;
     emitAgentEvent({ ...event, type: "conversation-delta", revision: snapshot.revision });
   }

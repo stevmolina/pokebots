@@ -3,58 +3,27 @@ interface Reveal {
   skip: () => void;
 }
 
-const STREAM_WORD_INTERVAL_MS = 32;
-
-/** Bounds native animated nodes; bursts catch up instead of delaying the answer. */
+/**
+ * Bounds the native animated nodes of streamed text. Each word is readable when it arrives, so a word
+ * never waits for its fade: when too many words fade, the oldest one ends its fade at once.
+ */
 export function createStreamRevealPool(limit = 4) {
-  const waiting = new Set<Reveal>();
   const active = new Set<Reveal>();
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  function schedule() {
-    if (timer !== null || waiting.size === 0) return;
-    timer = setTimeout(() => {
-      timer = null;
-      // Never wait for an animation callback to admit the next word. A busy RN
-      // runtime can deliver that callback late even though its UI fade has finished.
-      if (active.size >= limit) {
-        const oldest = active.values().next().value;
-        if (oldest) {
-          active.delete(oldest);
-          oldest.skip();
-        }
-      }
-      for (const item of Array.from(waiting).slice(0, 1)) {
-        waiting.delete(item);
-        active.add(item);
-        item.start(() => {
-          active.delete(item);
-          schedule();
-        });
-      }
-      schedule();
-    }, STREAM_WORD_INTERVAL_MS);
-  }
   return {
     add(item: Reveal) {
-      waiting.add(item);
-      if (waiting.size > 10) {
-        for (const older of Array.from(waiting).slice(0, waiting.size - 10)) {
-          waiting.delete(older);
-          older.skip();
-        }
+      const oldest = active.size >= limit ? active.values().next().value : undefined;
+      if (oldest) {
+        active.delete(oldest);
+        oldest.skip();
       }
-      schedule();
+      active.add(item);
+      item.start(() => active.delete(item));
       return () => {
-        waiting.delete(item);
         active.delete(item);
-        schedule();
       };
     },
     clear() {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
-      for (const item of [...waiting, ...active]) item.skip();
-      waiting.clear();
+      for (const item of active) item.skip();
       active.clear();
     },
   };

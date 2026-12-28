@@ -805,7 +805,13 @@ const Conversation = createSimpleContext({
           joined.messageId === event.messageId &&
           event.revision > joined.revision
         ) {
-          joined = { ...joined, revision: event.revision, delta: joined.delta + event.delta };
+          const itemType = event.itemType ?? joined.itemType;
+          joined = {
+            ...joined,
+            revision: event.revision,
+            delta: joined.delta + event.delta,
+            ...(itemType ? { itemType } : {}),
+          };
           continue;
         }
         if (joined) applyDeltaNow(joined);
@@ -861,6 +867,7 @@ const Conversation = createSimpleContext({
             ...existing,
             body: cleanAgentMessageText(rawBody),
             streaming: true,
+            itemType: existing.itemType ?? event.itemType,
           });
           return;
         }
@@ -880,6 +887,7 @@ const Conversation = createSimpleContext({
           streaming: true,
           animate,
           kind: "text",
+          itemType: event.itemType,
         });
         appended = true;
         conversation.messages = [...messages, message];
@@ -1031,6 +1039,18 @@ const Conversation = createSimpleContext({
       return true;
     }
 
+    /**
+     * Text that streams during a read moves the chat past the page. The page still says what each message
+     * is that a text event made: an answer, which then shows as it arrives, or a note.
+     */
+    function describeStreamedMessages(page: ConversationPage): void {
+      const types = new Map(page.messages.map((message) => [message.id, message.itemType]));
+      updateConversation(page.agentId, (conversation) => {
+        for (const message of conversation.messages)
+          if (message.streaming === true && message.itemType === undefined) message.itemType = types.get(message.id);
+      });
+    }
+
     function applyConversationPage(
       page: ConversationPage,
       merge: "replace" | "older" | "latest",
@@ -1040,6 +1060,7 @@ const Conversation = createSimpleContext({
       if (page.revision < (conversations[page.agentId]?.revision ?? -1)) {
         // The page completes a chat that had streamed text only, so it takes the place of the saved copy.
         if (merge !== "older" && keepOlderHistoryPlace(page)) noteLiveChat(page.agentId, page.revision);
+        describeStreamedMessages(page);
         return false;
       }
       for (const message of page.messages) {

@@ -8,6 +8,7 @@ import {
   COMPACT_RPC_UNKNOWN_KEY_CODE,
   compressedRpcResult,
 } from "@pokebots/contracts/team-protocol/compact-rpc-v1";
+import { addDeltaItemType } from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import {
   decodeTeamProtocolSupportExpanded,
   teamCapabilitiesForProtocol,
@@ -2144,6 +2145,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       if (decoded.status === "known") {
         // The frozen event codec leaves the skill name of a skill question out; the wire frame has it.
         if (this.#sendsSkillSuggestionNames(hostId)) addSkillSuggestionNames(decoded.event, frame.payload);
+        addDeltaItemType(decoded.event, frame.payload);
         this.emit("event", hostId, decoded.event);
       }
       this.#lastEventSequence.set(hostId, frame.sequence);

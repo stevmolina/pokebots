@@ -425,6 +425,17 @@ export function createLandingDemoController(
       return;
     }
     run.settle = finish;
+    // As on a host: the message exists, with its type, before its text arrives.
+    putMessage(run, run.agentId, {
+      id,
+      turnId: run.turnId,
+      author: "assistant",
+      source: "assistant",
+      itemType: "final_answer",
+      text: "",
+      createdAt: now(),
+      status: "streaming",
+    });
     const chunks = splitIntoChunks(text);
     let index = 0;
     const streamNext = () => {

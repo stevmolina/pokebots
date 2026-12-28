@@ -1,3 +1,4 @@
+import { isThinkingItemId, possiblyQuietTurns, streamingAnswerWaits } from "@pokebots/contracts/conversation-narration";
 import { createScrollFades } from "@pokebots/ui/components/createScrollFades";
 import type { AgentMessage, ChatActionMarkerModel } from "@pokebots/ui/data";
 import type { RoutineRunToggleMarkerModel } from "@pokebots/ui/features/conversation/ChatActionMarker";
@@ -126,7 +127,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
   /*
    * In Natural, a member's progress notes show as its own messages, as in an agent chat: a member can
    * say "I'll check the shared folder first" and then answer. Each note waits until it is complete
-   * (`held`), so it enters as one bubble and does not grow.
+   * (`heldIds`), so it enters as one bubble and does not grow.
    */
   const progressRows = (thinking: AgentMessage): AgentMessage[] => {
     const channel = deps.props.channel;
@@ -137,7 +138,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       (row) => !answeredAt || !row.createdAt || row.createdAt <= answeredAt,
     );
   };
-  /** The agents that write in the channel now. Their text that still arrives waits until it is complete. */
+  /** The agents that write in the channel now. */
   const channelWriters = createMemo(() => new Set(deps.props.channel?.workers().map((worker) => worker.id) ?? []));
   /*
    * An agent chat can keep an answer "streaming" after its turn ends, as when a joined server misses
@@ -166,19 +167,49 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     for (const timer of endingTimers) clearTimeout(timer);
   });
   /*
-   * Only the text of a member that works waits. A view keeps the copy of an older message that it
+   * Only the text of a member that works can wait. A view keeps the copy of an older message that it
    * loaded, so a copy loaded while it streamed can stay "streaming" after its task ends (#4846), and
    * it must not stay hidden. In an agent chat, only the text of the turn that runs now, or that just
-   * ended, waits: an older answer that kept its "streaming" mark showed and hid at each turn (#10092).
-   * Text with no turn waits while any turn runs or ends, as before.
+   * ended, can wait: an older answer that kept its "streaming" mark showed and hid at each turn (#10092).
+   * Text with no turn can wait while any turn runs or ends, as before.
    */
-  const held = (message: AgentMessage): boolean =>
-    heldWhileWritten(message) &&
+  const writtenNow = (message: AgentMessage): boolean =>
+    streamsText(message) &&
     (deps.props.channel
       ? message.senderAgentId !== undefined && channelWriters().has(message.senderAgentId)
       : message.turnId === undefined
         ? Boolean(deps.props.activeTurnId) || endingTurnIds().size > 0
         : message.turnId === deps.props.activeTurnId || endingTurnIds().has(message.turnId));
+  const writtenMessages = createMemo(() => deps.props.messages.filter(writtenNow));
+  const quietTurns = createMemo(() => possiblyQuietTurns(deps.props.messages, (message) => message.author === "you"));
+  /*
+   * The messages whose text waits until it is complete. An answer shows as it arrives in both styles.
+   * `streamingAnswerWaits` lists the text that waits. An answer that the host can still fold under a
+   * routine run or a teammate's message waits too. Only the text that streams is read here, and the
+   * set changes only when a message starts or stops to wait, so a delta does not draw the list again.
+   */
+  const heldIds = createMemo(
+    () => {
+      const natural = deps.props.responseStyle === "natural";
+      // A channel gets each message from its host in full, so text with no type there is an answer.
+      const untyped = deps.props.channel ? "agentMessage" : undefined;
+      const waits = (message: AgentMessage) =>
+        streamingAnswerWaits({ id: message.id, itemType: message.itemType ?? untyped, text: message.body }, natural) ||
+        (message.turnId !== undefined && quietTurns().has(message.turnId));
+      return new Set(
+        writtenMessages()
+          .filter(waits)
+          .map((message) => message.id),
+      );
+    },
+    { equals: (before, after) => before.size === after.size && [...after].every((id) => before.has(id)) },
+  );
+  /** Whether an answer that shows still grows. */
+  const answerStreams = createMemo(() => writtenMessages().some((message) => !heldIds().has(message.id)));
+  const held = (message: AgentMessage): boolean =>
+    heldIds().has(message.id) ||
+    // Text that no page described stays out of the chat when its id says that it is thinking.
+    (message.itemType === undefined && streamsText(message) && isThinkingItemId(message.id));
   /* The quiet answers of a teammate update or request show under its marker, so they have no row of their own. */
   const updateAnswers = createMemo(() => teammateTurnAnswers(deps.props.messages));
   const foldedAnswerIds = createMemo(
@@ -204,11 +235,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const shown = deps.props.channel
       ? placeTurnRowsByTime(listed, turnRowsList)
       : placeUpdatesAfterSteers(listed, turnRowsList);
-    // Natural shows an agent's text once it is complete, as one bubble, while the activity line
-    // names the step. A bubble that grows as the text arrives moves the chat at each line.
-    const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
+    const readable = shown.filter((message) => !held(message));
     const questionTurnId = deps.props.channel ? undefined : deps.props.prompt?.turnId;
-    return summarizeHostedSiteMessages(withQuestionContext(complete, deps.props.messages, questionTurnId));
+    return summarizeHostedSiteMessages(withQuestionContext(readable, deps.props.messages, questionTurnId));
   });
   const routineRunTurns = createMemo(() => routineRunTurnMessages(deps.props.messages, shownMessages()));
   /*
@@ -291,8 +320,14 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const { held } = promptHold();
     const drawn = [
       ...placeRoutineRunTurns(summarizeRoutineRunMessages(shownMessages()), routineRunTurns(), openRoutineRuns()),
-      ...deps.pendingMessages(),
     ];
+    const pending = deps.pendingMessages();
+    // The answer can come before the page with the message that it answers. A turn that starts with
+    // agent text has no request in the chat yet, so the message that waits goes above that text.
+    const turnId = deps.props.channel ? undefined : deps.props.activeTurnId;
+    const first = turnId && pending.length ? drawn.findIndex((message) => message.turnId === turnId) : -1;
+    const beforeAnswer = drawn[first]?.author === "agent" && drawn[first]?.streaming === true;
+    drawn.splice(beforeAnswer ? first : drawn.length, 0, ...pending);
     return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
   });
   function toggleRoutineRun(marker: RoutineRunToggleMarkerModel): void {
@@ -601,6 +636,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     markUnreadMessages,
     jumpToUnreadMessages,
     jumpToLatestMessage,
+    answerStreams,
   };
 }
 
@@ -608,7 +644,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
 const STALE_STREAM_MS = 3_000;
 
 /** Agent text that the host still writes. A plan, the subagents, a card and an image show while they run. */
-function heldWhileWritten(message: AgentMessage): boolean {
+function streamsText(message: AgentMessage): boolean {
   return (
     message.author === "agent" &&
     message.streaming === true &&
@@ -617,9 +653,6 @@ function heldWhileWritten(message: AgentMessage): boolean {
     !message.videoGeneration
   );
 }
-
-/** The ids Claude and the ACP agents give a turn's thinking, beside its narration, as `REASONING_ID` in the backend. */
-const THINKING_ITEM_ID = /:(?:reasoning|thought(?::\d+)?)$/u;
 
 /**
  * The rows, with the agent's last words before the question that waits as a message at the end of
@@ -647,7 +680,7 @@ function lastNarration(thinking: AgentMessage): AgentMessage | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const id = thinking.itemIds?.[index];
     const body = items[index] ?? "";
-    if (!id || !body.trim() || THINKING_ITEM_ID.test(id)) continue;
+    if (!id || !body.trim() || isThinkingItemId(id)) continue;
     const createdAt = thinking.itemCreatedAt?.[index];
     return {
       id,

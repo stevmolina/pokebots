@@ -388,6 +388,7 @@ const agentMessageGalleryMessages: RendererAgentMessage[] = [
     ].join("\n"),
     time: "10:12",
     kind: "text",
+    itemType: "final_answer",
     turnId: "agent-gallery-stream",
     status: "streaming",
     streaming: true,
@@ -813,6 +814,7 @@ function StreamingWhileReadingHistoryConversation(props: {
     body: "",
     time: "10:01",
     kind: "text",
+    itemType: "final_answer",
     streaming: true,
   };
   Object.defineProperty(streamingMessage, "body", {
@@ -1783,6 +1785,7 @@ function ReplyBurstConversation(props: { args: Parameters<typeof Conversation>[0
         body: `Update ${index + 1}: I finished one more step of the release plan and noted its owner and date.`,
         time: "10:01",
         kind: "text",
+        itemType: "final_answer",
         ...(index === count() - 1 ? { streaming: true } : {}),
       }),
     );
@@ -2560,6 +2563,7 @@ const actionMarkerMessages: RendererAgentMessage[] = [
     body: "Publishing the summary now, then I will report the remaining open claim.",
     time: "22:51",
     kind: "text",
+    itemType: "final_answer",
     streaming: true,
   },
 ];
@@ -2811,11 +2815,12 @@ function NaturalSendLoopConversation(props: { args: Parameters<typeof Conversati
       setChat((current) => [
         ...current,
         {
-          id: `${id}:assistant`,
+          id: `${id}:reply`,
           author: "agent",
           body: reply.slice(0, 20),
           time: "10:02",
           kind: "text",
+          itemType: "final_answer",
           streaming: true,
         },
       ]),
@@ -2823,7 +2828,7 @@ function NaturalSendLoopConversation(props: { args: Parameters<typeof Conversati
     later(2200, () =>
       setChat((current) =>
         current.map((message) => {
-          if (message.id === `${id}:assistant`) return { ...message, body: reply, streaming: false };
+          if (message.id === `${id}:reply`) return { ...message, body: reply, streaming: false };
           if (message.id === `thinking:${id}`) return { ...message, streaming: false };
           return message;
         }),
@@ -2853,7 +2858,7 @@ function NaturalSendLoopConversation(props: { args: Parameters<typeof Conversati
   );
 }
 
-/** Send a message: it rises above the working face, and the reply comes as one bubble. */
+/** Send a message: it rises above the working face, and the reply shows as it arrives. */
 export const NaturalSendLoop: Story = {
   args: { messages: [], activeTurnId: null, queue: undefined, unreadCount: 0, firstUnreadMessageId: null },
   render: (storyArgs) => <NaturalSendLoopConversation args={storyArgs} historyRows={20} />,
@@ -3009,6 +3014,7 @@ export const TableWhileInThread: Story = {
           author: "agent",
           time: "10:01",
           kind: "text",
+          itemType: "final_answer",
           turnId: "sales-review",
           streaming: stage() < 2,
           body:

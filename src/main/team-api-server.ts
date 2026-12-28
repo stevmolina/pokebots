@@ -100,6 +100,10 @@ import { CLAUDE_USER_SETUP_CAPABILITY } from "@pokebots/contracts/team-protocol/
 import { CODEX_API_KEY_CAPABILITY } from "@pokebots/contracts/team-protocol/codex-api-key-v1";
 import { COMPUTER_LIVE_VIEW_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-live-view-v1";
 import { COMPUTER_MANAGEMENT_CAPABILITY } from "@pokebots/contracts/team-protocol/computer-management-v1";
+import {
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
+  withDeltaItemType,
+} from "@pokebots/contracts/team-protocol/conversation-delta-type-v1";
 import { CRM_CAPABILITY } from "@pokebots/contracts/team-protocol/crm-v1";
 import {
   AGENT_ADMIN_CAPABILITY,
@@ -2276,7 +2280,10 @@ export class TeamApiServer {
       const withVault = capabilities.has(TEAM_UI_BLOCK_VAULT_CAPABILITY)
         ? withUiBlockVaultRequests(answered, visible)
         : answered;
-      return capabilities.has(SKILL_LEARNING_CAPABILITY) ? withSkillSuggestionNames(withVault, visible) : withVault;
+      const withNames = capabilities.has(SKILL_LEARNING_CAPABILITY)
+        ? withSkillSuggestionNames(withVault, visible)
+        : withVault;
+      return capabilities.has(CONVERSATION_DELTA_TYPE_CAPABILITY) ? withDeltaItemType(withNames, visible) : withNames;
     }
     return encodeTeamProtocolV1CurrentEvent(visible, options);
   }
@@ -3931,6 +3938,7 @@ function eventProtocol(capabilities: ReadonlySet<string>): 1 | 4 | 5 | 6 | 7 | 8
 
 /** The capabilities that `#encodeProviderEvent` reads, besides the protocol. */
 const EVENT_ENCODING_CAPABILITIES = [
+  CONVERSATION_DELTA_TYPE_CAPABILITY,
   TEAM_REASONING_EFFORTS_CAPABILITY,
   "browser-secret-handoff",
   BROWSER_SIGN_IN_CAPABILITY,

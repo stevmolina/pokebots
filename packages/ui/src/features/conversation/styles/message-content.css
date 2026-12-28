@@ -697,27 +697,9 @@
   min-width: 0;
 }
 
-.message-content-resize[data-resizing="true"],
 .agent-queue-panel-resize[data-resizing="true"] {
   overflow: hidden;
   will-change: height;
-}
-
-/* Opacity only: a blur filter on text repaints every fading word on each frame. */
-.t-stream-w {
-  animation: t-stream-in var(--stream-fade) var(--stream-ease) both;
-}
-
-@keyframes t-stream-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .t-stream-w {
-    animation: none;
-  }
 }
 
 .message-entry-agent .ui-bubble:has(:is(.message-data-table-scroll, .message-code-block)) {

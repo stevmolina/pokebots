@@ -18,6 +18,19 @@ type ReadPage = (cursor?: string) => Promise<ConversationPage>;
 /** The size of the window that the store keeps for a chat that nobody reads. */
 const KEPT_MESSAGES = 50;
 
+function deltaMessage(event: Delta, text: string): ConversationMessage {
+  return {
+    id: event.messageId,
+    turnId: event.turnId,
+    author: "assistant",
+    source: "assistant",
+    text,
+    createdAt: event.createdAt,
+    status: "streaming",
+    ...(event.itemType ? { itemType: event.itemType } : {}),
+  };
+}
+
 /** In-memory chat windows. Only subscribers to a changed agent are notified. */
 export class MobileConversationStore {
   #entries = new Map<string, MobileConversation>();
@@ -26,6 +39,11 @@ export class MobileConversationStore {
   #deltas = new Map<string, Delta[]>();
   #cancelFrame: (() => void) | null = null;
   #olderLoads = new Map<string, symbol>();
+  /**
+   * The text that showed during a latest-page read, with the revision before it. The page can be older
+   * than this text, so the page takes each piece that is newer than itself again.
+   */
+  #liveDeltas = new Map<string, { base: number; applied: Delta[] }>();
   #loads = new Map<string, { promise: Promise<ConversationPage>; dirty: boolean; attach: boolean }>();
   /** The first message and the cursor of the last latest page, where a closed chat can be cut. */
   #latestPages = new Map<string, { firstId: string; pageInfo: ConversationPage["pageInfo"] }>();
@@ -97,6 +115,7 @@ export class MobileConversationStore {
     this.#indices.delete(agentId);
     this.#deltas.delete(agentId);
     this.#loads.delete(agentId);
+    this.#liveDeltas.delete(agentId);
     this.#olderLoads.delete(agentId);
     for (const listener of this.#listeners.get(agentId) ?? []) listener();
   }
@@ -118,6 +137,7 @@ export class MobileConversationStore {
   cancelRequests() {
     this.markStale();
     this.#loads.clear();
+    this.#liveDeltas.clear();
     this.#olderLoads.clear();
     for (const [id, entry] of this.#entries) {
       if (entry.olderLoading) this.#publish(id, { ...entry, olderLoading: false }, false);
@@ -186,7 +206,9 @@ export class MobileConversationStore {
     if (cursor) this.flush();
     const current = this.get(page.agentId);
     if (cursor && (!current || current.threadId !== page.threadId || current.pageInfo.olderCursor !== cursor)) return;
-    if (!cursor && current && page.revision < current.revision && !this.#cached.has(page.agentId)) return;
+    const live = cursor ? undefined : this.#liveDeltas.get(page.agentId);
+    if (!cursor && current && page.revision < (live?.base ?? current.revision) && !this.#cached.has(page.agentId))
+      return;
     if (!cursor) this.#cached.delete(page.agentId);
     const sameThread = current?.threadId === page.threadId;
     const indices = sameThread ? this.#indices.get(page.agentId) : undefined;
@@ -217,8 +239,21 @@ export class MobileConversationStore {
     else {
       messages = [...oldMessages.slice(0, first).filter((message) => !fetchedIds.has(message.id)), ...fetched];
     }
+    const newer = (live?.applied ?? []).filter(
+      (event) => event.revision > page.revision && event.threadId === page.threadId,
+    );
+    for (const event of newer) {
+      const index = messages.findLastIndex((message) => message.id === event.messageId);
+      const message = messages[index];
+      // A message that the page does not hold keeps its loaded copy, which has this text.
+      if (message && fetchedIds.has(message.id))
+        messages[index] = { ...message, text: message.text + event.delta, status: "streaming" };
+    }
+    const lastNewer = newer.at(-1);
+    if (live) live.base = page.revision;
     const next = replaceEqualDeep(current, {
       ...page,
+      ...(lastNewer ? { revision: lastNewer.revision, activeTurnId: lastNewer.turnId } : {}),
       ...(cursor && current ? { revision: current.revision, activeTurnId: current.activeTurnId } : {}),
       messages,
       references: { ...(retain ? current?.references : {}), ...page.references },
@@ -317,6 +352,7 @@ export class MobileConversationStore {
         .finally(() => {
           if (this.#loads.get(agentId) === load) {
             this.#loads.delete(agentId);
+            this.#liveDeltas.delete(agentId);
             // The held deltas apply after the page, also when the page is older than the window and changes nothing.
             if (this.#deltas.has(agentId)) this.flush();
           }
@@ -368,16 +404,25 @@ export class MobileConversationStore {
     this.#cancelFrame = null;
     const pending = this.#deltas;
     this.#deltas = new Map();
-    for (const [agentId, deltas] of pending) {
-      // A delta that arrives during a latest-page read waits for the page: the page gives a new
-      // message its itemType (such as commentary), and its revision tells which deltas are newer.
-      if (this.#loads.has(agentId)) {
-        const later = this.#deltas.get(agentId);
-        this.#deltas.set(agentId, later ? [...deltas, ...later] : deltas);
-        continue;
-      }
+    for (const [agentId, waiting] of pending) {
       const current = this.get(agentId);
       const indices = this.#indices.get(agentId);
+      let deltas = waiting;
+      // During a latest-page read, text of a loaded message shows at once. Text of a new message waits
+      // for the page, which gives the message its itemType (such as commentary), and the text after it
+      // waits too, so the order stays.
+      if (this.#loads.has(agentId)) {
+        const ready = this.isUpToDate(agentId)
+          ? deltas.findIndex((event) => !indices?.has(event.messageId) || event.threadId !== current?.threadId)
+          : 0;
+        const held = ready < 0 ? [] : deltas.slice(ready);
+        if (held.length) this.#deltas.set(agentId, [...held, ...(this.#deltas.get(agentId) ?? [])]);
+        deltas = ready < 0 ? deltas : deltas.slice(0, ready);
+        if (!deltas.length || !current) continue;
+        const live = this.#liveDeltas.get(agentId) ?? { base: current.revision, applied: [] };
+        live.applied.push(...deltas);
+        this.#liveDeltas.set(agentId, live);
+      }
       if (!current || !indices) continue;
       let revision = current.revision;
       let threadId = current.threadId;
@@ -402,19 +447,17 @@ export class MobileConversationStore {
           // A window around a searched message does not reach the newest messages.
           if (current.detached) continue;
           added = true;
-          messages.push({
-            id: messageId,
-            turnId: event.turnId,
-            author: "assistant",
-            source: "assistant",
-            text,
-            createdAt: event.createdAt,
-            status: "streaming",
-          });
+          messages.push(deltaMessage(event, text));
         } else {
           const message = messages[index];
           if (!message) throw new Error("The streamed message is missing.");
-          messages[index] = { ...message, text: message.text + text, status: "streaming" };
+          const itemType = message.itemType ?? event.itemType;
+          messages[index] = {
+            ...message,
+            text: message.text + text,
+            status: "streaming",
+            ...(itemType ? { itemType } : {}),
+          };
         }
       }
       if (added) {
