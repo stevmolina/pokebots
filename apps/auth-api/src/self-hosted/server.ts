@@ -5,6 +5,7 @@ import { createOpenBotLogger } from "@pokebots/logging";
 import { Effect, Result } from "effect";
 import { checkRemoteTicketSigning } from "../server/remote-control-plane";
 import type { WorkerBindings } from "../server/types";
+import { fetchApns } from "./apns-fetch";
 import { drainWaitUntil, setSelfHostedEnv, waitUntil } from "./cloudflare-workers";
 import { openSelfHostedD1 } from "./d1-sqlite";
 import { installSelfHostedLogging } from "./logging";
@@ -99,6 +100,7 @@ function buildBindings(
     MARKETPLACE_UPLOAD_RATE_LIMITER: createMemoryRateLimiter({ limit: 15, periodSeconds: 60 }),
     SITE_REPORT_RATE_LIMITER: createMemoryRateLimiter({ limit: 10, periodSeconds: 60 }),
     GITHUB_TOKEN_RATE_LIMITER: createMemoryRateLimiter({ limit: 60, periodSeconds: 60 }),
+    APNS_FETCH: fetchApns,
     LIVE_ACTIVITY_RATE_LIMITER: createMemoryRateLimiter({ limit: 60, periodSeconds: 60 }),
     FEEDBACK_RATE_LIMITER: createMemoryRateLimiter({ limit: 10, periodSeconds: 60 }),
   };
