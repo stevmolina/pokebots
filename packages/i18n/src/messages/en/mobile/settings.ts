@@ -173,7 +173,7 @@ export const messages = defineMessages("mobile.settings", {
     "Agent avatars move their faces while the agents work and rest. When this is off, the faces stay still, and the characters on the welcome and empty home screens stop floating.",
   "mobile.settings.animations.textReveal": "Animate replies",
   "mobile.settings.animations.textRevealFooter":
-    "A reply types out word by word, and its bubble grows smoothly. When this is off, the text shows as it arrives.",
+    "New words of a reply fade in, and its bubble grows smoothly. When this is off, the text shows with no animation.",
   "mobile.settings.animations.searchTransitions": "Animate search results",
   "mobile.settings.animations.searchTransitionsFooter":
     "Search results and search messages fade in and out with a short blur when they change. When motion is reduced, they only fade. When this is off, they change at once.",

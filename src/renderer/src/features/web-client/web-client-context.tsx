@@ -459,7 +459,7 @@ export function createWebWorkspace(
   let queueWaitsAgain = false;
   let queueListRunning: number | null = null;
   const readWrites = new Map<string, Promise<void>>();
-  /** The conversation reads in flight by agent, and the deltas that wait for them to finish. */
+  /** The latest-page reads in flight by agent. An older page never changes the live end of the chat. */
   const conversationReads = new Map<string, number>();
   const olderConversationReads = new Map<string, number>();
   /** The latest-page reads in flight, by agent. See `loadLatest`. */
@@ -470,9 +470,21 @@ export function createWebWorkspace(
   let prefetching: string | null = null;
   /** The newest read around a message for each agent. A newer jump or a return to the latest messages wins. */
   const aroundReads = new Map<string, number>();
-  /** The deltas that wait for the next frame, or for a read, with the generation that they came in. */
-  type QueuedDelta = { event: ConversationDeltaEvent; generation: number };
+  /**
+   * The deltas that wait for the next frame, or that came during a latest-page read, with the generation
+   * that they came in. `applied`: the loaded chat already shows it. See `applyLatestDeltas`.
+   */
+  type QueuedDelta = { event: ConversationDeltaEvent; generation: number; applied?: boolean };
   const heldDeltas = new Map<string, QueuedDelta[]>();
+  /**
+   * The last latest page of each agent, with its connection and the open that its read started in (null
+   * for a chat that was not open). Text that streamed after the page moves the chat on.
+   */
+  const latestPages = new Map<string, { generation: number; opened: number | null; revision: number }>();
+  const latestPage = (id: string) => {
+    const page = latestPages.get(id);
+    return page?.generation === generation ? page : undefined;
+  };
   let queuedDeltas: QueuedDelta[] = [];
   let cancelDeltaFrame: (() => void) | undefined;
   const hostEventListeners = new Set<(event: AgentEvent | TeamRealtimeEvent) => void>();
@@ -2127,6 +2139,7 @@ export function createWebWorkspace(
   /** `quiet`: an early read in the background. Its failure leaves the conversation as it is. */
   async function load(id: string, older = false, quiet = false) {
     const current = generation;
+    const opened = selectedId === id ? openCount : null;
     const previous = state.conversations[id];
     // The cursor of a trimmed conversation is after a gap until a latest read gives the host's cursor.
     // When that read failed, the next older load reads the latest page again.
@@ -2137,7 +2150,7 @@ export function createWebWorkspace(
     const before = older ? (previous?.page?.pageInfo.olderCursor ?? undefined) : undefined;
     if (older && (!before || olderConversationReads.get(id) === current)) return;
     if (older) olderConversationReads.set(id, current);
-    conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
+    if (!older) conversationReads.set(id, (conversationReads.get(id) ?? 0) + 1);
     if (older) {
       setState((draft) => {
         const item = draft.conversations[id];
@@ -2155,7 +2168,10 @@ export function createWebWorkspace(
         const item = draft.conversations[id];
         if (!item) return;
         const old = item.page?.threadId === page.threadId ? item.page : null;
-        if (old && page.revision < old.revision) return;
+        // Text that streamed during the read can move the chat past the page. The page is still newer than
+        // the last one, and the text after it follows below. A page from before the last one adds nothing.
+        const behind = old !== null && page.revision < old.revision;
+        if (!older && behind && page.revision < (latestPage(id)?.revision ?? old.revision)) return;
         // A trim or a latest read during this older read moved the cursor, so this page is not next.
         if (older && (item.trimmed || old?.pageInfo.olderCursor !== before)) return;
         // A trimmed conversation can be behind the host by more than one page, so its kept messages go.
@@ -2178,6 +2194,7 @@ export function createWebWorkspace(
         // A latest page that does not meet the loaded messages, after a long time with no connection,
         // replaces them: joined end to end, the two would hide the messages between with no sign.
         const pageIds = new Set(page.messages.map((message) => message.id));
+        const loadedIds = new Set((old?.messages ?? []).map((message) => message.id));
         const apart =
           merge === "latest" &&
           !around &&
@@ -2187,13 +2204,25 @@ export function createWebWorkspace(
           ...page,
           messages: around
             ? windowedSnapshotMessages(old?.messages ?? [], page.messages, { mode: "around", capped: true })
-            : mergeConversationPage(old?.messages ?? [], page.messages, apart ? "replace" : merge),
+            : mergeConversationPage(
+                old?.messages ?? [],
+                // The loaded copy of a message holds the text that streamed since, so an older page keeps it.
+                older ? page.messages.filter((message) => !loadedIds.has(message.id)) : page.messages,
+                apart ? "replace" : merge,
+              ),
           references: merge === "replace" ? page.references : { ...old?.references, ...page.references },
           pageInfo: merge === "latest" && !apart ? (old?.pageInfo ?? page.pageInfo) : page.pageInfo,
           // An older page has the thread's current revision but not its newest messages. The loaded
-          // newest messages keep their revision, so a delta held during this read still applies.
+          // newest messages keep their revision, so a delta that came during this read still applies.
           revision: older && old ? old.revision : page.revision,
+          ...(older && old ? { activeTurnId: old.activeTurnId } : {}),
         };
+        if (!older) {
+          latestPages.set(id, { generation, opened, revision: page.revision });
+          // The page of a read from before the open can miss text that streamed before the open. The text
+          // that came since then waits for the read of the open, or it would show with a gap.
+          if (opened === openCount) applyLatestDeltas(item, page.revision, heldDeltas.get(id) ?? [], pageIds);
+        }
         item.missingReferences = {
           ...(merge === "replace" ? {} : item.missingReferences),
           ...missingReplyOriginals(page),
@@ -2240,19 +2269,77 @@ export function createWebWorkspace(
           });
         }
       }
-      const reads = (conversationReads.get(id) ?? 1) - 1;
-      if (reads > 0) conversationReads.set(id, reads);
-      else {
-        conversationReads.delete(id);
-        const held = heldDeltas.get(id) ?? [];
-        heldDeltas.delete(id);
-        // The held deltas came before the queued ones, so they apply first.
-        if (held.length > 0) {
-          queuedDeltas = [...held, ...queuedDeltas];
-          cancelDeltaFrame ??= onNextFrame(flushDeltas);
-        }
-      }
+      if (!older) finishLatestRead(id);
     }
+  }
+  /** After the last latest-page read, the text that no page took applies, such as after a failed read. */
+  function finishLatestRead(id: string) {
+    const reads = (conversationReads.get(id) ?? 1) - 1;
+    if (reads > 0) {
+      conversationReads.set(id, reads);
+      return;
+    }
+    conversationReads.delete(id);
+    const held = heldDeltas.get(id);
+    heldDeltas.delete(id);
+    if (disposed || !held?.some((entry) => !entry.applied)) return;
+    let otherThread = false;
+    setState((draft) => {
+      const item = draft.conversations[id];
+      if (!item?.page) return;
+      const { threadId } = item.page;
+      otherThread = held.some((entry) => entry.generation === generation && entry.event.threadId !== threadId);
+      applyLatestDeltas(item, latestPage(id)?.revision ?? -1, held);
+    });
+    if (otherThread && id === selectedId) void refresh();
+  }
+  /**
+   * Applies the text that came during a latest-page read. `pageIds` are the messages that a page at
+   * `revision` just wrote: they take each later piece again. All other messages take only the pieces
+   * that they do not show, so no text is lost and none shows two times.
+   */
+  function applyLatestDeltas(
+    item: WebConversation,
+    revision: number,
+    entries: readonly QueuedDelta[],
+    pageIds?: ReadonlySet<string>,
+  ) {
+    const value = item.page;
+    if (!value) return;
+    const shown = new Set(value.messages.map((message) => message.id));
+    for (const entry of entries) {
+      const { event } = entry;
+      if (entry.generation !== generation || event.threadId !== value.threadId || event.revision <= revision) continue;
+      // A message that the page dropped and does not hold comes back with all of its text.
+      if (entry.applied && !pageIds?.has(event.messageId) && shown.has(event.messageId)) {
+        value.revision = Math.max(value.revision, event.revision);
+        continue;
+      }
+      appendDelta(item, event);
+      entry.applied = true;
+    }
+  }
+  function appendDelta(item: WebConversation, event: ConversationDeltaEvent) {
+    const value = item.page;
+    if (!value) return;
+    // The streamed message is at the end of the page.
+    const message = value.messages.findLast((entry) => entry.id === event.messageId);
+    if (message) {
+      message.text += event.delta;
+      message.status = "streaming";
+    } else if (item.around) return;
+    else
+      value.messages.push({
+        id: event.messageId,
+        turnId: event.turnId,
+        author: "assistant",
+        source: "assistant",
+        text: event.delta,
+        createdAt: event.createdAt,
+        status: "streaming",
+      });
+    value.revision = Math.max(value.revision, event.revision);
+    value.activeTurnId = event.turnId;
   }
   /**
    * Queues streamed text for the selected conversation. Each frame applies the queued text in one
@@ -2264,57 +2351,44 @@ export function createWebWorkspace(
     cancelDeltaFrame ??= onNextFrame(flushDeltas);
   }
   /**
-   * Appends the queued text to the selected conversation without a read. A delta that arrives during
-   * a read waits for it: the page read may already hold the text, and its revision tells which
-   * deltas are newer. A delta for another thread asks for a read.
+   * Appends the queued text to the selected conversation without a read. During a latest-page read, text
+   * of a loaded message still shows at once, and the page takes each piece that is newer than itself
+   * (`applyLatestDeltas`). Text of a new message waits for the page, which says whether it is an answer
+   * or a step, and so does all text until the first page of this open. A delta for another thread asks for a read.
    */
   function flushDeltas() {
     cancelDeltaFrame?.();
     cancelDeltaFrame = undefined;
     const queued = queuedDeltas;
     queuedDeltas = [];
-    const ready: ConversationDeltaEvent[] = [];
-    for (const entry of queued) {
-      const { event } = entry;
-      // A new connection or a closed chat reads its conversation again.
-      if (disposed || entry.generation !== generation || event.agentId !== selectedId) continue;
-      if (conversationReads.has(event.agentId)) {
-        const held = heldDeltas.get(event.agentId);
-        if (held) held.push(entry);
-        else heldDeltas.set(event.agentId, [entry]);
-      } else ready.push(event);
-    }
+    // A new connection or a closed chat reads its conversation again.
+    const ready = queued.filter(
+      (entry) => !disposed && entry.generation === generation && entry.event.agentId === selectedId,
+    );
     if (ready.length === 0) return;
     let otherThread = false;
     // The checks read the draft: a page that a read just wrote is not visible outside it until a flush.
     setState((draft) => {
-      for (const event of ready) {
+      for (const entry of ready) {
+        const { event } = entry;
+        const reading = conversationReads.has(event.agentId);
+        if (reading) {
+          const held = heldDeltas.get(event.agentId);
+          if (held) held.push(entry);
+          else heldDeltas.set(event.agentId, [entry]);
+        }
         const item = draft.conversations[event.agentId];
         const value = item?.page;
         if (!value) continue;
         if (value.threadId !== event.threadId) {
-          otherThread = true;
+          otherThread ||= !reading;
           continue;
         }
         if (event.revision <= value.revision) continue;
-        // The streamed message is at the end of the page.
-        const message = value.messages.findLast((entry) => entry.id === event.messageId);
-        if (message) {
-          message.text += event.delta;
-          message.status = "streaming";
-        } else if (item.around) continue;
-        else
-          value.messages.push({
-            id: event.messageId,
-            turnId: event.turnId,
-            author: "assistant",
-            source: "assistant",
-            text: event.delta,
-            createdAt: event.createdAt,
-            status: "streaming",
-          });
-        value.revision = event.revision;
-        value.activeTurnId = event.turnId;
+        if (reading && latestPage(event.agentId)?.opened !== openCount) continue;
+        if (reading && !value.messages.some((message) => message.id === event.messageId)) continue;
+        appendDelta(item, event);
+        entry.applied = true;
       }
     });
     if (otherThread) void refresh();

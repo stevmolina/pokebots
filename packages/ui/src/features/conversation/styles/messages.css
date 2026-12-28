@@ -140,6 +140,11 @@
   .message-entry-animated.message-entry-user {
     animation: message-sent-in 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
+
+  /* The text of an agent is readable from the first frame of its bubble. */
+  .message-entry-animated.message-entry-agent {
+    animation-name: message-answer-in;
+  }
 }
 
 .message-entry-agent {

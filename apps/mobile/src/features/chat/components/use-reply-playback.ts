@@ -2,21 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { createReplyReveal } from "../model/reply-reveal";
 import { REPLY_FLUSH_AFTER_MS, replyFlushes, replyWordDelay } from "../model/reply-reveal";
 
+/** The clock of the reply haptics. The text does not wait for it: all received words show at once. */
 export interface ReplyPlayback {
+  /** How many words of each reply the haptics played. */
   progress: Map<string, number>;
   id: string;
   enabled: boolean;
   complete: boolean;
   onWord: (word: string, index: number) => void;
-  /** The complete reply showed its remaining words at once. */
+  /** The haptics of the remaining words of a complete reply became one knock. */
   onFlush: () => void;
   onComplete: () => void;
 }
 
 export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, playback?: ReplyPlayback) {
-  const [visible, setVisible] = useState(() =>
-    playback?.enabled ? (playback.progress.get(playback.id) ?? 0) : plan.words.length,
-  );
   const [flushed, setFlushed] = useState(false);
   const callbacks = useRef(playback);
   const currentPlan = useRef(plan);
@@ -29,7 +28,6 @@ export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, pla
   const progress = playback?.progress;
   useEffect(() => {
     if (enabled) return;
-    setVisible(plan.words.length);
     if (id && progress) progress.set(id, plan.words.length);
   }, [enabled, id, progress, plan.words.length]);
   useEffect(() => {
@@ -42,8 +40,7 @@ export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, pla
     const started = Date.now();
     const tick = () => {
       const words = currentPlan.current.words;
-      // The host already has the whole reply, as desktop shows it. After a short start of
-      // playback, do not make the reader wait for the rest.
+      // The host already has the whole reply. Do not tap for a long time after its text shows.
       if (
         callbacks.current?.complete &&
         Date.now() - started >= REPLY_FLUSH_AFTER_MS &&
@@ -51,7 +48,6 @@ export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, pla
       ) {
         position = words.length;
         progress.set(id, position);
-        setVisible(position);
         setFlushed(true);
         callbacks.current.onFlush();
         return;
@@ -63,19 +59,18 @@ export function useReplyPlayback(plan: ReturnType<typeof createReplyReveal>, pla
           return;
         }
         // Keep one clock while the provider streams. Incoming chunks must not
-        // reset the next reveal and starve playback during rapid updates.
+        // reset the next word and starve the haptics during rapid updates.
         timer = setTimeout(tick, 32);
         return;
       }
       position += 1;
       played = true;
       progress.set(id, position);
-      setVisible(position);
       callbacks.current?.onWord(word, position - 1);
       timer = setTimeout(tick, position < words.length ? replyWordDelay(word) : 180);
     };
     timer = setTimeout(tick, 32);
     return () => clearTimeout(timer);
   }, [enabled, id, progress]);
-  return { tokens: enabled ? plan.at(visible) : plan.at(plan.words.length), flushed };
+  return { flushed };
 }

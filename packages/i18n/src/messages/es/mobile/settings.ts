@@ -179,7 +179,7 @@ export const messages = {
     "Los avatares de los agentes mueven la cara mientras los agentes trabajan y descansan. Si esta opción está desactivada, las caras se quedan quietas y los personajes de la pantalla de bienvenida y de la pantalla de inicio vacía dejan de flotar.",
   "mobile.settings.animations.textReveal": "Animar respuestas",
   "mobile.settings.animations.textRevealFooter":
-    "Una respuesta se escribe palabra por palabra y su burbuja crece de forma fluida. Si esta opción está desactivada, el texto aparece a medida que llega.",
+    "Las palabras nuevas de una respuesta aparecen con un fundido y su burbuja crece de forma fluida. Si esta opción está desactivada, el texto aparece sin animación.",
   "mobile.settings.animations.searchTransitions": "Animar resultados de búsqueda",
   "mobile.settings.animations.searchTransitionsFooter":
     "Los resultados y los mensajes de la búsqueda aparecen y desaparecen con un breve desenfoque cuando cambian. Con el movimiento reducido, solo se desvanecen. Si está desactivado, cambian al instante.",

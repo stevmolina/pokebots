@@ -175,7 +175,7 @@ export const messages = {
     "Gli avatar degli agenti muovono il volto mentre gli agenti lavorano e riposano. Se è disattivato, i volti restano fermi e i personaggi della schermata di benvenuto e della home vuota smettono di fluttuare.",
   "mobile.settings.animations.textReveal": "Anima le risposte",
   "mobile.settings.animations.textRevealFooter":
-    "Una risposta viene scritta parola per parola e il suo fumetto cresce con fluidità. Se è disattivato, il testo appare man mano che arriva.",
+    "Le nuove parole di una risposta appaiono in dissolvenza e il suo fumetto cresce con fluidità. Se è disattivato, il testo appare senza animazione.",
   "mobile.settings.animations.searchTransitions": "Anima i risultati di ricerca",
   "mobile.settings.animations.searchTransitionsFooter":
     "Quando cambiano, i risultati e i messaggi di ricerca compaiono e scompaiono con una breve sfocatura. Con il movimento ridotto, si dissolvono soltanto. Quando l'opzione è disattivata, cambiano subito.",

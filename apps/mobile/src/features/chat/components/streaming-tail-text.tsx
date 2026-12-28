@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text, type TextStyle } from "react-native";
+import type { TextStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -32,6 +32,8 @@ const REVEAL_TIMING = {
 // A nested text has no native view on Android, so each frame of a word's fade lays out and draws
 // its whole paragraph again, and the paragraph flickers. There each word shows at once.
 const WORD_FADE = !isAndroid;
+/** The part of its opacity that new text has in its first frame. It is readable from then on. */
+const FIRST_OPACITY = 0.6;
 
 export function StreamRevealProvider({ children }: PropsWithChildren) {
   const [pool] = useState(() => createStreamRevealPool());
@@ -45,17 +47,18 @@ interface TextProps {
   style: TextStyle;
 }
 
-function FadingWord({ text, type, style, onDone }: TextProps & { onDone: () => void }) {
-  const progress = useSharedValue(0);
+function FadingWord({ text, type, style, active, onDone }: TextProps & { active: boolean; onDone: () => void }) {
+  const progress = useSharedValue(FIRST_OPACITY);
   const color = String(style.color);
   useEffect(() => {
+    if (!active) return;
     progress.set(
       withTiming(1, REVEAL_TIMING, (finished) => {
         if (finished) scheduleOnRN(onDone);
       }),
     );
     return () => cancelAnimation(progress);
-  }, [onDone, progress]);
+  }, [active, onDone, progress]);
   // Nested native text uses color; view opacity would break inline text layout.
   const revealStyle = useAnimatedStyle(() => ({
     color: interpolateColor(progress.get(), [0, 1], ["transparent", color]),
@@ -103,14 +106,12 @@ const RevealedWord = memo(function RevealedWord({
     if (phase === "done") onSettled(end);
   }, [phase, end, onSettled]);
   if (phase === "done") return props.text;
-  if (phase === "waiting")
-    return <Text style={[CHAT_TEXT_STYLES[props.type], props.style, { color: "transparent" }]}>{props.text}</Text>;
-  return <FadingWord {...props} onDone={onDone} />;
+  return <FadingWord {...props} active={phase === "active"} onDone={onDone} />;
 });
 
 export function StreamingBlock({ children, enabled }: PropsWithChildren<{ enabled: boolean }>) {
   const { phase, onDone } = useRevealSlot(enabled);
-  const opacity = useSharedValue(enabled ? 0 : 1);
+  const opacity = useSharedValue(enabled ? FIRST_OPACITY : 1);
   useEffect(() => {
     if (phase === "active") {
       opacity.set(
@@ -119,7 +120,7 @@ export function StreamingBlock({ children, enabled }: PropsWithChildren<{ enable
         }),
       );
     } else {
-      opacity.set(phase === "done" ? 1 : 0);
+      opacity.set(phase === "done" ? 1 : FIRST_OPACITY);
     }
     return () => cancelAnimation(opacity);
   }, [phase, opacity, onDone]);

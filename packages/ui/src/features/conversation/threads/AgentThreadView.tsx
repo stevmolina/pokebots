@@ -1,4 +1,5 @@
 import { limitedQuoteText } from "@pokebots/contracts/chat-tag-references";
+import { isThinkingItemId } from "@pokebots/contracts/conversation-narration";
 import type {
   AgentApproval,
   AgentQueueWait,
@@ -122,6 +123,8 @@ const NEAR_SCROLL_VIEWS = 2;
  */
 function shownInThread(message: AgentMessage): boolean {
   if (message.kind === "thinking" || message.kind === "memory-changes") return false;
+  // A text event does not say what it is. Until a read describes the message, its id can say that it is thinking.
+  if (message.streaming === true && message.itemType === undefined && isThinkingItemId(message.id)) return false;
   return (
     message.author === "you" ||
     message.streaming === true ||

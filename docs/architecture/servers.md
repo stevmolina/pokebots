@@ -1175,7 +1175,11 @@ higher limit lets start. `openbot status` shows the limit that runs.
 `host-personality-v1` reads and sets how the agents of a server talk while they work
 (`openbot-server-personality-v1.json`, Server settings → Personality). `natural`, the default, tells
 the agents to send short updates between their steps, and the chat shows them as messages.
-`classic` keeps the earlier prompt, and the chat keeps those updates in the steps. Any member reads
+`classic` keeps the earlier prompt, and the chat keeps those updates in the steps. In both styles, an
+answer shows as it arrives. A progress note shows when it is complete. Some text waits until it is
+complete (`streamingAnswerWaits` in `packages/contracts/src/conversation-narration.ts`): a message that
+no page described yet, the start of a silent marker, an answer that the host can still make quiet, and,
+in `natural`, text of a provider that names a note only when its next step starts. Any member reads
 the style, so each client knows what to show; only an owner or admin changes it. A change unloads the
 agents' threads, so the next turn uses the new prompt. A host without the capability reads as
 `classic`. Other clients see a change when they open the server again.

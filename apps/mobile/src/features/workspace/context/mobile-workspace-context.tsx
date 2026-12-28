@@ -369,9 +369,9 @@ const NO_AGENTS: MobileAgent[] = [];
  */
 const FIRST_CONNECTION_WAIT_MS = 5_000;
 /**
- * How often streamed text reaches an open chat. Each change makes the chat do its work over all of
- * its messages, and a reply shows its words at their own pace (`useReplyPlayback`), so a change on
- * each frame costs the phone much and shows nothing more.
+ * The shortest time between two changes of an open chat by streamed text. Each change makes the chat do
+ * its work over all of its messages, and a host sends the text of a reply each 100 ms. Text that comes
+ * after a pause does not wait.
  */
 const STREAM_FLUSH_MS = 100;
 const EMPTY_SERVER: MobileServer = {
@@ -539,14 +539,19 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   );
   const activeServerIdRef = useRef(activeServerId);
   activeServerIdRef.current = activeServerId;
-  const conversationStore = useMemo(
-    () =>
-      new MobileConversationStore((flush) => {
-        const timer = setTimeout(flush, STREAM_FLUSH_MS);
-        return () => clearTimeout(timer);
-      }),
-    [],
-  );
+  const conversationStore = useMemo(() => {
+    let flushedAt = 0;
+    return new MobileConversationStore((flush) => {
+      const timer = setTimeout(
+        () => {
+          flushedAt = Date.now();
+          flush();
+        },
+        Math.min(STREAM_FLUSH_MS, Math.max(0, flushedAt + STREAM_FLUSH_MS - Date.now())),
+      );
+      return () => clearTimeout(timer);
+    });
+  }, []);
   useEffect(() => () => conversationStore.dispose(), [conversationStore]);
   const workspaceCache = useMemo(() => {
     // In render, before the effects of the drawer and the cache read below, so the drawer values of

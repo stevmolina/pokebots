@@ -1765,10 +1765,6 @@ export function ConversationTimeline() {
                             before={stepsInRow() ? stepChips() : undefined}
                             actionsBeside={actionsBeside()}
                             animate={animateEntrance}
-                            // Natural shows a message once it is complete, in an agent chat and in a channel.
-                            // Its bubble enters with all of its text, so the height does not grow while the
-                            // words fade in, and a complete answer does not look as if it still arrives.
-                            textAtOnce={props.responseStyle === "natural"}
                             agents={mentionable()}
                             skills={installedSkills()}
                             referencedMessage={referencedMessage()}

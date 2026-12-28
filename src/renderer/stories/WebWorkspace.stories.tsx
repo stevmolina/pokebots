@@ -59,6 +59,7 @@ const meta = {
     accountFetch,
     onSessionCheck: async () => {},
     onLogout: async () => {},
+    accountSwitcher: { listSavedAccounts: async () => [], switchAccount: async () => {}, addAccount: () => {} },
     createRuntime: createMockWebRuntime,
     language: "system",
     onChangeLanguage: () => {},

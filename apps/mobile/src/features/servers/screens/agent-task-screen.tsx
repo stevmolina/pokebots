@@ -260,7 +260,7 @@ function AgentTaskChat({
     () =>
       conversation.data
         ? withQuestionContext(
-            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates),
+            projectChatMessages(conversation.data.messages, memberId, accountUserId, progressUpdates, activeTurnId),
             activeTurnId,
           )
         : NO_MESSAGES,

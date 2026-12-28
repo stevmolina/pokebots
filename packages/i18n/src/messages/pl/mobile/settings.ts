@@ -184,7 +184,7 @@ export const messages = {
     "Awatary agentów poruszają twarzami, gdy agenci pracują i odpoczywają. Gdy to jest wyłączone, twarze są nieruchome, a postacie na ekranie powitalnym i pustym ekranie głównym przestają się unosić.",
   "mobile.settings.animations.textReveal": "Animuj odpowiedzi",
   "mobile.settings.animations.textRevealFooter":
-    "Odpowiedź pojawia się słowo po słowie, a jej dymek płynnie rośnie. Gdy to jest wyłączone, tekst pojawia się w miarę napływania.",
+    "Nowe słowa odpowiedzi pojawiają się płynnie, a jej dymek płynnie rośnie. Gdy to jest wyłączone, tekst pojawia się bez animacji.",
   "mobile.settings.animations.searchTransitions": "Animuj wyniki wyszukiwania",
   "mobile.settings.animations.searchTransitionsFooter":
     "Wyniki i komunikaty wyszukiwania pojawiają się i znikają z krótkim rozmyciem, gdy się zmieniają. Gdy ruch jest ograniczony, tylko się przenikają. Gdy to jest wyłączone, zmieniają się od razu.",
