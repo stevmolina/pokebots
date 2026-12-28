@@ -6,6 +6,12 @@ services:
     # image.
     image: openbot-vps:current
     pull_policy: never
+    # The server wins processor and disk time over other containers when the machine is busy. These are
+    # weights, not limits: an idle machine gives the same speed as before. Default: 1024 and 500.
+    cpu_shares: 4096
+    # Linux uses the disk weight only with the BFQ scheduler or with io.cost on. Without them it does nothing.
+    blkio_config:
+      weight: 900
     volumes:
       # Updates from the app: OpenBot writes requests, and root on the host writes the state.
       - /var/lib/openbot-vps-update/requests:/var/lib/openbot-update/requests
