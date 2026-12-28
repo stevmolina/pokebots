@@ -96,10 +96,11 @@ export function runnerFailureText(status: number, bodyText: string): string {
 export interface RunnerRequestOptions {
   timeoutMs?: number;
   appVersion?: string | null;
+  signal?: AbortSignal | undefined;
 }
 
 async function readRunnerResponse(response: Response, path: string): Promise<DynamicRecord> {
-  const text = await response.text().catch(() => "");
+  const text = response.ok ? await response.text() : await response.text().catch(() => "");
   if (response.ok) {
     if (!text) return {};
     let parsed: unknown;
@@ -140,7 +141,7 @@ export async function postRunnerJson(
         headers: runnerHeaders(token, options.appVersion ?? null),
         body: JSON.stringify(body),
         redirect: "error",
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
       });
     } catch (error) {
       if (error instanceof RunnerHomeError) throw error;
@@ -215,7 +216,7 @@ export async function pollRunnerOnce(
         headers: runnerHeaders(token, options.appVersion ?? null),
         body: "{}",
         redirect: "error",
-        signal: controller.signal,
+        signal: options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal,
       });
     } catch (error) {
       if (error instanceof RunnerHomeError) throw error;
@@ -251,7 +252,11 @@ export function runnerSendEffect(
   options: RunnerRequestOptions = {},
 ): Effect.Effect<DynamicRecord, RemoteWorkflowError> {
   return Effect.tryPromise({
-    try: () => postRunnerJson(homeUrl, token, path, body, options),
+    try: (signal) =>
+      postRunnerJson(homeUrl, token, path, body, {
+        ...options,
+        signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal,
+      }),
     catch: (cause) => new RemoteWorkflowError({ cause }),
   });
 }
