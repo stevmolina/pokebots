@@ -2,13 +2,14 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, type ViewInstance } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import Animated from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UsageSegments } from "@/features/agents/components/usage-segments";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
 import { AndroidBlurTarget } from "@/shared/components/android-header-blur";
-import { LargeTitleBar, useLargeTitleScroll } from "@/shared/components/large-title";
+import { LargeTitleBar, type LargeTitleScroll, useLargeTitleScroll } from "@/shared/components/large-title";
 import { haptics } from "@/shared/lib/haptics";
+import { isIOS } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { HostStatus } from "../components/host-status";
 import { PullRequestCommentBar } from "../components/pull-request-comment-bar";
@@ -131,7 +132,14 @@ export function PullRequestScreen() {
       style={{ flex: 1 }}
       className="bg-sheet"
     >
-      {pull ? <PullRequestHeader pull={pull} write={write} params={{ serverId, pull: key }} /> : null}
+      {pull && store ? (
+        <PullRequestHeader
+          pull={pull}
+          write={write}
+          params={{ serverId, pull: key }}
+          onMerge={async (method) => void haptics.notification((await store.merge(key, method)) ? "success" : "error")}
+        />
+      ) : null}
       <View className="flex-1 bg-sheet">
         <AndroidBlurTarget target={blurTarget} surface="sheet">
           <Animated.FlatList
@@ -151,6 +159,8 @@ export function PullRequestScreen() {
             keyExtractor={(row) => row.key}
             renderItem={renderItem}
             initialNumToRender={20}
+            // A line of code is short, so the default window mounts hundreds of rows.
+            windowSize={7}
             ListHeaderComponent={
               pull && store ? (
                 <>
@@ -188,11 +198,31 @@ export function PullRequestScreen() {
             }
           />
         </AndroidBlurTarget>
-        <LargeTitleBar scroll={scroll} title={pull?.title ?? ""} surface="sheet" blurTarget={blurTarget} />
+        <LargeTitleBar scroll={scroll} title={pull?.title ?? ""} surface="sheet" blurTarget={blurTarget}>
+          {isIOS ? <CodeBarSurface scroll={scroll} /> : null}
+        </LargeTitleBar>
       </View>
       {pull && store && page === "activity" && write ? (
         <PullRequestCommentBar onSend={(body) => store.comment(key, body)} />
       ) : null}
     </KeyboardAvoidingView>
+  );
+}
+
+/** The iOS bar has only a soft blur. Code under it would mix with the small title, so the surface comes in with it. */
+function CodeBarSurface({ scroll }: { scroll: LargeTitleScroll }) {
+  const { scrolled, titleHeight, headerHeight } = scroll;
+  const style = useAnimatedStyle(() => {
+    const height = titleHeight.get();
+    return {
+      opacity: height > 0 ? interpolate(scrolled.get(), [height - 32, height], [0, 1], Extrapolation.CLAMP) : 0,
+    };
+  });
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="absolute inset-x-0 top-0 bg-sheet"
+      style={[{ height: headerHeight }, style]}
+    />
   );
 }

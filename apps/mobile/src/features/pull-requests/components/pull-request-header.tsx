@@ -1,5 +1,5 @@
 import { checkoutCommand } from "@pokebots/team-client/pull-request-model";
-import type { PullRequest } from "@pokebots/team-client/pull-request-types";
+import type { PullRequest, PullRequestMergeMethod } from "@pokebots/team-client/pull-request-types";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack } from "expo-router";
 import EllipsisVertical from "lucide-react-native/icons/ellipsis-vertical";
@@ -13,12 +13,14 @@ import { toolbarMenuItems } from "@/shared/components/toolbar-menu-items";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
-import { type PullRequestMenuItem, pullRequestMenu } from "../model/pull-request-actions";
+import { confirmMerge, MERGE_LABELS } from "../model/confirm-merge";
+import { OTHER_MERGES, type PullRequestMenuItem, pullRequestMenu } from "../model/pull-request-actions";
 
 const ITEMS = {
   edit: { label: "common.edit", image: "pencil" },
   request: { label: "pulls.reviewers", image: "person.badge.plus" },
   label: { label: "pulls.labels", image: "tag" },
+  methods: { label: "pulls.methods", image: "arrow.triangle.pull" },
   checkout: { label: "pulls.checkout", image: "doc.on.doc" },
   github: { label: "pulls.github", image: "link" },
 } as const satisfies Record<PullRequestMenuItem, { label: string; image: string }>;
@@ -28,17 +30,28 @@ export function PullRequestHeader({
   pull,
   write,
   params,
+  onMerge,
 }: {
   pull: PullRequest;
   write: boolean;
   params: { serverId: string; pull: string };
+  onMerge: (method: PullRequestMergeMethod) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
   const foreground = String(useCSSVariable("--pokebots-text-primary"));
   const actions = useMemo(
     () =>
-      pullRequestMenu(pull, write).map((id): MenuAction => ({ id, title: t(ITEMS[id].label), image: ITEMS[id].image })),
+      pullRequestMenu(pull, write).map(
+        (id): MenuAction => ({
+          id,
+          title: t(ITEMS[id].label),
+          image: ITEMS[id].image,
+          ...(id === "methods"
+            ? { subactions: OTHER_MERGES.map((method) => ({ id: method, title: t(MERGE_LABELS[method]) })) }
+            : {}),
+        }),
+      ),
     [pull, write, t],
   );
   async function copy() {
@@ -54,7 +67,9 @@ export function PullRequestHeader({
     }
   }
   const run = (id: string) => {
-    if (id === "checkout") void copy();
+    const method = OTHER_MERGES.find((candidate) => candidate === id);
+    if (method) confirmMerge(t, pull.title, method, () => onMerge(method));
+    else if (id === "checkout") void copy();
     else if (id === "github") openMessageLink(pull.url);
     else {
       void haptics.impact("soft");

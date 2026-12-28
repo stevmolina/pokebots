@@ -89,12 +89,12 @@ it("hides the changes that the host refuses, but still lets the person ask the b
   });
   expect(pullRequestActions(sample({ mergeable: "conflicts" }), false).main).toBe("resolve");
   expect(pullRequestMenu(sample(), false)).toEqual(["checkout", "github"]);
-  expect(pullRequestMenu(sample(), true)).toEqual(["edit", "request", "label", "checkout", "github"]);
+  expect(pullRequestMenu(sample(), true)).toEqual(["edit", "request", "label", "methods", "checkout", "github"]);
 });
 
 it("offers no edit on an older host, which sends no reviewers", () => {
   const { reviewers: _none, ...older } = sample();
-  expect(pullRequestMenu(older, true)).toEqual(["checkout", "github"]);
+  expect(pullRequestMenu(older, true)).toEqual(["methods", "checkout", "github"]);
 });
 
 it("takes back only a requested person", () => {

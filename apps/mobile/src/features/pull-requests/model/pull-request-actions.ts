@@ -22,11 +22,19 @@ export function pullRequestActions(pull: PullRequest, write: boolean): PullReque
   return { main: null, second: null };
 }
 
-export type PullRequestMenuItem = "edit" | "request" | "label" | "checkout" | "github";
+export type PullRequestMenuItem = "edit" | "request" | "label" | "methods" | "checkout" | "github";
+
+/** The other ways to merge, in the "…" menu while the main button can merge. */
+export const OTHER_MERGES = ["merge", "rebase"] as const;
 
 /** The items of the "…" menu. The host decides who can edit, and an older host cannot edit at all. */
 export function pullRequestMenu(pull: PullRequest, write: boolean): PullRequestMenuItem[] {
-  return [...(pullRequestEditable(pull, write) ? (["edit", "request", "label"] as const) : []), "checkout", "github"];
+  return [
+    ...(pullRequestEditable(pull, write) ? (["edit", "request", "label"] as const) : []),
+    ...(pullRequestActions(pull, write).main === "merge" ? (["methods"] as const) : []),
+    "checkout",
+    "github",
+  ];
 }
 
 /** What the bot reads for each request, the same as on desktop. `words` is the translated request. */
