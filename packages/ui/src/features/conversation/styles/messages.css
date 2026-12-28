@@ -2223,7 +2223,7 @@ button.chat-action-target:active,
  */
 .message-entry-user.message-entry-actions-beside
   .message-shell
-  > .message-action-row:has(.pending-send-status:not([data-view="none"])) {
+  > .message-action-row:has(.pending-send-status:not([data-view="none"]), .steer-wait-status) {
   order: 1;
   flex-basis: 100%;
   justify-content: flex-end;

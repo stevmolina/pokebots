@@ -330,6 +330,8 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               onCancelReply={() => threadComposer.setReply(draftKey(), null)}
               queue={threadQueue.view(current().thread.task, draftKey())}
               queueWait={chatQueueWait(view.queueWaits, current().agent.id, current().thread.task.id)}
+              steerWaits={view.steerWaits}
+              onSendSteerNow={view.onSendSteerNow}
               awaiting={awaiting()}
               selectionActions={selectionActions(current().thread)}
               pendingSends={pendingView.pendingSends}

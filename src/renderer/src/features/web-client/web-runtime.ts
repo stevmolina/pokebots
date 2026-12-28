@@ -13,6 +13,7 @@ import type {
   AgentQueueWait,
   AgentRuntimeSnapshot,
   AgentStatus,
+  AgentSteerWaits,
   AgentWaitsSnapshot,
   AttachmentSummary,
   AvatarImageInput,
@@ -50,6 +51,7 @@ import type {
   RespondToPromptInput,
   Routine,
   RoutineRun,
+  SendSteerNowInput,
   ServerNotificationLevel,
   SetAgentHiddenInput,
   SetAgentNotificationLevelInput,
@@ -128,6 +130,10 @@ import {
   decodeAgentQueueWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import {
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_ROUTES,
@@ -519,6 +525,10 @@ export interface WebWorkspaceRuntime {
   activeQueues(agentIds: string[]): Promise<AgentActiveQueues>;
   /** The messages that wait for their turn, on a host with `agent-queue-waits-v1`. */
   queueWaits(): Promise<{ waits: AgentQueueWait[]; now: string }>;
+  /** The steered messages that a running turn did not read yet, on a host with `agent-steer-waits-v1`. */
+  steerWaits(): Promise<AgentSteerWaits>;
+  /** Ends the running step, so the agent reads a waiting message now, on a host with `agent-steer-waits-v1`. */
+  sendSteerNow(input: SendSteerNowInput): Promise<void>;
   editQueue(input: EditQueuedMessageInput): Promise<QueueSnapshot>;
   cancelQueued(input: CancelQueuedMessageInput): Promise<void>;
   steerQueued(input: SteerQueuedMessageInput): Promise<void>;
@@ -1985,6 +1995,8 @@ export function createWebWorkspaceRuntime(
     queue: (id) => teamApi("GET", TEAM_API_ROUTES.agent.queue(id), (value) => queueSnapshot(id, value)),
     activeQueues: (agentIds) => teamApi("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, { agentIds }),
     queueWaits: () => teamApi("GET", AGENT_QUEUE_WAITS_ROUTES.read, decodeAgentQueueWaitsResponse),
+    steerWaits: () => teamApi("GET", AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse),
+    sendSteerNow: (input) => teamApi("POST", AGENT_STEER_WAITS_ROUTES.sendNow, () => undefined, { ...input }),
     editQueue: ({ agentId, ...edit }) =>
       teamApi("POST", TEAM_API_ROUTES.agent.queueEdit(agentId), (value) => queueSnapshot(agentId, value), edit),
     cancelQueued: (input) =>

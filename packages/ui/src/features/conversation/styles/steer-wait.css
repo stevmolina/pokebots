@@ -1,0 +1,32 @@
+/* The line of a message that the agent did not read yet: muted, under the bubble, at its end. */
+.steer-wait-status {
+  display: flex;
+  /* After the actions of the row, which show on hover, so the line ends where the bubble ends. */
+  order: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
+}
+
+.steer-wait-label {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--pokebots-space-1);
+}
+
+.steer-wait-label > svg {
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  flex: none;
+}
+
+.steer-wait-action {
+  color: var(--pokebots-text-secondary);
+  font-size: inherit;
+}

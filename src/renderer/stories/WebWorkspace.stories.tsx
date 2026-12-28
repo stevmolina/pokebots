@@ -43,6 +43,7 @@ import { MOCK_HOSTED_SERVER_CATALOG } from "../src/preview/mock-hosted-servers";
 import { createMockOpenBot } from "../src/preview/mock-openbot";
 import { createMockWebRuntime, mockWebRuntimeFor } from "../src/preview/mock-web-runtime";
 import { AGENT_ID, TABS_KEY, THREAD_OPTIONS } from "./agent-threads-fixtures";
+import { steerWaitOptions } from "./steer-wait-fixtures";
 import "../src/features/web-client/web-client.css";
 
 /** The account service: the marketplace catalog is a mock, and other routes go to the network. */
@@ -75,6 +76,14 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Connected: Story = {};
+
+const steerWaitRuntime: WebRuntimeFactory = (_accountId, events) =>
+  mockWebRuntimeFor(createMockOpenBot(steerWaitOptions()), events);
+
+/** A message sent while a long step runs, on a host with `agent-steer-waits-v1`. */
+export const SteerWaiting: Story = {
+  args: { createRuntime: steerWaitRuntime },
+};
 
 /** The Marketplace page, opened on an app by a `/app?plugin=<slug>` link. */
 export const MarketplaceApp: Story = {

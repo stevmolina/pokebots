@@ -8,6 +8,7 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimeSnapshot,
   AgentStatus,
+  AgentSteerWait,
   AttachmentSummary,
   BrowserControlState,
   BrowserTab,
@@ -36,6 +37,7 @@ import type {
 import {
   canAdministerServer,
   localQueueWaits,
+  localSteerWaits,
   openExchangesOutside,
   queueWaitsFromQueues,
   withModelSources,
@@ -46,6 +48,7 @@ import {
   type AgentActiveQueues,
 } from "@pokebots/contracts/team-protocol/agent-active-queues-v1";
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import {
   AGENT_COLORS_CAPABILITY,
   AGENT_HIDDEN_CAPABILITY,
@@ -249,6 +252,8 @@ interface WebWorkspaceState {
   queues: Record<string, QueueSnapshot>;
   /** The waiting messages that a host with `agent-queue-waits-v1` gave. */
   queueWaits: AgentQueueWait[];
+  /** The steered messages that a running turn did not read yet, from a host with `agent-steer-waits-v1`. */
+  steerWaits: AgentSteerWait[];
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
   prompts: Array<Extract<AgentEvent, { type: "prompt" }>>;
   /** The latest progress detail of each agent's running turn. */
@@ -373,6 +378,7 @@ export function createWebWorkspace(
     lastMainMessageAt: {},
     queues: {},
     queueWaits: [],
+    steerWaits: [],
     approvals: [],
     prompts: [],
     progress: {},
@@ -458,6 +464,8 @@ export function createWebWorkspace(
   const queueListPending = new Set<string>();
   let queueWaitsRunning: number | null = null;
   let queueWaitsAgain = false;
+  let steerWaitsRunning: number | null = null;
+  let steerWaitsAgain = false;
   let queueListRunning: number | null = null;
   const readWrites = new Map<string, Promise<void>>();
   /** The latest-page reads in flight by agent. An older page never changes the live end of the chat. */
@@ -790,6 +798,7 @@ export function createWebWorkspace(
         if (event.type === "status") applyHostStatus(event.status);
         if (event.type === "runtime-snapshot") {
           loadQueueWaits();
+          loadSteerWaits();
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
             draft.lastMainMessageAt = Object.fromEntries(
@@ -936,6 +945,7 @@ export function createWebWorkspace(
           loadQueues(event.agents.flatMap((agent) => (state.queues[agent.id] ? [] : [agent.id])));
         }
         if (event.type === "queue-waits-changed") loadQueueWaits();
+        if (event.type === "steer-waits-changed") loadSteerWaits();
         if (event.type === "queue-changed") {
           const { snapshot } = event;
           queueRevisions.set(snapshot.agentId, (queueRevisions.get(snapshot.agentId) ?? 0) + 1);
@@ -1368,6 +1378,7 @@ export function createWebWorkspace(
             draft.lastMainMessageAt = {};
             draft.queues = {};
             draft.queueWaits = [];
+            draft.steerWaits = [];
             draft.approvals = [];
             draft.contextStates = {};
             draft.backgroundWork = {};
@@ -1515,6 +1526,7 @@ export function createWebWorkspace(
       draft.lastMainMessageAt = {};
       draft.queues = {};
       draft.queueWaits = [];
+      draft.steerWaits = [];
       draft.selectedId = null;
       draft.approvals = [];
       draft.contextStates = {};
@@ -1737,6 +1749,7 @@ export function createWebWorkspace(
         draft.conversations = cachedConversations;
         draft.queues = cached.queues;
         draft.queueWaits = [];
+        draft.steerWaits = [];
         draft.hiddenIds = cached.hiddenIds;
         draft.sidebarLayout = cached.sidebarLayout;
         draft.userHiddenAgents = cached.userHiddenAgents;
@@ -1769,6 +1782,7 @@ export function createWebWorkspace(
           draft.conversations = {};
           draft.queues = {};
           draft.queueWaits = [];
+          draft.steerWaits = [];
           draft.hiddenIds = [];
         }
         if (!keepWorkspace) {
@@ -2011,6 +2025,7 @@ export function createWebWorkspace(
       // The other queues only give the sidebar its marks.
       loadQueues(agents.flatMap((agent) => (agent.id === first?.id ? [] : [agent.id])));
       loadQueueWaits();
+      loadSteerWaits();
     } catch (error) {
       releaseFirstScreen();
       if (disposed || current !== generation) return;
@@ -2508,6 +2523,32 @@ export function createWebWorkspace(
       }
     })();
   }
+  /** Reads the steered messages that wait on a running step. A call during a read waits for one more read. */
+  function loadSteerWaits(): void {
+    if (!state.capabilities.includes(AGENT_STEER_WAITS_CAPABILITY)) return;
+    if (steerWaitsRunning === generation) {
+      steerWaitsAgain = true;
+      return;
+    }
+    const current = generation;
+    steerWaitsRunning = current;
+    void (async () => {
+      try {
+        do {
+          steerWaitsAgain = false;
+          const read = await runtime.steerWaits();
+          if (disposed || current !== generation) return;
+          setState((draft) => {
+            draft.steerWaits = localSteerWaits(read);
+          });
+        } while (steerWaitsAgain);
+      } catch {
+        // The next event or connect reads them again.
+      } finally {
+        if (steerWaitsRunning === current) steerWaitsRunning = null;
+      }
+    })();
+  }
   /** Sends one queue change for the selected agent. The host then sends the new queue as an event. */
   function changeQueue(change: (agentId: string) => Promise<void>) {
     const id = selectedId;
@@ -2702,6 +2743,7 @@ export function createWebWorkspace(
       receiveChatColors(chatColors);
       loadQueues(agents.map((agent) => agent.id));
       loadQueueWaits();
+      loadSteerWaits();
       loadReads();
       if (!selectedId && agents[0]) await select(agents[0].id);
       await refresh();
@@ -3037,6 +3079,8 @@ export function createWebWorkspace(
         }),
       );
     },
+    sendSteerNow: ({ agentId, deliveryId, turnId }: AgentSteerWait) =>
+      runtime.sendSteerNow({ agentId, deliveryId, expectedTurnId: turnId }),
     reorderQueue: (deliveryIds: string[]) => changeQueue((agentId) => runtime.reorderQueue({ agentId, deliveryIds })),
     async updateQueued(
       deliveryId: string,

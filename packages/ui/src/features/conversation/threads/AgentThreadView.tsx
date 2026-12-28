@@ -3,6 +3,7 @@ import { isThinkingItemId } from "@pokebots/contracts/conversation-narration";
 import type {
   AgentApproval,
   AgentQueueWait,
+  AgentSteerWait,
   AgentTask,
   AgentTaskHold,
   AttachmentSummary,
@@ -93,6 +94,7 @@ import { children, createEffect, createMemo, createSignal, For, onCleanup, onSet
 import { type BackgroundWorker, BackgroundWorkers } from "../BackgroundWorkers";
 import { createComposerRowsResize } from "../createComposerRowsResize";
 import { QueueWaitStatus } from "../QueueWaitStatus";
+import { SteerWaitStatus } from "../SteerWaitStatus";
 import {
   scrollToUnreadBoundary,
   UnreadMessagesBanner,
@@ -220,6 +222,10 @@ const AGENT_NAME_MARKER = "\u0000";
 export interface AgentThreadViewProps {
   /** What the host says about the message of this thread that waits for its turn. */
   queueWait?: AgentQueueWait | undefined;
+  /** The steered messages that a running turn did not read yet. */
+  steerWaits?: readonly AgentSteerWait[] | undefined;
+  /** Ends the running step, so the agent reads the waiting message now. */
+  onSendSteerNow?: ((wait: AgentSteerWait) => Promise<void>) | undefined;
   /** Null for a new thread: its first message starts it. */
   task: AgentTask | null;
   /** The new thread, after its first message left and before the host has it. `task` is null then. */
@@ -1428,7 +1434,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             const id = message().replyToMessageId;
                             if (id) showMessage(id);
                           }}
-                          actions={messageActions(message())}
+                          actions={
+                            <>
+                              <Show when={props.steerWaits?.find((wait) => wait.deliveryId === message().id)}>
+                                {(wait) => <SteerWaitStatus wait={wait()} onSendNow={props.onSendSteerNow} />}
+                              </Show>
+                              {messageActions(message())}
+                            </>
+                          }
                           steps={stepsInRow() ? stepsDisclosure() : undefined}
                           actionTime={props.channel !== undefined || props.compactMessageActions === false}
                           actionsBeside={

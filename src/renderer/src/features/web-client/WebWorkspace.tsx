@@ -5619,6 +5619,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   messageFocusRequest={messageFocusRequest()}
                   queue={workspace.state.selectedId ? workspace.state.queues[workspace.state.selectedId] : undefined}
                   queueWaits={workspace.queueWaits()}
+                  steerWaits={workspace.state.steerWaits}
+                  onSendSteerNow={workspace.sendSteerNow}
                   browserRuntime={workspace.runtime.browser}
                   browserTabs={workspace.state.browserTabs}
                   activeBrowserTabId={workspace.state.activeBrowserTabId}

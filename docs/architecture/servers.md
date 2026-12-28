@@ -826,6 +826,15 @@ text. A client moves `since` to its own clock with `now`, and reads again after 
 connect. With a host without the capability, a client shows Queued with no reason from the released
 queue data (`agent-active-queues-v1`, agent's own chat only) and from the side thread state.
 
+### Steered messages that wait on a step
+
+`agent-steer-waits-v1` adds `GET /v1/agent-steer-waits`, `POST /v1/agent-steer-waits/send-now` and the
+event `steer-waits-changed`, which has no data. The answer is `{ waits, now }` for the agents that the
+member can send a message to: the agent, the side thread, the delivery, the turn and the time since when
+the message waits. It has no message text. Send now needs the `chat` level of the agent, as a steer does,
+and stops nothing when the agent read the message meanwhile. With a host without the capability, a client
+shows no status and no action. `scripts/team-api-routes-e2e.ts` checks the routes and the event.
+
 ### Browser control and page state
 
 The frozen `browser-changed` event and `GET /v1/browser/tabs` drop unknown tab keys in released

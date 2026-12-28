@@ -82,6 +82,7 @@ export const messages = defineMessages("error.team", {
   "error.team.routinePauseReasonsUnsupported": "This connection cannot show why a routine is paused.",
   "error.team.activeQueuesUnsupported": "This connection cannot show the queues of all agents.",
   "error.team.queueWaitsUnsupported": "This connection cannot show the waiting messages.",
+  "error.team.steerWaitsUnsupported": "This connection cannot send a waiting message now.",
   "error.team.routinesOnceUnsupported": "This connection cannot save routines that run once.",
   "error.team.routineRunCommandUnsupported": "This connection cannot give the run command of a routine.",
   "error.team.threadQueueUnsupported": "This connection cannot show the queue of a side thread.",

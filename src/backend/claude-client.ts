@@ -47,6 +47,7 @@ import {
 } from "./agent/plan-updates";
 import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./agent/provider-diagnostics";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
+import { PENDING_STEERS_METHOD } from "./agent/steer-waits";
 import {
   endSubagentTurn,
   foldClaudeSubagentCall,
@@ -554,7 +555,33 @@ interface ActiveTurn {
   hostRequests: number;
   /** The user stopped the turn. Its stop ends it, also when the CLI does not answer (`#closeIfStopIgnored`). */
   stopRequested: boolean;
+  /**
+   * The steers that the CLI did not read yet, by message uuid, with their deliveries. The CLI reads a
+   * steer only between two steps, so a long command holds it.
+   */
+  pendingSteers: Map<string, string>;
+  /** Set while an interrupt ends this turn so that its waiting steers run now (`#interruptForSteer`). */
+  steerInterrupt: SteerInterrupt | null;
+  /** The turn runs the steers that the interrupt of the turn before it left in the queue of the CLI. */
+  runsSteers: boolean;
 }
+
+interface SteerInterrupt {
+  /** The steers that waited when the interrupt was sent, by message uuid, with their deliveries. */
+  waiting: ReadonlyMap<string, string>;
+  /** The steers that the CLI still holds after the interrupt. Null from a CLI that does not say it. */
+  receipt: Deferred.Deferred<readonly string[] | null>;
+}
+
+/** What happens to the steers of a turn that ends: message uuids, with their deliveries. */
+interface EndedTurnSteers {
+  /** The CLI runs them next, in one turn. */
+  carried: ReadonlyMap<string, string>;
+  /** The CLI does not run them, so they go back to the queue. */
+  unread: ReadonlyMap<string, string>;
+}
+
+const NO_STEERS: ReadonlyMap<string, string> = new Map();
 
 interface ThreadRuntime {
   id: string;
@@ -629,6 +656,8 @@ interface ThreadRuntime {
    * after the turn's last request. Its history names the turn by that uuid (#3365).
    */
   nextTurnId: string | null;
+  /** The CLI sends `command_lifecycle`, so it says itself when it reads a message. */
+  reportsCommands: boolean;
   /** The message the stream sends now, and the thinking block key of each of its content indexes. */
   streamMessage: { id: string | null; thinkingBlocks: Map<number, string> };
   /** The `--mcp-config` file of this query until the CLI has read it. See `writeClaudeMcpConfig`. */
@@ -669,6 +698,8 @@ const CLAUDE_BACKGROUND_QUIET_RELEASE_MS = 30 * 60_000;
  * the stop otherwise holds the agent's queue until OpenBot restarts (#6348).
  */
 const CLAUDE_STOP_CONFIRM_MS = 10_000;
+/** How long the end of an interrupted turn waits for the receipt, which the CLI sends before that end. */
+const STEER_RECEIPT_MS = 2_000;
 
 /**
  * How long a turn can send nothing, with no tool call or compaction open, before OpenBot ends it. A
@@ -1256,6 +1287,70 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     );
   });
 
+  /**
+   * Ends the running step so that the CLI reads the waiting steers now. The interrupt keeps the queue of
+   * the CLI, and its receipt names the messages that still wait there. Returns false, and stops nothing,
+   * when the CLI read the steer already.
+   */
+  readonly #interruptForSteer = Effect.fn("ClaudeAgentClient.interruptForSteer")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    turn: ActiveTurn,
+    deliveryId: string,
+  ): Effect.fn.Return<boolean, ProviderClientOperationError> {
+    if (![...turn.pendingSteers.values()].includes(deliveryId)) return false;
+    if (turn.steerInterrupt) return true;
+    // A Stop ends the turn already.
+    if (turn.stopRequested) return false;
+    const interrupt: SteerInterrupt = {
+      waiting: new Map(turn.pendingSteers),
+      receipt: Deferred.makeUnsafe<readonly string[] | null>(),
+    };
+    turn.steerInterrupt = interrupt;
+    turn.stopRequested = true;
+    yield* this.#closeIfStopIgnored(runtime, turn);
+    // A CLI that ends rejects the request before its query ends. That end, or the close of a CLI that
+    // ignores the stop, puts the steers back in the queue, so the request itself has nothing to report.
+    const answer = yield* providerCall(() => runtime.query.interrupt()).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude did not answer the interrupt for a steer.", {
+            threadId: runtime.id,
+            error: redactText(String(failure.cause)),
+          });
+          return null;
+        }),
+      ),
+    );
+    const queued = isRecord(answer) && Array.isArray(answer.still_queued) ? answer.still_queued.filter(isString) : null;
+    yield* Deferred.succeed(interrupt.receipt, queued);
+    return true;
+  });
+
+  /** What the end of an interrupted turn does with its steers. Null when no interrupt for a steer ran. */
+  readonly #steersAfterInterrupt = Effect.fn("ClaudeAgentClient.steersAfterInterrupt")(function* (
+    turn: ActiveTurn,
+    interrupted: boolean,
+  ) {
+    const interrupt = turn.steerInterrupt;
+    if (!interrupt) return null;
+    const queued = yield* Deferred.await(interrupt.receipt).pipe(
+      Effect.timeoutOrElse({ duration: STEER_RECEIPT_MS, orElse: () => Effect.succeed(null) }),
+    );
+    const carried = new Map<string, string>();
+    const unread = new Map<string, string>();
+    for (const [messageId, deliveryId] of turn.pendingSteers) {
+      // A steer that came after the interrupt is not in the receipt, and the CLI holds it too.
+      const kept = queued !== null && (queued.includes(messageId) || !interrupt.waiting.has(messageId));
+      (kept ? carried : unread).set(messageId, deliveryId);
+    }
+    // The CLI read the steer just before the interrupt, which then stopped its answer.
+    if (interrupted)
+      for (const [messageId, deliveryId] of interrupt.waiting)
+        if (!turn.pendingSteers.has(messageId)) unread.set(messageId, deliveryId);
+    return { carried, unread, closes: queued === null && turn.pendingSteers.size > 0 };
+  });
+
   readonly request = Effect.fn("ClaudeAgentClient.request")(function* <T>(
     this: ClaudeAgentClient,
     method: string,
@@ -1341,8 +1436,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         const runtime = yield* providerSync(() => this.#requireThread(threadId));
         const turn = runtime.activeTurn;
         const stopped = turn && turn.id === getString(params, "turnId") ? turn : null;
+        const steerId = getString(params, "steerId");
+        if (steerId) {
+          const interrupted = stopped !== null && (yield* this.#interruptForSteer(runtime, stopped, steerId));
+          return yield* providerSync(() => decoder({ interrupted }));
+        }
         if (stopped) {
           stopped.stopRequested = true;
+          // A Stop also ends the steers that an earlier interrupt wanted to run.
+          stopped.steerInterrupt = null;
           yield* this.#closeIfStopIgnored(runtime, stopped);
         }
         yield* providerCall(() => runtime.query.interrupt()).pipe(
@@ -2009,6 +2111,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       answered: false,
       promptIds: (resume && this.#takenPrompts.get(threadId)) || new Set<string>(),
       nextTurnId: null,
+      reportsCommands: false,
       streamMessage: { id: null, thinkingBlocks: new Map<number, string>() },
       mcpConfigFile,
       settingsFile,
@@ -2138,7 +2241,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       : new Error("The Claude thread already has an active turn.");
   }
 
-  #beginTurn(runtime: ThreadRuntime, turnId: string, unprompted: boolean): ActiveTurn {
+  #beginTurn(
+    runtime: ThreadRuntime,
+    turnId: string,
+    unprompted: boolean,
+    steers: ReadonlyMap<string, string> = NO_STEERS,
+  ): ActiveTurn {
     const turn: ActiveTurn = {
       id: turnId,
       itemId: `${turnId}:assistant`,
@@ -2166,17 +2274,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       sandboxBlockedWarned: false,
       unprompted,
       prompt: null,
-      messageIds: new Set<string>(),
+      messageIds: new Set(steers.keys()),
       promptStarted: false,
       lastActivityAt: Date.now(),
       stalled: false,
       hostRequests: 0,
       stopRequested: false,
+      pendingSteers: new Map(steers),
+      steerInterrupt: null,
+      runsSteers: steers.size > 0,
     };
     // A turn that answers background work that ended continues the turns that started it. Work of an
     // unknown turn continues none, so the lifecycle does not take the turn as quiet.
     const continues =
-      unprompted && !runtime.endedTaskTurns.includes(null) ? runtime.endedTaskTurns.filter(isString) : [];
+      unprompted && steers.size === 0 && !runtime.endedTaskTurns.includes(null)
+        ? runtime.endedTaskTurns.filter(isString)
+        : [];
     runtime.endedTaskTurns = [];
     if (!unprompted) runtime.subagentLimit = null;
     runtime.activeTurn = turn;
@@ -2195,8 +2308,58 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(continues.length > 0 ? { continues } : {}),
       },
     });
+    if (steers.size > 0) this.#emitPendingSteers(runtime, turn);
     return turn;
   }
+
+  #emitPendingSteers(runtime: ThreadRuntime, turn: ActiveTurn): void {
+    this.emit("notification", {
+      method: PENDING_STEERS_METHOD,
+      params: { threadId: runtime.id, turnId: turn.id, deliveryIds: [...turn.pendingSteers.values()] },
+    });
+  }
+
+  /** The CLI read these messages, or ended them. */
+  #steersRead(runtime: ThreadRuntime, messageIds: Iterable<string>): void {
+    const turn = runtime.activeTurn;
+    if (!turn || turn.pendingSteers.size === 0) return;
+    let changed = false;
+    for (const messageId of messageIds) changed = turn.pendingSteers.delete(messageId) || changed;
+    if (changed) this.#emitPendingSteers(runtime, turn);
+  }
+
+  /** Finds the steers that a frame of the main agent shows as read. */
+  #observeSteers(runtime: ThreadRuntime, message: ClaudeStreamMessage): void {
+    const turn = runtime.activeTurn;
+    if (!turn || turn.pendingSteers.size === 0) return;
+    if (message.type !== "result" && (message.parent_tool_use_id !== null || !isReplyFrame(message))) return;
+    this.#steersRead(runtime, takenMessageIds(message));
+    // An older CLI does not report its messages. Its next request after the steps ended reads all steers.
+    const startsReply =
+      message.type === "assistant" || (isRecord(message.event) && message.event.type === "message_start");
+    if (!runtime.reportsCommands && message.type !== "result" && startsReply && turn.toolCalls.size === 0)
+      this.#steersRead(runtime, [...turn.pendingSteers.keys()]);
+  }
+
+  /** The CLI ended the steers of this turn with no answer, so no result comes for the turn. */
+  readonly #steerLifecycle = Effect.fn("ClaudeAgentClient.steerLifecycle")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    uuid: unknown,
+    state: unknown,
+  ) {
+    const turn = runtime.activeTurn;
+    if (!turn || !isString(uuid) || (state !== "started" && state !== "completed" && state !== "cancelled")) return;
+    const deliveryId = turn.pendingSteers.get(uuid);
+    if (deliveryId === undefined) return;
+    if (state === "started") turn.promptStarted = true;
+    this.#steersRead(runtime, [uuid]);
+    if (turn.runsSteers && !turn.promptStarted && turn.pendingSteers.size === 0)
+      yield* this.#completeTurn(runtime, "interrupted", null, {
+        carried: NO_STEERS,
+        unread: new Map([[uuid, deliveryId]]),
+      });
+  });
 
   /**
    * Holds the plan's refusal of a subagent's request. When all background subagents stop on the limit,
@@ -2237,7 +2400,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const clientId = getString(params, "clientUserMessageId");
     const messageId = promptUuid(runtime, clientId);
     takePrompt(runtime, messageId);
-    runtime.activeTurn.messageIds.add(messageId);
+    const turn = runtime.activeTurn;
+    turn.messageIds.add(messageId);
     runtime.input.push({
       type: "user",
       message: { role: "user", content: readInputText(params) },
@@ -2245,7 +2409,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       uuid: messageId,
       session_id: threadId,
     });
-    return { turnId: runtime.activeTurn.id };
+    if (clientId) {
+      turn.pendingSteers.set(messageId, clientId);
+      this.#emitPendingSteers(runtime, turn);
+    }
+    return { turnId: turn.id };
   });
 
   /**
@@ -2376,7 +2544,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (runtime.activeTurn) runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
     runtime.answered = true;
     if (message.type === "command_lifecycle") {
+      runtime.reportsCommands = true;
       yield* this.#promptLifecycle(runtime, message.command_uuid, message.state);
+      yield* this.#steerLifecycle(runtime, message.command_uuid, message.state);
       return;
     }
     // A frame of a background subagent does not show that the CLI took the turn's message.
@@ -2386,6 +2556,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       (message.type === "stream_event" || message.type === "assistant")
     )
       runtime.activeTurn.promptStarted = true;
+    this.#observeSteers(runtime, message);
     if (message.type === "assistant") {
       // Each content block repeats its request's message; the last copy has the final count.
       const id = getString(message.message, "id");
@@ -2783,7 +2954,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const turn = runtime.activeTurn;
     /* The CLI can first end a turn of its own, such as for a background task's notification. The
        message's turn goes on, and its own result ends it (#9812). A stop ends the turn at once. */
-    if (turn?.prompt && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
+    if ((turn?.prompt || turn?.runsSteers) && !interrupted && isOtherTurnResult(message, turn.messageIds)) {
       queryLogger.info("Claude ended a turn of its own before the message's turn.", { threadId: runtime.id });
       return;
     }
@@ -2842,7 +3013,19 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!turn.seenText && fallback && !apiError) this.#bufferText(runtime, fallback);
     }
     const status = interrupted ? "interrupted" : message.subtype === "success" && !apiError ? "completed" : "failed";
-    yield* this.#completeTurn(runtime, status, errors.length > 0 ? errors.join("\n") : apiError ? fallback : null);
+    const steers = turn ? yield* this.#steersAfterInterrupt(turn, interrupted) : null;
+    // A CLI that names no waiting messages can still run them. It closes, so each steer runs one time.
+    // Out of the pool before the turn ends, as in `#endFailedQuery`.
+    if (steers?.closes)
+      yield* runtime.config.persistSession
+        ? this.#threads.releaseNow(runtime)
+        : Effect.forkIn(this.#threads.close(runtime), this.#scope, { startImmediately: true });
+    yield* this.#completeTurn(
+      runtime,
+      status,
+      errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+      steers ?? undefined,
+    );
     // A local SDK control request reads context; it does not send a user turn or call a model.
     // Run outside the stream consumer so the result cannot block the queue or the SDK reader.
     const contextRequest = ++runtime.contextRequest;
@@ -3167,9 +3350,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime: ThreadRuntime,
     status: string,
     error: unknown,
+    endedSteers?: EndedTurnSteers,
   ) {
     const turn = runtime.activeTurn;
     if (!turn) return;
+    // The query ended before the result of the interrupted turn, and its queue ended with it.
+    const steers = endedSteers ?? {
+      carried: NO_STEERS,
+      unread: turn.steerInterrupt ? new Map([...turn.steerInterrupt.waiting, ...turn.pendingSteers]) : NO_STEERS,
+    };
+    const [nextTurnId] = steers.carried.keys();
     if (runtime.compacting && status !== "completed") {
       runtime.compacting = false;
       this.emit("notification", {
@@ -3234,9 +3424,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#emitSubagents(runtime, endSubagentTurn(runtime.subagents, turn.id, new Date().toISOString()));
     this.emit("notification", {
       method: "turn/completed",
-      params: { threadId: runtime.id, turn: { id: turn.id, status } },
+      params: {
+        threadId: runtime.id,
+        turn: { id: turn.id, status },
+        ...(nextTurnId === undefined
+          ? {}
+          : { carriedSteers: { turnId: nextTurnId, deliveryIds: [...steers.carried.values()] } }),
+        ...(steers.unread.size > 0 ? { unreadSteers: [...steers.unread.values()] } : {}),
+      },
     });
     runtime.activeTurn = null;
+    // The CLI runs these messages next, so their turn starts here and no other message comes between.
+    if (nextTurnId !== undefined) {
+      this.#beginTurn(runtime, nextTurnId, true, steers.carried);
+      return;
+    }
     yield* this.#threads.markIdle(runtime);
   });
 
@@ -4198,14 +4400,23 @@ function takePrompt(runtime: ThreadRuntime, uuid: string): void {
   }
 }
 
+/** The messages that the turn of this frame took, as the CLI names them. */
+function takenMessageIds(message: ClaudeStreamMessage): string[] {
+  const listed = Array.isArray(message.user_message_uuids) ? message.user_message_uuids.filter(isString) : [];
+  return listed.length > 0 ? listed : message.user_message_uuid ? [message.user_message_uuid] : [];
+}
+
+function isReplyFrame(message: ClaudeStreamMessage): boolean {
+  return message.type === "stream_event" || message.type === "assistant";
+}
+
 /**
  * Whether a result ends a turn that did not take any of the turn's messages. The result names the
  * messages that its turn took. A background task's notification that made no model request names
  * none, and ends with no text.
  */
 function isOtherTurnResult(message: ClaudeStreamMessage, messageIds: ReadonlySet<string>): boolean {
-  const listed = Array.isArray(message.user_message_uuids) ? message.user_message_uuids.filter(isString) : [];
-  const taken = listed.length > 0 ? listed : message.user_message_uuid ? [message.user_message_uuid] : [];
+  const taken = takenMessageIds(message);
   if (taken.length > 0) return !taken.some((uuid) => messageIds.has(uuid));
   return (
     isRecord(message.origin) &&

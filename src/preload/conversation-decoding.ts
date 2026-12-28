@@ -7,6 +7,7 @@
 import {
   type AgentApproval,
   type AgentQueueWaits,
+  type AgentSteerWaits,
   type AgentTask,
   type AgentTaskPage,
   type AgentTaskReadState,
@@ -26,6 +27,7 @@ import {
   type FilePreview,
   isAgentApproval,
   isAgentQueueWaits,
+  isAgentSteerWaits,
   isAgentTask,
   isAgentTaskPage,
   isAgentTaskReadState,
@@ -286,6 +288,11 @@ export function decodeTaskWindow(value: unknown): AgentTaskWindow {
   if (!isAgentTaskWindow(value)) {
     throw new Error("Invalid task part response.");
   }
+  return value;
+}
+
+export function decodeSteerWaits(value: unknown): AgentSteerWaits {
+  if (!isAgentSteerWaits(value)) throw new Error("Invalid agent steer waits.");
   return value;
 }
 

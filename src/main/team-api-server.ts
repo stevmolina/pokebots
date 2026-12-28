@@ -63,6 +63,7 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "@pokebots/contracts/team-protocol/a
 import { AGENT_QUEUE_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import { AGENT_STEER_WAITS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import { AGENT_TASK_ACTIVITY_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-activity-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-subagents-v1";
@@ -435,6 +436,7 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentQueueWaits } from "./team-api/route-agent-queue-waits";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
+import { routeAgentSteerWaits } from "./team-api/route-agent-steer-waits";
 import { agentTasksWireSnapshot, routeAgentTasks } from "./team-api/route-agent-tasks";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
@@ -1819,6 +1821,7 @@ export class TeamApiServer {
       const hiddenTask = (agentId: string, taskId: string) =>
         agentTasks?.listTasks(agentId).tasks.some((task) => task.id === taskId && hiddenThread(task.threadId)) ?? false;
       if ((await routeAgentQueueWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
+      if ((await routeAgentSteerWaits(context, this.#options.agents, hidden, hiddenTask)) === "handled") return;
       if ((await routeAgentThreadQueue(context, agentTasks, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAgentWorkers(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadLineage(context, agentTasks, hidden)) === "handled") return;
@@ -3663,6 +3666,8 @@ export class TeamApiServer {
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         // The read uses the agent operations, which every host has.
         if (capability === AGENT_QUEUE_WAITS_CAPABILITY) return true;
+        // The read and the action use the agent operations, which every host has.
+        if (capability === AGENT_STEER_WAITS_CAPABILITY) return true;
         // The create route reads the id itself, and the mailbox keeps the key with the initial message.
         if (capability === AGENT_CREATE_OPERATION_CAPABILITY) return true;
         if (capability === AGENT_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -4044,6 +4049,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     return "channel-chats-v1";
   if (event.type === "agent-session-settings-changed") return AGENT_SESSION_SETTINGS_CAPABILITY;
   if (event.type === "queue-waits-changed") return AGENT_QUEUE_WAITS_CAPABILITY;
+  if (event.type === "steer-waits-changed") return AGENT_STEER_WAITS_CAPABILITY;
   if (event.type === "message-pins-changed") return MESSAGE_PINS_CAPABILITY;
   if (event.type === "hidden-agents-changed") return AGENT_HIDDEN_CAPABILITY;
   if (event.type === "agent-colors-changed") return AGENT_COLORS_CAPABILITY;

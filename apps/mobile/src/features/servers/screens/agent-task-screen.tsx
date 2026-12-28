@@ -82,6 +82,7 @@ import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
 import { ConnectionStatus } from "@/features/workspace/components/connection-status";
 import { QueueWaitLine } from "@/features/workspace/components/queue-wait-line";
 import { SettleUndoBar } from "@/features/workspace/components/settle-undo-bar";
+import { SteerWaitLine } from "@/features/workspace/components/steer-wait-line";
 import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
 import { useChatVisit } from "@/features/workspace/components/use-chat-visit";
 import {
@@ -686,6 +687,7 @@ function AgentTaskChat({
   ) : task ? (
     <View className="gap-3 pb-3">
       <QueueWaitLine serverId={serverId} agentId={agentId} task={task} hideReason={Boolean(hold)} />
+      <SteerWaitLine serverId={serverId} agentId={agentId} taskId={task.id} />
       {hold ? (
         <Typography.Paragraph type="body-xs" className="px-1 text-text-secondary">
           {hold}

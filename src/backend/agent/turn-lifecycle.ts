@@ -97,6 +97,7 @@ import {
 } from "./routine-quiet-runs";
 import { SendStages } from "./send-stages";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
+import { type EndedTurnSteers, endedTurnSteers, PENDING_STEERS_METHOD, steerIds } from "./steer-waits";
 import {
   endCodexChild,
   foldCodexChildItem,
@@ -536,6 +537,8 @@ export class TurnLifecycle {
       reports: Map<string, string>;
       /** The turns whose background work this turn of the provider's own answers (`continues`). */
       continues: readonly string[];
+      /** The steers that the provider did not read yet, with the time since when each waits. */
+      pendingSteers: Map<string, string>;
     }
   >();
   /**
@@ -877,6 +880,13 @@ export class TurnLifecycle {
     });
   }
 
+  /** The steers that wait on the running step of their turn. */
+  pendingSteers(): { agentId: string; turnId: string; deliveryId: string; since: string }[] {
+    return [...this.#runningTurns].flatMap(([turnId, { agentId, pendingSteers }]) =>
+      [...pendingSteers].map(([deliveryId, since]) => ({ agentId, turnId, deliveryId, since })),
+    );
+  }
+
   /** When this running turn sent `turn/started`, in epoch milliseconds. Null for a turn that is not running. */
   turnStartedAt(turnId: string): number | null {
     return this.#runningTurns.get(turnId)?.startedAt ?? null;
@@ -996,6 +1006,7 @@ export class TurnLifecycle {
     for (const [turnId, turn] of this.#runningTurns) {
       if (turn.client !== client) continue;
       this.#runningTurns.delete(turnId);
+      if (turn.pendingSteers.size > 0) this.#hooks.emit({ type: "steer-waits-changed" });
       this.#turnRetries.delete(turnId);
       this.#capacityNotices.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
@@ -1032,7 +1043,13 @@ export class TurnLifecycle {
       this.#compaction.abandonCompaction(turn.threadId);
       // The running entry is gone already, so `#completeTurn` cannot keep the timing.
       this.#keepTurnTiming(turnId, turn);
-      yield* this.#completeTurn(turn.agentId, turn.threadId, turnId, quietStop ? "completed" : "interrupted").pipe(
+      yield* this.#completeTurn(
+        turn.agentId,
+        turn.threadId,
+        turnId,
+        quietStop ? "completed" : "interrupted",
+        false,
+      ).pipe(
         Effect.catchCause((cause) =>
           reportOriginalFailure(cause, (failure) =>
             this.#hooks.emitError("turn_completion_failed", failure, turn.agentId),
@@ -1650,6 +1667,7 @@ export class TurnLifecycle {
           reports: new Map(),
           continues:
             unprompted && isRecord(params) && Array.isArray(params.continues) ? params.continues.filter(isString) : [],
+          pendingSteers: new Map(),
         });
         this.#traces.begin(turnId, new Date().toISOString());
         const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
@@ -1850,8 +1868,11 @@ export class TurnLifecycle {
           this.#compaction.finish(agentId, threadId, status);
           return;
         }
+        const steers = isRecord(params) ? endedTurnSteers(params) : null;
+        if (steers && (steers.carried || steers.unread.length > 0))
+          yield* this.#moveSteers(agentId, threadId, turnId, steers);
         // A defect too: this fiber has no other handler, and the turn is settled by then.
-        yield* this.#completeTurn(agentId, threadId, turnId, status).pipe(
+        yield* this.#completeTurn(agentId, threadId, turnId, status, steers?.carried != null).pipe(
           Effect.catchCause((cause) =>
             reportOriginalFailure(cause, (failure) =>
               this.#hooks.emitError("turn_completion_failed", failure, agentId),
@@ -1885,6 +1906,15 @@ export class TurnLifecycle {
         if (!running) return;
         const origin = isRecord(params) && isString(params.continues) ? params.continues : null;
         running.continues = origin !== null && running.continues.length > 0 ? [...running.continues, origin] : [];
+        return;
+      }
+      case PENDING_STEERS_METHOD: {
+        const running = this.#runningTurns.get(getString(params, "turnId") ?? "");
+        if (!running || !isRecord(params)) return;
+        const before = running.pendingSteers;
+        const now = new Date().toISOString();
+        running.pendingSteers = new Map(steerIds(params.deliveryIds).map((id) => [id, before.get(id) ?? now]));
+        this.#hooks.emit({ type: "steer-waits-changed" });
         return;
       }
       case "openbot/background-work": {
@@ -2444,10 +2474,46 @@ export class TurnLifecycle {
     return quietTeammateTurnDelivery(delivery, (request) => this.#mailbox.hasOwnReplyFrom(request.id));
   }
 
+  /**
+   * Takes the steers out of a turn that a person interrupted for them, before its end settles its
+   * deliveries. The provider answers a carried steer in its next turn. An unread one waits at the front
+   * of the queue, so it runs next.
+   */
+  readonly #moveSteers = Effect.fn("TurnLifecycle.moveSteers")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    { carried, unread }: EndedTurnSteers,
+  ) {
+    yield* Effect.gen({ self: this }, function* () {
+      if (carried) yield* this.#mailbox.carrySteers(agentId, turnId, carried.turnId, carried.deliveryIds);
+      if (unread.length > 0) yield* this.#mailbox.requeueUnreadSteers(agentId, turnId, unread);
+      const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
+      for (const message of snapshot.messages) if (unread.includes(message.id)) delete message.steered;
+      for (const id of [...(carried?.deliveryIds ?? []), ...unread])
+        this.#mailboxSync.syncDeliveryMessage(snapshot, id);
+      this.#mailboxSync.syncMailboxMessages(snapshot);
+    }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => this.#hooks.emitError("delivery_turn_association_failed", failure.cause, agentId)),
+      ),
+    );
+  }, Effect.uninterruptible);
+
   readonly #completeTurn = Effect.fn("TurnLifecycle.completeTurn")(
-    function* (this: TurnLifecycle, agentId: string, threadId: string, turnId: string, status: string) {
+    function* (
+      this: TurnLifecycle,
+      agentId: string,
+      threadId: string,
+      turnId: string,
+      status: string,
+      /** The turn of the steers that interrupted this one goes on with its work. */
+      carriesOn: boolean,
+    ) {
       const running = this.#runningTurns.get(turnId);
       this.#runningTurns.delete(turnId);
+      if (running && running.pendingSteers.size > 0) this.#hooks.emit({ type: "steer-waits-changed" });
       this.#markEnded(turnId);
       this.#completingTurns.set(turnId, Deferred.makeUnsafe<void>());
       const startingSnapshot = this.#subagentTurns.get(agentId)?.has(turnId)
@@ -3046,6 +3112,7 @@ export class TurnLifecycle {
       // work that still runs brings its own turn.
       const owed =
         continuation ||
+        carriesOn ||
         launchReported ||
         laneTaskId === null ||
         this.#backgroundLaunches.has(launchThreadId ?? "") ||
@@ -3182,7 +3249,7 @@ export class TurnLifecycle {
       else this.#hooks.scheduleDrain(agentId);
     },
     Effect.uninterruptible,
-    (completion, agentId, threadId, turnId, status) =>
+    (completion, agentId, threadId, turnId, status, _carriesOn) =>
       // The turn is already out of `#runningTurns`, so a step above that fails must not leave its
       // deliveries running: nothing else would end them, and the agent's queue would wait (#2214).
       // Nor a compaction that it reserved and did not ask for: its hold has no deadline (#4960).

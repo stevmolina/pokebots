@@ -76,6 +76,7 @@ import {
   type SearchConversationFilesInput,
   type SearchConversationMessagesInput,
   type SendMessageInput,
+  type SendSteerNowInput,
   type SetAgentAvatarInput,
   type SetAgentMemoryInclusionInput,
   type SetChannelImageInput,
@@ -1144,6 +1145,10 @@ export function parseSteerQueuedMessage(value: unknown): SteerQueuedMessageInput
     deliveryId: requireString(value.deliveryId, "deliveryId"),
     expectedTurnId: requireString(value.expectedTurnId, "expectedTurnId"),
   };
+}
+
+export function parseSendSteerNow(value: unknown): SendSteerNowInput {
+  return parseSteerQueuedMessage(value);
 }
 
 export function parseUpdateQueuedMessage(value: unknown): UpdateQueuedMessageInput {

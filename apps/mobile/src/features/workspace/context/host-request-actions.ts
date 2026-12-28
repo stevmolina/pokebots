@@ -38,6 +38,7 @@ import {
   isRoutineRun,
   LEGACY_RESPONSE_STYLE,
   localQueueWaits,
+  localSteerWaits,
   MCP_SERVERS_CAPABILITY,
   queueWaitsFromQueues,
   type RoutineCalendarOwner,
@@ -109,6 +110,11 @@ import {
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-speed-v1";
+import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
@@ -561,6 +567,8 @@ type HostRequestActions = Pick<
   | "searchFiles"
   | "loadAgentTasks"
   | "loadQueueWaits"
+  | "loadSteerWaits"
+  | "sendSteerNow"
   | "loadAgentTaskConversation"
   | "startAgentTask"
   | "runQueuedMessageAsTask"
@@ -1615,6 +1623,21 @@ export function createHostRequestActions({
       if (!has(serverId, AGENT_ACTIVE_QUEUES_CAPABILITY)) return { waits: [], live: false };
       const { queues } = await request("POST", AGENT_ACTIVE_QUEUES_ROUTES.list, decodeAgentActiveQueues, {}, serverId);
       return { waits: queueWaitsFromQueues(queues), live: false };
+    },
+    loadSteerWaits: async (serverId) => {
+      if (!has(serverId, AGENT_STEER_WAITS_CAPABILITY)) return [];
+      return localSteerWaits(
+        await request("GET", AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse, undefined, serverId),
+      );
+    },
+    sendSteerNow: async ({ agentId, deliveryId, turnId }, serverId) => {
+      await request(
+        "POST",
+        AGENT_STEER_WAITS_ROUTES.sendNow,
+        () => undefined,
+        { agentId, deliveryId, expectedTurnId: turnId },
+        serverId,
+      );
     },
     loadAgentTasks: async (agentId, serverId) => {
       const bundled = has(serverId, AGENT_TASKS_SUMMARY_CAPABILITY);

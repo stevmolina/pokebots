@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentQueueWaits } from "@pokebots/contracts/ipc";
+import type { AgentQueueWaits, AgentSteerWaits } from "@pokebots/contracts/ipc";
 import { AGENT_COLORS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -125,6 +125,11 @@ import {
   AGENT_QUEUE_WAITS_ROUTES,
   decodeAgentQueueWaitsResponse,
 } from "@pokebots/contracts/team-protocol/agent-queue-waits-v1";
+import {
+  AGENT_STEER_WAITS_CAPABILITY,
+  AGENT_STEER_WAITS_ROUTES,
+  decodeAgentSteerWaitsResponse,
+} from "@pokebots/contracts/team-protocol/agent-steer-waits-v1";
 import {
   AGENT_TASKS_SUMMARY_CAPABILITY,
   AGENT_TASKS_SUMMARY_ROUTES,
@@ -342,6 +347,7 @@ import {
   parseSearchConversationFiles,
   parseSearchConversationMessages,
   parseSendMessage,
+  parseSendSteerNow,
   parseSetAgentAvatar,
   parseSetChannelImage,
   parseSetMessagePinned,
@@ -1543,6 +1549,16 @@ export function agentIpcHandlers({
           return { waits: queueWaitsFromQueues(queues), now: new Date().toISOString(), live: false };
         },
       }),
+      // An older host does not say what waits, so its chats show no status and no action.
+      listSteerWaits: scopedQueryHandler({
+        local: (): AgentSteerWaits => ({ waits: service.listSteerWaits(), now: new Date().toISOString() }),
+        remote: async (serverId): Promise<AgentSteerWaits> =>
+          remoteServers.supportsCapability(serverId, AGENT_STEER_WAITS_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, AGENT_STEER_WAITS_ROUTES.read, decodeAgentSteerWaitsResponse),
+              )
+            : { waits: [], now: new Date().toISOString() },
+      }),
       // A joined server has open waits through `agent-waits-v1`. An older host has no route for them, so
       // the composer shows none there and keeps working.
       listWaits: scopedHandler(parseAgentId, {
@@ -2043,6 +2059,20 @@ export function agentIpcHandlers({
               body: { deliveryId: parsed.deliveryId, expectedTurnId: parsed.expectedTurnId },
             }),
           ),
+      }),
+      sendSteerNow: scopedHandler(parseSendSteerNow, {
+        local: (parsed) => runCauseEffect(service.sendSteerNow(parsed)),
+        remote: async (parsed, serverId) => {
+          // The chat shows the action only for a wait that this host listed.
+          if (!remoteServers.supportsCapability(serverId, AGENT_STEER_WAITS_CAPABILITY))
+            throw new Error(sourceText("error.team.steerWaitsUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, AGENT_STEER_WAITS_ROUTES.sendNow, decodeVoid, {
+              method: "POST",
+              body: { ...parsed },
+            }),
+          );
+        },
       }),
       editQueuedMessage: scopedHandler(parseQueueEdit, {
         local: ({ agentId, ...input }) =>

@@ -34,6 +34,7 @@ import {
   type AgentQueueWait,
   type AgentRuntimeSnapshot,
   type AgentStatus,
+  type AgentSteerWait,
   type AgentSubmission,
   type AgentTask,
   type AgentTasksSnapshot,
@@ -336,6 +337,8 @@ export interface MockOpenBotOptions
   waits?: Record<string, AgentWait[]>;
   /** The messages that wait for their turn (`listQueueWaits`). */
   queueWaits?: AgentQueueWait[];
+  /** The steered messages that a running turn did not read yet (`listSteerWaits`). `sendSteerNow` ends one. */
+  steerWaits?: AgentSteerWait[];
   updateStatus?: UpdateStatus;
   memories?: Record<string, AgentMemory[]>;
   tables?: SharedTable[];
@@ -538,6 +541,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let setupState = clone<AppSetupState>(
     options.setupState ?? { completed: true, preferredProvider: "codex", preferredModel: null },
   );
+  let steerWaits = clone(options.steerWaits ?? []);
   const grantedComputerUsePermissions = new Set<MacPermissionId>();
   // A dev server that an agent left running two hours ago, and one with no owner. Stop removes it.
   let backgroundProcesses: BackgroundProcess[] = [
@@ -3615,6 +3619,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         }),
         omitted: [],
       }),
+      listSteerWaits: async () => ({ waits: structuredClone(steerWaits), now: new Date().toISOString() }),
+      sendSteerNow: async ({ deliveryId }) => {
+        steerWaits = steerWaits.filter((wait) => wait.deliveryId !== deliveryId);
+        emitAgentEvent({ type: "steer-waits-changed" });
+      },
       listQueueWaits: async () => ({
         waits: structuredClone(options.queueWaits ?? []),
         now: new Date().toISOString(),
