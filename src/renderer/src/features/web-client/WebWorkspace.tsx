@@ -465,6 +465,7 @@ import { webGitHubConnectorPort } from "./web-github-connector";
 import { createWebHostedServers } from "./web-hosted-server-state";
 import { createWebInstanceTransferCalls } from "./web-instance-transfer";
 import { webMachineCalls } from "./web-machine-calls";
+import { webMainTurns } from "./web-main-turns";
 import { createWebAgentTemplateCalls, createWebMarketplaceCalls } from "./web-marketplace";
 import { createWebMcpChatSignIn } from "./web-mcp-chat-sign-in";
 import { webHostMessaging } from "./web-messaging-connector";
@@ -2980,6 +2981,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (unread) void workspace.markRead().catch(() => undefined);
     },
   );
+  const mainTurns = createMemo(() => webMainTurns(workspace.state.activeTurns, workspace.state.conversations));
   const sidebarActivity = createMemo(() => {
     // The agent conversation shows only the waits of the agent's own thread. A wait in a channel
     // thread stays out of "Needs you", because selecting the row cannot answer it.
@@ -2988,12 +2990,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       item.threadId !== undefined && agentThreads.get(item.agentId) === item.threadId;
     return {
       agentIds: workspace.state.agents.map((agent) => agent.id),
-      activeTurns: Object.fromEntries(
-        Object.entries(workspace.state.conversations).map(([id, conversation]) => [
-          id,
-          workspace.state.status === "online" ? (conversation.page?.activeTurnId ?? null) : null,
-        ]),
-      ),
+      activeTurns: workspace.state.status === "online" ? mainTurns() : {},
       queues: workspace.state.queues,
       unreadReplies: Object.fromEntries(
         Object.entries(workspace.state.reads).map(([id, read]) => [id, read.unreadCount]),
@@ -3465,7 +3462,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             raisedByWork().get(shownChatKey({ agentId: agent.id, taskId: null })),
           ),
           updatedAt: agent.updatedAt,
-          workId: activity.activeTurns[agent.id] ?? undefined,
+          // A short loss of the connection keeps the last known work, as the queues and the side threads do.
+          workId: mainTurns()[agent.id] ?? undefined,
+          failed: workspace.state.failedTurns ? workspace.state.failedTurns[agent.id] !== undefined : undefined,
           backgroundWorkSince: workspace.state.backgroundWork[backgroundWorkKey(agent.id, null)],
           progress: workspace.state.progress[agent.id],
           limited: hostUsageLimits()?.usageLimits()[agent.id] !== undefined,

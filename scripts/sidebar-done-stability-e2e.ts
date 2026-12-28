@@ -2,7 +2,8 @@
 // (`sidebarMainThreadActivity`), the memory of the sidebar across a change of server
 // (`createSidebarRowMemory`, `holdSidebarChatVisits`), the message times of the window
 // (`rememberMainMessageTimes`) and the grouping (`groupSidebarChats`). The Done section must hold the same
-// bots after each click, read, load and change of server.
+// bots after each click, read, load and change of server. Only a change of the work itself moves a chat: a
+// read, a selection, loaded history and a reconnect do not. A failed run is finished work, so it is in Done.
 // Run: bun scripts/sidebar-done-stability-e2e.ts
 // Writes .openbot-build/sidebar-done-stability-e2e/report.json.
 
@@ -10,8 +11,14 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentTask } from "@pokebots/contracts/ipc";
-import { chatPlaceState, chatVisitsAfter } from "@pokebots/team-client/chat-state";
+import type { AgentQueueWait, AgentTask } from "@pokebots/contracts/ipc";
+import {
+  type ChatVisits,
+  chatFailed,
+  chatPlaceState,
+  chatState,
+  chatVisitsAfter,
+} from "@pokebots/team-client/chat-state";
 import {
   createSidebarRowMemory,
   holdSidebarChatVisits,
@@ -23,7 +30,10 @@ import {
   sidebarChatItem,
 } from "@pokebots/ui/features/sidebar/sidebar-chat-sections";
 import {
+  retainReconnectingThread,
   type SidebarThreadActivity,
+  type SidebarThreadDisplay,
+  type SidebarThreadPreference,
   sidebarThreadActivity,
 } from "@pokebots/ui/features/sidebar/sidebar-thread-shelves";
 import { mainMessageTime, rememberMainMessageTimes } from "../src/renderer/src/features/sidebar/main-message-times";
@@ -31,7 +41,10 @@ import { mainMessageTime, rememberMainMessageTimes } from "../src/renderer/src/f
 interface MainThreadInput {
   state: { kind: "unread"; count: number } | undefined;
   updatedAt: string;
-  failed?: boolean;
+  failed?: boolean | undefined;
+  limited?: boolean | undefined;
+  workId?: string | undefined;
+  wait?: AgentQueueWait | undefined;
   lastMessageAt?: string | undefined;
   backgroundWorkSince?: number | undefined;
   messages: readonly {
@@ -180,19 +193,29 @@ check("C", c, "open server C and load C1");
 check("C", openServer("C"), "change back to server C before any snapshot or load");
 assert.deepEqual(seen.get("C"), ["C1"]);
 
-// A failed chat stays at the top of Working until the member reads it.
+// A failed run is over: it is in Done before and after the member reads it, and its row shows the failure.
 failed.add("A2");
 unread.add("A2");
 a = openServer("A");
 a.snapshot();
-assert.equal(a.groups().working[0]?.key, "A2", "an unread failure is in Working");
-unread.delete("A2");
+function checkFailure(step: string) {
+  check("A", a, step);
+  const row = a.groups().done.find((item) => item.key === "A2");
+  assert.ok(row && chatFailed(row, chatState(row)), `${step}: the row shows the failure`);
+  assert.deepEqual(a.groups().working, [], `${step}: Working is empty`);
+}
+checkFailure("an unread failure");
 a.open("A2");
-assert.ok(
-  a.groups().done.some((row) => row.key === "A2"),
-  "a read failure is in Done",
-);
-assert.deepEqual(a.groups().working, [], "a read failure leaves Working");
+unread.delete("A2");
+checkFailure("click the failure: read");
+a.load("A2");
+checkFailure("the failure loads its messages");
+a.open("A1");
+checkFailure("leave the failure");
+a.open("A2");
+checkFailure("click the failure again");
+a = openServer("A");
+checkFailure("come back to the failure");
 
 // Opening history must not make a past run live again. The host reports current work separately.
 function replay(history: MainThreadInput["messages"], backgroundWorkSince?: number, hasUnread = false) {
@@ -318,7 +341,94 @@ second.updatedAt = ago(0.1);
 const returned = checkWorking("a new turn while away uses its host time", reversed);
 assert.equal(returned[0]?.changedAt, Date.parse(second.updatedAt));
 
+// The same facts of the host give the same section, whatever the member does with the chat.
+const { webMainTurns }: typeof import("../src/renderer/src/features/web-client/web-main-turns") = await import(
+  pathToFileURL(resolve(import.meta.dirname, "../src/renderer/src/features/web-client/web-main-turns.ts")).href
+);
+type HostFacts = Pick<MainThreadInput, "failed" | "limited" | "workId" | "wait" | "backgroundWorkSince">;
+type Section = keyof ReturnType<typeof groupSidebarChats>;
+const wait: AgentQueueWait = {
+  agentId: "bot",
+  taskId: null,
+  deliveryId: "delivery",
+  state: "queued",
+  reason: "usage-limit",
+  since: ago(1),
+};
+const ended = [{ author: "agent", body: "Done.", turnId: "old", createdAt: ago(2), status: "completed" }];
+const clickSteps: { chat: string; step: string; section: Section }[] = [];
+
+function clicks(chat: string, facts: HostFacts, section: Section, preference: SidebarThreadPreference = {}) {
+  let shown: SidebarThreadDisplay | undefined;
+  let visits: ChatVisits = new Map();
+  let isUnread = true;
+  let messages: MainThreadInput["messages"] = [];
+  const show = (step: string, open: boolean, now_: HostFacts, expected: Section, reconnecting = false) => {
+    const next = sidebarMainThreadActivity({
+      state: undefined,
+      updatedAt: ago(1),
+      lastMessageAt: ago(2),
+      messages,
+      userAuthor: "you",
+      queue: [],
+      unread: isUnread,
+      ...now_,
+    });
+    const activity = sidebarThreadActivity({ ...next, reconnecting }, shown?.activity, now, open);
+    shown = retainReconnectingThread({ activity, title: "bot", reconnectAt: undefined }, shown, now);
+    const source = { key: "bot", activity: shown.activity, preference: { serverDecides: true, ...preference } };
+    const state = chatPlaceState(sidebarChatItem(source), visits.get("bot"), now);
+    visits = chatVisitsAfter(visits, open ? { key: "bot", state } : undefined, now);
+    const groups = groupSidebarChats([source], now, visits);
+    const names: Section[] = ["needsYou", "working", "done", "snoozed", "settled"];
+    const actual = names.filter((name) => groups[name].length > 0);
+    assert.deepEqual(actual, [expected], `${chat}, ${step}`);
+    clickSteps.push({ chat, step, section: expected });
+  };
+  show("unread", false, facts, section);
+  for (const round of [1, 2, 3]) {
+    show(`click ${round}`, true, facts, section);
+    isUnread = false;
+    show(`read ${round}`, true, facts, section);
+    messages = ended;
+    show(`history ${round}`, true, facts, section);
+    show(`leave ${round}`, false, facts, section);
+    // The host sends nothing while it is away. The row keeps what it showed.
+    show(`connection lost ${round}`, false, {}, section, true);
+    show(`connection back ${round}`, false, facts, section);
+    messages = [];
+    isUnread = round < 3;
+  }
+  return show;
+}
+
+const live = { workId: "turn" } as const;
+const show = clicks("failed", { failed: true }, "done");
+show("the member sends again", true, live, "working");
+show("the new run fails", true, { failed: true }, "done");
+show("the new run works", true, live, "working");
+show("the new run ends", true, {}, "done");
+clicks("finished", {}, "done");
+clicks("running", live, "working")("the run ends", false, {}, "done");
+clicks("subagent after the turn", { backgroundWorkSince: now }, "working")("the subagent ends", false, {}, "done");
+clicks("agent at its limit, no work waits", { limited: true }, "done");
+clicks("failed at its limit, no work waits", { limited: true, failed: true }, "done");
+clicks("limit holds a message", { limited: true, wait }, "working")("the limit resets", false, live, "working");
+clicks("failed, settled by the member", { failed: true }, "settled", { settledAt: now, settledBy: "user" });
+clicks("failed, snoozed", { failed: true }, "snoozed", { snoozed: { at: now, until: now + HOUR } });
+clicks("running, snoozed", live, "snoozed", { snoozed: { at: now, until: now + HOUR } });
+
+// The web client gets the running turns of all agents from the host. A page that loads after a click, or the
+// old page of a chat that the member left, does not decide.
+const stalePage = { bot: { page: { activeTurnId: "old" } } };
+assert.equal(webMainTurns({ bot: "turn" }, {}).bot, "turn", "a chat that was never opened runs");
+assert.equal(webMainTurns({}, stalePage).bot, undefined, "an old page does not keep an ended turn");
+assert.equal(webMainTurns(null, stalePage).bot, "old", "the page counts before the first snapshot");
+
 const output = resolve(import.meta.dirname, "../.openbot-build/sidebar-done-stability-e2e");
 await mkdir(output, { recursive: true });
-await writeFile(join(output, "report.json"), `${JSON.stringify({ passed: true, steps, workingSteps }, null, 2)}\n`);
-process.stdout.write(`Passed. ${steps.length + workingSteps.length} steps.\n`);
+await writeFile(
+  join(output, "report.json"),
+  `${JSON.stringify({ passed: true, steps, workingSteps, clickSteps }, null, 2)}\n`,
+);
+process.stdout.write(`Passed. ${steps.length + workingSteps.length + clickSteps.length} steps.\n`);

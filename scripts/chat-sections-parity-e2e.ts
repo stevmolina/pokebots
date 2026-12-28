@@ -108,7 +108,16 @@ for (const main of [false, true]) {
   add("opened then read, 2h ago", { phase: rest, age: 2, opened: true, expected: "done" });
 }
 cases.push(
-  { name: "side chat, failed, unread", phase: "failed", age: 2, unread: true, expected: "working" },
+  { name: "side chat, failed, unread", phase: "failed", age: 2, unread: true, expected: "done" },
+  { name: "side chat, failed, read", phase: "failed", age: 2, expected: "done" },
+  { name: "side chat, failed, opened then read", phase: "failed", age: 2, opened: true, expected: "done" },
+  { name: "side chat, failed, read, 30h ago", phase: "failed", age: 30, expected: "settled" },
+  { name: "side chat, failed, settled by user", phase: "failed", age: 2, settled: "user", expected: "settled" },
+  { name: "side chat, failed, snoozed", phase: "failed", age: 2, snoozed: true, expected: "snoozed" },
+  { name: "side chat, limit holds it, unread", phase: "limited", age: 2, unread: true, expected: "working" },
+  { name: "side chat, limit holds it, read", phase: "limited", age: 2, expected: "working" },
+  { name: "main chat, failed, unread", main: true, phase: "failed", age: 2, unread: true, expected: "done" },
+  { name: "main chat, failed, read", main: true, phase: "failed", age: 2, expected: "done" },
   { name: "bot with no conversation", main: true, phase: "idle", expected: "none" },
   { name: "bot with no conversation, opened", main: true, phase: "idle", opened: true, expected: "none" },
 );
@@ -151,7 +160,9 @@ function phone(test: Case, visitState: VisitState = "quiet"): Section {
   const task = {
     id: "task",
     threadId: "thread",
-    state: test.phase === "working" ? "running" : "idle",
+    state: test.phase === "working" ? "running" : test.phase === "limited" ? "queued" : "idle",
+    hold: test.phase === "limited" ? "usage-limit" : null,
+    queuedMessages: [],
     outcome: test.phase === "done" || test.phase === "failed" ? (test.phase === "done" ? "completed" : "failed") : null,
     updatedAt: iso(test.age ?? 1),
   };
@@ -169,6 +180,7 @@ function phone(test: Case, visitState: VisitState = "quiet"): Section {
           : undefined,
       taskWait: () => (test.phase === "waiting" ? "question" : undefined),
       background: () => false,
+      failed: () => !!test.main && test.phase === "failed",
       unread: (_agent: PhoneBot, chatId: string) => !!test.unread && chatId === id,
       settledBy: (_server: string, _agent: string, chatId: string) =>
         chatId === id && test.settled ? (test.settled === "user" ? "user" : "host") : undefined,
@@ -195,15 +207,6 @@ function phone(test: Case, visitState: VisitState = "quiet"): Section {
 const rows: { case: string; desktop: Section | null; phone: Section; expected: Section }[] = [];
 for (const test of cases) {
   rows.push({ case: test.name, desktop: desktop(test), phone: phone(test), expected: test.expected });
-}
-// TODO: the desktop change that moves a read failed or limited chat out of Working is separate work. Add
-// these two cases to the parity cases when it is in.
-for (const [age, expected] of [
-  [2, "done"],
-  [30, "settled"],
-] as const) {
-  const test: Case = { name: `side chat, failed, read, ${age}h ago`, phase: "failed", age, expected };
-  rows.push({ case: test.name, desktop: null, phone: phone(test), expected });
 }
 
 // A main chat with no message time, as before the first snapshot: a read or a visit does not move it in or

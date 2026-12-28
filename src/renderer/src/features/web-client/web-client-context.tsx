@@ -262,6 +262,10 @@ interface WebWorkspaceState {
    */
   backgroundWork: Record<string, number>;
   hostBackgroundWork: Record<string, AgentRuntimeSnapshot["backgroundWork"]>;
+  /** The running turn of each agent's own chat, from the runtime snapshot. Null until the host sends one. */
+  activeTurns: Record<string, string> | null;
+  /** The failed last turn of each agent's own chat, from the runtime snapshot. Null until the host sends one. */
+  failedTurns: Record<string, string> | null;
   browserTabs: BrowserTab[];
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
@@ -375,6 +379,8 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     hostBackgroundWork: {},
+    activeTurns: null,
+    failedTurns: null,
     browserTabs: [],
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
@@ -694,7 +700,6 @@ export function createWebWorkspace(
           if (update.state !== "online") {
             draft.approvals = [];
             draft.contextStates = {};
-            draft.backgroundWork = {};
             draft.threadContextStates = {};
             draft.prompts = [];
             draft.progress = {};
@@ -792,6 +797,12 @@ export function createWebWorkspace(
               (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
             );
             draft.hostBackgroundWork[id] = event.snapshot.backgroundWork;
+            draft.activeTurns = Object.fromEntries(
+              event.snapshot.activeTurns.map((turn) => [turn.agentId, turn.turnId]),
+            );
+            draft.failedTurns = Object.fromEntries(
+              event.snapshot.failedTurns.map((turn) => [turn.agentId, turn.turnId]),
+            );
             // A host without `agent-background-work-v1` sends no list, so its chats show no waiting line.
             draft.backgroundWork = Object.fromEntries(
               (event.snapshot.backgroundWork ?? []).map((work) => [
@@ -838,6 +849,7 @@ export function createWebWorkspace(
         } else if (event.type === "turn-completed") {
           setState((draft) => {
             if (draft.progress[event.agentId]?.turnId === event.turnId) delete draft.progress[event.agentId];
+            if (draft.activeTurns?.[event.agentId] === event.turnId) delete draft.activeTurns[event.agentId];
             // The host closes each question that ends with its turn with `agent-input-resolved` before
             // this event. A question that is still here outlives its turn, and the user can answer it
             // later; the Team API does not mark it (#11440).
@@ -1294,6 +1306,8 @@ export function createWebWorkspace(
             draft.approvals = [];
             draft.contextStates = {};
             draft.backgroundWork = {};
+            draft.activeTurns = null;
+            draft.failedTurns = null;
             draft.threadContextStates = {};
             draft.prompts = [];
             draft.progress = {};
@@ -1439,6 +1453,8 @@ export function createWebWorkspace(
       draft.approvals = [];
       draft.contextStates = {};
       draft.backgroundWork = {};
+      draft.activeTurns = null;
+      draft.failedTurns = null;
       draft.threadContextStates = {};
       draft.prompts = [];
       draft.progress = {};
@@ -1544,6 +1560,9 @@ export function createWebWorkspace(
       chatColors: typeof state.chatColors;
       memberId: typeof state.memberId;
       queues: typeof state.queues;
+      backgroundWork: typeof state.backgroundWork;
+      activeTurns: typeof state.activeTurns;
+      failedTurns: typeof state.failedTurns;
       hiddenIds: typeof state.hiddenIds;
     }
   >();
@@ -1583,6 +1602,9 @@ export function createWebWorkspace(
         },
         memberId: state.memberId,
         queues: { ...state.queues },
+        backgroundWork: { ...state.backgroundWork },
+        activeTurns: state.activeTurns && { ...state.activeTurns },
+        failedTurns: state.failedTurns && { ...state.failedTurns },
         hiddenIds: [...state.hiddenIds],
       });
     }
@@ -1687,11 +1709,16 @@ export function createWebWorkspace(
           draft.presence = null;
         }
       }
-      if (!sameHost) draft.lastMainMessageAt = {};
+      if (!sameHost) {
+        draft.lastMainMessageAt = {};
+        // The same host keeps its last known work until its first snapshot, so a reconnect moves no chat.
+        draft.backgroundWork = cached?.backgroundWork ?? {};
+        draft.activeTurns = cached?.activeTurns ?? null;
+        draft.failedTurns = cached?.failedTurns ?? null;
+      }
       draft.hostRestart = plannedRestarts.onConnected(host.hostId);
       draft.approvals = [];
       draft.contextStates = {};
-      draft.backgroundWork = {};
       draft.threadContextStates = {};
       draft.prompts = [];
       draft.takeovers = [];

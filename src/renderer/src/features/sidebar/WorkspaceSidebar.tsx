@@ -150,7 +150,6 @@ export function WorkspaceSidebar(props: {
     queues,
     queueWaits,
     failedTurns,
-    subagentTurns,
     backgroundWork,
     usageLimits,
   } = useTurns();
@@ -232,15 +231,6 @@ export function WorkspaceSidebar(props: {
       waits(),
     ),
   );
-  // Older snapshots identify only the agent. Do not also mark its main chat when a side thread owns the work.
-  function mainSubagentTurn(agentId: string) {
-    const turn = subagentTurns()[agentId];
-    if (!turn) return undefined;
-    const tasks = agentTasks.snapshot(agentId)?.tasks;
-    return tasks?.some((task) => backgroundWork()[backgroundWorkKey(agentId, task.id)] !== undefined)
-      ? undefined
-      : turn;
-  }
   const mainThreadActivity = createMemo(
     () =>
       new Map(
@@ -253,10 +243,9 @@ export function WorkspaceSidebar(props: {
             ),
             progress: turnProgress()[agent.id],
             updatedAt: agent.updatedAt,
-            workId:
-              activeTurns()[agent.id] ??
-              mainSubagentTurn(agent.id) ??
-              (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            workId: activeTurns()[agent.id] ?? (sendingTurns()[agent.id] !== undefined ? "sending" : undefined),
+            // The host names the chat of each subagent that works on after its turn, so this does not depend on
+            // the thread list, which loads after a click.
             backgroundWorkSince: backgroundWork()[backgroundWorkKey(agent.id, null)],
             failed: Boolean(failedTurns()[agent.id]),
             limited: usageLimits()[agent.id] !== undefined,
