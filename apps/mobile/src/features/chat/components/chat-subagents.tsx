@@ -51,16 +51,16 @@ export interface SubagentColors {
 
 export function useSubagentColors(): SubagentColors {
   const [primary, muted, dim, border, surface, control, success, danger, accent, pressed] = useCSSVariable([
-    "--openbot-text-primary",
-    "--openbot-text-muted",
-    "--openbot-text-dim",
-    "--openbot-border-strong",
-    "--openbot-bg-surface",
-    "--openbot-bg-control",
-    "--openbot-success-text",
-    "--openbot-danger-text",
-    "--openbot-accent-text",
-    "--openbot-bg-control-active",
+    "--pokebots-text-primary",
+    "--pokebots-text-muted",
+    "--pokebots-text-dim",
+    "--pokebots-border-strong",
+    "--pokebots-bg-surface",
+    "--pokebots-bg-control",
+    "--pokebots-success-text",
+    "--pokebots-danger-text",
+    "--pokebots-accent-text",
+    "--pokebots-bg-control-active",
   ]);
   return {
     primary: String(primary),

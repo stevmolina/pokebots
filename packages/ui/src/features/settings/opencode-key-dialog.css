@@ -12,61 +12,61 @@
  */
 
 .opencode-key-backdrop {
-  z-index: calc(var(--openbot-layer-dialog) + 3);
+  z-index: calc(var(--pokebots-layer-dialog) + 3);
 }
 
 .opencode-key-dialog {
-  width: min(var(--openbot-dialog-width-sm), 100%);
-  max-height: calc(100dvh - var(--openbot-space-6) * 2);
+  width: min(var(--pokebots-dialog-width-sm), 100%);
+  max-height: calc(100dvh - var(--pokebots-space-6) * 2);
   overflow-y: auto;
   outline: 0;
-  padding: var(--openbot-space-6);
-  animation: opencode-key-dialog-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
+  padding: var(--pokebots-space-6);
+  animation: opencode-key-dialog-in var(--pokebots-duration-slow) var(--pokebots-ease-out) both;
 }
 
 .opencode-key-header {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .opencode-key-title {
   margin: 0;
-  font-size: var(--openbot-text-xl);
-  line-height: var(--openbot-leading-xl);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: var(--openbot-tracking-tight);
+  font-size: var(--pokebots-text-xl);
+  line-height: var(--pokebots-leading-xl);
+  font-weight: var(--pokebots-weight-semibold);
+  letter-spacing: var(--pokebots-tracking-tight);
 }
 
 .opencode-key-description {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 .opencode-key-status-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-inline-end: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
+  margin-inline-end: var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-success);
 }
 
 .opencode-key-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
-  margin: var(--openbot-space-4) 0 0;
+  gap: var(--pokebots-space-4);
+  margin: var(--pokebots-space-4) 0 0;
 }
 
 .opencode-key-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 @keyframes opencode-key-dialog-in {

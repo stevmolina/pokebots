@@ -24,7 +24,7 @@ import { useText } from "@/shared/lib/text";
  */
 export function ServerMcpServerAgentsScreen() {
   const { t, errorMessage } = useText();
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const { serverId, mcpServerId } = useLocalSearchParams<{ serverId: string; mcpServerId: string }>();
   const mcp = useServerMcp(serverId);
   const saved = mcp.list.data?.find((config) => config.id === mcpServerId);

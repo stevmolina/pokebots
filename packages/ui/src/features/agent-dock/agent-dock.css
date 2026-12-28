@@ -4,13 +4,13 @@
 .agent-dock {
   /* The liquid has the window frame colour, so the dock reads as part of the frame. The glass window
      has a clear frame; overlapping clear shapes would show their seams, so the dock stays solid. */
-  --agent-dock-fill: var(--window-solid-frame, var(--openbot-bg-frame));
+  --agent-dock-fill: var(--window-solid-frame, var(--pokebots-bg-frame));
   /* The seat badges are cut out of the dock, as the sidebar badges are cut out of the sidebar. */
   --agent-avatar-outline: var(--agent-dock-fill);
   --agent-row-avatar-size: 40px;
 
   position: fixed;
-  z-index: var(--openbot-layer-dropdown);
+  z-index: var(--pokebots-layer-dropdown);
   top: 50%;
   right: 0;
   transform: translateY(-50%);
@@ -51,8 +51,8 @@
   stroke: var(--agent-dock-fill);
   stroke-linecap: round;
   transition:
-    stroke-width var(--openbot-duration-normal) var(--openbot-ease-out),
-    translate var(--openbot-duration-normal) var(--openbot-ease-out);
+    stroke-width var(--pokebots-duration-normal) var(--pokebots-ease-out),
+    translate var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 /* The handle answers the pointer: it gets thicker and comes nearer to the dock, more while it drags. */
@@ -67,7 +67,7 @@
 }
 
 .agent-dock-handle-hit {
-  stroke: var(--openbot-transparent);
+  stroke: var(--pokebots-transparent);
   stroke-linecap: round;
   pointer-events: stroke;
   cursor: grab;
@@ -96,7 +96,7 @@
   top: 0;
   left: 0;
   overflow: visible;
-  background: var(--openbot-transparent);
+  background: var(--pokebots-transparent);
   fill: var(--agent-dock-fill);
 }
 
@@ -119,7 +119,7 @@
   left: 40px;
   width: 44px;
   height: 44px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   transform: scale(0);
 }
 
@@ -166,15 +166,15 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-seat-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
+    var(--pokebots-text-primary) var(--agent-dock-seat-fade-top),
+    var(--pokebots-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
     transparent
   );
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-seat-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
+    var(--pokebots-text-primary) var(--agent-dock-seat-fade-top),
+    var(--pokebots-text-primary) calc(100% - var(--agent-dock-seat-fade-bottom)),
     transparent
   );
 }
@@ -194,14 +194,14 @@
   height: 44px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   padding: 0;
-  background: var(--openbot-transparent);
-  color: var(--openbot-text-muted);
+  background: var(--pokebots-transparent);
+  color: var(--pokebots-text-muted);
   cursor: pointer;
   transition:
-    color var(--openbot-duration-normal) var(--openbot-ease-out),
-    transform var(--openbot-duration-normal) var(--openbot-ease-out);
+    color var(--pokebots-duration-normal) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-normal) var(--pokebots-ease-out);
 }
 
 /* The avatar drawing runs past the seat. Only the seat takes the pointer, so a press between the
@@ -211,7 +211,7 @@
 }
 
 .agent-dock-seat-button:hover {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   transform: scale(1.06);
 }
 
@@ -220,7 +220,7 @@
 }
 
 .agent-dock-seat-button:focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--pokebots-border-focus);
   outline-offset: 2px;
 }
 
@@ -239,11 +239,11 @@
   position: absolute;
   z-index: -1;
   inset: -3px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent-soft);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent-soft);
   content: "";
   opacity: 0.55;
-  animation: agent-dock-calling 2s var(--openbot-ease-in-out) 3;
+  animation: agent-dock-calling 2s var(--pokebots-ease-in-out) 3;
 }
 
 @keyframes agent-dock-calling {
@@ -265,7 +265,7 @@
 }
 
 .agent-dock-seat[data-dragging] .agent-dock-seat-button {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   cursor: grabbing;
   transform: scale(1.12);
 }
@@ -284,8 +284,8 @@
 }
 
 .agent-dock-add svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 /* The add menu lists every agent that is not on the dock. With many agents it is taller than the dock
@@ -337,12 +337,12 @@
   height: 1px;
   margin: var(--ui-menu-padding) calc(var(--ui-menu-padding) * -1);
   border: 0;
-  background: var(--openbot-border);
+  background: var(--pokebots-border);
 }
 
 /* The shared search select row. Its line goes from edge to edge of the menu, as the separator does. */
 .agent-dock-add-search {
-  margin: calc(var(--ui-menu-padding) * -1) calc(var(--ui-menu-padding) * -1) var(--openbot-space-1);
+  margin: calc(var(--ui-menu-padding) * -1) calc(var(--ui-menu-padding) * -1) var(--pokebots-space-1);
 }
 
 /* The field takes the focus each time the menu opens, so it shows no border or focus ring. */
@@ -375,7 +375,7 @@
 .agent-dock-panel {
   position: absolute;
   top: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   opacity: 0;
   transform-origin: 100% 50%;
 }
@@ -388,7 +388,7 @@
   display: flex;
   height: 100%;
   flex-direction: column;
-  animation: agent-dock-swap var(--openbot-duration-island-content) var(--openbot-ease-out);
+  animation: agent-dock-swap var(--pokebots-duration-island-content) var(--pokebots-ease-out);
 }
 
 @keyframes agent-dock-swap {
@@ -402,8 +402,8 @@
 .agent-dock-chat-header {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-3) var(--openbot-space-3) var(--openbot-space-2) var(--openbot-space-4);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-3) var(--pokebots-space-3) var(--pokebots-space-2) var(--pokebots-space-4);
 }
 
 .agent-dock-chat-avatar.agent-avatar {
@@ -428,21 +428,21 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  line-height: var(--openbot-leading-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .agent-dock-chat-title strong {
   overflow: hidden;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agent-dock-chat-title span {
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -453,21 +453,21 @@
   height: 30px;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   padding: 0;
-  background: var(--openbot-transparent);
-  color: var(--openbot-text-muted);
+  background: var(--pokebots-transparent);
+  color: var(--pokebots-text-muted);
   cursor: pointer;
 }
 
 .agent-dock-icon:hover {
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-bg-surface);
+  color: var(--pokebots-text-primary);
 }
 
 .agent-dock-icon svg {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
 }
 
 /* The log and its scroll thumb. The thumb stays outside the faded edges of the log. */
@@ -484,7 +484,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: var(--openbot-space-2) var(--openbot-space-4) var(--openbot-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-4) var(--pokebots-space-3);
   scrollbar-width: none;
   --agent-dock-fade-top: 0px;
   --agent-dock-fade-bottom: 0px;
@@ -498,7 +498,7 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .agent-dock-scroll-thumb {
@@ -506,11 +506,11 @@
   top: 0;
   right: 3px;
   width: 3px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-muted);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--openbot-duration-overlay) var(--openbot-ease-out);
+  transition: opacity var(--pokebots-duration-overlay) var(--pokebots-ease-out);
 }
 
 .agent-dock-scroll-thumb[data-scrollable][data-shown] {
@@ -522,15 +522,15 @@
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
+    var(--pokebots-text-primary) var(--agent-dock-fade-top),
+    var(--pokebots-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
     transparent
   );
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    var(--openbot-text-primary) var(--agent-dock-fade-top),
-    var(--openbot-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
+    var(--pokebots-text-primary) var(--agent-dock-fade-top),
+    var(--pokebots-text-primary) calc(100% - var(--agent-dock-fade-bottom)),
     transparent
   );
 }
@@ -545,15 +545,15 @@
 
 .agent-dock-empty {
   margin: auto 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
   text-align: center;
 }
 
 .agent-dock-bubble {
   max-width: 85%;
   flex: none;
-  font-size: var(--openbot-text-md);
+  font-size: var(--pokebots-text-md);
   overflow-wrap: anywhere;
 }
 
@@ -562,7 +562,7 @@
 }
 
 .agent-dock-bubble[data-error] {
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 /* Under a message that did not go out: why, and what the user can do. */
@@ -574,17 +574,17 @@
   align-items: center;
   align-self: flex-end;
   justify-content: flex-end;
-  color: var(--openbot-danger-text);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-danger-text);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .agent-dock-failed > p {
-  margin: 0 var(--openbot-space-1) 0 0;
+  margin: 0 var(--pokebots-space-1) 0 0;
 }
 
 .agent-dock-failed > .ui-button {
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* A request that the agent waits for, as in the chat, at the full width of the panel. */
@@ -621,7 +621,7 @@
 
 /* The question buttons stop at the same edge as the text, as the buttons of the other cards. */
 .agent-dock-card .question-prompt-footer {
-  padding-inline: var(--openbot-space-2);
+  padding-inline: var(--pokebots-space-2);
 }
 
 /* The title and the badge start at the same edge as the field and the buttons under them. */
@@ -672,27 +672,27 @@
   width: auto;
   flex: none;
   aspect-ratio: auto;
-  border-inline-start: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-surface-raised);
+  border-inline-start: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-surface-raised);
 }
 
 .agent-dock-card .browser-takeover-preview-open.ui-button:hover {
-  background: var(--openbot-hover);
+  background: var(--pokebots-hover);
 }
 
 .agent-dock-card .browser-takeover-preview-open-label {
   border-radius: 0;
   background: none;
-  padding: 0 var(--openbot-space-3);
+  padding: 0 var(--pokebots-space-3);
   opacity: 1;
 }
 
 /* The author of a channel message from someone else. */
 .agent-dock-author {
   display: block;
-  margin-block-end: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  margin-block-end: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-weight: 500;
 }
 
@@ -704,12 +704,12 @@
 /* The chat's Markdown, a size down to fit the panel. */
 .agent-dock-markdown {
   min-width: 0;
-  font-size: var(--openbot-text-md);
+  font-size: var(--pokebots-text-md);
 }
 
 .agent-dock-typing {
   display: flex;
-  padding-block: var(--openbot-space-1);
+  padding-block: var(--pokebots-space-1);
 }
 
 .agent-dock-typing-dots {
@@ -721,9 +721,9 @@
 .agent-dock-typing-dots i {
   width: 6px;
   height: 6px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
-  animation: agent-dock-dot 1s var(--openbot-ease-in-out) infinite;
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-muted);
+  animation: agent-dock-dot 1s var(--pokebots-ease-in-out) infinite;
 }
 
 .agent-dock-typing-dots i:nth-child(2) {
@@ -754,24 +754,24 @@
 .agent-dock-wait {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
-  margin: 0 var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  padding: var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-2) var(--openbot-space-3);
-  background: var(--openbot-bg-surface);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  margin: 0 var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-lg);
+  padding: var(--pokebots-space-2) var(--pokebots-space-2) var(--pokebots-space-2) var(--pokebots-space-3);
+  background: var(--pokebots-bg-surface);
+  font-size: var(--pokebots-text-sm);
 }
 
 .agent-dock-wait-icon {
   display: grid;
   flex: none;
   place-items: center;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .agent-dock-wait-icon svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }
 
 .agent-dock-wait-title {
@@ -780,9 +780,9 @@
 }
 
 .agent-dock-error {
-  margin: var(--openbot-space-2) var(--openbot-space-4) 0;
-  color: var(--openbot-danger-text);
-  font-size: var(--openbot-text-sm);
+  margin: var(--pokebots-space-2) var(--pokebots-space-4) 0;
+  color: var(--pokebots-danger-text);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The composer's wrap places the mention picker above the composer, in the panel. The composer has its
@@ -795,13 +795,13 @@
 
 /* As in the main chat, the picker is 12px narrower on each side than the composer. */
 .agent-dock-composer-wrap .mention-picker {
-  --mention-picker-side-inset: calc(var(--openbot-space-3) + 12px);
+  --mention-picker-side-inset: calc(var(--pokebots-space-3) + 12px);
 }
 
 /* The app's compact composer, as the side-question and diagram chat panels use it. */
 .agent-dock-composer.composer[data-compact] {
   grid-template-columns: minmax(0, 1fr) auto;
-  margin: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-3);
+  margin: var(--pokebots-space-2) var(--pokebots-space-3) var(--pokebots-space-3);
 }
 
 .agent-dock-composer.composer[data-compact] > .composer-input-label {
@@ -817,7 +817,7 @@
   position: absolute;
   display: grid;
   justify-items: end;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -830,8 +830,8 @@
 .agent-dock-shelf-item {
   animation: agent-dock-shelf-drip 560ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   transition:
-    opacity var(--openbot-duration-normal) ease-out,
-    translate var(--openbot-duration-normal) ease-out;
+    opacity var(--pokebots-duration-normal) ease-out,
+    translate var(--pokebots-duration-normal) ease-out;
 }
 
 .agent-dock-shelf-item[data-leaving] {
@@ -851,17 +851,17 @@
 .agent-dock-shelf :is(.agent-dock-result, .agent-dock-shelf-more) {
   gap: 0;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--agent-dock-fill);
   font: inherit;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
 }
 
 .agent-dock-shelf :is(.agent-dock-result, .agent-dock-shelf-more):focus-visible {
-  outline: 1px solid var(--openbot-border-focus);
+  outline: 1px solid var(--pokebots-border-focus);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -874,9 +874,9 @@
   display: flex;
   align-items: center;
   height: 40px;
-  padding: 0 var(--openbot-space-4) 0 var(--openbot-space-1);
-  color: var(--openbot-text-primary);
-  transition: translate var(--openbot-duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
+  padding: 0 var(--pokebots-space-4) 0 var(--pokebots-space-1);
+  color: var(--pokebots-text-primary);
+  transition: translate var(--pokebots-duration-normal) cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .agent-dock-result:hover {
@@ -893,29 +893,29 @@
 
 .agent-dock-result > svg {
   flex: none;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
-  margin-left: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
+  margin-left: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
 }
 
 .agent-dock-result-label {
   max-width: 240px;
   overflow: hidden;
-  margin-left: var(--openbot-space-2);
-  font-weight: var(--openbot-weight-medium);
+  margin-left: var(--pokebots-space-2);
+  font-weight: var(--pokebots-weight-medium);
   text-overflow: ellipsis;
 }
 
 .agent-dock-shelf-more {
   height: 28px;
-  padding: 0 var(--openbot-space-3);
-  color: var(--openbot-text-secondary);
+  padding: 0 var(--pokebots-space-3);
+  color: var(--pokebots-text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .agent-dock-shelf-more:hover {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 /* On the left edge the seats and the chat are mirrored back, so they read as usual. */

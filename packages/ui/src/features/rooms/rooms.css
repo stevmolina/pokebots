@@ -1,9 +1,9 @@
 .rooms-panel {
   container: rooms / inline-size;
   min-inline-size: 0;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
   overflow-wrap: anywhere;
 }
 
@@ -26,18 +26,18 @@
 }
 
 .rooms-panel h1 {
-  font-size: var(--openbot-text-3xl);
-  line-height: var(--openbot-leading-3xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-3xl);
+  line-height: var(--pokebots-leading-3xl);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .rooms-panel h2 {
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-xl);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .rooms-panel .ui-button {
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   max-inline-size: 100%;
 }
 
@@ -47,31 +47,31 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .rooms-header {
   justify-content: space-between;
-  gap: var(--openbot-space-3);
-  margin-block-end: var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  margin-block-end: var(--pokebots-space-2);
 }
 
 .rooms-summary,
 .rooms-muted,
 .rooms-message-meta time,
 .rooms-panel small {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .rooms-muted,
 .rooms-message-meta time,
 .rooms-panel small {
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 .rooms-panel .rooms-account {
-  margin-block-start: var(--openbot-space-2);
+  margin-block-start: var(--pokebots-space-2);
 }
 
 .rooms-account .ui-native-select {
@@ -81,7 +81,7 @@
 }
 
 .rooms-panel > p:not(.rooms-summary, .rooms-account) {
-  margin-block: var(--openbot-space-4);
+  margin-block: var(--pokebots-space-4);
 }
 
 .rooms-panel > .ui-button,
@@ -91,8 +91,8 @@
 
 .rooms-form {
   display: grid;
-  gap: var(--openbot-space-4);
-  margin-block: var(--openbot-space-6);
+  gap: var(--pokebots-space-4);
+  margin-block: var(--pokebots-space-6);
 }
 
 .rooms-form > .ui-button {
@@ -101,9 +101,9 @@
 
 .rooms-panel label {
   display: grid;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   min-inline-size: 0;
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 .rooms-layout,
@@ -123,47 +123,47 @@
 .rooms-list {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-1);
-  margin-block-start: var(--openbot-space-6);
+  gap: var(--pokebots-space-1);
+  margin-block-start: var(--pokebots-space-6);
 }
 
 .rooms-list > .ui-input {
-  margin-block-end: var(--openbot-space-2);
+  margin-block-end: var(--pokebots-space-2);
   flex: none;
 }
 
 .rooms-list-row.ui-button {
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
-  min-block-size: calc(var(--openbot-control-lg) + var(--openbot-leading-sm));
+  gap: var(--pokebots-space-3);
+  min-block-size: calc(var(--pokebots-control-lg) + var(--pokebots-leading-sm));
   block-size: auto;
-  padding: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-lg);
+  padding: var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-lg);
   text-align: start;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .rooms-list-row.ui-button[aria-current="true"] {
-  background: var(--openbot-bg-control-active);
+  background: var(--pokebots-bg-control-active);
 }
 
 .rooms-initial {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: calc(var(--openbot-space-8) + var(--openbot-space-0-5));
+  inline-size: calc(var(--pokebots-space-8) + var(--pokebots-space-0-5));
   aspect-ratio: 1;
-  border-radius: var(--openbot-radius-pill);
-  background: color-mix(in srgb, var(--room-color) 30%, var(--openbot-bg-canvas));
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--room-color) 30%, var(--pokebots-bg-canvas));
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .rooms-row-copy {
   flex: 1;
   display: grid;
   min-inline-size: 0;
-  line-height: var(--openbot-leading-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 .rooms-row-copy strong,
@@ -173,15 +173,15 @@
 }
 
 .rooms-row-copy strong {
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .rooms-row-copy small {
-  font-weight: var(--openbot-weight-regular);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 .rooms-next {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .rooms-next:dir(rtl),
@@ -191,23 +191,23 @@
 }
 
 .rooms-unread {
-  background: var(--openbot-unread-surface);
-  color: var(--openbot-unread-text);
-  min-inline-size: var(--openbot-icon-lg);
-  padding-inline: var(--openbot-space-1);
-  border-radius: var(--openbot-radius-pill);
-  line-height: var(--openbot-leading-md);
-  font-size: var(--openbot-text-sm);
+  background: var(--pokebots-unread-surface);
+  color: var(--pokebots-unread-text);
+  min-inline-size: var(--pokebots-icon-lg);
+  padding-inline: var(--pokebots-space-1);
+  border-radius: var(--pokebots-radius-pill);
+  line-height: var(--pokebots-leading-md);
+  font-size: var(--pokebots-text-sm);
   text-align: center;
 }
 
 .rooms-empty {
   display: grid;
   justify-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   text-align: center;
-  padding-block: calc(2 * var(--openbot-space-8));
-  color: var(--openbot-text-muted);
+  padding-block: calc(2 * var(--pokebots-space-8));
+  color: var(--pokebots-text-muted);
 }
 
 .rooms-panel[data-room-open="true"] .rooms-list {
@@ -217,12 +217,12 @@
 .rooms-conversation {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .rooms-conversation .rooms-header {
   margin-block-end: 0;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .rooms-conversation h1 {
@@ -234,12 +234,12 @@
 }
 
 .rooms-conversation > nav {
-  padding-block-end: var(--openbot-space-3);
-  border-block-end: 1px solid var(--openbot-border-grouped);
+  padding-block-end: var(--pokebots-space-3);
+  border-block-end: 1px solid var(--pokebots-border-grouped);
 }
 
 .rooms-conversation > :where(nav) .ui-button {
-  padding-inline: var(--openbot-space-3);
+  padding-inline: var(--pokebots-space-3);
 }
 
 .rooms-details {
@@ -250,12 +250,12 @@
 }
 
 .rooms-details :where(p) + p {
-  margin-block-start: var(--openbot-space-2);
+  margin-block-start: var(--pokebots-space-2);
 }
 
 .rooms-messages {
   flex: 1;
-  min-block-size: var(--openbot-space-8);
+  min-block-size: var(--pokebots-space-8);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -263,20 +263,20 @@
 .rooms-messages article {
   display: flex;
   align-items: flex-start;
-  gap: var(--openbot-space-3);
-  padding-block: var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  padding-block: var(--pokebots-space-2);
 }
 
 .rooms-message {
   min-inline-size: 0;
   max-inline-size: 65ch;
-  border-radius: var(--openbot-radius-bubble);
-  background: var(--openbot-bg-control);
-  padding: var(--openbot-space-2) var(--openbot-space-4) var(--openbot-space-3);
+  border-radius: var(--pokebots-radius-bubble);
+  background: var(--pokebots-bg-control);
+  padding: var(--pokebots-space-2) var(--pokebots-space-4) var(--pokebots-space-3);
 }
 
 .rooms-message-meta strong {
-  font-weight: var(--openbot-weight-semibold);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .rooms-message-meta .ui-button {
@@ -284,66 +284,66 @@
 }
 
 .rooms-message p {
-  margin-block-start: var(--openbot-space-1);
+  margin-block-start: var(--pokebots-space-1);
   white-space: pre-wrap;
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-lg);
 }
 
 .rooms-composer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: var(--openbot-space-2);
-  padding: var(--openbot-space-2);
-  border: 1px solid var(--openbot-border-grouped);
-  border-radius: var(--openbot-radius-xl);
-  background: var(--openbot-bg-canvas);
+  gap: var(--pokebots-space-2);
+  padding: var(--pokebots-space-2);
+  border: 1px solid var(--pokebots-border-grouped);
+  border-radius: var(--pokebots-radius-xl);
+  background: var(--pokebots-bg-canvas);
 }
 
 .rooms-composer:focus-within {
-  border-color: var(--openbot-border-focus);
+  border-color: var(--pokebots-border-focus);
 }
 
 .rooms-composer .ui-textarea {
   field-sizing: content;
-  min-block-size: var(--openbot-control-lg);
+  min-block-size: var(--pokebots-control-lg);
   max-block-size: 20dvh;
   resize: none;
   border: none;
   background: transparent;
   box-shadow: none;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
 }
 
 .rooms-board {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: var(--openbot-space-6);
-  padding-block-end: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
+  padding-block-end: var(--pokebots-space-6);
 }
 
 .rooms-board article {
-  padding: var(--openbot-space-3) 0;
-  border-block-end: 1px solid var(--openbot-border);
+  padding: var(--pokebots-space-3) 0;
+  border-block-end: 1px solid var(--pokebots-border);
 }
 
 @container rooms (width >= 760px) {
   .rooms-panel[data-room-open="true"] .rooms-layout {
     grid-template-columns: minmax(220px, 28%) minmax(0, 1fr);
-    gap: var(--openbot-space-6);
+    gap: var(--pokebots-space-6);
   }
 
   .rooms-panel[data-room-open="true"] .rooms-list {
     display: flex;
     overflow-y: auto;
     margin-block-start: 0;
-    border-inline-end: 1px solid var(--openbot-border-grouped);
-    padding-inline-end: var(--openbot-space-4);
+    border-inline-end: 1px solid var(--pokebots-border-grouped);
+    padding-inline-end: var(--pokebots-space-4);
   }
 
   .rooms-list > .rooms-back {
-    margin-block-end: var(--openbot-space-4);
+    margin-block-end: var(--pokebots-space-4);
   }
 
   .rooms-back-compact.ui-button {
@@ -357,7 +357,7 @@
   }
 
   .rooms-invite.ui-button {
-    inline-size: var(--openbot-control-xl);
+    inline-size: var(--pokebots-control-xl);
     padding-inline: 0;
   }
 
@@ -370,31 +370,31 @@
   }
 
   .rooms-conversation h1 {
-    font-size: var(--openbot-text-2xl);
-    line-height: var(--openbot-leading-2xl);
+    font-size: var(--pokebots-text-2xl);
+    line-height: var(--pokebots-leading-2xl);
   }
 
   .rooms-conversation > nav {
-    gap: var(--openbot-space-1);
+    gap: var(--pokebots-space-1);
   }
 
   .rooms-conversation > :where(nav) .ui-button {
-    padding-inline: var(--openbot-space-2);
-    font-size: var(--openbot-text-sm);
+    padding-inline: var(--pokebots-space-2);
+    font-size: var(--pokebots-text-sm);
   }
 
   .rooms-composer .ui-textarea,
   .rooms-panel .ui-input {
-    font-size: var(--openbot-text-xl);
+    font-size: var(--pokebots-text-xl);
   }
 }
 
 @media (pointer: coarse) {
   .rooms-panel .ui-button {
-    min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
+    min-block-size: calc(var(--pokebots-space-8) + var(--pokebots-space-3));
   }
 
   .rooms-panel .ui-icon-button {
-    min-inline-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
+    min-inline-size: calc(var(--pokebots-space-8) + var(--pokebots-space-3));
   }
 }

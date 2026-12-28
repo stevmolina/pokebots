@@ -1,7 +1,7 @@
 .composer-wrap {
   position: relative;
   flex: 0 0 auto;
-  padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
+  padding: 0 var(--pokebots-space-1-5) var(--pokebots-space-1-5);
 }
 
 .team-typing-dots {
@@ -13,17 +13,17 @@
 .team-typing-dots i {
   width: 3px;
   height: 3px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-success);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-success);
   animation: typing-dot-pulse 900ms ease-in-out infinite;
 }
 
 .team-typing-dots i:nth-child(2) {
-  animation-delay: var(--openbot-duration-fast);
+  animation-delay: var(--pokebots-duration-fast);
 }
 
 .team-typing-dots i:nth-child(3) {
-  animation-delay: var(--openbot-duration-overlay);
+  animation-delay: var(--pokebots-duration-overlay);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -76,9 +76,9 @@
   align-items: center;
   gap: 10px;
   margin: 0 10px 6px;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
   padding-block: 6px;
   padding-inline: 12px 8px;
 }
@@ -90,15 +90,15 @@
 
 .composer-reply-preview > div > span {
   display: block;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   font-weight: 550;
   line-height: 14px;
 }
 
 .composer-reply-preview .message-reply-quote {
   margin: 1px 0 0;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .composer-reply-preview > button {
@@ -108,14 +108,14 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: transparent;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .composer-reply-preview > button:hover {
-  background: var(--openbot-border);
-  color: var(--openbot-text-secondary);
+  background: var(--pokebots-border);
+  color: var(--pokebots-text-secondary);
 }
 
 .composer {
@@ -168,14 +168,14 @@
   min-height: 96px;
   gap: 4px;
   margin: 0 auto;
-  border: 1px solid var(--openbot-border-strong);
+  border: 1px solid var(--pokebots-border-strong);
   /* A taller draft has the corners of a card. One line is a pill; see `[data-compact]`. */
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-bg-surface);
   padding: 10px;
   box-shadow: none;
   transition:
-    border-color var(--openbot-duration-hover) var(--openbot-ease-out),
+    border-color var(--pokebots-duration-hover) var(--pokebots-ease-out),
     border-radius var(--composer-resize-duration) var(--composer-resize-ease),
     height var(--composer-resize-duration) var(--composer-resize-ease);
 }
@@ -186,7 +186,7 @@
   min-height: 44px;
   align-items: center;
   gap: 8px;
-  border: 0.5px solid color-mix(in srgb, var(--openbot-text-primary) 12%, transparent);
+  border: 0.5px solid color-mix(in srgb, var(--pokebots-text-primary) 12%, transparent);
   border-radius: var(--composer-pill-radius);
   padding: 7px 8px;
   box-shadow: none;
@@ -212,19 +212,19 @@
 
 /*
  * The input has the focus most of the time, so the focus line is quieter than
- * `--openbot-border-focus`, and there is no ring round it.
+ * `--pokebots-border-focus`, and there is no ring round it.
  */
 .composer:focus-within {
-  border-color: var(--openbot-text-dim);
+  border-color: var(--pokebots-text-dim);
 }
 
 /* The one-line pill keeps its hairline while it has the focus, and only a little darker. */
 .composer[data-compact]:focus-within {
-  border-color: color-mix(in srgb, var(--openbot-text-primary) 20%, transparent);
+  border-color: color-mix(in srgb, var(--pokebots-text-primary) 20%, transparent);
 }
 
 .composer:has(.composer-editor-surface[aria-disabled="true"]) {
-  border-color: var(--openbot-border);
+  border-color: var(--pokebots-border);
 }
 
 .composer button:disabled,
@@ -241,22 +241,22 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   /* Without this the button primitive's inline padding outgrows the 28px width
      under border-box sizing and stretches the circle into a pill. */
   padding: 0;
-  background: var(--openbot-hover);
+  background: var(--pokebots-hover);
   /* Muted at rest, as the other icon buttons. The send button sets its own color. */
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
   transition:
-    background-color var(--openbot-duration-hover) var(--openbot-ease-out),
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    background-color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .composer-button:hover {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-border);
+  color: var(--pokebots-text-primary);
 }
 
 .composer-primary-actions {
@@ -266,8 +266,8 @@
 }
 
 .voice-model-progress {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   white-space: nowrap;
 }
 
@@ -325,7 +325,7 @@
 }
 
 /* The goo threshold needs opaque shapes, so the layer, not the shape, carries the
-   --openbot-hover transparency of the microphone button. */
+   --pokebots-hover transparency of the microphone button. */
 .voice-morph-goo-bar {
   opacity: 0.06;
 }
@@ -336,14 +336,14 @@
   position: absolute;
   top: 12px;
   height: 28px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-primary);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-primary);
 }
 
 .voice-morph-bar {
   inset-inline-end: 46px;
   width: 28px;
-  transition: width var(--voice-morph-exit-duration) var(--openbot-ease-out);
+  transition: width var(--voice-morph-exit-duration) var(--pokebots-ease-out);
 }
 
 .voice-morph-send-blob,
@@ -357,7 +357,7 @@
 .voice-morph-finish-blob {
   transform: scale(0.5);
   transition:
-    transform var(--voice-morph-exit-duration) var(--openbot-ease-out),
+    transform var(--voice-morph-exit-duration) var(--pokebots-ease-out),
     opacity 0s linear var(--voice-morph-exit-duration);
 }
 
@@ -393,7 +393,7 @@
   width: 28px;
   height: 28px;
   justify-content: flex-end;
-  transition: width var(--voice-morph-exit-duration) var(--openbot-ease-out);
+  transition: width var(--voice-morph-exit-duration) var(--pokebots-ease-out);
 }
 
 .voice-morph[data-recording] .voice-morph-slot {
@@ -417,8 +417,8 @@
   overflow: hidden;
   padding-block: 0;
   padding-inline: 12px 3px;
-  color: var(--openbot-text-secondary);
-  animation: voice-morph-content-in var(--openbot-duration-slow) var(--openbot-ease-out) var(--openbot-duration-fast)
+  color: var(--pokebots-text-secondary);
+  animation: voice-morph-content-in var(--pokebots-duration-slow) var(--pokebots-ease-out) var(--pokebots-duration-fast)
     both;
 }
 
@@ -428,18 +428,18 @@
 }
 
 .voice-recording-status[data-tone="warning"] {
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 .voice-recording-remaining {
   flex: 0 0 auto;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .voice-recording-status[data-tone="warning"] .voice-recording-remaining {
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 .voice-waveform {
@@ -467,7 +467,7 @@
   width: 3px;
   height: calc(3px + var(--voice-level, 0) * 15px);
   flex: 0 0 auto;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: currentColor;
 }
 
@@ -479,29 +479,29 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   padding: 0;
   background: transparent;
   transition:
-    background-color var(--openbot-duration-hover) var(--openbot-ease-out),
-    color var(--openbot-duration-hover) var(--openbot-ease-out),
-    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    background-color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    color var(--pokebots-duration-hover) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .voice-recording-cancel {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .voice-recording-finish {
-  color: var(--openbot-bg-sidebar);
-  animation: voice-morph-content-in var(--openbot-duration-slow) var(--openbot-ease-out) var(--openbot-duration-overlay)
-    both;
+  color: var(--pokebots-bg-sidebar);
+  animation: voice-morph-content-in var(--pokebots-duration-slow) var(--pokebots-ease-out)
+    var(--pokebots-duration-overlay) both;
 }
 
 /* Cancel sits on the bar itself, so its hover disc stays faint, like the bar. */
 .voice-morph .voice-recording-cancel:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
-  color: var(--openbot-text-primary);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 10%, transparent);
+  color: var(--pokebots-text-primary);
 }
 
 .voice-recording-cancel:active,
@@ -535,8 +535,8 @@
 }
 
 .dictation-button:hover:not(:disabled) {
-  background: var(--openbot-border);
-  color: var(--openbot-text-primary);
+  background: var(--pokebots-border);
+  color: var(--pokebots-text-primary);
 }
 
 .composer-button svg,
@@ -551,21 +551,21 @@
 }
 
 .voice-button {
-  background: var(--openbot-text-primary);
-  color: var(--openbot-bg-sidebar);
+  background: var(--pokebots-text-primary);
+  color: var(--pokebots-bg-sidebar);
 }
 
 .voice-button-active {
-  background: var(--openbot-text-primary);
-  color: var(--openbot-bg-sidebar);
+  background: var(--pokebots-text-primary);
+  color: var(--pokebots-bg-sidebar);
 }
 
 /* Light circles only dim on hover. The ghost button hover is more specific and would turn them dark. */
 .voice-button:hover:not(:disabled),
 .voice-button.ui-button:hover:not(:disabled),
 .voice-morph .voice-recording-finish:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--openbot-text-primary) 84%, var(--openbot-bg-sidebar));
-  color: var(--openbot-bg-sidebar);
+  background: color-mix(in srgb, var(--pokebots-text-primary) 84%, var(--pokebots-bg-sidebar));
+  color: var(--pokebots-bg-sidebar);
 }
 
 .composer-input-label,
@@ -679,10 +679,10 @@
   outline: 0;
   background: transparent;
   padding: 2px 4px 8px;
-  caret-color: var(--openbot-text-primary);
-  color: var(--openbot-text-primary);
+  caret-color: var(--pokebots-text-primary);
+  color: var(--pokebots-text-primary);
   cursor: text;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   line-height: 20px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -714,12 +714,12 @@
 }
 
 .composer-dictation-word {
-  animation: composer-dictation-word-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
-  transition: color var(--openbot-duration-slow) var(--openbot-ease-out);
+  animation: composer-dictation-word-in var(--pokebots-duration-slow) var(--pokebots-ease-out) both;
+  transition: color var(--pokebots-duration-slow) var(--pokebots-ease-out);
 }
 
 .composer-dictation-word[data-interim] {
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }
 
 .composer-dictation-caret {
@@ -727,8 +727,8 @@
   width: 2px;
   height: 16px;
   margin-inline-start: 2px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent);
   vertical-align: -3px;
   animation: composer-dictation-caret 1s ease-in-out infinite;
 }
@@ -763,8 +763,8 @@
   top: 2px;
   inset-inline: 4px;
   overflow: hidden;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-lg);
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -816,11 +816,11 @@
 }
 
 .composer-mention-token.composer-tag-unavailable {
-  border: 1px dashed var(--openbot-border-strong);
+  border: 1px dashed var(--pokebots-border-strong);
   background: transparent;
   /* No leading icon, so the start inset matches the end one. */
-  padding-inline-start: var(--openbot-space-1-5);
-  color: var(--openbot-text-muted);
+  padding-inline-start: var(--pokebots-space-1-5);
+  color: var(--pokebots-text-muted);
 }
 
 .composer-file-reference {
@@ -830,18 +830,18 @@
 }
 
 .composer-file-reference-image {
-  width: var(--openbot-space-4);
-  height: var(--openbot-space-4);
+  width: var(--pokebots-space-4);
+  height: var(--pokebots-space-4);
   flex: none;
-  border-radius: var(--openbot-radius-sm);
+  border-radius: var(--pokebots-radius-sm);
   object-fit: cover;
 }
 
 .composer-file-reference-size {
   flex: none;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
@@ -852,7 +852,7 @@
  */
 .mention-picker {
   --mention-picker-overlap: 24px;
-  --mention-picker-side-inset: calc(var(--openbot-space-1-5) + 12px);
+  --mention-picker-side-inset: calc(var(--pokebots-space-1-5) + 12px);
   --mention-picker-row-height: 29px;
   --mention-picker-gutter: 5px;
   --mention-picker-visible-rows: 7;
@@ -862,14 +862,14 @@
   right: var(--mention-picker-side-inset);
   bottom: calc(var(--mention-picker-bottom, 0px) - var(--mention-picker-overlap));
   left: var(--mention-picker-side-inset);
-  border: 1px solid var(--openbot-queue-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-queue-surface);
+  border: 1px solid var(--pokebots-queue-border);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-queue-surface);
   padding-bottom: var(--mention-picker-overlap);
-  color: var(--openbot-queue-text);
+  color: var(--pokebots-queue-text);
   box-shadow: none;
   transform-origin: bottom center;
-  animation: mention-picker-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: mention-picker-in var(--pokebots-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 /*
@@ -898,7 +898,7 @@
  */
 .mention-picker-list {
   --mention-picker-title-height: 24px;
-  --mention-picker-section-gap: var(--openbot-space-1);
+  --mention-picker-section-gap: var(--pokebots-space-1);
 
   position: relative;
   display: grid;
@@ -930,7 +930,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   /* A key press scrolls the active row clear of the scroll fade. */
-  scroll-padding-block: var(--openbot-space-4);
+  scroll-padding-block: var(--pokebots-space-4);
   /*
    * The panel stands on the composer, so a height that travels moves its top edge and every row
    * slides with it. The list takes its new height in one frame; only the rows that come back fade in.
@@ -945,9 +945,9 @@
   align-items: flex-end;
   justify-content: space-between;
   padding: 0 8px 4px;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-queue-action);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .mention-picker-section-count {
@@ -964,12 +964,12 @@
   top: 0;
   right: var(--mention-picker-gutter);
   left: var(--mention-picker-gutter);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-hover);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-hover);
   pointer-events: none;
   transition:
-    transform var(--openbot-duration-fast) var(--openbot-ease-out),
-    height var(--openbot-duration-fast) var(--openbot-ease-out);
+    transform var(--pokebots-duration-fast) var(--pokebots-ease-out),
+    height var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .mention-picker-highlight[data-instant] {
@@ -994,7 +994,7 @@
 /* The copy of a closed list (`leavePicker`) goes back down. Its rows do not come in again. */
 .mention-picker[data-leaving] {
   pointer-events: none;
-  animation: mention-picker-out var(--openbot-duration-fast) var(--openbot-ease-out) both;
+  animation: mention-picker-out var(--pokebots-duration-fast) var(--pokebots-ease-out) both;
 }
 
 .mention-picker[data-leaving] * {
@@ -1019,10 +1019,10 @@
   align-items: center;
   gap: 7px;
   border: 0;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
   background: transparent;
   padding: 0 8px;
-  color: var(--openbot-queue-text);
+  color: var(--pokebots-queue-text);
   text-align: start;
 }
 
@@ -1031,14 +1031,14 @@
  * of the input.
  */
 .mention-picker-file-option .attachment-reference-visual {
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   margin-inline: -1px;
 }
 
 /* A row that the query brings back fades in; the rows that stay do not move. */
 .mention-picker-option[data-entering] {
-  animation: mention-picker-row-in var(--openbot-duration-fast) var(--openbot-ease-out) both;
+  animation: mention-picker-row-in var(--pokebots-duration-fast) var(--pokebots-ease-out) both;
 }
 
 @keyframes mention-picker-row-in {
@@ -1050,19 +1050,19 @@
 .mention-picker-option .agent-avatar {
   --agent-avatar-optical-offset: -2px;
 
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   margin-inline: -1px;
 }
 
 .mention-picker-skill-icon {
   display: grid;
-  width: var(--openbot-icon-md);
-  height: var(--openbot-icon-md);
+  width: var(--pokebots-icon-md);
+  height: var(--pokebots-icon-md);
   flex: 0 0 auto;
   place-items: center;
   margin-inline: -1px;
-  color: var(--openbot-queue-action);
+  color: var(--pokebots-queue-action);
 }
 
 .mention-picker-skill-icon > svg {
@@ -1077,7 +1077,7 @@
   max-width: 50%;
   flex: 0 1 auto;
   overflow: hidden;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
   font-weight: 500;
   line-height: 20px;
   text-overflow: ellipsis;
@@ -1088,9 +1088,9 @@
   min-width: 0;
   flex: 1 1 0;
   overflow: hidden;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-queue-action);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1098,9 +1098,9 @@
 /* Shown only beside a skill whose name another listed skill shares: the slug tells them apart. */
 .mention-picker-slug {
   flex: 0 0 auto;
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-queue-action);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
@@ -1111,9 +1111,9 @@
   align-items: center;
   margin: 0;
   padding: 0 calc(var(--mention-picker-gutter) + 8px);
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-queue-action);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /*
@@ -1129,32 +1129,32 @@
 
 .mention-picker-skill-problem {
   margin: 0;
-  padding: var(--openbot-space-1) calc(var(--mention-picker-gutter) + 8px);
-  color: var(--openbot-queue-action);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  padding: var(--pokebots-space-1) calc(var(--mention-picker-gutter) + 8px);
+  color: var(--pokebots-queue-action);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
 }
 
 /* While the user filters, the matched text stands out from the rest, as in the search dialog. */
 .mention-picker-option[data-filtering] {
-  --mention-picker-name-color: var(--openbot-queue-action);
+  --mention-picker-name-color: var(--pokebots-queue-action);
 }
 
 .mention-picker-match {
   background: transparent;
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .mention-picker-badge {
   margin-inline-start: auto;
   flex: 0 0 auto;
-  color: var(--openbot-queue-action);
+  color: var(--pokebots-queue-action);
 }
 
 .mention-picker-badge > svg {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
+  width: var(--pokebots-icon-xs);
+  height: var(--pokebots-icon-xs);
 }
 
 .composer-attachments {
@@ -1180,9 +1180,9 @@
   width: 52px;
   height: 52px;
   flex: 0 0 auto;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
   padding: 0;
 }
 
@@ -1191,9 +1191,9 @@
   max-width: 100%;
   height: 52px;
   gap: 10px;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  background: var(--openbot-bg-control);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  background: var(--pokebots-bg-control);
   padding-block: 7px;
   padding-inline: 8px 12px;
 }
@@ -1213,15 +1213,15 @@
 }
 
 .composer-attachment-copy strong {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-sm);
   font-weight: 500;
   line-height: 16px;
 }
 
 .composer-attachment-copy small {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
   line-height: 14px;
 }
 
@@ -1232,10 +1232,10 @@
   overflow: hidden;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: var(--openbot-radius-md);
-  background: var(--file-reference-soft, var(--openbot-hover));
-  color: var(--file-reference-color, var(--openbot-text-muted));
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--file-reference-soft, var(--pokebots-hover));
+  color: var(--file-reference-color, var(--pokebots-text-muted));
+  font-size: var(--pokebots-text-sm);
   font-weight: 700;
   line-height: 1;
 }
@@ -1243,7 +1243,7 @@
 .composer-attachment[data-kind="image"] .composer-attachment-preview {
   width: 100%;
   height: 100%;
-  border-radius: var(--openbot-radius-media-preview);
+  border-radius: var(--pokebots-radius-media-preview);
 }
 
 .composer-attachment-preview img {
@@ -1280,8 +1280,8 @@
 .composer-attachment[data-upload="failed"] {
   width: min(100%, 380px);
   height: auto;
-  gap: var(--openbot-space-2);
-  border-color: var(--openbot-danger);
+  gap: var(--pokebots-space-2);
+  border-color: var(--pokebots-danger);
 }
 
 .composer-attachment[data-upload="failed"] > .ui-image-remove-button {
@@ -1294,7 +1294,7 @@
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {
   white-space: normal;
   overflow-wrap: anywhere;
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .composer-upload-ring {
@@ -1304,18 +1304,18 @@
 .composer-upload-failed-icon {
   width: 18px;
   height: 18px;
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 .composer-upload-retry {
   flex: none;
-  color: var(--openbot-danger-text);
+  color: var(--pokebots-danger-text);
 }
 
 /* The record mark of "Teach a task" in the add menu: a ring with a filled centre, in the colour of the
    recording controls. */
 .ui-action-menu [role="menuitem"] > svg.composer-add-record {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 .ui-action-menu [role="menuitem"] > svg.composer-add-record circle:last-of-type {
@@ -1327,7 +1327,7 @@
 /* A one-row input with more than one line of text (`createComposerRowsResize`): card corners, as the
    main input has with a long draft. */
 .composer[data-compact][data-multiline] {
-  border-radius: var(--openbot-radius-card);
+  border-radius: var(--pokebots-radius-card);
 }
 
 /* While the height of such an input moves, the text stays at the top edge and moves with it, so no
@@ -1345,16 +1345,16 @@
 .composer-artifact-chip {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   width: fit-content;
-  margin: var(--openbot-space-2);
-  padding-inline: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-hover);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  margin: var(--pokebots-space-2);
+  padding-inline: var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-md);
+  background: var(--pokebots-hover);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 .composer-artifact-chip > svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
 }

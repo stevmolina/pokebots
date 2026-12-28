@@ -135,7 +135,7 @@ function Composer(props: {
 function Row(props: { label: string; children: JSX.Element }) {
   return (
     <section style={{ display: "grid", gap: "8px" }} aria-label={props.label}>
-      <span style={{ color: "var(--openbot-text-muted)", "font-size": "var(--openbot-text-sm)" }}>{props.label}</span>
+      <span style={{ color: "var(--pokebots-text-muted)", "font-size": "var(--pokebots-text-sm)" }}>{props.label}</span>
       {props.children}
     </section>
   );

@@ -4,10 +4,10 @@
   --tree-inset: 0px;
   --tree-stroke: 1px;
   --tree-reach: 0px;
-  --tree-line: color-mix(in srgb, var(--openbot-text-primary) 18%, transparent);
+  --tree-line: color-mix(in srgb, var(--pokebots-text-primary) 18%, transparent);
   container-type: inline-size;
   min-width: 0;
-  margin-inline: var(--openbot-space-3);
+  margin-inline: var(--pokebots-space-3);
 }
 .worker-tree .sidebar-tree-list {
   max-height: min(25vh, 185px);
@@ -22,9 +22,9 @@
   justify-content: flex-start;
   min-height: 0;
   padding: 0;
-  gap: var(--openbot-space-2);
-  font-size: var(--openbot-text-sm);
-  color: var(--openbot-text-primary);
+  gap: var(--pokebots-space-2);
+  font-size: var(--pokebots-text-sm);
+  color: var(--pokebots-text-primary);
 }
 .worker-heading.ui-button {
   width: 100%;
@@ -47,7 +47,7 @@
 }
 .worker-summary[data-state="waiting"],
 .worker-line[data-state="waiting"] .worker-activity {
-  color: var(--openbot-warning);
+  color: var(--pokebots-warning);
 }
 .worker-heading > .worker-activity {
   flex: 1 1 0;
@@ -57,7 +57,7 @@
   flex: none;
   width: 13px;
   height: 13px;
-  color: var(--openbot-text-tertiary);
+  color: var(--pokebots-text-tertiary);
 }
 .worker-heading[aria-expanded="false"] > svg {
   transform: rotate(180deg);
@@ -67,7 +67,7 @@
   margin-inline-start: 40px;
   width: calc(100% - 40px);
   height: 30px;
-  padding-inline: var(--openbot-space-1);
+  padding-inline: var(--pokebots-space-1);
   text-align: start;
   white-space: nowrap;
 }
@@ -85,22 +85,22 @@
 .worker-step,
 .worker-time {
   font-weight: normal;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 .worker-activity {
   flex: 1 1 100px;
 }
 .worker-step,
 .worker-time {
-  font-size: var(--openbot-text-xs);
+  font-size: var(--pokebots-text-xs);
   font-variant-numeric: tabular-nums;
 }
 .worker-line[data-depth="1"] {
-  padding-inline-start: var(--openbot-space-5);
+  padding-inline-start: var(--pokebots-space-5);
 }
 .worker-line[data-depth="2"],
 .worker-line[data-depth="3"] {
-  padding-inline-start: var(--openbot-space-8);
+  padding-inline-start: var(--pokebots-space-8);
 }
 .worker-time {
   flex: none;
@@ -115,11 +115,11 @@
 .worker-meter span {
   height: 3px;
   flex: 1;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--tree-line);
 }
 .worker-meter [data-filled] {
-  background: var(--openbot-accent);
+  background: var(--pokebots-accent);
 }
 @container (max-width: 470px) {
   .worker-summary {
@@ -136,7 +136,7 @@
     display: none;
   }
   .worker-line.ui-button {
-    gap: var(--openbot-space-1);
+    gap: var(--pokebots-space-1);
   }
 }
 @container (max-width: 300px) {
@@ -145,7 +145,7 @@
   }
 }
 .worker-line[data-state="failed"] .worker-activity {
-  color: var(--openbot-danger);
+  color: var(--pokebots-danger);
 }
 
 .awaiting-replies-item[data-workers] {

@@ -70,7 +70,7 @@ function RoutinesStory(props: {
     window.openbot = previousApi;
   });
   return (
-    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
+    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--pokebots-bg-canvas)" }}>
       <AgentRoutinesSettings
         port={agentRoutinesPort("chief", undefined, props.localHost === true, mock.api.agent)}
         onCountChange={fn()}
@@ -129,7 +129,7 @@ function WebhookRoutineStory() {
     window.openbot = previousApi;
   });
   return (
-    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--openbot-bg-canvas)" }}>
+    <main style={{ width: "380px", height: "720px", overflow: "auto", background: "var(--pokebots-bg-canvas)" }}>
       <AgentRoutinesSettings port={port} onCountChange={fn()} onBack={fn()} onClose={fn()} />
     </main>
   );

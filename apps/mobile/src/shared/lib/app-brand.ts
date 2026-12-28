@@ -37,8 +37,8 @@ export function applyAppBrand(): void {
   if (APP_BRAND !== "pokebots") return;
   for (const theme of ["light", "dark"] as const) {
     Uniwind.updateCSSVariables(theme, {
-      "--openbot-logo-production": POKEBOTS_BRAND.accent,
-      "--openbot-logo-eye": POKEBOTS_BRAND.onAccent,
+      "--pokebots-logo-production": POKEBOTS_BRAND.accent,
+      "--pokebots-logo-eye": POKEBOTS_BRAND.onAccent,
     });
   }
 }

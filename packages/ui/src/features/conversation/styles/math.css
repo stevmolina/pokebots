@@ -17,5 +17,5 @@
    loads with the first formula, after this file, so this rule must win on specificity. */
 .message-math-display .katex-display {
   margin: 0;
-  padding: var(--openbot-space-1) 0;
+  padding: var(--pokebots-space-1) 0;
 }

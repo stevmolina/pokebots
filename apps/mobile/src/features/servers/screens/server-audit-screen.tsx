@@ -69,9 +69,9 @@ const LEVEL_CLASS = {
 
 function ChangeMark({ change }: { change: ServerAuditChange }) {
   const colors = {
-    success: [useCSSVariable("--openbot-success-text"), useCSSVariable("--openbot-success-soft")],
-    danger: [useCSSVariable("--openbot-danger-text"), useCSSVariable("--openbot-danger-soft")],
-    accent: [useCSSVariable("--openbot-accent-text"), useCSSVariable("--openbot-accent-soft")],
+    success: [useCSSVariable("--pokebots-success-text"), useCSSVariable("--pokebots-success-soft")],
+    danger: [useCSSVariable("--pokebots-danger-text"), useCSSVariable("--pokebots-danger-soft")],
+    accent: [useCSSVariable("--pokebots-accent-text"), useCSSVariable("--pokebots-accent-soft")],
   } as const;
   const { Icon, tone } = changeMark(change);
   const [color, background] = colors[tone];

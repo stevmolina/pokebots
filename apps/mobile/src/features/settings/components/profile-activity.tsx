@@ -134,8 +134,8 @@ function ProfileHeatmap({
 }) {
   const { t, format } = useText();
   const dates = useProfileDates();
-  const accent = String(useCSSVariable("--openbot-accent"));
-  const empty = String(useCSSVariable("--openbot-border-grouped"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
+  const empty = String(useCSSVariable("--pokebots-border-grouped"));
   const scroll = useRef<ScrollViewInstance>(null);
   const [selected, setSelected] = useState<ProfileDay | null>(null);
   const model = useMemo(() => {

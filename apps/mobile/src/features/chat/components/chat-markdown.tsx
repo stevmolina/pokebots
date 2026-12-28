@@ -238,14 +238,14 @@ function sourceEntries<T>(values: T[], source: (value: T) => string) {
 
 /** The colour family of each file tone, as the desktop `data-file-tone` rules use them. */
 const FILE_TONE_COLORS: Record<FileReferenceTone, [string, string]> = {
-  source: ["--openbot-file-blue", "--openbot-file-blue-soft"],
-  script: ["--openbot-file-yellow", "--openbot-file-yellow-soft"],
-  markup: ["--openbot-file-orange", "--openbot-file-orange-soft"],
-  style: ["--openbot-file-teal", "--openbot-file-teal-soft"],
-  data: ["--openbot-file-green", "--openbot-file-green-soft"],
-  document: ["--openbot-file-red", "--openbot-file-red-soft"],
-  media: ["--openbot-file-pink", "--openbot-file-pink-soft"],
-  default: ["--openbot-file-default", "--openbot-file-default-soft"],
+  source: ["--pokebots-file-blue", "--pokebots-file-blue-soft"],
+  script: ["--pokebots-file-yellow", "--pokebots-file-yellow-soft"],
+  markup: ["--pokebots-file-orange", "--pokebots-file-orange-soft"],
+  style: ["--pokebots-file-teal", "--pokebots-file-teal-soft"],
+  data: ["--pokebots-file-green", "--pokebots-file-green-soft"],
+  document: ["--pokebots-file-red", "--pokebots-file-red-soft"],
+  media: ["--pokebots-file-pink", "--pokebots-file-pink-soft"],
+  default: ["--pokebots-file-default", "--pokebots-file-default-soft"],
 };
 
 /** Inline code that names a file. In a chat message, a tap opens the file, as on desktop. */
@@ -797,11 +797,11 @@ function withAlpha(color: string, alpha: string): string {
  */
 function MarkdownTable({ token, presentation }: { token: Tokens.Table; presentation: TextPresentation }) {
   const [canvas, textColor = "", control = "", headerText, text] = useCSSVariable([
-    "--openbot-bg-native-canvas",
-    "--openbot-text-primary",
-    "--openbot-bg-control",
-    "--openbot-data-table-header-text",
-    "--openbot-data-table-text",
+    "--pokebots-bg-native-canvas",
+    "--pokebots-text-primary",
+    "--pokebots-bg-control",
+    "--pokebots-data-table-header-text",
+    "--pokebots-data-table-text",
   ]).map((value) => (value === undefined ? "" : String(value)));
   const { tone } = presentation;
   // With solid bubbles, the grey card out of a bubble is solid too, so a backdrop does not show
@@ -1280,7 +1280,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   );
   const { tokens: visibleTokens, flushed } = useReplyPlayback(reveal, playback);
   const themeForeground = useThemeColor("foreground");
-  const textColor = String(useCSSVariable("--openbot-text-primary"));
+  const textColor = String(useCSSVariable("--pokebots-text-primary"));
   const chipBackground = tone?.chip ?? withAlpha(textColor, "14");
   const codeColor = tone?.foreground ?? themeForeground;
   const { t } = useText();

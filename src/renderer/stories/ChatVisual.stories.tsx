@@ -70,7 +70,7 @@ const meta = {
   argTypes: { html: { control: false } },
   parameters: { layout: "fullscreen" },
   render: (args) => (
-    <main style={{ width: "min(656px, 100vw)", padding: "var(--openbot-space-6)" }}>
+    <main style={{ width: "min(656px, 100vw)", padding: "var(--pokebots-space-6)" }}>
       <VisualStage {...args} />
     </main>
   ),
@@ -148,9 +148,9 @@ export const PhoneWidth: Story = {
     <main
       style={{
         width: "360px",
-        padding: "var(--openbot-space-4)",
+        padding: "var(--pokebots-space-4)",
         display: "grid",
-        gap: "var(--openbot-space-6)",
+        gap: "var(--pokebots-space-6)",
       }}
     >
       <For each={VISUALS}>

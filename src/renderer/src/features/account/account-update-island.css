@@ -1,40 +1,40 @@
 .account-update-island {
-  --panel-open-dur: calc(var(--openbot-duration-slow) + var(--openbot-duration-slow));
-  --panel-close-dur: calc(var(--openbot-duration-slow) + var(--openbot-duration-normal));
-  --panel-translate-y: calc(100% - var(--openbot-space-3));
-  --panel-blur: var(--openbot-space-0-5);
-  --panel-ease: var(--openbot-ease-out);
-  --text-swap-dur: var(--openbot-duration-normal);
-  --text-swap-translate-y: var(--openbot-space-1);
-  --text-swap-blur: var(--openbot-space-0-5);
-  --text-swap-ease: var(--openbot-ease-in-out);
-  --digit-dur: var(--openbot-duration-slow);
-  --digit-distance: var(--openbot-space-1);
-  --digit-stagger: calc(var(--openbot-duration-fast) - var(--openbot-duration-dialog));
-  --digit-blur: var(--openbot-space-0-5);
-  --digit-ease: var(--openbot-ease-out);
+  --panel-open-dur: calc(var(--pokebots-duration-slow) + var(--pokebots-duration-slow));
+  --panel-close-dur: calc(var(--pokebots-duration-slow) + var(--pokebots-duration-normal));
+  --panel-translate-y: calc(100% - var(--pokebots-space-3));
+  --panel-blur: var(--pokebots-space-0-5);
+  --panel-ease: var(--pokebots-ease-out);
+  --text-swap-dur: var(--pokebots-duration-normal);
+  --text-swap-translate-y: var(--pokebots-space-1);
+  --text-swap-blur: var(--pokebots-space-0-5);
+  --text-swap-ease: var(--pokebots-ease-in-out);
+  --digit-dur: var(--pokebots-duration-slow);
+  --digit-distance: var(--pokebots-space-1);
+  --digit-stagger: calc(var(--pokebots-duration-fast) - var(--pokebots-duration-dialog));
+  --digit-blur: var(--pokebots-space-0-5);
+  --digit-ease: var(--pokebots-ease-out);
   --digit-dir-x: 0;
   --digit-dir-y: 1;
 
   position: absolute;
   z-index: 0;
-  right: var(--openbot-space-4);
-  bottom: var(--openbot-control-xl);
-  left: var(--openbot-space-4);
+  right: var(--pokebots-space-4);
+  bottom: var(--pokebots-control-xl);
+  left: var(--pokebots-space-4);
   display: grid;
-  min-height: calc(var(--openbot-control-xl) + var(--openbot-radius-card));
+  min-height: calc(var(--pokebots-control-xl) + var(--pokebots-radius-card));
   align-items: center;
   border: 0;
-  border-radius: var(--openbot-radius-lg) var(--openbot-radius-lg) var(--openbot-radius-md) var(--openbot-radius-md);
-  background: var(--openbot-accent-strong);
-  box-shadow: 0 0 0 1px var(--openbot-accent-soft);
-  -webkit-backdrop-filter: blur(var(--openbot-space-3));
-  backdrop-filter: blur(var(--openbot-space-3));
-  padding: calc(var(--openbot-space-1) + 1px) var(--openbot-space-1-5)
-    calc(var(--openbot-space-4) + var(--openbot-space-1) - 1px);
+  border-radius: var(--pokebots-radius-lg) var(--pokebots-radius-lg) var(--pokebots-radius-md) var(--pokebots-radius-md);
+  background: var(--pokebots-accent-strong);
+  box-shadow: 0 0 0 1px var(--pokebots-accent-soft);
+  -webkit-backdrop-filter: blur(var(--pokebots-space-3));
+  backdrop-filter: blur(var(--pokebots-space-3));
+  padding: calc(var(--pokebots-space-1) + 1px) var(--pokebots-space-1-5)
+    calc(var(--pokebots-space-4) + var(--pokebots-space-1) - 1px);
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-accent-text);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-accent-text);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -80,10 +80,10 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--openbot-accent-text);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-sm);
+  color: var(--pokebots-accent-text);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-semibold);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
@@ -131,36 +131,36 @@
   /* A floor, not a fixed width: translated labels such as "Uruchom ponownie" are wider than the
      English ones, and the button grows to hold them while the status text gives way. */
   min-width: calc(
-    var(--openbot-control-xl) +
-    var(--openbot-control-xl) +
-    var(--openbot-space-6) +
-    var(--openbot-space-1)
+    var(--pokebots-control-xl) +
+    var(--pokebots-control-xl) +
+    var(--pokebots-space-6) +
+    var(--pokebots-space-1)
   );
   flex-shrink: 0;
 }
 
 .account-update-island__action.ui-button {
   width: 100%;
-  height: var(--openbot-control-sm);
-  min-height: var(--openbot-control-sm);
-  border-radius: var(--openbot-radius-sm);
-  background: var(--openbot-surface-light);
-  box-shadow: 0 1px 2px var(--openbot-shadow-popover-ambient);
+  height: var(--pokebots-control-sm);
+  min-height: var(--pokebots-control-sm);
+  border-radius: var(--pokebots-radius-sm);
+  background: var(--pokebots-surface-light);
+  box-shadow: 0 1px 2px var(--pokebots-shadow-popover-ambient);
   padding-block: 0;
-  padding-inline: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-on-light);
+  padding-inline: var(--pokebots-space-2) var(--pokebots-space-3);
+  color: var(--pokebots-text-on-light);
   transition:
-    box-shadow var(--openbot-duration-normal) var(--openbot-ease-out),
-    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+    box-shadow var(--pokebots-duration-normal) var(--pokebots-ease-out),
+    transform var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 .account-update-island__action.ui-button::after {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: calc(100% + var(--openbot-space-4));
-  min-width: var(--openbot-control-xl);
-  height: var(--openbot-control-xl);
+  width: calc(100% + var(--pokebots-space-4));
+  min-width: var(--pokebots-control-xl);
+  height: var(--pokebots-control-xl);
   transform: translate(-50%, -50%);
   content: "";
 }
@@ -174,13 +174,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .account-update-island__action-label {
-  min-width: calc(var(--openbot-control-xl) + var(--openbot-space-3));
-  color: var(--openbot-text-on-light);
-  font-weight: var(--openbot-weight-semibold);
+  min-width: calc(var(--pokebots-control-xl) + var(--pokebots-space-3));
+  color: var(--pokebots-text-on-light);
+  font-weight: var(--pokebots-weight-semibold);
   text-align: start;
 }
 
@@ -190,8 +190,8 @@
   grid-template-columns: 3ch max-content;
   /* "45%" in every page direction, as the percent of the locale. */
   direction: ltr;
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-semibold);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -241,24 +241,24 @@
 }
 
 .account-update-island__action-shell[data-downloading="true"] .account-update-island__action-label {
-  min-width: var(--openbot-control-md);
+  min-width: var(--pokebots-control-md);
   text-align: center;
 }
 
 .account-update-island__action-shell[data-downloading="true"] .account-update-island__action.ui-button {
-  padding-inline: var(--openbot-space-2);
+  padding-inline: var(--pokebots-space-2);
 }
 
 .account-update-island__icon.t-icon-swap {
-  --icon-swap-dur: var(--openbot-duration-overlay);
-  --icon-swap-blur: var(--openbot-space-0-5);
+  --icon-swap-dur: var(--pokebots-duration-overlay);
+  --icon-swap-blur: var(--pokebots-space-0-5);
   --icon-swap-start-scale: 0.25;
-  --icon-swap-ease: var(--openbot-ease-in-out);
+  --icon-swap-ease: var(--pokebots-ease-in-out);
 
   position: relative;
   display: inline-grid;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
   flex: 0 0 auto;
   place-items: center;
 }
@@ -277,13 +277,13 @@
 }
 
 .account-update-island__icon.t-icon-swap svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  stroke-width: var(--openbot-icon-stroke);
+  width: var(--pokebots-icon-sm);
+  height: var(--pokebots-icon-sm);
+  stroke-width: var(--pokebots-icon-stroke);
 }
 
 .account-update-island__icon.t-icon-swap .ui-spinner {
-  border-color: var(--openbot-text-dim-on-light);
+  border-color: var(--pokebots-text-dim-on-light);
   border-top-color: currentColor;
 }
 
@@ -307,11 +307,11 @@
 
 @media (hover: hover) and (pointer: fine) {
   .account-update-island__action.ui-button:hover:not(:disabled):not([data-disabled]) {
-    background: var(--openbot-surface-light);
+    background: var(--pokebots-surface-light);
     box-shadow:
-      0 0 0 1px var(--openbot-text-dim-on-light),
-      0 1px 2px var(--openbot-shadow-popover-ambient);
-    color: var(--openbot-text-on-light);
+      0 0 0 1px var(--pokebots-text-dim-on-light),
+      0 1px 2px var(--pokebots-shadow-popover-ambient);
+    color: var(--pokebots-text-on-light);
   }
 }
 
@@ -334,8 +334,8 @@
   position: relative;
   inset: auto;
   min-height: 0;
-  margin: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-3);
-  border-radius: var(--openbot-radius-lg);
-  padding-block: var(--openbot-space-1-5);
-  padding-inline: var(--openbot-space-3) var(--openbot-space-1-5);
+  margin: var(--pokebots-space-2) var(--pokebots-space-3) var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-lg);
+  padding-block: var(--pokebots-space-1-5);
+  padding-inline: var(--pokebots-space-3) var(--pokebots-space-1-5);
 }

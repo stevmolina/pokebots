@@ -4,48 +4,48 @@
  */
 
 .create-local-server-dialog {
-  width: min(var(--openbot-dialog-width-sm), 100%);
-  max-height: calc(100dvh - var(--openbot-space-6) * 2);
+  width: min(var(--pokebots-dialog-width-sm), 100%);
+  max-height: calc(100dvh - var(--pokebots-space-6) * 2);
   overflow-y: auto;
   outline: 0;
-  padding: var(--openbot-space-6);
-  animation: create-local-server-dialog-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
+  padding: var(--pokebots-space-6);
+  animation: create-local-server-dialog-in var(--pokebots-duration-slow) var(--pokebots-ease-out) both;
 }
 
 .create-local-server-header {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .create-local-server-title {
   margin: 0;
-  font-size: var(--openbot-text-xl);
-  line-height: var(--openbot-leading-xl);
-  font-weight: var(--openbot-weight-semibold);
-  letter-spacing: var(--openbot-tracking-tight);
+  font-size: var(--pokebots-text-xl);
+  line-height: var(--pokebots-leading-xl);
+  font-weight: var(--pokebots-weight-semibold);
+  letter-spacing: var(--pokebots-tracking-tight);
 }
 
 .create-local-server-description {
   margin: 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
 }
 
 .create-local-server-form {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-4);
-  margin: var(--openbot-space-4) 0 0;
+  gap: var(--pokebots-space-4);
+  margin: var(--pokebots-space-4) 0 0;
 }
 
 .create-local-server-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 @keyframes create-local-server-dialog-in {

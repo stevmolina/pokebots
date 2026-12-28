@@ -8,7 +8,7 @@ import { useCSSVariable } from "uniwind";
  * default is green. Put it in an `@expo/ui` `Host`.
  */
 export function AppSwitch({ modifiers, ...props }: SwitchProps) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   const tinted = useMemo(() => [tint(accent), ...(modifiers ?? [])], [accent, modifiers]);
   return <Switch {...props} modifiers={tinted} />;
 }

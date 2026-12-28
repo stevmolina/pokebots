@@ -22,7 +22,7 @@ export function ChatChannelWorkRow({
   serverId: string;
 }) {
   const { t } = useText();
-  const accent = useCSSVariable("--openbot-accent-text");
+  const accent = useCSSVariable("--pokebots-accent-text");
   const label = t(
     activity.phase === "waiting" ? "mobile.chat.channelWork.waiting" : "mobile.chat.channelWork.working",
     {

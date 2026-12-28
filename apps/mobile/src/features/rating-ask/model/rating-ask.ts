@@ -20,7 +20,7 @@ const COOLDOWN_MS = 60 * DAY_MS;
 
 // A post to the maker on X, as the desktop app's feedback link prepares it. The X app opens when it is
 // installed; the web page is the fallback. The user edits the text before posting.
-const X_POST_TEXT = "Feedback for OpenBot @norbertbodziony: ";
+const X_POST_TEXT = "Feedback for Pokebots @norbertbodziony: ";
 const X_APP_POST_URL = `twitter://post?message=${encodeURIComponent(X_POST_TEXT)}`;
 const X_WEB_POST_URL = `https://x.com/intent/post?text=${encodeURIComponent(X_POST_TEXT)}`;
 

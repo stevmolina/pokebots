@@ -17,7 +17,7 @@ const DISMISS_VELOCITY = 0.6;
 const VELOCITY_WINDOW_MS = 80;
 const SHEET_SELECTOR = ".ui-dialog-content:not([data-dialog-surface='unstyled'])";
 const DRAGGING_ATTRIBUTE = "data-web-phone-sheet-dragging";
-const SPRING_BACK = "transform var(--openbot-duration-overlay) cubic-bezier(0.32, 0.72, 0, 1)";
+const SPRING_BACK = "transform var(--pokebots-duration-overlay) cubic-bezier(0.32, 0.72, 0, 1)";
 const LEAVING_ATTRIBUTE = "data-web-phone-sheet-leaving";
 
 interface Drag {

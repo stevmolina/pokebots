@@ -209,7 +209,7 @@ function AgentChoice({
   checked: boolean;
   onSelect: (agent: MobileAgent) => void;
 }) {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return (
     <SettingsRow
       checked={checked}

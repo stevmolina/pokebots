@@ -5,7 +5,7 @@
 
 .order-form {
   /* The colour of the order. The pricing page sets it from the size of the order. */
-  --order-accent: var(--openbot-accent);
+  --order-accent: var(--pokebots-accent);
   --order-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --order-move: 300ms;
   --order-glow: 600ms;
@@ -54,12 +54,12 @@
   min-width: 0;
   padding: 3px;
   /* Frosted glass: the glow behind it shows through, blurred. */
-  border: 1px solid var(--openbot-glass-border);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-glass-surface);
+  border: 1px solid var(--pokebots-glass-border);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-glass-surface);
   box-shadow:
-    inset 0 1px 0 var(--openbot-glass-highlight),
-    0 8px 24px -12px var(--openbot-glass-shadow);
+    inset 0 1px 0 var(--pokebots-glass-highlight),
+    0 8px 24px -12px var(--pokebots-glass-shadow);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
 }
@@ -71,8 +71,8 @@
   bottom: 3px;
   inset-inline-start: 3px;
   width: calc((100% - 6px) / var(--order-count, 2));
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-surface-light);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-surface-light);
   content: "";
   transform: translateX(calc(var(--order-index, 0) * 100%));
   transition: transform var(--order-move) var(--order-spring);
@@ -98,18 +98,18 @@
   align-items: center;
   justify-content: center;
   padding: 0 14px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   /* Primary text: the glow behind the glass can be bright. */
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: color var(--openbot-duration-slow) ease;
+  transition: color var(--pokebots-duration-slow) ease;
 }
 
 .order-form-segment-option[data-checked] .order-form-segment-label {
-  color: var(--openbot-text-on-light);
+  color: var(--pokebots-text-on-light);
 }
 
 .order-form-segment[data-disabled] .order-form-segment-label {
@@ -117,7 +117,7 @@
 }
 
 .order-form-segment-option:has(input:focus-visible) .order-form-segment-label {
-  outline: 2px solid var(--openbot-accent-strong);
+  outline: 2px solid var(--pokebots-accent-strong);
   outline-offset: 2px;
 }
 
@@ -140,11 +140,11 @@
   align-items: center;
   min-height: 22px;
   padding: 0 9px;
-  border-radius: var(--openbot-radius-pill);
-  background: color-mix(in srgb, var(--order-accent) 18%, var(--openbot-transparent));
+  border-radius: var(--pokebots-radius-pill);
+  background: color-mix(in srgb, var(--order-accent) 18%, var(--pokebots-transparent));
   /* The text mixes in the text colour, so a dark accent stays readable. */
-  color: color-mix(in srgb, var(--order-accent) 65%, var(--openbot-text-primary));
-  font-family: var(--openbot-font-mono);
+  color: color-mix(in srgb, var(--order-accent) 65%, var(--pokebots-text-primary));
+  font-family: var(--pokebots-font-mono);
   font-size: var(--order-text-badge);
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -164,7 +164,7 @@
 }
 
 .order-form-price-amount {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-size: var(--order-text-price);
   font-weight: 600;
   letter-spacing: -0.04em;
@@ -173,8 +173,8 @@
 }
 
 .order-form-price-unit {
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-lg);
 }
 
 /* Rolling digits, as the app's `t-digit` transition. A rise comes up from below; a fall comes down from above. */
@@ -231,17 +231,17 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: clamp(32px, 4vw, 48px);
-  border: 1px solid color-mix(in srgb, var(--order-accent) 40%, var(--openbot-transparent));
+  border: 1px solid color-mix(in srgb, var(--order-accent) 40%, var(--pokebots-transparent));
   border-radius: var(--order-radius-frame);
-  background: var(--openbot-bg-surface);
+  background: var(--pokebots-bg-surface);
   box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--order-accent) 12%, var(--openbot-transparent)),
-    0 -1px 0 color-mix(in srgb, var(--order-accent) 60%, var(--openbot-transparent)),
-    0 30px 120px -40px color-mix(in srgb, var(--order-accent) 55%, var(--openbot-transparent));
+    0 0 0 1px color-mix(in srgb, var(--order-accent) 12%, var(--pokebots-transparent)),
+    0 -1px 0 color-mix(in srgb, var(--order-accent) 60%, var(--pokebots-transparent)),
+    0 30px 120px -40px color-mix(in srgb, var(--order-accent) 55%, var(--pokebots-transparent));
   overflow: hidden;
   transition:
-    border-color var(--order-glow) var(--openbot-ease-out),
-    box-shadow var(--order-glow) var(--openbot-ease-out);
+    border-color var(--order-glow) var(--pokebots-ease-out),
+    box-shadow var(--order-glow) var(--pokebots-ease-out);
 }
 
 /* A hairline of the accent colour along the top edge. */
@@ -251,7 +251,7 @@
   right: 20%;
   left: 20%;
   height: 1px;
-  background: linear-gradient(90deg, var(--openbot-transparent), var(--order-accent), var(--openbot-transparent));
+  background: linear-gradient(90deg, var(--pokebots-transparent), var(--order-accent), var(--pokebots-transparent));
   content: "";
 }
 
@@ -263,7 +263,7 @@
 }
 
 .order-form-half + .order-form-half {
-  border-inline-start: 1px solid var(--openbot-border);
+  border-inline-start: 1px solid var(--pokebots-border);
 }
 
 /* The yearly discount: a success-toned pill by the heading, lit when yearly billing is on. */
@@ -276,7 +276,7 @@
 
 .order-form-half h2 {
   margin: 0;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-size: var(--order-text-title);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -284,8 +284,8 @@
 
 .order-form-half-summary {
   margin: 8px 0 0;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-lg);
   line-height: 1.45;
 }
 
@@ -295,21 +295,21 @@
   align-items: center;
   min-height: 24px;
   padding: 0 10px;
-  border-radius: var(--openbot-radius-pill);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--openbot-success) 30%, var(--openbot-transparent));
-  color: var(--openbot-success-text);
-  font-size: var(--openbot-text-sm);
+  border-radius: var(--pokebots-radius-pill);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pokebots-success) 30%, var(--pokebots-transparent));
+  color: var(--pokebots-success-text);
+  font-size: var(--pokebots-text-sm);
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color var(--openbot-duration-slow) ease;
+  transition: background-color var(--pokebots-duration-slow) ease;
 }
 
 .order-form-trial {
-  background: color-mix(in srgb, var(--openbot-success) 14%, var(--openbot-transparent));
+  background: color-mix(in srgb, var(--pokebots-success) 14%, var(--pokebots-transparent));
 }
 
 .order-form-yearly[data-active] {
-  background: color-mix(in srgb, var(--openbot-success) 14%, var(--openbot-transparent));
+  background: color-mix(in srgb, var(--pokebots-success) 14%, var(--pokebots-transparent));
   animation: order-form-pop var(--order-move) var(--order-spring) 80ms both;
 }
 
@@ -327,22 +327,22 @@
 
 .order-form-choice {
   position: relative;
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-card);
-  background: var(--openbot-bg-surface);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-card);
+  background: var(--pokebots-bg-surface);
   transition:
-    border-color var(--openbot-duration-slow) ease,
-    background-color var(--openbot-duration-slow) ease;
+    border-color var(--pokebots-duration-slow) ease,
+    background-color var(--pokebots-duration-slow) ease;
 }
 
 .order-form-choice:hover {
-  border-color: var(--openbot-border-strong);
+  border-color: var(--pokebots-border-strong);
 }
 
 /* The chosen row: four corner marks in the accent colour close in around it, like a selection in a game. */
 .order-form-choice[data-checked] {
-  border-color: color-mix(in srgb, var(--order-accent) 25%, var(--openbot-transparent));
-  background-color: color-mix(in srgb, var(--order-accent) 5%, var(--openbot-bg-surface));
+  border-color: color-mix(in srgb, var(--order-accent) 25%, var(--pokebots-transparent));
+  background-color: color-mix(in srgb, var(--order-accent) 5%, var(--pokebots-bg-surface));
 }
 
 .order-form-choice::before {
@@ -364,7 +364,7 @@
   pointer-events: none;
   transform: scale(1.04);
   transition:
-    opacity var(--openbot-duration-slow) ease,
+    opacity var(--pokebots-duration-slow) ease,
     transform var(--order-move) var(--order-spring);
 }
 
@@ -374,7 +374,7 @@
 }
 
 .order-form-choice:has(> input:focus-visible) {
-  outline: 2px solid var(--openbot-accent-strong);
+  outline: 2px solid var(--pokebots-accent-strong);
   outline-offset: 2px;
 }
 
@@ -400,15 +400,15 @@
   flex: none;
   width: 18px;
   height: 18px;
-  border: 1.5px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
-  transition: border-color var(--openbot-duration-slow) ease;
+  border: 1.5px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-pill);
+  transition: border-color var(--pokebots-duration-slow) ease;
 }
 
 .order-form-choice-dot::after {
   position: absolute;
   inset: 3px;
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
   background: var(--order-accent);
   content: "";
   transform: scale(0);
@@ -433,14 +433,14 @@
 }
 
 .order-form-row-name strong {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-xl);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-xl);
 }
 
 .order-form-row-name span:last-child {
   flex-basis: 100%;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-md);
   line-height: 1.4;
 }
 
@@ -456,7 +456,7 @@
 .order-form-choice-amount {
   display: inline-flex;
   align-items: center;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-size: var(--order-text-choice-price);
   font-weight: 600;
   letter-spacing: -0.04em;
@@ -465,7 +465,7 @@
 }
 
 .order-form-choice-price .order-form-price-unit {
-  font-size: var(--openbot-text-sm);
+  font-size: var(--pokebots-text-sm);
 }
 
 /* The monthly price, struck through in yearly billing. It opens to its own width, so the price beside it moves smoothly. */
@@ -475,7 +475,7 @@
   opacity: 0;
   transition:
     grid-template-columns var(--order-move) ease,
-    opacity var(--openbot-duration-slow) ease;
+    opacity var(--pokebots-duration-slow) ease;
 }
 
 .order-form-was[data-shown] {
@@ -491,8 +491,8 @@
 .order-form-was s {
   display: inline-block;
   margin-inline-end: 8px;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-xl);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-xl);
   font-weight: 500;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -508,8 +508,8 @@
   gap: 12px;
   padding-block: 0 16px;
   padding-inline: 50px 18px;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-lg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -524,21 +524,21 @@
   height: 32px;
   padding: 0;
   place-items: center;
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface);
+  color: var(--pokebots-text-primary);
   font: inherit;
-  font-size: var(--openbot-text-xl);
+  font-size: var(--pokebots-text-xl);
   cursor: pointer;
   transition:
-    background-color var(--openbot-duration-fast) ease,
-    opacity var(--openbot-duration-fast) ease,
-    transform var(--openbot-duration-fast) ease;
+    background-color var(--pokebots-duration-fast) ease,
+    opacity var(--pokebots-duration-fast) ease,
+    transform var(--pokebots-duration-fast) ease;
 }
 
 .order-form-stepper .order-form-step:hover:not(:disabled) {
-  background: var(--openbot-bg-surface-raised);
+  background: var(--pokebots-bg-surface-raised);
 }
 
 .order-form-stepper .order-form-step:active:not(:disabled) {
@@ -551,7 +551,7 @@
 }
 
 .order-form-stepper .order-form-step:focus-visible {
-  outline: 2px solid var(--openbot-accent-strong);
+  outline: 2px solid var(--pokebots-accent-strong);
   outline-offset: 2px;
 }
 
@@ -560,7 +560,7 @@
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--openbot-border);
+  border-top: 1px solid var(--pokebots-border);
 }
 
 /* Without server plans the license fills the form. */
@@ -593,7 +593,7 @@
 }
 
 .order-form-summary-license:has([data-open]) {
-  border-inline-start: 1px solid var(--openbot-border);
+  border-inline-start: 1px solid var(--pokebots-border);
 }
 
 .order-form:not([data-servers]) .order-form-summary-license {
@@ -612,7 +612,7 @@
   opacity: 0;
   transition:
     grid-template-rows var(--order-move) ease,
-    opacity var(--openbot-duration-slow) ease;
+    opacity var(--pokebots-duration-slow) ease;
 }
 
 .order-form-summary-line[data-open] {
@@ -631,12 +631,12 @@
   align-items: baseline;
   gap: 24px;
   padding: 6px 0;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   font-size: var(--order-text-label);
 }
 
 .order-form-summary-line > div > div > span:last-child {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   font-size: var(--order-text-line);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -647,12 +647,12 @@
 /* Discounts are smaller, success-toned lines under the part that they come off. */
 .order-form-summary-line[data-minus] > div > div {
   padding: 2px 0;
-  font-size: var(--openbot-text-lg);
+  font-size: var(--pokebots-text-lg);
 }
 
 .order-form-summary-line[data-minus] > div > div > span:last-child {
-  color: var(--openbot-success);
-  font-size: var(--openbot-text-lg);
+  color: var(--pokebots-success);
+  font-size: var(--pokebots-text-lg);
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -670,12 +670,12 @@
   align-items: center;
   gap: 16px 24px;
   padding: 20px var(--order-pad);
-  border-top: 1px solid var(--openbot-border);
-  background: var(--openbot-bg-surface-raised);
+  border-top: 1px solid var(--pokebots-border);
+  background: var(--pokebots-bg-surface-raised);
 }
 
 .order-form-total-label {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
   font-size: var(--order-text-label);
   font-weight: 500;
 }
@@ -702,7 +702,7 @@
   }
 
   .order-form-half + .order-form-half {
-    border-top: 1px solid var(--openbot-border);
+    border-top: 1px solid var(--pokebots-border);
     border-inline-start: 0;
   }
 
@@ -712,7 +712,7 @@
   }
 
   .order-form-summary-license:has([data-open]) {
-    border-top: 1px solid var(--openbot-border);
+    border-top: 1px solid var(--pokebots-border);
     border-inline-start: 0;
   }
 
@@ -735,7 +735,7 @@
 
   .order-form-was s {
     margin-inline-end: 0;
-    font-size: var(--openbot-text-md);
+    font-size: var(--pokebots-text-md);
   }
 
   .order-form-choice-price .order-form-price-unit {

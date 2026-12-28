@@ -689,7 +689,7 @@ export function HomeSearchBar({
     "default",
     "background",
   ]);
-  const danger = String(useCSSVariable("--openbot-danger-text"));
+  const danger = String(useCSSVariable("--pokebots-danger-text"));
   // The last result stays in the field while it fades out, so its text and color do not change then.
   const [shownResult, setShownResult] = useState(search.result);
   if (search.result && search.result !== shownResult) setShownResult(search.result);

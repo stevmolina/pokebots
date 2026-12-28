@@ -9,7 +9,7 @@ export const unstable_settings = { anchor: "index" };
 
 /** The menu sheet of the home screen's avatar. Its rows close it and open their screen. */
 export default function AccountMenuLayout() {
-  const background = String(useCSSVariable("--openbot-bg-sheet"));
+  const background = String(useCSSVariable("--pokebots-bg-sheet"));
   return (
     <Stack
       screenOptions={(props) => ({

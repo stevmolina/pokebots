@@ -34,7 +34,7 @@ export function BackgroundProcessesSection({ serverId, online }: { serverId: str
   const { loadBackgroundProcesses, stopBackgroundProcess } = useMobileWorkspaceActions();
   const available = useMobileWorkspaceSelector((workspace) => workspace.canManageBackgroundProcesses(serverId));
   const agents = useMobileWorkspaceSelector((workspace) => workspace.agents);
-  const muted = String(useCSSVariable("--openbot-text-grouped-secondary"));
+  const muted = String(useCSSVariable("--pokebots-text-grouped-secondary"));
   const queryKey = queryKeys.backgroundProcesses(queryScope, serverId);
   const query = useQuery({
     queryKey,

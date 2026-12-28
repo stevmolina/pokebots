@@ -9,9 +9,9 @@
   overflow: hidden;
   width: 100%;
   aspect-ratio: 1200 / 630;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
   color: #fff;
-  font-family: var(--openbot-font-sans);
+  font-family: var(--pokebots-font-sans);
 }
 
 .marketplace-share-avatar {
@@ -95,7 +95,7 @@
 .marketplace-share-role,
 .marketplace-share-source,
 .marketplace-share-shield {
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 /* The story page. */
@@ -103,12 +103,12 @@
   min-height: 100vh;
   background: #000;
   padding: 32px;
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
 }
 
 .marketplace-share-heading {
   margin: 0 0 12px;
-  color: var(--openbot-text-dim);
+  color: var(--pokebots-text-dim);
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.06em;

@@ -2,10 +2,10 @@
  * stays on every page. */
 .app-window {
   /* The window base matches the chat surface. */
-  --window-frame: var(--openbot-bg-frame);
+  --window-frame: var(--pokebots-bg-frame);
   /* Retained for the agent dock column. */
-  --window-edge: var(--openbot-space-1);
-  --window-hairline-height: var(--openbot-icon-lg);
+  --window-edge: var(--pokebots-space-1);
+  --window-hairline-height: var(--pokebots-icon-lg);
   display: grid;
   width: 100%;
   height: 100%;
@@ -35,7 +35,7 @@
   position: absolute;
   z-index: 8;
   inset: 0;
-  background: var(--openbot-bg-canvas);
+  background: var(--pokebots-bg-canvas);
 }
 
 .standalone-tool-page:focus {
@@ -49,11 +49,11 @@
 }
 
 .standalone-tool-column {
-  inline-size: min(calc(100% - 2 * var(--openbot-space-4)), 924px);
+  inline-size: min(calc(100% - 2 * var(--pokebots-space-4)), 924px);
   min-block-size: 100%;
   margin-inline: auto;
-  padding-block: var(--openbot-space-6);
-  color: var(--openbot-text-primary);
+  padding-block: var(--pokebots-space-6);
+  color: var(--pokebots-text-primary);
 }
 
 /* Give the conversation a definite height so its messages can scroll above the composer. */
@@ -64,26 +64,26 @@
 .standalone-tool-close.ui-icon-button {
   position: absolute;
   z-index: 1;
-  inset-block-start: max(var(--openbot-space-6), env(safe-area-inset-top));
-  inset-inline-end: max(var(--openbot-space-6), env(safe-area-inset-right));
-  border-radius: var(--openbot-radius-pill);
+  inset-block-start: max(var(--pokebots-space-6), env(safe-area-inset-top));
+  inset-inline-end: max(var(--pokebots-space-6), env(safe-area-inset-right));
+  border-radius: var(--pokebots-radius-pill);
 }
 
 @container (width < 1080px) {
   .standalone-tool-column {
-    padding-block-start: calc(var(--openbot-space-8) + var(--openbot-space-8));
+    padding-block-start: calc(var(--pokebots-space-8) + var(--pokebots-space-8));
   }
 }
 
 @media (max-width: 720px) {
   .standalone-tool-close.ui-icon-button {
-    inset-inline-end: max(var(--openbot-space-4), env(safe-area-inset-right));
+    inset-inline-end: max(var(--pokebots-space-4), env(safe-area-inset-right));
   }
 }
 
 @media (width < 1080px) {
   .standalone-tool-column {
-    padding-block-start: max(calc(var(--openbot-space-8) + var(--openbot-space-8)), env(safe-area-inset-top));
+    padding-block-start: max(calc(var(--pokebots-space-8) + var(--pokebots-space-8)), env(safe-area-inset-top));
   }
 }
 
@@ -103,7 +103,7 @@
   :is(.conversation-header, .direct-conversation-header, .page-header, .diagram-view-header):has(
     .sidebar-header-toggle
   ) {
-  transition: padding-inline-start var(--panel-resize-duration, var(--openbot-duration-overlay))
+  transition: padding-inline-start var(--panel-resize-duration, var(--pokebots-duration-overlay))
     cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -122,7 +122,7 @@
   border-inline-end: 0;
   pointer-events: none;
   visibility: hidden;
-  transition: visibility 0s linear var(--panel-resize-duration, var(--openbot-duration-overlay));
+  transition: visibility 0s linear var(--panel-resize-duration, var(--pokebots-duration-overlay));
 }
 
 .app-frame-sidebar-compact > .left-panel-resizer {
@@ -134,7 +134,7 @@
  * its content starts 8px after them. */
 .app-window {
   --top-row-padding-block: 2px 0;
-  --top-row-padding-inline: var(--openbot-space-2) var(--openbot-space-3);
+  --top-row-padding-inline: var(--pokebots-space-2) var(--pokebots-space-3);
 }
 
 /* A window with no macOS window buttons starts the server menu at the left edge of the search field
@@ -144,7 +144,7 @@
   > :is(.web-app-frame, .app-frame:not(.app-frame-platform-darwin)):not(.app-frame-with-server-rail)
   > .sidebar:not(.sidebar-compact)
   .sidebar-topbar {
-  padding-inline-start: var(--openbot-space-3);
+  padding-inline-start: var(--pokebots-space-3);
 }
 
 @media (min-width: 721px) {
@@ -190,10 +190,10 @@
 
   /* The page is one surface: no line between the sidebar and the chat. */
   .app-window > .app-frame-edge.app-frame-flat > .sidebar.sidebar-chat {
-    --agent-avatar-outline: var(--openbot-bg-sidebar);
+    --agent-avatar-outline: var(--pokebots-bg-sidebar);
 
     border-inline-end: 0;
-    background: var(--openbot-bg-sidebar);
+    background: var(--pokebots-bg-sidebar);
   }
 
   .app-window > .app-frame-edge > .sidebar.sidebar-chat::before {
@@ -224,7 +224,7 @@
   /* The sidebar shows the card, and the channel title sits on the top row, so an avatar outline takes
    * the colour of the one it is on. */
   .app-window > .app-frame-edge > .sidebar {
-    --agent-avatar-outline: var(--openbot-bg-canvas);
+    --agent-avatar-outline: var(--pokebots-bg-canvas);
   }
 
   .app-window > .app-frame-edge .channel-title {
@@ -236,11 +236,11 @@
   }
 
   .app-window > .app-frame-edge.app-frame-flat :is(.conversation-panel, .direct-conversation) {
-    background: var(--openbot-bg-canvas);
+    background: var(--pokebots-bg-canvas);
   }
 
   .app-window > .app-frame-edge.app-frame-flat .channel-title {
-    --agent-avatar-outline: var(--openbot-bg-canvas);
+    --agent-avatar-outline: var(--pokebots-bg-canvas);
   }
 
   .app-window
@@ -259,7 +259,7 @@
     > .app-frame-edge:not(.app-frame-flat)
     :is(.conversation-panel > .conversation-header, .side-panel-docked > .side-panel-header)
     > .tab-shape {
-    --tab-shape-curve: var(--openbot-radius-md);
+    --tab-shape-curve: var(--pokebots-radius-md);
     position: absolute;
     z-index: -1;
     top: var(--tab-shape-top, 0);
@@ -267,17 +267,17 @@
     right: var(--tab-shape-right, 100%);
     display: block;
     height: var(--tab-shape-height, 0);
-    border: 1px solid var(--openbot-border);
+    border: 1px solid var(--pokebots-border);
     border-bottom: 0;
-    border-start-start-radius: var(--openbot-radius-md);
-    border-start-end-radius: var(--openbot-radius-md);
-    background: var(--openbot-bg-canvas);
+    border-start-start-radius: var(--pokebots-radius-md);
+    border-start-end-radius: var(--pokebots-radius-md);
+    background: var(--pokebots-bg-canvas);
     pointer-events: none;
     transition:
-      left var(--openbot-duration-overlay) var(--openbot-ease-out) var(--tab-shape-start-delay, 0ms),
-      right var(--openbot-duration-overlay) var(--openbot-ease-out) var(--tab-shape-end-delay, 0ms),
-      top var(--openbot-duration-overlay) var(--openbot-ease-out),
-      height var(--openbot-duration-overlay) var(--openbot-ease-out);
+      left var(--pokebots-duration-overlay) var(--pokebots-ease-out) var(--tab-shape-start-delay, 0ms),
+      right var(--pokebots-duration-overlay) var(--pokebots-ease-out) var(--tab-shape-end-delay, 0ms),
+      top var(--pokebots-duration-overlay) var(--pokebots-ease-out),
+      height var(--pokebots-duration-overlay) var(--pokebots-ease-out);
   }
 
   :root:not([data-openbot-window-glass])
@@ -326,14 +326,14 @@
       radial-gradient(
         circle at 0 0,
         transparent var(--tab-shape-curve),
-        var(--openbot-border) var(--tab-shape-curve),
-        var(--openbot-border) calc(var(--tab-shape-curve) + 1px),
+        var(--pokebots-border) var(--tab-shape-curve),
+        var(--pokebots-border) calc(var(--tab-shape-curve) + 1px),
         transparent calc(var(--tab-shape-curve) + 1px)
       ),
       radial-gradient(
         circle at 0 0,
         transparent var(--tab-shape-curve),
-        var(--openbot-bg-canvas) var(--tab-shape-curve)
+        var(--pokebots-bg-canvas) var(--tab-shape-curve)
       );
   }
 
@@ -347,14 +347,14 @@
       radial-gradient(
         circle at 100% 0,
         transparent var(--tab-shape-curve),
-        var(--openbot-border) var(--tab-shape-curve),
-        var(--openbot-border) calc(var(--tab-shape-curve) + 1px),
+        var(--pokebots-border) var(--tab-shape-curve),
+        var(--pokebots-border) calc(var(--tab-shape-curve) + 1px),
         transparent calc(var(--tab-shape-curve) + 1px)
       ),
       radial-gradient(
         circle at 100% 0,
         transparent var(--tab-shape-curve),
-        var(--openbot-bg-canvas) var(--tab-shape-curve)
+        var(--pokebots-bg-canvas) var(--tab-shape-curve)
       );
   }
 
@@ -375,7 +375,7 @@
     width: 1px;
     border: 0;
     border-radius: 0;
-    background: var(--openbot-border);
+    background: var(--pokebots-border);
   }
 
   .app-window > .app-frame-edge > .sidebar:not(.sidebar-compact) .sidebar-topbar::after,
@@ -388,7 +388,7 @@
     width: 1px;
     height: var(--window-hairline-height);
     translate: 0 -50%;
-    background: var(--openbot-border-strong);
+    background: var(--pokebots-border-strong);
     content: "";
     pointer-events: none;
   }
@@ -408,7 +408,7 @@
     width: 1px;
     border: 0;
     border-radius: 0;
-    background: var(--openbot-border);
+    background: var(--pokebots-border);
   }
 
   /* The flat window draws one hairline between the chat and a docked panel. */
@@ -447,8 +447,8 @@
   /* A maximized pane covers the hidden chat. A chat preview frame keeps its own visibility, so the
    * pane paints the card under it. */
   .app-window > .app-frame-edge .side-panel-maximized > :is(.settings-panel, .browser-panel) {
-    border-end-end-radius: calc(var(--openbot-radius-card) - 1px);
-    background: var(--openbot-bg-canvas);
+    border-end-end-radius: calc(var(--pokebots-radius-card) - 1px);
+    background: var(--pokebots-bg-canvas);
   }
 
   /* The routine canvas fills the card, so its board follows the card's rounded corner. */
@@ -456,41 +456,41 @@
     border-top: 0;
     border-inline-end: 0;
     border-radius: 0;
-    border-end-end-radius: calc(var(--openbot-radius-card) - 1px);
+    border-end-end-radius: calc(var(--pokebots-radius-card) - 1px);
   }
 
   /* The top row controls are flat: one height and one radius, with no line. A control fills on hover,
    * and an open control keeps a stronger fill. */
   .app-window > .app-frame-edge .conversation-header-actions {
-    gap: var(--openbot-space-2);
+    gap: var(--pokebots-space-2);
   }
 
   .app-window > .app-frame-edge .conversation-header :is(.provider-model-trigger, .header-panel-toggle) {
-    height: var(--openbot-control-sm);
+    height: var(--pokebots-control-sm);
     border-color: transparent;
-    border-radius: var(--openbot-radius-md);
+    border-radius: var(--pokebots-radius-md);
     background: transparent;
     box-shadow: none;
-    color: var(--openbot-text-secondary);
+    color: var(--pokebots-text-secondary);
   }
 
   .app-window > .app-frame-edge .conversation-header .header-panel-toggle:not(.remote-desktop-button) {
-    width: var(--openbot-control-sm);
-    min-width: var(--openbot-control-sm);
+    width: var(--pokebots-control-sm);
+    min-width: var(--pokebots-control-sm);
     padding: 0;
-    color: var(--openbot-text-muted);
+    color: var(--pokebots-text-muted);
   }
 
   .app-window > .app-frame-edge .conversation-header .remote-desktop-button {
-    min-width: var(--openbot-control-sm);
-    color: var(--openbot-text-muted);
+    min-width: var(--pokebots-control-sm);
+    color: var(--pokebots-text-muted);
   }
 
   @media (hover: hover) and (pointer: fine) {
     .app-window > .app-frame-edge .conversation-header :is(.provider-model-trigger, .header-panel-toggle):hover {
       border-color: transparent;
-      background: var(--openbot-bg-control-hover);
-      color: var(--openbot-text-primary);
+      background: var(--pokebots-bg-control-hover);
+      color: var(--pokebots-text-primary);
     }
   }
 
@@ -499,8 +499,8 @@
     .conversation-header
     :is(.provider-model-trigger, .header-panel-toggle):is([aria-expanded="true"], [data-expanded]) {
     border-color: transparent;
-    background: var(--openbot-bg-control-active);
-    color: var(--openbot-text-primary);
+    background: var(--pokebots-bg-control-active);
+    color: var(--pokebots-text-primary);
   }
 
   /* The usage and schedule pages sit in the card, as the chat does. Their title and controls go in the
@@ -527,7 +527,7 @@
 
   .app-window > .app-frame-edge .page-header > * {
     flex-wrap: nowrap;
-    gap: var(--openbot-space-2);
+    gap: var(--pokebots-space-2);
     -webkit-app-region: no-drag;
   }
 
@@ -543,35 +543,35 @@
   /* The chip of a parent in a path starts before its text. The identity clips a long title, so it starts
      earlier by the same width and does not cut the chip. The text stays where it was. */
   .app-window > .app-frame-edge .page-header-identity[data-path] {
-    margin-inline-start: calc(-1 * var(--openbot-space-2) - 1px);
-    padding-inline-start: calc(var(--openbot-space-2) + 1px);
+    margin-inline-start: calc(-1 * var(--pokebots-space-2) - 1px);
+    padding-inline-start: calc(var(--pokebots-space-2) + 1px);
   }
 
   .app-window > .app-frame-edge .page-header-title {
-    font-size: var(--openbot-text-md);
-    font-weight: var(--openbot-weight-medium);
-    line-height: var(--openbot-leading-md);
+    font-size: var(--pokebots-text-md);
+    font-weight: var(--pokebots-weight-medium);
+    line-height: var(--pokebots-leading-md);
     white-space: nowrap;
   }
 
   /* Flat controls, as in the chat header. */
   .app-window > .app-frame-edge .page-header :is(.ui-select-trigger, .ui-icon-button) {
-    height: var(--openbot-control-sm);
+    height: var(--pokebots-control-sm);
     border-color: transparent;
-    border-radius: var(--openbot-radius-md);
+    border-radius: var(--pokebots-radius-md);
     background: transparent;
     box-shadow: none;
-    color: var(--openbot-text-secondary);
+    color: var(--pokebots-text-secondary);
   }
 
   .app-window > .app-frame-edge .page-header .ui-icon-button {
-    width: var(--openbot-control-sm);
+    width: var(--pokebots-control-sm);
   }
 
   @media (hover: hover) {
     .app-window > .app-frame-edge .page-header :is(.ui-select-trigger, .ui-icon-button):hover {
-      background: var(--openbot-bg-control-hover);
-      color: var(--openbot-text-primary);
+      background: var(--pokebots-bg-control-hover);
+      color: var(--pokebots-text-primary);
     }
   }
 
@@ -592,13 +592,13 @@
   }
 
   .app-window > .app-frame-edge > .window-page .routine-planner-toolbar {
-    padding: var(--openbot-space-4) var(--openbot-space-6) 0;
+    padding: var(--pokebots-space-4) var(--pokebots-space-6) 0;
   }
 
   .app-window > .app-frame-edge > .window-page .routine-planner-body {
     min-height: 0;
     overflow-y: auto;
-    padding: var(--openbot-space-4) var(--openbot-space-6) var(--openbot-space-6);
+    padding: var(--pokebots-space-4) var(--pokebots-space-6) var(--pokebots-space-6);
   }
 
   /* The empty month fills the card and clips at its bottom edge, so the pitch stays in the middle of
@@ -644,11 +644,11 @@
   }
 
   .app-window > .app-frame-edge > .app-frame-panes .tasks-page-column {
-    padding-top: var(--openbot-space-6);
+    padding-top: var(--pokebots-space-6);
   }
 
   .app-window > .app-frame-edge > .app-frame-panes .tasks-page-side {
-    border-end-end-radius: calc(var(--openbot-radius-card) - 1px);
+    border-end-end-radius: calc(var(--pokebots-radius-card) - 1px);
   }
 
   /* The schedule, usage and Marketplace pages cover the sidebar, so the week has room for seven days. The
@@ -742,28 +742,28 @@
 .quit-shortcut-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--openbot-layer-tooltip);
+  z-index: var(--pokebots-layer-tooltip);
   display: grid;
   place-items: center;
-  background: var(--openbot-dialog-overlay);
-  backdrop-filter: blur(var(--openbot-space-2));
+  background: var(--pokebots-dialog-overlay);
+  backdrop-filter: blur(var(--pokebots-space-2));
   pointer-events: none;
-  animation: quit-shortcut-in var(--openbot-duration-fast) var(--openbot-ease-out);
+  animation: quit-shortcut-in var(--pokebots-duration-fast) var(--pokebots-ease-out);
 }
 
 /* The hint names the agents that the quit stops, beside their working faces. */
 .quit-shortcut-hint {
-  --agent-avatar-outline: var(--openbot-bg-surface-raised);
+  --agent-avatar-outline: var(--pokebots-bg-surface-raised);
 
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-4);
-  max-width: calc(100vw - 2 * var(--openbot-space-4));
-  padding: var(--openbot-space-3) var(--openbot-space-8) var(--openbot-space-3) var(--openbot-space-3);
-  border: 1px solid var(--openbot-border-strong);
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-bg-surface-raised);
-  color: var(--openbot-text-primary);
+  gap: var(--pokebots-space-4);
+  max-width: calc(100vw - 2 * var(--pokebots-space-4));
+  padding: var(--pokebots-space-3) var(--pokebots-space-8) var(--pokebots-space-3) var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border-strong);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-bg-surface-raised);
+  color: var(--pokebots-text-primary);
 }
 
 .quit-shortcut-avatars {
@@ -781,25 +781,25 @@
 }
 
 .quit-shortcut-avatars .agent-avatar + .agent-avatar {
-  margin-inline-start: calc(-1 * var(--openbot-space-2));
+  margin-inline-start: calc(-1 * var(--pokebots-space-2));
 }
 
 .quit-shortcut-copy {
   display: grid;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   min-width: 0;
 }
 
 .quit-shortcut-agents {
-  font-size: var(--openbot-text-xl);
+  font-size: var(--pokebots-text-xl);
   font-weight: 500;
-  line-height: var(--openbot-leading-xl);
+  line-height: var(--pokebots-leading-xl);
   text-wrap: balance;
 }
 
 .quit-shortcut-instruction {
-  font-size: var(--openbot-text-lg);
-  line-height: var(--openbot-leading-lg);
+  font-size: var(--pokebots-text-lg);
+  line-height: var(--pokebots-leading-lg);
   white-space: nowrap;
 }
 

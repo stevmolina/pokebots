@@ -42,9 +42,9 @@ export function bloubGradient(light: string, body: string): string {
 /** The colors of the block: bright, and dim for a loader in dark mode. */
 export function useBloubColors() {
   const brand = APP_BRAND === "pokebots";
-  const logoColor = String(useCSSVariable("--openbot-logo-production") ?? "#d6adf2");
-  const canvas = String(useCSSVariable("--openbot-bg-native-canvas") ?? "#141414");
-  const eyeColor = String(useCSSVariable("--openbot-logo-eye") ?? "#040007");
+  const logoColor = String(useCSSVariable("--pokebots-logo-production") ?? "#d6adf2");
+  const canvas = String(useCSSVariable("--pokebots-bg-native-canvas") ?? "#141414");
+  const eyeColor = String(useCSSVariable("--pokebots-logo-eye") ?? "#040007");
   // The Pokebots build has a light blue block with the mascot, and dark text on it.
   const logo = brand ? POKEBOTS_BRAND.stage : logoColor;
   const eye = brand ? POKEBOTS_BRAND.onStage : eyeColor;

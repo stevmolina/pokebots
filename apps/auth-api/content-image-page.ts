@@ -17,12 +17,12 @@ declare global {
   }
 }
 
-/** `--openbot-bg-canvas`, as the RGB channels of the scrim. */
+/** `--pokebots-bg-canvas`, as the RGB channels of the scrim. */
 const SCRIM_COLOR = "26, 26, 26";
 const TITLE_MAX_LINES = 3;
 /** Under a lockup or a row of marks there is room for two lines. */
 const TITLE_MAX_LINES_WITH_LOCKUP = 2;
-/** `--openbot-logo-production` and `--openbot-logo-eye`. */
+/** `--pokebots-logo-production` and `--pokebots-logo-eye`. */
 const LOGO_BACKGROUND = "#d6adf2";
 const LOGO_EYE = "#040007";
 const FONT_FAMILY = '"Inter Variable", Inter, system-ui, sans-serif';

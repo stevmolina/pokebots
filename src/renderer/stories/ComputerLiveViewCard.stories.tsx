@@ -16,7 +16,7 @@ const meta = {
   component: ComputerLiveViewCard,
   render: (args) => (
     <main
-      style={{ width: "100vw", "max-width": "560px", padding: "var(--openbot-space-4)", "box-sizing": "border-box" }}
+      style={{ width: "100vw", "max-width": "560px", padding: "var(--pokebots-space-4)", "box-sizing": "border-box" }}
     >
       <ComputerLiveViewCard {...args} />
     </main>

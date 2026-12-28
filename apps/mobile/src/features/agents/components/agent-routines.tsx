@@ -131,7 +131,7 @@ function RoutineCard({
   onPress: () => void;
 }) {
   const text = useText();
-  const [success, muted] = useCSSVariable(["--openbot-success-text", "--openbot-text-grouped-secondary"]);
+  const [success, muted] = useCSSVariable(["--pokebots-success-text", "--pokebots-text-grouped-secondary"]);
   const completed = routineCompleted(routine);
   const Icon = completed ? CircleCheck : isWebhookRoutine(routine) ? Webhook : AlarmClock;
   const summary = routineSummary(routine, completed, text);

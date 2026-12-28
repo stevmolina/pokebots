@@ -4,9 +4,9 @@
   height: 100%;
   min-height: 0;
   flex-direction: column;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
   overflow-y: auto;
-  padding: var(--openbot-space-8) var(--openbot-space-8) var(--openbot-space-6);
+  padding: var(--pokebots-space-8) var(--pokebots-space-8) var(--pokebots-space-6);
 }
 
 .machines-head {
@@ -14,27 +14,27 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--openbot-space-4);
+  gap: var(--pokebots-space-4);
 }
 
 .machines-heading {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
 }
 
 .machines-title {
   margin: 0;
-  font-size: var(--openbot-text-2xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-2xl);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .machines-summary,
 .machines-empty {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
 }
 
 .machines-search {
@@ -45,19 +45,19 @@
 .machines-list {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-8);
+  gap: var(--pokebots-space-8);
 }
 
 .machines-section {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .machines-section-head {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .machines-logo {
@@ -66,13 +66,13 @@
   height: 32px;
   flex: none;
   overflow: hidden;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .machines-logo > * {
   width: 100%;
   height: 100%;
-  border-radius: var(--openbot-radius-md);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .machines-section-copy {
@@ -86,8 +86,8 @@
 .machines-section-name {
   overflow: hidden;
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -98,65 +98,65 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-1) var(--openbot-space-2);
+  gap: var(--pokebots-space-1) var(--pokebots-space-2);
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .machines-section-meta > span:not(.machines-state-dot) + span::before {
-  margin-inline-end: var(--openbot-space-2);
+  margin-inline-end: var(--pokebots-space-2);
   content: "·";
 }
 
 .machines-state-dot {
-  width: var(--openbot-space-1-5);
-  height: var(--openbot-space-1-5);
+  width: var(--pokebots-space-1-5);
+  height: var(--pokebots-space-1-5);
   flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-muted);
 }
 
 .machines-section[data-state="online"] .machines-state-dot {
-  background: var(--openbot-success);
+  background: var(--pokebots-success);
 }
 
 .machines-section[data-state="connecting"] .machines-state-dot,
 .machines-section[data-state="reconnecting"] .machines-state-dot,
 .machines-section[data-state="sleeping"] .machines-state-dot {
-  background: var(--openbot-warning);
+  background: var(--pokebots-warning);
 }
 
 .machines-section:is([data-state="error"], [data-state="incompatible"]) .machines-state-dot {
-  background: var(--openbot-danger);
+  background: var(--pokebots-danger);
 }
 
 .machines-current {
-  color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-primary);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .machines-settings {
   flex: none;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .machines-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   margin: 0;
-  padding: var(--openbot-space-3) var(--openbot-space-4);
-  border: 1px dashed var(--openbot-border);
-  border-radius: var(--openbot-radius-lg);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-md);
+  padding: var(--pokebots-space-3) var(--pokebots-space-4);
+  border: 1px dashed var(--pokebots-border);
+  border-radius: var(--pokebots-radius-lg);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-md);
 }
 
 .machines-agents {
   display: grid;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   margin: 0;
   padding: 0;
@@ -168,9 +168,9 @@
   width: 100%;
   height: auto;
   justify-content: flex-start;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-lg);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-2);
+  border-radius: var(--pokebots-radius-lg);
   text-align: start;
 }
 
@@ -202,15 +202,15 @@
 }
 
 .machines-agent-name {
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-semibold);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .machines-agent-detail {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 .machines-agent-time {
@@ -218,31 +218,31 @@
   flex: none;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--openbot-space-1);
+  gap: var(--pokebots-space-1);
   align-self: flex-start;
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-regular);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-regular);
 }
 
 .machines-agent-unread {
   width: 8px;
   height: 8px;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-accent);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-accent);
 }
 
 /* A compact tablet keeps the page, with less space at the sides. */
 @media (max-width: 1024px) {
   .machines-page {
-    padding-inline: var(--openbot-space-4);
+    padding-inline: var(--pokebots-space-4);
   }
 }
 
 /* The phone layout of the shell starts at 720px: the search field goes below the title. */
 @media (max-width: 720px) {
   .machines-page {
-    padding: var(--openbot-space-4);
+    padding: var(--pokebots-space-4);
   }
 
   .machines-head {
@@ -259,20 +259,20 @@
 .machines-cloud {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .machines-cloud-title {
   margin: 0;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .cloud-computers {
   display: flex;
   flex-direction: column;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -281,22 +281,22 @@
 .cloud-computer {
   display: flex;
   align-items: center;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  border: 1px solid var(--openbot-border);
-  border-radius: var(--openbot-radius-md);
+  gap: var(--pokebots-space-3);
+  padding: var(--pokebots-space-2) var(--pokebots-space-3);
+  border: 1px solid var(--pokebots-border);
+  border-radius: var(--pokebots-radius-md);
 }
 
 .cloud-computer-dot {
-  width: var(--openbot-space-1-5);
-  height: var(--openbot-space-1-5);
+  width: var(--pokebots-space-1-5);
+  height: var(--pokebots-space-1-5);
   flex: none;
-  border-radius: var(--openbot-radius-pill);
-  background: var(--openbot-text-muted);
+  border-radius: var(--pokebots-radius-pill);
+  background: var(--pokebots-text-muted);
 }
 
 .cloud-computer[data-state="running"] .cloud-computer-dot {
-  background: var(--openbot-success);
+  background: var(--pokebots-success);
 }
 
 .cloud-computer-copy {
@@ -308,8 +308,8 @@
 
 .cloud-computer-name {
   overflow: hidden;
-  font-size: var(--openbot-text-md);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-md);
+  font-weight: var(--pokebots-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -317,15 +317,15 @@
 .cloud-computer-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
+  gap: var(--pokebots-space-2);
+  color: var(--pokebots-text-secondary);
+  font-size: var(--pokebots-text-sm);
 }
 
 .cloud-computer-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: var(--openbot-space-1-5);
+  gap: var(--pokebots-space-1-5);
 }
 
 .cloud-computer-meta-item + .cloud-computer-meta-item::before {
@@ -333,10 +333,10 @@
 }
 
 .cloud-computer-icon {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
+  width: var(--pokebots-icon-lg);
+  height: var(--pokebots-icon-lg);
   flex: none;
-  color: var(--openbot-text-secondary);
+  color: var(--pokebots-text-secondary);
 }
 
 .cloud-computer-actions,
@@ -344,20 +344,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .agent-computer-form {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .computer-screenshot {
   display: block;
   max-width: 100%;
   height: auto;
-  margin-block-end: var(--openbot-space-3);
-  border-radius: var(--openbot-radius-md);
+  margin-block-end: var(--pokebots-space-3);
+  border-radius: var(--pokebots-radius-md);
 }
 
 @media (min-width: 721px) {
@@ -367,16 +367,16 @@
   }
 
   .machines-cloud .cloud-computer {
-    padding: var(--openbot-space-3) var(--openbot-space-4);
-    border-radius: var(--openbot-radius-lg);
-    background: var(--openbot-bg-control);
+    padding: var(--pokebots-space-3) var(--pokebots-space-4);
+    border-radius: var(--pokebots-radius-lg);
+    background: var(--pokebots-bg-control);
   }
 }
 
 .cloud-computers-page,
 .cloud-computers-settings {
   display: grid;
-  gap: var(--openbot-space-6);
+  gap: var(--pokebots-space-6);
 }
 
 .cloud-computers-page {
@@ -386,22 +386,22 @@
 
 .cloud-computers-heading {
   margin: 0;
-  font-size: var(--openbot-text-3xl);
-  line-height: var(--openbot-leading-3xl);
-  font-weight: var(--openbot-weight-semibold);
+  font-size: var(--pokebots-text-3xl);
+  line-height: var(--pokebots-leading-3xl);
+  font-weight: var(--pokebots-weight-semibold);
 }
 
 .cloud-computers-section {
   display: grid;
   min-width: 0;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
 }
 
 .cloud-computers-section h2 {
   margin: 0;
-  font-size: var(--openbot-text-xl);
-  font-weight: var(--openbot-weight-semibold);
-  line-height: var(--openbot-leading-xl);
+  font-size: var(--pokebots-text-xl);
+  font-weight: var(--pokebots-weight-semibold);
+  line-height: var(--pokebots-leading-xl);
 }
 
 .cloud-computers-section-header,
@@ -409,7 +409,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--pokebots-space-2);
 }
 
 .cloud-computers-section-header {
@@ -428,18 +428,18 @@
 
 .cloud-computers-section .cloud-computers {
   gap: 0;
-  border-block-start: 1px solid var(--openbot-border-grouped);
+  border-block-start: 1px solid var(--pokebots-border-grouped);
 }
 
 .cloud-computers-section .cloud-computers > li {
   min-width: 0;
-  border-block-end: 1px solid var(--openbot-border-grouped);
+  border-block-end: 1px solid var(--pokebots-border-grouped);
 }
 
 .cloud-computers-section .cloud-computer {
-  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-3));
+  min-height: calc(var(--pokebots-control-xl) + var(--pokebots-space-3));
   flex-wrap: wrap;
-  padding: var(--openbot-space-2) 0;
+  padding: var(--pokebots-space-2) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -459,46 +459,46 @@
 }
 
 .cloud-computers-section .ui-button {
-  border-radius: var(--openbot-radius-pill);
+  border-radius: var(--pokebots-radius-pill);
 }
 
 .cloud-computer-options {
-  border-block-start: 1px solid var(--openbot-border-grouped);
+  border-block-start: 1px solid var(--pokebots-border-grouped);
 }
 
 .cloud-computer-option {
-  border-block-end: 1px solid var(--openbot-border-grouped);
+  border-block-end: 1px solid var(--pokebots-border-grouped);
 }
 
 .cloud-computer-option-head {
   display: flex;
   min-width: 0;
-  min-height: calc(var(--openbot-control-xl) + var(--openbot-space-3));
+  min-height: calc(var(--pokebots-control-xl) + var(--pokebots-space-3));
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-3);
-  padding-block: var(--openbot-space-2);
+  gap: var(--pokebots-space-3);
+  padding-block: var(--pokebots-space-2);
 }
 
 .cloud-computer-option-head > svg {
   flex: none;
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
-  color: var(--openbot-text-secondary);
+  width: var(--pokebots-icon-lg);
+  height: var(--pokebots-icon-lg);
+  color: var(--pokebots-text-secondary);
 }
 
 .cloud-computer-option-copy {
   display: grid;
   min-width: min(100%, 9ch);
   flex: 1;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
   overflow-wrap: anywhere;
 }
 
 .cloud-computer-option-copy :is(h3, strong) {
   margin: 0;
-  font-size: var(--openbot-text-lg);
-  font-weight: var(--openbot-weight-medium);
+  font-size: var(--pokebots-text-lg);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .cloud-computer-account summary {
@@ -517,13 +517,13 @@
 .cloud-computer-option > .agent-computer-form,
 .cloud-computer-account-body {
   display: grid;
-  gap: var(--openbot-space-3);
+  gap: var(--pokebots-space-3);
   max-width: 30rem;
-  padding-block: var(--openbot-space-2) var(--openbot-space-4);
+  padding-block: var(--pokebots-space-2) var(--pokebots-space-4);
 }
 
 .cloud-computer-options .agent-computer-form .ui-button[aria-pressed="true"] {
-  border-color: var(--openbot-border);
+  border-color: var(--pokebots-border);
 }
 
 @media (max-width: 600px) {
@@ -543,6 +543,6 @@
 @media (pointer: coarse) {
   .cloud-computers-section .ui-button,
   .cloud-computers-section .cloud-computers-filter {
-    min-block-size: calc(var(--openbot-space-8) + var(--openbot-space-3));
+    min-block-size: calc(var(--pokebots-space-8) + var(--pokebots-space-3));
   }
 }

@@ -36,16 +36,16 @@ interface ModelOption {
 }
 
 const MODELS: readonly ModelOption[] = [
-  { id: "claude", name: "Claude Opus 5.5", provider: "claude", background: "var(--openbot-provider-claude)" },
+  { id: "claude", name: "Claude Opus 5.5", provider: "claude", background: "var(--pokebots-provider-claude)" },
   {
     id: "codex",
     name: "GPT-5.5 Codex",
     provider: "codex",
-    background: "var(--openbot-text-primary)",
-    foreground: "var(--openbot-bg-canvas)",
+    background: "var(--pokebots-text-primary)",
+    foreground: "var(--pokebots-bg-canvas)",
   },
-  { id: "gemini", name: "Gemini 3 Pro", provider: "antigravity", background: "var(--openbot-provider-antigravity)" },
-  { id: "grok", name: "Grok 5", provider: "grok", background: "var(--openbot-bg-sheet)" },
+  { id: "gemini", name: "Gemini 3 Pro", provider: "antigravity", background: "var(--pokebots-provider-antigravity)" },
+  { id: "grok", name: "Grok 5", provider: "grok", background: "var(--pokebots-bg-sheet)" },
 ];
 
 function ModelAvatar(props: { model: ModelOption }) {

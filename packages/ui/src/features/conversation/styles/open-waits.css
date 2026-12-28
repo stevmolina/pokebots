@@ -4,12 +4,12 @@
  */
 
 .open-waits .task-list-title-name {
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--pokebots-weight-medium);
 }
 
 .open-waits .task-list-count {
-  color: var(--openbot-warning-text);
-  font-size: var(--openbot-text-sm);
+  color: var(--pokebots-warning-text);
+  font-size: var(--pokebots-text-sm);
 }
 
 /*
@@ -33,14 +33,14 @@
   display: grid;
   min-width: 0;
   flex: 1;
-  gap: var(--openbot-space-0-5);
+  gap: var(--pokebots-space-0-5);
 }
 
 .open-waits-row-note {
   overflow: hidden;
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--pokebots-text-primary);
+  font-size: var(--pokebots-text-md);
+  line-height: var(--pokebots-leading-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -48,26 +48,26 @@
 .open-waits-row-meta {
   display: flex;
   min-width: 0;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  font-size: var(--openbot-text-sm);
-  line-height: var(--openbot-leading-sm);
+  gap: var(--pokebots-space-1);
+  color: var(--pokebots-text-muted);
+  font-size: var(--pokebots-text-sm);
+  line-height: var(--pokebots-leading-sm);
   white-space: nowrap;
 }
 
 .open-waits-row-request {
   overflow: hidden;
   min-width: 0;
-  color: var(--openbot-text-dim);
+  color: var(--pokebots-text-dim);
   text-overflow: ellipsis;
 }
 
 [data-wait-state="woken"] .open-waits-row-state {
-  color: var(--openbot-warning-text);
+  color: var(--pokebots-warning-text);
 }
 
 [data-wait-state="resuming"] .open-waits-row-state {
-  color: var(--openbot-text-primary);
+  color: var(--pokebots-text-primary);
   animation: task-list-pulse 1.6s ease-in-out infinite;
   animation-play-state: var(--task-list-play-state, running);
 }
@@ -81,5 +81,5 @@
 .open-waits-menu {
   flex: 0 0 auto;
   align-self: flex-start;
-  color: var(--openbot-text-muted);
+  color: var(--pokebots-text-muted);
 }

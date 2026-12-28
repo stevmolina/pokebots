@@ -45,7 +45,10 @@ export function AwaitingRepliesSection({
   onOpenAgent: (agentId: string) => void;
 }) {
   const { t } = useText();
-  const [secondaryColor, primaryColor] = useCSSVariable(["--openbot-text-grouped-secondary", "--openbot-text-primary"]);
+  const [secondaryColor, primaryColor] = useCSSVariable([
+    "--pokebots-text-grouped-secondary",
+    "--pokebots-text-primary",
+  ]);
   const secondary = String(secondaryColor);
   if (rows.length === 0) return null;
   // The host holds the answers until every teammate of the request is done.

@@ -102,7 +102,7 @@ function useSupertonicStatus(): string {
 
 /** The check mark of the chosen row, in the accent colour, as in the other settings lists. */
 function useCheckMark() {
-  const accent = String(useCSSVariable("--openbot-accent"));
+  const accent = String(useCSSVariable("--pokebots-accent"));
   return (checked: boolean) => (checked ? <Check size={18} color={accent} strokeWidth={2} /> : null);
 }
 

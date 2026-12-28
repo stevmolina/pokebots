@@ -39,7 +39,7 @@ const meta = {
   title: "Conversation/Open waits",
   component: OpenWaits,
   render: (args) => (
-    <main style={{ width: "min(640px, 100vw)", padding: "var(--openbot-space-4)" }}>
+    <main style={{ width: "min(640px, 100vw)", padding: "var(--pokebots-space-4)" }}>
       <OpenWaits {...args} />
     </main>
   ),

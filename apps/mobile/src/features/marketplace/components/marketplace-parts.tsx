@@ -82,7 +82,7 @@ export function ListingRow({
 }) {
   const { t } = useText();
   const subtitle = useListingSubtitle()(listing, showKind);
-  const success = String(useCSSVariable("--openbot-success-text"));
+  const success = String(useCSSVariable("--pokebots-success-text"));
   return (
     <SettingsRow
       leading={<ListingIcon listing={listing} size={40} />}
