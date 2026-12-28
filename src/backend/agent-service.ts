@@ -1110,11 +1110,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           const routine = this.#routines.getRecord(agentId, routineId);
           return routine?.active === true && routine.runIn === "thread" && routine.trigger.kind === "schedule";
         },
-        backgroundWorkTracked: ({ agentId, taskId, threadId }) =>
-          this.#turn.threadHasTrackedBackgroundWork(agentId, threadId) ||
-          [...this.#waits.waitingChats(), ...this.#coding.heldChats()].some(
-            (chat) => chat.agentId === agentId && chat.taskId === taskId,
-          ),
+        backgroundWorkCheck: () => {
+          let chats: ReturnType<AgentWaits["waitingChats"]> | undefined;
+          return ({ agentId, taskId, threadId }) => {
+            if (this.#turn.threadHasTrackedBackgroundWork(agentId, threadId)) return true;
+            chats ??= [...this.#waits.waitingChats(), ...this.#coding.heldChats()];
+            return chats.some((chat) => chat.agentId === agentId && chat.taskId === taskId);
+          };
+        },
         backgroundWorkRunning: (threadId) => this.#threads.threadRunsBackgroundWork(threadId),
         agentActivityChanged: () => this.#emit({ type: "agents-changed", agents: this.listAgents() }),
         threadSettlement: () => this.#threadSettlement,
@@ -8108,13 +8111,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<{ idle: number; pullRequests: number }> {
     const result = { idle: 0, pullRequests: 0 };
     if (policy.idleBefore === null && policy.pullRequests === null) return result;
-    for (const agent of this.#store.list()) {
+    let scanMs = 0;
+    let candidateCount = 0;
+    const agents = this.#store.list();
+    for (const agent of agents) {
       if (this.#removal.deleting().has(agent.id)) continue;
       const settlement = this.#threadSettlement;
       const chosen: Array<{ task: AgentThreadRecord; reason: "idle" | "pullRequests" }> = [];
-      for (const task of this.#tasks.autoArchivable(agent.id)) {
-        // A thread that each person already settled needs no check, also no pull request check.
-        if (settlement && !settlement.pending(task)) continue;
+      // Count synchronous eligibility work only. A GitHub or provider request can take much longer.
+      const startedAt = performance.now();
+      const candidates = this.#tasks.autoArchivable(agent.id, (task) => {
+        const idle = policy.idleBefore !== null && task.updatedAt < policy.idleBefore;
+        if (policy.pullRequests === null) return idle && (!settlement || settlement.pending(task));
+        return idle || task.updatedAt < policy.pullRequestIdleBefore;
+      });
+      scanMs += performance.now() - startedAt;
+      candidateCount += candidates.length;
+      for (const task of candidates) {
+        // A previous GitHub lookup could have yielded. Check settlement here on those sweeps.
+        if (policy.pullRequests !== null && settlement && !settlement.pending(task)) continue;
         let reason: "idle" | "pullRequests" | null =
           policy.idleBefore !== null && task.updatedAt < policy.idleBefore ? "idle" : null;
         if (!reason && policy.pullRequests && task.updatedAt < policy.pullRequestIdleBefore) {
@@ -8156,6 +8171,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       logger.info("Archived idle threads.", { agentId: agent.id, count: archived.size });
       yield* this.#archivedThreadsFollowUp(agent.id, archivedTasks);
     }
+    if (scanMs >= 500)
+      logger.warn("Slow archive eligibility scan.", {
+        durationMs: Math.round(scanMs),
+        agents: agents.length,
+        candidates: candidateCount,
+      });
     return result;
   }).bind(this);
 

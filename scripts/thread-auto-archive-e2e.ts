@@ -309,6 +309,7 @@ interface Report {
     settingRoute?: { default: string; memberRefused: number; invalid: number; saved: boolean };
     mergedPullRequestArchives?: { archived: string; githubCalls: number; cachedSecondSweep: boolean };
     idleArchives?: { archived: number; busyStaysOpen: boolean };
+    skippedScans?: { recent: number; settled: number };
     restore?: boolean;
     makeRoom?: { limit: number; archivedOldestIdle: string };
     allProtectedRefuses?: { status: number; open: number };
@@ -562,7 +563,36 @@ try {
   // Pull request rule only: the thread whose one pull request is merged is archived.
   await runCauseEffect(threadAutoArchive.set({ idleDays: 0, mergedPullRequests: true }));
   clock = Date.now();
-  assert.deepEqual(await Effect.runPromise(scheduler.sweepNow()), { idle: 0, pullRequests: 0 });
+  // A sweep must not scan the mailbox and delegated work for every agent if no
+  // thread is old enough, or if every old thread is already settled.
+  const awaited = mailbox.awaitedThreadRequests.bind(mailbox);
+  let scans = 0;
+  mailbox.awaitedThreadRequests = () => {
+    scans += 1;
+    return awaited();
+  };
+  try {
+    assert.deepEqual(await Effect.runPromise(scheduler.sweepNow()), { idle: 0, pullRequests: 0 });
+    const recent = scans;
+    assert.equal(recent, 0);
+    agents.useThreadSettlement({
+      settled: () => true,
+      pending: () => false,
+      settle: () => Effect.die(new Error("A settled thread was selected again.")),
+    });
+    const cutoff = new Date(clock + DAY_MS).toISOString();
+    assert.deepEqual(
+      await Effect.runPromise(
+        agents.autoArchiveThreads({ idleBefore: cutoff, pullRequestIdleBefore: cutoff, pullRequests: null }),
+      ),
+      { idle: 0, pullRequests: 0 },
+    );
+    assert.equal(scans, 0);
+    report.checks.skippedScans = { recent, settled: scans - recent };
+  } finally {
+    agents.useThreadSettlement(null);
+    mailbox.awaitedThreadRequests = awaited;
+  }
   assert.equal(await stateOf(agent.id, merged.id), "idle");
   clock = Date.now() + DAY_MS + 60_000;
   const pullRequestSweep = await Effect.runPromise(scheduler.sweepNow());
