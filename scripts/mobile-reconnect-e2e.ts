@@ -208,6 +208,12 @@ async function main(): Promise<void> {
         return window.mobileReconnect.runPageChanges();
       });
       writeFileSync(resolve(OUT, "page-changes.json"), `${JSON.stringify(result, null, 2)}\n`);
+      assert.deepEqual(result.pauses, [
+        { step: "ticket", background: true, offline: 0, hostOffline: false },
+        { step: "signal", background: true, offline: 0, hostOffline: false },
+        { step: "failure", background: false, offline: 1, hostOffline: true },
+        { step: "quick-return", background: false, offline: 0, hostOffline: false },
+      ]);
       const first = { ok: true, texts: ["First", "Second", "Third"], references: ["quoted"] };
       const changed = { ok: true, texts: ["First", "Third, edited", "Fourth"], references: ["quoted"] };
       const failed = { ok: false, texts: [], references: [] };

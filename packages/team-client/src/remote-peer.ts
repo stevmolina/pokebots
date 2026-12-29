@@ -82,6 +82,11 @@ class RemotePeerError extends Schema.TaggedError<RemotePeerError>()("RemotePeerE
   message: Schema.String,
   reference: Schema.optional(Schema.NullOr(Schema.String)),
 }) {}
+class AppInBackgroundError extends RemotePeerError {
+  constructor() {
+    super({ message: sourceText("error.remote.appInBackground") });
+  }
+}
 class RpcBulkClosedError extends Error {
   constructor() {
     super(sourceText("error.remote.channelNotOpen"));
@@ -882,7 +887,11 @@ export function createRemoteTeamPeer(
           (request) => request.method === "GET" || request.method === "HEAD",
         );
         rejectRequests(new Error(sourceText("error.remote.appInBackground")), true);
-        if (!state.authenticated) failPeer(state, new Error(sourceText("error.remote.appInBackground")), actions);
+        if (!state.authenticated) {
+          // Recovery records the interrupted attempt from the command result.
+          rejectConnection(state, new AppInBackgroundError());
+          void runPeerEffect(closePeer(actions.current.endSession, true));
+        }
       } else {
         const resumed = (decision: string) =>
           diagnose(
@@ -1196,7 +1205,7 @@ export function createRemoteTeamPeer(
       let commandGeneration = generation;
       const result = yield* Effect.gen(function* () {
         if (command.type === "connect") {
-          if (!active) return yield* new RemotePeerError({ message: sourceText("error.remote.appInBackground") });
+          if (!active) return yield* new AppInBackgroundError();
           if (peer && peer.hostId === command.hostId && peer.hostPublicKey === command.hostPublicKey) {
             if (canRecoverPeer(peer)) {
               const recovering = peer;
@@ -1275,7 +1284,11 @@ export function createRemoteTeamPeer(
         const message = error.message;
         const reference = failureReference(error);
         const referenceField = reference ? { reference } : {};
-        if (command.type === "connect" && commandGeneration === generation) {
+        if (
+          command.type === "connect" &&
+          commandGeneration === generation &&
+          !(error instanceof AppInBackgroundError)
+        ) {
           yield* RemotePeerIO.use((io) =>
             io.connectionUpdate({ hostId: command.hostId, state: "offline", message, ...referenceField }),
           );
@@ -1292,7 +1305,7 @@ export function createRemoteTeamPeer(
 
   function connectPeerEffect(hostId: string, hostPublicKey: string, actions: ActionsRef) {
     return Effect.fn("RemotePeer.connectPeer")(function* () {
-      if (!active) return yield* new RemotePeerError({ message: sourceText("error.remote.appInBackground") });
+      if (!active) return yield* new AppInBackgroundError();
       const currentGeneration = ++generation;
       yield* RemotePeerIO.use((io) => io.connectionUpdate({ hostId, state: "connecting", message: null }));
       const identity = yield* createEd25519Identity((size) => crypto.getRandomValues(new Uint8Array(size)));
@@ -1303,7 +1316,8 @@ export function createRemoteTeamPeer(
         const closing = closingSessions.get(hostId);
         if (closing) yield* Deferred.await(closing);
       }
-      if (currentGeneration !== generation || !active)
+      if (!active) return yield* new AppInBackgroundError();
+      if (currentGeneration !== generation)
         return yield* new RemotePeerError({ message: sourceText("error.remote.connectionReplaced") });
       const clientPublicKey = identity.publicKeyPem;
       const existingSessionId = retainedSession?.hostId === hostId ? retainedSession.sessionId : null;
@@ -1322,8 +1336,10 @@ export function createRemoteTeamPeer(
       );
       if (retainedSession?.sessionId === existingSessionId) retainedSession = null;
       if (currentGeneration !== generation || !active) {
+        const backgrounded = !active;
         preparedSocket?.close();
         yield* peerCall(() => actions.current.endSession(bootstrap.sessionId)).pipe(Effect.catch(() => Effect.void));
+        if (backgrounded) return yield* new AppInBackgroundError();
         return yield* new RemotePeerError({ message: sourceText("error.remote.connectionReplaced") });
       }
       const usableSocket = preparedSocket && known?.signalUrl === bootstrap.signalUrl ? preparedSocket : null;

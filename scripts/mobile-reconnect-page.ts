@@ -786,6 +786,54 @@ async function runForeground(scenario: "stale" | "healthy" | "network-moved", mo
   return { scenario, mode, keptBeforeProbe, probeAnswered: probe.ok, firstProbeMs, firstReadMs, firstSendMs };
 }
 
+/** Pause while the client waits for its ticket or for Signal. Only the connect command reports a pause. */
+async function pauseBeforeAuthentication(phone: PhonePage) {
+  const host = hosts.get(phone.hostId);
+  if (!host) throw new Error("Missing test host.");
+  const actions = phone.actions.current;
+  const connect = () =>
+    phone.peer.execute({
+      id: commandId(),
+      type: "connect",
+      hostId: phone.hostId,
+      hostPublicKey: host.identity.publicKeyPem,
+    });
+  const results = [];
+  try {
+    for (const step of ["ticket", "signal", "failure", "quick-return"] as const) {
+      const offline: string[] = [];
+      phone.actions.current = {
+        ...actions,
+        onConnectionUpdate: async (update) => {
+          if (update.state === "offline") offline.push(update.message ?? "");
+        },
+        getBootstrap: async (...args) => {
+          if (step === "failure") throw new Error(sourceText("error.remote.hostOffline"));
+          if (step === "ticket" || step === "quick-return") phone.peer.setActive(false);
+          if (step === "quick-return") phone.peer.setActive(true);
+          return actions.getBootstrap(...args);
+        },
+        onDiagnostic: async (event) => {
+          if (step === "signal" && event.step === "signal-open") phone.peer.setActive(false);
+        },
+      };
+      const result = await connect();
+      // If the phone is back before the ticket arrives, the same attempt can still connect.
+      if (result.ok !== (step === "quick-return")) throw new Error(`Unexpected connection result for ${step}.`);
+      results.push({
+        step,
+        background: result.error === sourceText("error.remote.appInBackground"),
+        offline: offline.length,
+        hostOffline: offline.includes(sourceText("error.remote.hostOffline")),
+      });
+      phone.peer.setActive(true);
+    }
+  } finally {
+    phone.actions.current = actions;
+  }
+  return results;
+}
+
 /** Reads one chat page again and again while the host sends the changes only (`conversation-page-delta-v1`). */
 async function runPageChanges() {
   rt = 20;
@@ -836,6 +884,7 @@ async function runPageChanges() {
   if (id === undefined) throw new Error("Missing test host.");
   const phone = openPage(id, "after");
   phone.peer.setActive(true);
+  const pauses = await pauseBeforeAuthentication(phone);
   await connectAndLoad(phone);
   const reads = [];
   while (pageAnswers.length > 0) {
@@ -878,7 +927,7 @@ async function runPageChanges() {
   phone.peer.setActive(true);
   const fresh = checked(await marks(), "read marks after resume");
   killPage(phone);
-  return { reads, asks: pageAsks, resumedMarks: fresh.body };
+  return { reads, asks: pageAsks, resumedMarks: fresh.body, pauses };
 }
 
 declare global {
