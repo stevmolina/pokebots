@@ -244,7 +244,14 @@ function decodeFetched(value: unknown): SessionWorkFetched {
   return { state: value.state, message: isString(value.message) ? value.message : null };
 }
 
+interface PlacementReading {
+  machine: number;
+  reason: string;
+  score: number | null;
+}
+
 interface SessionRunnerHostOptions {
+  onPlacement?: (readings: readonly PlacementReading[]) => void;
   now?: () => number;
   storePath?: string | null;
   pairingDir?: string | null;
@@ -559,18 +566,45 @@ export class SessionRunnerHost implements SessionRunnerPort {
     return all;
   }
 
-  autoPlacement({ memberId, agentId, provider, homeOnly, needsGitHub }: AutoPlacementRequest): AutoPlacement {
+  autoPlacement({
+    memberId,
+    agentId,
+    provider,
+    homeOnly,
+    homeReason,
+    needsGitHub,
+  }: AutoPlacementRequest): AutoPlacement {
     const machines = this.machines(memberId, agentId);
     // Only these providers can use the agent's private tools through a trusted server.
     const remote = !homeOnly && (provider === "codex" || provider === "claude") ? provider : null;
+    // Use positions in the authorized machine list. Names and session IDs stay out of logs.
+    const readings: PlacementReading[] = [];
+    const record = (id: string | null, reason: string, score: number | null = null) => {
+      readings.push({ machine: id === null ? 0 : machines.findIndex((entry) => entry.id === id), reason, score });
+    };
+    const finish = (result: AutoPlacement): AutoPlacement => {
+      const selected = result.state === "ready" ? result.runOn : undefined;
+      const winner =
+        selected === undefined ? null : selected === null ? 0 : machines.findIndex((entry) => entry.id === selected);
+      logger.info("Auto placement", { provider, state: result.state, winner, readings });
+      this.#options.onPlacement?.(readings);
+      return result;
+    };
     // The queue drains before the Team API runs. Without this, a saved Auto chat always starts at home.
     if (
       remote &&
       !this.#link &&
       this.#now() - this.#createdAt < ATTACH_WAIT_MS &&
       this.#pairing?.store.listPairedRunners().some((runner) => runner.trust === "owner-server")
-    )
-      return { state: "offline" };
+    ) {
+      record(null, "waiting-for-link");
+      return finish({ state: "offline" });
+    }
+    for (const machine of machines) {
+      if (machine.kind !== "computer") continue;
+      if (machine.machineKind !== "server" || machine.trust !== "owner-server") record(machine.id, "manual-only");
+      else if (!remote) record(machine.id, homeOnly ? (homeReason ?? "home-only") : "provider-tools");
+    }
     const servers = remote
       ? machines.filter(
           (machine) =>
@@ -594,22 +628,28 @@ export class SessionRunnerHost implements SessionRunnerPort {
       // The GitHub check is not known before the first reading, so the work waits for it.
       if (found.starting || !needsGitHub || found.github !== false)
         eligible.push({ runOn: null, score: found.score, known: found.known });
-    }
+      else record(null, "github");
+    } else record(null, "home-provider");
 
     for (const machine of servers) {
       const live = this.#live.get(machine.id);
       if (!live || !this.#freshHeartbeat(machine.id)) {
+        record(machine.id, "offline");
         offline = true;
         continue;
       }
-      if (
-        live.sessionId !== runnerSessionId(machine.id) ||
-        live.state.kind !== "server" ||
-        !(remote && machine.readiness?.[remote]) ||
-        (needsGitHub && !machine.readiness.github) ||
-        this.providerRefusal(machine.id, provider)
-      )
+      if (live.sessionId !== runnerSessionId(machine.id) || live.state.kind !== "server") {
+        record(machine.id, "session");
         continue;
+      }
+      if (!remote || !machine.readiness?.[remote] || this.providerRefusal(machine.id, provider)) {
+        record(machine.id, "provider");
+        continue;
+      }
+      if (needsGitHub && !machine.readiness.github) {
+        record(machine.id, "github");
+        continue;
+      }
       const load = hasRunnerLoad(machine.load) ? machine.load : null;
       let score: number | null = null;
       // `startRoom` already counts the limit, so the score looks at the resources only.
@@ -622,9 +662,16 @@ export class SessionRunnerHost implements SessionRunnerPort {
     const [best] = eligible
       .flatMap(({ runOn, score, known }) => (score === null ? [] : [{ runOn, score, known }]))
       .sort((a, b) => Number(b.known) - Number(a.known) || a.score - b.score);
-    if (best) return { state: "ready", runOn: best.runOn };
-    if (eligible.length > 0) return { state: "busy" };
-    return { state: offline ? "offline" : "unavailable" };
+    for (const { runOn, score, known } of eligible) {
+      record(
+        runOn,
+        score === null ? "busy" : best?.runOn === runOn ? "selected" : known ? "rank" : "no-reading",
+        known ? score : null,
+      );
+    }
+    if (best) return finish({ state: "ready", runOn: best.runOn });
+    if (eligible.length > 0) return finish({ state: "busy" });
+    return finish({ state: offline ? "offline" : "unavailable" });
   }
 
   /** How the home stands for one more turn. */
@@ -640,13 +687,13 @@ export class SessionRunnerHost implements SessionRunnerPort {
       this.#metrics !== null &&
       !this.#sampled &&
       this.#now() - this.#samplingStartedAt < FIRST_SAMPLE_WAIT_MS;
-    // The memory guard of a server decides for its own machine. The readings then only rank it.
+    // A server memory guard can veto a start. It cannot override CPU, disk or quota pressure.
     const busy =
       threadLimitReached(active, maxThreads) ||
-      (room === null
-        ? starting || (snapshot !== undefined && (snapshot.busy || isResourcePressured(snapshot.load, reserved)))
-        : room <= 0);
-    const score = busy ? null : load ? (runnerPressure({ ...load, runningThreads: 0 }, reserved) ?? 1) : 1;
+      starting ||
+      (room !== null && room <= 0) ||
+      (snapshot !== undefined && (snapshot.busy || isResourcePressured(snapshot.load, reserved)));
+    const score = busy ? null : load ? (runnerPressure({ ...load, runningThreads: 0 }, reserved) ?? null) : 1;
     return { score, known: load !== null, starting, github: snapshot?.readiness.github };
   }
 

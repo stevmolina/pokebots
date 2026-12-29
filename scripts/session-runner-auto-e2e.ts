@@ -33,7 +33,11 @@ let active = 0;
 let guard: number | null = null;
 let holdSample = false;
 let machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
+let readings: readonly { machine: number; reason: string; score: number | null }[] = [];
 const host = new SessionRunnerHost({
+  onPlacement: (values) => {
+    readings = values;
+  },
   now: () => now,
   storePath: join(dir, "runners.json"),
   autoHomeServer: true,
@@ -126,7 +130,7 @@ try {
   }
   active = 0;
   guard = 3;
-  check("the memory guard decides for the home", ready(null));
+  check("free memory cannot override disk pressure", busy);
   guard = 0;
   machine = { cpuPercent: 50, memoryAvailableBytes: 8 * gib, diskFreeBytes: 40 * gib };
   await restart();
@@ -141,7 +145,12 @@ try {
   await store.revokeRunner("OVH-Personal-VPS");
   await pair("east");
   check("quieter trusted server", ready("east"));
-  check("home only work stays home", ready(null), { homeOnly: true });
+  assert.equal(readings.find((item) => item.reason === "selected")?.score, 0.2);
+  assert.equal(readings.find((item) => item.machine === 0)?.score, 0.5);
+  check("home only work stays home", ready(null), { homeOnly: true, homeReason: "attachments" });
+  assert(readings.some((item) => item.reason === "attachments"));
+  check("provider without a tool bridge", unavailable, { provider: "muse" });
+  assert(readings.some((item) => item.reason === "provider-tools"));
   check("GitHub work waits for a machine with GitHub access", unavailable, { needsGitHub: true });
   report("east", { readiness: { claude: false, codex: true, github: true } });
   check("GitHub work goes to the machine with access", ready("east"), { needsGitHub: true });

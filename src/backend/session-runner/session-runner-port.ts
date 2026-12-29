@@ -18,6 +18,7 @@ export interface AutoPlacementRequest {
   provider: AgentProvider;
   /** The work needs the files, folders or account of the home. */
   homeOnly: boolean;
+  homeReason?: "folders" | "attachments" | "account";
   needsGitHub: boolean;
 }
 
