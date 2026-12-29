@@ -67,6 +67,23 @@ function check(name: string, value: boolean): void {
 }
 
 async function main(): Promise<boolean> {
+  const trace = JSON.stringify({
+    provider: "codex",
+    readings: [
+      { machine: 0, reason: "rank", score: 0.6 },
+      { machine: 1, reason: "selected", score: 0.25 },
+      { machine: 2, reason: "PRIVATE" },
+    ],
+    text: "PRIVATE",
+  });
+  const explanation = await runCli(["explain"], `PRIVATE\n[session-runner-host] Auto placement ${trace}\n`);
+  check(
+    "placement",
+    explanation.ok &&
+      explanation.stdout.includes("Runner 1  selected (pressure 0.250)") &&
+      explanation.stdout.includes("Home  another machine ranked first") &&
+      !explanation.stdout.includes("PRIVATE"),
+  );
   const host = new SessionRunnerHost({ storePath: null, pairingDir: ownerStore });
   host.attach({ send: () => false, agentsOnlyFor: (memberId: string) => (memberId === "owner" ? ["agent-1"] : []) });
   const pairing = host.runnerPairing();
