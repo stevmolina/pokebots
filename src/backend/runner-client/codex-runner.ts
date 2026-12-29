@@ -1,6 +1,10 @@
 /**
  * The switch `POKEBOTS_RUNNER=codex`: owns the `pokebots-runner` of this profile and gives the Codex
  * clients that live in it. Off by default, and always off on Windows.
+ *
+ * A restart into an update leaves the runner alive (`keepForRestart`). The next app finds it at its
+ * start (`found`) and takes its session over (`adopt`) or stops it (`discard`), before it starts a
+ * CLI of its own.
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -9,12 +13,37 @@ import { createOpenBotLogger, redactText } from "@pokebots/logging";
 import { Effect } from "effect";
 import type { AgentClient } from "../agent-client";
 import { BrokerAgentClient, type CodexRunnerSpawn } from "./broker-agent-client";
-import type { RunnerConnection } from "./runner-connection";
-import { type RunnerCommand, startRunner, stopLeftoverRunner } from "./runner-process";
+import type { RunnerConnection, RunnerHello } from "./runner-connection";
+import { findLeftoverRunner, type RunnerCommand, startRunner, stopLeftoverRunner } from "./runner-process";
+
+/** The session of the runner that the next client takes over, and what the app does when it does. */
+export interface RunnerAdoption {
+  readonly session: string;
+  /** The app saved all events up to here. */
+  readonly seq: number;
+  /** The turns of the runner that no chat knows. They are stopped. */
+  readonly unknownTurns: readonly { threadId: string; turnId: string }[];
+  /** Runs before the first event, so that the app knows the turns that the events name. */
+  attached(client: AgentClient): void;
+  /** The client stops without a restart, so its turns go the usual way. */
+  stopped(client: AgentClient): void;
+}
 
 export interface CodexRunner {
   client(spawn: CodexRunnerSpawn, inHost: () => AgentClient): AgentClient;
-  /** Stops the runner and its CLIs, as at each end or restart of the host. */
+  /** The runner that an earlier app left, until `adopt` or `discard`. */
+  found(): RunnerHello | null;
+  /** The next client that starts takes this session over. */
+  adopt(adoption: RunnerAdoption): void;
+  /** True while `adopt` waits for a client. */
+  adopting(): boolean;
+  /** Stops the found runner and its CLIs, and waits for their end. */
+  discard(): Effect.Effect<void>;
+  /** Stops one session of the found runner and waits for the end of its CLI. */
+  stopSession(session: string): Effect.Effect<void>;
+  /** The app restarts into an update: `close` leaves the runner alive. */
+  keepForRestart(): void;
+  /** Stops the runner and its CLIs, as at each end of the host that is not a restart into an update. */
   close(): Effect.Effect<void>;
 }
 
@@ -41,25 +70,46 @@ export const openCodexRunner = Effect.fn("CodexRunner.open")(function* (options:
   const environment = options.environment ?? process.env;
   const log = options.log ?? ((message: string) => logger.warn(message));
   if ((options.platform ?? process.platform) === "win32") return null;
+  const enabled = (environment.POKEBOTS_RUNNER ?? "").split(",").includes("codex");
+  const command = enabled
+    ? options.commands.find((candidate) => existsSync("binary" in candidate ? candidate.binary : candidate.script))
+    : undefined;
+  if (enabled && !command) log("The runner is not there. Codex runs in the app.");
   // Also with the switch off: a runner that a crashed host left must not run a session beside this host.
-  yield* Effect.tryPromise(() => stopLeftoverRunner(options.dir, options.build)).pipe(
-    Effect.catch((error) => Effect.sync(() => log(`An earlier runner did not stop: ${redactText(String(error))}`))),
-  );
-  if (!(environment.POKEBOTS_RUNNER ?? "").split(",").includes("codex")) return null;
-  const command = options.commands.find((candidate) =>
-    existsSync("binary" in candidate ? candidate.binary : candidate.script),
-  );
-  if (!command) {
-    log("The runner is not there. Codex runs in the app.");
+  const left = yield* Effect.tryPromise(async () => {
+    if (command) return findLeftoverRunner(options.dir, options.build);
+    await stopLeftoverRunner(options.dir, options.build);
     return null;
-  }
-  return codexRunner(options, command, log);
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        log(`An earlier runner did not stop: ${redactText(String(error))}`);
+        return null;
+      }),
+    ),
+  );
+  return command ? codexRunner(options, command, log, left) : null;
 });
 
-function codexRunner(options: CodexRunnerOptions, command: RunnerCommand, log: (message: string) => void) {
+function codexRunner(
+  options: CodexRunnerOptions,
+  command: RunnerCommand,
+  log: (message: string) => void,
+  left: RunnerConnection | null,
+) {
   let current: Promise<RunnerConnection> | null = null;
   let failed: Promise<void> | null = null;
   let closed = false;
+  let kept = false;
+  let found = left;
+  let adoption: RunnerAdoption | null = null;
+  if (left) {
+    current = Promise.resolve(left);
+    const opened = current;
+    void left.closed.then(() => {
+      if (current === opened) current = null;
+    });
+  }
 
   const connection = (): Promise<RunnerConnection> => {
     if (failed || closed) return Promise.reject(new Error("The runner is not used."));
@@ -97,15 +147,45 @@ function codexRunner(options: CodexRunnerOptions, command: RunnerCommand, log: (
     return failed;
   };
 
-  const source = { connection, fail };
+  const takeAdoption = () => {
+    const taken = adoption;
+    adoption = null;
+    return taken;
+  };
+  const source = { connection, fail, takeAdoption };
   return {
     client: (spawn: CodexRunnerSpawn, inHost: () => AgentClient): AgentClient =>
       failed ? inHost() : new BrokerAgentClient(source, spawn, inHost),
+    found: () => found?.hello ?? null,
+    adopt: (next: RunnerAdoption) => {
+      adoption = next;
+      found = null;
+    },
+    adopting: () => adoption !== null,
+    discard: () =>
+      Effect.promise(async () => {
+        if (!found && !adoption) return;
+        found = null;
+        adoption = null;
+        await stop();
+      }),
+    stopSession: (session: string) =>
+      Effect.promise(async () => {
+        await found?.command({ type: "client/stop", session }, STOP_LIMIT_MS).catch(() => undefined);
+      }),
+    keepForRestart: () => {
+      kept = true;
+    },
     close: () =>
       Effect.promise(async () => {
         closed = true;
         await failed;
-        await stop();
+        if (!kept) {
+          await stop();
+          return;
+        }
+        (await current?.catch(() => null))?.close();
+        current = null;
       }),
   } satisfies CodexRunner;
 }

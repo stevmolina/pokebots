@@ -1153,6 +1153,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           environment: () => codexEnvironment(extraEnv),
           configOverrides: overrides,
           modelAddressVariable,
+          shared: context.accountEnvironment === undefined,
         },
         inHost,
       );

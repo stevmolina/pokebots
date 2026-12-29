@@ -57,6 +57,8 @@ export interface DynamicToolResult {
 }
 
 export interface AppServerNotification {
+  /** In process only: the place of this event in `pokebots-runner`. */
+  runnerSeq?: number;
   method: string;
   params: unknown;
 }
@@ -70,6 +72,11 @@ export interface AppServerRequest {
    * as an MCP client whose tool call timed out. An answer after that reaches nobody.
    */
   signal?: AbortSignal;
+  /**
+   * From `pokebots-runner`: an earlier app got this request, so its work can have started. The value
+   * names the request over restarts.
+   */
+  redelivered?: string;
   /**
    * In process only, never on the wire. The provider stops waiting for the answer after a fixed time
    * that OpenBot cannot extend, such as an MCP client that asked for no progress notifications. A

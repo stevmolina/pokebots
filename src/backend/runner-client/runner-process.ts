@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, watch } from "node:fs";
 import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { RUNNER_PROTOCOL } from "@pokebots/contracts/runner-protocol";
 import { isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { RunnerConnection, type RunnerEndpoint } from "./runner-connection";
 
@@ -103,6 +104,25 @@ export async function stopLeftoverRunner(dir: string, build: string): Promise<vo
   const current = await readEndpoint(dir);
   if (current?.token === endpoint.token && isAlive(current.pid) && (await servesRunner(current.pid, dir)))
     await killRunner(current.pid);
+}
+
+/**
+ * The runner that an earlier app of this folder left, when this app can speak with it. Any other is
+ * stopped here, before this app starts a CLI.
+ */
+export async function findLeftoverRunner(dir: string, build: string): Promise<RunnerConnection | null> {
+  const endpoint = await readEndpoint(dir);
+  if (!endpoint) return null;
+  try {
+    const connection = await RunnerConnection.open(endpoint, build, CONNECT_LIMIT_MS);
+    const range = connection.hello?.protocolRange;
+    if (range && RUNNER_PROTOCOL >= range[0] && RUNNER_PROTOCOL <= range[1]) return connection;
+    connection.close();
+  } catch {
+    // It did not answer.
+  }
+  await stopLeftoverRunner(dir, build);
+  return null;
 }
 
 /** True when `pid` is a runner of this folder: its command line names it. */

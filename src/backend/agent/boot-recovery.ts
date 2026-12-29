@@ -36,6 +36,7 @@ import {
   restartThreadKey,
 } from "./restart-checkpoint";
 import { answeredRequestId } from "./routine-quiet-runs";
+import type { RunnerThread } from "./runner-handoff";
 import { stopRunningSubagents } from "./subagent-updates";
 import { isCodexMissingRollout, isCodexRolloutPending } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
@@ -138,6 +139,8 @@ export class BootRecovery {
    * delivery then read a live turn as finished: its reply arrived in a chat that already showed
    * no active turn, and `markTerminal` cannot correct a terminal status.
    */
+  /** The chats whose turns this start took over from `pokebots-runner`. */
+  readonly #adoptedThreads = new Set<string>();
   readonly #orphanedDeliveryIds = new Set<string>();
   /** The orphaned deliveries that a restart into an update stopped, so each continues once. */
   readonly #restartedDeliveryIds = new Set<string>();
@@ -749,9 +752,17 @@ export class BootRecovery {
   }
 
   /** `resume`: a restart into an update stopped the turns and background work, so they continue. */
-  recoverPersistedTurns(resume?: AgentResume): void {
-    const unresolved = this.#mailbox.unresolvedDeliveries();
-    const { entries, abandoned } = resume ? this.#restartedEntries(resume, unresolved) : noEntries;
+  recoverPersistedTurns(resume?: AgentResume, adopted: readonly RunnerThread[] = []): void {
+    // `pokebots-runner` still runs these turns, so they stay open and nothing continues them.
+    for (const thread of adopted) this.#adoptedThreads.add(thread.publicThreadId);
+    const adoptedTurns = new Set<string | null>(adopted.map((thread) => thread.turnId));
+    const unresolved = this.#mailbox
+      .unresolvedDeliveries()
+      .filter(({ delivery }) => !adoptedTurns.has(delivery.turnId));
+    const restarted = resume ? this.#restartedEntries(resume, unresolved) : noEntries;
+    const open = (entry: RestartEntry) => !this.#adoptedThreads.has(entry.threadId);
+    const entries = restarted.entries.filter(open);
+    const abandoned = restarted.abandoned.filter(open);
     for (const { delivery } of unresolved) {
       this.#orphanedDeliveryIds.add(delivery.id);
       if (!entries.some((entry) => !entry.stopped && entry.deliveryIds.includes(delivery.id))) continue;
@@ -760,7 +771,7 @@ export class BootRecovery {
     }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
-      if (!agent.threadId) continue;
+      if (!agent.threadId || this.#adoptedThreads.has(agent.threadId)) continue;
       const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
       const stoppedEntry = entries.find((entry) => entry.agentId === agent.id && entry.threadId === agent.threadId);
       if (turnId && stoppedEntry?.turnId === turnId) stoppedEntry.cut = true;
@@ -899,7 +910,8 @@ export class BootRecovery {
   readonly backfillProviderHistory = Effect.fn("BootRecovery.backfillProviderHistory")(function* (this: BootRecovery) {
     for (const agent of yield* recoveryStep(() => this.threads())) {
       const publicThreadId = agent.threadId;
-      if (!publicThreadId) continue;
+      // An import would add the items of an adopted turn a second time.
+      if (!publicThreadId || this.#adoptedThreads.has(publicThreadId)) continue;
       // Inactive sessions still own history after an upgrade or provider switch. A session that
       // was retired before its last complete import has no new turns, so it is not read again.
       const active = this.#store.database.activeProviderSession(publicThreadId, agent.provider);

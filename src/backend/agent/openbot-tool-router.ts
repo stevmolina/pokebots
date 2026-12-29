@@ -575,6 +575,8 @@ export interface OpenBotToolRouterOptions {
   mailboxSync: MailboxSync;
   conversation: ConversationRuntime;
   attention: AttentionRegistry;
+  /** The answer of a tool call that a restart into an update gives again, or null to run the tool. */
+  answerAgain?(request: AppServerRequest): { result: unknown } | null;
   browser: AgentBrowserHost;
   browserUploads: BrowserUploads;
   attachments: AttachmentGateway;
@@ -714,7 +716,10 @@ export class OpenBotToolRouter {
   /** Provider threads whose agent has the browser schemas, from a search or from a first browser result. */
   readonly #browserSchemasGiven = new Set<string>();
 
+  readonly #answerAgain: OpenBotToolRouterOptions["answerAgain"];
+
   constructor(options: OpenBotToolRouterOptions) {
+    this.#answerAgain = options.answerAgain;
     this.#history = new HistoryTools({
       store: options.store,
       redact: options.hooks.redactMcpForAgent,
@@ -841,6 +846,11 @@ export class OpenBotToolRouter {
           return;
         case "item/tool/call": {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
+          const again = this.#answerAgain?.(request);
+          if (again) {
+            client.respond(request.id, again.result);
+            return;
+          }
           let params = this.#asSubagentParent(request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
           if (params.namespace === "openbot") {

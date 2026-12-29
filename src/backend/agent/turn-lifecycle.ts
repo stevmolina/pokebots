@@ -445,6 +445,9 @@ export interface TurnLifecycleOptions {
   hooks: TurnHooks;
 }
 
+/** The turn state that moves to the next app with `pokebots-runner`. */
+export type RunnerTurns = NonNullable<ReturnType<TurnLifecycle["exportRunnerTurns"]>>;
+
 export interface LiveSession {
   agentId: string;
   providerThreadId: string;
@@ -683,6 +686,123 @@ export class TurnLifecycle {
     this.#usageLimits = options.usageLimits;
     this.#planContinuation = options.planContinuation;
     this.#hooks = options.hooks;
+  }
+
+  /**
+   * What the next app needs to go on with the turns of this client, after a restart into an update
+   * that `pokebots-runner` survives: each map of a running turn, as it is. The maps and sets stay
+   * maps and sets; `encodeRunnerHandoff` writes them. Null when a turn holds a timer, which cannot
+   * move. Raise `RUNNER_HANDOFF_VERSION` when the shape changes.
+   */
+  exportRunnerTurns(client: AgentClient) {
+    const running = [...this.#runningTurns].filter(([, turn]) => turn.client === client);
+    const turnIds = new Set(running.map(([turnId]) => turnId));
+    const threadIds = new Set(running.map(([, turn]) => turn.threadId));
+    if ([...turnIds].some((turnId) => this.#quietEndTimers.has(turnId))) return null;
+    if ([...threadIds].some((threadId) => this.#compactionDeadlines.has(threadId))) return null;
+    const ofTurns = <V>(map: ReadonlyMap<string, V>) => new Map([...map].filter(([turnId]) => turnIds.has(turnId)));
+    const among = (turns: ReadonlySet<string>) => new Set([...turns].filter((turnId) => turnIds.has(turnId)));
+    const held = (threadId: string) => this.#conversation.openClientFor(threadId) === client;
+    return {
+      running: new Map(running.map(([turnId, turn]) => [turnId, { ...turn, client: undefined, start: null }])),
+      itemTurns: new Map([...this.#itemTurns].filter(([, turnId]) => turnIds.has(turnId))),
+      traces: this.#traces.snapshot(turnIds),
+      turnErrors: ofTurns(this.#turnErrors),
+      turnRetries: ofTurns(this.#turnRetries),
+      limitedTurns: ofTurns(this.#limitedTurns),
+      failoverTurns: ofTurns(this.#failoverTurns),
+      compactionFailures: ofTurns(this.#compactionFailures),
+      reportedFailures: ofTurns(this.#reportedFailures),
+      capacityNotices: among(this.#capacityNotices),
+      noUpdateTurns: among(this.#noUpdateTurns),
+      quietChannelTurns: among(this.#quietChannelTurns),
+      quietEmptyAnswers: among(this.#quietEmptyAnswers),
+      quietStops: among(this.#quietStops),
+      quietRepeats: among(this.#quietRepeats),
+      observedCompactions: new Map([...this.#observedCompactions].filter(([threadId]) => threadIds.has(threadId))),
+      unreadReports: this.#unreadReports,
+      lastResults: this.#lastResults,
+      lastEventAt: this.#lastEventAt,
+      failedTurns: this.#failedTurns,
+      endedTurns: this.#endedTurns,
+      quietTurns: this.#quietTurns,
+      followUpTurns: this.#followUpTurns,
+      failoverRetries: this.#failoverRetries,
+      refusedRetries: this.#refusedRetries,
+      sessionFailures: this.#sessionFailures,
+      archivableRoutineSessions: this.#archivableRoutineSessions,
+      backgroundLaunches: new Map(
+        [...this.#backgroundLaunches]
+          .filter(([, launch]) => launch.client === client)
+          .map(([threadId, launch]) => [threadId, { ...launch, client: undefined }]),
+      ),
+      waitingThreads: new Map(
+        [...this.#waitingThreads]
+          .filter(([, work]) => work.client === client)
+          .map(([threadId, work]) => [threadId, { ...work, client: undefined }]),
+      ),
+      codexChildTurns: new Map(
+        [...this.#codexChildTurns]
+          .filter(([, turn]) => turn.client === client)
+          .map(([threadId, turn]) => [threadId, { turnId: turn.turnId }]),
+      ),
+      codexChildren: new Map([...this.#codexChildren].filter(([, parent]) => held(parent.threadId))),
+      subagentTurns: new Map(
+        [...this.#subagentTurns].map(([agentId, turns]) => [
+          agentId,
+          new Map([...turns].filter(([, turn]) => held(turn.threadId))),
+        ]),
+      ),
+    };
+  }
+
+  /** Takes over the turns that `exportRunnerTurns` gave. `client` is the one that runs them now. */
+  restoreRunnerTurns(state: RunnerTurns, client: AgentClient): void {
+    const fill = <K, V>(into: Map<K, V>, from: ReadonlyMap<K, V>) => {
+      for (const [key, value] of from) into.set(key, value);
+    };
+    const add = <V>(into: Set<V>, from: ReadonlySet<V>) => {
+      for (const value of from) into.add(value);
+    };
+    for (const [turnId, turn] of state.running) this.#runningTurns.set(turnId, { ...turn, client });
+    fill(this.#itemTurns, state.itemTurns);
+    this.#traces.restore(state.traces);
+    fill(this.#turnErrors, state.turnErrors);
+    fill(this.#turnRetries, state.turnRetries);
+    fill(this.#limitedTurns, state.limitedTurns);
+    fill(this.#failoverTurns, state.failoverTurns);
+    fill(this.#compactionFailures, state.compactionFailures);
+    fill(this.#reportedFailures, state.reportedFailures);
+    add(this.#capacityNotices, state.capacityNotices);
+    add(this.#noUpdateTurns, state.noUpdateTurns);
+    add(this.#quietChannelTurns, state.quietChannelTurns);
+    add(this.#quietEmptyAnswers, state.quietEmptyAnswers);
+    add(this.#quietStops, state.quietStops);
+    add(this.#quietRepeats, state.quietRepeats);
+    fill(this.#observedCompactions, state.observedCompactions);
+    fill(this.#unreadReports, state.unreadReports);
+    fill(this.#lastResults, state.lastResults);
+    fill(this.#lastEventAt, state.lastEventAt);
+    fill(this.#failedTurns, state.failedTurns);
+    add(this.#endedTurns, state.endedTurns);
+    add(this.#quietTurns, state.quietTurns);
+    add(this.#followUpTurns, state.followUpTurns);
+    fill(this.#failoverRetries, state.failoverRetries);
+    add(this.#refusedRetries, state.refusedRetries);
+    fill(this.#sessionFailures, state.sessionFailures);
+    add(this.#archivableRoutineSessions, state.archivableRoutineSessions);
+    for (const [threadId, launch] of state.backgroundLaunches)
+      this.#backgroundLaunches.set(threadId, { ...launch, client });
+    for (const [threadId, work] of state.waitingThreads) this.#waitingThreads.set(threadId, { ...work, client });
+    for (const [threadId, turn] of state.codexChildTurns) this.#codexChildTurns.set(threadId, { ...turn, client });
+    fill(this.#codexChildren, state.codexChildren);
+    fill(this.#subagentTurns, state.subagentTurns);
+    this.#hooks.emitRuntimeSnapshot();
+  }
+
+  /** False while the start or the end of a turn is half done. A handoff waits for it. */
+  get settled(): boolean {
+    return this.#turnAssociations.size === 0 && this.#completingTurns.size === 0;
   }
 
   failedTurns(): ReadonlyMap<string, string> {

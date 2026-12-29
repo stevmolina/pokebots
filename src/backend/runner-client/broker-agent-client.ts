@@ -21,6 +21,7 @@ import {
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest } from "../provider-history";
 import { registerRunnerProviderProcess } from "../provider-processes";
+import type { RunnerAdoption } from "./codex-runner";
 import { lostRunnerError, type RunnerCommandInput, type RunnerConnection } from "./runner-connection";
 import { decodeRunnerError } from "./runner-errors";
 
@@ -31,6 +32,8 @@ export interface CodexRunnerSpawn {
   readonly environment: () => NodeJS.ProcessEnv;
   readonly configOverrides: readonly string[];
   readonly modelAddressVariable: string | undefined;
+  /** The client of the app's own sign-in, which can take over a session of an earlier app. */
+  readonly shared?: boolean;
 }
 
 export interface RunnerSource {
@@ -38,7 +41,12 @@ export interface RunnerSource {
   connection(): Promise<RunnerConnection>;
   /** The runner cannot be used: stops it and its CLIs, and waits for their end. */
   fail(cause: unknown): Promise<void>;
+  /** The session that this client takes over from an earlier app, one time. */
+  takeAdoption(): RunnerAdoption | null;
 }
+
+/** Keeps the answer of a tool call, so that the next app can give it again. */
+export type KeepRunnerAnswer = (call: string, result: unknown) => void;
 
 interface ClientEvents {
   notification: [notification: AppServerNotification];
@@ -70,6 +78,16 @@ interface Life {
   removeProcess: (() => void) | null;
   /** The pid of the CLI, to end it when the runner is lost. */
   pid: number | null;
+  /** Set for a session of an earlier app. */
+  adoption: RunnerAdoption | null;
+  /** The newest event that this client gave to the app, or that the app had saved. */
+  seq: number;
+  /** Set from `prepareRestart`: the app restarts. */
+  keep: KeepRunnerAnswer | null;
+  /** True from `cut`: the next app gets each later event and callback. */
+  cut: boolean;
+  /** Requests and calls that wait for their result. */
+  commands: number;
 }
 
 export class BrokerAgentClient extends EventEmitter<ClientEvents> {
@@ -77,7 +95,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   readonly contextCompaction = "events";
   readonly turnContext = true;
   readonly modelAddressVariable?: string;
-  readonly #callbacks = new Map<RequestId, AbortController | null>();
+  readonly #callbacks = new Map<RequestId, { controller: AbortController | null; tool: boolean }>();
   #life: Life | null = null;
   #host: AgentClient | null = null;
 
@@ -104,8 +122,15 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       return;
     }
     if (this.#life && !this.#life.ended) return;
+    // Only the client of the app's own sign-in ran the turns that an earlier app left.
+    const adoption = this.#spawn.shared ? this.#runner.takeAdoption() : null;
     const life: Life = {
-      session: randomUUID(),
+      session: adoption?.session ?? randomUUID(),
+      adoption,
+      seq: adoption?.seq ?? 0,
+      keep: null,
+      cut: false,
+      commands: 0,
       connection: null,
       ready: Promise.resolve(),
       placed: false,
@@ -116,6 +141,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       pid: null,
     };
     this.#life = life;
+    // Before the first event of the session, which arrives after a later turn of the event loop.
+    adoption?.attached(this);
     life.ready = this.#open(life).then(() => {
       life.placed = true;
     });
@@ -130,6 +157,10 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
         receive: (message) => this.#receive(life, message),
         lost: (error) => this.#lost(life, error),
       });
+      if (life.adoption) {
+        this.#takeOver(life, connection, life.adoption);
+        return;
+      }
       await connection.command(
         { type: "client/create", session: life.session, spec: { provider: "codex" } },
         CREATE_LIMIT_MS,
@@ -139,6 +170,72 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       await this.#runner.fail(cause);
       if (!life.ended) this.#useHost();
     }
+  }
+
+  /** Asks for the events that the earlier app did not save, and for the open callbacks. */
+  #takeOver(life: Life, connection: RunnerConnection, adoption: RunnerAdoption): void {
+    connection.send({ type: "ack", session: life.session, seq: adoption.seq });
+    connection.send({ type: "replay", session: life.session });
+    for (const { threadId, turnId } of adoption.unknownTurns) {
+      const params = { threadId, turnId };
+      connection.command({ type: "request", session: life.session, method: "turn/interrupt", params }).catch(() => {});
+    }
+  }
+
+  /** The epoch of the runner while this client lives in it, or null. */
+  get runnerEpoch(): string | null {
+    const life = this.#life;
+    if (this.#host || !life || life.ended || !life.running) return null;
+    return life.connection?.hello?.epoch ?? null;
+  }
+
+  get pendingCommands(): number {
+    return this.#life?.commands ?? 0;
+  }
+
+  /** The tool calls that have no answer yet. */
+  openToolCalls(): RequestId[] {
+    return [...this.#callbacks].filter(([, callback]) => callback.tool).map(([id]) => id);
+  }
+
+  /** The app restarts: the runner keeps the session and holds each new callback. */
+  prepareRestart(keep: KeepRunnerAnswer): void {
+    const life = this.#life;
+    if (!life) return;
+    life.keep = keep;
+    life.connection?.send({ type: "prepare-restart" });
+  }
+
+  /** From now on the next app gets each event. Gives how far this app read them. */
+  cut(): { session: string; seq: number } | null {
+    const life = this.#life;
+    if (!life) return null;
+    life.cut = true;
+    return { session: life.session, seq: life.seq };
+  }
+
+  /** Leaves the session and its CLI in the runner. A later `stop` does not reach them. */
+  release(): void {
+    const life = this.#life;
+    if (!life) return;
+    this.#life = null;
+    life.ended = true;
+    // Not aborted: the provider still waits for these calls.
+    this.#callbacks.clear();
+    life.removeProcess?.();
+    life.connection?.detach(life.session);
+    life.connection?.reject(life.session, new ProviderStoppedError("Codex", "Codex App Server moved."));
+  }
+
+  /** The app saved what this event changed, so the runner can drop the turns before it. */
+  handled(notification: AppServerNotification): void {
+    const life = this.#life;
+    const seq = notification.runnerSeq;
+    if (!life || life.ended || life.cut || seq === undefined) return;
+    life.unacknowledged += 1;
+    if (notification.method !== "turn/completed" && life.unacknowledged < ACK_EVERY_EVENTS) return;
+    life.unacknowledged = 0;
+    life.connection?.send({ type: "ack", session: life.session, seq });
   }
 
   #useHost(): void {
@@ -154,6 +251,8 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   readonly stop = Effect.fn("BrokerAgent.stop")(function* (this: BrokerAgentClient) {
     const life = this.#life;
     this.#life = null;
+    // Its turns are still the app's, which the adoption opened.
+    if (life?.adoption && !life.ended) life.adoption.stopped(this);
     if (life && !this.#host) {
       this.#end(life);
       life.connection?.reject(life.session, new Error("Codex App Server stopped."));
@@ -183,6 +282,10 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     const life = this.#life;
     yield* this.#placed(life);
     if (this.#host) return yield* this.#host.request(method, params, decoder, timeoutMs);
+    // The CLI of an adopted session answered `initialize` to the earlier app, and refuses a second one.
+    if (method === "initialize" && life?.adoption) {
+      return yield* Effect.try({ try: () => decoder({}), catch: providerFailure });
+    }
     const value = yield* this.#command(life, { type: "request", method, params, timeoutMs }).pipe(
       Effect.timeoutOrElse({
         duration: timeoutMs + HUNG_RUNNER_MARGIN_MS,
@@ -204,6 +307,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     }
     const life = this.#life;
     if (!life || life.ended) throw new ProviderStoppedError("Codex", "Codex App Server is not running.");
+    if (method === "initialized" && life.adoption) return;
     const send = () => {
       if (this.#host) this.#host.notify(method, params);
       // The exit of the client reports a lost runner.
@@ -286,16 +390,23 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       | { type: "call"; member: RunnerMember; args: unknown[] },
   ): Effect.Effect<unknown, ProviderClientOperationError> {
     return Effect.callback<unknown, ProviderClientOperationError>((resume) => {
-      if (!life || life.ended || !life.connection) {
+      if (!life || life.ended || life.cut || !life.connection) {
         const stopped = new ProviderStoppedError("Codex", "Codex App Server is not running.");
         resume(Effect.fail(providerFailure(stopped)));
         return;
       }
       const command: RunnerCommandInput = { ...input, session: life.session };
+      life.commands += 1;
       life.connection.submit(
         command,
-        (value) => resume(Effect.succeed(value)),
-        (error) => resume(Effect.fail(providerFailure(error))),
+        (value) => {
+          life.commands -= 1;
+          resume(Effect.succeed(value));
+        },
+        (error) => {
+          life.commands -= 1;
+          resume(Effect.fail(providerFailure(error)));
+        },
       );
     });
   }
@@ -307,7 +418,10 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       | { type: "respondError"; callback: RequestId; error: RpcError },
   ): void {
     const life = this.#life;
+    const callback = this.#callbacks.get(id);
     if (!this.#callbacks.delete(id) || !life?.connection) return;
+    // An answer that the socket loses in a restart is then given again.
+    if (callback?.tool && message.type === "respond") life.keep?.(`${life.session}:${id}`, message.result);
     void life.connection.command({ ...message, session: life.session }).catch(() => undefined);
   }
 
@@ -322,17 +436,18 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
       life.removeProcess = registerRunnerProviderProcess(message.pid, "codex");
       return;
     }
-    if (life.ended) return;
+    if (life.ended || life.cut) return;
     if (message.type === "state") life.running = message.running === true;
     else if (message.type === "event") this.#event(life, message);
-    else if (message.type === "callback") this.#request(message);
+    else if (message.type === "callback") this.#request(life, message);
     else if (message.type === "callback/abort") {
       const id = message.callback;
-      if (isString(id) || isNumber(id)) this.#callbacks.get(id)?.abort();
+      if (isString(id) || isNumber(id)) this.#callbacks.get(id)?.controller?.abort();
     } else if (message.type === "diagnostic" && isString(message.message)) {
       this.emit("diagnostic", message.message);
-    } else if (message.type === "exit") {
-      const error = decodeRunnerError(message.error);
+    } else if (message.type === "exit" || (message.type === "not-replayable" && life.adoption && message.threadId)) {
+      // A turn that passed the size limit cannot be adopted: it ends as with a CLI that exited.
+      const error = message.type === "exit" ? decodeRunnerError(message.error) : lostRunnerError();
       this.#end(life);
       // As a CLI that ends: each request that waits fails with the exit.
       life.connection?.reject(life.session, error);
@@ -360,25 +475,25 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
 
   #event(life: Life, message: DynamicRecord): void {
     const { body, seq } = message;
-    if (!isDynamicRecord(body) || !isString(body.method)) return;
-    this.emit("notification", { method: body.method, params: body.params });
-    life.unacknowledged += 1;
-    if (!isNumber(seq) || (body.method !== "turn/completed" && life.unacknowledged < ACK_EVERY_EVENTS)) return;
-    life.unacknowledged = 0;
-    life.connection?.send({ type: "ack", session: life.session, seq });
+    if (!isDynamicRecord(body) || !isString(body.method) || !isNumber(seq)) return;
+    // The earlier app saved it.
+    if (seq <= life.seq) return;
+    life.seq = seq;
+    this.emit("notification", { method: body.method, params: body.params, runnerSeq: seq });
   }
 
-  #request(message: DynamicRecord): void {
+  #request(life: Life, message: DynamicRecord): void {
     const { callback, method, params, detachAfterMs, answerBeforeMs } = message;
     if ((!isString(callback) && !isNumber(callback)) || !isString(method)) return;
     const controller = message.cancellable === true ? new AbortController() : null;
     if (message.aborted === true) controller?.abort();
-    this.#callbacks.set(callback, controller);
+    this.#callbacks.set(callback, { controller, tool: method === "item/tool/call" });
     this.emit("request", {
       ...(controller ? { signal: controller.signal } : {}),
       ...(isNumber(detachAfterMs) ? { detachAfterMs } : {}),
       ...(isNumber(answerBeforeMs) ? { answerBeforeMs } : {}),
       ...(message.subagent === true ? { subagent: true as const } : {}),
+      ...(message.redelivered === true ? { redelivered: `${life.session}:${callback}` } : {}),
       method,
       id: callback,
       params: isRecord(params) ? params : (params ?? undefined),
@@ -388,7 +503,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   /** Aborts the open tool calls and forgets the CLI of this start. */
   #end(life: Life): void {
     life.ended = true;
-    for (const controller of this.#callbacks.values()) controller?.abort();
+    for (const { controller } of this.#callbacks.values()) controller?.abort();
     this.#callbacks.clear();
     life.removeProcess?.();
     life.removeProcess = null;

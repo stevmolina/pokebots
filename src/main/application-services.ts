@@ -2839,7 +2839,7 @@ export async function createApplicationServices({
   });
   teardown.push(TEARDOWN_ORDER.shiply, "the Shiply links", () => Effect.runPromise(shiply.stop()));
   // `POKEBOTS_RUNNER=codex`, off by default: the Codex clients then live in `pokebots-runner`. It stops
-  // at each end or restart of the app, and today's resume runs.
+  // at each end of the app, but stays over a restart into an update, so the running turns go on.
   const codexRunner = await Effect.runPromise(
     openCodexRunner({
       dir: join(app.getPath("userData"), "runner"),
