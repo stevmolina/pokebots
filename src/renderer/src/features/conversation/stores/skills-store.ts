@@ -109,17 +109,19 @@ export function createSkillsStore(deps: SkillsStoreDeps) {
     const connectionSequence = untrack(() => deps.props.server?.connectionSequence) ?? 0;
     failedInstalledSkillsAttempt = undefined;
     const runtime = conversationRuntime(deps.props);
-    void Promise.allSettled(agentIds.map((agentId) => runtime.agent.listInstalledSkills(agentId))).then((results) => {
-      if (request !== installedSkillsRequest) return;
-      // A failed request keeps the list that loaded before for that agent.
-      results.forEach((result, index) => {
-        if (result.status === "fulfilled") skillsByAgent.set(agentIds[index] ?? "", result.value);
-      });
-      showLoadedSkills(agentIds);
-      const failed = results.some((result) => result.status === "rejected");
-      failedInstalledSkillsAttempt = failed ? { serverId, sourceId, connectionSequence } : undefined;
-      setInstalledSkillsLoadFailed(failed);
-    });
+    void Promise.allSettled(agentIds.map((agentId) => runtime.agent.listInstalledSkills(agentId, serverId))).then(
+      (results) => {
+        if (request !== installedSkillsRequest) return;
+        // A failed request keeps the list that loaded before for that agent.
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") skillsByAgent.set(agentIds[index] ?? "", result.value);
+        });
+        showLoadedSkills(agentIds);
+        const failed = results.some((result) => result.status === "rejected");
+        failedInstalledSkillsAttempt = failed ? { serverId, sourceId, connectionSequence } : undefined;
+        setInstalledSkillsLoadFailed(failed);
+      },
+    );
   });
 
   return {

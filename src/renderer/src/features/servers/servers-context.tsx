@@ -8,6 +8,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { FALLBACK_HOST_STATUS } from "../../app-defaults";
+import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { statusAlertsShown } from "../updates/status-alerts";
 import {
@@ -69,9 +70,24 @@ function readLocalServerHidden(): boolean {
 const Servers = createSimpleContext({
   name: "Servers",
   init: () => {
+    const pinnedServerId = usePlatform().chatWindow?.serverId;
     const [serversLoaded, setServersLoaded] = createSignal(false);
     const [serversLoadFailed, setServersLoadFailed] = createSignal(false);
-    const [servers, setServers] = createSignal<ServerSummary[]>([]);
+    const [servers, writeServers] = createSignal<ServerSummary[]>([]);
+    // Only a full window snapshot can select a server. Keep the current scope for an incomplete list.
+    function setServers(next: ServerSummary[]): void {
+      if (!pinnedServerId && !next.some((server) => server.active)) return;
+      writeServers(next);
+    }
+    function patchAppearance(serverId: string, appearance: ServerSummary["appearance"]): void {
+      writeServers((current) =>
+        current.map((item) => {
+          if (item.id !== serverId) return item;
+          const { appearance: _previous, ...rest } = item;
+          return appearance === undefined ? rest : { ...rest, appearance };
+        }),
+      );
+    }
     const [hostStatus, setHostStatus] = createSignal<HostStatus>(FALLBACK_HOST_STATUS);
     const [joinServerOpen, setJoinServerOpen] = createSignal(false);
     /** The dialog that creates a server on this computer. */
@@ -130,8 +146,10 @@ const Servers = createSimpleContext({
       return () => generation === serverSelectionGeneration;
     }
 
-    const activeServer = createMemo(() => servers().find((server) => server.active));
-    const activeServerId: () => string = createMemo((): string => activeServer()?.id ?? "local");
+    const activeServer = createMemo(() =>
+      servers().find((server) => (pinnedServerId ? server.id === pinnedServerId : server.active)),
+    );
+    const activeServerId: () => string = createMemo((): string => pinnedServerId ?? activeServer()?.id ?? "local");
 
     function activeServerSupportsCapability(capability: TeamCurrentCapability): boolean {
       return serverSupportsCapability(activeServer(), capability);
@@ -478,22 +496,22 @@ const Servers = createSimpleContext({
     async function reorderServers(serverIds: string[]): Promise<void> {
       const previous = servers();
       const serversById = new Map(previous.map((server) => [server.id, server]));
-      setServers([
+      const reordered = [
         ...previous.filter((server) => server.kind === "local"),
         ...serverIds.flatMap((serverId) => {
           const server = serversById.get(serverId);
           return server?.kind === "remote" ? [server] : [];
         }),
-      ]);
+      ];
+      setServers(reordered);
       try {
         setServers(await serversPort().servers.reorder({ serverIds }));
       } catch (error) {
-        // The connection state can have changed during the call. The copy from before the call
-        // is the fallback only.
+        // Undo the optimistic order only if no newer snapshot has arrived.
         setServers(
           await serversPort()
             .servers.list()
-            .catch(() => previous),
+            .catch(() => (servers() === reordered ? previous : servers())),
         );
         throw error;
       }
@@ -505,6 +523,7 @@ const Servers = createSimpleContext({
       serversLoadFailed,
       refreshServers,
       setServers,
+      patchAppearance,
       setHostUpdateOpener,
       activeServer,
       activeServerId,

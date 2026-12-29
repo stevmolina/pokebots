@@ -267,20 +267,33 @@ export function createMainWindowController({
     getServices()?.remoteServers.setChatWindowServers(serverIds);
   }
 
+  function chatTargetFor(window: BrowserWindow | null): ChatWindowTarget | undefined {
+    for (const chat of chatWindows.values()) {
+      if (chat.window === window) return chat.target;
+    }
+    return undefined;
+  }
+
   function serversFor(sender: WebContents, servers: ServerSummary[]): ServerSummary[] {
     const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
     const selection = window && additionalWindows.get(window);
-    if (!selection) return servers;
-    if (!servers.some(({ id }) => id === selection.serverId)) {
-      selection.serverId = LOCAL_SERVER_ID;
+    // A delayed operation can carry an old active flag. Only the current window binding selects a row.
+    if (selection && !servers.some(({ id }) => id === selection.serverId)) {
+      const current = getServices()?.remoteServers.list();
+      if (current?.some(({ id }) => id === selection.serverId)) return serversFor(sender, current);
+      // A membership was removed. Use the same selection as the primary window.
+      selection.serverId = getServices()?.remoteServers.activeServerId ?? LOCAL_SERVER_ID;
+      selection.revision += 1;
       syncConversationServers();
     }
-    return servers.map((server) => ({ ...server, active: server.id === selection.serverId }));
+    const selected = activeServerFor(sender);
+    return servers.map((server) => ({ ...server, active: server.id === selected }));
   }
 
   function activeServerFor(sender: WebContents): string {
     const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
     return (
+      chatTargetFor(window)?.serverId ??
       (window && additionalWindows.get(window)?.serverId) ??
       getServices()?.remoteServers.activeServerId ??
       LOCAL_SERVER_ID
@@ -292,6 +305,7 @@ export function createMainWindowController({
     if (!remoteServers) throw new Error(sourceText("error.app.notReady"));
     const window = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender);
     const selection = window && additionalWindows.get(window);
+    if (chatTargetFor(window)) return serversFor(sender, remoteServers.list());
     if (!selection) return runCauseEffect(remoteServers.select(serverId));
 
     const revision = ++selection.revision;
@@ -651,7 +665,7 @@ export function createMainWindowController({
     getFullWindows,
     isAdditionalWindow: (sender) => {
       const window = BrowserWindow.fromWebContents(sender);
-      return window !== null && additionalWindows.has(window);
+      return window !== null && (additionalWindows.has(window) || chatTargetFor(window) !== undefined);
     },
     openAdditionalWindow,
     activeServerFor,

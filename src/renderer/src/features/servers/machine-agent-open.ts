@@ -37,8 +37,8 @@ export function useOpenMachineAgent() {
       return;
     }
     if (!(await switchTo(serverId))) return;
-    if (threadId) setPendingThreadSelection({ agentId, threadId });
-    setPendingAgentSelection(agentId);
+    if (threadId) setPendingThreadSelection({ serverId, agentId, threadId });
+    setPendingAgentSelection({ serverId, agentId });
   }
 
   return { openAgent, switchTo };

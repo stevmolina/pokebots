@@ -14,6 +14,7 @@ import { AGENT_HIDDEN_WORK_CAPABILITY } from "@pokebots/contracts/team-protocol/
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@pokebots/contracts/team-protocol/provider-accounts-v1";
 import type { AgentProfile } from "@pokebots/ui/data";
 import { createFirstAgentDraft, type FirstAgentDraft } from "@pokebots/ui/features/agents/FirstAgentSetup";
+import { currentText } from "@pokebots/ui/text";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_STATUS } from "../../app-defaults";
@@ -212,7 +213,17 @@ const Agents = createSimpleContext({
       setOwnAgentLevels(agentNotificationLevelMap({ server: null, agents: snapshot.agents }));
     }
 
+    function ownsAgent(agentId: string, serverId = selectionServerId): boolean {
+      return (
+        scopeIsCurrent() &&
+        serverId === selectionServerId &&
+        activeServer()?.id === serverId &&
+        agentList().some((agent) => agent.id === agentId)
+      );
+    }
+
     const activeAgent = createMemo(() => {
+      if (chatWindowAgentId) return agentList().find((agent) => agent.id === chatWindowAgentId);
       if (activeDirectMember()) return undefined;
       // Before the first read, a saved frame can show the agents: the saved choice is open in it.
       const agentId = activeAgentId() || savedAgentId;
@@ -277,8 +288,9 @@ const Agents = createSimpleContext({
       setAgentListSettled(true);
       setActiveAgentId((current) => {
         // Validate the saved choice before it can trigger conversation requests.
-        const preferred = current || savedAgentId;
+        const preferred = chatWindowAgentId ?? (current || savedAgentId);
         if (profiles.some((agent) => agent.id === preferred)) return preferred;
+        if (chatWindowAgentId) return "";
         const hidden = untrack(userHiddenAgentIds);
         return (profiles.find((agent) => !hidden.has(agent.id)) ?? profiles[0])?.id ?? "";
       });
@@ -361,10 +373,15 @@ const Agents = createSimpleContext({
       const properties = analyticsAgentProperties(agentId);
       const changedFields = Object.keys(updates);
       try {
-        const stored = await agentsPort().agent.updateAgent({
-          agentId,
-          ...updates,
-        });
+        if (!ownsAgent(agentId)) throw new Error(currentText().t("server.settings.unavailable"));
+        const stored = await agentsPort().agent.updateAgent(
+          {
+            agentId,
+            ...updates,
+          },
+          selectionServerId,
+        );
+        if (!ownsAgent(agentId) || stored.id !== agentId) return;
         const next = toAgentProfile(stored);
         if (updates.provider !== undefined || updates.providerAccountId !== undefined) hostAccounts.schedule();
         setAgentList((current) => {
@@ -398,7 +415,9 @@ const Agents = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const properties = analyticsAgentProperties(agentId);
       try {
-        const stored = await agentsPort().agent.setAvatar({ agentId, image });
+        if (!ownsAgent(agentId)) throw new Error(currentText().t("server.settings.unavailable"));
+        const stored = await agentsPort().agent.setAvatar({ agentId, image }, selectionServerId);
+        if (!ownsAgent(agentId) || stored.id !== agentId) return;
         const next = toAgentProfile(stored);
         setAgentList((current) => {
           const existing = current.find((agent) => agent.id === agentId);
@@ -427,6 +446,7 @@ const Agents = createSimpleContext({
 
     return {
       agentList,
+      ownsAgent,
       setAgentList,
       agentListConnecting,
       agentListSettled,

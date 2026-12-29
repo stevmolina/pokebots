@@ -24,7 +24,7 @@ export interface AgentsPort {
     | "listAgents"
     | "listConversationReads"
     | "listModels"
-    | "onEvent"
+    | "onScopedEvent"
     | "getRuntimeSnapshot"
     | "setAgentHidden"
     | "setAgentNotificationLevel"

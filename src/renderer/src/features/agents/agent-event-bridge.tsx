@@ -15,7 +15,7 @@ import { classifyFailure } from "@pokebots/telemetry";
 import { toast } from "@pokebots/ui";
 import { currentText } from "@pokebots/ui/text";
 import { classifyUserError } from "@pokebots/user-errors";
-import { flush, onSettled } from "solid-js";
+import { flush, onSettled, untrack } from "solid-js";
 import { showNewAgentBackdrop } from "../../agent-backdrops";
 import { withoutAgent } from "../../app-message-projection";
 import { playCompletionSoundForAgentEvent, prepareCompletionSound } from "../../completion-sound";
@@ -69,7 +69,7 @@ import { agentsPort } from "./agents-port";
 import { showMcpFailureToast } from "./mcp-failure-toast";
 
 /**
- * The one subscriber to `agent.onEvent`, and the only place a single event is
+ * The subscriber to `agent.onScopedEvent` for this workspace, and the only place a single event is
  * allowed to write to several domains at once.
  *
  * A component rather than a context because it publishes nothing: it is a
@@ -100,6 +100,7 @@ export function AgentEventBridge() {
   const channels = useChannels();
   const platform = usePlatform();
   const { activeServer, activeServerId } = useServers();
+  const scopeServerId = untrack(activeServerId);
   const { setSkillsMarketplaceOpen } = useSettings();
   const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, centralAuth } = useAuth();
   const { readerMemberId } = usePresence();
@@ -217,7 +218,7 @@ export function AgentEventBridge() {
           lastModelRefreshKey = nextKey;
           const request = ++modelRefresh;
           void agentsPort()
-            .agent.listModels()
+            .agent.listModels(scopeServerId)
             .then((models) => {
               if (request === modelRefresh) setModelOptions(models);
             })
@@ -289,11 +290,10 @@ export function AgentEventBridge() {
       case "conversation-invalidated":
         {
           const request = ++readRefresh;
-          const serverId = activeServerId();
           void agentsPort()
-            .agent.listConversationReads()
+            .agent.listConversationReads(scopeServerId)
             .then((reads) => {
-              if (request === readRefresh && serverId === activeServerId()) applyConversationReads(reads);
+              if (request === readRefresh && scopeServerId === activeServerId()) applyConversationReads(reads);
             })
             .catch(() => undefined);
         }
@@ -689,7 +689,8 @@ export function AgentEventBridge() {
       flushScheduled = true;
       queueMicrotask(flushQueuedEvents);
     };
-    const unsubscribe = agentsPort().agent.onEvent((event) => {
+    const unsubscribe = agentsPort().agent.onScopedEvent(({ serverId, event }) => {
+      if (disposed || serverId !== scopeServerId) return;
       if (event.type === "channels-changed") {
         void channels.changed(event.channelId);
         return;
@@ -703,7 +704,7 @@ export function AgentEventBridge() {
     // After a reload, a question that still waits is only in the runtime snapshot. Main drops
     // events while the page loads, so read the snapshot once here.
     void agentsPort()
-      .agent.getRuntimeSnapshot()
+      .agent.getRuntimeSnapshot(scopeServerId)
       .then((snapshot) => {
         if (snapshot && !disposed) enqueueEvent({ type: "runtime-snapshot", snapshot });
       })
@@ -712,6 +713,7 @@ export function AgentEventBridge() {
       disposed = true;
       queuedEvents.length = 0;
       readRefresh += 1;
+      modelRefresh += 1;
       unsubscribe();
       completedTurnByAgent.clear();
     };

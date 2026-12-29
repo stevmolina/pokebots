@@ -7,7 +7,7 @@ import type {
   DirectTypingRealtimeEvent,
 } from "@pokebots/contracts/ipc";
 import { currentText } from "@pokebots/ui/text";
-import { createEffect, createMemo, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { usePlatform } from "../../platform";
 import { createScopeGuard } from "../../scope-lifetime";
@@ -101,6 +101,7 @@ const DirectMessages = createSimpleContext({
     // however focused the window is.
     const conversationVisible = () => appFocused() && !windowPage.conversationCovered();
     const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+    const scopeServerId = untrack(activeServerId);
     const { currentTeamMember, directPeople } = usePresence();
     const scopeIsCurrent = createScopeGuard();
 
@@ -131,7 +132,7 @@ const DirectMessages = createSimpleContext({
         return;
       }
       try {
-        const threads = await conversationPort().servers.listDirectThreads();
+        const threads = await conversationPort().servers.listDirectThreads(scopeServerId);
         if (!scopeIsCurrent() || request !== directThreadsRequest) return;
         setDirectThreads(threads);
       } catch {
@@ -161,7 +162,7 @@ const DirectMessages = createSimpleContext({
       if (previousMemberId && previousMemberId !== memberId) {
         pruneInactiveDirectHistory(previousMemberId);
         void conversationPort()
-          .servers.setDirectTyping({ memberId: previousMemberId, typing: false })
+          .servers.setDirectTyping({ memberId: previousMemberId, typing: false }, scopeServerId)
           .catch(() => undefined);
       }
       setActiveDirectMemberId(memberId);
@@ -180,11 +181,14 @@ const DirectMessages = createSimpleContext({
       setDirectConversationError(null);
       const request = ++directConversationRequest;
       try {
-        const page = await conversationPort().servers.readDirectConversationPage({
-          memberId,
-          anchor: { type: "latest" },
-          limit: 50,
-        });
+        const page = await conversationPort().servers.readDirectConversationPage(
+          {
+            memberId,
+            anchor: { type: "latest" },
+            limit: 50,
+          },
+          scopeServerId,
+        );
         if (!scopeIsCurrent() || request !== directConversationRequest) return;
         const snapshot = retainCached
           ? recoveredDirectConversation(page, directConversations()[memberId], currentTeamMember()?.id)
@@ -217,11 +221,14 @@ const DirectMessages = createSimpleContext({
       setDirectOlderLoading((current) => ({ ...current, [memberId]: true }));
       setDirectOlderErrors((current) => ({ ...current, [memberId]: null }));
       try {
-        const page = await conversationPort().servers.readDirectConversationPage({
-          memberId,
-          anchor: { type: "before", cursor },
-          limit: 50,
-        });
+        const page = await conversationPort().servers.readDirectConversationPage(
+          {
+            memberId,
+            anchor: { type: "before", cursor },
+            limit: 50,
+          },
+          scopeServerId,
+        );
         if (request !== directConversationRequest || activeDirectMemberId() !== memberId) return;
         if (directConversationPages()[memberId]?.olderCursor !== cursor) return;
         setDirectConversations((current) => {
@@ -254,11 +261,14 @@ const DirectMessages = createSimpleContext({
     async function openDirectMessage(memberId: string, messageId: string): Promise<void> {
       const request = ++directConversationRequest;
       try {
-        const page = await conversationPort().servers.readDirectConversationPage({
-          memberId,
-          anchor: { type: "around", messageId },
-          limit: 50,
-        });
+        const page = await conversationPort().servers.readDirectConversationPage(
+          {
+            memberId,
+            anchor: { type: "around", messageId },
+            limit: 50,
+          },
+          scopeServerId,
+        );
         if (request !== directConversationRequest || activeDirectMemberId() !== memberId) return;
         setDirectConversations((current) => ({ ...current, [memberId]: page }));
         setDirectConversationPages((current) => ({ ...current, [memberId]: page.pageInfo }));
@@ -277,16 +287,20 @@ const DirectMessages = createSimpleContext({
       clientMessageId: string,
     ): Promise<{ message: DirectMessage; readError?: string }> {
       const memberId = activeDirectMemberId();
-      if (!memberId) throw new Error(currentText().t("conversation.direct.noPerson"));
+      if (!memberId || !scopeIsCurrent() || activeServer()?.id !== scopeServerId)
+        throw new Error(currentText().t("conversation.direct.noPerson"));
       const analytics = desktopAnalytics.scope();
       const serverKind = activeServer()?.kind ?? "unknown";
       let message: DirectMessage;
       try {
-        message = await conversationPort().servers.sendDirectMessage({
-          memberId,
-          text,
-          clientMessageId,
-        });
+        message = await conversationPort().servers.sendDirectMessage(
+          {
+            memberId,
+            text,
+            clientMessageId,
+          },
+          scopeServerId,
+        );
       } catch (error) {
         analytics.track("message_send", {
           channel: "direct",
@@ -298,6 +312,7 @@ const DirectMessages = createSimpleContext({
         });
         throw error;
       }
+      if (!scopeIsCurrent()) return { message };
       mergeDirectMessage(memberId, message);
       analytics.track("message_send", {
         channel: "direct",
@@ -320,7 +335,7 @@ const DirectMessages = createSimpleContext({
 
     async function markDirectMessagesRead(memberId = activeDirectMemberId(), throughSequence?: number): Promise<void> {
       if (!memberId) return;
-      const serverId = activeServerId();
+      const serverId = scopeServerId;
       const requestKey = `${serverId}\0${memberId}`;
       const snapshot = directConversations()[memberId];
       const boundary = throughSequence ?? snapshot?.messages.at(-1)?.sequence ?? 0;
@@ -329,10 +344,13 @@ const DirectMessages = createSimpleContext({
         .catch(() => undefined)
         .then(async () => {
           if (!scopeIsCurrent()) return;
-          const readState = await conversationPort().servers.markDirectRead({
-            memberId,
-            throughSequence: boundary,
-          });
+          const readState = await conversationPort().servers.markDirectRead(
+            {
+              memberId,
+              throughSequence: boundary,
+            },
+            scopeServerId,
+          );
           if (!scopeIsCurrent()) return;
           setDirectConversations((current) => {
             const currentSnapshot = current[memberId];
@@ -378,7 +396,7 @@ const DirectMessages = createSimpleContext({
       const memberId = activeDirectMemberId();
       if (!memberId) return;
       void conversationPort()
-        .servers.setDirectTyping({ memberId, typing })
+        .servers.setDirectTyping({ memberId, typing }, scopeServerId)
         .catch(() => undefined);
     }
 

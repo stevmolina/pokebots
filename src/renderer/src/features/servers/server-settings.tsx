@@ -67,7 +67,7 @@ function generatedServerName(user: CentralAuthUser | null): string {
 const ServerSettings = createSimpleContext({
   name: "Server settings",
   init: () => {
-    const { servers, setServers, hostStatus, setHostStatus, setHostUpdateOpener } = useServers();
+    const { servers, setServers, patchAppearance, hostStatus, setHostStatus, setHostUpdateOpener } = useServers();
     const { signedInAccount } = useAuth();
     const [serverSettingsTargetId, setServerSettingsTargetId] = createSignal<string | null>(null);
     /** The section an opener asked for, such as Updates from the host version notice. */
@@ -138,6 +138,8 @@ const ServerSettings = createSimpleContext({
     async function refreshServerSettings(serverId = serverSettingsTargetId()): Promise<void> {
       if (!serverId) return;
       const request = ++serverSettingsRequest;
+      const isCurrent = () =>
+        request === serverSettingsRequest && serverSettingsTargetId() === serverId && serverSettingsOpen();
       setServerSettingsLoading(true);
       setServerSettingsError(null);
       try {
@@ -147,13 +149,15 @@ const ServerSettings = createSimpleContext({
         if (server.kind === "remote") {
           try {
             const refreshed = await serversPort().servers.refreshIdentity(serverId);
-            setServers((current) => current.map((item) => (item.id === serverId ? refreshed : item)));
+            // Main publishes the full list for this window. A single identity carries the primary window's selection.
+            if (refreshed.id !== serverId || !servers().some((item) => item.id === serverId)) return;
             server = refreshed;
           } catch (error) {
             const text = currentText();
             identityError = text.errorMessage(error, text.t("server.settings.identityRefreshFailed"));
           }
         }
+        if (!isCurrent()) return;
         const canManage = server.kind === "local" ? hostStatus().configured : serverRoleCanAdminister(server);
         const canUseNetwork = server.kind === "local" || server.state === "online";
         const admin = serverAdminPort(server);
@@ -162,7 +166,7 @@ const ServerSettings = createSimpleContext({
           canManage && canUseNetwork ? admin.listMembers() : Promise.resolve(null),
           canManage && canUseNetwork ? admin.listInvites() : Promise.resolve([]),
         ]);
-        if (request !== serverSettingsRequest || serverSettingsTargetId() !== serverId) return;
+        if (!isCurrent()) return;
         const presenceById = new Map(presence.members.map((member) => [member.id, member]));
         setServerSettingsMembers(
           (members ?? presence.members).map((member) => ({
@@ -174,7 +178,7 @@ const ServerSettings = createSimpleContext({
         setServerSettingsInvites(invites);
         if (identityError) setServerSettingsError(identityError);
       } catch (error) {
-        if (request === serverSettingsRequest && serverSettingsTargetId() === serverId) {
+        if (isCurrent()) {
           const text = currentText();
           setServerSettingsError(text.errorMessage(error, text.t("server.settings.loadFailed")));
         }
@@ -247,23 +251,14 @@ const ServerSettings = createSimpleContext({
         throw new Error(currentText().t("error.team.hostIdentityUnsupported"));
       const serverId = server.id;
       const previous = server.appearance;
-      const patch = (value: ServerAppearance | null | undefined) =>
-        setServers((current) =>
-          current.map((item) => {
-            if (item.id !== serverId) return item;
-            const { appearance: _previous, ...rest } = item;
-            return value === undefined ? rest : { ...rest, appearance: value };
-          }),
-        );
-      patch(appearance);
+      patchAppearance(serverId, appearance);
       try {
         if (server.kind === "local") setHostStatus(await serversPort().host.updateIdentity({ appearance }));
         else {
-          const updated = await serversPort().hostAdmin.updateIdentity({ appearance }, serverId);
-          setServers((current) => current.map((item) => (item.id === serverId ? updated : item)));
+          await serversPort().hostAdmin.updateIdentity({ appearance }, serverId);
         }
       } catch (error) {
-        patch(previous);
+        patchAppearance(serverId, previous);
         throw error;
       }
       setServers(await serversPort().servers.list());

@@ -1,5 +1,5 @@
 import type { ParsedEntityLink } from "@pokebots/contracts/entity-links";
-import type { DynamicIslandAction } from "@pokebots/contracts/ipc";
+import type { ChatWindowTarget, DynamicIslandAction } from "@pokebots/contracts/ipc";
 import { createSignal } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 
@@ -44,10 +44,14 @@ const ServerSwitch = createSimpleContext({
   name: "Server switch",
   init: () => {
     const [browserVisibilitySuspended, setBrowserVisibilitySuspended] = createSignal(false);
-    const [pendingAgentSelection, setPendingAgentSelection] = createSignal<string | null>(null);
-    const [pendingAgentDraft, setPendingAgentDraft] = createSignal<string | null>(null);
-    const [pendingChannelSelection, setPendingChannelSelection] = createSignal<string | null>(null);
+    const [pendingAgentSelection, setPendingAgentSelection] = createSignal<ChatWindowTarget | null>(null);
+    const [pendingAgentDraft, setPendingAgentDraft] = createSignal<ChatWindowTarget | null>(null);
+    const [pendingChannelSelection, setPendingChannelSelection] = createSignal<{
+      serverId: string;
+      channelId: string;
+    } | null>(null);
     const [pendingThreadSelection, setPendingThreadSelection] = createSignal<{
+      serverId: string;
       agentId: string;
       threadId: string;
     } | null>(null);

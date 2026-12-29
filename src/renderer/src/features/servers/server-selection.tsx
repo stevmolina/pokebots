@@ -52,6 +52,7 @@ const ServerSelection = createSimpleContext({
     const {
       setBrowserVisibilitySuspended,
       setPendingAgentSelection,
+      setPendingAgentDraft,
       setPendingChannelSelection,
       setPendingThreadSelection,
       pendingEntityLink,
@@ -73,6 +74,11 @@ const ServerSelection = createSimpleContext({
       // A chat popout stays on the server of its chat.
       if (chatWindow) return false;
       const selectionIsCurrent = beginServerSelection();
+      // A newer switch cancels navigation still waiting for the old roster.
+      setPendingAgentSelection(null);
+      setPendingAgentDraft(null);
+      setPendingThreadSelection(null);
+      setPendingChannelSelection(null);
       const analytics = desktopAnalytics.scope();
       const previousServerId = servers().find((server) => server.active)?.id;
       const switchingServers = Boolean(previousServerId && previousServerId !== serverId);
@@ -156,7 +162,7 @@ const ServerSelection = createSimpleContext({
       // Published rather than called: if this was a switch, the navigation
       // domain that owns `selectAgent` has already been replaced by the one in
       // the new scope, and that is the one that has to run it.
-      setPendingAgentSelection(agent.id);
+      setPendingAgentSelection({ serverId, agentId: agent.id });
       setSkillsMarketplaceOpen(false);
     }
 
@@ -165,11 +171,12 @@ const ServerSelection = createSimpleContext({
       if (!onServer && !(await selectServer(event.serverId, false))) return;
       // Published for the same reason as the marketplace agent above.
       if (event.channelId) {
-        setPendingChannelSelection(event.channelId);
+        setPendingChannelSelection({ serverId: event.serverId, channelId: event.channelId });
         return;
       }
-      if (event.threadId) setPendingThreadSelection({ agentId: event.agentId, threadId: event.threadId });
-      setPendingAgentSelection(event.agentId);
+      if (event.threadId)
+        setPendingThreadSelection({ serverId: event.serverId, agentId: event.agentId, threadId: event.threadId });
+      setPendingAgentSelection({ serverId: event.serverId, agentId: event.agentId });
     }
 
     async function openEntityLink(target: ParsedEntityLink): Promise<void> {
@@ -179,15 +186,17 @@ const ServerSelection = createSimpleContext({
         const onServer = servers().find((server) => server.active)?.id === target.serverId;
         if (!onServer && !(await selectServer(target.serverId, false))) return;
       }
+      const serverId = target.serverId ?? servers().find((server) => server.active)?.id;
+      if (!serverId) return;
       if (target.channelId) {
-        setPendingChannelSelection(target.channelId);
+        setPendingChannelSelection({ serverId, channelId: target.channelId });
         return;
       }
       if (target.agentId) {
         if (target.sessionId) {
-          setPendingThreadSelection({ agentId: target.agentId, threadId: target.sessionId });
+          setPendingThreadSelection({ serverId, agentId: target.agentId, threadId: target.sessionId });
         }
-        setPendingAgentSelection(target.agentId);
+        setPendingAgentSelection({ serverId, agentId: target.agentId });
       }
     }
 

@@ -6,7 +6,7 @@ import type { HostService } from "../host-service";
 import type { LocalServers } from "../local-servers/local-servers";
 import type { RemoteDesktopManager } from "../remote-desktop-manager";
 import type { RemoteServerManager } from "../remote-server-manager";
-import { agentRequest } from "./agent-inputs";
+import { agentRequest, agentScope } from "./agent-inputs";
 import { eventHandler, eventPayloadHandler, handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 import {
@@ -128,47 +128,51 @@ export function teamIpcHandlers({
       createInvite: payloadHandler(agentRequest(parseCreateTeamInvite), ({ serverId, payload }) =>
         runCauseEffect(remoteServers.createInvite(serverId, payload)),
       ),
-      setTyping: eventPayloadHandler(parseSetTeamTyping, (event, parsed) =>
-        routeToServer<void>(activeServerFor(event.sender), {
+      setTyping: payloadHandler(agentRequest(parseSetTeamTyping), ({ serverId: target, payload: parsed }) =>
+        routeToServer<void>(target, {
           local: () => host.setTyping(parsed),
           remote: (serverId) => runCauseEffect(remoteServers.setTyping(parsed, serverId)),
         }),
       ),
-      listDirectThreads: eventHandler((event) =>
-        routeToServer(activeServerFor(event.sender), {
+      listDirectThreads: payloadHandler(agentScope, ({ serverId: target }) =>
+        routeToServer(target, {
           local: () => host.listDirectThreads(),
           remote: (serverId) => runCauseEffect(remoteServers.listDirectThreads(serverId)),
         }),
       ),
-      readDirectConversation: eventPayloadHandler(stringPayload("memberId"), (event, memberId) =>
-        routeToServer(activeServerFor(event.sender), {
-          local: () => host.readDirectConversation(memberId),
-          remote: (serverId) => runCauseEffect(remoteServers.readDirectConversation(memberId, serverId)),
-        }),
+      readDirectConversation: payloadHandler(
+        agentRequest(stringPayload("memberId")),
+        ({ serverId: target, payload: memberId }) =>
+          routeToServer(target, {
+            local: () => host.readDirectConversation(memberId),
+            remote: (serverId) => runCauseEffect(remoteServers.readDirectConversation(memberId, serverId)),
+          }),
       ),
-      readDirectConversationPage: eventPayloadHandler(parseReadDirectConversationPage, (event, parsed) =>
-        routeToServer(activeServerFor(event.sender), {
-          local: () => host.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit),
-          remote: (serverId) =>
-            runCauseEffect(
-              remoteServers.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit, serverId),
-            ),
-        }),
+      readDirectConversationPage: payloadHandler(
+        agentRequest(parseReadDirectConversationPage),
+        ({ serverId: target, payload: parsed }) =>
+          routeToServer(target, {
+            local: () => host.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit),
+            remote: (serverId) =>
+              runCauseEffect(
+                remoteServers.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit, serverId),
+              ),
+          }),
       ),
-      sendDirectMessage: eventPayloadHandler(parseSendDirectMessage, (event, parsed) =>
-        routeToServer(activeServerFor(event.sender), {
+      sendDirectMessage: payloadHandler(agentRequest(parseSendDirectMessage), ({ serverId: target, payload: parsed }) =>
+        routeToServer(target, {
           local: () => host.sendDirectMessage(parsed),
           remote: (serverId) => runCauseEffect(remoteServers.sendDirectMessage(parsed, serverId)),
         }),
       ),
-      markDirectRead: eventPayloadHandler(parseMarkDirectRead, (event, parsed) =>
-        routeToServer(activeServerFor(event.sender), {
+      markDirectRead: payloadHandler(agentRequest(parseMarkDirectRead), ({ serverId: target, payload: parsed }) =>
+        routeToServer(target, {
           local: () => host.markDirectRead(parsed),
           remote: (serverId) => runCauseEffect(remoteServers.markDirectRead(parsed, serverId)),
         }),
       ),
-      setDirectTyping: eventPayloadHandler(parseDirectTyping, (event, parsed) =>
-        routeToServer<void>(activeServerFor(event.sender), {
+      setDirectTyping: payloadHandler(agentRequest(parseDirectTyping), ({ serverId: target, payload: parsed }) =>
+        routeToServer<void>(target, {
           local: () => host.setDirectTyping(parsed),
           remote: (serverId) => runCauseEffect(remoteServers.setDirectTyping(parsed, serverId)),
         }),

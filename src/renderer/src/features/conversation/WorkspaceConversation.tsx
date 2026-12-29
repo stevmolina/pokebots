@@ -179,6 +179,7 @@ export function WorkspaceConversation(props: {
     agentList,
     agentListConnecting,
     activeAgent,
+    ownsAgent,
     userPausedAgentIds,
     modelOptions,
     settingsRequest,
@@ -341,7 +342,7 @@ export function WorkspaceConversation(props: {
   const remoteAgentAdmin = createRemoteAgentAdmin(() => {
     const server = activeServer();
     const agent = activeAgent();
-    return server && agent ? { server, agentId: agent.id } : null;
+    return server && agent && ownsAgent(agent.id, server.id) ? { server, agentId: agent.id } : null;
   });
   const remoteAgentSettings = remoteAgentAdmin.settings;
 
@@ -440,7 +441,8 @@ export function WorkspaceConversation(props: {
 
   /** The agent is named by the caller, because an approval card can outlive a switch to another agent. */
   async function writeAgentPermissions(input: UpdateAgentAdminSettingsInput): Promise<void> {
-    if (activeServer()?.kind === "local") await agentsPort().agent.updateAgentAdminSettings(input);
+    if (!ownsAgent(input.agentId)) throw new Error(t("server.settings.unavailable"));
+    if (activeServer()?.kind === "local") await agentsPort().agent.updateAgentAdminSettings(input, "local");
     else await remoteAgentAdmin.update(input);
   }
 
@@ -488,6 +490,7 @@ export function WorkspaceConversation(props: {
 
   /** Access of a joined server's agent goes to its host; every other field keeps the Team API route. */
   async function updateConversationAgent(agentId: string, updates: Omit<UpdateAgentInput, "agentId">): Promise<void> {
+    if (!ownsAgent(agentId)) throw new Error(t("server.settings.unavailable"));
     if (activeServer()?.kind === "local") return updateAgent(agentId, updates);
     await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, ({ agentId: id, ...rest }) =>
       updateAgent(id, rest),

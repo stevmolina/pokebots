@@ -165,12 +165,15 @@ const Navigation = createSimpleContext({
     ): Promise<GlobalSearchPage<{ agentId: string; message: AgentMessage }>> {
       const analytics = desktopAnalytics.scope();
       try {
-        const page = await appPort().agent.searchConversationMessages({
-          query,
-          ...(cursor === undefined ? {} : { cursor }),
-          limit: 100,
-          includeSideThreads: true,
-        });
+        const page = await appPort().agent.searchConversationMessages(
+          {
+            query,
+            ...(cursor === undefined ? {} : { cursor }),
+            limit: 100,
+            includeSideThreads: true,
+          },
+          activeServerId(),
+        );
         if (cursor === undefined) searchHitThreads.clear();
         for (const result of page.results) {
           if (result.taskId) searchHitThreads.set(searchHitKey(result.agentId, result.message.id), result.taskId);
@@ -222,11 +225,14 @@ const Navigation = createSimpleContext({
           let readBoundary = page.messages.at(-1)?.id ?? messageId;
           try {
             if (!scopeIsCurrent()) return true;
-            const latestPage = await appPort().agent.readConversationPage({
-              agentId,
-              anchor: { type: "latest" },
-              limit: 1,
-            });
+            const latestPage = await appPort().agent.readConversationPage(
+              {
+                agentId,
+                anchor: { type: "latest" },
+                limit: 1,
+              },
+              serverId,
+            );
             if (!scopeIsCurrent()) return true;
             readBoundary = latestPage.messages.at(-1)?.id ?? readBoundary;
           } catch {
