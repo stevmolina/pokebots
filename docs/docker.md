@@ -88,6 +88,62 @@ Use it only on a host where you trust the other programs and users. Do not use i
 [several instances on one host](#several-instances-on-one-host): their firewall works only on the
 `openbot` bridge network.
 
+### Direct team UDP ports
+
+The container publishes no UDP port. Team connections use STUN and TURN. You can opt in to a
+direct UDP path for the hidden team window. Keep STUN and TURN. A phone that cannot use the
+direct path still uses the relay.
+
+Set `POKEBOTS_TEAM_UDP_PORT_RANGE` to a decimal range of 16 to 128 ports. Each end is from
+1024 to 65535. `20000-20031` is 32 ports. The text in the setting, the host port text and the
+container port text are the same range. Bind the publish to the public IPv4 of the host. Do not
+publish on all addresses.
+
+Give each server on that host its own range. The ranges must not overlap. They must not use a
+port from the ephemeral range of the host (`/proc/sys/net/ipv4/ip_local_port_range`, often
+32768 to 60999). The kernel gives those ports to other programs. `20000-20031` and
+`20032-20063` sit below that range.
+
+Replace `203.0.113.10` with the public IPv4 of the host. This fragment is an example. It is
+not `docker/compose.yaml`. Keep the `seccomp` and shared-memory settings from [Run](#run).
+
+```yaml
+services:
+  tenant-a:
+    image: ghcr.io/stevmolina/pokebots:latest
+    security_opt:
+      - seccomp=seccomp.json
+      - no-new-privileges:true
+    shm_size: 1gb
+    environment:
+      POKEBOTS_TEAM_UDP_PORT_RANGE: "20000-20031"
+    ports:
+      - "203.0.113.10:20000-20031:20000-20031/udp"
+  tenant-b:
+    image: ghcr.io/stevmolina/pokebots:latest
+    security_opt:
+      - seccomp=seccomp.json
+      - no-new-privileges:true
+    shm_size: 1gb
+    environment:
+      POKEBOTS_TEAM_UDP_PORT_RANGE: "20032-20063"
+    ports:
+      - "203.0.113.10:20032-20063:20032-20063/udp"
+```
+
+A missing value, or a value outside those limits, is ignored. The server keeps its usual UDP
+ports and still uses TURN.
+
+One server gets one block of 16 to 128 ports. The example gives each server 32. Direct team
+sockets use that block. TURN stays available for every other path. Do not give one server more
+than 128 ports.
+
+Publishing a UDP port opens it on the host. Docker installs that publish in front of the host
+firewall, so a deny rule in ufw or firewalld may not block it. Any program that listens on a
+published UDP port in the container can be reached from the network. Publish only this range.
+Do not use host networking (`network_mode: host` or `--network host`): Docker then ignores
+`ports:`, and the firewall for [several instances](#several-instances-on-one-host) does not apply.
+
 ## Tags
 
 | Tag | Image |
@@ -800,6 +856,7 @@ environment of Pokebots, so they can read these values.
 | `OPENBOT_AUTH_API_URL` | Another account server, for example a [self-hosted account service](self-hosting.md). |
 | `OPENBOT_DISPLAY_SIZE` | The size of the virtual display that computer use reads, as `WIDTHxHEIGHT` from 640x480 to 2576x2576. The default is 1280x800. A value that is not valid writes a warning in `docker logs`, and the container starts with 1280x800. See [Display size](self-hosted-server.md#display-size) for when to use 1920x1080. `docker/instances/compose.yaml` does not pass it, so an instance uses 1280x800. |
 | `OPENBOT_SETUP_PAGE_PORT` | A port from 1024 to 65535 for the [setup page](umbrel.md#the-setup-page), which signs the server in from a browser. The Umbrel app sets it. Publish the port only behind a proxy that asks for a password: any client that reaches it can sign in a server that is signed out. |
+| `POKEBOTS_TEAM_UDP_PORT_RANGE` | Optional. A range of 16 to 128 UDP ports for the hidden team window, for example `20000-20031`. See [Direct team UDP ports](#direct-team-udp-ports). When it is unset or not valid, the server uses the same ports as before and still uses TURN. |
 
 ## Security
 

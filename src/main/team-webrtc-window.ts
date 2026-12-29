@@ -2,7 +2,8 @@
  * The hidden window that holds the peer connections, and the port to it. The app uses it in its own
  * process, and `team-bridge-child.ts` uses it in the bridge process.
  */
-import { BrowserWindow, MessageChannelMain, type MessagePortMain } from "electron";
+import { BrowserWindow, MessageChannelMain, type MessagePortMain, type WebContents } from "electron";
+import { readTeamUdpPortRange, TEAM_UDP_PORT_RANGE_ENV } from "./team-udp-port-range";
 
 export function createTeamWebRtcWindow(preloadPath: string): BrowserWindow {
   return new BrowserWindow({
@@ -18,7 +19,24 @@ export function createTeamWebRtcWindow(preloadPath: string): BrowserWindow {
   });
 }
 
+/**
+ * Sets the UDP port range on this window only.
+ * A missing API, or a missing or rejected value, does nothing. The window stays unrestricted,
+ * the text is not logged, and TURN is left as it is.
+ */
+export function applyTeamWebRtcUdpPortRange(
+  contents: WebContents,
+  value: string | undefined = process.env[TEAM_UDP_PORT_RANGE_ENV],
+): void {
+  const range = readTeamUdpPortRange(value);
+  if (!range) return;
+  if (typeof contents.setWebRTCUDPPortRange !== "function") return;
+  contents.setWebRTCUDPPortRange(range);
+}
+
 export function loadTeamWebRtcPage(window: BrowserWindow, developmentUrl: string | null | undefined): Promise<void> {
+  // The in-process host and the bridge child both load through here, before the page can open a socket.
+  applyTeamWebRtcUdpPortRange(window.webContents);
   window.webContents.setBackgroundThrottling(false);
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   return developmentUrl
