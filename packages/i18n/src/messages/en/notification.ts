@@ -20,6 +20,10 @@ export const messages = defineMessages("notification", {
   "notification.channelTitle": "{agent} in {channel}",
   // The body of a channel reply notification when the preview of agent words is off.
   "notification.channelMessage": "Sent a message.",
+  // The title of a direct message when the host cannot name the sender.
+  "notification.directTitle": "Direct message",
+  // The body of a direct message when the preview of the message is off.
+  "notification.directBody": "Sent you a message.",
   "notification.usageLimit.title": "{provider} account reached its limit",
   "notification.usageLimit.body": {
     one: "{count} agent waits. Pokebots will try again later.",

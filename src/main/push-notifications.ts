@@ -5,6 +5,7 @@ import {
   CHANNEL_CHATS_CAPABILITY,
   type ChannelSummary,
   type ConversationMessage,
+  type DirectMessage,
   latestTurnAnswer,
   type ServerNotificationLevel,
 } from "@pokebots/contracts/ipc";
@@ -21,6 +22,7 @@ import {
   MOBILE_MESSAGE_ALERTS_CAPABILITY,
   TEAM_CHANNEL_ATTENTION_CAPABILITY,
 } from "@pokebots/contracts/team-protocol/current";
+import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import type { PushNotificationSound } from "@pokebots/contracts/team-protocol/push-notifications-v1";
 import type { WebPushNotificationRegistration } from "@pokebots/contracts/team-protocol/push-notifications-web-v1";
@@ -125,6 +127,13 @@ interface PushNotificationOptions {
   channelForThread?(threadId: string): AgentNotificationChannel | null;
   /** Whether the member must not hear about this thread: it works in a shared room of another person. */
   hiddenThread?(memberId: string, threadId: string): boolean;
+  /**
+   * How far the recipient has read the conversation with the sender, or 0 when nothing is read.
+   * A throw means the host cannot know, and the alert still goes out.
+   */
+  directReadThrough?(recipientMemberId: string, senderMemberId: string): number;
+  /** The name the recipient sees for the sender, or null when the host cannot name them. */
+  memberLabel?(memberId: string): string | null;
   randomBytes(size: number): Uint8Array;
   now?: () => number;
   logger?: { warn(message: string, ...values: unknown[]): void };
@@ -197,6 +206,11 @@ interface QueuedChannelReply {
  *
  * The phones are kept in a file, so they get notifications after this computer restarts, also when
  * they do not connect again. The account service sends nothing for a session that has ended.
+ *
+ * A direct message alerts only the recipient's phones that advertise `push-notification-direct-v1`.
+ * The sender and other members get none. The seal names the sender and leaves the agent empty, so a
+ * tap does not open an agent. A mute, a level of nothing, and a message the recipient already read
+ * send nothing. The side-thread choice and the Live Activity do not apply.
  */
 export class PushNotificationService {
   readonly #options: PushNotificationOptions;
@@ -206,6 +220,8 @@ export class PushNotificationService {
   readonly #computerInput = new Map<string, { memberId: string; at: number }>();
   readonly #awayAfterMs: number;
   readonly #channelBaselines = new Map<string, readonly ChannelSummary[]>();
+  /** Direct messages already alerted in this process, so a republish does not alert twice. */
+  readonly #directNotified = new Set<string>();
   readonly #listener = (event: AgentEvent) => {
     if (event.type === "channels-changed") {
       Effect.runFork(this.#deliverChannelReplies().pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
@@ -300,6 +316,28 @@ export class PushNotificationService {
     this.#save();
   }
 
+  /**
+   * Alerts the recipient's phones about one direct message. A failure here does not change the
+   * answer of the message. The sender and other members are not alerted.
+   */
+  notifyDirectMessage(message: DirectMessage): void {
+    try {
+      if (!this.#running) return;
+      if (message.senderMemberId === message.recipientMemberId) return;
+      if (!message.text.trim()) return;
+      const key = `${message.recipientMemberId}:${message.id}`;
+      if (!this.#rememberDirect(key)) return;
+      Effect.runFork(
+        this.#deliverDirect(message).pipe(
+          Effect.catch(() => Effect.void),
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+      );
+    } catch (error) {
+      this.#options.logger?.warn("Direct message notification was not sent:", toLogValue(error));
+    }
+  }
+
   /** The connection of the session closed. The phone can still come back on the same session. */
   disconnected(sessionId: string): void {
     const registration = this.#registrations.get(sessionId);
@@ -343,6 +381,7 @@ export class PushNotificationService {
     this.#registrations.clear();
     this.#channelBaselines.clear();
     this.#computerInput.clear();
+    this.#directNotified.clear();
     yield* Fiber.awaitAll([...this.#saves]);
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
@@ -538,6 +577,64 @@ export class PushNotificationService {
     const text = messages ? latestTurnAnswer(messages, event.turnId)?.text : undefined;
     // A routine Test run shows the no-update marker in the chat, but it is not news.
     return text && !isNoUpdateAnswer(text) ? text : null;
+  });
+
+  /** One sealed alert for each of the recipient's phones that can open a direct message. */
+  #deliverDirect = Effect.fn("PushNotifications.direct")(function* (
+    this: PushNotificationService,
+    message: DirectMessage,
+  ) {
+    const now = this.#now();
+    let readThrough = 0;
+    let readKnown = true;
+    try {
+      readThrough = this.#options.directReadThrough?.(message.recipientMemberId, message.senderMemberId) ?? 0;
+    } catch {
+      readKnown = false;
+    }
+    // A read of 0 means nothing is read. A sequence of 0 is not a read cursor.
+    if (readKnown && message.sequence > 0 && readThrough >= message.sequence) return;
+    const targets = [...this.#registrations.values()].filter((registration) => {
+      const { stored } = registration;
+      if (stored.memberId !== message.recipientMemberId) return false;
+      // A disabled or removed member loses every phone, including one that is muted or cannot open
+      // this alert. Otherwise that phone would still hear about an agent.
+      if (!this.#options.memberActive(stored.memberId)) {
+        this.remove(stored.sessionId);
+        return false;
+      }
+      if (stored.platform === "web" || !registration.capabilities.has(PUSH_NOTIFICATION_DIRECT_CAPABILITY))
+        return false;
+      if (stored.value.mutedUntil !== null && stored.value.mutedUntil * 1_000 > now) return false;
+      // An iPhone with notifications off registers for the Live Activity sound only.
+      if (stored.platform === undefined && stored.value.token === null) return false;
+      const chosen = this.#options.memberLevels?.(stored.memberId);
+      const level = chosen?.server ?? stored.value.level;
+      return level !== "nothing";
+    });
+    let label: string | null = null;
+    try {
+      label = this.#options.memberLabel?.(message.senderMemberId)?.trim() || null;
+    } catch {
+      label = null;
+    }
+    for (const registration of targets) {
+      const { value } = registration.stored;
+      const translate = translateFor(resolveLocale("system", value.locale));
+      const fixedBody = translate("notification.directBody");
+      const content: PushNotificationContent = {
+        serverId: value.serverId,
+        agentId: "",
+        threadId: null,
+        kind: "direct",
+        title: value.preview && label ? redactText(label) : translate("notification.directTitle"),
+        body: value.preview ? redactText(message.text) : fixedBody,
+        directMemberId: message.senderMemberId,
+      };
+      yield* this.#send(registration, content, fixedBody, null).pipe(
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      );
+    }
   });
 
   #send = Effect.fn("PushNotifications.send")(function* (
@@ -800,6 +897,17 @@ export class PushNotificationService {
       shortBody: plain.body,
       channelId: shown.channelId,
     };
+  }
+
+  /** True the first time this message is alerted. The set stays bounded for the life of the process. */
+  #rememberDirect(key: string): boolean {
+    if (this.#directNotified.has(key)) return false;
+    this.#directNotified.add(key);
+    if (this.#directNotified.size > 500) {
+      const oldest = this.#directNotified.values().next().value;
+      if (oldest !== undefined) this.#directNotified.delete(oldest);
+    }
+    return true;
   }
 
   #save(): void {
