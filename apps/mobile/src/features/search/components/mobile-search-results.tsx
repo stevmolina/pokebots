@@ -63,7 +63,10 @@ function continuesSearch(previous: readonly unknown[] | undefined, next: readonl
 /** The pages of the Settings sheet and of the server sheets and screens. They are not the desktop settings. */
 function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
   const { t } = useText();
-  const serverName = useMobileWorkspace().activeServer.name;
+  const { activeServer, servers, canUseTasks } = useMobileWorkspace();
+  const serverName = activeServer.name;
+  const hasServer = servers.some((server) => server.id === activeServer.id);
+  const hasChats = servers.some((server) => canUseTasks(server.id));
   return useMemo(() => {
     const app = t("mobile.app.route.settings");
     const pages: MobileSearchSetting[] = [
@@ -79,6 +82,10 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
         { id: "notifications", title: t("mobile.settings.notifications.title"), detail: app },
         { id: "liveActivities", title: t("mobile.settings.liveActivities.title"), detail: app },
       );
+    // "Go to" is under the agents, so its places are also results of what the user types.
+    pages.push({ id: "settingsHome", title: app, detail: "", goTo: true });
+    if (hasChats) pages.push({ id: "chats", title: t("mobile.app.route.threads"), detail: "", goTo: true });
+    if (hasServer) pages.push({ id: "addAgent", title: t("mobile.agent.home.addAgent"), detail: "", goTo: true });
     pages.push(
       { id: "privacy", title: t("mobile.settings.privacy.title"), detail: app },
       { id: "conversations", title: t("mobile.settings.conversations.title"), detail: app },
@@ -88,29 +95,66 @@ function useSearchSettings(channelsSupported: boolean): MobileSearchSetting[] {
         : []),
       { id: "support", title: t("mobile.settings.home.support"), detail: app },
       { id: "about", title: t("mobile.settings.home.about"), detail: app },
-      { id: "serverOptions", title: t("mobile.app.route.serverOptions"), detail: serverName },
+      { id: "serverOptions", title: t("mobile.server.drawer.serverSettings"), detail: serverName },
       { id: "serverMembers", title: t("mobile.app.route.members"), detail: serverName },
       { id: "serverRoutines", title: t("mobile.app.route.schedule"), detail: serverName },
       { id: "serverUsage", title: t("mobile.server.drawer.usage"), detail: serverName },
     );
     return pages;
-  }, [t, serverName, channelsSupported]);
+  }, [t, serverName, channelsSupported, hasServer, hasChats]);
+}
+
+/**
+ * The filter chips. They stay at the top while the results scroll under them. As on desktop, a server
+ * without channels or without file search shows no filter for them.
+ */
+export function MobileSearchFilters({
+  value,
+  onChange,
+}: {
+  value: MobileSearchFilter;
+  onChange: (filter: MobileSearchFilter) => void;
+}) {
+  const { t } = useText();
+  const { activeServer, canSearchFiles } = useMobileWorkspace();
+  const channelsSupported = useChannels(activeServer.id).supported;
+  const filesSupported = canSearchFiles(activeServer.id);
+  const filters = MOBILE_SEARCH_FILTERS.filter(
+    (candidate) => (candidate !== "channels" || channelsSupported) && (candidate !== "files" || filesSupported),
+  );
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <PreviewChips
+        options={filters.map((id) => ({ id, label: t(FILTER_LABEL[id]) }))}
+        value={value}
+        // The chips give their own tap feedback, so the choice adds none.
+        onChange={onChange}
+        paddingX={14}
+      />
+    </ScrollView>
+  );
 }
 
 /**
  * The results of the home search for `query`: agents of every server and settings on this phone, and
- * the messages, files and routines that the open server's host finds. With no query and no filter, `idle` shows instead.
- * The host searches run only while `active`.
+ * the messages, files and routines that the open server's host finds. With no query and no filter, every
+ * agent and channel shows. The host searches run only while `active`.
  */
 export function MobileSearchResults({
   query,
+  filter,
   active,
-  idle,
+  after,
+  hasOtherResults = false,
   onLeave,
 }: {
   query: string;
+  filter: MobileSearchFilter;
   active: boolean;
-  idle: ReactNode;
+  /** Shows under the results of All, such as the open chats and "Go to". */
+  after?: ReactNode;
+  /** `after` holds matches of the query, so no other match is not "No matching results". */
+  hasOtherResults?: boolean;
   /** Runs before a result opens what it names. */
   onLeave: () => void;
 }) {
@@ -129,15 +173,10 @@ export function MobileSearchResults({
   const { session } = useMobileSession();
   const queryScope = useQueryScope();
   const serverId = activeServer.id;
-  const [filter, setFilter] = useState<MobileSearchFilter>("all");
-  // The filters are chips at the top, and each result names its kind on its row.
+  // Each result names its kind on its row.
   const motion = useTransitionMode("searchTransitions");
   const filesSupported = canSearchFiles(serverId);
   const channelState = useChannels(serverId);
-  // As on desktop, a server without channels or without file search shows no filter for them.
-  const filters = MOBILE_SEARCH_FILTERS.filter(
-    (candidate) => (candidate !== "channels" || channelState.supported) && (candidate !== "files" || filesSupported),
-  );
   const channels = useMemo(
     () =>
       channelState.supported
@@ -302,7 +341,8 @@ export function MobileSearchResults({
   const loadMore = () => void (filter === "files" ? fetchMoreFiles() : fetchMoreMessages());
   const resultCount = view.sections.reduce((count, section) => count + section.results.length, 0);
   const item = swapItemMotion(motion);
-  const showsIdle = filter === "all" && !normalizeMobileSearchQuery(query);
+  // All with no query lists what the phone has, so an empty server shows no "No matching results".
+  const quietEmpty = filter === "all" && (hasOtherResults || !normalizeMobileSearchQuery(query));
   // Under the results: a host search that still loads, a failed one, or its next page.
   const footer =
     view.state !== "results"
@@ -331,40 +371,16 @@ export function MobileSearchResults({
 
   return (
     <>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 12 }}
-      >
-        <PreviewChips
-          options={filters.map((id) => ({ id, label: t(FILTER_LABEL[id]) }))}
-          value={filter}
-          // The chips give their own tap feedback, so the choice adds none.
-          onChange={(next) => {
-            if (next !== filter && filters.includes(next)) setFilter(next);
-          }}
-          paddingX={14}
-        />
-      </ScrollView>
       <BlurSwap
-        swapKey={showsIdle ? "idle" : `${filter}:${view.state}`}
+        swapKey={`${filter}:${view.state}`}
         mode={motion}
-        enterDelay={!showsIdle && view.state === "loading" ? SEARCHING_DELAY : 0}
+        enterDelay={view.state === "loading" ? SEARCHING_DELAY : 0}
       >
-        {showsIdle ? (
-          idle
-        ) : view.state === "results" ? (
+        {view.state === "results" ? (
           <>
             {view.sections.map((section) => {
               return (
-                <Animated.View
-                  key={section.key}
-                  entering={item.entering}
-                  exiting={item.exiting}
-                  layout={item.layout}
-                  className="pb-2"
-                >
+                <Animated.View key={section.key} entering={item.entering} exiting={item.exiting} layout={item.layout}>
                   {/* The rows of a section that comes in come in with it. */}
                   <BlurEnter mode={motion}>
                     <LayoutAnimationConfig skipEntering>
@@ -416,10 +432,11 @@ export function MobileSearchResults({
           <SearchNotice title={t("mobile.search.failedTitle")} body={t("mobile.search.errorBody")} onRetry={retry} />
         ) : view.state === "hint" ? (
           <SearchNotice title={t("mobile.search.hintTitle")} body={t("mobile.search.hintBody")} />
-        ) : (
+        ) : quietEmpty ? null : (
           <SearchNotice title={t("mobile.search.emptyTitle")} body={t("mobile.search.emptyBody")} />
         )}
       </BlurSwap>
+      {filter === "all" ? after : null}
     </>
   );
 }
