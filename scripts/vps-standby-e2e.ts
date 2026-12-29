@@ -25,6 +25,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFile, chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { Schema } from "effect";
 
 const root = resolve(import.meta.dirname, "..");
 const reportRoot = join(root, ".openbot-build", "vps-standby-e2e");
@@ -33,6 +34,14 @@ const container = `vps-standby-e2e-${randomBytes(4).toString("hex")}`;
 const results: Array<{ name: string; ok: boolean; detail: string }> = [];
 
 const SERVING = "openbot-openbot-1";
+/** The fields of an installs.log line that this check reads. */
+const InstallRecord = Schema.Struct({
+  result: Schema.String,
+  path: Schema.optionalKey(Schema.String),
+  phases: Schema.Record(Schema.String, Schema.Number),
+});
+const readRecord = Schema.decodeUnknownSync(Schema.fromJsonString(InstallRecord));
+
 const OLD = "sha256:aaaa";
 const NEW = "sha256:bbbb";
 
@@ -323,9 +332,13 @@ async function happyPath(): Promise<void> {
     "rm idA",
     `rename idB ${SERVING}`,
   ];
-  check("stop, grant, then the new container takes the name", calls.join("|") === expected.join("|"), calls.join(" | "));
+  check(
+    "stop, grant, then the new container takes the name",
+    calls.join("|") === expected.join("|"),
+    calls.join(" | "),
+  );
   const line = await at.read("update/host/installs.log");
-  const record2 = JSON.parse(line) as { result: string; path: string; phases: Record<string, number> };
+  const record2 = readRecord(line);
   check(
     "installs.log has the standby path and its phases",
     record2.result === "installed" &&
@@ -382,7 +395,11 @@ async function noStandby(): Promise<void> {
     },
     { name: "a published port", reason: "publishes a port", options: { files: { "fake/ports": "1" } } },
     { name: "the host network", reason: "network mode host", options: { files: { "fake/network": "host" } } },
-    { name: "no lock in the old server", reason: "does not hold the lock", options: { files: { "fake/lock-free": "" } } },
+    {
+      name: "no lock in the old server",
+      reason: "does not hold the lock",
+      options: { files: { "fake/lock-free": "" } },
+    },
   ];
   await Promise.all(
     cases.map(async (one, index) => {
@@ -393,7 +410,11 @@ async function noStandby(): Promise<void> {
       });
       // Another database format makes a copy, so it needs a database and `rsync`, which this image
       // does not have: the stand-in copies the last two paths.
-      await writeFile(join(at.folder, "rsync"), '#!/bin/bash\ncp -a "${@: -2:1}." "${@: -1}"\n', { mode: 0o755 });
+      await writeFile(
+        join(at.folder, "rsync"),
+        ["#!/bin/bash", 'cp -a "$' + '{@: -2:1}." "$' + '{@: -1}"', ""].join("\n"),
+        { mode: 0o755 },
+      );
       await appendFile(join(at.folder, "env"), `export PATH=${at.inside}:$PATH\n`);
       await mkdir(join(at.folder, "data/.config/OpenBot"), { recursive: true });
       await writeFile(join(at.folder, "data/.config/OpenBot/openbot.db"), "database\n");
@@ -421,7 +442,8 @@ async function neverWarm(): Promise<void> {
   const containers = await at.containers();
   check(
     "a standby that never gets warm is removed while the old server serves",
-    containers.join(";") === `${SERVING} ${OLD} running` && (await at.read("update/status/prepare")).startsWith("ready"),
+    containers.join(";") === `${SERVING} ${OLD} running` &&
+      (await at.read("update/status/prepare")).startsWith("ready"),
     containers.join("; "),
   );
   await at.install();
@@ -476,7 +498,11 @@ async function shellInstall(): Promise<void> {
   const at = await server("shell");
   await at.script("install");
   const line = await at.read("update/host/installs.log");
-  check("a shell install warms first", line.includes('"path":"standby"') && line.includes('"result":"installed"'), line);
+  check(
+    "a shell install warms first",
+    line.includes('"path":"standby"') && line.includes('"result":"installed"'),
+    line,
+  );
   await oneServer("after the shell install, one server runs", at, NEW);
 
   // The server gets busy while the standby warms: the standby goes, and the old server serves on.

@@ -506,7 +506,10 @@ finish_standby() {
   local serving
   serving=$(container_id "$CONTAINER_NAME")
   if [ -n "$serving" ] && [ "$serving" != "$SB_ID" ]; then
-    stopped "$serving" && "$DOCKER" rm "$serving" >/dev/null || { log "CRITICAL: the old container was not removed."; return 1; }
+    if ! stopped "$serving" || ! "$DOCKER" rm "$serving" >/dev/null; then
+      log "CRITICAL: the old container was not removed."
+      return 1
+    fi
   fi
   [ "$(container_id "$CONTAINER_NAME")" = "$SB_ID" ] || "$DOCKER" rename "$SB_ID" "$CONTAINER_NAME" >/dev/null ||
     { log "CRITICAL: the new container did not get the name $CONTAINER_NAME."; return 1; }
