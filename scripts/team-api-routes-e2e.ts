@@ -95,6 +95,7 @@ import {
   disconnectedPasswordManager,
   type HermesImportPreview,
   type HiddenAgentsSnapshot,
+  type HostUpdateProgress,
   INSTANCE_TRANSFER_LIMITS,
   isWhatsAppStatusReactionsList,
   isWhatsAppWorkingMessageList,
@@ -401,6 +402,10 @@ import {
   HOST_TURN_LIMITS_CAPABILITY,
   HOST_TURN_LIMITS_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import {
+  HOST_UPDATE_PROGRESS_CAPABILITY,
+  HOST_UPDATE_PROGRESS_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import {
   HOST_UPDATE_TIMED_CAPABILITY,
   HOST_UPDATE_TIMED_ROUTES,
@@ -2864,8 +2869,11 @@ const idleUpdater = Object.assign(new EventEmitter(), {
   getAutoDownload: () => true,
   setAutoDownload: () => Effect.void,
 });
+/** What the host scripts say about a running update, as `HostedUpdateAdapter.installProgress` reads it. */
+let hostProgress: HostUpdateProgress = { step: null, percent: null, restartSeconds: null };
 const providerUpdates = new RequestedUpdate({
   updater: idleUpdater,
+  readProgress: async () => hostProgress,
   describeReadiness: () => ({ safeToRestart: true, reasons: [] }),
   preference: await runCauseEffect(readUpdatePreference(updatePreferenceFile)),
   savePreference: (change) =>
@@ -8275,6 +8283,51 @@ async function runRouteChecks() {
       cancelled.status === 200 && field(cancelled.body, "restart") === null,
       summary(cancelled),
     );
+  }
+
+  // ---- The step and the time left of an update (host-update-progress-v1) ----
+  {
+    const route = HOST_UPDATE_PROGRESS_ROUTES.progress;
+    const capabilities = [HOST_UPDATE_CAPABILITY, HOST_UPDATE_PROGRESS_CAPABILITY];
+    const newPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const oldPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises host-update-progress-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(newPeer.body, "capabilities")).includes(HOST_UPDATE_PROGRESS_CAPABILITY) &&
+        !list(field(oldPeer.body, "capabilities")).includes(HOST_UPDATE_PROGRESS_CAPABILITY),
+      [summary(newPeer), summary(oldPeer)],
+    );
+    hostProgress = { step: "download", percent: 42, restartSeconds: 62 };
+    const admin = await call("POST", route, { token: adaToken, json: {}, capabilities });
+    const member = await call("POST", route, { token: bobToken, json: {}, capabilities });
+    check(
+      "an admin and a member read the step, percent and time left",
+      admin.status === 200 &&
+        isDeepStrictEqual(admin.body, hostProgress) &&
+        member.status === 200 &&
+        isDeepStrictEqual(member.body, hostProgress),
+      [summary(admin), summary(member)],
+    );
+    const withoutCapability = await call("POST", route, {
+      token: adaToken,
+      json: {},
+      capabilities: [HOST_UPDATE_CAPABILITY],
+    });
+    const newStatus = await call("POST", HOST_UPDATE_ROUTES.status, { token: adaToken, json: {}, capabilities });
+    const oldStatus = await call("POST", HOST_UPDATE_ROUTES.status, {
+      token: adaToken,
+      json: {},
+      capabilities: [HOST_UPDATE_CAPABILITY],
+    });
+    check(
+      "a peer without the capability gets 400 on the new route, and the released status does not change",
+      errorIs(withoutCapability, 400, sourceText("error.team.hostUpdateUnsupported")) &&
+        oldStatus.status === 200 &&
+        isDeepStrictEqual(oldStatus.body, newStatus.body) &&
+        ["step", "restartSeconds"].every((key) => field(oldStatus.body, key) === undefined),
+      [summary(withoutCapability), summary(oldStatus)],
+    );
+    hostProgress = { step: null, percent: null, restartSeconds: null };
   }
 
   // ---- Server key change (host-key-rotation-v1) ----

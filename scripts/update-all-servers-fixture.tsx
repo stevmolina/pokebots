@@ -1,6 +1,12 @@
 // The page of scripts/update-all-servers-e2e.ts: the real app on the preview API. The script holds the
 // servers and this app's updater, so they keep their state when the page loads again.
-import type { HostUpdateStatus, ServerSummary, UpdateRestartRequest, UpdateStatus } from "@pokebots/contracts/ipc";
+import type {
+  HostUpdateProgress,
+  HostUpdateStatus,
+  ServerSummary,
+  UpdateRestartRequest,
+  UpdateStatus,
+} from "@pokebots/contracts/ipc";
 import { render } from "@solidjs/web";
 import "../src/renderer/src/styles.css";
 import { App } from "../src/renderer/src/App";
@@ -14,6 +20,7 @@ declare global {
       serverId: string,
       mode?: UpdateRestartRequest,
     ) => Promise<HostUpdateStatus>;
+    e2eProgress: (serverId: string) => Promise<HostUpdateProgress | null>;
     e2eAppStatus: () => Promise<UpdateStatus>;
     e2eAppInstall: () => Promise<void>;
     e2ePushServers?: (servers: ServerSummary[]) => void;
@@ -34,6 +41,7 @@ window.e2ePushServers = (servers) => {
 api.hostAdmin.getUpdateStatus = (serverId) => window.e2eHost("status", serverId ?? "");
 api.hostAdmin.checkForUpdate = (serverId) => window.e2eHost("check", serverId ?? "");
 api.hostAdmin.startUpdate = (mode, serverId) => window.e2eHost("start", serverId ?? "", mode);
+api.hostAdmin.getUpdateProgress = (serverId) => window.e2eProgress(serverId ?? "");
 api.update.install = () => window.e2eAppInstall();
 window.openbot = api;
 

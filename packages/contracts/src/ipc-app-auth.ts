@@ -193,6 +193,20 @@ export interface HostUpdateStatus {
   restart: ScheduledUpdateRestart | null;
 }
 
+/** The part of an update that a host runs now (`host-update-progress-v1`). */
+export const HOST_UPDATE_STEPS = ["download", "prepare", "backup", "restart", "check"] as const;
+
+export type HostUpdateStep = (typeof HOST_UPDATE_STEPS)[number];
+
+/** What a host with `host-update-progress-v1` says beside its update snapshot. */
+export interface HostUpdateProgress {
+  step: HostUpdateStep | null;
+  /** An integer from 0 to 100 of the bytes of a download, or null. */
+  percent: number | null;
+  /** The seconds that the server is away in an install, from its last installs, or null. */
+  restartSeconds: number | null;
+}
+
 /** The host's update switches that an admin sets. An absent field keeps its stored value. */
 export type HostUpdateSettingsChange = Partial<Pick<UpdatePreference, "autoDownload" | "autoInstall">>;
 

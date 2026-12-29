@@ -112,6 +112,7 @@ import { HOST_PERSONALITY_ROUTES } from "@pokebots/contracts/team-protocol/host-
 import { HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_ROUTES } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TIMEZONE_ROUTES } from "@pokebots/contracts/team-protocol/host-timezone-v1";
+import { HOST_UPDATE_PROGRESS_ROUTES } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { LOCAL_SERVERS_ROUTES } from "@pokebots/contracts/team-protocol/local-servers-v1";
 import { MEMORY_REVIEW_ROUTES } from "@pokebots/contracts/team-protocol/memory-review-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@pokebots/contracts/team-protocol/model-visibility-v1";
@@ -207,6 +208,7 @@ import {
   decodeHostReleaseStatus,
   decodeHostSkillLearning,
   decodeHostTimezoneSettings,
+  decodeHostUpdateProgress,
   decodeHostUpdateStatus,
   decodeHostVaultCodes,
   decodeHostVaultImport,
@@ -253,6 +255,7 @@ import {
   type HostSetMessagingEnabledInput,
   type HostSkillLearning,
   type HostTimezoneSettings,
+  type HostUpdateProgress,
   type HostUpdateSettingsChange,
   type HostUpdateStatus,
   type InstallAgentTemplateInput,
@@ -809,6 +812,13 @@ export function getHostUpdateStatus(
       {},
     ),
   );
+}
+
+/** Only for a host with `host-update-progress-v1`. Any member can read it. */
+export function getHostUpdateProgress(
+  request: TeamApiRequest,
+): Effect.Effect<HostUpdateProgress, TeamAdminRequestError> {
+  return adminCall(() => request("POST", HOST_UPDATE_PROGRESS_ROUTES.progress, decodeHostUpdateProgress, {}));
 }
 
 /** The host starts the check and answers at once; read the status again for the outcome. */

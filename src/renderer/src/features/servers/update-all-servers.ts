@@ -3,8 +3,9 @@ import { z } from "zod";
 import { requestServerUpdate, type ServerUpdateTarget } from "./server-update-flow";
 
 /**
- * "Update all" for the joined servers. A click asks each server that the user administers, not only the
- * ones that this session knows to be out of date. A server that cannot answer keeps its request in this
+ * "Update all" for the joined servers, on desktop and web. A click asks each server that the user can
+ * update, not only the ones that this session knows to be out of date. The servers update at the same
+ * time; a member's server waits for idle agents. A server that cannot answer keeps its request in this
  * app's storage, also over the restart of the app into its own update, and is asked when it is back.
  *
  * Only the click asks a server to restart now. A repeated ask, and the ask of the app as it restarts
@@ -84,9 +85,9 @@ export function serverUpdateRequested(serverId: string): boolean {
   return requests()[serverId] !== undefined;
 }
 
-/** Asks each server that the user administers to update now. Resolves when each online one answered. */
+/** Asks each server that the user can update to update now. Resolves when each online one answered. */
 export async function updateAllServers(): Promise<void> {
-  const list = administered();
+  const list = askable();
   if (list.length === 0) return;
   const at = Date.now();
   saveRequests((current) => ({ ...current, ...Object.fromEntries(list.map((id) => [id, { at }])) }));
@@ -99,7 +100,7 @@ export async function updateAllServers(): Promise<void> {
  */
 export async function updateAllServersBeforeRestart(): Promise<void> {
   appRestarts = true;
-  const list = administered();
+  const list = askable();
   const at = Date.now();
   // A request that waits already keeps the version of its first answer.
   saveRequests((current) => ({ ...Object.fromEntries(list.map((id) => [id, { at }])), ...current }));
@@ -111,9 +112,10 @@ export async function settleServerUpdates(): Promise<void> {
   await settle(new Set());
 }
 
-function administered(): string[] {
+/** The servers that the user administers, and those where a member can ask for an update. */
+function askable(): string[] {
   return (candidates?.() ?? [])
-    .filter((candidate) => candidate.target.canManage)
+    .filter((candidate) => candidate.target.canManage || candidate.accepts)
     .map((candidate) => candidate.target.serverId);
 }
 
@@ -145,7 +147,9 @@ async function settle(clicked: ReadonlySet<string>): Promise<void> {
 async function ask(target: ServerUpdateTarget, click: boolean): Promise<void> {
   const request = readRequests()[target.serverId];
   if (!request) return;
-  const { answer, version } = await requestServerUpdate(target, click ? "timed" : "when-idle", request.version);
+  // A member can only ask for an update that waits for idle agents.
+  const mode = click && target.canManage ? "timed" : "when-idle";
+  const { answer, version } = await requestServerUpdate(target, mode, request.version);
   if (
     answer === "started" ||
     answer === "updated" ||

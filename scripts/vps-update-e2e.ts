@@ -177,6 +177,8 @@ function copies(): string[] {
 const FAKE_DOCKER = String.raw`#!/bin/bash
 F=/work/fake
 echo "$*" >>"$F/log"
+# What the state file of an app request holds at each call of the script.
+echo "$1 $(cat /work/update/status/state 2>/dev/null)" >>"$F/states"
 tagfile() { echo "$F/tags/$(printf '%s' "$1" | tr '/:' '__')"; }
 resolve() {
   if [ -f "$F/images/$1" ]; then echo "$1"; return 0; fi
@@ -267,6 +269,7 @@ case "$1" in
         fi ;;
     esac ;;
   info) echo "[name=seccomp]" ;;
+  manifest) [ -f "$F/manifest" ] || exit 1; cat "$F/manifest" ;;
 esac
 `;
 
@@ -511,6 +514,113 @@ async function overlaps(): Promise<void> {
     check(name, ok === "1", detail);
   }
   check("all overlap cases ran", cases.length === 13, `${cases.length} cases, ${result.stderr.slice(-800)}`);
+}
+
+/**
+ * The Engine API of a download with two layers of 100 and 300 bytes. It writes down what the state file
+ * holds after each line, as the app can read it then.
+ */
+const FAKE_PULL = `#!/bin/bash
+case "$*" in *--unix-socket*) ;; *) exit 1 ;; esac
+line() { echo "$1"; sleep 0.4; cat /work/update/status/state >>/work/fake/pull-states; }
+for id in aaaaaaaaaaaa bbbbbbbbbbbb; do line '{"status":"Pulling fs layer","progressDetail":{},"id":"'$id'"}'; done
+line '{"status":"Downloading","progressDetail":{"current":50,"total":100},"progress":"[=>  ]","id":"aaaaaaaaaaaa"}'
+line '{"status":"Download complete","progressDetail":{},"id":"aaaaaaaaaaaa"}'
+line '{"status":"Downloading","progressDetail":{"current":100,"total":300},"progress":"[==> ]","id":"bbbbbbbbbbbb"}'
+line '{"status":"Download complete","progressDetail":{},"id":"bbbbbbbbbbbb"}'
+`;
+
+/** A build with another database format than every build before it, so that its install makes a copy. */
+const STEPS: Image = { id: "sha256:7e57", labels: "0.73.0-custom|d4d4d4d4d|2026-11-30T08:00:00Z", schema: "73-1" };
+
+const PROGRESS = String.raw`
+export OPENBOT_VPS_UPDATE_CONFIG=/work/env DOCKER_SOCKET=/work/fake/socket PATH=/work/progress-bin:$PATH
+U=/opt/vps-update/openbot-vps-update
+F=/work/fake
+UP=/work/update
+report() { if eval "$2"; then ok=1; else ok=0; fi; printf 'CASE|%s|%s|%s\n' "$1" "$ok" "$3"; }
+record() { echo '{"at":"x","from":"a","to":"b","result":"'$1'","downtimeSeconds":'$2',"boot":null}'; }
+request() { touch $UP/requests/update-$1; $U request >>/work/progress.log 2>&1; }
+rm -f $UP/host/prepared $UP/status/state $F/pull-states
+touch $F/socket
+echo '{"SchemaV2Manifest":{"layers":[{"size":100,"digest":"sha256:aaaaaaaaaaaa0000"},{"size":300,"digest":"sha256:bbbbbbbbbbbb0000"}]}}' >$F/manifest
+
+{ record installed 40.2; record rolled-back 500.0; record installed 90.0; } >$UP/host/installs.log
+echo sha256:7e57 >$F/registry
+request stage
+report "with two installs on record there is no time estimate" "[ ! -e $UP/status/estimate ]" "$(cat $UP/status/estimate 2>/dev/null || echo none)"
+percents=$(grep -o 'downloading [0-9]*' $F/pull-states | uniq | awk '{print $2}' | paste -sd' ')
+report "a download writes the percent of the bytes that arrived" "[ '$percents' = '12 25 50 99' ]" "$percents"
+report "a finished request leaves no state" "[ ! -e $UP/status/state ]" "$(cat $UP/status/state 2>/dev/null || echo none)"
+
+record installed 61.4 >>$UP/host/installs.log
+request stage
+report "with three installs the estimate is their median, in whole seconds" "[ \"\$(cat $UP/status/estimate)\" = 62 ]" "$(cat $UP/status/estimate 2>/dev/null || echo none)"
+
+printf '#!/bin/bash\necho "rsync $(cat /work/update/status/state 2>/dev/null)" >>/work/fake/states\nexec /usr/bin/rsync "$@"\n' >/work/progress-bin/rsync
+chmod 0755 /work/progress-bin/rsync
+: >$F/states
+request install; code=$?
+steps=$(grep -o 'installing [a-z]*' $F/states | uniq | awk '{print $2}' | paste -sd' ')
+report "an install names its steps in order" "[ $code = 0 ] && [ '$steps' = 'backup restart check' ]" "exit $code, $steps"
+rm -f /work/progress-bin/rsync $F/manifest $F/socket
+`;
+
+async function progress(): Promise<void> {
+  await writeFile(
+    join(fake, "images", STEPS.id),
+    `${STEPS.labels}
+`,
+  );
+  await writeFile(
+    join(fake, "schemas", STEPS.id),
+    `${STEPS.schema}
+`,
+  );
+  await mkdir(join(work, "progress-bin"), { recursive: true });
+  await writeFile(join(work, "progress-bin", "curl"), FAKE_PULL);
+  await chmod(join(work, "progress-bin", "curl"), 0o755);
+  await writeFile(join(work, "progress.sh"), PROGRESS);
+  const result = shell("bash /work/progress.sh");
+  const cases = result.stdout.split("\n").filter((line) => line.startsWith("CASE|"));
+  for (const line of cases) {
+    const [, name = "", ok, detail = ""] = line.split("|");
+    check(name, ok === "1", detail);
+  }
+  check("all progress cases ran", cases.length === 5, `${cases.length} cases, ${result.stderr.slice(-800)}`);
+
+  // The app side, on the files that the script wrote and on the ones that an older script writes.
+  const state = join(work, "update/status/state");
+  const estimate = join(work, "update/status/estimate");
+  const paths = {
+    requests: join(work, "update/requests"),
+    state,
+    stagedReady: join(work, "update/status/staged.ready"),
+  };
+  const adapter = new HostedUpdateAdapter({ currentVersion: "0.73.0", arch: "x64", paths: { ...paths, estimate } });
+  const read = async (text: string) => {
+    shell(`echo ${JSON.stringify(text)} >/work/update/status/state && chmod 0644 /work/update/status/state`);
+    return JSON.stringify(await adapter.installProgress());
+  };
+  const readings = [await read("installing backup"), await read("downloading 37"), await read("preparing")];
+  check(
+    "the app reads the step, percent and time of the new script",
+    readings.join() ===
+      [
+        '{"step":"backup","percent":null,"restartSeconds":62}',
+        '{"step":"download","percent":37,"restartSeconds":62}',
+        '{"step":"prepare","percent":null,"restartSeconds":62}',
+      ].join(),
+    readings.join(" "),
+  );
+  shell(`rm /work/update/status/estimate`);
+  const older = [await read("installing"), await read("waiting")];
+  shell(`rm /work/update/status/state`);
+  check(
+    "the app reads the states of an older script as no step and no time",
+    older.every((value) => value === '{"step":null,"percent":null,"restartSeconds":null}'),
+    older.join(" "),
+  );
 }
 
 async function main(): Promise<void> {
@@ -1274,6 +1384,7 @@ async function main(): Promise<void> {
       JSON.stringify(restartLog.filter((line) => /^(restart|compose)/u.test(line))),
     );
     await overlaps();
+    await progress();
   } finally {
     for (const log of ["path-unit.log"])
       await writeFile(join(reportRoot, log.split("/").at(-1) ?? log), await read(join(work, log)));

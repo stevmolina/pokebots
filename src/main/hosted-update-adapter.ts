@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import type { HostUpdateProgress } from "@pokebots/contracts/ipc";
 import { compareReleaseVersions, isNewerRelease, parseReleaseVersion } from "@pokebots/contracts/release-version";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import { fetchLatestLinuxRelease } from "./host-release-service";
@@ -17,6 +18,8 @@ export interface HostedUpdatePaths {
   readonly requests: string;
   /** Root writes the step of a request here while it runs. */
   readonly state: string;
+  /** The host writes here the seconds that an install keeps the server away, from its last installs. */
+  readonly estimate?: string;
   /** The version of a complete staged release. */
   readonly stagedReady: string;
   /** The host lists here what it can do. A host with the word `update-prepare-v1` prepares an install. */
@@ -61,6 +64,7 @@ export const CONTAINER_UPDATE_PATHS: HostedUpdatePaths = {
   stagedReady: "/var/lib/openbot-update/status/staged.ready",
   capabilities: "/var/lib/openbot-update/status/capabilities",
   prepareResult: "/var/lib/openbot-update/status/prepare",
+  estimate: "/var/lib/openbot-update/status/estimate",
 };
 
 /** The host writes this file when its path unit acts on the requests of the container. */
@@ -144,6 +148,14 @@ export function isNewerServerBuild(candidate: ServerImageBuild, running: ServerI
 /** The version that the app shows for a build: "0.73.0+5dfb288b7". See `releaseBuild`. */
 export function serverBuildVersion(build: ServerImageBuild): string {
   return build.revision ? `${build.version}+${build.revision}` : build.version;
+}
+
+/** The second word of an `installing` state (`set_step` of the update scripts). */
+const INSTALL_STEPS = ["backup", "restart", "check"] as const;
+
+/** A whole number of at most `limit`, or null for any other text. */
+function wholeNumber(text: string | undefined, limit: number): number | null {
+  return text && /^\d{1,9}$/u.test(text) ? Math.min(Number(text), limit) : null;
 }
 
 interface HostedUpdateOptions {
@@ -314,6 +326,33 @@ export class HostedUpdateAdapter implements UpdateAdapter {
     }
     await rm(request, { force: true });
     return "failed";
+  }
+
+  /**
+   * The step that the host runs and the seconds that an install keeps the server away, from the files
+   * of the host. An older script writes no step and no time; a part that cannot be read is null.
+   */
+  async installProgress(): Promise<HostUpdateProgress> {
+    const [state, estimate] = await Promise.all(
+      [this.#paths.state, this.#paths.estimate].map((path) =>
+        path
+          ? readFile(path, "utf8").then(
+              (text) => text.trim(),
+              () => "",
+            )
+          : "",
+      ),
+    );
+    const [word, value] = (state ?? "").split(" ");
+    let step: HostUpdateProgress["step"] = null;
+    let percent: number | null = null;
+    if (word === "preparing") step = "prepare";
+    else if (word === "installing") step = INSTALL_STEPS.find((name) => name === value) ?? null;
+    else if (word === "downloading") {
+      step = "download";
+      percent = wholeNumber(value, 100);
+    }
+    return { step, percent, restartSeconds: wholeNumber(estimate, 3_600) || null };
   }
 
   /** Root stops this process when it takes the request. */

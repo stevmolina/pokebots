@@ -54,6 +54,8 @@ AUTO_UPDATE_UNIT=openbot-instance-auto-update
 LOCKS=/run
 # openbot-vps-update uses the same file: Docker refuses two prunes at once.
 PRUNE_LOCK_FILE=${PRUNE_LOCK_FILE:-/run/lock/openbot-image-prune.lock}
+# The Engine API reports the bytes of a download. The command line does not without a terminal.
+DOCKER_SOCKET=${DOCKER_SOCKET:-/var/run/docker.sock}
 # What update_folders writes to status/capabilities when the path unit watches `update-prepare`.
 PREPARE_CAPABILITY=update-prepare-v1
 # The app shuts down within this time after "ready".
@@ -370,6 +372,108 @@ set_state() {
   mv -f "$1.new" "$1"
 }
 
+# Progress (host-update-progress-v1), as openbot-vps-update writes it: update-status/state has the
+# step, `downloading <percent>` or `installing backup|restart|check`, and update-status/estimate the
+# seconds that the server is away in an install. An app reads the second word only after a first
+# word that it knows, so an older app reads these as before.
+
+# Names the step of the install of instance $1 that runs, when a request shows its state.
+set_step() {
+  [ ! -e "$DATA/$1/update-status/state" ] || set_state "$DATA/$1/update-status/state" "installing $2"
+}
+
+# The step of a request of instance $1 that runs while the server serves. It never takes the place of
+# an install's step, and it never makes a state file that the request removed.
+set_serving_state() {
+  (
+    flock --nonblock 9 || exit 0
+    case $(cat "$DATA/$1/update-status/state" 2>/dev/null || true) in
+      waiting | preparing | downloading*) set_state "$DATA/$1/update-status/state" "$2" ;;
+    esac
+  ) 9>"$LOCKS/$UPDATE_UNIT-$1.lock"
+}
+
+# "<short layer id> <compressed bytes>" of each layer of image $1, for every platform.
+layer_sizes() {
+  docker manifest inspect --verbose "$1" 2>/dev/null </dev/null | tr -d ' \t\n' | tr '{}' '\n\n' |
+    while IFS= read -r record; do
+      [[ $record =~ \"digest\":\"sha256:([0-9a-f]{12}) ]] || continue
+      local id=${BASH_REMATCH[1]}
+      if [[ $record =~ \"size\":([0-9]+) ]]; then echo "$id ${BASH_REMATCH[1]}"; fi
+    done
+}
+
+# Reads the progress lines of a pull and writes the percent of the bytes that arrived for instance $1.
+# $2 is the output of layer_sizes. Without the size of every layer that downloads, it writes nothing.
+report_pull() {
+  local -A size=() want=() have=()
+  local name=$1 id bytes line total got percent last=-1
+  while read -r id bytes; do size[$id]=$bytes; done <<<"$2"
+  while IFS= read -r line; do
+    [[ $line =~ \"id\":\"([0-9a-f]{12}) ]] || continue
+    id=${BASH_REMATCH[1]}
+    case $line in
+      *'"status":"Pulling fs layer"'*)
+        [ -n "${size[$id]:-}" ] || return 0
+        want[$id]=${size[$id]}
+        continue
+        ;;
+      *'"status":"Downloading"'*)
+        [[ $line =~ \"current\":([0-9]+) ]] || continue
+        have[$id]=${BASH_REMATCH[1]}
+        ;;
+      *'"status":"Download complete"'* | *'"status":"Pull complete"'*) have[$id]=${want[$id]:-0} ;;
+      *) continue ;;
+    esac
+    total=0
+    got=0
+    for id in "${!want[@]}"; do
+      total=$((total + want[$id]))
+      got=$((got + ${have[$id]:-0}))
+    done
+    [ "$total" -gt 0 ] || continue
+    percent=$((got * 100 / total))
+    [ "$percent" -le 99 ] || percent=99
+    if [ "$percent" -gt "$last" ]; then
+      last=$percent
+      set_serving_state "$name" "downloading $percent"
+    fi
+  done
+}
+
+# While a person waits for a request of instance $1, downloads its image through the Engine API, which
+# reports the bytes. The pull after it checks the image and downloads when this one could not.
+pull_with_progress() {
+  local name=$1 state=$DATA/$1/update-status/state image repository tag=latest sizes before
+  [ -e "$state" ] && [ -e "$DOCKER_SOCKET" ] && command -v curl >/dev/null || return 0
+  before=$(cat "$state")
+  image=$(instance_image "$name") || return 0
+  sizes=$(layer_sizes "$image") && [ -n "$sizes" ] || return 0
+  repository=$image
+  if [[ ${image##*/} == *:* && $image != *@* ]]; then
+    repository=${image%:*}
+    tag=${image##*:}
+  fi
+  curl --silent --fail --no-buffer --max-time 1800 --unix-socket "$DOCKER_SOCKET" -X POST \
+    "http://localhost/images/create?fromImage=$repository&tag=$tag" 8>&- 9>&- | report_pull "$name" "$sizes" || true
+  set_serving_state "$name" "$before"
+}
+
+# The median of the seconds that the last installs of instance $1 kept it away, for the time left that
+# the app shows. Fewer than three installs say too little.
+write_estimate() {
+  local status=$DATA/$1/update-status
+  local -a times
+  [ -d "$status" ] || return 0
+  mapfile -t times < <(sed -n 's/.*"result":"installed","downtimeSeconds":\([0-9]*\)\.\([0-9]\).*/\1\2/p' \
+    "$DATA/$1/installs.log" 2>/dev/null | tail -n 9 | sort -n)
+  if [ "${#times[@]}" -lt 3 ]; then
+    rm -f "${status:?}/estimate"
+    return 0
+  fi
+  set_state "$status/estimate" $(((times[${#times[@]} / 2] + 9) / 10))
+}
+
 # The version label of an image or a container. Empty when it is missing or not a release version.
 # Pokebots images add a suffix, for example 0.73.0-custom; the release version is the part before it.
 release_version() {
@@ -447,6 +551,7 @@ pull_image() {
   pull_lock
   flock 8
   prune_images
+  pull_with_progress "$1"
   compose "$1" pull --quiet || result=$?
   prune_images
   exec 8>&-
@@ -528,6 +633,7 @@ stage() {
   local name=$1
   pull_image "$name" || fail "The image of $name did not download."
   lock_instance "$name"
+  write_estimate "$name"
   publish_staged "$name"
   unlock_instance
 }
@@ -650,7 +756,7 @@ check_request() {
   lock_instance "$name"
   # An install that started meanwhile owns the state now.
   case $(cat "$status/state" 2>/dev/null || true) in
-    waiting | preparing) rm -f "${status:?}/state" ;;
+    waiting | preparing | downloading*) rm -f "${status:?}/state" ;;
   esac
   unlock_instance
   return "$result"
@@ -681,7 +787,7 @@ prepare_install() {
 # undoes an update that does not come back. With nothing staged, or when the start fails, the
 # container starts again.
 install_request() {
-  local name=$1 status=$DATA/$1/update-status result=0 keeper image old id
+  local name=$1 status=$DATA/$1/update-status result=0 keeper image old id running stopped_at
   lock_instance "$name"
   resume "$name" || return 1
   if ! has_request "$name" update-install; then return 0; fi
@@ -702,11 +808,18 @@ install_request() {
     else
       id=$(image_id "$image")
       open_install "$name" "$old" "$id"
-      if (start_image "$name" "$id"); then close_install "$name"; else result=1; fi
+      set_step "$name" restart
+      running=$(release_version "openbot-$name")
+      stopped_at=$(date +%s%3N)
+      if (start_image "$name" "$id"); then
+        close_install "$name"
+        record_install "$name" "$running" "$(release_version "$image")" installed "$stopped_at" "$stopped_at"
+      else result=1; fi
     fi
   else
     echo "Nothing newer to install for $name. Starting it again on its image."
     rm -f "${DATA:?}/${name:?}/prepared"
+    set_step "$name" restart
     if docker restart --time 60 "openbot-$name" >/dev/null 8>&- 9>&-; then close_install "$name"; else result=1; fi
   fi
   # Nothing to do after a good end.
@@ -1457,6 +1570,7 @@ record_install() {
   printf '{"at":"%s","from":"%s","to":"%s","result":"%s","downtimeSeconds":%d.%d,"boot":%s,"previousBoot":%s}\n' \
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" "$3" "$4" $((downtime / 1000)) $((downtime % 1000 / 100)) \
     "${boot:-null}" "${previous:-null}" >>"$DATA/$name/installs.log" || true
+  write_estimate "$name" || true
 }
 
 # Makes the container of instance $1 again from the image that is on the host, and checks that it comes
@@ -1492,6 +1606,7 @@ replace_container() {
     (state_check "$name") || { auto_log "$name" "a copy cannot be made, so nothing changed."; return 1; }
     open_install "$name" "$running_id"
     stopped_at=$(date +%s%3N)
+    set_step "$name" backup
     docker stop "openbot-$name" >/dev/null 8>&- 9>&- || { auto_log "$name" "did not stop, so nothing changed."; return 1; }
     (run_step "$folder/backup-status" backup state_steps "$name" "$made") || {
       if docker start "openbot-$name" >/dev/null; then close_install "$name"; fi
@@ -1509,7 +1624,8 @@ replace_container() {
   open_install "$name" "$running_id" "$pulled_id" "$final"
   started_at=$(date +%s%3N)
   stopped_at=${stopped_at:-$started_at}
-  if (start_image "$name" "$pulled_id") && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
+  set_step "$name" restart
+  if (start_image "$name" "$pulled_id") && set_step "$name" check && wait_healthy "$name" "$pulled" "$online" "${OPENBOT_UPDATE_HEALTH_TIMEOUT:-300}"; then
     close_install "$name"
     rm -f "$failed"
     auto_log "$name" "updated to $pulled."

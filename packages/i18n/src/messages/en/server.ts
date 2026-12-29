@@ -739,6 +739,7 @@ export const messages = defineMessages("server", {
   "server.update.status.ready": "{version} is downloaded.",
   "server.update.status.readyBuild": "Update ready: build {build}.",
   "server.update.status.installing": "{name} is restarting to install the update.",
+  "server.update.status.restartingLeft": "{name} is restarting to install the update, about {seconds} s left.",
   "server.update.status.upToDate": "Pokebots is up to date on {name}.",
   "server.update.status.checkFailed": "{name} could not check for updates. Try again.",
   "server.update.status.downloadFailed": "{name} could not download the update. Try again.",

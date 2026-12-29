@@ -628,6 +628,8 @@ export const messages = {
   "server.update.status.ready": "{version} 다운로드를 완료했어요.",
   "server.update.status.readyBuild": "업데이트 준비 완료: 빌드 {build}.",
   "server.update.status.installing": "업데이트를 설치하기 위해 {name}이(가) 다시 시작되고 있어요.",
+  "server.update.status.restartingLeft":
+    "{name}이(가) 업데이트를 설치하기 위해 다시 시작 중입니다. 약 {seconds}초 남았습니다.",
   "server.update.status.upToDate": "{name}의 Pokebots이 최신 버전이에요.",
   "server.update.status.checkFailed": "{name}이(가) 업데이트를 확인하지 못했어요. 다시 시도해 주세요.",
   "server.update.status.downloadFailed": "{name}이(가) 업데이트를 다운로드하지 못했어요. 다시 시도해 주세요.",

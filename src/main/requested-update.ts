@@ -12,6 +12,7 @@ import type { UpdateOperationFailure } from "./update-service";
 import { EventEmitter } from "node:events";
 import type {
   HostProviderUpdates,
+  HostUpdateProgress,
   HostUpdateSettingsChange,
   HostUpdateStatus,
   ScheduledUpdateRestart,
@@ -75,6 +76,8 @@ export interface RequestedUpdateOptions {
    * that the restart stops, and with `false` when the install fails before it stops them.
    */
   resumeAgentsAfterRestart?: (resume: boolean) => void;
+  /** The step and time left that the host of a server writes (`HostedUpdateAdapter.installProgress`). */
+  readProgress?: (() => Promise<HostUpdateProgress>) | undefined;
   preference: UpdatePreference;
   /** Stores a change and answers the whole stored preference. */
   savePreference: (change: UpdatePreferenceChange) => Effect.Effect<UpdatePreference, PreferenceFileFailure>;
@@ -130,6 +133,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
   readonly #pollMs: number;
   readonly #graceMs: number;
   readonly #resumeAgentsAfterRestart: (resume: boolean) => void;
+  readonly #readProgress: (() => Promise<HostUpdateProgress>) | null;
   #allowed: boolean;
   #autoInstall: boolean;
   #autoUpdateProviders: boolean;
@@ -173,6 +177,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
     this.#resumeAgentsAfterRestart = options.resumeAgentsAfterRestart ?? (() => undefined);
+    this.#readProgress = options.readProgress ?? null;
     this.#updater.on("status", this.#onStatus);
     this.#onStatus(this.#updater.getStatus());
   }
@@ -195,6 +200,26 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
         ? { requestedBy: schedule.requestedBy, mode: schedule.mode, waitingFor: [...schedule.waitingFor] }
         : null,
     };
+  }
+
+  /**
+   * The step that runs now, for `host-update-progress-v1`. A server's host names the step. Without
+   * it, the updater phase names a download or a restart.
+   */
+  progress(): Effect.Effect<HostUpdateProgress> {
+    const read = this.#readProgress;
+    return Effect.gen({ self: this }, function* () {
+      const host = read ? yield* Effect.promise(read) : { step: null, percent: null, restartSeconds: null };
+      const status = this.#updater.getStatus();
+      const phase = status.phase === "downloading" ? "download" : status.phase === "installing" ? "restart" : null;
+      const step = host.step ?? (this.#preparing ? "prepare" : phase);
+      const percent = host.percent ?? (step === "download" ? status.progress : null);
+      return {
+        step,
+        percent: percent === null ? null : Math.min(100, Math.max(0, Math.round(percent))),
+        restartSeconds: host.restartSeconds,
+      };
+    });
   }
 
   /** Asks the updater for a check. The answer shows the check under way; the client reads it again. */

@@ -35,6 +35,7 @@ type MockHostUpdateApi = Pick<
   | "checkForUpdate"
   | "startUpdate"
   | "cancelUpdate"
+  | "getUpdateProgress"
   | "setUpdateSettings"
   | "getProviderUpdates"
   | "setProviderUpdates"
@@ -68,6 +69,7 @@ export function createMockHostUpdate(options: MockHostUpdateOptions): MockHostUp
       return clone(release);
     },
     getUpdateStatus: async () => clone(status),
+    getUpdateProgress: async () => null,
     checkForUpdate: async () => {
       refuse();
       return clone(status);

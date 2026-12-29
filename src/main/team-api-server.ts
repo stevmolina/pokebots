@@ -248,6 +248,7 @@ import {
   type HostAppearanceEvent,
 } from "@pokebots/contracts/team-protocol/host-appearance-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/host-personality-v1";
+import { HOST_UPDATE_PROGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import {
   HOST_RESTART_EVENT,
@@ -3805,7 +3806,8 @@ export class TeamApiServer {
         if (
           capability === HOST_UPDATE_CAPABILITY ||
           capability === HOST_MEMBER_UPDATE_CAPABILITY ||
-          capability === HOST_UPDATE_TIMED_CAPABILITY
+          capability === HOST_UPDATE_TIMED_CAPABILITY ||
+          capability === HOST_UPDATE_PROGRESS_CAPABILITY
         )
           return this.#options.admin?.update !== undefined;
         if (capability === HOST_PROVIDER_UPDATE_CAPABILITY) return this.#options.admin?.providerUpdate !== undefined;

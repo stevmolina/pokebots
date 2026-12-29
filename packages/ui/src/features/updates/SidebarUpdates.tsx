@@ -14,8 +14,10 @@ import { useText } from "../../text";
  * - `restartRequired`: the app did not answer the installer. Retry checks the same build.
  * - `failed`: the last try failed; the action tries again.
  * - `retrying`: the last try failed on the network and tries again on its own; the action tries now.
- * - `updating`: a server updates; the action shows its progress.
- * - `restarting`: the server said that it restarts into an update, and is away for a moment.
+ * - `updating`: a server updates; the row names the step, and the action shows its progress.
+ * - `restarting`: the server restarts into an update and is away for a moment.
+ * - `refused`: the server does not take updates from here; no action.
+ * - `denied`: the user's role does not allow the update; no action.
  * - `offline`: the server cannot be reached and updates when it reconnects; no action.
  * - `updated`: the server installed the update in this session; no action.
  * - `current`: up to date; no action.
@@ -31,6 +33,8 @@ export type SidebarUpdateState =
   | "retrying"
   | "updating"
   | "restarting"
+  | "refused"
+  | "denied"
   | "offline"
   | "updated"
   | "current";
@@ -41,8 +45,12 @@ export interface SidebarUpdateItem {
   state: SidebarUpdateState;
   /** The full reason of a failure. The row shows a short status; this is its title and spoken text. */
   detail?: string | null | undefined;
-  /** Download progress, 0 to 100, while `preparing`. */
+  /** Download progress, 0 to 100, while `preparing` or `updating`. */
   progress?: number | null | undefined;
+  /** The step of an `updating` server, when its host says it. */
+  step?: "download" | "prepare" | "backup" | "restart" | "check" | null | undefined;
+  /** The seconds until a `restarting` server is back, when its host said how long it takes. */
+  secondsLeft?: number | null | undefined;
   /**
    * The action of the row in Details. Absent when the user cannot act: the host manages the update,
    * the role does not allow it, or nothing waits. Each server keeps its own dialog, so its
@@ -76,6 +84,8 @@ const STATUS_KEY = {
   retrying: "sidebar.updates.status.retrying",
   updating: "sidebar.updates.status.updating",
   restarting: "sidebar.updates.status.restarting",
+  refused: "sidebar.updates.status.refused",
+  denied: "sidebar.updates.status.denied",
   offline: "sidebar.updates.status.offline",
   updated: "sidebar.updates.status.updated",
   current: "sidebar.updates.status.current",
@@ -91,6 +101,16 @@ const ACTION_KEY: Partial<Record<SidebarUpdateState, AppTextKey>> = {
   restarting: "sidebar.updates.action.show",
 };
 
+const STEP_KEY = {
+  download: "sidebar.updates.step.download",
+  prepare: "sidebar.updates.step.prepare",
+  backup: "sidebar.updates.step.backup",
+  restart: "sidebar.updates.step.restart",
+  check: "sidebar.updates.step.check",
+} as const satisfies Record<NonNullable<SidebarUpdateItem["step"]>, AppTextKey>;
+
+/** The states that no action can change from here. */
+const BLOCKED_STATES = new Set<SidebarUpdateState>(["refused", "denied"]);
 const BUSY_STATES = new Set<SidebarUpdateState>(["preparing", "installing"]);
 const RUNNING_STATES = new Set<SidebarUpdateState>(["preparing", "installing", "updating", "restarting"]);
 const FAILURE_STATES = new Set<SidebarUpdateState>(["failed", "retrying", "restartRequired"]);
@@ -110,10 +130,14 @@ function UpdateRow(props: { item: SidebarUpdateItem }) {
   const { t } = useText();
   const [acting, setActing] = createSignal(false);
   const status = () => {
-    const progress = props.item.progress;
-    if (props.item.state === "preparing" && progress !== null && progress !== undefined)
+    const { state, step, progress, secondsLeft } = props.item;
+    const downloading = state === "preparing" || (state === "updating" && step === "download");
+    if (downloading && progress !== null && progress !== undefined)
       return t("sidebar.updates.status.downloading", { percent: Math.round(Math.min(100, Math.max(0, progress))) });
-    return t(STATUS_KEY[props.item.state]);
+    if (state === "updating" && step) return t(STEP_KEY[step]);
+    if (state === "restarting" && secondsLeft !== null && secondsLeft !== undefined)
+      return t("sidebar.updates.status.restartingLeft", { seconds: secondsLeft });
+    return t(STATUS_KEY[state]);
   };
   const actionKey = () => ACTION_KEY[props.item.state];
   const busy = () => acting() || BUSY_STATES.has(props.item.state);
@@ -207,8 +231,10 @@ export function SidebarUpdates(
     const first = items[0];
     if (!first) return t("sidebar.updates.status.updated");
     if (items.every((item) => item.state === "restarting")) return t("sidebar.updates.status.restarting");
+    if (items.every((item) => BLOCKED_STATES.has(item.state))) return t(STATUS_KEY[first.state]);
     if (updatingAll() || allRunning()) {
-      if (items.length === 1 && first?.state === "preparing" && first.progress != null) {
+      const downloading = first.state === "preparing" || (first.state === "updating" && first.step === "download");
+      if (items.length === 1 && downloading && first.progress != null) {
         return t("sidebar.updates.status.downloading", {
           percent: Math.round(Math.min(100, Math.max(0, first.progress))),
         });

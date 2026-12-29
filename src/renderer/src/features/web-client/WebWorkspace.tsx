@@ -28,6 +28,7 @@ import {
   decodeAgentPlanCardSettings,
   decodeAgentSpeedSettings,
   decodeHostTurnLimits,
+  type HostAdminDesktopApi,
   isIndefiniteSnooze,
   LEGACY_RESPONSE_STYLE,
   type McpSignInState,
@@ -110,6 +111,7 @@ import { HOST_PERSONALITY_CAPABILITY } from "@pokebots/contracts/team-protocol/h
 import { HOST_RELEASE_CAPABILITY } from "@pokebots/contracts/team-protocol/host-release-v1";
 import { HOST_RESTART_CAPABILITY } from "@pokebots/contracts/team-protocol/host-restart-v1";
 import { HOST_TURN_LIMITS_ROUTES } from "@pokebots/contracts/team-protocol/host-turn-limits-v1";
+import { HOST_UPDATE_PROGRESS_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-progress-v1";
 import { HOST_UPDATE_TIMED_CAPABILITY } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
 import { HOSTED_SITES_CAPABILITY } from "@pokebots/contracts/team-protocol/hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@pokebots/contracts/team-protocol/instance-transfer-chunks-v1";
@@ -180,6 +182,7 @@ import {
   getHostReleaseStatus,
   getHostSkillLearning,
   getHostTimezone,
+  getHostUpdateProgress,
   getHostUpdateStatus,
   getStorageUsage,
   listHostBackgroundProcesses,
@@ -297,7 +300,6 @@ import {
 } from "@pokebots/ui/components/search-palette-mode";
 import { MAIN_THREAD_ID } from "@pokebots/ui/features/conversation/threads/thread-types";
 import { type BuiltInId, SECOND_BRAIN_MARKETPLACE_SLUG } from "@pokebots/ui/features/marketplace/marketplace-built-ins";
-import type { SidebarUpdateItem } from "@pokebots/ui/features/updates/SidebarUpdates";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
 import { collectThreadMessageMatches, formatMessageTime, toAgentMessage } from "../../app-message-projection";
@@ -413,15 +415,21 @@ import {
 } from "../servers/server-capabilities";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
 import {
+  checkServerUpdate,
+  followsServerUpdate,
   offerServerUpdate,
   ServerUpdateDialogHost,
+  type ServerUpdateTarget,
   serverUpdateBadge,
-  serverUpdateRows,
   showServerUpdate,
-  startServerUpdate,
-  updateListedServer,
 } from "../servers/server-update-flow";
 import { isToolbarReconnectPhase, toolbarReconnectServers } from "../servers/toolbar-reconnect";
+import {
+  SERVER_UPDATE_RETRY_MS,
+  setServerUpdateCandidates,
+  settleServerUpdates,
+  updateAllServers,
+} from "../servers/update-all-servers";
 import { licenseContactUs, trackLicenseEvent } from "../settings/license-analytics";
 import type { HostClaudeAiToolsCalls } from "../settings/provider-claude-ai-tools";
 import type { HostClaudeCompactWindowCalls } from "../settings/provider-claude-compact-window";
@@ -439,6 +447,7 @@ import { createActiveThreadPreferences, sidebarMainThreadActivity } from "../sid
 import { createServerThreadSettlement, receiveThreadSettlement } from "../sidebar/sidebar-thread-settlement";
 import { ALL_MACHINES_VIEW, createSidebarTopOrders } from "../sidebar/sidebar-top-orders";
 import { isReaderAuthor } from "../team/reader-identity";
+import { serverUpdateList } from "../updates/server-update-items";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
 import { createVaultStore } from "../vault/stores/vault-store";
 import { windowNavigationStorage } from "../window/chat-window";
@@ -2213,8 +2222,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           fullCopy: instanceTransferFullCopy(),
         }
       : undefined;
-  const memberUpdateAccess = () => !serverRoleCanAdminister(server());
-  const hostUpdateCalls: HostUpdateCalls = {
+  /**
+   * The server of an update call: the opened one through this tab's connection, another one through its
+   * status connection. An update runs on a server also while the user is on another one.
+   */
+  const opened = (serverId: string | undefined) => serverId === undefined || serverId === workspace.state.host?.hostId;
+  const updateRequest = (serverId: string | undefined): TeamApiRequest => {
+    const hosts = workspace.runtime.hosts;
+    return opened(serverId) || serverId === undefined || !hosts ? hostRequest(serverId) : hosts.request(serverId);
+  };
+  const updateCapabilities = (serverId: string | undefined): readonly string[] =>
+    opened(serverId) || serverId === undefined
+      ? workspace.state.capabilities
+      : (workspace.runtime.hosts?.capabilities(serverId) ?? []);
+  const memberUpdateAccess = (serverId: string | undefined) =>
+    !serverRoleCanAdminister(untrack(servers).find((item) => (opened(serverId) ? item.active : item.id === serverId)));
+  const hostUpdateCalls: HostUpdateCalls & Pick<HostAdminDesktopApi, "getUpdateProgress"> = {
+    getUpdateProgress: async (serverId) =>
+      updateCapabilities(serverId).includes(HOST_UPDATE_PROGRESS_CAPABILITY)
+        ? runTeamEffect(getHostUpdateProgress(updateRequest(serverId)).pipe(Effect.mapError((error) => error.cause)))
+        : null,
     getReleaseStatus: async (serverId) =>
       workspace.state.capabilities.includes(HOST_RELEASE_CAPABILITY)
         ? runTeamEffect(getHostReleaseStatus(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause)))
@@ -2223,23 +2250,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       runTeamEffect(checkHostRelease(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
     getUpdateStatus: async (serverId) =>
       runTeamEffect(
-        getHostUpdateStatus(hostRequest(serverId), memberUpdateAccess()).pipe(Effect.mapError((error) => error.cause)),
+        getHostUpdateStatus(updateRequest(serverId), memberUpdateAccess(serverId)).pipe(
+          Effect.mapError((error) => error.cause),
+        ),
       ),
     checkForUpdate: async (serverId) =>
       runTeamEffect(
-        checkHostForUpdate(hostRequest(serverId), memberUpdateAccess()).pipe(Effect.mapError((error) => error.cause)),
+        checkHostForUpdate(updateRequest(serverId), memberUpdateAccess(serverId)).pipe(
+          Effect.mapError((error) => error.cause),
+        ),
       ),
     startUpdate: async (restart, serverId) =>
       runTeamEffect(
         startHostUpdate(
-          hostRequest(serverId),
+          updateRequest(serverId),
           restart,
-          memberUpdateAccess(),
-          workspace.state.capabilities.includes(HOST_UPDATE_TIMED_CAPABILITY),
+          memberUpdateAccess(serverId),
+          updateCapabilities(serverId).includes(HOST_UPDATE_TIMED_CAPABILITY),
         ).pipe(Effect.mapError((error) => error.cause)),
       ),
     cancelUpdate: async (serverId) =>
-      runTeamEffect(cancelHostUpdate(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+      runTeamEffect(cancelHostUpdate(updateRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
     setUpdateSettings: async (settings, serverId) =>
       runTeamEffect(
         setHostUpdateSettings(hostRequest(serverId), settings).pipe(Effect.mapError((error) => error.cause)),
@@ -4167,36 +4198,74 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       ...(pages.onComputers ? { computer: () => pages.onComputers?.() } : {}),
     };
   };
-  const webServerUpdateEntries = createMemo(() => {
-    const list = servers();
-    return serverUpdateRows().flatMap((row) => {
-      const target = list.find((entry) => entry.id === row.serverId);
-      if (!remoteUpdateServer(target)) return [];
-      return [
-        {
-          row,
-          item: {
-            id: row.serverId,
-            name: target?.name ?? row.name,
-            state: row.state,
-            detail: row.detail,
-            onAction:
-              row.state === "current" || row.state === "updated"
-                ? undefined
-                : (button: HTMLButtonElement) =>
-                    row.opensHere
-                      ? updateListedServer(row, serverRoleCanAdminister(target))
-                      : void openServerSettings(row.serverId, button, "updates"),
-          } satisfies SidebarUpdateItem,
-        },
-      ];
-    });
-  });
-  const webActionableServerIds = createMemo(() =>
-    webServerUpdateEntries()
-      .filter(({ row }) => row.opensHere && (row.state === "available" || row.state === "failed"))
-      .map(({ row }) => row.serverId),
+  /** The servers with the capabilities of each host: the server list gives all of them the opened host's. */
+  const updateServers = createMemo(() =>
+    servers().map((item) =>
+      item.compatibility
+        ? { ...item, compatibility: { ...item.compatibility, capabilities: [...updateCapabilities(item.id)] } }
+        : item,
+    ),
   );
+  const webServerUpdates = createMemo(() =>
+    serverUpdateList(updateServers(), (serverId, button) => void openServerSettings(serverId, button, "updates")),
+  );
+  const updateTarget = (item: ServerSummary): ServerUpdateTarget => ({
+    serverId: item.id,
+    name: item.name,
+    canManage: serverRoleCanAdminister(item),
+    timed: updateCapabilities(item.id).includes(HOST_UPDATE_TIMED_CAPABILITY),
+    calls: hostUpdateCalls,
+  });
+  setServerUpdateCandidates(() => {
+    const list = untrack(updateServers);
+    // An empty list is one that did not load yet: a saved request must wait for it.
+    if (list.length === 0) return null;
+    return list.map((item) => ({
+      target: updateTarget(item),
+      online: item.state === "online",
+      accepts: remoteUpdateServer(item) !== undefined,
+    }));
+  });
+  const reachable = () => untrack(updateServers).filter((item) => item.state === "online" && remoteUpdateServer(item));
+  // Each connection of a server reads its update once, so the list knows it before the user opens it.
+  const checkedServers = new Set<string>();
+  createEffect(
+    () =>
+      updateServers()
+        .filter((item) => item.state === "online" && remoteUpdateServer(item))
+        .map((item) => item.id),
+    (ids) => {
+      for (const id of checkedServers) if (!ids.includes(id)) checkedServers.delete(id);
+      const fresh = reachable().filter((item) => ids.includes(item.id) && !checkedServers.has(item.id));
+      for (const item of fresh) {
+        checkedServers.add(item.id);
+        // The entry offer reads the status of the server that the user enters.
+        if (!item.active) void checkServerUpdate(updateTarget(item));
+      }
+      if (fresh.length > 0) void settleServerUpdates();
+    },
+  );
+  const updateTimer = setInterval(() => {
+    void settleServerUpdates();
+    for (const item of reachable()) if (!followsServerUpdate(item.id)) void checkServerUpdate(updateTarget(item));
+  }, SERVER_UPDATE_RETRY_MS);
+  onCleanup(() => {
+    clearInterval(updateTimer);
+    setServerUpdateCandidates(null);
+  });
+  /** The connected host, and each other server, whose update the dialog host follows. */
+  const updateHostViews = () => [
+    ...workspace.hostViews(),
+    ...servers()
+      .filter((item) => !item.active)
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        online: item.state === "online",
+        restart: null,
+        version: null,
+      })),
+  ];
   const sidebarPages = (): SidebarPages => ({
     current: sidebarPage(),
     pinned: layout.railPinned(),
@@ -4256,14 +4325,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     shortcutPlatform: shortcutPlatform(),
     updates: {
       app: null,
-      servers: webServerUpdateEntries().map((entry) => entry.item),
-      actionableCount: webActionableServerIds().length,
-      onUpdateAll:
-        webActionableServerIds().length > 0
-          ? async () => {
-              await Promise.allSettled(webActionableServerIds().map((id) => startServerUpdate(id)));
-            }
-          : undefined,
+      servers: webServerUpdates().items,
+      actionableCount: webServerUpdates().actionableCount,
+      updateAllNames: webServerUpdates().askedNames,
+      onUpdateAll: webServerUpdates().actionableCount > 0 ? () => updateAllServers() : undefined,
     },
   });
   /** The settings page on screen, if any. */
@@ -5000,7 +5065,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               after={
                 <>
                   <ServerUpdateDialogHost
-                    hosts={workspace.hostViews()}
+                    hosts={updateHostViews()}
                     ownerServerId={
                       workspace.state.host?.role === "owner" && workspace.state.status === "online"
                         ? workspace.state.host.hostId

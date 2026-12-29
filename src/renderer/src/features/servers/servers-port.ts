@@ -51,6 +51,7 @@ export interface ServersPort {
     | "getBrainContext"
     | "getRoomsListening"
     | "getHomeAgentRules"
+    | "getUpdateProgress"
     | "getUpdateStatus"
     | "restartHost"
     | "rotateHostKey"

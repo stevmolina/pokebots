@@ -283,6 +283,17 @@ When the new build does not come back, it starts the old image again and does no
 again. An instance without `OPENBOT_BACKUP_DIR` updates without a copy and without a rollback. It writes the state of the request to `update-status`, which the container mounts
 read-only.
 
+### Progress of an update
+
+The host scripts write the step of a request to `update-status/state` (a container VPS: `status/state`):
+`preparing`, `downloading <percent>`, or `installing backup`, `installing restart` and `installing check`.
+The percent is the share of the image bytes that arrived, from the Engine API (`/var/run/docker.sock`).
+Without the socket, `curl` or the layer sizes, there is no percent and the pull runs as before. After
+three installs, `update-status/estimate` has the median of the seconds that the last nine installs kept
+the server away. An older app reads only the first word, and the percent after `downloading`. An app
+with an older script shows the step without a time. The app gives both to clients as
+`host-update-progress-v1`. A hosted server with `openbot-hosted-update` writes no estimate.
+
 Before an install, the app asks for a prepare while it still serves. The host checks that a newer build
 is staged and that a copy that it needs has room, and writes `ready <time>` or `failed <time>` to
 `update-status/prepare`. For 10 minutes after `ready`, a later pull does not replace the staged build.

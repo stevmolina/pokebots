@@ -580,6 +580,7 @@ export const messages = {
   "server.update.status.ready": "{version} est téléchargée.",
   "server.update.status.readyBuild": "Mise à jour prête : build {build}.",
   "server.update.status.installing": "{name} redémarre pour installer la mise à jour.",
+  "server.update.status.restartingLeft": "{name} redémarre pour installer la mise à jour, encore {seconds} s environ.",
   "server.update.status.upToDate": "Pokebots est à jour sur {name}.",
   "server.update.status.checkFailed": "{name} n’a pas pu rechercher de mises à jour. Réessayez.",
   "server.update.status.downloadFailed": "{name} n’a pas pu télécharger la mise à jour. Réessayez.",

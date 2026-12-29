@@ -5,6 +5,10 @@ import {
 } from "@pokebots/contracts/team-protocol/host-member-update-v1";
 import { HOST_RELEASE_CAPABILITY, HOST_RELEASE_ROUTES } from "@pokebots/contracts/team-protocol/host-release-v1";
 import {
+  HOST_UPDATE_PROGRESS_CAPABILITY,
+  HOST_UPDATE_PROGRESS_ROUTES,
+} from "@pokebots/contracts/team-protocol/host-update-progress-v1";
+import {
   HOST_UPDATE_TIMED_CAPABILITY,
   HOST_UPDATE_TIMED_ROUTES,
 } from "@pokebots/contracts/team-protocol/host-update-timed-v1";
@@ -49,6 +53,12 @@ export async function routeHostUpdate(
         ? admin.release.snapshot()
         : await runCauseEffect(admin.release.check()),
     );
+  }
+  // Every member can read it: it only says how far the update is (`host-update-progress-v1`).
+  if (method === "POST" && url.pathname === HOST_UPDATE_PROGRESS_ROUTES.progress) {
+    if (!admin?.update || !capabilities.has(HOST_UPDATE_PROGRESS_CAPABILITY))
+      throw new HttpError(400, sourceText("error.team.hostUpdateUnsupported"));
+    return json(200, await runCauseEffect(admin.update.progress()));
   }
   const memberRoute = MEMBER_ROUTES.has(url.pathname);
   if (method !== "POST" || (!memberRoute && !ROUTES.has(url.pathname))) return "unmatched";

@@ -666,6 +666,7 @@ export const messages = {
   "server.update.status.ready": "{version} הורד.",
   "server.update.status.readyBuild": "העדכון מוכן: build {build}.",
   "server.update.status.installing": "{name} מופעל מחדש כדי להתקין את העדכון.",
+  "server.update.status.restartingLeft": "{name} מופעל מחדש כדי להתקין את העדכון, נותרו כ־{seconds} שנ׳.",
   "server.update.status.upToDate": "Pokebots מעודכן ב-{name}.",
   "server.update.status.checkFailed": "{name} לא הצליח לבדוק עדכונים. אפשר לנסות שוב.",
   "server.update.status.downloadFailed": "{name} לא הצליח להוריד את העדכון. אפשר לנסות שוב.",

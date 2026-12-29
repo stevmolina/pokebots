@@ -5,6 +5,8 @@
  */
 
 import {
+  HOST_UPDATE_STEPS,
+  type HostUpdateProgress,
   type HostUpdateStatus,
   REMOTE_UPDATES_STATES,
   type ScheduledUpdateRestart,
@@ -52,6 +54,18 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     autoInstall: value.autoInstall,
     restart: value.restart === null ? null : decodeScheduledUpdateRestart(value.restart),
   };
+}
+
+export function decodeHostUpdateProgress(value: unknown): HostUpdateProgress {
+  if (
+    !isDynamicRecord(value) ||
+    (value.step !== null && !isOneOf(HOST_UPDATE_STEPS, value.step)) ||
+    (value.percent !== null && !isNumber(value.percent)) ||
+    (value.restartSeconds !== null && !isNumber(value.restartSeconds))
+  ) {
+    throw new Error("Invalid host update progress.");
+  }
+  return { step: value.step, percent: value.percent, restartSeconds: value.restartSeconds };
 }
 
 /** The host's "Update providers automatically" switch (`host-provider-update-v1`). */
