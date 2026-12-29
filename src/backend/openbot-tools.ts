@@ -62,6 +62,8 @@ import {
   startAgentTaskToolSchema,
   startTaskToolSchema,
   stopAgentTaskToolSchema,
+  WORKER_TAKEOVER_TOOL,
+  workerTakeoverToolSchema,
 } from "./agent-tasks/agent-tasks";
 import { RUN_CODING_TASK_TOOL, runCodingTaskToolSchema } from "./agent-tasks/remote-coding-task";
 import {
@@ -668,6 +670,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Start a sub-agent that works inside this chat (omit agentId for yourself). Give a complete brief: it has no chat history. Returns threadId when queued. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
     shape: startAgentTaskToolSchema.shape,
+  },
+  {
+    name: WORKER_TAKEOVER_TOOL,
+    description:
+      "Inspect pending browser handoffs for this chat's internal start_agent_task worker by threadId. Only after verifying the same work succeeded another way, withdraw one obsolete handoff with withdraw {handle, alternateCompletionVerified:true}. Leave uncertain requests alone. Never approves, enters credentials or stops the worker.",
+    shape: workerTakeoverToolSchema.shape,
   },
   {
     name: STOP_AGENT_TASK_TOOL,

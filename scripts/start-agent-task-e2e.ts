@@ -207,7 +207,7 @@ if (process.argv.includes("--version")) {
 }
 const log = (entry) => appendFileSync(${JSON.stringify(fakeLog)}, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const config = { config: { mcp_servers: {} }, layers: [] };
+const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: join(process.env.CODEX_HOME, "config.toml") }, version: "fixture", config: {} }] };
 const waiting = new Map();
 const held = new Map();
 const backgroundWork = new Map();
@@ -1104,6 +1104,13 @@ try {
   assert.equal((await chat(target.id, first.threadId)).activeTurnId, firstWork.turnId);
   assert.equal((await chat(target.id, second.threadId)).activeTurnId, secondWork.turnId);
   assert.equal((await chat(target.id)).activeTurnId, targetMain.turnId);
+  await send(caller.id, command("inspect-owned", "worker_takeover", { threadId: first.threadId }));
+  const inspection = (await fixtureLog("inspect-owned")).result;
+  assert.equal(inspection?.success, true, JSON.stringify(inspection));
+  assert.deepEqual(JSON.parse(inspection?.contentItems[0]?.text ?? ""), { requests: [] });
+  await send(caller.id, command("inspect-unowned", "worker_takeover", { threadId: second.threadId }));
+  assert.equal((await fixtureLog("inspect-unowned")).result?.success, false);
+  assert.equal((await chat(target.id, second.threadId)).activeTurnId, secondWork.turnId);
   report.checks.concurrentProviderSessions = true;
 
   const queued = await start("queued", "HOLD QUEUED", target.id);

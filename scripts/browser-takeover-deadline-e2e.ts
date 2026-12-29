@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, BrowserTab, ConversationSnapshot } from "@pokebots/contracts/ipc";
+import type { AgentEvent, AgentTask, BrowserTab, ConversationSnapshot } from "@pokebots/contracts/ipc";
 import { uiBlockAnswersFromResponse } from "@pokebots/contracts/ui-blocks";
+import { delegatedWork, raisedWaits, shownChatOf } from "@pokebots/team-client/chat-lineage";
 import { Effect } from "effect";
 import { AttentionRegistry } from "../src/backend/agent/attention-registry";
 import { vaultRequestFormSpec } from "../src/backend/agent/prompts";
@@ -135,7 +136,7 @@ const registry = new AttentionRegistry({
 let nextRequest = 1;
 
 /** One provider call of a takeover tool, as the tool router passes it. */
-function call(tool: "submit_secret" | "request_takeover", turnId: string, answerBeforeMs?: number) {
+function call(tool: "submit_secret" | "request_takeover", turnId: string, answerBeforeMs?: number, tabId = TAB) {
   const id = nextRequest++;
   return runCauseEffect(
     registry.surfaceBrowserTakeover(client, {
@@ -147,7 +148,7 @@ function call(tool: "submit_secret" | "request_takeover", turnId: string, answer
         callId: `call-${id}`,
         namespace: "openbot_browser",
         tool,
-        arguments: { tabId: TAB },
+        arguments: { tabId, ...(turnId === "alternate" ? { reason: "sign-in-blocked" } : {}) },
       },
       ...(answerBeforeMs === undefined ? {} : { answerBeforeMs }),
     }),
@@ -198,6 +199,7 @@ try {
     assert.equal(count("browser-takeover-resolved"), 0, "the card was closed");
     assert.equal(openCards().length, 1);
     assert.equal(openCards()[0]?.secret?.method, "password", "the card lost its password form");
+    assert.deepEqual(registry.workerTakeover(AGENT, THREAD, "turn-1"), { requests: [] });
     assert(!browserLog.includes("secret-cancelled"), "the password form was cancelled");
     return first;
   });
@@ -548,6 +550,67 @@ try {
       return { typed, same, unnamed, noSavedUsername };
     },
   );
+
+  await step("verified alternate completion withdraws only the original worker handoff", async () => {
+    const before = count("browser-takeover-requested");
+    const waiting = call("request_takeover", "alternate");
+    await cardShown(before);
+    const worker: AgentTask = {
+      id: THREAD,
+      threadId: THREAD,
+      agentId: AGENT,
+      title: "Worker",
+      origin: "agent",
+      purpose: "internal",
+      state: "running",
+      activeTurnId: "alternate",
+      outcome: null,
+      hold: null,
+      error: null,
+      progress: null,
+      queuedMessages: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      closedAt: null,
+      parent: { parentAgentId: AGENT, parentThreadId: "main", parentTaskId: null, parentTitle: null },
+    };
+    const owner = shownChatOf([worker], worker);
+    assert.deepEqual(owner, { agentId: AGENT, taskId: null });
+    const waitingOn = (task: AgentTask) =>
+      openCards().some((card) => card.threadId === task.threadId && card.agentId === task.agentId);
+    const counts = () => delegatedWork([worker], owner, { since: 0, waiting: waitingOn }).counts;
+    const needs = () => raisedWaits([worker], (task) => (waitingOn(task) ? "takeover" : undefined)).size;
+    assert.equal(needs(), 1);
+    assert.equal(counts().waiting, 1);
+    const tab = tabs[0];
+    assert.ok(tab);
+    tabs.push({ ...tab, id: "unrelated" });
+    const unrelated = call("request_takeover", "other", undefined, "unrelated");
+    await cardShown(before + 1);
+    assert.equal(registry.workerTakeover(AGENT, THREAD, "alternate")?.requests?.[0]?.signInBlocked, true);
+    const handle = registry.workerTakeover(AGENT, THREAD, "alternate")?.requests?.[0]?.handle;
+    assert.ok(handle);
+    assert.equal(registry.workerTakeover(AGENT, "another", "alternate", handle), null);
+    assert.equal(registry.workerTakeover(AGENT, THREAD, "old", handle), null);
+    assert.equal(openCards().length, 2);
+    assert.deepEqual(registry.workerTakeover(AGENT, THREAD, "alternate", handle), { withdrawn: true });
+    assert.equal(answerOf(await waiting).status, "cancelled");
+    assert.deepEqual(
+      openCards().map((card) => card.tabId),
+      ["unrelated"],
+    );
+    registry.clearForTurn(THREAD, "other", false);
+    assert.equal(answerOf(await unrelated).status, "cancelled");
+    assert.equal(needs(), 0);
+    assert.equal(counts().waiting, 0);
+    assert.equal(counts().running, 1);
+    const replacement = call("request_takeover", "alternate");
+    await cardShown(before + 2);
+    assert.equal(registry.workerTakeover(AGENT, THREAD, "alternate", handle), null);
+    assert.equal(openCards().length, 1);
+    registry.clearForTurn(THREAD, "alternate", false);
+    assert.equal(answerOf(await replacement).status, "cancelled");
+  });
 
   await writeFile(resolve(OUT, "report.json"), `${JSON.stringify({ ok: true, steps, browserLog }, null, 2)}\n`);
   process.stdout.write(`browser-takeover-deadline-e2e: ${steps.length} steps passed\n`);
