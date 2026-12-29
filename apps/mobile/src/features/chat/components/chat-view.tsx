@@ -790,7 +790,7 @@ export function ChatView({
   // The Connect card of an expired sign-in, in an agent's chat. A window around a searched message
   // does not have the newest message, so it offers nothing.
   const signIn: ChatSignIn | null =
-    target.kind === "agent" && failureAgent
+    target.kind === "agent" && failureAgent?.provider
       ? {
           serverId: target.serverId,
           agentId: target.id,

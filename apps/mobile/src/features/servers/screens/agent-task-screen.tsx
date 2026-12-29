@@ -697,10 +697,12 @@ function AgentTaskChat({
   // so the Connect card shows under it, where the agent's chat shows it.
   const failure = task?.state === "idle" && task.outcome === "failed" ? (task.error?.trim() ?? "") : "";
   const lastMessage = messages.findLast((row) => row.kind === "message" && row.author === "user");
-  const provider = task?.runtime?.provider ?? target.provider;
+  const agentProvider = serverAgents.find((item) => item.id === agentId)?.provider;
+  const provider = task?.runtime?.provider ?? agentProvider;
   const signInUnderMessage =
     lastMessage?.kind === "message" &&
     lastMessage.status === "failed" &&
+    provider !== undefined &&
     isHomeSignInExpired(failure, provider, sourceText);
   const shownMessages =
     signInUnderMessage || resent
@@ -711,36 +713,39 @@ function AgentTaskChat({
           return signInUnderMessage && row === lastMessage ? { ...row, failureReason: failure } : row;
         })
       : messages;
-  const signIn: ChatSignIn = {
-    serverId,
-    agentId,
-    taskId,
-    provider,
-    agentProvider: target.provider,
-    newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
-    hostId: (id) => id,
-    resendMode: (message) =>
-      signInResendMode({
-        isLastRow: messages.at(-1)?.id === message.id,
-        busy: Boolean(activeTurnId || pending.length || task?.queuedMessages.length),
-        own: Boolean(message.mine || !message.sender),
-        hasFiles: Boolean(message.attachments?.length),
-        canSend: canUseChatActions(server, canSend) && !closed,
-        id: signInResendId(message.id),
-      }),
-    resend: (message) => {
-      const clientMessageId = signInResendId(message.id);
-      if (!clientMessageId) return;
-      outbox.add(destination, {
-        text: message.body,
-        replyToMessageId: message.replyToMessageId ?? null,
-        files: [],
-        clientMessageId,
-      });
-      setResent({ id: message.id, reason: message.failureReason ?? failure });
-      motion.scrollToLatest();
-    },
-  };
+  // An agent whose provider this phone does not know keeps the plain error.
+  const signIn: ChatSignIn | null = !(provider && agentProvider)
+    ? null
+    : {
+        serverId,
+        agentId,
+        taskId,
+        provider,
+        agentProvider,
+        newestUserMessageId: pending.length ? null : (lastMessage?.id ?? NO_MESSAGE.id),
+        hostId: (id) => id,
+        resendMode: (message) =>
+          signInResendMode({
+            isLastRow: messages.at(-1)?.id === message.id,
+            busy: Boolean(activeTurnId || pending.length || task?.queuedMessages.length),
+            own: Boolean(message.mine || !message.sender),
+            hasFiles: Boolean(message.attachments?.length),
+            canSend: canUseChatActions(server, canSend) && !closed,
+            id: signInResendId(message.id),
+          }),
+        resend: (message) => {
+          const clientMessageId = signInResendId(message.id);
+          if (!clientMessageId) return;
+          outbox.add(destination, {
+            text: message.body,
+            replyToMessageId: message.replyToMessageId ?? null,
+            files: [],
+            clientMessageId,
+          });
+          setResent({ id: message.id, reason: message.failureReason ?? failure });
+          motion.scrollToLatest();
+        },
+      };
 
   const hold = task ? agentTaskHoldText(task, list.data?.limit ?? 1, t) : null;
   const pinsAction: MenuAction = { id: PINS_ACTION, title: t("mobile.chat.pins.title"), image: "pin" };
