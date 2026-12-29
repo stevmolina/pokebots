@@ -30,6 +30,7 @@ import { AGENT_NEW_CHAT_CAPABILITY } from "@pokebots/contracts/team-protocol/age
 import { AGENT_PLAN_CARD_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-publish-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import { AGENT_THREAD_PURPOSE_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-purpose-v1";
 import {
@@ -2193,6 +2194,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         queryClient,
         queryScope,
         capabilities: serverCapabilities.current,
+        administers: (serverId) =>
+          canAdministerServer(serversRef.current.find((server) => server.id === serverId)?.role),
         attachmentDownloads,
         largeAttachmentDownloads,
         directRooms: (input, profile) => runTeamEffect(directRoomsClient.execute(input, profile)),
@@ -3076,6 +3079,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageAgentInstructions: (serverId) => administers(serverId, AGENT_INSTRUCTIONS_CAPABILITY),
         canPublishAgent: (serverId) => administers(serverId, AGENT_PUBLISH_CAPABILITY),
         canManageProviderAccounts: (serverId) => administers(serverId, PROVIDER_ACCOUNTS_CAPABILITY),
+        canSetThreadAccount: (serverId) => administers(serverId, AGENT_THREAD_ACCOUNT_CAPABILITY),
       };
     };
     return {

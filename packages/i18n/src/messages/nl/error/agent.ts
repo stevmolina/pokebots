@@ -169,6 +169,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "De payload is langer dan {limit} tekens.",
   "error.agent.automationRateLimited":
     "Lokale scripts hebben de routines van deze agent het afgelopen uur {limit} keer uitgevoerd. Probeer het later opnieuw.",
+  "error.agent.threadAccountOnRunner":
+    "Deze chat gebruikt een eigen provideraccount dat alleen deze server heeft. Kies eerst ‘Model van de agent gebruiken’ of laat de chat op deze server.",
   "error.agent.threadProviderNeedsMoreAccess":
     'Een thread van een agent met toegang "Alleen werkruimte" kan geen andere provider gebruiken. Kies eerst "Volledige toegang" in de agentinstellingen.',
   "error.agent.workspaceOnlyMacOnly":

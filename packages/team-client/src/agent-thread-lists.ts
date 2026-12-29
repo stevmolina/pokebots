@@ -8,7 +8,7 @@ import {
   mergeAgentTasksSummariesEntry,
 } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { sourceText } from "@pokebots/i18n/source";
-import type { TeamApiRequest } from "./team-api-requests";
+import { readAgentThreadAccounts, type TeamApiRequest } from "./team-api-requests";
 
 /** The agents that change in this time go in one request. */
 const COLLECT_MS = 30;
@@ -29,6 +29,11 @@ export interface AgentThreadListRoutes {
   page(request: AgentTasksSummariesRequest): Promise<AgentTasksSummaries>;
   /** The list of one agent on the older routes, with the read marks when the answer has them. */
   list(agentId: string): Promise<{ snapshot: AgentTasksSnapshot; reads?: readonly AgentTaskReadState[] }>;
+  /**
+   * The request for the accounts that threads chose, or null when the host does not serve
+   * `agent-thread-account-v1` or this member is no owner or admin. Read at each request.
+   */
+  accounts?(): TeamApiRequest | null;
   /** The read marks of one agent on their own route. */
   reads(agentId: string): Promise<readonly AgentTaskReadState[]>;
 }
@@ -43,6 +48,8 @@ export function readAgentTasksSummaries(
     ...(cursor !== undefined && { cursor }),
   });
 }
+
+type ThreadList = Awaited<ReturnType<AgentThreadListRoutes["list"]>>;
 
 interface Answer {
   snapshot?: AgentTasksSnapshot;
@@ -157,7 +164,7 @@ export class AgentThreadLists {
   #sendOne(agentId: string, read: AgentRead): void {
     this.#started(agentId, read);
     const answer: Promise<Answer> = read.listed
-      ? this.#routes.list(agentId)
+      ? this.#routes.list(agentId).then(async (list) => (await this.#withAccounts([list]))[0] ?? list)
       : this.#routes.reads(agentId).then((reads) => ({ reads }));
     answer.then(
       (value) => this.#finish(agentId, read, value),
@@ -185,7 +192,7 @@ export class AgentThreadLists {
           agentIds: [...(after === undefined ? [] : [after]), ...sent.keys()],
           ...(after === undefined ? {} : { cursor: after }),
         });
-        this.#takePage(sent, page);
+        this.#takePage(sent, page, await this.#withAccounts(page.agents.map(mergeAgentTasksSummariesEntry)));
         cursor = page.nextCursor;
       } catch (error) {
         for (const [agentId, read] of sent) this.#fail(agentId, read, error);
@@ -197,15 +204,16 @@ export class AgentThreadLists {
   }
 
   /** Takes the agents of a page out of `sent`. The agents after the page wait again, behind the new reads. */
-  #takePage(sent: Map<string, AgentRead>, page: AgentTasksSummaries): void {
+  #takePage(sent: Map<string, AgentRead>, page: AgentTasksSummaries, lists: readonly ThreadList[]): void {
     const covered = [...sent.keys()];
     const end = page.nextCursor === undefined ? covered.length : covered.indexOf(page.nextCursor) + 1;
     if (end === 0) throw new Error(sourceText("error.remote.invalidData"));
-    for (const entry of page.agents) {
-      const read = sent.get(entry.agentId);
+    for (const list of lists) {
+      const { agentId } = list.snapshot;
+      const read = sent.get(agentId);
       if (!read) continue;
-      sent.delete(entry.agentId);
-      this.#finish(entry.agentId, read, mergeAgentTasksSummariesEntry(entry));
+      sent.delete(agentId);
+      this.#finish(agentId, read, list);
     }
     for (const agentId of page.omitted) {
       const read = sent.get(agentId);
@@ -234,6 +242,17 @@ export class AgentThreadLists {
       }
     }
     sent.clear();
+  }
+
+  /** The lists with the accounts that threads chose. Without them, the threads still show. */
+  async #withAccounts<List extends ThreadList>(lists: readonly List[]): Promise<readonly List[]> {
+    const request = this.#routes.accounts?.();
+    if (!request) return lists;
+    try {
+      return await readAgentThreadAccounts(request, lists);
+    } catch {
+      return lists;
+    }
   }
 
   #started(agentId: string, read: AgentRead): void {

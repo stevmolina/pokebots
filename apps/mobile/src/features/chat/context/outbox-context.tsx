@@ -319,9 +319,11 @@ async function deliverTaskMessage(
           // A model picked for this new thread goes with its start, on a host that keeps it.
           const runtime = workspace.canSetThreadRuntime(serverId) ? draftThreadRuntime(serverId, agentId) : undefined;
           const pick = target.runOn ?? HOME_MACHINE_ID;
-          const runOn = workspace.canChooseSessionMachine(serverId)
-            ? runOnOf(draftMachineId(pick, workspace.canAutoPlaceSession(serverId)))
-            : null;
+          // An account is signed in on the server, so a thread with its own account starts there.
+          const runOn =
+            !runtime?.providerAccountId && workspace.canChooseSessionMachine(serverId)
+              ? runOnOf(draftMachineId(pick, workspace.canAutoPlaceSession(serverId)))
+              : null;
           const task = await workspace.startAgentTask(
             { ...input, ...(runtime ? { runtime } : {}), ...(runOn ? { runOn } : {}) },
             serverId,

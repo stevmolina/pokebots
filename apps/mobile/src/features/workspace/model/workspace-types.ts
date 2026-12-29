@@ -1263,6 +1263,11 @@ export interface MobileWorkspaceContextValue {
    */
   canSetThreadRuntime: (serverId: string) => boolean;
   /**
+   * True for an owner or admin of a host that advertises `agent-thread-account-v1`: a thread can run on
+   * its own account of a provider. The host checks the role again.
+   */
+  canSetThreadAccount: (serverId: string) => boolean;
+  /**
    * True when the host advertises `agent-thread-placement-v1`: a session can run its agent process on
    * another machine. The phone only chooses; it never runs a session.
    */
@@ -1348,7 +1353,7 @@ export interface MobileWorkspaceContextValue {
   controlAgentTask: (action: "stop" | "close" | "reopen", input: AgentTaskInput, serverId: string) => Promise<void>;
   /** Renames a thread. The title then no longer follows its first message. */
   renameAgentThread: (input: AgentTaskInput & { title: string }, serverId: string) => Promise<void>;
-  /** Sets the provider, model and effort of one thread, or returns it to its agent. Needs `canSetThreadRuntime`. */
+  /** Sets the provider, model and effort of one thread, or returns it to its agent. Needs `canSetThreadRuntime`, and `canSetThreadAccount` for an account. */
   updateAgentTaskRuntime: (input: UpdateAgentTaskRuntimeInput, serverId: string) => Promise<void>;
   /** The machines that can run a session of this agent, with the home first. Needs `canChooseSessionMachine`. */
   loadSessionMachines: (agentId: string, serverId: string) => Promise<SessionMachines>;
@@ -1591,7 +1596,8 @@ type ServerCheckKey =
   | "canManageBackgroundProcesses"
   | "canManageAgentInstructions"
   | "canPublishAgent"
-  | "canManageProviderAccounts";
+  | "canManageProviderAccounts"
+  | "canSetThreadAccount";
 
 export type ServerChecks = Pick<MobileWorkspaceContextValue, ServerCheckKey>;
 

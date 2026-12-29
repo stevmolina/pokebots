@@ -4,6 +4,7 @@ import {
   type AgentEvent,
   type AgentTask,
   AUTO_MACHINE_ID,
+  changedThreadAccount,
   type ThreadSettlementPatch,
   type ThreadSettlementState,
 } from "@pokebots/contracts/ipc";
@@ -381,7 +382,16 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
   };
   /** The model change that waits for the end of the running turn. The host can undo one that it has. */
   const pendingRuntimeControl = (task: AgentTask | null): Partial<ThreadRuntimeControl> => {
-    if (!task) return {};
+    if (!task) {
+      const chosen = starting ? starting.runtime : tabs.draftRuntime(agentId);
+      if (!chosen) return {};
+      return {
+        onInherit: () => {
+          if (starting) tabs.setStartRuntime(starting.id, null);
+          else tabs.setDraftRuntime(agentId, null);
+        },
+      };
+    }
     const pending = tasks.pendingTaskRuntime(task);
     return {
       ...(pending === undefined ? {} : { pending }),
@@ -553,8 +563,19 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
         ? {
             current: open ? tasks.taskRuntime(open) : starting ? starting.runtime : tabs.draftRuntime(agentId),
             ...pendingRuntimeControl(open),
-            onChange: async (runtime) => {
-              if (open) return tasks.updateTaskRuntime({ agentId, taskId: open.id, ...runtime });
+            // An account is signed in on the server, so a thread on another machine cannot use it.
+            accountChoice: tasks.accountSettable() && (!open || tasks.placements.runOn(agentId, open.id) === null),
+            onChange: async (choice) => {
+              if (open) return tasks.updateTaskRuntime({ agentId, taskId: open.id, ...choice });
+              const { provider, model, reasoningEffort } = choice;
+              const account = changedThreadAccount(
+                {
+                  provider,
+                  ...(choice.providerAccountId === undefined ? {} : { providerAccountId: choice.providerAccountId }),
+                },
+                starting ? starting.runtime : tabs.draftRuntime(agentId),
+              );
+              const runtime = { provider, model, reasoningEffort, ...(account ? { providerAccountId: account } : {}) };
               if (starting) tabs.setStartRuntime(starting.id, runtime);
               else tabs.setDraftRuntime(agentId, runtime);
               return true;

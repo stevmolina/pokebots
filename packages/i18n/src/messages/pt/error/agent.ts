@@ -160,6 +160,8 @@ export const messages = {
   "error.agent.automationPayloadTooLong": "O payload tem mais de {limit} caracteres.",
   "error.agent.automationRateLimited":
     "Scripts locais executaram as rotinas deste agente {limit} vezes na última hora. Tente de novo mais tarde.",
+  "error.agent.threadAccountOnRunner":
+    "Este chat usa a própria conta do provedor, que só este servidor tem. Escolha primeiro “Usar o modelo do agente” ou mantenha o chat neste servidor.",
   "error.agent.threadProviderNeedsMoreAccess":
     "Uma conversa lateral de um agente com acesso «Somente espaço de trabalho» não pode usar outro provedor. Escolha primeiro «Acesso total» nas configurações do agente.",
   "error.agent.workspaceOnlyMacOnly":

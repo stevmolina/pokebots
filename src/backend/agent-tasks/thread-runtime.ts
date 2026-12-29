@@ -1,11 +1,17 @@
-import { type AgentSummary, type AgentTaskRuntime, isAgentTaskRuntime } from "@pokebots/contracts/ipc";
+import {
+  type AgentSummary,
+  type AgentTaskRuntime,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  isAgentTaskRuntime,
+} from "@pokebots/contracts/ipc";
+import { isString } from "@pokebots/contracts/runtime-values";
 import { sessionRunOn } from "../agent-threads/session-placement";
 import { cachedStatement } from "../database/statement-cache";
 import type { OpenBotDatabase } from "../openbot-database";
 
 /**
  * The provider, model and effort that a side thread picked for itself, or null when the thread follows
- * its agent. Read from `projection_agent_threads` (migration 66). A stored value that no longer decodes,
+ * its agent. Read from `projection_agent_threads` (migrations 66 and 71). A stored value that no longer decodes,
  * such as a provider that this build does not know, reads as null: the thread then follows its agent
  * and the person can pick again.
  */
@@ -13,10 +19,15 @@ export function threadRuntime(database: OpenBotDatabase, threadId: string | null
   if (threadId === null) return null;
   const row = cachedStatement(
     database.connection,
-    "SELECT provider, model, reasoning_effort FROM projection_agent_threads WHERE thread_id = ?",
+    "SELECT provider, model, reasoning_effort, provider_account_id FROM projection_agent_threads WHERE thread_id = ?",
   ).get(threadId);
   if (!row || row.provider === null || row.provider === undefined) return null;
-  const runtime = { provider: row.provider, model: row.model, reasoningEffort: row.reasoning_effort };
+  const runtime = {
+    provider: row.provider,
+    model: row.model,
+    reasoningEffort: row.reasoning_effort,
+    ...(row.provider_account_id === null ? {} : { providerAccountId: row.provider_account_id }),
+  };
   return isAgentTaskRuntime(runtime) ? runtime : null;
 }
 
@@ -26,7 +37,8 @@ export function threadRuntime(database: OpenBotDatabase, threadId: string | null
  *
  * Fast mode, the provider account, a queued runtime change and a usage-limit return belong to the
  * agent's own runtime. A thread on another provider drops the fast tier and the account, as a provider
- * change of the agent does; a thread on another model of the same provider keeps both.
+ * change of the agent does; a thread on another model of the same provider keeps both. A thread that
+ * chose its own account runs on that account and no other (`threadAccountOf`).
  */
 export function agentWithThreadRuntime<Agent extends AgentSummary>(
   agent: Agent,
@@ -38,6 +50,7 @@ export function agentWithThreadRuntime<Agent extends AgentSummary>(
     runtime.provider === agent.provider
       ? {}
       : { fastMode: undefined, ultrafast: undefined, providerAccountId: undefined };
+  const threadAccount = runtime.providerAccountId;
   return {
     ...agent,
     provider: runtime.provider,
@@ -45,7 +58,31 @@ export function agentWithThreadRuntime<Agent extends AgentSummary>(
     reasoningEffort: runtime.reasoningEffort,
     pendingRuntime: undefined,
     ...dropped,
+    ...(threadAccount === undefined
+      ? {}
+      : {
+          providerAccountId: threadAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? undefined : threadAccount,
+          threadAccount,
+        }),
   };
+}
+
+/**
+ * The provider account that a side thread chose for itself, laid over this agent by
+ * `agentWithThreadRuntime`, or null. Its turns run on a process of that account, apart from the process
+ * of its agent, and fail when the account is gone: they never use another account.
+ */
+export function threadAccountOf(agent: AgentSummary): string | null {
+  return "threadAccount" in agent && isString(agent.threadAccount) ? agent.threadAccount : null;
+}
+
+/**
+ * The slot of the process that runs this agent. An agent has one, and each account that its side threads
+ * chose has one more, so two threads on two accounts run at the same time and none stops the other.
+ */
+export function processSlot(agent: AgentSummary): string {
+  const account = threadAccountOf(agent);
+  return account === null ? agent.id : [agent.id, agent.provider, account].join("\u0000");
 }
 
 /**

@@ -2270,6 +2270,19 @@ export class ThreadLifecycle {
   }, Effect.uninterruptible);
 
   /**
+   * Closes a provider session in the process that has it open, and keeps its history. Another process of
+   * the same account can then resume it.
+   */
+  readonly releaseLoadedSession = Effect.fn("ThreadLifecycle.releaseLoadedSession")(function* (
+    this: ThreadLifecycle,
+    externalThreadId: string,
+  ) {
+    const client = this.#conversation.openClientFor(externalThreadId);
+    this.#conversation.unloadThread(externalThreadId);
+    if (client) yield* this.#releaseProviderSession(externalThreadId, client, true);
+  }, Effect.uninterruptible).bind(this);
+
+  /**
    * Tells the client to close one provider session, and does not wait for it. The callers are the
    * synchronous settings paths, and the close talks to a child process; the routing entries are
    * dropped either way, so the next turn starts a new session whatever the old one answers.

@@ -86,6 +86,7 @@ import {
   type ConversationTurnTrace,
   type CustomAgentSummary,
   type CustomProviderSummary,
+  changedThreadAccount,
   composedCustomModelId,
   createMcpServerId,
   DEFAULT_AGENT_ACCESS,
@@ -3809,14 +3810,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           (agent && isKnownAgentProvider(agent.provider)
             ? { provider: agent.provider, model: agent.model, reasoningEffort: agent.reasoningEffort }
             : undefined);
+        const account = changedThreadAccount(input, task.runtime);
         const runtime =
           input.inherit || !base
             ? null
             : {
-                ...base,
-                ...(input.provider ? { provider: input.provider } : {}),
-                ...(input.model ? { model: input.model } : {}),
-                ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
+                provider: input.provider ?? base.provider,
+                model: input.model ?? base.model,
+                reasoningEffort: input.reasoningEffort ?? base.reasoningEffort,
+                ...(account ? { providerAccountId: account } : {}),
               };
         if (task.activeTurnId) task.pendingRuntime = runtime;
         else {

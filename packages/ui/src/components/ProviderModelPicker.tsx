@@ -58,7 +58,7 @@ import { ContentExitMotion } from "@pokebots/ui/menu-motion";
 import { cx } from "@pokebots/ui/utils";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
-import { formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
+import { accountUsageProviderRows, formatUsageReset, usageWindowLabel } from "../features/account/account-usage-view";
 import { currentText, type TextValue, useText } from "../text";
 import { createScrollFades } from "./createScrollFades";
 import { findModelOption, isApiKeyAccount, providerAccountName } from "./provider-accounts";
@@ -148,6 +148,13 @@ interface ProviderModelPickerProps {
   accountChoice?: boolean;
   /** The agent's account. Absent or unknown means the provider's own sign-in. */
   providerAccountId?: string | null | undefined;
+  /**
+   * The picker chooses the account of one side thread, and `providerAccountId` is the thread's own one.
+   * It gives the account that a thread without its own one uses on a provider. Each account then has an
+   * entry, also beside the entry of a pool. `onChange` names the own sign-in by its id, and null returns
+   * the account to the agent.
+   */
+  threadAccount?: ((provider: AgentProviderId) => string) | undefined;
   /**
    * The plan readings that the Usage rings show. A model that a spent window limits gets a mark;
    * without a reading, no model does. The picker does not ask the provider again.
@@ -282,7 +289,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const railAccounts = (rail: RailId): readonly ProviderAccountStatus[] => {
     if (!props.accountChoice || rail === CUSTOM_RAIL) return [];
     const accounts = props.agentStatus?.providers?.find((status) => status.id === rail)?.accounts ?? [];
-    if (railPool(rail)) return accounts.filter((account) => isApiKeyAccount(account.id, rail));
+    if (railPool(rail) && !props.threadAccount) return accounts.filter((account) => isApiKeyAccount(account.id, rail));
     return accounts.length > 1 ? accounts : [];
   };
   const railKeys = createMemo<RailKey[]>(() =>
@@ -290,7 +297,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
       const accounts = railAccounts(rail);
       if (!accounts.length || rail === CUSTOM_RAIL) return [rail];
       const keys = accounts.map((account) =>
-        account.id === DEFAULT_PROVIDER_ACCOUNT_ID ? rail : (`${rail}:${account.id}` as const),
+        // With a pool the provider's own entry is the pool, so a thread's own sign-in gets a key.
+        account.id === DEFAULT_PROVIDER_ACCOUNT_ID && !railPool(rail) ? rail : (`${rail}:${account.id}` as const),
       );
       return railPool(rail) ? [rail, ...keys] : keys;
     }),
@@ -301,12 +309,24 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
    */
   const chosenAccount = (provider: AgentProviderId, accountId: string | null): string | null | undefined => {
     if (!railAccounts(provider).length) return undefined;
+    const inherited = props.threadAccount?.(provider);
+    if (inherited !== undefined) {
+      if (accountId !== null || !railPool(provider)) return accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+      // The pool entry follows the agent. An agent on an API key is not in the pool, so name the pool's pick.
+      return isApiKeyAccount(inherited, provider) ? (railPool(provider)?.inUse ?? DEFAULT_PROVIDER_ACCOUNT_ID) : null;
+    }
     const keepsPoolPick = railPool(provider) && accountId === null && currentAccount() === null;
     return keepsPoolPick ? undefined : accountId;
   };
   /** The agent's account when the rail lists it; otherwise the provider's own sign-in. */
   const currentAccount = (): string | null => {
-    const id = props.providerAccountId;
+    const own = props.providerAccountId;
+    const inherited = props.threadAccount?.(props.provider);
+    const pooled = railPool(props.provider) !== null;
+    // A thread that follows an agent in the pool shows the pool, not the account that the pool picked.
+    if (inherited !== undefined && pooled && !own && !isApiKeyAccount(inherited, props.provider)) return null;
+    const id = own ?? inherited;
+    if (id === DEFAULT_PROVIDER_ACCOUNT_ID && !pooled) return null;
     return id && railAccounts(props.provider).some((account) => account.id === id) ? id : null;
   };
   const customIds = createMemo(() => customProviderIds(props.customProviders ?? []));
@@ -393,6 +413,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   const entryAccount = (key: RailKey) => {
     const rail = railOf(key);
     const accounts = railAccounts(rail);
+    // The entry of a pool stands for all its accounts.
+    if (key === rail && railPool(rail)) return null;
     const id = key === rail ? DEFAULT_PROVIDER_ACCOUNT_ID : key.slice(rail.length + 1);
     const index = accounts.findIndex((account) => account.id === id);
     const account = accounts[index];
@@ -522,6 +544,19 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     );
     // An account on credits keeps working, so its model is not stopped.
     return spent?.covers && !spent.onCredits ? spent.window : undefined;
+  };
+  const usageRows = createMemo(() =>
+    props.threadAccount && open() && props.accountUsage ? accountUsageProviderRows(props.accountUsage, [], text) : [],
+  );
+  /** What is left of each plan window of an account entry, or of the account that a pool uses. */
+  const entryUsageLeft = (key: RailKey): string => {
+    const rail = railOf(key);
+    const account = key === rail ? railPool(rail)?.inUse : key.slice(rail.length + 1);
+    const accountId = account && account !== DEFAULT_PROVIDER_ACCOUNT_ID ? account : null;
+    const windows = usageRows().find((row) => row.provider === rail && row.accountId === accountId)?.windows ?? [];
+    return windows
+      .map((window) => t("account.usage.row.window", { window: window.label, percent: window.remainingPercent }))
+      .join(" · ");
   };
   /** The spent window of each model of a rail entry, in the order of the models. */
   const entrySpentWindows = (key: RailKey): (AccountUsageWindow | undefined)[] => {
@@ -934,10 +969,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
           {(key) => {
             const provider = railOf(key);
             const account = () => entryAccount(key);
-            const accountId = () => {
-              const id = account()?.account.id;
-              return id && id !== DEFAULT_PROVIDER_ACCOUNT_ID ? id : null;
-            };
+            const accountId = () => (key === provider ? null : (account()?.account.id ?? null));
             const status = () => entryStatus(key);
             const models = createMemo(() =>
               pickerModels(entryModelOptions(key), props.customProviders).map((model) =>
@@ -1246,6 +1278,17 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                 </div>
                 {/* A box of its own only in the composer, beside the reasoning column. */}
                 <div class="provider-model-main">
+                  {/* A thread chooses between accounts, so the panel names the account and what is left of its plan. */}
+                  <Show when={props.threadAccount && railAccounts(provider).length > 0}>
+                    <div class="provider-model-account">
+                      <Show when={composer()}>
+                        <strong>{entryName(key)}</strong>
+                      </Show>
+                      <Show when={account() ? entryUsageLeft(key) : railSummary(key, status())}>
+                        {(line) => <span>{line()}</span>}
+                      </Show>
+                    </div>
+                  </Show>
                   {/* The heading is hidden in the composer, so its limit chip shows here, under the search. */}
                   <Show when={composer() && headingSpent()}>
                     {(window) => (

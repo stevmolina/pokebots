@@ -9,6 +9,7 @@ import { AGENT_SPEED_ROUTES } from "@pokebots/contracts/team-protocol/agent-spee
 import { AGENT_TASKS_SUMMARIES_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_SUMMARY_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-summary-v1";
 import { AGENT_TASKS_ROUTES } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_BRANCHES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_LINEAGE_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-lineage-v1";
 import { AGENT_THREAD_PAGES_ROUTES } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
@@ -91,6 +92,7 @@ const BULK_POST_PATHS: ReadonlySet<string> = new Set([
   AGENT_THREAD_PURPOSE_ROUTES.list,
   AGENT_THREAD_REQUESTS_ROUTES.list,
   AGENT_THREAD_RUNTIME_ROUTES.list,
+  AGENT_THREAD_ACCOUNT_ROUTES.list,
   AGENT_THREAD_QUEUE_ROUTES.list,
   AGENT_THREAD_PLACEMENT_ROUTES.machines,
   SESSION_RUNNER_V2_ROUTES.machinesV2,

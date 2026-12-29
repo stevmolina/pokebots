@@ -48,6 +48,7 @@ interface PhoneTaskHost {
   request: TeamApiRequest;
   teamApi: () => TeamApiRequest;
   capabilities: ReadonlyMap<string, readonly string[]>;
+  administers: () => boolean;
 }
 const {
   createHostRequestActions,
@@ -113,6 +114,7 @@ for (const bundled of [true, false]) {
       request,
       teamApi: () => request,
       capabilities: new Map([["srv", supported]]),
+      administers: () => true,
     });
     const [result, reads] = await Promise.all([
       actions.loadAgentTasks(agentId, "srv"),
@@ -163,6 +165,7 @@ const { actions: phone } = createHostRequestActions({
   request,
   teamApi: () => request,
   capabilities: new Map([["srv", TEAM_CURRENT_CAPABILITIES]]),
+  administers: () => true,
 });
 const summaryOf = (agent: string, title: string, unreadCount: number) => ({
   snapshot: { agentId: agent, tasks: [{ ...task, agentId: agent, title }], limit: 4 },

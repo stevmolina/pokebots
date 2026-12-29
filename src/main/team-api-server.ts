@@ -70,6 +70,7 @@ import { AGENT_TASK_SUBAGENTS_CAPABILITY } from "@pokebots/contracts/team-protoc
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-task-ui-blocks-v1";
 import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
 import { AGENT_TASKS_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_HOME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-home-v1";
@@ -446,6 +447,7 @@ import { routeAgentSessionSettings } from "./team-api/route-agent-session-settin
 import { routeAgentSteerWaits } from "./team-api/route-agent-steer-waits";
 import { routeAgentTasks } from "./team-api/route-agent-tasks";
 import { routeAgentTasksSummaries } from "./team-api/route-agent-tasks-summaries";
+import { routeAgentThreadAccount } from "./team-api/route-agent-thread-account";
 import { routeAgentThreadLineage } from "./team-api/route-agent-thread-lineage";
 import { routeAgentThreadPlacement } from "./team-api/route-agent-thread-placement";
 import { routeAgentThreadPurpose } from "./team-api/route-agent-thread-purpose";
@@ -1855,6 +1857,7 @@ export class TeamApiServer {
       if ((await routeAgentThreadReads(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadFiles(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadRuntime(context, agentTasks, hidden)) === "handled") return;
+      if ((await routeAgentThreadAccount(context, agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadPlacement(context, agentTasks, this.#options.sessionRunners, hidden)) === "handled")
         return;
       if ((await routeAgentThreadReplies(context, agentTasks, hidden)) === "handled") return;
@@ -3704,6 +3707,9 @@ export class TeamApiServer {
           return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_RUNTIME_CAPABILITY || capability === AGENT_THREAD_PENDING_RUNTIME_CAPABILITY)
           return this.#options.agentTasks !== undefined;
+        // It names provider accounts, which `provider-accounts-v1` lists.
+        if (capability === AGENT_THREAD_ACCOUNT_CAPABILITY)
+          return this.#options.agentTasks !== undefined && this.#options.providerAccounts !== undefined;
         if (capability === ARTIFACT_REQUEST_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === MESSAGE_QUEUE_ONLY_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REPLIES_CAPABILITY) return this.#options.agentTasks !== undefined;

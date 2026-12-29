@@ -1,4 +1,5 @@
 import { AGENT_TASKS_SUMMARIES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-tasks-summaries-v1";
+import { AGENT_THREAD_ACCOUNT_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-account-v1";
 import { AGENT_THREAD_PAGES_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_PENDING_RUNTIME_CAPABILITY } from "@pokebots/contracts/team-protocol/agent-thread-pending-runtime-v1";
 import {
@@ -13,6 +14,7 @@ import { createMemo, untrack } from "solid-js";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
 import { useAllMachines } from "../servers/all-machines-context";
+import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { agentTasksPort } from "./agent-tasks-port";
 import { createAgentTasks } from "./agent-tasks-state";
@@ -55,6 +57,7 @@ const AgentTasks = createSimpleContext({
       purposed: () => local() || activeServerSupportsCapability(AGENT_THREAD_PURPOSE_CAPABILITY),
       listsPaged: () => !local() && activeServerSupportsCapability(AGENT_TASKS_SUMMARIES_CAPABILITY),
       runtimeSettable: () => local() || activeServerSupportsCapability(AGENT_THREAD_RUNTIME_CAPABILITY),
+      accountSettable: () => local() || serverCanAdminister(activeServer(), AGENT_THREAD_ACCOUNT_CAPABILITY),
       placeable: () => local() || activeServerSupportsCapability(AGENT_THREAD_PLACEMENT_CAPABILITY),
       autoPlaceable: () => local() || activeServerSupportsCapability(AGENT_THREAD_AUTO_CAPABILITY),
       // A server switch or reconnect reads the lists again, and so does a start of the agent.
