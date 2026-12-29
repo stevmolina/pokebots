@@ -16,10 +16,11 @@ passes. Automated reviews are background feedback.
    Run `bun run check:prepush` before the push: it runs knip only when the change can fail it,
    and it skips knip otherwise. Fix what it reports.
    Right before the push, run `git fetch && git rebase origin/main` and fix conflicts there.
-   Keep the PR to one small change.
+   Use one PR per task, not one per small change.
 3. Push the branch with `git push -u origin HEAD`. Use the existing PR or open one against
    `main`. Use `.github/PULL_REQUEST_TEMPLATE.md`. Name the affected areas, verification,
    model and harness. Link the PR in T3 when the tool is available.
+   Do not open a draft after the user's go. A review that cannot run does not hold the PR.
    Before you edit a shared file (CI, contracts, a shared service), claim the area in the
    project room.
 4. Read the PR state, mergeability and head SHA with

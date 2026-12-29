@@ -447,7 +447,15 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
 
 ### Landing a PR
 
-- One small PR per change. Split a large change before you open it.
+- One PR per task. Put related small changes in it: each PR runs CI again, and PRs of one task
+  conflict with each other. Split only parts that must ship at different times.
+- After the developer's go, do not open or keep a draft. A draft skips the slow tests, so they start
+  only when it is ready. If a part waits for a login, a key or a device, ship the rest without it.
+- A review that cannot run (no quota, no answer in 10 minutes) does not hold a PR. Review the diff
+  yourself and merge.
+- Low-risk PRs merge after the quick checks; the slow tests run on `main`. Sensitive paths run all
+  tests first ([needs-slow-tests.sh](.github/scripts/needs-slow-tests.sh)). Run the test of the
+  code you changed before the push.
 - Right before you push, run `git fetch && git rebase origin/main`. Fix conflicts there, not
   after CI starts.
 - Turn on auto-merge (`gh pr merge <pr> --squash --auto`) as soon as the PR opens.
@@ -456,6 +464,7 @@ app (`/Applications/Pokebots.app`), which `electron-builder.custom.yml` builds. 
 - Before you edit a shared file (CI, contracts, a shared service), claim the area in the
   project room, so two agents do not edit it at once.
 - If `main` turns red after your merge, the Revert a red main merge workflow reruns the
-  failed jobs once and then opens a revert PR. Land your fix as a new PR. A test that fails
+  failed jobs once and then opens a revert PR, or a `Main is red` issue when some merges can be
+  the cause. If the issue names your PR, fix it. Land your fix as a new PR. A test that fails
   twice on `main` is quarantined: skip it with a TODO and a linked issue (see
   [Flaky E2E tests](docs/development-checks.md#flaky-e2e-tests)).

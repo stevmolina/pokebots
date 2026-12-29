@@ -4,7 +4,10 @@ name: Revert a red main merge
 # to date with `main` (required_status_checks.strict=false), so merges land in minutes.
 # Safety moves to `main` itself: when CI fails on a push to `main`, this workflow reruns
 # the failed jobs once. A flake passes and nothing else happens. If the run fails again,
-# it opens a revert pull request for the commit that turned `main` red, turns on
+# `red-main-suspects.sh` lists the commits since the last green run that can be the cause: most pull
+# requests merge before the slow tests, and one run can test some merges together. With two or more
+# suspects it reverts nothing. It opens one `Main is red` issue and comments on each pull request.
+# With one suspect, it opens a revert pull request for that commit, turns on
 # auto-merge (squash) for it, and comments on the original pull request with the failing
 # run link. A commit that is already a revert is skipped, so a revert never reverts a
 # revert. See AGENTS.md (Landing a PR) and docs/development-checks.md (Flaky E2E tests).
@@ -18,6 +21,7 @@ on:
 permissions:
   actions: write
   contents: write
+  issues: write
   pull-requests: write
 
 concurrency:
@@ -65,6 +69,45 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          green="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')"
+          if [[ -n "$green" ]] && git merge-base --is-ancestor "$HEAD_SHA" "$green"; then
+            echo "Main is green again at $green. Nothing to revert." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -n "$green" ]] && git merge-base --is-ancestor "$green" "$HEAD_SHA"; then
+            suspects="$(bash .github/scripts/red-main-suspects.sh "$green" "$HEAD_SHA")"
+          else
+            suspects="$HEAD_SHA"
+          fi
+          echo "Suspects since ${green:-an unknown green run}:"
+          echo "$suspects"
+
+          # Reverts nothing: names each suspect in one open issue, and tells each pull request.
+          report_red_main() {
+            local list="" commit number open
+            for commit in $suspects; do
+              list+="- $(git log -1 --format='%h %s' "$commit")"$'\n'
+            done
+            open="$(gh issue list --repo "$REPO" --state open --search 'in:title "Main is red"' --json number,title --jq '[.[] | select(.title == "Main is red")][0].number // empty')"
+            if [[ -n "$open" ]]; then
+              gh issue comment "$open" --repo "$REPO" --body "Still red: $RUN_URL"$'\n\n'"$list"
+              return
+            fi
+            open="$(gh issue create --repo "$REPO" --title "Main is red" --body "Failed CI run: $RUN_URL"$'\n\n'"One of these commits is the cause:"$'\n\n'"$list"$'\n'"Fix it or revert it in a new pull request, then close this issue.")"
+            for commit in $suspects; do
+              number="$(gh api "repos/$REPO/commits/$commit/pulls" --jq '.[0].number // empty')"
+              if [[ -n "$number" ]]; then
+                gh pr comment "$number" --repo "$REPO" --body "Main is red, and this pull request is one of the possible causes: $open"
+              fi
+            done
+          }
+
+          if [[ "$(wc -l <<<"$suspects")" -gt 1 ]]; then
+            report_red_main
+            echo "Two or more suspects. Reverted nothing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          HEAD_SHA="$suspects"
           subject="$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq .commit.message | head -n 1)"
           echo "Failed commit: $HEAD_SHA $subject"
           case "$subject" in
@@ -84,10 +127,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          if [[ "$parents" -gt 1 ]]; then
-            git revert -m 1 --no-edit "$HEAD_SHA"
-          else
-            git revert --no-edit "$HEAD_SHA"
+          mainline=()
+          if [[ "$parents" -gt 1 ]]; then mainline=(-m 1); fi
+          if ! git revert "${mainline[@]}" --no-edit "$HEAD_SHA"; then
+            git revert --abort
+            report_red_main
+            echo "The revert of $HEAD_SHA has a conflict. Reverted nothing." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           git push origin "$branch"
           pr_url="$(gh pr create --repo "$REPO" --title "Revert: $subject" --base main --head "$branch" --body "Main turned red after $HEAD_SHA landed.

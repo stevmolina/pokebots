@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # `ready_for_review` starts the slow tests that a draft skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +36,13 @@ jobs:
     # main and a manual run always run every lane: `deploy-production` needs them, and a skipped
     # need would skip the deploy.
     #
+    # The slow lanes are `desktop`, `api`, `remote` and `storybook`. A pull request runs them only when
+    # `.github/scripts/needs-slow-tests.sh` finds a sensitive path, and never while it is a draft. The
+    # other pull requests merge after `Check`, `Catalogs and ratchets`, `Tests (desktop)` and
+    # `Surfaces`, and `main` runs the slow lanes after the merge. Decided by the developer on
+    # 2026-12-29: about 20 jobs run at once, and pull requests waited longer for a runner than for
+    # their tests. To run every lane on a branch, use `gh workflow run ci.yml --ref <branch>`.
+    #
     # `code` runs for every change except Markdown that no build or test reads: lint and knip cover
     # every workspace. `docs` runs for any Markdown change, so that `Check` still checks its links. `desktop` lists what it skips, not what it reads: the other apps, which the
     # Electron build does not read. `api` also reads the renderer: the Worker bundles its preview
@@ -50,6 +59,7 @@ jobs:
       storybook: ${{ steps.lanes.outputs.storybook }}
       schema: ${{ steps.lanes.outputs.schema }}
       surfaces: ${{ steps.lanes.outputs.surfaces }}
+      native: ${{ steps.lanes.outputs.native }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,14 +73,20 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
+          slow=true
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             changed="package.json"
           else
             # Without `--no-renames`, a moved file lists only its new path, and a move to `docs/`
             # would hide the path that a lane reads.
             changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if [[ "$DRAFT" == "true" ]] || ! bash .github/scripts/needs-slow-tests.sh <<<"$changed"; then
+              slow=false
+            fi
           fi
+          echo "Slow tests in this run: $slow" >> "$GITHUB_STEP_SUMMARY"
           # Markdown that no build or test reads changes no lane. Not every Markdown file: the API
           # bundles CHANGELOG.md, and the renderer bundles Markdown from `resources/`. The skills in
           # `.agents/skills/` are instructions for coding agents; no build or test reads them.
@@ -94,6 +110,9 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
+          slow_lane() {
+            if [[ "$slow" == "true" ]]; then "$@"; else echo "$2=false" >> "$GITHUB_OUTPUT"; fi
+          }
           lane code '.'
           # Every Markdown file, before the filter above removed some of them.
           if grep -Eq "\.md$|^scripts/check-doc-links\.ts$" <<<"$all" || grep -Eq "$shared" <<<"$changed"; then
@@ -101,12 +120,18 @@ jobs:
           else
             echo "docs=false" >> "$GITHUB_OUTPUT"
           fi
-          lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status|update-publisher)|docker|remote)/'
-          lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
-          lane remote '^(remote|scripts)/'
-          lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
+          slow_lane lane_unless desktop '^(apps/(auth-api|mobile|mobile-updates|site-router|status|update-publisher)|docker|remote)/'
+          slow_lane lane api '^(apps/(auth-api|site-router)|src/renderer|resources)/|^(apps/mobile/)?CHANGELOG\.md$'
+          slow_lane lane remote '^(remote|scripts)/'
+          slow_lane lane storybook '^(src|apps/(auth-api|status)|\.storybook|resources|marketplace|build)/|^scripts/(sidebar-machine-switch|all-machines-agent-refresh|chat-table-thread|saved-chats|chat-scroll-streaming|show-answers)-'
           lane schema '^(src/backend/|scripts/(released-schema-fixtures\.ts|released-migration-sources\.json)$)'
           lane surfaces '^(apps/(mobile|mobile-updates|site-router|status|update-publisher)|remote|scripts)/'
+          # The files that the native build of the phone app reads, for `mobile-runtime`.
+          if grep -Eq '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|certs/|assets/|src/features/share/extension/)|patches/|bun\.lock$|scripts/mobile-share-sender\.ts$)' <<<"$changed"; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
           cat "$GITHUB_OUTPUT"
 
   check:
@@ -1531,7 +1556,7 @@ jobs:
     # refuses such a commit in any case. See apps/mobile/README.md#over-the-air-updates.
     name: Mobile runtime version
     needs: detect
-    if: github.event_name == 'pull_request' && needs.detect.outputs.surfaces == 'true'
+    if: github.event_name == 'pull_request' && needs.detect.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -1541,26 +1566,12 @@ jobs:
           # The merge commit and the base branch commit, its first parent.
           fetch-depth: 2
 
-      # Most pull requests change no file that the native build reads. They need no comparison.
-      - name: Find changes that can reach the native build
-        id: inputs
-        shell: bash
-        run: |
-          if git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|certs/|assets/|src/features/share/extension/)|patches/|bun\.lock$|scripts/mobile-share-sender\.ts$)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Mobile runtime: no change. No file that the native build reads changed." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Set up Bun
-        if: steps.inputs.outputs.changed == 'true'
         uses: ./.github/actions/setup-bun
         with:
           install: ignore-scripts
 
       - name: Install the base commit
-        if: steps.inputs.outputs.changed == 'true'
         shell: bash
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
@@ -1568,7 +1579,6 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
 
       - name: Compare the runtime versions
-        if: steps.inputs.outputs.changed == 'true'
         run: bun scripts/mobile-ota.ts compare-runtime --base-dir "$RUNNER_TEMP/base"
 
   api:
@@ -1816,10 +1826,11 @@ jobs:
         run: gh run cancel "${{ github.run_id }}" --repo "${{ github.repository }}"
 
   all-checks-pass:
-    # A summary of every job. Branch protection requires `Check`, not this job. A lane that
+    # A summary of every job, and the one check that branch protection requires. A lane that
     # `detect` skipped counts as passed; a failed or cancelled job, including `detect` itself,
-    # fails this one.
-    name: All required checks pass
+    # fails this one. A draft gets another name: its run has no slow tests, and a green required
+    # check from it could merge the pull request before the run of `ready_for_review` starts.
+    name: ${{ github.event.pull_request.draft == true && 'Draft checks pass' || 'All required checks pass' }}
     if: always()
     needs: [detect, check, catalogs, browser, tests-desktop, ui-update-e2e, service-e2e, reverse-actions-e2e, provider-fakes-e2e, surfaces, api, storybook]
     runs-on: ubuntu-latest
