@@ -96,42 +96,66 @@ case "${1:-}" in
       -exportPath export -allowProvisioningUpdates
     ;;
   ios-sign)
-    # Signs a copy of the archived app with the App Store profile and packs the IPA. `codesign` does
-    # it because `xcodebuild -exportArchive` without an Xcode account refuses a profile that Xcode made.
+    # Signs a copy of the archived app with one App Store profile per target and packs the IPA.
+    # `codesign` does it because `xcodebuild -exportArchive` without an Xcode account refuses a
+    # profile that Xcode made. A missing profile or an extension that is not inside PlugIns stops here.
     : "${POKEBOTS_IOS_PROFILE:?Set the path of the App Store profile}"
     : "${POKEBOTS_KEYCHAIN:?Set the keychain that holds the Apple Distribution certificate}"
+    root=$PWD
     cd apps/mobile/ios
     rm -rf export
-    mkdir -p export/Payload
+    mkdir -p export/Payload export/sign
     ditto Pokebots.xcarchive/Products/Applications/Pokebots.app export/Payload/Pokebots.app
     app=export/Payload/Pokebots.app
-    [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == xyz.pokebots.mobile ]]
-    [[ ! -e "$app/PlugIns" && ! -e "$app/Extensions" ]] || { echo "An app extension needs its own profile"; exit 1; }
-    security cms -D -i "$POKEBOTS_IOS_PROFILE" -o export/profile.plist
-    [[ $(plutil -extract Entitlements.application-identifier raw export/profile.plist) == "$team.xyz.pokebots.mobile" ]]
-    # The generated app and its App Store profile must both request production push.
-    cp Pokebots/Pokebots.entitlements export/requested.entitlements
-    [[ $(plutil -extract aps-environment raw export/requested.entitlements) == production ]]
-    [[ $(plutil -extract Entitlements.aps-environment raw export/profile.plist) == production ]]
-    plutil -remove aps-environment export/requested.entitlements
-    own=$(plutil -convert json -o - export/requested.entitlements)
-    [[ $own == '{}' ]] || { echo "Unexpected app entitlements: $own"; exit 1; }
-    plutil -create xml1 export/app.entitlements
-    plutil -insert application-identifier -string "$team.xyz.pokebots.mobile" export/app.entitlements
-    plutil -insert 'com\.apple\.developer\.team-identifier' -string "$team" export/app.entitlements
-    plutil -insert get-task-allow -bool false export/app.entitlements
-    plutil -insert beta-reports-active -bool true export/app.entitlements
-    plutil -insert aps-environment -string production export/app.entitlements
-    cp "$POKEBOTS_IOS_PROFILE" "$app/embedded.mobileprovision"
+    check=(bun "$root/scripts/apple-ios-extension-sign.ts" check --app "$app" --project "$PWD" --profile "$POKEBOTS_IOS_PROFILE" --out export/sign/plan.json)
+    if [[ -n "${POKEBOTS_IOS_EXTENSION_PROFILES:-}" ]]; then
+      IFS=':' read -r -a extension_profiles <<< "$POKEBOTS_IOS_EXTENSION_PROFILES"
+      for profile in "${extension_profiles[@]}"; do
+        [[ -n "$profile" ]] || continue
+        check+=(--extension-profile "$profile")
+      done
+    fi
+    "${check[@]}"
     sign=(codesign --force --timestamp --generate-entitlement-der --keychain "$POKEBOTS_KEYCHAIN" --sign "Apple Distribution: Steven Molina ($team)")
-    for item in "$app"/Frameworks/*; do "${sign[@]}" "$item"; done
-    "${sign[@]}" --entitlements export/app.entitlements "$app"
+    sign_target() {
+      local target=$1 profile=$2 entitlements=$3
+      if [[ -d "$target/Frameworks" ]]; then
+        shopt -s nullglob
+        local item
+        for item in "$target"/Frameworks/*; do "${sign[@]}" "$item"; done
+        shopt -u nullglob
+      fi
+      cp "$profile" "$target/embedded.mobileprovision"
+      "${sign[@]}" --entitlements "$entitlements" "$target"
+    }
+    bun -e 'const plan = await Bun.file(process.argv[1]).json(); const rows = [...plan.extensions, plan.app]; await Bun.write(process.argv[2], rows.map((row) => [row.path, row.profile, row.entitlements].join("\t")).join("\n") + "\n");' \
+      export/sign/plan.json export/sign/targets.tsv
+    while IFS=$'\t' read -r target profile entitlements; do
+      [[ -n "$target" ]] || continue
+      sign_target "$target" "$profile" "$entitlements"
+    done < export/sign/targets.tsv
     codesign --verify --deep --strict "$app"
     codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx "TeamIdentifier=$team"
     codesign -dv --verbose=4 "$app" 2>&1 | grep -F 'Authority=Apple Distribution'
     signed_push=$(codesign -d --entitlements :- "$app" | plutil -extract aps-environment raw -)
     [[ $signed_push == production ]]
+    signed_group=$(codesign -d --entitlements :- "$app" | plutil -extract com.apple.security.application-groups.0 raw -)
+    [[ $signed_group == group.xyz.pokebots.mobile ]]
+    shopt -s nullglob
+    extensions=( "$app"/PlugIns/*.appex )
+    shopt -u nullglob
+    (( ${#extensions[@]} >= 1 ))
+    for appex in "${extensions[@]}"; do
+      codesign --verify --strict "$appex"
+      codesign -dv --verbose=4 "$appex" 2>&1 | grep -Fx "TeamIdentifier=$team"
+      bundle=$(plutil -extract CFBundleIdentifier raw "$appex/Info.plist")
+      ident=$(codesign -d --entitlements :- "$appex" | plutil -extract application-identifier raw -)
+      [[ $ident == "$team.$bundle" ]]
+      group=$(codesign -d --entitlements :- "$appex" | plutil -extract com.apple.security.application-groups.0 raw -)
+      [[ $group == group.xyz.pokebots.mobile ]]
+    done
     echo "Verified signed aps-environment: $signed_push"
+    echo "Verified signed extensions: ${#extensions[@]}"
     (cd export && ditto -c -k --norsrc --keepParent Payload Pokebots.ipa)
     ;;
   ios-upload)

@@ -174,14 +174,18 @@ const withNotificationServiceSigning = (config, { targetName, bundleIdentifier, 
 /**
  * iOS shows the sender picture only for an app with the Communication Notifications entitlement that
  * declares the intent. Without them, `updating(from:)` fails and the notification shows as before.
- * EAS turns the capability on for the app from its entitlements.
+ * The app also needs the same App Group as the extension, so it can write the keys the extension reads.
+ * EAS and the direct sign step both read these entitlements.
  *
- * @type {import('expo/config-plugins').ConfigPlugin}
+ * @type {import('expo/config-plugins').ConfigPlugin<string>}
  */
-const withCommunicationNotifications = (config) =>
+const withCommunicationNotifications = (config, groupIdentifier) =>
   withInfoPlist(
     withEntitlementsPlist(config, (mod) => {
       mod.modResults["com.apple.developer.usernotifications.communication"] = true;
+      const groups = [...(mod.modResults["com.apple.security.application-groups"] ?? [])];
+      if (!groups.includes(groupIdentifier)) groups.unshift(groupIdentifier);
+      mod.modResults["com.apple.security.application-groups"] = groups;
       return mod;
     }),
     (mod) => {
@@ -193,8 +197,19 @@ const withCommunicationNotifications = (config) =>
   );
 
 /** @type {import('expo/config-plugins').ConfigPlugin<NotificationServiceProps>} */
-module.exports = (config, props) =>
-  withNotificationServiceTarget(
-    withNotificationServiceFiles(withNotificationServiceSigning(withCommunicationNotifications(config), props), props),
+module.exports = (config, props) => {
+  if (
+    !props?.targetName ||
+    !/^[$A-Za-z0-9.-]+$/.test(props.bundleIdentifier ?? "") ||
+    !/^group\.[A-Za-z0-9.-]+$/.test(props.groupIdentifier ?? "")
+  ) {
+    throw new Error("The notification service extension needs a target, a bundle identifier and an app group.");
+  }
+  return withNotificationServiceTarget(
+    withNotificationServiceFiles(
+      withNotificationServiceSigning(withCommunicationNotifications(config, props.groupIdentifier), props),
+      props,
+    ),
     props,
   );
+};

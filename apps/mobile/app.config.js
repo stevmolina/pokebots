@@ -79,6 +79,83 @@ function withoutIosShareTarget(plugins) {
   );
 }
 
+const POKEBOTS_BUNDLE_ID = "xyz.pokebots.mobile";
+const POKEBOTS_APP_GROUP = "group.xyz.pokebots.mobile";
+const POKEBOTS_WIDGET_BUNDLE = "xyz.pokebots.mobile.widgets";
+const POKEBOTS_NOTIFICATION_BUNDLE = "xyz.pokebots.mobile.NotificationService";
+
+/**
+ * Points the existing widget and notification targets at the Pokebots app. It does not add a target.
+ * The widget stays only when `expo-widgets` is already in the plugin list.
+ *
+ * @param {any[] | undefined} plugins
+ */
+function pokebotsStorePlugins(plugins) {
+  return plugins
+    ?.map((plugin) => {
+      if (!Array.isArray(plugin)) return plugin;
+      if (plugin[0] === "expo-widgets") {
+        return [
+          plugin[0],
+          { ...plugin[1], bundleIdentifier: POKEBOTS_WIDGET_BUNDLE, groupIdentifier: POKEBOTS_APP_GROUP },
+        ];
+      }
+      if (plugin[0] === "./plugins/with-notification-service") {
+        return [
+          plugin[0],
+          { ...plugin[1], bundleIdentifier: POKEBOTS_NOTIFICATION_BUNDLE, groupIdentifier: POKEBOTS_APP_GROUP },
+        ];
+      }
+      if (plugin[0] === "expo-notifications") return [plugin[0], { ...plugin[1], mode: "production" }];
+      return plugin;
+    })
+    .filter((plugin) => {
+      const name = Array.isArray(plugin) ? plugin[0] : plugin;
+      return !["./plugins/with-shortcuts", "./plugins/with-app-icons", "./plugins/with-rocketsim"].includes(name);
+    });
+}
+
+/**
+ * The direct App Store build. It keeps the installed bundle identifier, so an update does not
+ * replace the app or its sessions. Both URL schemes stay, so company sign-in and existing links open it.
+ *
+ * @param {import('expo/config').ExpoConfig} config
+ * @param {string} buildNumber
+ */
+function directIosConfig(config, buildNumber) {
+  const { owner: _owner, android: _android, ...pokebots } = pokebotsConfig(config);
+  const { appleTeamId: _team, associatedDomains: _domains, ...ios } = pokebots.ios ?? {};
+  return {
+    ...pokebots,
+    name: "Pokebots",
+    slug: "pokebots",
+    scheme: ["pokebots", "openbot"],
+    platforms: ["ios"],
+    version: "1.0.0",
+    ios: {
+      ...ios,
+      appleTeamId: "XH364AH8HH",
+      bundleIdentifier: POKEBOTS_BUNDLE_ID,
+      buildNumber,
+      entitlements: {
+        ...ios.entitlements,
+        "aps-environment": "production",
+        "com.apple.security.application-groups": [POKEBOTS_APP_GROUP],
+        "com.apple.developer.usernotifications.communication": true,
+      },
+    },
+    plugins: pokebotsStorePlugins(withoutIosShareTarget(pokebots.plugins)),
+    updates: pokebotsUpdates(config.updates),
+    extra: {
+      router: {},
+      brand: "pokebots",
+      personalBuild: false,
+      testFlight: true,
+      iosAppGroup: POKEBOTS_APP_GROUP,
+    },
+  };
+}
+
 /** @param {import('expo/config').ExpoConfig} config */
 function singleTargetIosConfig(config, enablePush = false) {
   const pokebots = (process.env[BRAND_NAME_ENV] ?? "Pokebots") === "Pokebots";
@@ -157,30 +234,7 @@ module.exports = ({ config }) => {
     const buildNumber = process.env.POKEBOTS_BUILD_NUMBER;
     if (!buildNumber || !/^[1-9]\d{0,8}$/.test(buildNumber)) throw new Error("Invalid TestFlight build number");
     if (process.env[PERSONAL_ENV] || process.env[BRAND_NAME_ENV]) throw new Error("Unexpected build overrides");
-    // Use the single-target build until the extensions have their own provisioning profiles.
-    const { owner: _owner, android: _android, ...base } = singleTargetIosConfig(config, true);
-    return {
-      ...base,
-      name: "Pokebots",
-      slug: "pokebots",
-      scheme: "pokebots",
-      platforms: ["ios"],
-      version: "1.0.0",
-      ios: {
-        ...base.ios,
-        appleTeamId: "XH364AH8HH",
-        bundleIdentifier: "xyz.pokebots.mobile",
-        buildNumber,
-        entitlements: { ...base.ios?.entitlements, "aps-environment": "production" },
-      },
-      extra: { router: {}, brand: "pokebots", personalBuild: false, testFlight: true },
-      // `singleTargetIosConfig` turns updates off for a personal build.
-      updates: pokebotsUpdates(config.updates),
-      plugins: base.plugins?.filter((item) => {
-        const name = Array.isArray(item) ? item[0] : item;
-        return !["./plugins/with-share-target", "./plugins/with-rocketsim"].includes(name);
-      }),
-    };
+    return directIosConfig(config, buildNumber);
   }
   if (process.env.POKEBOTS_ANDROID_APK === "1") return androidApkConfig(config);
   if (process.env[PERSONAL_ENV] === "1") return singleTargetIosConfig(withFirebase);
