@@ -303,7 +303,7 @@ export async function showServerUpdate(serverId: string): Promise<void> {
  * Starts the update of `serverId` directly without opening its confirmation dialog. Only a server whose
  * last status had a new version starts.
  */
-export async function startServerUpdate(serverId: string, mode: UpdateRestartRequest = "timed"): Promise<boolean> {
+async function startServerUpdate(serverId: string, mode: UpdateRestartRequest = "timed"): Promise<boolean> {
   const entry = known.get(serverId);
   if (!entry) {
     const flow = flows[serverId];
