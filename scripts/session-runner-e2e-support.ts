@@ -460,6 +460,8 @@ export async function createHome(
     memory?: HostMemory;
     /** More options of the host, such as what Auto may run on the home. */
     hostOptions?: ConstructorParameters<typeof HostClass>[0];
+    /** Options of the service that replace the Claude setup, such as for a check on another provider. */
+    serviceOptions?: Partial<ConstructorParameters<typeof AgentService>[0]>;
   } = {},
 ): Promise<Home> {
   const database = new OpenBotDatabase(userData);
@@ -473,6 +475,7 @@ export async function createHome(
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "claude"),
     clientFactory: (_provider, cli) => new ClaudeStandIn(cli),
     ...(options.memory ? { hostMemory: options.memory } : {}),
+    ...options.serviceOptions,
   });
   const host = new HostClass({
     pairingDir: options.pairingDir ?? null,

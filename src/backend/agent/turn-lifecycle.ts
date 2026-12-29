@@ -1970,7 +1970,7 @@ export class TurnLifecycle {
         // clients send a flat `message`. Reading only the flat field turned every Codex failure,
         // an exhausted plan included, into the renderer's generic sentence under the usage notice.
         const error = getRecord(params, "error");
-        const message = getString(params, "message") ?? getString(error, "message") ?? "";
+        let message = getString(params, "message") ?? getString(error, "message") ?? "";
         // An ACP, Pi or Claude client names the cause that it read from structured fields or from its
         // own CLI text, before the error became a sentence for the user. The other clients leave it
         // to the error.
@@ -1997,6 +1997,10 @@ export class TurnLifecycle {
         }
         // A usage limit shows no banner, but the failed delivery still keeps it as the reason.
         const errorTurnId = getString(params, "turnId");
+        // A dead account sign-in gets one text for every chat, side session and stored delivery.
+        const turnStartedAt = errorTurnId ? this.#runningTurns.get(errorTurnId)?.startedAt : undefined;
+        if (notification.method === "error" && turnStartedAt !== undefined)
+          message = this.#providers.turnSignInFailure(source, message, turnStartedAt) ?? message;
         // The no-update tool tells the model to end its turn, and a model that then sends only its
         // reasoning makes Grok fail the prompt with no answer. The run had nothing to report, so it
         // ends quiet and shows no error (#6247). A quiet channel routine turn too (#7166).
@@ -3272,6 +3276,8 @@ export class TurnLifecycle {
               if (completion) Deferred.doneUnsafe(completion.settlement, Effect.void);
               this.#completingTurns.delete(turnId);
               this.#quietChannelTurns.delete(turnId);
+              // Before the lane opens, so the next message waits for the sign-in.
+              yield* this.#providers.applyExpiredSignIns();
               yield* this.#hooks
                 .closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId))
                 .pipe(Effect.ensuring(Effect.sync(() => completion?.releaseLane?.())));

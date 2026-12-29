@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { isAgentProvider } from "@pokebots/contracts/agent-providers";
+import { agentProviderName, isAgentProvider } from "@pokebots/contracts/agent-providers";
 import { HOME_MACHINE_ID, type SessionMachine } from "@pokebots/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import {
@@ -748,6 +748,24 @@ export class SessionRunnerHost implements SessionRunnerPort {
     });
   }
 
+  machineName(runOn: string): string {
+    return this.#known.get(runOn)?.name ?? runOn;
+  }
+
+  /**
+   * The text for a runner that refused to start because its own sign-in does not work. A runner before
+   * `signInExpired` says only that the CLI is not ready or signed in.
+   */
+  #signInRefusal(runOn: string, provider: AgentProvider, reason: string): string | null {
+    const name = agentProviderName(provider);
+    const signedOut =
+      reason === sourceText("error.provider.signInExpired", { provider: name }) ||
+      reason === sourceText("error.provider.cliNotReady", { provider: providerLabel(provider) });
+    return signedOut
+      ? sourceText("error.agent.runnerSignInExpired", { machine: this.machineName(runOn), provider: name })
+      : null;
+  }
+
   client(runOn: string, session: string): RemoteSessionClient | null {
     return this.#sessions.get(`${runOn}\n${session}`)?.client ?? null;
   }
@@ -779,7 +797,8 @@ export class SessionRunnerHost implements SessionRunnerPort {
           : error instanceof SessionRunnerCallFailed
             ? // The runner's own words can send the person to a setting that it does not have.
               new Error(
-                this.providerRefusal(runOn, input.provider) ??
+                this.#signInRefusal(runOn, input.provider, error.message) ??
+                  this.providerRefusal(runOn, input.provider) ??
                   sourceText("error.agent.runnerRefused", { reason: error.message }),
               )
             : error instanceof Error

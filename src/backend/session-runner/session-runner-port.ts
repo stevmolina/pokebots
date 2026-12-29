@@ -60,6 +60,8 @@ export interface SessionRunnerPort {
    * no longer manages the agent).
    */
   refusal(runOn: string, agentId: string): string | null;
+  /** The name that the person gave this machine. */
+  machineName?(runOn: string): string;
   /**
    * Null when `runOn` has `provider` on, installed and signed in, or is offline (`refusal` says that).
    * Otherwise the sentence for the person. It reads the last report of the runner, so it is for the
