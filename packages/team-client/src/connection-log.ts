@@ -180,7 +180,8 @@ export interface ConnectionLogSummary {
   total: number;
   byTrigger: Record<string, number>;
   byResult: Record<string, number>;
-  relayShare: number;
+  /** The fraction of known paths that use a relay. Null if no path was measured. */
+  relayShare: number | null;
   blockedCount: number;
   cachedCount: number;
   timeToUsableMs: { count: number; p50: number; p90: number };
@@ -216,7 +217,7 @@ export function summarizeConnectionRecords(records: readonly ConnectionLogRecord
     total: records.length,
     byTrigger,
     byResult,
-    relayShare: iceKnown.length ? iceKnown.filter((r) => r.iceCandidate === "relay").length / iceKnown.length : 0,
+    relayShare: iceKnown.length ? iceKnown.filter((r) => r.iceCandidate === "relay").length / iceKnown.length : null,
     blockedCount: records.filter((r) => r.blocked).length,
     cachedCount: records.filter((r) => r.cached).length,
     timeToUsableMs: { count: usable.length, p50: percentile(usable, 0.5), p90: percentile(usable, 0.9) },

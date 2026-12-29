@@ -79,6 +79,8 @@ assert.equal(summary.blockedCount, 1);
 
 // The recovery emits one record for a failed attempt, one for offline(), one for success.
 const records: ConnectionLogRecord[] = [];
+const failed = Promise.withResolvers<void>();
+const online = Promise.withResolvers<void>();
 let shouldFail = true;
 const recovery = createRemoteConnectionRecovery(
   async () => {
@@ -88,14 +90,22 @@ const recovery = createRemoteConnectionRecovery(
   () => undefined,
   () => null,
   false,
-  { client: "mobile", serverId: "server-123", onRecord: (record) => records.push(record) },
+  {
+    client: "mobile",
+    serverId: "server-123",
+    onRecord: (record) => {
+      records.push(record);
+      if (record.result === "failed") failed.resolve();
+      if (record.result === "online") online.resolve();
+    },
+  },
 );
 recovery.setActive(true);
-await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+await failed.promise;
 recovery.offline(Object.assign(new Error("drop"), { reference: "signal/closed" }));
 shouldFail = false;
 recovery.refresh();
-await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+await online.promise;
 recovery.dispose();
 assert.ok(
   records.some((r) => r.result === "failed"),
@@ -111,6 +121,16 @@ assert.ok(
 );
 assert.ok(records.every((r) => r.serverHash === hashServerId("server-123")));
 assert.ok(records.every((r) => !JSON.stringify(r).includes("boom")));
+
+// Mobile recovery can finish without a candidate report. Only known paths count.
+const relayShares = {
+  empty: summarizeConnectionRecords([]).relayShare,
+  unmeasured: summarizeConnectionRecords(records).relayShare,
+  direct: summarizeConnectionRecords([...records, { ...base, iceCandidate: "host" }]).relayShare,
+  relayed: summarizeConnectionRecords([...records, base]).relayShare,
+  mixed: summary.relayShare,
+};
+assert.deepEqual(relayShares, { empty: null, unmeasured: null, direct: 0, relayed: 1, mixed: 0.5 });
 
 // Main writes the cause of each drop, and the load that follows a drop gets the same cause.
 const dropRecords: Array<{ trigger: string; result: string; errorCode: string | null }> = [];
@@ -156,7 +176,10 @@ assert.deepEqual(
 
 mkdirSync(OUT, { recursive: true });
 const path = resolve(OUT, "report.json");
-writeFileSync(path, `${JSON.stringify({ summary, emitted: records.length, records, dropRecords }, null, 2)}\n`);
+writeFileSync(
+  path,
+  `${JSON.stringify({ summary, relayShares, emitted: records.length, records, dropRecords }, null, 2)}\n`,
+);
 createOpenBotLogger("connection-log-e2e").info(
   `connection-log e2e ok: ${records.length} recovery records, wrote ${path}`,
 );

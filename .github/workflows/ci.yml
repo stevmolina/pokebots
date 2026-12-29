@@ -1608,6 +1608,9 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+      - name: Check the connection log and relay measurements
+        run: bun scripts/connection-log-e2e.ts
+
       - name: Check mobile recovery on a slow or unresponsive connection
         run: bun scripts/mobile-foreground-budget-e2e.ts
 

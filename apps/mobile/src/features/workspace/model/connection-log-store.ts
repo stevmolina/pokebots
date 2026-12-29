@@ -51,10 +51,11 @@ export function mobileConnectionLog(): { records: ConnectionLogRecord[]; summary
   restore();
   const records = buffer.list();
   const summary = summarizeConnectionRecords(records);
+  const relayShare = summary.relayShare === null ? "-" : `${Math.round(summary.relayShare * 100)}%`;
   const summaryText = [
     `connections: ${summary.total} (online ${summary.byResult.online ?? 0}, failed ${summary.byResult.failed ?? 0}, interrupted ${summary.byResult.interrupted ?? 0})`,
     `time to usable: p50 ${summary.timeToUsableMs.p50} ms, p90 ${summary.timeToUsableMs.p90} ms`,
-    `relay share: ${Math.round(summary.relayShare * 100)}%, blocked ${summary.blockedCount}, cached ${summary.cachedCount}`,
+    `relay share: ${relayShare}, blocked ${summary.blockedCount}, cached ${summary.cachedCount}`,
     ...records
       .slice(-20)
       .map(
