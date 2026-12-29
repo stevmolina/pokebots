@@ -28,6 +28,7 @@ import {
   SIDE_PANEL_DEFAULT,
   saveSidePanelWidth,
 } from "../../components/side-panel-width";
+import { useReloadBlocker } from "../../reload-safety";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { type AgentTemplatePublishCalls, agentTemplatesPort } from "../agent-templates/agent-templates-port";
 import { createPublishAgent } from "../agent-templates/PublishAgent";
@@ -680,6 +681,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const busyBrowserTabIds = createMemo(
     () => new Set(props.browserControlState.sessions.flatMap((session) => (session.tabId ? [session.tabId] : []))),
   );
+  useReloadBlocker("side-panel", () => untrack(activeRightPanel) !== "none");
   /** With no side thread to show, the side panel lists the panes. */
   const launcherShown = () =>
     activeRightPanel() === "side-panel" || (activeRightPanel() === "thread" && shownPanelThreadId() === null);

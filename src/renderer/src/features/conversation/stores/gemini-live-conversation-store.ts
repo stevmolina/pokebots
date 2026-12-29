@@ -7,6 +7,7 @@ import { createSignal, onCleanup } from "solid-js";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
 import type { VoiceTarget } from "./voice-session-store";
+import { useReloadBlocker } from "../../../reload-safety";
 
 /** Each hop is also a performance mark with this prefix, so a test can read the hops of every turn. */
 const HOP_MARK = "pokebots:gemini-live:";
@@ -128,6 +129,7 @@ export function createGeminiLiveConversation(port: GeminiLivePort, target: Voice
     call.setMuted(next);
   }
 
+  useReloadBlocker("call", () => true);
   onCleanup(() => {
     call.close();
     release();

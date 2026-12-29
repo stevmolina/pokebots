@@ -9,7 +9,7 @@ import type {
 import type { AgentActivityLabel } from "@pokebots/ui/features/conversation/AgentActivity";
 import { currentText } from "@pokebots/ui/text";
 import type { UserErrorDetails } from "@pokebots/user-errors";
-import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
 import { windowNavigationStorage } from "../window/chat-window";
@@ -45,6 +45,7 @@ import { createPendingSendStore } from "./stores/pending-send-store";
 import type { SideQuestionState } from "./stores/side-question-store";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { VoiceCloudStream } from "./stores/voice-store";
+import { useReloadBlocker } from "../../reload-safety";
 
 const BROWSER_PIP_STORAGE_KEY = "openbot:browser-pip-native-bounds";
 
@@ -218,6 +219,22 @@ export function createStableConversationState(
   const [conversationErrorRuns, setConversationErrorRuns] = createSignal<
     Record<string, { message: string; run: string | null; link?: string; details?: string }>
   >({});
+  // The draft storage keeps the text only, and a chat window saves no drafts.
+  useReloadBlocker("draft", () =>
+    untrack(
+      () =>
+        attachmentUploads.any() ||
+        Object.values(pendingSends.pendingRows()).some((rows) => rows.some((send) => send.state === "sending")) ||
+        [drafts(), channelDrafts(), threadDrafts()]
+          .flatMap((byKey) => Object.values(byKey))
+          .some(
+            (draft) =>
+              draft.attachments.length > 0 ||
+              Boolean(draft.replyToMessageId || draft.createArtifact) ||
+              (!persistDrafts && draft.text.trim() !== ""),
+          ),
+    ),
+  );
   createEffect(
     () => {
       const agentId = editingAgentId();

@@ -1,0 +1,65 @@
+# Publishes the UI of each commit of `main` as a signed update, so a running Pokebots app takes a
+# change of the UI with a window reload (`src/main/renderer-bundles.ts`). The app uses it only when
+# the preload scripts and the contracts did not change. The job needs the `pokebots-updates`
+# environment with the secrets below, and does nothing while they are not there.
+name: Update manifest
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time. A newer commit waits, and the script never moves the channel back.
+concurrency:
+  group: update-manifest
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the UI update
+    if: github.repository == 'stevmolina/pokebots' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: pokebots-updates
+    env:
+      CONFIGURED: >-
+        ${{ secrets.POKEBOTS_UPDATE_SIGNING_KEY != '' && secrets.R2_ACCOUNT_ID != '' &&
+        secrets.R2_BUCKET != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+    steps:
+      - name: Skip without the secrets
+        if: env.CONFIGURED != 'true'
+        run: echo "::notice::No UI update published. The pokebots-updates environment has no signing key or R2 secrets."
+
+      - name: Check out
+        if: env.CONFIGURED == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The sequence of a manifest is the commit count.
+          fetch-depth: 0
+
+      - name: Set up Bun and Node
+        if: env.CONFIGURED == 'true'
+        uses: ./.github/actions/setup-bun
+
+      # The same settings as `scripts/custom-build-install.sh`, so the UI is the one of the Mac app.
+      - name: Build the UI
+        if: env.CONFIGURED == 'true'
+        env:
+          OPENBOT_BRAND_AUTH_API_URL: https://api.pokebots.xyz
+          OPENBOT_BRAND_SIGNAL_URL: wss://signal.pokebots.xyz/v1/signal
+        run: |
+          POKEBOTS_BUILD_COMMIT="$GITHUB_SHA" bunx electron-vite build
+
+      - name: Publish
+        if: env.CONFIGURED == 'true'
+        env:
+          POKEBOTS_UPDATE_SIGNING_KEY: ${{ secrets.POKEBOTS_UPDATE_SIGNING_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bun scripts/publish-update-manifest.ts out/renderer

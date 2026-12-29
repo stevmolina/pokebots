@@ -112,6 +112,7 @@ import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-s
 import { createSubagentDock } from "./subagent-dock";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
+import { useReloadBlocker } from "../../reload-safety";
 
 /**
  * A message that renders only an action marker, with no bubble of its own. A routine instruction is
@@ -280,6 +281,8 @@ export function ConversationTimeline() {
       );
     });
   const controller = useConversationController();
+  // A reload shows the newest messages, so a user who reads older ones would lose the place.
+  useReloadBlocker("scrolled-up", () => untrack(showScrollToLatest));
   // A named function, not a ternary in the prop: the compiler wraps a ternary prop in a memo, and
   // the avatar reads it in a tracked effect, where a new memo halts the reactive system.
   const waitingProviderName = () => {

@@ -4,6 +4,7 @@ import { currentText } from "@pokebots/ui/text";
 import { createStore, onCleanup } from "solid-js";
 import { SPEECH_LEVEL_COUNT } from "../../speech/speech-playback";
 import { voiceCaptureError } from "../voice-status";
+import { useReloadBlocker } from "../../../reload-safety";
 
 /** How often the loudness of the microphone and of the reply is read, for the face. */
 const LEVEL_INTERVAL_MS = 80;
@@ -302,6 +303,7 @@ export function createCodexLiveConversation(deps: {
     release();
   }
   onCleanup(dispose);
+  useReloadBlocker("call", () => true);
 
   void start();
 

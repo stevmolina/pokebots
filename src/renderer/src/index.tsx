@@ -12,8 +12,10 @@ import { startActionSounds } from "./action-sounds";
 import { syncAppearance } from "./appearance-choice";
 // A dev build shows the color and the branch of its worktree.
 import "./dev-worktree";
+import { speechReading } from "./features/speech/speech-playback";
 import { readChatWindowTarget } from "./features/window/chat-window";
 import { syncLogoColor } from "./logo-color";
+import { startReloadSafety } from "./reload-safety";
 import { startRendererTiming } from "./renderer-timing";
 
 const root = document.getElementById("root");
@@ -34,3 +36,5 @@ startRendererTiming();
 // which does not wait for a dynamic import, and `App` would subscribe after it. The helper windows
 // load `helper.html` instead.
 render(() => <App chatWindow={readChatWindowTarget(window.location.search)} />, root);
+// After the render: main takes this as the sign that the UI started.
+startReloadSafety({ speech: () => speechReading() !== null });

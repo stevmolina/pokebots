@@ -812,6 +812,7 @@ export function ConversationComposer() {
         <div
           ref={composerResize.ref}
           class="composer"
+          data-draft-kept=""
           data-compact={composerResize.expanded() ? undefined : ""}
           data-has-attachments={composerAttachmentRow() ? "" : undefined}
           onPointerDown={(event) => {

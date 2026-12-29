@@ -1,5 +1,6 @@
 import type { SettingsPageBack, SettingsPagePlacement } from "@pokebots/ui/features/settings/SettingsDialogShell";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { useReloadBlocker } from "../../reload-safety";
 import { createSimpleContext } from "../../simple-context";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
@@ -176,6 +177,8 @@ const context = createSimpleContext({
       if (page() === "settings") return personalBack();
       return page() === "server-settings" ? serverBack() : null;
     }
+
+    useReloadBlocker("page", () => untrack(page) !== "agents");
 
     return {
       page,

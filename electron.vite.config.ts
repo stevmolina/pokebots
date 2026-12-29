@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
+import { buildSequence, ipcContractVersion } from "./scripts/ipc-contract-version";
 import { serviceDefaultsPlugins } from "./scripts/service-defaults";
 import { tailwindPropertyFallbackRemoval } from "./scripts/tailwind-property-fallback";
 
@@ -17,6 +18,16 @@ const serviceDefaults = serviceDefaultsPlugins(fileURLToPath(new URL(".", import
 // cache, so an install in another worktree changes their link count. The watcher then rebuilds and
 // restarts the app, and the restart fails while the old app holds the single-instance lock. After
 // you install or update a package, restart `bun run dev`.
+// A signed UI update needs to know this build (`src/main/renderer-bundles.ts`). Only a build of a known
+// commit can take one.
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
+const buildCommit = process.env.POKEBOTS_BUILD_COMMIT ?? "";
+const updateDefines = {
+  "process.env.POKEBOTS_BUILD_SEQUENCE": JSON.stringify(
+    String((buildCommit && buildSequence(projectRoot, buildCommit)) || ""),
+  ),
+  "process.env.POKEBOTS_IPC_CONTRACT_VERSION": JSON.stringify(buildCommit ? ipcContractVersion(projectRoot) : ""),
+};
 const devWatch = { exclude: ["**/node_modules/**"] };
 
 export default defineConfig({
@@ -25,7 +36,8 @@ export default defineConfig({
       "process.env.POKEBOTS_DESKTOP_BETA": JSON.stringify(process.env.POKEBOTS_DESKTOP_BETA ?? ""),
       "process.env.POKEBOTS_PUBLIC_MAC": JSON.stringify(process.env.POKEBOTS_PUBLIC_MAC ?? ""),
       // The commit of a Mac build, which tells two builds of one version apart (`providerCliAppBuild`).
-      "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(process.env.POKEBOTS_BUILD_COMMIT ?? ""),
+      "process.env.POKEBOTS_BUILD_COMMIT": JSON.stringify(buildCommit),
+      ...updateDefines,
     },
     // Workspace sources ship as TypeScript and must be bundled for the packaged app.
     plugins: [

@@ -499,6 +499,7 @@ import { RemoteComputerHost } from "./remote-computer-host";
 import { RemoteConnectTrace } from "./remote-connect-trace";
 import { createRemoteControlPolicyStore } from "./remote-control-policy-store";
 import { createRemoteControlQuestion } from "./remote-control-question";
+import { createRendererBundles, rendererUpdateSettings } from "./renderer-bundles";
 import { RemoteDesktopManager } from "./remote-desktop-manager";
 import { resolveRemoteDesktopRuntime } from "./remote-desktop-runtime-artifact";
 import { appendRemoteDiagnosticLog } from "./remote-diagnostics";
@@ -580,6 +581,7 @@ import {
   UPDATE_HANDOVER_FILE,
   UPDATE_INSTALL_RECORD_FILE,
 } from "./update-install-guard";
+import { UPDATE_SIGNING_PUBLIC_KEYS } from "./update-signing-keys";
 import { recordUpdateInstall } from "./update-install-record";
 import { readUpdatePreference, UPDATE_PREFERENCE_FILE, writeUpdatePreference } from "./update-preference-store";
 import { checkRestartReadiness, type RestartReadiness, RUNNER_WORK_WITHOUT_PAUSE } from "./update-readiness";
@@ -1718,7 +1720,31 @@ export async function createApplicationServices({
   await runCauseEffect(libraryFolders.initialize());
   const mailbox = new MailboxStore(app.getPath("userData"), store.sharedRoot, store.database);
   await runCauseEffect(mailbox.initialize());
-  configureApplicationProtocol();
+  const rendererBundles = createRendererBundles({
+    directory: join(app.getPath("userData"), "renderer-bundles"),
+    embeddedRoot: join(__dirname, "../renderer"),
+    // A server has no app window to update.
+    settings:
+      serverModeEnvironment || hostedServer || localServerChild
+        ? null
+        : rendererUpdateSettings({
+            isPackaged: app.isPackaged,
+            env: process.env,
+            publicKeys: UPDATE_SIGNING_PUBLIC_KEYS,
+            commit: process.env.POKEBOTS_BUILD_COMMIT,
+            sequence: process.env.POKEBOTS_BUILD_SEQUENCE,
+            ipcContractVersion: process.env.POKEBOTS_IPC_CONTRACT_VERSION,
+          }),
+    appPages: () =>
+      BrowserWindow.getAllWindows()
+        .map((window) => window.webContents)
+        .filter((contents) => contents.getURL().startsWith("openbot-app://app/index.html")),
+    logger: createOpenBotLogger("renderer-bundles"),
+  });
+  teardown.push(0, "UI updates", () => rendererBundles.stop());
+  // A broken update folder must not stop the app: it then shows its own UI.
+  await rendererBundles.start().catch((error) => logger.warn("UI updates did not start:", toLogValue(error)));
+  configureApplicationProtocol(rendererBundles.read);
   const developmentUrl = process.env.ELECTRON_RENDERER_URL;
   const teamWebRtcBridge = new TeamWebRtcBridge({
     developmentUrl: developmentUrl ?? null,
