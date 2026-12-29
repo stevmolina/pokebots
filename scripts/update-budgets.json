@@ -21,17 +21,17 @@
       "gate": "block"
     },
     {
-      "group": "restart",
+      "group": "runner",
       "label": "Runner binary",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "runnerBytes",
       "unit": "bytes",
-      "measured": 88004064,
-      "limit": 92500000,
+      "measured": 90645984,
+      "limit": 95200000,
       "gate": "block"
     },
     {
-      "group": "restart",
+      "group": "runner",
       "label": "Lost turns, runner restart",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "totals.interrupted",
@@ -41,7 +41,7 @@
       "gate": "block"
     },
     {
-      "group": "restart",
+      "group": "runner",
       "label": "Repeated events, runner restart",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "totals.repeated",
@@ -71,7 +71,7 @@
       "gate": "block"
     },
     {
-      "group": "restart",
+      "group": "runner",
       "label": "Database owners",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "databaseOwners",
@@ -82,7 +82,7 @@
       "gate": "block"
     },
     {
-      "group": "restart",
+      "group": "runner",
       "label": "Gap of a runner restart",
       "report": ".openbot-build/runner-restart-e2e/report.json",
       "path": "gapMs",

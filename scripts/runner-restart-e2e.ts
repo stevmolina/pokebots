@@ -803,7 +803,8 @@ async function openCard(test: Case, kind: "question" | "vault" | "takeover"): Pr
   else assert.equal(results[0]?.result?.success, true, JSON.stringify(results[0]?.result));
   assert.ok(state.text.includes("ask done"), JSON.stringify(state.text));
   await host.quit();
-  return { cards: cards(state).length, interrupted: test.interrupted(state), lostCharacters: 0 };
+  const repeated = cards(state).length - 1 + (results.length - 1);
+  return { cards: cards(state).length, interrupted: test.interrupted(state), lostCharacters: 0, repeated };
 }
 
 /** The id of the only question of the fake CLI: Claude's SDK form names it by its text. */
@@ -823,11 +824,12 @@ async function lostAnswer(test: Case): Promise<Result> {
   host = await test.start();
   const result = await until("the tool result", () => test.protocol().find((entry) => entry.toolResult === "t"));
   const state = await test.finished(host, agent);
-  assert.equal(test.toolLog().filter((line) => line === "effect t").length, 1);
+  const effects = test.toolLog().filter((line) => line === "effect t").length;
+  assert.equal(effects, 1);
   assert.equal(result.result?.success, true, JSON.stringify(result.result));
   assert.equal(state.text.at(-1), "start end");
   await host.quit();
-  return { effects: 1, interrupted: test.interrupted(state), lostCharacters: 0 };
+  return { effects, interrupted: test.interrupted(state), lostCharacters: 0, repeated: effects - 1 };
 }
 
 /** A turn in a channel. */
@@ -985,7 +987,7 @@ async function parallelTurns(test: Case): Promise<Result> {
     turns: 3,
     interrupted: states.reduce((sum, state) => sum + test.interrupted(state), 0),
     lostCharacters: 0,
-    repeated: test.turns().filter((entry) => entry.text?.startsWith("run:")).length - 3,
+    repeated: scripted.length - 3,
   };
 }
 

@@ -696,7 +696,12 @@ jobs:
           PROVIDER: ${{ matrix.shard == 1 && 'codex:' || 'claude:' }}
         run: bash .github/scripts/ci-retry.sh "Team API and reverse actions E2E" bun run test:runner-restart "$PROVIDER"
 
-      # Lost turns, repeated events, database owners and the runner size, from the reports above.
+      # Lost turns, repeated events, database owners and the runner size, from the reports above. Each
+      # shard has the report of its provider.
+      - name: Check the runner restart budgets
+        if: ${{ !cancelled() }}
+        run: bun scripts/update-budget.ts runner
+
       - name: Check the update restart budgets
         if: ${{ !cancelled() && matrix.shard == 1 }}
         run: bun scripts/update-budget.ts restart

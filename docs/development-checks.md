@@ -222,7 +222,8 @@ fails.
 | Group | Runs in | Measures |
 | --- | --- | --- |
 | `build` | `Check`, after the desktop build | UI bundle and `out/`, each file compressed |
-| `restart` | Team API and reverse actions E2E (1/2) | runner size, lost turns, repeated events, database owners, restart gap (warn) |
+| `runner` | Team API and reverse actions E2E, each shard (one provider each) | runner size, lost turns, repeated events, database owners, restart gap (warn) |
+| `restart` | Team API and reverse actions E2E (1/2) | lost and repeated turns of an update restart |
 | `image` | Server image, after the push to `main` | app layer and server start (both warn) |
 | `updater` | Server updater E2E | time that the app is unavailable in an install (warn) |
 
