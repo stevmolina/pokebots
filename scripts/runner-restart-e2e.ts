@@ -24,7 +24,7 @@ import { CLAUDE_MODEL, FAKE_CLAUDE, READ_SCRIPT, run, type Step } from "./runner
 const OUT = resolve(import.meta.dirname, "../.openbot-build/runner-restart-e2e");
 const DEADLINE_MS = 30_000;
 /** Each host loads the whole service, so only some cases run at one time. */
-const PARALLEL = 10;
+const PARALLEL = 6;
 /** Marks the lines of the protocol between the test and a host; the host also logs on stdout. */
 const MARK = "@@host ";
 const TOKENS_PER_TURN = 1200;
@@ -1125,7 +1125,8 @@ async function main(): Promise<void> {
     const work = async () => {
       for (let next = waiting.shift(); next; next = waiting.shift()) {
         const [name, provider, scenario] = next;
-        const flags = name.endsWith("cannot be sent again") ? "--turn-limit-bytes=20000" : "";
+        // A loaded machine can start the next host later than the runner holds a tool call.
+        const flags = name.endsWith("cannot be sent again") ? "--turn-limit-bytes=20000" : "--tool-hold-ms=60000";
         const test = await testCase(root, { binary, host }, clis, name.replaceAll(/[: ]+/gu, "-"), provider, flags);
         cases.push(test);
         try {
