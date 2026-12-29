@@ -20,9 +20,9 @@ import {
 import { type ProviderClientOperationError, providerFailure } from "../provider-client-effects";
 import type { ProviderHistoryFragment } from "../provider-history";
 
-export const ACP_MCP_SERVERS = "runner/acp-mcp-servers";
-export const ACP_MCP_DROPS = "runner/acp-mcp-drops";
-export const ACP_HISTORY_APPEND = "runner/acp-history-append";
+const ACP_MCP_SERVERS = "runner/acp-mcp-servers";
+const ACP_MCP_DROPS = "runner/acp-mcp-drops";
+const ACP_HISTORY_APPEND = "runner/acp-history-append";
 export const ACP_READ_SESSION_SETTINGS = "runner/acp-session-settings/read";
 export const ACP_SET_SESSION_SETTING = "runner/acp-session-settings/set";
 
