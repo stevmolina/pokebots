@@ -39,6 +39,7 @@ const repo = resolve(import.meta.dirname, "..");
 const app = "/Applications/Pokebots.app";
 const out = join(repo, ".openbot-build", "custom-app-delta-mac-proof");
 const state = join(homedir(), ".local", "state", "pokebots-autoupdate");
+const marker = join(state, "started");
 const root = mkdtempSync(join(tmpdir(), "pokebots-delta-proof-"));
 assert(process.env.GITHUB_ACTIONS, "This replaces the installed app, so it runs only on GitHub.");
 
@@ -167,17 +168,40 @@ execFileSync("codesign", ["--verify", "--strict", target]);
 const signMs = Math.round(performance.now() - started);
 assert(!existsSync(join(target, "Contents", "Resources", deleted.slice("resources/".length))));
 
+/** What the runner knows about an app that did not report its start. */
+function diagnose() {
+  mkdirSync(out, { recursive: true });
+  const show = (command: string) => {
+    try {
+      logger.info(command, { output: execFileSync("bash", ["-c", `${command} 2>&1`], { encoding: "utf8" }) });
+    } catch (error) {
+      logger.warn(command, { error: String(error) });
+    }
+  };
+  show("pgrep -fl Pokebots");
+  show("ls -t ~/Library/Logs/DiagnosticReports | head");
+  show('head -c 6000 "$(ls -t ~/Library/Logs/DiagnosticReports/Pokebots* | head -1)"');
+  show(`codesign -dv ${app}`);
+  show(`screencapture -x "${join(out, "failed.png")}"`);
+  show("pkill -f /Applications/Pokebots.app; sleep 2");
+  show(
+    `${app}/Contents/MacOS/Pokebots >/tmp/pokebots-direct.log 2>&1 & pid=$!; sleep 20; kill $pid && echo "still ran" || { wait $pid; echo "ended with $?"; }; tail -60 /tmp/pokebots-direct.log; cat ${marker}`,
+  );
+}
+
 // 4. The new app starts and reports the new commit.
 rmSync(app, { recursive: true });
 execFileSync("ditto", [target, app]);
-const marker = join(state, "started");
 mkdirSync(state, { recursive: true });
 rmSync(marker, { force: true });
 started = performance.now();
 execFileSync("open", [app]);
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 while (!(existsSync(marker) && readFileSync(marker, "utf8").includes("\n"))) {
-  assert(performance.now() - started < 60_000, "The new app wrote no start marker.");
+  if (performance.now() - started > 60_000) {
+    diagnose();
+    assert.fail("The new app wrote no start marker.");
+  }
   await pause(500);
 }
 const startMs = Math.round(performance.now() - started);
