@@ -126,18 +126,18 @@ export function usePushNotifications({
   const enabled = preference.ready && preference.enabled;
 
   useEffect(() => {
-    if (!native) return;
+    if (!native || !foreground || secret) return;
     let current = true;
     void loadLiveActivitySecret().then(
       (loaded) => {
         if (current) setSecret(loaded);
       },
-      () => undefined,
+      () => logPush("warn", "notification secret unavailable"),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [foreground, secret]);
 
   useEffect(() => {
     if (native && foreground) void loadPushNotificationPreference().catch(() => undefined);
@@ -180,12 +180,13 @@ export function usePushNotifications({
 
   useEffect(() => native?.onDeviceToken(setToken), []);
 
-  // The file is written again only when a server or its name changes. A list that did not load would
+  // Retry a failed write once in the foreground. A list that did not load would
   // remove the keys, and each notification would then show the app name only.
   useEffect(() => {
     if (!native || !secret || !serversReady) return;
-    try {
-      native.writeKeys(
+    const push = native;
+    const write = () => {
+      push.writeKeys(
         servers.map(({ id, name }) => {
           const keys = pushNotificationKeys(liveActivityHostKeys(secret, id).secret);
           // `NotificationService.swift` and `SealedNotification.kt` read these field names.
@@ -197,10 +198,22 @@ export function usePushNotifications({
           };
         }),
       );
+    };
+    try {
+      write();
     } catch {
-      // Without the file the extension shows the app name only.
+      logPush("warn", "preview keys unavailable to the notification service");
+      if (!foreground) return;
+      const timer = setTimeout(() => {
+        try {
+          write();
+        } catch {
+          logPush("warn", "preview key retry failed");
+        }
+      }, RETRY_MS);
+      return () => clearTimeout(timer);
     }
-  }, [secret, servers, serversReady]);
+  }, [secret, servers, serversReady, foreground]);
 
   useEffect(() => {
     if (!native || !preference.ready || !liveActivities.ready || !secret || !environment) return;
@@ -321,7 +334,7 @@ export function usePushNotifications({
       try {
         native?.removeKeys();
       } catch {
-        // The keys open nothing after sign-out: the phone secret changes.
+        logPush("warn", "preview key removal failed");
       }
     };
   }, []);
