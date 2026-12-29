@@ -198,7 +198,7 @@ function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
     ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
     {
       name: "tool_search",
-      description: `Find built-in tools by keywords or qualified name: queries (array) or query. Returns short descriptions, default 5, max 10; the best matches also give inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use. Catalog: ${names}`,
+      description: `Find built-ins by keyword or qualified name via queries (array) or query. Default 5, max 10. Top matches include inputSchema and guidance. Run found tools with tool_call, not directly. Describe others before use. Catalog: ${names}`,
       shape: searchShape,
     },
     {

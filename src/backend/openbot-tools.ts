@@ -636,7 +636,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: AWAIT_EVENT_TOOL,
     description:
-      "Open a wait when the current request waits for something outside this turn that takes over about 15 minutes, such as a long build or a later check. OpenBot shows the wait to the user until you close it. The next run of one of your routines wakes the wait, or a local script event that names its waitId. The run that wakes it repeats the request and your note. Give routineId to let only that routine wake it. Then tell the user what you wait for and end your turn.",
+      "For waits over 15 minutes, open a visible wait. Your next routine or a script naming waitId resumes the request with your note. Set routineId to restrict wakeups. Tell the user and end your turn. Close when finished.",
     shape: awaitEventToolSchema.shape,
   },
   {
@@ -668,19 +668,18 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_AGENT_TASK_TOOL,
     description:
-      "Start a sub-agent that works inside this chat (omit agentId for yourself). Give a complete brief: it has no chat history. Returns threadId when queued. Before reporting alternate completion, check worker_takeover with that threadId for outstanding browser requests. Continue working while Pokebots posts the result here. Optional provider, model and reasoningEffort from list_models apply only to this thread.",
+      "Start a helper in this chat (default self). Give a full brief, no history is shared. Keep working until the result arrives here. Before reporting alternate success check worker_takeover with the returned threadId. Model options from list_models apply only to this worker.",
     shape: startAgentTaskToolSchema.shape,
   },
   {
     name: WORKER_TAKEOVER_TOOL,
     description:
-      "Inspect pending browser handoffs and blocked autofill prompts for this chat's internal start_agent_task worker by threadId. Only after verifying the same work succeeded another way, withdraw one obsolete handoff with withdraw {handle, alternateCompletionVerified:true}. Leave uncertain requests alone. Never approves, enters credentials or stops the worker.",
+      "Inspect this chat’s worker browser and blocked autofill prompts by threadId. Only after verifying alternate success withdraw one obsolete request by handle. Never approves, submits or stops the worker.",
     shape: workerTakeoverToolSchema.shape,
   },
   {
     name: STOP_AGENT_TASK_TOOL,
-    description:
-      "Stop a run that openbot.start_agent_task started from this chat, by its threadId. stopping means OpenBot still waits for the provider or the result.",
+    description: "Stop this chat’s start_agent_task by threadId. stopping means provider or result still pending.",
     shape: stopAgentTaskToolSchema.shape,
   },
   ...MEMORY_RECALL_TOOL_DEFINITIONS,
