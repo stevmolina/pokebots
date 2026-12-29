@@ -1,0 +1,20 @@
+services:
+  runner:
+    image: ${POKEBOTS_IMAGE:?Set the exact image digest used by the authority}
+    user: openbot
+    entrypoint: ["/usr/bin/tini", "--", "/opt/runner/start"]
+    command: ["run"]
+    environment:
+      HOME: /data
+      OPENBOT_RUNNER_HOME: /data/.openbot-runner
+      EXPECTED_REVISION: ${POKEBOTS_REVISION:?Set the authority image revision}
+    mem_limit: ${RUNNER_MEMORY_LIMIT:-2g}
+    cpus: ${RUNNER_CPU_LIMIT:-2}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - runner-data:/data
+      - ../scripts/session-runner-runtime.sh:/opt/runner/start:ro
+      - ../scripts/session-runner-runtime-probe.sh:/opt/runner/session-runner-runtime-probe:ro
+volumes:
+  runner-data:
