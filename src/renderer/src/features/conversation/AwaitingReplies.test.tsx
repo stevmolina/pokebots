@@ -72,7 +72,7 @@ describe("AwaitingReplies", () => {
     expect(screen.getByText("Share report")).toBeTruthy();
     expect(screen.getByText("Check links")).toBeTruthy();
     expect(screen.queryByText("2/4")).toBeNull();
-    expect(screen.getByText("1/3")).toBeTruthy();
+    expect(screen.queryByText("1/3")).toBeNull();
   });
 
   it("keeps the header and dismiss button for a settled single reply", () => {
