@@ -200,7 +200,8 @@ before the account service answers; a server whose key is not the key that the p
 for the account service. Its list then replaces the copy: it removes a server that the account
 left. A server shows its copy at once, and its first connection attempt is quiet for 5 seconds, as
 a return to the app is. The first workspace reads go out with the compatibility read when the copy
-has the capabilities. The UI does not mark the copy: a server that takes longer shows the usual
+has the capabilities. A chat or task opened from that copy says the messages are saved on this
+phone. That line is not a promise that the server still has them. A server that takes longer shows the usual
 reconnect status and faded avatars. Its own reads then replace the copy. Sign-out, an expired
 session and the removal of a server delete it.
 

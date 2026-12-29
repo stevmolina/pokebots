@@ -1746,7 +1746,7 @@ export function createHostRequestActions({
           : snapshot;
       }),
     loadAgentTaskConversation: (input, serverId) =>
-      readTaskPage(queryClient, queryScope, serverId, input.taskId, () =>
+      readTaskPage(queryClient, queryScope, serverId, input.agentId, input.taskId, () =>
         runTeamRequest(readAgentTask(tasksApi(serverId), input)),
       ),
     startAgentTask: async (input, serverId) => {

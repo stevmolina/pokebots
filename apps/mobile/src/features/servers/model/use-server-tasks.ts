@@ -7,6 +7,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { sessionMarks, useSessionRevision } from "@/features/workspace/model/session-freshness";
 import type { MobileAgent, MobileServer } from "@/features/workspace/model/workspace-types";
 
 export interface ServerTasks {
@@ -31,6 +32,7 @@ export function useServerTasks(serverId: string, options: { agentId?: string; en
   const { agentId, enabled = true } = options;
   const queryScope = useQueryScope();
   const { loadAgentTasks } = useMobileWorkspaceActions();
+  useSessionRevision();
   const online = useMobileWorkspaceSelector((current) =>
     current.servers.some((server) => server.id === serverId && server.state === "online"),
   );
@@ -52,8 +54,9 @@ export function useServerTasks(serverId: string, options: { agentId?: string; en
   const lists = useQueries({
     queries: serverAgents.map((agent) => ({
       queryKey: queryKeys.agentTasks(queryScope, serverId, agent.id),
-      enabled: enabled && online && supported,
+      enabled: enabled && online && supported && !sessionMarks.isListGone(serverId, agent.id),
       retry: false,
+      staleTime: 0,
       queryFn: () => loadAgentTasks(agent.id, serverId),
     })),
   });
@@ -104,6 +107,7 @@ export function useAllServerTasks(options: { enabled?: boolean } = {}): AllServe
   const { enabled = true } = options;
   const queryScope = useQueryScope();
   const { loadAgentTasks } = useMobileWorkspaceActions();
+  useSessionRevision();
   const joined = useMobileWorkspaceSelector((current) => current.servers);
   const canUseTasks = useMobileWorkspaceSelector((current) => current.canUseTasks);
   const knownChecks = useMobileWorkspaceSelector((current) => current.knownServerChecks);
@@ -121,8 +125,12 @@ export function useAllServerTasks(options: { enabled?: boolean } = {}): AllServe
   const lists = useQueries({
     queries: agents.map((agent) => ({
       queryKey: queryKeys.agentTasks(queryScope, agent.serverId, agent.id),
-      enabled: enabled && servers.some((server) => server.id === agent.serverId && server.state === "online"),
+      enabled:
+        enabled &&
+        servers.some((server) => server.id === agent.serverId && server.state === "online") &&
+        !sessionMarks.isListGone(agent.serverId, agent.id),
       retry: false,
+      staleTime: 0,
       queryFn: () => loadAgentTasks(agent.id, agent.serverId),
     })),
   });

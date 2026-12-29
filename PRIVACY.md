@@ -672,7 +672,9 @@ the sections, the server's capabilities, the latest page (up to 50 messages) of 
 loaded, the channel list with the latest 50 messages of each channel that it opened, and the last
 values of the drawer (the member count, the usage cost, the next routine runs,
 the thread and workflow counts, and the name and last run of each pinned workflow), up to 4 MB for
-each server. It also keeps the last server list that the account service gave: for each server its
+each server. Recent and active task lists and task pages are a separate encrypted file, with its own
+budget, not inside that server file. The saved copy is what the phone last showed, not a promise that
+the server still has it. It also keeps the last server list that the account service gave: for each server its
 ID, name, logo version, public key and the time of its last key change, membership ID, role, member
 limit, and hosted status. So after a start the app connects and shows them at once, while the
 account service and the server answer. The copy is in the phone's system cache (`Library/Caches` on
