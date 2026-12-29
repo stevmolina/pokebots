@@ -190,13 +190,34 @@ function diagnose() {
 }
 
 // 4. The new app starts and reports the new commit.
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+// The app of the step before must be gone: while it holds the single-instance lock, a new one quits.
+const running = () => {
+  try {
+    execFileSync("pgrep", ["-f", `${app}/Contents/`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+for (let turn = 0; running(); turn += 1) {
+  assert(turn < 40, "The app of the step before does not quit.");
+  await pause(500);
+}
+// An ad hoc signature names one build, so macOS would ask for the password before the new app reads
+// the keychain item of the first one. The job on a Mac signs with one certificate and gets no prompt.
+// The runner has no certificate, so the item goes and the new app makes its own.
+try {
+  execFileSync("security", ["delete-generic-password", "-s", "OpenBot Safe Storage"], { stdio: "ignore" });
+} catch {
+  // The first app made no item.
+}
 rmSync(app, { recursive: true });
 execFileSync("ditto", [target, app]);
 mkdirSync(state, { recursive: true });
 rmSync(marker, { force: true });
 started = performance.now();
 execFileSync("open", [app]);
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 while (!(existsSync(marker) && readFileSync(marker, "utf8").includes("\n"))) {
   if (performance.now() - started > 60_000) {
     diagnose();
