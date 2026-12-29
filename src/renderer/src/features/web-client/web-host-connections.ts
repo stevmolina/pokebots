@@ -179,6 +179,8 @@ export interface WebHostConnections {
   agentNotificationLevels(hostId: string): Promise<AgentNotificationLevelsSnapshot>;
   /** The capabilities of a host that this tab has not opened, or null until it answered on its connection. */
   capabilities(hostId: string): readonly string[] | null;
+  /** A Team API request to a host that this tab has not opened. Throws while the host has no connection. */
+  request(hostId: string): TeamApiRequest;
   /**
    * Posts one Web Push registration request (`push-notifications-web-v1`) to a host that this tab has not
    * opened. Rejects while the host has no connection.
@@ -786,6 +788,7 @@ export function createWebHostConnections(options: {
       if (!entry.capabilities?.includes(AGENT_NOTIFICATION_LEVELS_CAPABILITY)) return { server: null, agents: [] };
       return runTeamEffect(listAgentNotificationLevels(request).pipe(Effect.mapError((error) => error.cause)));
     },
+    request: (hostId) => hostRequest(hostId).request,
     capabilities(hostId) {
       return entries.get(hostId)?.capabilities ?? null;
     },

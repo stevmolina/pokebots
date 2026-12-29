@@ -579,6 +579,8 @@ export const messages = {
   "server.update.status.ready": "{version} indirildi.",
   "server.update.status.readyBuild": "Güncelleme hazır: derleme {build}.",
   "server.update.status.installing": "{name}, güncellemeyi yüklemek için yeniden başlatılıyor.",
+  "server.update.status.restartingLeft":
+    "{name} güncellemeyi yüklemek için yeniden başlatılıyor, yaklaşık {seconds} sn kaldı.",
   "server.update.status.upToDate": "{name} üzerinde Pokebots güncel.",
   "server.update.status.checkFailed": "{name} güncellemeleri denetleyemedi. Tekrar deneyin.",
   "server.update.status.downloadFailed": "{name} güncellemeyi indiremedi. Tekrar deneyin.",

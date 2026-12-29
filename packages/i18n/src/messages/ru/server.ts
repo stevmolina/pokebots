@@ -592,6 +592,7 @@ export const messages = {
   "server.update.status.ready": "Версия {version} скачана.",
   "server.update.status.readyBuild": "Обновление готово: сборка {build}.",
   "server.update.status.installing": "{name} перезапускается, чтобы установить обновление.",
+  "server.update.status.restartingLeft": "{name} перезапускается для установки обновления, осталось около {seconds} с.",
   "server.update.status.upToDate": "На {name} установлена последняя версия Pokebots.",
   "server.update.status.checkFailed": "{name} не удалось проверить обновления. Повторите попытку.",
   "server.update.status.downloadFailed": "{name} не удалось скачать обновление. Повторите попытку.",

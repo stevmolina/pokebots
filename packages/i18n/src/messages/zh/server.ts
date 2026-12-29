@@ -615,6 +615,7 @@ export const messages = {
   "server.update.status.ready": "{version} 已下载。",
   "server.update.status.readyBuild": "更新已就绪：构建 {build}。",
   "server.update.status.installing": "{name} 正在重启以安装更新。",
+  "server.update.status.restartingLeft": "{name} 正在重启以安装更新，约剩 {seconds} 秒。",
   "server.update.status.upToDate": "{name} 上的 Pokebots 已是最新版本。",
   "server.update.status.checkFailed": "{name} 无法检查更新，请重试。",
   "server.update.status.downloadFailed": "{name} 无法下载更新，请重试。",

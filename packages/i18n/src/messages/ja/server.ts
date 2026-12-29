@@ -553,6 +553,7 @@ export const messages = {
   "server.update.status.ready": "{version} をダウンロードしました。",
   "server.update.status.readyBuild": "アップデートの準備ができました: ビルド {build}。",
   "server.update.status.installing": "{name} はアップデートをインストールするため再起動しています。",
+  "server.update.status.restartingLeft": "{name} は更新をインストールするために再起動中です。残り約 {seconds} 秒。",
   "server.update.status.upToDate": "{name} の Pokebots は最新です。",
   "server.update.status.checkFailed": "{name} はアップデートを確認できませんでした。もう一度お試しください。",
   "server.update.status.downloadFailed":

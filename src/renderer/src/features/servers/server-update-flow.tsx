@@ -1,4 +1,13 @@
-import type { AgentApproval, HostUpdateStatus, UpdateRestartMode, UpdateRestartRequest } from "@pokebots/contracts/ipc";
+import type {
+  AgentApproval,
+  HostAdminDesktopApi,
+  HostUpdateProgress,
+  HostUpdateStatus,
+  HostUpdateStep,
+  UpdateRestartMode,
+  UpdateRestartRequest,
+} from "@pokebots/contracts/ipc";
+import { runningServerUpdate, serverUpdateRefusal, updateErrorRefusal } from "@pokebots/team-client/server-updates";
 import { toast } from "@pokebots/ui";
 import {
   type ServerUpdateApproval,
@@ -30,12 +39,13 @@ export interface ServerUpdateTarget {
   canManage: boolean;
   /** The host has `host-update-timed-v1`: its agents get a short time, then continue after the restart. */
   timed?: boolean;
-  calls: Pick<HostUpdateCalls, "getUpdateStatus" | "checkForUpdate" | "startUpdate" | "cancelUpdate">;
+  calls: Pick<HostUpdateCalls, "getUpdateStatus" | "checkForUpdate" | "startUpdate" | "cancelUpdate"> &
+    Partial<Pick<HostAdminDesktopApi, "getUpdateProgress">>;
 }
 
 interface ServerUpdateOutcome {
   name: string;
-  state: "updated" | "failed";
+  state: "updated" | "failed" | "refused" | "denied";
   /** Why it failed. */
   detail: string | null;
 }
@@ -52,6 +62,14 @@ interface Flow {
   /** The host announced the restart, or its connection dropped while the update ran. */
   restarting: boolean;
   wentDown: boolean;
+  /** The last step of a host with `host-update-progress-v1`, and the time its installs keep it away. */
+  progress: HostUpdateProgress | null;
+  restartSeconds: number | null;
+  /** When the restart began, and how long it has run. */
+  awaySince: number | null;
+  awaySeconds: number | null;
+  /** Set with `error` when the host or the user's role refused the request. */
+  refusal: "denied" | "refused" | null;
   /** The restart gives running agents a short time only. */
   timed: boolean;
   result: "online" | "failed" | null;
@@ -68,6 +86,8 @@ interface Runtime {
   clock: ReturnType<typeof setInterval> | undefined;
   limit: ReturnType<typeof setTimeout> | undefined;
   disposeNotice: (() => void) | undefined;
+  /** A progress read is on its way. */
+  readingProgress?: boolean;
 }
 
 /** How often the status is read while the update runs. */
@@ -154,6 +174,9 @@ function note(target: ServerUpdateTarget, status: HostUpdateStatus): void {
   const version = updatable(status) ? status.availableVersion : null;
   if (version) known.set(id, { target, status });
   else known.delete(id);
+  // A host that takes updates again is no longer the one that refused.
+  const outcome = untrack(() => outcomes[id]?.state);
+  if (status.remoteUpdates === "allowed" && (outcome === "refused" || outcome === "denied")) setOutcome(id, null);
   if (untrack(() => available[id]) === (version ?? undefined)) return;
   setAvailable((draft) => {
     if (version) draft[id] = version;
@@ -183,7 +206,11 @@ export function serverUpdateBadge(serverId: string): { version: string; running:
 export interface ServerUpdateRow {
   serverId: string;
   name: string;
-  state: "available" | "updating" | "updated" | "failed" | "current";
+  state: "available" | "updating" | "restarting" | "updated" | "failed" | "refused" | "denied" | "current";
+  /** The step, percent and time left of a running update. */
+  step?: HostUpdateStep | null;
+  percent?: number | null;
+  secondsLeft?: number | null;
   /** Why the last update failed, when this session knows it. */
   detail: string | null;
   /** True when `showServerUpdate` opens the update here. Otherwise Server Settings > Updates holds it. */
@@ -206,7 +233,11 @@ export function serverUpdateRows(): ServerUpdateRow[] {
       detail: outcome?.detail ?? null,
       opensHere: runtimes.has(serverId) || known.has(serverId),
     };
-    if (flow && running(flow)) return { ...row, detail: null, state: "updating" };
+    if (flow && running(flow)) {
+      const { state, step, percent, secondsLeft } = progressOf(flow);
+      return { ...row, detail: null, state, step, percent, secondsLeft };
+    }
+    if (outcome?.state === "refused" || outcome?.state === "denied") return { ...row, state: outcome.state };
     if (flow?.result === "failed" || outcome?.state === "failed" || (!flow && entry?.failed))
       return { ...row, state: "failed" };
     if (available[serverId]) return { ...row, state: "available" };
@@ -328,8 +359,8 @@ export async function requestServerUpdate(
     return { answer: "started", version: flow.status.currentVersion };
   let version: string | null = null;
   const answer = (value: ServerUpdateAnswer): ServerUpdateAsk => ({ answer: value, version });
-  const refuse = (detail: string): ServerUpdateAsk => {
-    setOutcome(id, { name: target.name, state: "failed", detail });
+  const refuse = (detail: string, state: "failed" | "refused" | "denied" = "refused"): ServerUpdateAsk => {
+    setOutcome(id, { name: target.name, state, detail });
     return answer("refused");
   };
   try {
@@ -339,11 +370,9 @@ export async function requestServerUpdate(
     // A second request would replace the restart that the host has scheduled, also with a later one.
     if (mode === "when-idle" && status.restart) return answer("started");
     const { t } = currentText();
-    if (status.phase === "unsupported") return refuse(t("server.update.unsupportedTitle", { name: target.name }));
-    if (status.remoteUpdates !== "allowed")
-      return refuse(
-        t(status.remoteUpdates === "managed" ? "server.update.managedTitle" : "server.update.disabledTitle"),
-      );
+    const refusal = serverUpdateRefusal(status);
+    if (refusal === "unsupported") return refuse(t("server.update.unsupportedTitle", { name: target.name }));
+    if (refusal) return refuse(t(refusal === "managed" ? "server.update.managedTitle" : "server.update.disabledTitle"));
     if (!installable(status) && status.phase !== "checking") status = await target.calls.checkForUpdate(id);
     for (let reads = 0; status.phase === "checking" && reads < CHECK_READS; reads += 1) {
       await new Promise((done) => setTimeout(done, POLL_MS));
@@ -352,13 +381,16 @@ export async function requestServerUpdate(
     note(target, status);
     if (installable(status)) return answer((await launch(target, status, mode)) ? "started" : "unreachable");
     if (status.errorCode === "install_failed")
-      return refuse(t("server.update.status.installFailed", { name: target.name }));
+      return refuse(t("server.update.status.installFailed", { name: target.name }), "failed");
     if (upgrades(status)) {
       await target.calls.startUpdate(mode, id);
       return answer("started");
     }
     return answer(status.phase === "up-to-date" ? "current" : "unreachable");
-  } catch {
+  } catch (error) {
+    const refusal = updateErrorRefusal(error);
+    const { errorMessage, t } = currentText();
+    if (refusal) return refuse(errorMessage(error, t("server.settings.actionFailed")), refusal);
     // A host that restarts or goes offline cannot answer.
     return answer("unreachable");
   }
@@ -388,7 +420,7 @@ async function launch(target: ServerUpdateTarget, status: HostUpdateStatus, mode
   flush();
   const next = flows[id];
   if (!next) return false;
-  if (next.error) setOutcome(id, { name: target.name, state: "failed", detail: next.error });
+  if (next.error) setOutcome(id, { name: target.name, state: next.refusal ?? "failed", detail: next.error });
   const started = running(next);
   // An offer that did not start has no notice to end it.
   if (openId() !== id) {
@@ -408,6 +440,8 @@ function reopen(id: string): void {
     current.failure = null;
     current.wentDown = false;
     current.restarting = false;
+    current.awaySince = null;
+    current.awaySeconds = null;
   });
 }
 
@@ -430,6 +464,11 @@ function begin(target: ServerUpdateTarget, status: HostUpdateStatus, openDialog 
     elapsedSeconds: 0,
     restarting: false,
     wentDown: false,
+    progress: null,
+    restartSeconds: null,
+    awaySince: null,
+    awaySeconds: null,
+    refusal: null,
     timed: false,
     result: null,
     failure: null,
@@ -449,6 +488,47 @@ function stageOf(flow: Flow): ServerUpdateStage {
   if (flow.wentDown || flow.restarting || flow.status.phase === "installing") return "restarting";
   if (flow.status.restart) return flow.status.phase === "ready" ? "waiting" : "downloading";
   return "offer";
+}
+
+function progressOf(flow: Flow) {
+  return runningServerUpdate({
+    status: flow.status,
+    progress: flow.progress,
+    restartSeconds: flow.restartSeconds,
+    awaySeconds: flow.restarting || flow.wentDown ? flow.awaySeconds : null,
+  });
+}
+
+/** Reads the step beside the status. The time it gives is kept for the restart, when the host is away. */
+async function readProgress(id: string): Promise<void> {
+  const runtime = runtimes.get(id);
+  if (!runtime?.calls.getUpdateProgress || runtime.readingProgress) return;
+  runtime.readingProgress = true;
+  try {
+    const progress = await runtime.calls.getUpdateProgress(id);
+    if (runtimes.get(id) !== runtime) return;
+    setFlows((draft) => {
+      const current = draft[id];
+      if (!current) return;
+      current.progress = progress;
+      current.restartSeconds = progress?.restartSeconds ?? current.restartSeconds;
+    });
+  } catch {
+    // A host that restarts cannot answer. The last step stays.
+  } finally {
+    runtime.readingProgress = false;
+  }
+}
+
+/** Counts the restart from the first sign of it. */
+function startAway(id: string): void {
+  setFlows((draft) => {
+    const current = draft[id];
+    if (!current || current.awaySince !== null) return;
+    current.awaySince = Date.now();
+    current.awaySeconds = 0;
+  });
+  startClock(id);
 }
 
 function downloadOf(flow: Flow): ServerUpdateDownload {
@@ -477,6 +557,13 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
   // A server switch or a short drop also reads as down. A host that still waits to restart did not restart.
   if (flow.wentDown && status.restart && status.phase !== "installing") {
     flow.wentDown = false;
+    if (!flow.restarting)
+      setFlows((draft) => {
+        const current = draft[id];
+        if (!current) return;
+        current.awaySince = null;
+        current.awaySeconds = null;
+      });
     if (runtime?.limit !== undefined && !flow.restarting) {
       clearTimeout(runtime.limit);
       runtime.limit = undefined;
@@ -516,8 +603,10 @@ function apply(id: string, status: HostUpdateStatus, stored: Flow | undefined = 
     end(id);
     return null;
   }
-  if (running(flow)) startClock(id);
-  else stopClock(id);
+  if (running(flow)) {
+    startClock(id);
+    void readProgress(id);
+  } else stopClock(id);
   schedulePoll(id, flow);
   return flow;
 }
@@ -568,7 +657,9 @@ function startClock(id: string): void {
   runtime.clock = setInterval(() => {
     setFlows((draft) => {
       const current = draft[id];
-      if (current) current.elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+      if (!current) return;
+      current.elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+      if (current.awaySince !== null) current.awaySeconds = Math.floor((Date.now() - current.awaySince) / 1000);
     });
   }, 1000);
 }
@@ -739,8 +830,12 @@ function noticeLine(id: string): string {
             reasons: format.list(flow.status.restart.waitingFor.map((reason) => t(restartReasonKey(reason)))),
           })
         : t("server.update.dialog.restartSoon");
-    case "restarting":
-      return t("server.update.status.installing", { name: flow.name });
+    case "restarting": {
+      const { secondsLeft } = progressOf(flow);
+      return secondsLeft === null
+        ? t("server.update.status.installing", { name: flow.name })
+        : t("server.update.status.restartingLeft", { name: flow.name, seconds: secondsLeft });
+    }
     default:
       return flow.status.progress === null
         ? t("server.update.status.downloadingUnknown", { version: flow.version })
@@ -765,6 +860,7 @@ async function act(
     if (!current) return;
     current.busy = busy;
     current.error = null;
+    current.refusal = null;
   });
   try {
     const status = await call(runtime);
@@ -784,6 +880,7 @@ async function act(
       if (!current) return;
       current.busy = null;
       current.error = errorMessage(error, t("server.settings.actionFailed"));
+      current.refusal = updateErrorRefusal(error);
     });
   }
 }
@@ -815,6 +912,7 @@ function follow(hosts: readonly HostRestartView[]): void {
         if (current) current.restarting = true;
       });
       startRestartLimit(id);
+      startAway(id);
     }
     if (!host.online && active && !flow.wentDown) {
       setFlows((draft) => {
@@ -822,6 +920,7 @@ function follow(hosts: readonly HostRestartView[]): void {
         if (current) current.wentDown = true;
       });
       startRestartLimit(id);
+      startAway(id);
       // A read that left before the drop answers for the old version.
       const runtime = runtimes.get(id);
       if (runtime) {
