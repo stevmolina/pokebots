@@ -82,7 +82,7 @@
 # Before it stops the app, the script writes status/keep-agents, so the app hands its running turns
 # to the runner and does not end them. A `docker stop` or `docker compose down` by a person writes no
 # marker, so it ends the agents. The keeper runs on its own tag, openbot-vps:keeper. An install moves
-# that tag, so the keeper is made again, only when no runner is left in it. A copy that is restored
+# that tag, so the keeper is made again, only when no agent and no detached command is left in it. A copy that is restored
 # restarts the keeper first: its runner saw data that goes away. With a keeper there is no standby.
 #
 # The container never gets the Docker socket. Root only tests a request file and removes it; it never

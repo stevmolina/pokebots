@@ -269,7 +269,11 @@ async function startTurn(agentId: string, job?: string) {
   };
   await call("send", { agentId, text: run(...steps) });
   await until("the turn waits", () => protocol().some((entry) => entry.waits === gate));
-  await until("the first words", async () => (await chat(agentId)).text.at(-1) === "one ");
+  // The app shows the words of Grok when they are complete.
+  await until("the open turn", async () => {
+    const state = await chat(agentId);
+    return current === "grok" ? state.activeTurnId !== null : state.text.at(-1) === "one ";
+  });
   return {
     goOn,
     finish: async () => {
@@ -299,7 +303,7 @@ function scriptEnv() {
 const updateScript = join(root, "docker/vps-update/openbot-vps-update");
 
 /** Stages the other image than the one that runs. */
-async function stage(tag?: "bad" | "next" | "fresh"): Promise<void> {
+async function stage(tag?: "bad" | "fresh"): Promise<void> {
   const running = docker("inspect", "--format", "{{.Image}}", APP);
   const imageId = (name: string) => docker("image", "inspect", "--format", "{{.Id}}", `${PREFIX}:${name}`);
   // One that neither the app nor the keeper runs.
@@ -311,7 +315,7 @@ async function stage(tag?: "bad" | "next" | "fresh"): Promise<void> {
   await rm(join(update, "host/failed-image"), { force: true });
 }
 
-async function install(tag?: "bad" | "next" | "fresh") {
+async function install(tag?: "bad" | "fresh") {
   await stage(tag);
   const started = performance.now();
   const result = sh("bash", [updateScript, "install"], scriptEnv());
@@ -343,6 +347,8 @@ async function prepare(): Promise<void> {
     const fake = FAKES[provider].replace("/usr/bin/env node", "/usr/local/bin/bun");
     await writeFile(join(data, ".config", profileName(provider), provider), fake, { mode: 0o755 });
   }
+  // The containers run as user 1000. As root, which GitHub uses for this test, the files go to that user.
+  if (process.getuid?.() === 0) sh("chown", ["-R", "1000:1000", data]);
   // Three builds of one image: only the settings differ, so no layer is added.
   for (const [tag, revision, extra] of [
     ["old", "0000001", []],
@@ -360,6 +366,8 @@ async function prepare(): Promise<void> {
       `${PREFIX}:${tag}`,
     );
     docker("rm", `${PREFIX}-label`);
+    // With a second tag, the script cannot remove a build that a later install uses.
+    docker("tag", `${PREFIX}:${tag}`, `${PREFIX}:kept-${tag}`);
   }
   for (const tag of ["current", "keeper"]) docker("tag", `${PREFIX}:old`, `${PREFIX}:${tag}`);
   const hosting = "/opt/OpenBot/app/resources/hosting";
@@ -599,7 +607,7 @@ async function cases(): Promise<void> {
   await check("an install with no work makes the keeper again", async () => {
     const keeper = id(KEEPER);
     // A build that the keeper does not run yet.
-    const result = await install("next");
+    const result = await install("fresh");
     assert.equal(result.status, 0, result.stderr);
     await up();
     assert.notEqual(id(KEEPER), keeper, result.stderr);
@@ -725,7 +733,8 @@ function cleanUp(): void {
   const names = sh("docker", ["ps", "--all", "--format", "{{.Names}}"]).stdout.split("\n");
   for (const name of names) if (name.startsWith(PREFIX)) sh("docker", ["rm", "--force", name]);
   sh("docker", ["volume", "rm", `${PREFIX}_openbot-keeper-tmp`]);
-  for (const tag of ["old", "new", "bad", "next", "current", "previous", "staged", "keeper"])
+  const builds = ["old", "new", "bad", "next"];
+  for (const tag of [...builds, ...builds.map((tag) => `kept-${tag}`), "current", "previous", "staged", "keeper"])
     sh("docker", ["image", "rm", `${PREFIX}:${tag}`]);
 }
 

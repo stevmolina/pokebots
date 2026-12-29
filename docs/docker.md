@@ -693,7 +693,9 @@ that container again, its name ends in that number, for example `-openbot-2`. Th
 #### Agents that run through an update
 
 Off by default. With `KEEPER=1`, a turn of Codex, Claude or OpenCode goes on while an install replaces
-the app container. A second container, the keeper, stays. It owns the network and PID namespaces that the app
+the app container. A turn of each other agent, such as Muse or Grok, runs in the app container, so an
+automatic install and a shell install wait for it (`RUNNER_PROVIDERS` in
+`src/backend/runner-client/runner-connection.ts` has the list). A second container, the keeper, stays. It owns the network and PID namespaces that the app
 container joins, and it holds the processes of those agents.
 
 To turn it on, first install a build that has the keeper (label `run.pokebots.keeper=1`). Then, as root,
@@ -720,8 +722,10 @@ An install then goes like this:
    keeper restarts first, so those turns resume as after any restart.
 
 A `docker stop` or `docker compose down` by a person writes no marker, so it ends the agents. The
-keeper has its own image tag. An install moves it, and so makes the keeper again, only when no agent
-works in it. Until then, the agents and their new processes run on the files of the earlier image.
+keeper has its own image tag. An install moves it, and so makes the keeper again, only when nothing
+works in it: no agent, and no command that an agent detached and that goes on after its turn. Until then,
+the agents and their new processes run on the files of the earlier image. A command that never ends, such
+as a dev server, keeps the earlier keeper.
 
 Limits:
 
@@ -731,8 +735,11 @@ Limits:
 - Memory limits apply to each container alone. The agents count in the keeper, the app and the browser
   in the app container. The memory that the app shows, and its memory guard, do not see the limit of
   the keeper.
-- A volume or a setting that agents need, such as an extra mount in `compose.override.yaml`, must be on
-  both services.
+- A volume or a setting that agents need, such as an extra mount or a memory limit in
+  `compose.override.yaml`, must be on both services.
+- A detached command of Codex, Claude or OpenCode goes on through an install. It ends with a rollback that
+  restores a copy of the data, because that restarts the keeper. A detached command of another agent is in
+  the app container, so it ends with each install.
 - The browser, agent screens and computer use are in the app container. An action in progress during an
   install fails, and the agent can do it again.
 - There is no standby with a keeper. A standby refuses a shared network. Two apps in the namespaces of
@@ -740,8 +747,10 @@ Limits:
 - Only the Compose setup of `openbot-vps-update` has a keeper. `openbot-instance` and servers with
   systemd do not.
 
-`scripts/keeper-e2e.ts` checks it with real Docker and a fake Codex CLI. It needs a local server image,
-so CI does not run it. `scripts/vps-standby-e2e.ts` checks the script part.
+`scripts/keeper-e2e.ts` checks it with real Docker and fake CLIs of Codex, Claude, OpenCode and Grok.
+`.github/workflows/server-image.yml` runs it on each new image before it publishes the image, so a build
+that stops agents during an update does not reach a server. The official release workflow does not run it.
+`scripts/vps-standby-e2e.ts` checks the script part.
 
 `openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
 Docker refuses two prunes at once. A run that finds another prune skips its own.
