@@ -13,7 +13,9 @@ import {
 
 /**
  * A host sends one sealed notification for a member's phone. The body has the host credential, the
- * push token, the device session and sealed bytes. Nothing of it is stored or logged.
+ * push token, the device session and sealed bytes. None of those fields are stored or logged; for
+ * real APNs alert responses, server logs record status-only diagnostics (Apple environment, bounded
+ * HTTP status, and an allowlisted Apple reason category).
  */
 export const Route = createFileRoute("/v2/remote/hosts/$hostId/notification")({
   server: {

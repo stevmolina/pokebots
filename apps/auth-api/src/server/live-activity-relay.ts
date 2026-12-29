@@ -18,7 +18,9 @@ import { importPKCS8, SignJWT } from "jose";
 /**
  * Forwards a sealed iOS Live Activity update or notification from a host to Apple Push Notification
  * service. The host sealed the content with keys that only the phone has, so this service cannot read
- * it. It stores nothing and logs nothing: the token, the host and the bytes live only for the request.
+ * it. It stores nothing: the token, the host, and the bytes live only for the request. For real APNs
+ * alert responses, it logs only the Apple environment, the bounded HTTP status, and an allowlisted
+ * Apple reason category.
  *
  * This service builds the Apple payload itself. A host gives sealed bytes only, never text: a
  * notification shows the app name until the app opens the seal, and a seal that the app cannot open
@@ -63,6 +65,66 @@ const TOKEN_REUSE_SECONDS = 50 * 60;
 const REQUEST_TIMEOUT_MS = 5_000;
 /** Apple answers these for a token that no longer reaches the activity. */
 const GONE_REASONS = new Set(["BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken", "Unregistered"]);
+/** Official Apple APNs response reason codes that server diagnostics may record verbatim. */
+const APNS_REASON_CODES = [
+  "BadCollapseId",
+  "BadDeviceToken",
+  "BadExpirationDate",
+  "BadMessageId",
+  "BadPriority",
+  "BadTopic",
+  "DeviceTokenNotForTopic",
+  "DuplicateHeaders",
+  "IdleTimeout",
+  "InvalidPushType",
+  "MissingDeviceToken",
+  "MissingTopic",
+  "PayloadEmpty",
+  "TopicDisallowed",
+  "BadCertificate",
+  "BadCertificateEnvironment",
+  "BadEnvironmentKeyInToken",
+  "ExpiredProviderToken",
+  "Forbidden",
+  "InvalidProviderToken",
+  "MissingProviderToken",
+  "BadPath",
+  "MethodNotAllowed",
+  "ExpiredToken",
+  "Unregistered",
+  "PayloadTooLarge",
+  "TooManyProviderTokenUpdates",
+  "TooManyRequests",
+  "InternalServerError",
+  "ServiceUnavailable",
+  "Shutdown",
+] as const;
+
+type ApnsAllowedReason = (typeof APNS_REASON_CODES)[number];
+type ApnsLoggedReason = ApnsAllowedReason | "none" | "unknown" | "transport_error";
+
+const APNS_ALLOWED_REASONS: ReadonlyMap<string, ApnsAllowedReason> = new Map(
+  APNS_REASON_CODES.map((code) => [code, code]),
+);
+
+function classifyApnsReason(raw: string): ApnsAllowedReason | "none" | "unknown" {
+  if (!raw) return "none";
+  return APNS_ALLOWED_REASONS.get(raw) ?? "unknown";
+}
+
+function boundedHttpStatus(status: number): number | "invalid" {
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? status : "invalid";
+}
+
+function logApnsAlertStatus(
+  environment: "production" | "development",
+  status: number | "unavailable" | "invalid",
+  reason: ApnsLoggedReason,
+  ok: boolean,
+): void {
+  const write = ok ? console.info : console.warn;
+  write("APNs alert response:", environment, `status=${status}`, `reason=${reason}`);
+}
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -120,6 +182,7 @@ export class ApnsRelaySender {
     payload: unknown,
   ): Effect.fn.Return<ApnsRelayResult, ApnsProviderError> {
     const sandbox = device.environment === "development";
+    const logAlert = headers["apns-push-type"] === "alert" && !this.#config.origin;
     const url = this.#config.origin
       ? `${this.#config.origin}/${sandbox ? "sandbox" : "production"}/3/device/${device.token}`
       : `https://${sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com"}/3/device/${device.token}`;
@@ -134,10 +197,18 @@ export class ApnsRelaySender {
         }),
       catch: () => new ApnsProviderError({}),
     }).pipe(Effect.catch(() => Effect.succeed(null)));
-    if (!response) return "unavailable";
-    if (response.ok) return "sent";
-    if (response.status === 410) return "gone";
-    if (response.status === 429 || response.status >= 500) return "unavailable";
+    if (!response) {
+      if (logAlert) logApnsAlertStatus(device.environment, "unavailable", "transport_error", false);
+      return "unavailable";
+    }
+    if (response.ok) {
+      if (logAlert) logApnsAlertStatus(device.environment, boundedHttpStatus(response.status), "none", true);
+      return "sent";
+    }
+    if (!logAlert) {
+      if (response.status === 410) return "gone";
+      if (response.status === 429 || response.status >= 500) return "unavailable";
+    }
     const reason = yield* Effect.tryPromise({
       try: () => response.json(),
       catch: () => new ApnsProviderError({}),
@@ -146,6 +217,11 @@ export class ApnsRelaySender {
       Effect.map((value) => value.reason),
       Effect.catch(() => Effect.succeed("")),
     );
+    if (logAlert) {
+      logApnsAlertStatus(device.environment, boundedHttpStatus(response.status), classifyApnsReason(reason), false);
+    }
+    if (response.status === 410) return "gone";
+    if (response.status === 429 || response.status >= 500) return "unavailable";
     if (reason === "ExpiredProviderToken" || reason === "InvalidProviderToken") this.#token = null;
     return GONE_REASONS.has(reason) ? "gone" : "rejected";
   });
