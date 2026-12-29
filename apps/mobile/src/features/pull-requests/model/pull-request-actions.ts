@@ -4,7 +4,6 @@ import type { PullRequest } from "@pokebots/team-client/pull-request-types";
 export {
   OTHER_MERGES,
   type PullMenuItem as PullRequestMenuItem,
-  type PullRequestActions,
   pullRequestActions,
   pullRequestMenu,
 } from "@pokebots/team-client/pull-request-model";

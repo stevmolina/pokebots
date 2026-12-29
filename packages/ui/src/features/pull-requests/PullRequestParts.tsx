@@ -69,7 +69,7 @@ export function LineCount(props: { additions: number; deletions: number }) {
   );
 }
 
-export function checksLine(pull: PullRequest, t: ReturnType<typeof useText>["t"]): string {
+function checksLine(pull: PullRequest, t: ReturnType<typeof useText>["t"]): string {
   const { state, count } = checkSummary(pull);
   return `${t(pullLabels[state])} · ${count}`;
 }
