@@ -19,7 +19,7 @@ import { realpathSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type RequestListener } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDynamicRecord, isString } from "@pokebots/contracts/runtime-values";
 import { createOpenBotLogger } from "@pokebots/logging";
 import { type Browser, chromium, type Page } from "playwright-core";
@@ -35,7 +35,7 @@ import { writeFakeCodex } from "./dev-automation/bench-fake-codex";
 import { type BenchApp, launchBenchApp } from "./dev-automation/bench-launch";
 import { InspectorClient } from "./dev-automation/inspector-client";
 import { buildSequence, ipcContractVersion } from "./ipc-contract-version";
-import { folderTarget, publishUpdateManifest } from "./publish-update-manifest";
+import { signUpdate, uploadUpdate } from "./publish-update-manifest";
 import { readScriptArguments } from "./script-arguments";
 import { NO_SCALE, scaleAgentId, seedScale } from "./seed-dev-scale";
 
@@ -140,6 +140,55 @@ const updateHandler: RequestListener = (request, response) => {
   );
 };
 
+// A local fake of the publish Worker and of the GitHub token endpoint. It writes what the update
+// server above serves.
+const OIDC_REQUEST_TOKEN = "request-token";
+const OIDC_TOKEN = "oidc-token";
+let publishUrl = "";
+const publishHandler: RequestListener = (request, response) => {
+  const chunks: Buffer[] = [];
+  request.on("data", (chunk: Buffer) => chunks.push(chunk));
+  request.on("end", () => {
+    void (async () => {
+      const answer = (status: number, body: { value?: string; missing?: string[] } = {}) => {
+        response.writeHead(status, { "content-type": "application/json" });
+        response.end(JSON.stringify(body));
+      };
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      if (url.pathname === "/token") {
+        const allowed =
+          request.headers.authorization === `Bearer ${OIDC_REQUEST_TOKEN}` &&
+          url.searchParams.get("audience") === "pokebots-updates";
+        return allowed ? answer(200, { value: OIDC_TOKEN }) : answer(401);
+      }
+      if (request.headers.authorization !== `Bearer ${OIDC_TOKEN}`) return answer(401);
+      const key = url.pathname.slice(1);
+      const body = Buffer.concat(chunks);
+      const stored = (path: string) => readFile(join(published, path)).catch(() => null);
+      if (request.method === "POST" && key === "missing") {
+        const keys: string[] = JSON.parse(body.toString("utf8")).keys;
+        const found = await Promise.all(keys.map(stored));
+        return answer(200, { missing: keys.filter((_, index) => found[index] === null) });
+      }
+      const there = await stored(key);
+      if (key.startsWith("files/") && there) return answer(200);
+      if (key.startsWith("commits/") && there) return answer(there.equals(body) ? 200 : 409);
+      if (key === "channels/main.json" && there && sequenceOf(there) > sequenceOf(body)) return answer(409);
+      await mkdir(dirname(join(published, key)), { recursive: true });
+      await writeFile(join(published, key), body);
+      return answer(key === "channels/main.json" ? 200 : 201);
+    })().catch(() => {
+      response.writeHead(500);
+      response.end();
+    });
+  });
+};
+const sequenceOf = (envelope: Buffer): number =>
+  JSON.parse(Buffer.from(JSON.parse(envelope.toString("utf8")).payload, "base64").toString("utf8")).sequence;
+const upload = (signed: string) =>
+  uploadUpdate(signed, publishUrl, { url: `${publishUrl}/token?run=1`, token: OIDC_REQUEST_TOKEN });
+const uploads = new Map<string, { signed: string } & Awaited<ReturnType<typeof uploadUpdate>>>();
+
 const signing = generateKeyPairSync("ed25519");
 const publicKey = signing.publicKey.export({ type: "spki", format: "der" }).toString("base64");
 let released = 0;
@@ -186,14 +235,17 @@ async function publish(
     sequence: options.sequence ?? (buildNumber ?? 0) + released,
     folder: await buildUi(name, options.broken),
   };
-  await publishUpdateManifest({
+  const signed = join(root, `signed-${name}`);
+  await signUpdate({
     rendererFolder: release.folder,
+    folder: signed,
     commit: release.commit,
+    createdAt: new Date().toISOString(),
     sequence: release.sequence,
     ipcContractVersion: options.contract ?? contract,
     privateKey: options.key ?? signing.privateKey,
-    target: folderTarget(published),
   });
+  uploads.set(name, { signed, ...(await upload(signed)) });
   // The script also serves the channel when the sequence went down, as a bad server would.
   await cp(join(published, "commits", `${release.commit}.json`), join(published, "channels", "main.json"));
   return release;
@@ -253,6 +305,8 @@ await symlink(realpathSync(execFileSync("which", ["node"], { encoding: "utf8" })
 
 const account = await listen(accountHandler);
 const updates = await listen(updateHandler);
+const publisher = await listen(publishHandler);
+publishUrl = publisher.url;
 const environment = {
   ...fake.environment,
   OPENBOT_AUTH_API_URL: account.url,
@@ -458,9 +512,17 @@ try {
 
   // The channel now names an older one than the app activated: no downgrade.
   await publish("downgrade", { sequence: buildNumber + 101 });
+  assert.equal(uploads.get("downgrade")?.channelUpdated, false, "The publish server took an older channel.");
   await appChecked();
   assert.equal(await uiName(page), "v3");
   record("refused: a lower sequence than one that was active");
+
+  // A second run of one publish job sends no file again.
+  const uploaded = uploads.get("v3");
+  assert.ok(uploaded?.channelUpdated);
+  const again = await upload(uploaded.signed);
+  assert.equal(again.uploadedFiles, 0);
+  record("a second upload of one update sends no file", { first: uploaded.uploadedFiles, files: uploaded.files });
 
   // 5. A restart keeps the good UI.
   await stop(session);
@@ -491,6 +553,7 @@ try {
   if (session) await stop(session);
   account.close();
   updates.close();
+  publisher.close();
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
 }

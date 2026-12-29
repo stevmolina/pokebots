@@ -1,17 +1,19 @@
-// Publishes a built UI as a signed update (`src/main/renderer-bundles.ts` reads it).
+// Publishes a built UI as a signed update (`src/main/renderer-bundles.ts` reads it), in two steps.
 //
-//   bun scripts/publish-update-manifest.ts out/renderer [--local=<folder>]
+//   bun scripts/publish-update-manifest.ts sign out/renderer <folder>
+//   bun scripts/publish-update-manifest.ts upload <folder>
 //
-// Without `--local` it writes to Cloudflare R2 through the S3 API, with `R2_ACCOUNT_ID`, `R2_BUCKET`,
-// `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. `POKEBOTS_UPDATE_SIGNING_KEY` is the Ed25519
-// private key: PKCS8 PEM, as base64. The build must be of the commit that is checked out.
+// `sign` writes the files, `commits/<sha>.json` and `channels/main.json` to the folder. It needs
+// `POKEBOTS_UPDATE_SIGNING_KEY`, the Ed25519 private key (PKCS8 PEM, as base64), and the build must
+// be of the commit that is checked out.
 //
-// Order: the files that the target does not have, then `commits/<sha>.json`, and last
-// `channels/main.json`, only when its sequence is higher than the one there. So a reader never gets a
+// `upload` sends that folder to the publish Worker at `UPDATES_PUBLISH_URL`. It does not need the
+// signing key: the Worker checks the GitHub OIDC token of the job. Order: the files that the server
+// does not have, then `commits/<sha>.json`, and last `channels/main.json`. So a reader never gets a
 // manifest whose files are missing.
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, createPrivateKey, createPublicKey, type KeyObject, sign } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createPrivateKey, createPublicKey, type KeyObject, sign } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { constants, zstdCompressSync } from "node:zlib";
 import { createOpenBotLogger } from "@pokebots/logging";
@@ -21,111 +23,27 @@ import { buildSequence, ipcContractVersion } from "./ipc-contract-version";
 import { readScriptArguments } from "./script-arguments";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
-const IMMUTABLE = "public, max-age=31536000, immutable";
+const AUDIENCE = "pokebots-updates";
+// GitHub OIDC tokens live for a few minutes only.
+const TOKEN_MAX_AGE_MS = 3 * 60_000;
+const MISSING_LIMIT = 1_000;
+const PARALLEL_UPLOADS = 6;
 
-export interface PublishTarget {
-  /** The stored object, or null when there is none. */
-  read(key: string): Promise<Buffer | null>;
-  has(key: string): Promise<boolean>;
-  write(key: string, body: Buffer, contentType: string, cacheControl: string): Promise<void>;
-}
-
-export function folderTarget(folder: string): PublishTarget {
-  const read = async (key: string) => {
-    try {
-      return await readFile(join(folder, key));
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
-      throw error;
-    }
-  };
-  return {
-    read,
-    has: async (key) => (await read(key)) !== null,
-    write: async (key, body) => {
-      const path = join(folder, key);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(`${path}.tmp`, body);
-      await rename(`${path}.tmp`, path);
-    },
-  };
-}
-
-interface R2Settings {
-  accountId: string;
-  bucket: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-}
-
-/** R2 through its S3 API, signed with AWS Signature Version 4. */
-function r2Target({ accountId, bucket, accessKeyId, secretAccessKey }: R2Settings): PublishTarget {
-  const host = `${accountId}.r2.cloudflarestorage.com`;
-  const hmac = (key: Buffer | string, data: string) => createHmac("sha256", key).update(data).digest();
-  async function send(method: string, key: string, body?: Buffer, headers: Record<string, string> = {}) {
-    const path = `/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
-    const date = new Date().toISOString().replace(/[-:]|\.\d{3}/gu, "");
-    const day = date.slice(0, 8);
-    const bodyHash = createHash("sha256")
-      .update(body ?? "")
-      .digest("hex");
-    const signed = { host, "x-amz-content-sha256": bodyHash, "x-amz-date": date };
-    const signedNames = Object.keys(signed).join(";");
-    const canonical = [
-      method,
-      path,
-      "",
-      ...Object.entries(signed).map(([name, value]) => `${name}:${value}`),
-      "",
-      signedNames,
-      bodyHash,
-    ].join("\n");
-    const scope = `${day}/auto/s3/aws4_request`;
-    const toSign = ["AWS4-HMAC-SHA256", date, scope, sha256(canonical)].join("\n");
-    const signingKey = hmac(hmac(hmac(hmac(`AWS4${secretAccessKey}`, day), "auto"), "s3"), "aws4_request");
-    const response = await fetch(`https://${host}${path}`, {
-      method,
-      headers: {
-        ...headers,
-        "x-amz-content-sha256": bodyHash,
-        "x-amz-date": date,
-        authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedNames}, Signature=${hmac(signingKey, toSign).toString("hex")}`,
-      },
-      ...(body ? { body: new Uint8Array(body) } : {}),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!response.ok && response.status !== 404) {
-      throw new Error(`R2 ${method} ${key}: HTTP ${response.status} ${await response.text()}`);
-    }
-    return response;
-  }
-  return {
-    read: async (key) => {
-      const response = await send("GET", key);
-      return response.status === 404 ? null : Buffer.from(await response.arrayBuffer());
-    },
-    has: async (key) => (await send("HEAD", key)).status !== 404,
-    write: async (key, body, contentType, cacheControl) => {
-      const response = await send("PUT", key, body, { "content-type": contentType, "cache-control": cacheControl });
-      if (!response.ok) throw new Error(`R2 PUT ${key}: HTTP ${response.status}`);
-    },
-  };
-}
-
-export interface PublishInput {
+export interface SignInput {
   rendererFolder: string;
+  /** Where the signed update goes. */
+  folder: string;
   commit: string;
+  /** The same for each run of one commit, so that a second run makes the same manifest. */
+  createdAt: string;
   sequence: number;
   ipcContractVersion: string;
   privateKey: KeyObject;
-  target: PublishTarget;
 }
 
-export async function publishUpdateManifest(input: PublishInput) {
-  const { rendererFolder, target, privateKey } = input;
+export async function signUpdate(input: SignInput) {
+  const { rendererFolder, folder, privateKey } = input;
   const files: { path: string; sha256: string; size: number }[] = [];
-  let uploadedFiles = 0;
-  let uploadedBytes = 0;
   const entries = await readdir(rendererFolder, { recursive: true, withFileTypes: true });
   const paths = entries
     .filter((entry) => entry.isFile())
@@ -145,7 +63,7 @@ export async function publishUpdateManifest(input: PublishInput) {
     JSON.stringify({
       schema: 1,
       commit: input.commit,
-      createdAt: new Date().toISOString(),
+      createdAt: input.createdAt,
       sequence: input.sequence,
       ipcContractVersion: input.ipcContractVersion,
       renderer: { files },
@@ -161,64 +79,132 @@ export async function publishUpdateManifest(input: PublishInput) {
   // Fails here, not in each app, for a path or a size that the app refuses.
   verifyManifest(envelope.toString("utf8"), [publicKey.export({ type: "spki", format: "der" }).toString("base64")]);
 
+  const write = async (key: string, body: Buffer) => {
+    const path = join(folder, key);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, body);
+  };
   for (const [hash, bytes] of contents) {
-    const key = `files/${hash}.zst`;
-    if (await target.has(key)) continue;
-    const compressed = zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: 15 } });
-    await target.write(key, compressed, "application/zstd", IMMUTABLE);
-    uploadedFiles += 1;
-    uploadedBytes += compressed.byteLength;
+    await write(`files/${hash}.zst`, zstdCompressSync(bytes, { params: { [constants.ZSTD_c_compressionLevel]: 15 } }));
   }
-  const commitKey = `commits/${input.commit}.json`;
-  if (!(await target.has(commitKey))) await target.write(commitKey, envelope, "application/json", IMMUTABLE);
-
-  const channelKey = "channels/main.json";
-  const channelUpdated = input.sequence > (await publishedSequence(target, channelKey));
-  if (channelUpdated) await target.write(channelKey, envelope, "application/json", "no-cache");
-  return { keyId, files: files.length, uploadedFiles, uploadedBytes, channelUpdated };
+  await write(`commits/${input.commit}.json`, envelope);
+  await write("channels/main.json", envelope);
+  return { keyId, files: files.length };
 }
 
-/** The sequence of the manifest there, without a check of its signature: a new key must not block. */
-async function publishedSequence(target: PublishTarget, key: string): Promise<number> {
-  const stored = await target.read(key);
-  if (!stored) return 0;
-  const envelope = z.object({ payload: z.string() }).parse(JSON.parse(stored.toString("utf8")));
-  const payload = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
-  return z.object({ sequence: z.number() }).parse(payload).sequence;
+/** What GitHub gives a job with `id-token: write`, to ask for its OIDC token. */
+export interface TokenRequest {
+  url: string;
+  token: string;
+}
+
+function tokenSource(request: TokenRequest): () => Promise<string> {
+  let current: { value: Promise<string>; at: number } | null = null;
+  async function fetchToken(): Promise<string> {
+    const url = new URL(request.url);
+    url.searchParams.set("audience", AUDIENCE);
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${request.token}` },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`GitHub gave no OIDC token: HTTP ${response.status}.`);
+    return z.object({ value: z.string().min(1) }).parse(await response.json()).value;
+  }
+  return () => {
+    if (!current || Date.now() - current.at > TOKEN_MAX_AGE_MS) current = { value: fetchToken(), at: Date.now() };
+    return current.value;
+  };
+}
+
+/** Sends a folder that `signUpdate` wrote to the publish Worker. */
+export async function uploadUpdate(folder: string, publishUrl: string, tokenRequest: TokenRequest) {
+  const token = tokenSource(tokenRequest);
+  async function send(method: "POST" | "PUT", key: string, body: Buffer, accepted: readonly number[]) {
+    const bearer = await token();
+    const response = await fetch(`${publishUrl.replace(/\/$/u, "")}/${key}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": key.endsWith(".zst") ? "application/zstd" : "application/json",
+      },
+      body: new Uint8Array(body),
+      signal: AbortSignal.timeout(120_000),
+    });
+    const text = await response.text();
+    if (!accepted.includes(response.status)) {
+      const reason = text.replaceAll(bearer, "[token]").slice(0, 200);
+      throw new Error(`${method} /${key}: HTTP ${response.status} ${reason}`);
+    }
+    return { status: response.status, text };
+  }
+
+  const envelope = await readFile(join(folder, "channels", "main.json"));
+  const { payload } = z.object({ payload: z.string() }).parse(JSON.parse(envelope.toString("utf8")));
+  const manifest = z
+    .object({ commit: z.string(), renderer: z.object({ files: z.array(z.object({ sha256: z.string() })) }) })
+    .parse(JSON.parse(Buffer.from(payload, "base64").toString("utf8")));
+  const keys = [...new Set(manifest.renderer.files.map((file) => `files/${file.sha256}.zst`))];
+
+  const missing: string[] = [];
+  for (let start = 0; start < keys.length; start += MISSING_LIMIT) {
+    const body = Buffer.from(JSON.stringify({ keys: keys.slice(start, start + MISSING_LIMIT) }));
+    const answer = await send("POST", "missing", body, [200]);
+    missing.push(...z.object({ missing: z.array(z.string()) }).parse(JSON.parse(answer.text)).missing);
+  }
+  let uploadedFiles = 0;
+  let uploadedBytes = 0;
+  const queue = [...missing];
+  await Promise.all(
+    Array.from({ length: PARALLEL_UPLOADS }, async () => {
+      for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+        const bytes = await readFile(join(folder, key));
+        const { status } = await send("PUT", key, bytes, [200, 201]);
+        if (status !== 201) continue;
+        uploadedFiles += 1;
+        uploadedBytes += bytes.byteLength;
+      }
+    }),
+  );
+  await send("PUT", `commits/${manifest.commit}.json`, envelope, [200, 201]);
+  // 409: a newer update is there already, so this job is an old one and has nothing more to do.
+  const channel = await send("PUT", "channels/main.json", envelope, [200, 409]);
+  return { files: keys.length, uploadedFiles, uploadedBytes, channelUpdated: channel.status === 200 };
 }
 
 if (import.meta.main) {
   const logger = createOpenBotLogger("publish-update-manifest");
-  const parsed = readScriptArguments({
-    usage: "Usage: bun scripts/publish-update-manifest.ts <renderer folder> [--local=<folder>]",
-    options: { local: { type: "string" } } as const,
-    maxPositionals: 1,
-  });
+  const usage = "Usage: bun scripts/publish-update-manifest.ts sign <renderer folder> <folder> | upload <folder>";
+  const parsed = readScriptArguments({ usage, options: {} as const, maxPositionals: 3 });
   if (parsed === null) process.exit(0);
-  const [rendererFolder] = parsed.positionals;
-  if (!rendererFolder) throw new Error("Give the renderer folder, such as out/renderer.");
+  const [command, first, second] = parsed.positionals;
   const env = (name: string) => {
     const value = process.env[name];
     if (!value) throw new Error(`${name} is not set.`);
     return value;
   };
-  const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: PROJECT_ROOT, encoding: "utf8" }).trim();
-  const sequence = buildSequence(PROJECT_ROOT, commit);
-  if (sequence === null) throw new Error("A shallow clone cannot count the commits. Fetch the full history.");
-  const result = await publishUpdateManifest({
-    rendererFolder: resolve(rendererFolder),
-    commit,
-    sequence,
-    ipcContractVersion: ipcContractVersion(PROJECT_ROOT),
-    privateKey: createPrivateKey(Buffer.from(env("POKEBOTS_UPDATE_SIGNING_KEY"), "base64").toString("utf8")),
-    target: parsed.values.local
-      ? folderTarget(resolve(parsed.values.local))
-      : r2Target({
-          accountId: env("R2_ACCOUNT_ID"),
-          bucket: env("R2_BUCKET"),
-          accessKeyId: env("R2_ACCESS_KEY_ID"),
-          secretAccessKey: env("R2_SECRET_ACCESS_KEY"),
-        }),
-  });
-  logger.info(`Published ${commit.slice(0, 7)} (sequence ${sequence}).`, result);
+  if (command === "sign" && first && second) {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: PROJECT_ROOT, encoding: "utf8" }).trim();
+    const commit = git("rev-parse", "HEAD");
+    const sequence = buildSequence(PROJECT_ROOT, commit);
+    if (sequence === null) throw new Error("A shallow clone cannot count the commits. Fetch the full history.");
+    const result = await signUpdate({
+      rendererFolder: resolve(first),
+      folder: resolve(second),
+      commit,
+      createdAt: new Date(git("show", "-s", "--format=%cI", commit)).toISOString(),
+      sequence,
+      ipcContractVersion: ipcContractVersion(PROJECT_ROOT),
+      privateKey: createPrivateKey(Buffer.from(env("POKEBOTS_UPDATE_SIGNING_KEY"), "base64").toString("utf8")),
+    });
+    logger.info(`Signed ${commit.slice(0, 7)} (sequence ${sequence}).`, result);
+  } else if (command === "upload" && first && !second) {
+    const result = await uploadUpdate(resolve(first), env("UPDATES_PUBLISH_URL"), {
+      url: env("ACTIONS_ID_TOKEN_REQUEST_URL"),
+      token: env("ACTIONS_ID_TOKEN_REQUEST_TOKEN"),
+    });
+    if (result.channelUpdated) logger.info("Published the update.", result);
+    else logger.info("A newer update is published already. The channel stays.", result);
+  } else {
+    throw new Error(usage);
+  }
 }

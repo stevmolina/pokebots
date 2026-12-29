@@ -159,9 +159,10 @@ The app windows load from one private origin, `openbot-app://app`
 `out/renderer` folder in the app, or from a signed UI bundle (`src/main/renderer-bundles.ts`). The
 origin, the headers and the CSP are the same for both. `team-webrtc.html` always comes from the app.
 
-1. For each commit on `main`, `.github/workflows/update-manifest.yml` builds the UI and
-   `scripts/publish-update-manifest.ts` publishes a manifest with an Ed25519 signature and the files by
-   SHA-256, compressed with zstd.
+1. For each commit on `main`, `.github/workflows/update-manifest.yml` builds the UI.
+   `scripts/publish-update-manifest.ts` signs a manifest (Ed25519) and the files by SHA-256,
+   compressed with zstd, then uploads them through the Worker at `https://publish.pokebots.xyz`. The
+   Worker takes the GitHub OIDC token of that job, so the job holds no storage keys.
 2. The app reads `channels/main.json` from `https://updates.pokebots.xyz`. It accepts a manifest only
    when a key in `src/main/update-signing-keys.ts` signed it, its IPC contract is the same as the
    contract of the app (`scripts/ipc-contract-version.ts`), and its commit is not older than the app or
