@@ -14,6 +14,7 @@ import {
   ProviderStoppedError,
   RequestTimeoutError,
 } from "../agent-client";
+import { OPENCODE_ACP_FLAVOR } from "../acp-flavor-opencode";
 import { readCodexHistory } from "../app-server-client";
 import {
   type AppServerNotification,
@@ -26,6 +27,7 @@ import {
 import { ProviderClientOperationError, providerFailure } from "../provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest } from "../provider-history";
 import { registerRunnerProviderProcess } from "../provider-processes";
+import { ACP_READ_SESSION_SETTINGS, ACP_SET_SESSION_SETTING, decodeSessionSettings } from "./acp-setup";
 import type { RunnerAdoption } from "./provider-runner";
 import {
   lostRunnerError,
@@ -44,15 +46,37 @@ export interface RunnerSpawn {
   readonly modelAddressVariable?: string | undefined;
   /** The client of the app's own sign-in, which can take over a session of an earlier app. */
   readonly shared?: boolean;
+  /** A request of the app that the app answers without the runner. Null for each other one. */
+  readonly local?: (method: string, params: unknown) => Effect.Effect<unknown, unknown> | null;
   /** A request that this client answers itself, so the app does not see it. Null for each other one. */
   readonly answer?: (method: string, params: unknown) => Effect.Effect<unknown, unknown> | null;
 }
 
 /** What differs between the providers on this side of the socket. */
 const PROVIDERS = {
-  codex: { name: "Codex", server: "Codex App Server", contextCompaction: "events", refreshesContext: false },
+  opencode: {
+    name: "OpenCode",
+    server: "OpenCode",
+    contextCompaction: OPENCODE_ACP_FLAVOR.contextCompaction ?? "unsupported",
+    refreshesContext: true,
+    // A session that opens can take minutes, and the client in the runner has its own limits.
+    minimumWaitMs: 10 * 60_000,
+  },
+  codex: {
+    name: "Codex",
+    server: "Codex App Server",
+    contextCompaction: "events",
+    refreshesContext: false,
+    minimumWaitMs: 0,
+  },
   /** Claude reads its settings at each query, so each request brings them again. */
-  claude: { name: "Claude", server: "Claude Agent SDK", contextCompaction: "native", refreshesContext: true },
+  claude: {
+    name: "Claude",
+    server: "Claude Agent SDK",
+    contextCompaction: "native",
+    refreshesContext: true,
+    minimumWaitMs: 0,
+  },
 } as const;
 
 export interface RunnerSource {
@@ -60,6 +84,8 @@ export interface RunnerSource {
   connection(): Promise<RunnerConnection>;
   /** The runner of an earlier app that holds an adopted session. */
   connectionFor(epoch: string): Promise<RunnerConnection>;
+  /** True when the runner is of the build of this app, so it knows each provider of this app. */
+  own(connection: RunnerConnection): boolean;
   /** True when new work does not go to this runner, so its sessions can leave it. */
   stale(connection: RunnerConnection): boolean;
   /** The runner cannot be used: stops it and its CLIs, and waits for their end. */
@@ -151,6 +177,9 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
   readonly modelAddressVariable?: string;
   // Only the members that the client of the provider has: the app asks which are there.
   readonly userInputNote?: boolean;
+  readonly provisionalAnswers?: boolean;
+  readonly readSessionSettings?: NonNullable<AgentClient["readSessionSettings"]>;
+  readonly setSessionSetting?: NonNullable<AgentClient["setSessionSetting"]>;
   readonly replaceForNextTurn?: NonNullable<AgentClient["replaceForNextTurn"]>;
   readonly archiveThread?: NonNullable<AgentClient["archiveThread"]>;
   readonly nameThread?: NonNullable<AgentClient["nameThread"]>;
@@ -192,20 +221,30 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
         this.#member("nameThread", [threadId, name], (host) => host.nameThread?.(threadId, name)).pipe(Effect.asVoid);
       return;
     }
-    this.userInputNote = true;
+    if (spawn.provider === "claude") {
+      this.userInputNote = true;
+      this.runningBackgroundWork = (threadId) =>
+        this.#host
+          ? (this.#host.runningBackgroundWork?.(threadId) ?? [])
+          : (this.#life?.background?.work.get(threadId) ?? []);
+      this.wakesAfterBackgroundWork = (threadId) =>
+        this.#member(
+          "wakesAfterBackgroundWork",
+          [threadId],
+          (host) => host.wakesAfterBackgroundWork?.(threadId),
+          true,
+        ).pipe(Effect.map((value) => value === true));
+    } else {
+      this.provisionalAnswers =
+        OPENCODE_ACP_FLAVOR.streamAnswerBeforePromptReturns === true &&
+        !OPENCODE_ACP_FLAVOR.promptOpenForBackgroundTasks;
+      this.readSessionSettings = (threadId) =>
+        this.request(ACP_READ_SESSION_SETTINGS, { threadId }, decodeSessionSettings);
+      this.setSessionSetting = (threadId, configId, value) =>
+        this.request(ACP_SET_SESSION_SETTING, { threadId, configId, value }, decodeSessionSettings);
+    }
     this.canReleaseProcess = () =>
       this.#host ? (this.#host.canReleaseProcess?.() ?? true) : (this.#life?.background?.releasable ?? true);
-    this.runningBackgroundWork = (threadId) =>
-      this.#host
-        ? (this.#host.runningBackgroundWork?.(threadId) ?? [])
-        : (this.#life?.background?.work.get(threadId) ?? []);
-    this.wakesAfterBackgroundWork = (threadId) =>
-      this.#member(
-        "wakesAfterBackgroundWork",
-        [threadId],
-        (host) => host.wakesAfterBackgroundWork?.(threadId),
-        true,
-      ).pipe(Effect.map((value) => value === true));
     this.releaseIdleThreads = () =>
       this.#member("releaseIdleThreads", [], (host) => host.releaseIdleThreads?.()).pipe(Effect.asVoid);
     this.releaseQuietBackgroundThreads = () =>
@@ -292,6 +331,11 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
         : this.#runner.connection());
       if (life.ended) return;
       life.connection = connection;
+      // A runner of an earlier build may not know this provider, and runs its turns all the same.
+      if (this.provider === "opencode" && !life.adoption && !this.#runner.own(connection)) {
+        this.#useHost();
+        return;
+      }
       connection.attach(life.session, {
         provider: this.provider,
         receive: (message) => this.#receive(life, message),
@@ -422,6 +466,11 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     const life = this.#life;
     yield* this.#placed(life);
     if (this.#host) return yield* this.#host.request(method, params, decoder, timeoutMs);
+    const local = this.#spawn.local?.(method, params);
+    if (local) {
+      const answer = yield* local.pipe(Effect.mapError(providerFailure));
+      return yield* Effect.try({ try: () => decoder(answer), catch: providerFailure });
+    }
     if (PROVIDERS[this.provider].refreshesContext) this.#sendContext(life);
     // The CLI of an adopted session answered `initialize` to the earlier app, and refuses a second one.
     if (method === "initialize" && life?.adoption) {
@@ -429,7 +478,7 @@ export class BrokerAgentClient extends EventEmitter<ClientEvents> {
     }
     const value = yield* this.#command(life, { type: "request", method, params, timeoutMs }).pipe(
       Effect.timeoutOrElse({
-        duration: timeoutMs + HUNG_RUNNER_MARGIN_MS,
+        duration: Math.max(timeoutMs, PROVIDERS[this.provider].minimumWaitMs) + HUNG_RUNNER_MARGIN_MS,
         orElse: () =>
           Effect.promise(() => this.#runner.fail(new Error("The runner stopped answering."))).pipe(
             Effect.andThen(

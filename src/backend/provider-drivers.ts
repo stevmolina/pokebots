@@ -6,7 +6,6 @@ import {
   type AgentAuthState,
   type AgentModelOption,
   type AgentProviderId,
-  customProviderOfModel,
   DEFAULT_PROMPT_CACHE_TTL,
   type KeyOnlyProviderId,
   type PromptCacheTtl,
@@ -86,8 +85,8 @@ import type {
 } from "./mcp-provider-shapes";
 import { MuseAgentClient } from "./muse-client";
 import { openCodeAgentDefaultsEnv } from "./opencode-agent-defaults";
+import { openCodeClientOptions } from "./opencode-client-options";
 import {
-  CUSTOM_ENDPOINT_SILENCE_MS,
   type CustomProviderSource,
   customProvidersOn,
   OPENCODE_AGENT_CONFIG,
@@ -96,7 +95,7 @@ import {
   openCodeModelName,
   openCodeSignInMessage,
 } from "./opencode-config";
-import { hasOpenCodeProviderKey, readOpenCodeGoUsage, readOpenCodeRefusalStatus } from "./opencode-usage";
+import { readOpenCodeGoUsage } from "./opencode-usage";
 import { PiAgentClient } from "./pi-client";
 import {
   antigravityStatePaths,
@@ -128,6 +127,7 @@ import {
 import { type AccountReadResult, isCodexLoginType, type ModelListResponse } from "./protocol";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
 import { CLAUDE_THREAD_SETUP, isClaudeThreadSetupInput } from "./runner-client/claude-thread-setup";
+import { answerAcpRunner } from "./runner-client/acp-setup";
 import type { ProviderRunner } from "./runner-client/provider-runner";
 
 /** One command OpenBot runs against a provider's own CLI, waiting for the process to exit. */
@@ -1339,63 +1339,86 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
     // Both clients read the key and the custom providers at spawn, and the profile client merges the
     // endpoints *into* the profile permission layer rather than beside it: the two share one
     // environment variable, so the layer would be lost if a custom provider config replaced it.
-    createClient: (cli, timeout, context, confinement) =>
-      new AcpAgentClient(cli, timeout, {
-        provider: "opencode",
-        flavor: OPENCODE_ACP_FLAVOR,
-        argv: ["acp"],
-        env: {},
-        ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, openCodeStatePaths()) } : {}),
-        extraEnv: () => {
-          const agentEnvironment = context.agentEnvironment?.();
-          return {
-            ...agentEnvironment,
-            ...opencodeEnv(cli),
-            // A file below the user's project config. `OPENCODE_AGENT_CONFIG` is above all of it.
-            ...openCodeAgentDefaultsEnv(
-              context.providerStateDirectory,
-              { ...process.env, ...agentEnvironment },
-              cli.version,
-            ),
-            ...openCodeConfigEnv(OPENCODE_AGENT_CONFIG, openCodeEndpoints(context), context.apiKey("opencode")),
-            ...(confinement ? OPENCODE_CONFINED_ENV : {}),
-          };
-        },
-        signInMessage: openCodeSignInMessage(openCodeEndpoints(context)().length),
-        modelName: (id, name) => openCodeModelName(id, name, openCodeEndpoints(context)),
-        // A stalled or refused turn on a custom endpoint names the endpoint, not OpenCode (#3234).
-        customEndpoint: (modelId) => {
-          const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
-          return endpoint
-            ? {
-                name: endpoint.name,
-                hasCredentials: Boolean(endpoint.apiKey) || endpoint.headers.length > 0,
-                stallMs: CUSTOM_ENDPOINT_SILENCE_MS,
-              }
-            : null;
-        },
-        // `openCodeConfigEnv` sends the saved key only to OpenCode Go (#7550).
-        savedKey: (modelId) =>
-          Boolean(context.apiKey("opencode")) && (modelId?.toLowerCase().startsWith("opencode-go/") ?? false),
-        // OpenCode 2.3.0 sends a provider's 403 as a missing sign-in, also with a saved key (#10166).
-        providerKeyStored: (provider) =>
-          Effect.runSync(hasOpenCodeProviderKey(provider, { ...process.env, ...context.agentEnvironment?.() })),
-        // OpenCode 2.2.5 sends a 401 and a 403 as the same `-32000`; its database keeps the status (#12281).
-        providerRefusalStatus: (sessionId) =>
-          Effect.runSync(readOpenCodeRefusalStatus(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
-        servesModel: context.servesModel,
+    createClient: (cli, timeout, context, confinement) => {
+      const extraEnv = () => {
+        const agentEnvironment = context.agentEnvironment?.();
+        return {
+          ...agentEnvironment,
+          ...opencodeEnv(cli),
+          // A file below the user's project config. `OPENCODE_AGENT_CONFIG` is above all of it.
+          ...openCodeAgentDefaultsEnv(
+            context.providerStateDirectory,
+            { ...process.env, ...agentEnvironment },
+            cli.version,
+          ),
+          ...openCodeConfigEnv(OPENCODE_AGENT_CONFIG, openCodeEndpoints(context), context.apiKey("opencode")),
+          ...(confinement ? OPENCODE_CONFINED_ENV : {}),
+        };
+      };
+      const endpoints = () =>
+        openCodeEndpoints(context)().map(({ id, name, apiKey, headers }) => ({
+          id,
+          name,
+          hasCredentials: Boolean(apiKey) || headers.length > 0,
+        }));
+      const sources = {
         mcpServers: context.mcpServers,
         reportMcpDrops: context.reportMcpDrops,
         mcpToolRuntimes: context.mcpToolRuntimes,
         mcpEndpoint: context.mcpEndpoint,
-        readRateLimits: () =>
-          readOpenCodeGoUsage(context.apiKey("opencode")).pipe(
-            Effect.mapError((failure) => providerFailure(failure.cause)),
-          ),
-        steer: steerAcpSession,
-        steers: acpSessionSteers,
         history: context.history?.("opencode"),
-      }),
+      };
+      const readRateLimits = () =>
+        readOpenCodeGoUsage(context.apiKey("opencode")).pipe(
+          Effect.mapError((failure) => providerFailure(failure.cause)),
+        );
+      const inHost = () =>
+        new AcpAgentClient(cli, timeout, {
+          ...openCodeClientOptions({
+            endpoints,
+            hasApiKey: () => Boolean(context.apiKey("opencode")),
+            environment: () => ({ ...process.env, ...context.agentEnvironment?.() }),
+            servesModel: context.servesModel,
+          }),
+          ...sources,
+          extraEnv,
+          readRateLimits,
+          ...(confinement
+            ? { confine: (target: SpawnTarget) => confineSpawnTarget(target, confinement, openCodeStatePaths()) }
+            : {}),
+        });
+      // A Workspace only agent has a process of its own, which a restart does not move yet.
+      if (confinement || !context.providerRunner?.runs("opencode")) return inHost();
+      // A removed endpoint is not in the list any more, so the ids that the CLI got are kept here.
+      const sent = new Set<string>();
+      return context.providerRunner.client(
+        {
+          provider: "opencode",
+          requestTimeoutMs: timeout,
+          context: () => {
+            const saved = endpoints();
+            for (const { id } of saved) sent.add(id);
+            const tools = shownToolGroups();
+            return {
+              cli: { ...cli },
+              requestTimeoutMs: timeout,
+              environment: { ...process.env },
+              agentEnvironment: extraEnv(),
+              endpoints: saved,
+              releasedEndpoints: [...sent].filter((id) => context.servesModel?.(`${id}/`) === false),
+              hasApiKey: Boolean(context.apiKey("opencode")),
+              agentComputerTools: tools.computer,
+              deviceTools: tools.devices,
+            };
+          },
+          shared: context.accountEnvironment === undefined,
+          answer: (method, params) => answerAcpRunner(sources, "opencode", method, params),
+          // It reads the sign-in of the user with the environment of the app.
+          local: (method) => (method === "account/rateLimits/read" ? readRateLimits() : null),
+        },
+        inHost,
+      );
+    },
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {
         provider: "opencode",

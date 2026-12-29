@@ -7,11 +7,14 @@
  */
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@pokebots/contracts/runtime-values";
 import { Effect } from "effect";
+import { AcpAgentClient } from "../src/backend/acp-client";
 import { showAgentComputerTools, showDeviceTools } from "../src/backend/agent/tool-catalog";
 import { TurnContext } from "../src/backend/agent/turn-context";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
+import { type OpenCodeEndpoint, openCodeClientOptions } from "../src/backend/opencode-client-options";
 import { type ProviderClientOperationError, providerFailure } from "../src/backend/provider-client-effects";
+import { acpRunnerSources } from "../src/backend/runner-client/acp-setup";
 import { CLAUDE_THREAD_SETUP, isClaudeThreadSetup } from "../src/backend/runner-client/claude-thread-setup";
 import { startRunnerBroker } from "../src/runner/runner-broker";
 import { runnerLog } from "../src/runner/runner-log";
@@ -47,6 +50,7 @@ function strings(value: unknown): Record<string, string> {
 function createClient(spec: DynamicRecord, context: DynamicRecord): RunnerClient {
   if (spec.provider === "codex") return codexClient(context);
   if (spec.provider === "claude") return claudeClient(context);
+  if (spec.provider === "opencode") return opencodeClient(context);
   throw new Error("The runner cannot make this provider client.");
 }
 
@@ -124,6 +128,60 @@ function claudeClient(first: DynamicRecord): RunnerClient {
       show();
     },
   });
+}
+
+/** As `claudeClient`: the newest context holds what the client reads while it runs. */
+function opencodeClient(first: DynamicRecord): RunnerClient {
+  let context = first;
+  const { cli, requestTimeoutMs } = first;
+  if (!isDynamicRecord(cli) || !isString(cli.executable))
+    throw new Error("The runner cannot make this provider client.");
+  const source = cli.source === "system" || cli.source === "managed" ? cli.source : undefined;
+  const show = () => {
+    showAgentComputerTools(() => context.agentComputerTools === true);
+    showDeviceTools(() => context.deviceTools === true);
+  };
+  show();
+  const endpoints = () => (Array.isArray(context.endpoints) ? context.endpoints.filter(isOpenCodeEndpoint) : []);
+  let listener: RunnerClientListener | null = null;
+  const client: AcpAgentClient = new AcpAgentClient(
+    {
+      executable: cli.executable,
+      version: isString(cli.version) ? cli.version : "",
+      ...(source ? { source } : {}),
+      ...(isString(cli.launchPath) ? { launchPath: cli.launchPath } : {}),
+    },
+    isNumber(requestTimeoutMs) ? requestTimeoutMs : undefined,
+    {
+      ...openCodeClientOptions({
+        endpoints,
+        hasApiKey: () => context.hasApiKey === true,
+        environment: () => ({ ...strings(context.environment), ...strings(context.agentEnvironment) }),
+        servesModel: (modelId) => {
+          const released = Array.isArray(context.releasedEndpoints) ? context.releasedEndpoints.filter(isString) : [];
+          return !released.some((id) => modelId.startsWith(`${id}/`));
+        },
+      }),
+      ...acpRunnerSources((method, params) => client.askHost(method, params), "opencode"),
+      baseEnv: () => strings(context.environment),
+      extraEnv: () => strings(context.agentEnvironment),
+      stateChanged: () => listener?.stateChanged(),
+      processChanged: (pid, running) => listener?.processChanged(pid, running),
+    },
+  );
+  return Object.assign(client, {
+    watch: (next: RunnerClientListener) => {
+      listener = next;
+    },
+    updateContext: (next: DynamicRecord) => {
+      context = next;
+      show();
+    },
+  });
+}
+
+function isOpenCodeEndpoint(value: unknown): value is OpenCodeEndpoint {
+  return isDynamicRecord(value) && isString(value.id) && isString(value.name) && typeof value.hasCredentials === "boolean";
 }
 
 const dir = flags.get("dir");

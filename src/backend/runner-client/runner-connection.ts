@@ -53,12 +53,13 @@ interface Waiting {
 }
 
 /** The providers whose clients can live in `pokebots-runner`. */
-export const RUNNER_PROVIDERS = ["codex", "claude"] as const;
+export const RUNNER_PROVIDERS = ["codex", "claude", "opencode"] as const;
 export type RunnerProvider = (typeof RUNNER_PROVIDERS)[number];
 
 const LOST_PROCESS: Record<RunnerProvider, string> = {
   codex: "Codex App Server exited with code unknown.",
   claude: "Claude Code process exited with code unknown.",
+  opencode: "OpenCode process exited with code unknown.",
 };
 
 /** The error of a CLI that ended with no exit status, which a lost socket looks like. */

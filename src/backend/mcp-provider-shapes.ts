@@ -293,6 +293,31 @@ export const usableMcpServers = Effect.fnUntraced(function* (
   });
 });
 
+/** What a session of one agent asks for. */
+export interface SessionMcpInput {
+  readonly agentId: string | null;
+  readonly threadId: string | null;
+  readonly computerUse: boolean;
+}
+
+/** `usableMcpServers` for one session, from what the app holds. */
+export function sessionMcpServers(
+  sources: {
+    mcpServers?: McpServerSource | undefined;
+    mcpToolRuntimes?: McpToolRuntimeSource | undefined;
+    mcpEndpoint?: McpEndpointSource | undefined;
+  },
+  { agentId, threadId, computerUse }: SessionMcpInput,
+) {
+  const audience = mcpAudience(agentId, threadId, computerUse);
+  return usableMcpServers(
+    agentMcpServers(sources.mcpServers?.(agentId, audience) ?? [], computerUse, agentId),
+    sources.mcpToolRuntimes?.(),
+    sources.mcpEndpoint,
+    agentId,
+  );
+}
+
 export const usableMcpServer = Effect.fnUntraced(function* (
   config: McpServerConfig,
   tools: McpToolRuntimes = NO_MCP_TOOL_RUNTIMES,

@@ -8,7 +8,7 @@ import {
   RequestTimeoutError,
 } from "../agent-client";
 import { AppServerError } from "../app-server-client";
-import { ProviderClientOperationError } from "../provider-client-effects";
+import { ProviderClientOperationError, ProviderSignInError } from "../provider-client-effects";
 
 export function encodeRunnerError(failure: unknown): RunnerProviderError {
   const error = failure instanceof ProviderClientOperationError ? failure.cause : failure;
@@ -20,6 +20,7 @@ export function encodeRunnerError(failure: unknown): RunnerProviderError {
   if (error instanceof ProviderStoppedError)
     return { kind: "stopped", providerName: error.providerName, message: error.message };
   if (error instanceof AgentProcessExitError) return { kind: "exit", ...error.forRunner() };
+  if (error instanceof ProviderSignInError) return { kind: "sign-in", message: error.message };
   return { kind: "error", message: error instanceof Error ? error.message : String(error) };
 }
 
@@ -34,5 +35,6 @@ export function decodeRunnerError(value: unknown): Error {
   if (kind === "session-busy") return new ProviderSessionBusyError(name);
   if (kind === "stopped") return new ProviderStoppedError(name, text);
   if (kind === "exit") return new AgentProcessExitError(text, isString(detail) ? detail : null);
+  if (kind === "sign-in") return new ProviderSignInError({ message: text });
   return new Error(text);
 }
