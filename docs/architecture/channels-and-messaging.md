@@ -125,6 +125,13 @@ another server than the one whose keys open it. A notification that it cannot op
 name only. A tap opens the conversation of the thread that the notification names: the channel of a
 channel thread, a side thread of the agent, or else the chat of the agent.
 
+A direct message from one member to another alerts only the recipient's phones that advertise
+`push-notification-direct-v1`. The sender and other members get none. A mute, a level of Nothing,
+and a message the recipient has already read send nothing. The preview, when it is on, is inside
+the seal. The seal names the sender and leaves the agent empty, so a tap does not open an agent.
+The mobile client must support direct-message taps before it advertises the capability.
+The web client does not receive these alerts.
+
 ### Side thread notifications
 
 A turn in a side thread sends no `turn-completed` outside `AgentTasks`. When the turn is not quiet,

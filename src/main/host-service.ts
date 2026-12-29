@@ -543,6 +543,13 @@ export class HostService extends EventEmitter<HostEvents> {
               return member.role === "owner" ? channels : channels.filter((channel) => !isSharedRoomChannel(channel));
             },
             hiddenThread: (memberId, threadId) => this.#hiddenThread(memberId, threadId),
+            directReadThrough: (recipientMemberId, senderMemberId) =>
+              options.chat?.readThroughSequence(recipientMemberId, senderMemberId) ?? 0,
+            memberLabel: (memberId) => {
+              const member = options.store.getMember(memberId);
+              const label = member?.name?.trim() || member?.username.trim() || "";
+              return label || null;
+            },
             logger,
           })
         : undefined;

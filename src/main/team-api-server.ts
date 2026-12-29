@@ -3182,6 +3182,12 @@ export class TeamApiServer {
     this.#sendToMembers(memberIds, event);
     const owner = this.#options.store.listMembers().find((member) => member.role === "owner");
     if (owner && memberIds.includes(owner.id)) this.#options.onDirectMessage?.(event);
+    // The message is already stored. A phone alert must not change the answer.
+    try {
+      this.#options.pushNotifications?.notifyDirectMessage(message);
+    } catch {
+      // The alert is lost. The direct message still stands.
+    }
   }
 
   #publishDirectTyping(senderMemberId: string, recipientMemberId: string, typing: boolean): void {
