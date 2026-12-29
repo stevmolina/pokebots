@@ -66,7 +66,8 @@
 # no file of the data folder, and waits (src/main/server-standby.ts). The install then stops the old
 # container, proves that it stopped, and writes the grant to status/standby-grant. The new container
 # takes the owner lock of the data folder (scripts/hosting/openbot-container), and the script removes
-# the old one and gives the new one its name. `docker compose up -d` keeps it. A standby runs only when
+# the old one and gives the new one its name. `docker compose up -d` keeps it. When Compose makes it again
+# under another name, `keep_name` puts the name back. A standby runs only when
 # both images have the label run.pokebots.standby=1 and the same database format, the running server
 # holds the lock, no port is published, and the machine has the memory and disk. In each other case the
 # install goes as before. host/standby records the standby, so a later run finishes or removes what a
@@ -546,6 +547,7 @@ repair_standby() {
 
 # A run that was killed can leave the container paused or stopped. Call it with the install lock only.
 repair() {
+  keep_name || true
   resume || true
   recover || true
 }
@@ -553,6 +555,25 @@ repair() {
 compose() {
   # A child never keeps a lock open: a child that outlives this script would hold it.
   (cd "$STACK_DIR" && "$DOCKER" compose "$@" 8>&- 9>&-)
+}
+
+# Compose names a container by its replica number. After a standby install that number is not 1, so a
+# container that Compose makes again gets another name, such as openbot-openbot-2. The only container of
+# the service then takes CONTAINER_NAME back. While a standby is recorded, `repair_standby` does this.
+keep_name() {
+  local id number
+  if [ -e "$HOST/standby" ] || [ -n "$(container_id "$CONTAINER_NAME")" ]; then return 0; fi
+  id=$(compose ps --all --quiet "$COMPOSE_SERVICE" 2>/dev/null) || return 0
+  # No container, or more than one: there is no safe choice.
+  [[ $id =~ ^[0-9a-zA-Z_.-]+$ ]] || return 0
+  number=$("$DOCKER" inspect --format '{{index .Config.Labels "com.docker.compose.container-number"}}' "$id" 2>/dev/null || true)
+  [[ $number =~ ^[0-9]+$ ]] && [ "$number" -gt 1 ] || return 0
+  "$DOCKER" rename "$id" "$CONTAINER_NAME" >/dev/null || { log "The container did not get the name $CONTAINER_NAME back."; return 1; }
+  log "The container has the name $CONTAINER_NAME again."
+}
+
+compose_up() {
+  compose up -d "$@" "$COMPOSE_SERVICE" && keep_name
 }
 
 # "<version>|<commit>|<commit time>" of an image or a container. Docker prints "<no value>" for a
@@ -1126,7 +1147,7 @@ install_staged() {
         fi
       fi
     fi
-  elif compose up -d --pull never "$COMPOSE_SERVICE"; then
+  elif compose_up --pull never; then
     t_started=$(now_ms)
     log "Started in $(seconds $((t_started - t_synced))) s. Waiting until it is $([ "$online" = 1 ] && echo online || echo answering)."
     set_step check
@@ -1163,7 +1184,7 @@ install_staged() {
       log "CRITICAL: the restore failed. The copy is in $STATE_DIR/$stamp."
     fi
     "$DOCKER" tag "$running_id" "$CURRENT_TAG"
-    if compose up -d --pull never "$COMPOSE_SERVICE" && wait_healthy "$running_id" "$online"; then
+    if compose_up --pull never && wait_healthy "$running_id" "$online"; then
       close_install
       log "Back on $from."
     else
@@ -1264,12 +1285,12 @@ recover() {
     if [ "$stamp" != - ]; then
       restore_state "$data" "$stamp" || { log "CRITICAL: the restore of $STATE_DIR/$stamp failed."; return 1; }
     fi
-    "$DOCKER" tag "$old" "$CURRENT_TAG" && compose up -d --pull never "$COMPOSE_SERVICE" || true
+    "$DOCKER" tag "$old" "$CURRENT_TAG" && compose_up --pull never || true
   else
     log "The install ended early. Starting $CONTAINER_NAME again."
     if [ "$old" != - ]; then "$DOCKER" tag "$old" "$CURRENT_TAG" || true; fi
     "$DOCKER" restart --time 60 "$CONTAINER_NAME" >/dev/null 8>&- 9>&- ||
-      compose up -d --pull never "$COMPOSE_SERVICE" || true
+      compose_up --pull never || true
   fi
   # A container that still does not run is tried again by the next run.
   container_running || { log "CRITICAL: $CONTAINER_NAME does not run."; return 1; }
@@ -1509,7 +1530,7 @@ setup() {
     local stopped_at=$SECONDS online=0
     if [ "$(status_value "$(read_status)" server)" = online ]; then online=1; fi
     remove_standby || fail "The standby did not stop."
-    compose up -d "$COMPOSE_SERVICE"
+    compose_up
     wait_healthy "$(image_id "$CURRENT_TAG")" "$online" || fail "$CONTAINER_NAME did not come back."
     log "$CONTAINER_NAME is back after $((SECONDS - stopped_at)) s."
   else

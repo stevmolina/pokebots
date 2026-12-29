@@ -130,7 +130,8 @@ Keep `/data` as one unit. The encrypted data cannot open without the keyring, an
 open without its password file. Use one volume for one container at a time. A container takes a lock on
 `/data/.config/openbot-container/owner.lock` before it opens the data. A second container on the same
 volume waits 90 s (`POKEBOTS_OWNER_LOCK_SECONDS`), then ends with a message. The kernel frees the lock
-when the first container stops.
+when the first container stops. On a file system with no locks, such as some network disks, the server
+writes a warning and starts without the lock.
 
 For a bind mount, give the folder to the user of the image first:
 
@@ -619,9 +620,9 @@ format, the running server holds the lock, no port is published, the network mod
 the machine has 1.5 GiB of available memory and 1 GiB of free disk. In each other case, and when the
 standby does not get warm in 60 s, the install goes as above.
 
-**Do not set `STANDBY=1` on a server yet.** Compose keeps the replica number of the new container. When a
-later `docker compose up -d` makes that container again, its name ends in that number, for example
-`-openbot-2`. The script then does not find `CONTAINER_NAME`.
+Compose keeps the replica number of the new container. When a later `docker compose up -d` by hand makes
+that container again, its name ends in that number, for example `-openbot-2`. The next run of the script
+(at most one timer tick later) gives it `CONTAINER_NAME` again.
 
 `openbot-vps-update` and `openbot-instance` share the lock `/run/lock/openbot-image-prune.lock`, because
 Docker refuses two prunes at once. A run that finds another prune skips its own.

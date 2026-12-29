@@ -14,6 +14,7 @@
 //   server that does not hold the lock;
 // - a standby that never gets warm is removed, one that fails after the grant is removed before the old
 //   server starts again, and the old server never starts while a standby did not stop;
+// - after a standby install, a container that Compose makes again gets the serving name back;
 // - a standby that nobody installs is removed by a later run, and a shell install warms first.
 //
 //   bun scripts/vps-standby-e2e.ts
@@ -44,6 +45,8 @@ const readRecord = Schema.decodeUnknownSync(Schema.fromJsonString(InstallRecord)
 
 const OLD = "sha256:aaaa";
 const NEW = "sha256:bbbb";
+const NEXT = "sha256:cccc";
+const BAD = "sha256:dddd";
 
 function check(name: string, ok: boolean, detail: string): void {
   results.push({ name, ok, detail });
@@ -117,6 +120,7 @@ case "$1" in
     fmt=$3
     if id=$(find_ct "$4"); then img=$(get $id image); else id=""; img=$(image_of "$4") || exit 1; fi
     case $fmt in
+      *container-number*) get $id number ;;
       *state-schema*) cat "$F/images/$img/schema" ;;
       *run.pokebots.standby*) cat "$F/images/$img/standby" 2>/dev/null || echo "<no value>" ;;
       *Labels*) cat "$F/images/$img/labels" ;;
@@ -136,11 +140,20 @@ case "$1" in
       config) echo openbot-vps:current ;;
       ps) for d in "$C"/*; do [ -d "$d" ] && echo "${"$"}{d##*/}"; done ;;
       create)
-        mkdir "$C/idB"; put idB name openbot-openbot-2; put idB image "$(cat "$(tagfile openbot-vps:current)")"
+        mkdir "$C/idB"; put idB name openbot-openbot-2; put idB number 2; put idB image "$(cat "$(tagfile openbot-vps:current)")"
         put idB status created; put idB restart unless-stopped; put idB manual 0 ;;
       up)
-        id=$(find_ct openbot-openbot-1) || { id=idC; mkdir "$C/$id"; put $id name openbot-openbot-1; put $id restart unless-stopped; }
-        if [ "$(get $id image)" != "$(cat "$(tagfile openbot-vps:current)")" ]; then put $id image "$(cat "$(tagfile openbot-vps:current)")"; put $id status exited; rm -f "$C/$id/marker"; fi
+        # As Compose: it finds the container by its labels, and one that it makes again gets the name of
+        # its replica number.
+        id=$(ls "$C")
+        case $id in
+          '') id=idC; mkdir "$C/$id"; put $id name openbot-openbot-1; put $id number 1; put $id restart unless-stopped ;;
+          *[[:space:]]*) id=$(find_ct openbot-openbot-1) ;;
+        esac
+        if [ "$(get $id image)" != "$(cat "$(tagfile openbot-vps:current)")" ]; then
+          put $id image "$(cat "$(tagfile openbot-vps:current)")"; put $id status exited
+          put $id name "openbot-openbot-$(get $id number)"; rm -f "$C/$id/marker"
+        fi
         [ "$(get $id status)" = running ] || boot $id ;;
     esac ;;
   update) id=$(find_ct "$3") || exit 1; put $id restart "${"$"}{2#--restart=}" ;;
@@ -175,6 +188,8 @@ exit $rc
 const IMAGES: Record<string, { labels: string; schema: string; standby: string }> = {
   [OLD]: { labels: "0.73.0-custom|5dfb288b7|2026-11-26T02:29:12Z", schema: "71-1", standby: "1" },
   [NEW]: { labels: "0.73.0-custom|9c41d2e07|2026-11-26T19:04:00Z", schema: "71-1", standby: "1" },
+  [NEXT]: { labels: "0.73.0-custom|3e1f0a6c2|2026-11-27T08:00:00Z", schema: "71-1", standby: "1" },
+  [BAD]: { labels: "0.73.0-custom|7b2d9f4e8|2026-11-28T08:00:00Z", schema: "71-1", standby: "1" },
 };
 
 function shellAsync(command: string): Promise<{ status: number; output: string }> {
@@ -212,6 +227,7 @@ async function server(name: string, options: Options = {}) {
   }
   const files: Record<string, string> = {
     "fake/ct/idA/name": SERVING,
+    "fake/ct/idA/number": "1",
     "fake/ct/idA/image": OLD,
     "fake/ct/idA/status": "running",
     "fake/ct/idA/mode": "owner",
@@ -262,6 +278,13 @@ async function server(name: string, options: Options = {}) {
     script,
     read,
     ask,
+    /** The timer tick downloaded this image. */
+    stage: async (image: string) => {
+      const [version, revision, created] = (IMAGES[image]?.labels ?? "").split("|");
+      await shellAsync(
+        `echo ${image} >${inside}/update/host/staged-image; echo ${image} >${inside}/fake/tags/openbot-vps_staged; echo ${version} ${revision} ${created} >${inside}/update/status/staged.ready`,
+      );
+    },
     prepare: () => ask("update-prepare"),
     install: () => ask("update-install"),
     /**
@@ -347,6 +370,47 @@ async function happyPath(): Promise<void> {
     line,
   );
   await oneServer("after the standby install, one server runs on the new image", at, NEW);
+}
+
+/** After a standby install the replica number is 2, so Compose names a container that it makes again so. */
+async function keepsName(): Promise<void> {
+  const at = await server("name", { env: ["BACKUP_MIN_FREE_BYTES=0"] });
+  await at.prepare();
+  await at.install();
+  // A newer build, installed without a standby: Compose makes the container again.
+  const stageNext = async (image: string) => {
+    await at.stage(image);
+    await at.script("install");
+  };
+  await appendFile(join(at.folder, "env"), "STANDBY=0\n");
+  await stageNext(NEXT);
+  const up = (await order(at)).filter((call) => call.startsWith("compose up") || call.startsWith("rename"));
+  check(
+    "the next install without a standby gives the container its name back",
+    up.at(-2) === "compose up -d --pull never openbot" && up.at(-1) === `rename idB ${SERVING}`,
+    up.join(" | "),
+  );
+  await oneServer("after that install, one server runs on the newest image", at, NEXT);
+
+  // A build that does not answer: the rollback makes the container again too.
+  await writeFile(join(at.folder, "fake/broken"), `${BAD}\n`);
+  await stageNext(BAD);
+  await oneServer("after a rollback, one server runs under its name", at, NEXT);
+
+  // A person runs `docker compose up -d`, and Compose makes the container again.
+  await shellAsync(`echo openbot-openbot-2 >${at.inside}/fake/ct/idB/name`);
+  await at.script("resume");
+  await oneServer("after a manual change, the next run gives the name back", at, NEXT);
+
+  // A container with another name that no standby install made is not ours to rename.
+  const other = await server("other-name", { files: { "fake/ct/idA/name": "custom-name" } });
+  await other.script("resume");
+  const names = await other.containers();
+  check(
+    "a container with replica number 1 keeps its name",
+    names[0]?.startsWith("custom-name ") === true,
+    names.join(),
+  );
 }
 
 /** The script is killed before or after one `docker` call. The next run repairs. */
@@ -529,6 +593,7 @@ if (started.status !== 0) throw new Error(started.stderr);
 try {
   await Promise.all([
     happyPath(),
+    keepsName(),
     kills(false),
     kills(true),
     noStandby(),

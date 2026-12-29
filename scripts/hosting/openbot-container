@@ -95,8 +95,14 @@ if [ -z "$standby" ]; then
   state="$HOME/.config/openbot-container"
   mkdir -p "$state"
   exec 9>>"$state/owner.lock"
-  flock -w "${POKEBOTS_OWNER_LOCK_SECONDS:-90}" 9 ||
+  locked=0
+  flock --timeout "${POKEBOTS_OWNER_LOCK_SECONDS:-90}" --conflict-exit-code 75 9 || locked=$?
+  if [ "$locked" = 75 ]; then
     fail "Another Pokebots server uses this data folder (lock $state/owner.lock). This server does not start."
+  elif [ "$locked" != 0 ]; then
+    # Some network file systems have no locks. The start goes on as before the lock existed.
+    echo "The data folder cannot be locked. Make sure that only one container uses it." >&2
+  fi
   GNOME_KEYRING_CONTROL=$("${BASH_SOURCE[0]%/*}/openbot-unlock-keyring" 9>&-)
   [ -z "$GNOME_KEYRING_CONTROL" ] || export GNOME_KEYRING_CONTROL
 fi
