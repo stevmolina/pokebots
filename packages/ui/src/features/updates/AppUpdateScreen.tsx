@@ -1,14 +1,12 @@
 import mascotBlue from "@pokebots/brand/assets/pokebots/blue.webp";
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
 import { Progress } from "../../progress";
 import { Spinner } from "../../surface";
 import { useText } from "../../text";
 import { updateWaitState } from "./update-status";
-
-const DISMISS_DELAY_MS = 10_000;
 
 export interface AppUpdateScreenProps {
   status: UpdateStatus;
@@ -64,18 +62,6 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
     }
     return t("update.screen.readySubtitle");
   };
-
-  // A restart can wait for local agents. Keep a way back for long waits.
-  const [longWait, setLongWait] = createSignal(false);
-  createEffect(
-    () => installing() && Boolean(props.onDismiss),
-    (waiting) => {
-      setLongWait(false);
-      if (!waiting) return;
-      const timer = setTimeout(() => setLongWait(true), DISMISS_DELAY_MS);
-      return () => clearTimeout(timer);
-    },
-  );
 
   const primaryLabel = () => {
     if (waiting()) return t("update.action.waiting");
@@ -173,7 +159,7 @@ export function AppUpdateScreen(props: AppUpdateScreenProps) {
             )}
           </Show>
 
-          <Show when={(!installing() || waiting() || longWait()) && props.onDismiss}>
+          <Show when={props.onDismiss}>
             {(dismiss) => (
               <Button
                 variant="ghost"

@@ -2178,7 +2178,17 @@ if (!hasSingleInstanceLock) {
       built.requiredUpdate?.start();
       // Each tenant quits only itself. The host verifies process exit independently.
       built.hostUpdateCoordinator.setStopHandler(async () => {
-        await prepareForUpdateInstall(SHUTDOWN_DEADLINE_MS);
+        // The host updates the app, so the next start continues work that began after the last check.
+        // A quit that already runs keeps its own meaning.
+        const marked = !shutdownStarted;
+        if (marked) built.resumeAgentsAfterRestart(true);
+        try {
+          await prepareForUpdateInstall(SHUTDOWN_DEADLINE_MS);
+        } catch (error) {
+          // Nothing stopped yet, so the mark goes. After the teardown began, it stays.
+          if (marked && !shutdownStarted) built.resumeAgentsAfterRestart(false);
+          throw error;
+        }
         app.quit();
       });
       // Before the renderer loads: the trust boundary and every protocol it fetches through have to

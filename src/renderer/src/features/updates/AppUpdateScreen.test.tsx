@@ -1,7 +1,7 @@
 import type { UpdateStatus } from "@pokebots/contracts/ipc";
 import { AppUpdateScreen } from "@pokebots/ui/features/updates/AppUpdateScreen";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 function showScreen(phase: UpdateStatus["phase"]) {
   const onUpdate = vi.fn(async () => {});
@@ -19,18 +19,10 @@ function showScreen(phase: UpdateStatus["phase"]) {
   return { container, onUpdate, onDismiss };
 }
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-it("keeps the restart button and offers background mode only after a long wait", async () => {
-  vi.useFakeTimers();
+it("keeps the restart button and offers background mode at once", () => {
   const { container, onDismiss } = showScreen("installing");
   expect(container.textContent).not.toContain("1.1.0");
   expect(screen.getByRole("button", { name: /Restarting/ })).toBeDisabled();
-  await vi.advanceTimersByTimeAsync(9999);
-  expect(screen.queryByText("Continue in background")).toBeNull();
-  await vi.advanceTimersByTimeAsync(1);
   fireEvent.click(screen.getByText("Continue in background"));
   expect(onDismiss).toHaveBeenCalledOnce();
 });
