@@ -373,6 +373,8 @@ interface ChatMessageListProps {
   onLoadWholeApproval?: (approval: PendingApproval) => Promise<void>;
   foreground: ViewStyle["backgroundColor"];
   historyState: "ready" | "connecting" | "waiting" | "loading" | "error";
+  /** Replaces the load-failed line, such as when the server no longer has this chat. */
+  historyError?: string;
   /** True while the chat shows the messages that the phone kept and reads its latest page. */
   catchingUp?: boolean;
   messages: ChatMessage[];
@@ -1694,6 +1696,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onLoadWholeApproval,
   foreground,
   historyState,
+  historyError,
   catchingUp = false,
   messages,
   messageAliases,
@@ -2490,7 +2493,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       ) : historyState === "error" ? (
         <View className="flex-1 items-center justify-center gap-2">
           <Typography.Paragraph align="center" className="text-text-secondary">
-            {t("mobile.chat.history.loadFailed")}
+            {historyError ?? t("mobile.chat.history.loadFailed")}
           </Typography.Paragraph>
           <Button variant="tertiary" onPress={onRetryHistory}>
             <Button.Label>{t("common.tryAgain")}</Button.Label>

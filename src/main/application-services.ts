@@ -4933,8 +4933,7 @@ export async function createApplicationServices({
     pushNotificationStore,
     awayAfterMs,
     // The owner is at this computer only with recent input, also when the window was left in focus.
-    // Then the focused window shows the event, or the desktop notifies. When mute or the level of
-    // this server keeps the desktop quiet about the event, the phone tells the owner.
+    // The desktop uses that to decide its own notification. A phone is told even then.
     hostComputerInUse: (event) => {
       const window = windows.getMainWindow();
       if (!window || window.isDestroyed()) return false;

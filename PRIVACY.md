@@ -1226,6 +1226,14 @@ addresses on a private network, such as the Wi-Fi or a Tailscale tailnet. The de
 connection gets the same empty server list for each new stream, so it also uses only a direct path,
 which can be a public IPv6 address of the computer. Sign-in and Signal messages do not change.
 
+A private phone build can opt in to an experimental secure WebSocket route for the compatibility
+and agent list reads when the phone returns. The server must also opt in. The phone contacts
+the address saved in that build and sends its host and session identifiers, temporary public
+key and signed proof. The host checks the existing session. No account token goes to this
+address. The server operator must terminate TLS on the host. A proxy there can see the
+identifiers and the read results. Keep request and payload logs off. The host refuses this
+route in private network mode. The experiment is off by default.
+
 The phone app shows a Remote Desktop in a web view that loads the host's viewer from a server on the
 phone's loopback address (`127.0.0.1`). That server takes only requests with a random token, serves
 one session, and stops when the screen closes. The viewer's files and its signaling go to the host

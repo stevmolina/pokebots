@@ -14,7 +14,20 @@ cd "$root/remote" || exit 1
 git config user.email test@example.com && git config user.name Test
 mkdir -p src scripts
 cp "$job" scripts/custom-auto-update.sh
-echo 'touch "$2/Contents/.signed"' >scripts/custom-build-install.sh
+cat >scripts/custom-build-install.sh <<'BUILD'
+case "$1" in
+  --unsigned)
+    echo local >>"$root/calls"
+    mkdir -p dist-custom/mac-arm64
+    tar -xzf "$root/app.tar.gz" -C dist-custom/mac-arm64 ;;
+  --sign) touch "$2/Contents/.signed" ;;
+  *) exit 1 ;;
+esac
+BUILD
+mkdir "$root/bin"
+printf '%s\n' '#!/bin/sh' 'exit 0' >"$root/bin/gh"
+chmod +x "$root/bin/gh"
+export PATH="$root/bin:$PATH"
 commit() { echo "$1" >"$2" && git add -A && git commit -qm "$1" && git rev-parse HEAD; }
 old="$(commit old src/a)"
 one="$(commit one src/a)"
@@ -34,15 +47,11 @@ source "$job"
 setup_path() { :; }
 fetch_main() { git -C "$source_repo" fetch -q "$root/remote" '+refs/heads/main:refs/remotes/origin/main'; }
 codesign() { [[ -f "${@: -1}/Contents/.signed" ]]; }
-build_local() { echo local >>"$root/calls"; return 1; }
 # "$root/runs" has a line "id commit status" for each run, newest first. A completed run has the app.
 gh() {
   case "$1 $2" in
     "api "*head_sha=*)
       local sha="${2#*head_sha=}"
-      # After some polls of commit one, GitHub finishes commit two.
-      echo x >>"$root/polls"
-      [[ -f "$root/finish" ]] && (($(wc -l <"$root/polls") > 4)) && sed -i.bak "s/^2 \(.*\) queued/2 \1 completed/" "$root/runs"
       awk -v sha="${sha%%&*}" '$2 == sha { print $1, $3, ($3 == "completed" ? "success" : "none") }' "$root/runs" ;;
     "api "*/artifacts*) grep -q "^$(sed 's/.*runs\/\([0-9]*\)\/.*/\1/' <<<"$2") .* completed" "$root/runs" && echo 1 || echo 0 ;;
     "api "*/runs*) awk '$3 != "queued" { print $1, $2 }' "$root/runs" ;;
@@ -58,7 +67,7 @@ case_() {
   git -C "$root/source" worktree prune
   mkdir -p "$root/state" && echo "$old" >"$root/state/installed-commit" && touch "$root/calls"
   cat >"$root/runs"
-  POKEBOTS_CLOUD_QUEUE=2 bash "$root/driver.sh"
+  POKEBOTS_CLOUD_QUEUE=2 bash "$root/driver.sh" || failed=1
   local offer calls
   offer="$(cat "$root/state/staged-commit" 2>/dev/null)"
   calls="$(tr '\n' ' ' <"$root/calls" | sed 's/ $//')"
@@ -72,7 +81,7 @@ case_() {
 case_ "the newest commit is ready: only that one is taken" "$three" "take 4" <<<"4 $three completed
 2 $two completed
 1 $one completed"
-case_ "a finished older build is offered while the newest waits" "$docs" "take 3 local" <<<"4 $three queued
+case_ "an older artifact does not delay a local build" "$three" "local" <<<"4 $three queued
 3 $docs completed
 2 $two completed
 1 $one completed"
@@ -82,10 +91,43 @@ case_ "a docs commit on top: the app change under it is taken" "$two" "take 2" <
 1 $one completed"
 old="$two" case_ "a docs commit on top of the installed app: nothing to build" "" "" <<<"2 $two completed"
 git -C "$root/remote" reset -q --hard "$one" && git -C "$root/source" update-ref refs/remotes/origin/main "$one"
-# Main moves to commit two while the job waits for commit one.
-sed -i.bak 's|^fetch_main() .*|fetch_main() { [[ -s "$root/polls" ]] \&\& git -C "$root/remote" reset -q --hard "$two"; git -C "$source_repo" fetch -q "$root/remote" "+refs/heads/main:refs/remotes/origin/main"; }|' "$root/driver.sh"
-touch "$root/finish"
+# Advance main inside the download, before the job publishes its offer.
 export two
-case_ "a newer build that finishes during the wait is taken" "$two" "take 2" <<<"2 $two queued
-1 $one queued"
+sed -i.bak 's|echo "take \$3"|git -C "$root/remote" reset -q --hard "$two"; echo "take $3"|' "$root/driver.sh"
+case_ "a merge during download waits for the next run" "$one" "take 1" <<<"2 $two completed
+1 $one completed"
+bash "$root/driver.sh"
+[[ "$(cat "$root/state/staged-commit")" == "$two" ]] || failed=1
+# Exercise the old plist without touching a loaded job. Use real plutil on macOS.
+(
+  source "$job"
+  HOME="$root/home"
+  state="$HOME/.local/state/pokebots-autoupdate"
+  plist="$HOME/Library/LaunchAgents/app.pokebots.autoupdate.plist"
+  mkdir -p "$(dirname "$plist")"
+  if [[ "$(uname -s)" != Darwin ]]; then
+    plutil() {
+      case "$1 $2" in
+        "-extract StartInterval") sed -n 's/.*<integer>\([0-9]*\)<.*/\1/p' "$4" ;;
+        "-extract ProgramArguments.1") echo "$state/bin/custom-auto-update.sh" ;;
+        "-replace StartInterval") sed "s/>300</>$4</" "$7" >"$6" ;;
+        "-lint "*) test -s "$2" ;;
+        *) return 1 ;;
+      esac
+    }
+  fi
+  for interval in 300 90; do
+    cat >"$plist" <<PLIST
+<plist version="1.0"><dict>
+<key>ProgramArguments</key><array><string>/bin/bash</string><string>$state/bin/custom-auto-update.sh</string></array>
+<key>StartInterval</key><integer>$interval</integer>
+</dict></plist>
+PLIST
+    migrate_interval || exit 1
+    expected=25
+    [[ "$interval" == 300 ]] || expected="$interval"
+    [[ "$(plutil -extract StartInterval raw "$plist")" == "$expected" ]] || exit 1
+  done
+  echo "ok  migrate only the former default interval"
+) || failed=1
 exit "$failed"

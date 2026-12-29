@@ -268,6 +268,11 @@ export class TeamChatStore {
     );
   }
 
+  /** How far `memberId` has read the conversation with `otherMemberId`, or 0 when there is no thread. */
+  readThroughSequence(memberId: string, otherMemberId: string): number {
+    return this.#readStateFromDatabase(memberId, directThreadId(memberId, otherMemberId)).throughSequence;
+  }
+
   markRead(memberId: string, otherMemberId: string, throughSequence: number): DirectConversationReadState {
     const threadId = directThreadId(memberId, otherMemberId);
     const state = databaseRow(

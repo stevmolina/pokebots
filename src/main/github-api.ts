@@ -36,9 +36,19 @@ export type GitHubMutationBody =
   | { body: string; title?: string }
   | { labels: string[] }
   | { reviewers: string[] }
+  | { assignees: string[] }
   | Record<string, never>
   | { sha: string; merge_method: string }
-  | { query: string; variables: { input: { pullRequestId: string; expectedHeadOid?: string; mergeMethod?: string } } };
+  | { state: "open" | "closed" }
+  | { commit_id: string; body: string; event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT" }
+  | { commit_id: string; path: string; line: number; side: "LEFT" | "RIGHT"; body: string }
+  | { expected_head_sha: string }
+  | {
+      query: string;
+      variables: {
+        input: { pullRequestId?: string; expectedHeadOid?: string; mergeMethod?: string; threadId?: string };
+      };
+    };
 interface Mutation {
   method: "POST" | "PUT" | "PATCH" | "DELETE";
   body: string;
@@ -84,6 +94,26 @@ export class GitHubApi {
     return yield* this.#rest(path, null);
   }).bind(this);
 
+  /**
+   * A GraphQL read. It follows the same credential order as `get`, so a public repository can be read
+   * without a token. It is not a mutation: a missing answer may fall through.
+   */
+  readonly readPost = Effect.fn("GitHubApi.readPost")(function* (
+    this: GitHubApi,
+    path: string,
+    payload: { query: string; variables: Record<string, string | number> },
+    request: GhRequest = {},
+  ) {
+    const change = { method: "POST" as const, body: JSON.stringify(payload) };
+    const token = yield* this.#options.connectionToken();
+    if (token) return yield* this.#rest(path, token, change);
+    const answer = yield* this.#gh(path, request, change);
+    if (answer !== null) return answer;
+    if (this.#anonymousBudget <= 0) return LIMITED;
+    this.#anonymousBudget -= 1;
+    return yield* this.#rest(path, null, change);
+  }).bind(this);
+
   /** A mutation uses one credential path once. A missing reply never triggers a fallback write. */
   readonly mutate = Effect.fn("GitHubApi.mutate")(function* (
     this: GitHubApi,
@@ -119,7 +149,9 @@ export class GitHubApi {
           return { ok: false, status: response.status, limited: true };
         }
         if (!response.ok) return { ok: false, status: response.status, limited: false };
-        return { ok: true, body: await response.json() };
+        const raw = await response.text();
+        if (!raw) return { ok: true, body: {} };
+        return { ok: true, body: JSON.parse(raw) };
       },
       catch: (cause) => cause,
     }).pipe(

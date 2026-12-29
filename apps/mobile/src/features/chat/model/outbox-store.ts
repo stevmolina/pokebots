@@ -110,10 +110,10 @@ export class OutboxStore {
   /** The bytes of files added in this run. Sent messages use them to fill the preview cache. */
   private readonly memoryFiles = new Map<string, ChatAttachment[]>();
   /**
-   * Saves of messages with large files. A large file can come from the folder of the message that
+   * Saves of messages with files. A large file can come from the folder of the message that
    * this one replaces, which goes when the save ends, so the upload waits for the saved copy.
    */
-  private readonly saving = new Map<string, Promise<void>>();
+  private readonly saving = new Map<string, Promise<boolean>>();
   private readonly uploads = new Map<string, OutboxUpload>();
   /** Replaced on each change only, so a progress update does not draw the chat's rows again. */
   private storing: ReadonlySet<string> = new Set();
@@ -122,6 +122,8 @@ export class OutboxStore {
   private readonly holds = new Set<string>();
   /** Messages that a composer has after Edit. They stay saved and stopped, and nothing sends them. */
   private editing: ReadonlySet<string> = new Set();
+  // A route can still submit its local id after the receipt leaves the visible queue.
+  private readonly startedTasks = new Map<string, string>();
   private readonly connections = new Map<string, number>();
   // A dropped request can arrive before the connection list changes. Wait for that server's next connection.
   private readonly disconnected = new Map<string, number>();
@@ -135,7 +137,7 @@ export class OutboxStore {
   private dirty = false;
   /** Set and cleared in the same task as the loop's last check, so no change waits for a loop that ended. */
   private looping = false;
-  private writing: Promise<void> = Promise.resolve();
+  private writing: Promise<boolean> = Promise.resolve(true);
   private readonly now: () => number;
 
   constructor(private readonly options: OutboxStoreOptions) {
@@ -244,7 +246,7 @@ export class OutboxStore {
     }));
     const message: OutboxMessage = {
       clientMessageId,
-      target,
+      target: this.confirmedTarget(target),
       ...(input.createArtifact ? { createArtifact: true } : {}),
       ...(input.busy ? { busy: input.busy } : {}),
       text: input.text,
@@ -270,24 +272,25 @@ export class OutboxStore {
     this.messages = [...this.messages, message];
     this.publish();
     const saved = this.save(message, files);
-    if (files.some((file) => file.file)) this.saving.set(clientMessageId, saved);
-    void saved.then(() => {
+    if (files.length) this.saving.set(clientMessageId, saved);
+    void saved.then((stored) => {
       this.saving.delete(clientMessageId);
+      if (!stored) return;
       for (const id of replaces) void this.cancel(id);
     });
     this.pump();
     return message;
   }
 
-  private async save(message: OutboxMessage, files: ChatAttachment[]): Promise<void> {
+  private async save(message: OutboxMessage, files: ChatAttachment[]): Promise<boolean> {
     const { storage } = this.options;
-    if (!storage) return;
+    if (!storage) return true;
     try {
       if (files.length) {
         const stored = await storage.writeFiles(message.clientMessageId, files);
         if (!this.messages.some((item) => item.clientMessageId === message.clientMessageId)) {
           await storage.removeFiles(message.clientMessageId);
-          return;
+          return false;
         }
         this.update(message.clientMessageId, { files: stored });
         // A large file is sent from the saved copy: the file that it came from can go.
@@ -302,15 +305,16 @@ export class OutboxStore {
             }),
           );
       }
-      await this.persist();
+      return await this.persist();
     } catch {
       // A message cancelled during the write has no files to keep.
       if (!this.messages.some((item) => item.clientMessageId === message.clientMessageId)) {
         await storage.removeFiles(message.clientMessageId).catch(() => undefined);
-        return;
+        return false;
       }
       this.storageFailed = true;
       this.publish();
+      return false;
     }
   }
 
@@ -325,6 +329,12 @@ export class OutboxStore {
         message.target.kind === "task" && message.target.taskId === null && runOn !== undefined
           ? { ...message.target, runOn }
           : message.target;
+      const files = this.memoryFiles.get(clientMessageId);
+      if (files && hasUnsavedFiles(message) && !this.saving.has(clientMessageId)) {
+        const saved = this.save(message, files);
+        this.saving.set(clientMessageId, saved);
+        void saved.then(() => this.saving.delete(clientMessageId));
+      }
       this.update(clientMessageId, { target, state: "waiting", error: null, returned: false, stopped: false });
     }
     void this.persist();
@@ -458,9 +468,10 @@ export class OutboxStore {
   }
 
   /** Writes the outbox after every change. Writes run one at a time; the last one has the latest list. */
-  private persist(): Promise<void> {
+  private persist(): Promise<boolean> {
     this.dirty = true;
-    if (!this.loaded || !this.options.storage) return Promise.resolve();
+    if (!this.options.storage) return Promise.resolve(true);
+    if (!this.loaded || !this.canSave) return Promise.resolve(false);
     if (!this.looping) {
       this.looping = true;
       this.writing = this.writeLoop();
@@ -468,7 +479,7 @@ export class OutboxStore {
     return this.writing;
   }
 
-  private async writeLoop(): Promise<void> {
+  private async writeLoop(): Promise<boolean> {
     const { storage } = this.options;
     try {
       while (this.dirty && storage && this.canSave) {
@@ -476,9 +487,11 @@ export class OutboxStore {
         // A file write that has not finished has no name yet. Its message is saved when it has one.
         await storage.save({ version: 1, messages: this.messages.filter((message) => !hasUnsavedFiles(message)) });
       }
+      return true;
     } catch {
       this.storageFailed = true;
       this.publish();
+      return false;
     } finally {
       this.looping = false;
     }
@@ -520,6 +533,10 @@ export class OutboxStore {
     let result: OutboxDeliveryResult;
     try {
       const files = await this.readFiles(sending);
+      const ready = this.find(clientMessageId);
+      if (this.options.storage && ready && hasUnsavedFiles(ready)) {
+        throw new Error("The outbox did not save the attachments.");
+      }
       result = await this.options.deliver(sending, {
         files,
         cancelled: () => this.cancelRequests.has(clientMessageId),
@@ -527,12 +544,16 @@ export class OutboxStore {
         fileProgress: (current) => this.patchUpload(clientMessageId, { current }),
         beforeStore: async (repeatSafe) => {
           const current = this.find(clientMessageId);
-          if (!current) return;
+          if (!current) throw new ChatUploadCancelledError();
           if (current.firstAttemptAt !== null && !repeatSafe) throw new OutboxRepeatUnsafeError();
           if (current.firstAttemptAt === null) {
             this.update(clientMessageId, { firstAttemptAt: new Date(this.now()).toISOString(), repeatSafe });
             // A restart after this point knows that the host may have the message.
-            await this.persist();
+            if (!(await this.persist())) {
+              // No request left the phone. The stored queue can still say waiting.
+              this.update(clientMessageId, { firstAttemptAt: null, repeatSafe: false });
+              throw new Error("The outbox did not save the delivery attempt.");
+            }
           }
           this.storing = new Set([...this.storing, clientMessageId]);
           this.publish();
@@ -545,6 +566,10 @@ export class OutboxStore {
     }
     this.finishUpload(clientMessageId);
     if (result.messageId !== null) {
+      const current = this.find(clientMessageId);
+      // The host's id arrives with the receipt. Later messages of this session send to that id,
+      // and a lost receipt never reaches here, so nothing is sent again on a guess.
+      if (current) this.adoptServerTask(current, result.messageId);
       this.update(clientMessageId, { state: "sent", messageId: result.messageId });
     } else {
       // A channel send waited for the history of an open channel: the chat already draws the host's row.
@@ -554,6 +579,29 @@ export class OutboxStore {
     }
     void this.persist();
     this.pump();
+  }
+
+  /**
+   * Points the rest of a local session at the host's task. The message that just got the receipt
+   * keeps its local id until the screen drops it. A failure does not call this: a repeat could start
+   * a second task.
+   */
+  private adoptServerTask(sent: OutboxMessage, serverTaskId: string): void {
+    if (sent.target.kind !== "task" || sent.target.taskId !== null || !sent.target.localId) return;
+    this.startedTasks.set(outboxTargetKey(sent.target), serverTaskId);
+    this.messages = this.messages.map((message) => {
+      if (message.clientMessageId === sent.clientMessageId || message.state === "sent") return message;
+      const target = this.confirmedTarget(message.target);
+      return target === message.target ? message : { ...message, target };
+    });
+  }
+
+  private confirmedTarget(target: OutboxTarget): OutboxTarget {
+    if (target.kind !== "task" || target.taskId !== null || !target.localId) return target;
+    const taskId = this.startedTasks.get(outboxTargetKey(target));
+    if (!taskId) return target;
+    const { agentId, serverId, reopen, expectedTurnId } = target;
+    return { kind: "task", serverId, agentId, taskId, reopen, expectedTurnId };
   }
 
   private fail(clientMessageId: string, error: unknown, connection: number | undefined): void {

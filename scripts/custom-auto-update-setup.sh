@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the launchd job that keeps "/Applications/Pokebots.app" on the newest `origin/main`.
 #
-#   scripts/custom-auto-update-setup.sh             install or update the job (runs every 5 minutes)
+#   scripts/custom-auto-update-setup.sh             install or update the job (runs every 25 seconds)
 #   scripts/custom-auto-update-setup.sh --run-now   start one run now (installs the job when it is missing)
 #   scripts/custom-auto-update-setup.sh --status    show the job, the last status and the log tail
 #   scripts/custom-auto-update-setup.sh --remove    remove the job
@@ -22,7 +22,7 @@ set -euo pipefail
 label="${POKEBOTS_AUTOUPDATE_LABEL:-app.pokebots.autoupdate}"
 state="${POKEBOTS_AUTOUPDATE_STATE:-$HOME/.local/state/pokebots-autoupdate}"
 agents_dir="${POKEBOTS_AUTOUPDATE_AGENTS_DIR:-$HOME/Library/LaunchAgents}"
-interval="${POKEBOTS_AUTOUPDATE_INTERVAL:-300}"
+interval="${POKEBOTS_AUTOUPDATE_INTERVAL:-25}"
 plist="$agents_dir/$label.plist"
 domain="gui/$(id -u)"
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -113,12 +113,17 @@ show_status() {
     echo "Turn them on with: scripts/custom-auto-update-setup.sh"
   fi
   echo "Installed commit: $(cat "$state/installed-commit" 2>/dev/null || echo none)"
+  if [[ -s "$state/staged-commit" ]]; then echo "Offer: $(cat "$state/staged-commit")"; fi
   cat "$state/status.json" 2>/dev/null || true
   local owner status
   owner="$(run_owner)"
   status="$(sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p' "$state/status.json" 2>/dev/null || true)"
   if [[ -n "$owner" ]]; then
     echo "A run is in progress (pid $owner)."
+    local start phase commit
+    if [[ -f "$state/phase" && "$status" == building ]] && read -r start phase commit <"$state/phase" && [[ "$start" =~ ^[0-9]+$ ]]; then
+      echo "Phase $phase for $commit, $(($(date +%s) - start)) seconds elapsed."
+    fi
   elif [[ "$status" == restart_required ]]; then
     echo "Approval saved. After a normal app exit, use --run-now to install without waiting for the next check."
   elif [[ "$status" == waiting ]]; then
@@ -196,7 +201,7 @@ else
   if job_loaded; then launchctl bootout "$domain/$label" 2>/dev/null || true; fi
   bootstrap_job
   release_lock
-  echo "Installed the job $label. It checks origin/main every $((interval / 60)) minutes."
+  echo "Installed the job $label. It checks origin/main every $interval seconds."
 fi
 echo "Git checkout: $source_repo"
 echo "Log: $state/update.log"

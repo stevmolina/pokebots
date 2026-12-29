@@ -8,6 +8,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { sessionMarks, useSessionRevision } from "@/features/workspace/model/session-freshness";
 
 const NO_TASKS: AgentTask[] = [];
 
@@ -28,6 +29,7 @@ function useOpenAgentTasksState(
 ): { tasks: AgentTask[]; loading: boolean } {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
+  useSessionRevision();
   const enabled = useMobileWorkspaceSelector(
     (current) =>
       observe &&
@@ -36,8 +38,9 @@ function useOpenAgentTasksState(
   );
   const list = useQuery({
     queryKey: queryKeys.agentTasks(queryScope, serverId, agentId),
-    enabled,
+    enabled: enabled && !sessionMarks.isListGone(serverId, agentId),
     retry: false,
+    staleTime: 0,
     queryFn: () => workspace().loadAgentTasks(agentId, serverId),
   });
   const tasks = list.data?.tasks;

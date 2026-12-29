@@ -7,6 +7,18 @@ export interface PullRequestCheck {
   startedAt: string | null;
   completedAt: string | null;
   url: string;
+  /** A failed GitHub Actions run. Absent for any other check. */
+  run?: number;
+}
+
+export interface PullRequestThread {
+  id: string;
+  path: string;
+  line: number | null;
+  side: "LEFT" | "RIGHT";
+  resolved: boolean;
+  outdated: boolean;
+  comments: readonly { id: number; author: string; body: string; at: string }[];
 }
 
 export interface PullRequestFile {
@@ -57,6 +69,12 @@ export interface PullRequest {
   mergeable: "clean" | "blocked" | "conflicts";
   autoMerge: boolean;
   reviewers?: readonly PullRequestReviewer[];
+  /** Absent on an older host. An empty list is a pull request with nobody assigned. */
+  assignees?: readonly string[];
+  /** True only when GitHub says the branch is behind its base. */
+  behind?: boolean;
+  /** Absent on an older host. An empty list is a pull request with no review threads. */
+  threads?: readonly PullRequestThread[];
   labels: readonly string[];
   body: string;
   checks: readonly PullRequestCheck[];
@@ -84,4 +102,15 @@ export type PullRequestEdit =
   | { action: "label" | "unlabel" | "request" | "unrequest"; name: string };
 
 /** What the menu of an open pull request can edit. */
-export type PullRequestForm = "edit" | "request" | "label";
+export type PullRequestForm = "edit" | "request" | "label" | "assign";
+
+/** One review action. The store adds the key and the current commit. */
+export type PullReview =
+  | { action: "reply"; id: number; body: string }
+  | { action: "resolve" | "unresolve"; id: string }
+  | { action: "line"; path: string; line: number; side: "LEFT" | "RIGHT"; body: string }
+  | { action: "submit"; event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT"; body: string }
+  | { action: "draft" | "ready" | "close" | "reopen" }
+  | { action: "assign" | "unassign"; name: string }
+  | { action: "update" }
+  | { action: "rerun"; run: number };

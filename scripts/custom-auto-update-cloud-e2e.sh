@@ -54,6 +54,7 @@ case_() {
         "run rerun") echo rerun >>"$CALLS" ;;
         "run download")
           echo download >>"$CALLS"
+          if [[ -f "$root/reset" ]]; then rm "$root/reset"; return 1; fi
           [[ ! -f "$root/nodownload" ]] || return 1
           cp "$root/app.tar.gz" "$state/download/Pokebots.app.tar.gz"
           ;;
@@ -76,17 +77,43 @@ case_() {
 case_ "a finished build is downloaded and signed" 0 "download sign" "7 completed success app"
 case_ "a running build is waited for" 0 "download sign" none "7 queued none" "7 in_progress none" "7 completed success app"
 case_ "a short GitHub outage is waited out" 0 "download sign" offline offline "7 completed success app"
-case_ "a failed build starts again once and then passes" 0 "rerun download sign" "7 completed failure" "7 queued none" "7 completed success app"
-case_ "a build that fails twice is a failure, not a local build" 1 "rerun" "7 completed failure" "7 in_progress none" "7 completed failure"
 case_ "the app is taken while the other machine still waits" 0 "download sign" "7 queued none" "7 in_progress none" "7 in_progress none app"
 case_ "the app is taken when the other machine never came" 0 "download sign" "7 completed cancelled app"
-case_ "a run that got no machine starts again each time" 0 "rerun rerun download sign" "7 completed cancelled" "7 queued none" "7 completed cancelled" "7 completed success app"
-case_ "a failure without a machine is not a broken build" 0 "rerun rerun download sign" "7 completed failure nomac" "7 completed failure nomac" "7 completed success app"
 case_ "an expired app: this Mac builds" 2 "" "7 completed success"
-POKEBOTS_CLOUD_MISSING=1 case_ "no build of the commit: this Mac builds" 2 "" none
 POKEBOTS_CLOUD_QUEUE=1 case_ "no free Mac at GitHub: this Mac builds" 2 "" "7 queued none"
-POKEBOTS_CLOUD_OFFLINE=1 case_ "no network: a failure that the job tries again" 1 "" offline
-(source "$job"; state="$root"; cp "$root/log" "$root/last-build.log"; transient_failure) || { echo "FAIL offline is not a network failure"; failed=1; }
+POKEBOTS_CLOUD_QUEUE=1 case_ "a running build also has a deadline" 2 "" "7 in_progress none"
+POKEBOTS_CLOUD_QUEUE=1 case_ "missing run" 2 "" none
+POKEBOTS_CLOUD_QUEUE=1 case_ "API offline" 2 "" offline
+case_ "a failed run uses this Mac" 2 "" "7 completed failure"
+touch "$root/reset"
+case_ "a reset gets one retry" 0 "download download sign" "7 completed success app"
 touch "$root/nodownload"
-case_ "no download: this Mac builds" 2 "download" "7 completed success app"
+case_ "no download: this Mac builds" 2 "download download" "7 completed success app"
+# Exercise the real timeout with a blocked executable, without network or signing credentials.
+(
+  source "$job"
+  state="$root/state" worktree="$root/work"
+  mkdir -p "$root/bin"
+  printf '%s\n' '#!/bin/sh' 'echo "$1" >>"$CALLS"' 'exec sleep 120' >"$root/bin/gh"
+  chmod +x "$root/bin/gh"
+  export PATH="$root/bin:$PATH" CALLS="$root/stalls"
+  start=$SECONDS
+  code=0
+  build_cloud abc || code=$?
+  elapsed=$((SECONDS - start))
+  echo "Blocked API: ${elapsed}s, result $code"
+  [[ "$code" == 2 && "$elapsed" -ge 29 && "$elapsed" -le 33 ]] || exit 1
+  start=$SECONDS
+  download_end=$((SECONDS + 60))
+  download_app 7 fake "$root/download" && exit 1
+  elapsed=$((SECONDS - start))
+  echo "Blocked download with retry: ${elapsed}s"
+  [[ "$(grep -c '^run$' "$CALLS")" == 2 && "$elapsed" -ge 59 && "$elapsed" -le 63 ]] || exit 1
+  # Only seven seconds left. The first attempt must leave time for the second.
+  printf '%s\n' '#!/bin/sh' 'echo late >>"$CALLS"' '[ "$(grep -c late "$CALLS")" = 2 ] || exec sleep 120' >"$root/bin/gh"
+  download_end=$((SECONDS + 7))
+  download_app 7 fake "$root/download" || exit 1
+  [[ "$(grep -c late "$CALLS")" == 2 ]] || exit 1
+  echo "ok  a late download retains a retry"
+) || failed=1
 exit "$failed"

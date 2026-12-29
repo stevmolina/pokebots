@@ -107,4 +107,6 @@ export const messages = {
   "account.language.next": "Sonraki dil",
   "account.language.continue": "Devam et",
   "account.language.change": "Dili değiştir",
+  "account.login.workosTitle": "Giriş yap",
+  "account.login.workosStart": "Giriş yap",
 } as const satisfies PartialTranslation<typeof source>;

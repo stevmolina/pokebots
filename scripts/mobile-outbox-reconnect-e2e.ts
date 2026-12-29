@@ -24,7 +24,10 @@ const {
   OutboxStore,
 }: {
   OutboxStore: new (options: {
-    storage: null;
+    storage: null | {
+      load(): Promise<null>;
+      save(value: { messages: { firstAttemptAt: string | null }[] }): Promise<void>;
+    };
     randomId: () => string;
     describeError: (cause: unknown) => string;
     deliver(message: Message, controls: { beforeStore(safe: boolean): Promise<void> }): Promise<{ messageId: string }>;
@@ -120,7 +123,51 @@ phone.retry(rejected.clientMessageId);
 await wait(rejected, "sent");
 assert.equal(calls.length, 8);
 assert.equal(receipts.size, 5);
+// Fail just the write that records a non-repeatable request. A restart
+// would still see a waiting message, so no host request can leave yet.
+let diskFull = true;
+let accepted = 0;
+const durable = new OutboxStore({
+  storage: {
+    load: async () => null,
+    async save(value) {
+      if (diskFull && value.messages.some((item) => item.firstAttemptAt)) throw new Error("storage full");
+    },
+  },
+  randomId: () => crypto.randomUUID(),
+  describeError: String,
+  async deliver(message, controls) {
+    await controls.beforeStore(false);
+    accepted++;
+    return { messageId: message.clientMessageId };
+  },
+});
+await durable.load();
+const stopped = Promise.withResolvers<void>();
+const delivered = Promise.withResolvers<void>();
+const unsubscribe = durable.subscribe(() => {
+  const state = durable.snapshot().messages[0]?.state;
+  if (state === "failed" || state === "sent") stopped.resolve();
+  if (state === "sent") delivered.resolve();
+});
+durable.setOnline(online);
+const pending = durable.add(
+  { kind: "agent", agentId: "test", serverId: "healthy" },
+  {
+    text: "synthetic",
+    files: [],
+    replyToMessageId: null,
+  },
+);
+await stopped.promise;
+assert.equal(accepted, 0);
+diskFull = false;
+durable.retry(pending.clientMessageId);
+await delivered.promise;
+unsubscribe();
+assert.equal(accepted, 1);
 const report = {
+  acceptedAfterStorageRecovery: accepted,
   servers: 5,
   requests: calls.length,
   receipts: receipts.size,

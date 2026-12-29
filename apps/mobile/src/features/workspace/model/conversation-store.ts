@@ -44,13 +44,15 @@ export class MobileConversationStore {
    * than this text, so the page takes each piece that is newer than itself again.
    */
   #liveDeltas = new Map<string, { base: number; applied: Delta[] }>();
-  #loads = new Map<string, { promise: Promise<ConversationPage>; dirty: boolean; attach: boolean }>();
+  #loads = new Map<string, { promise: Promise<ConversationPage>; dirty: boolean; discard: boolean; attach: boolean }>();
   /** The first message and the cursor of the last latest page, where a closed chat can be cut. */
   #latestPages = new Map<string, { firstId: string; pageInfo: ConversationPage["pageInfo"] }>();
   /** Chats whose latest page loaded on the current connection, so events keep them up to date. */
   #upToDate = new Set<string>();
   /** Chats from the phone's cache. The first latest page from the host replaces them, at any revision. */
   #cached = new Set<string>();
+  /** Chats the host answered 403 or 404 for. Their saved messages are not shown again. */
+  #gone = new Set<string>();
 
   constructor(private schedule: (flush: () => void) => () => void) {}
 
@@ -65,6 +67,22 @@ export class MobileConversationStore {
   /** True when the chat holds the latest messages and the connection has not stopped since they loaded. */
   isUpToDate(agentId: string) {
     return this.#upToDate.has(agentId) && this.get(agentId)?.detached === false;
+  }
+
+  /**
+   * `current` is this connection. `saved` is a phone copy that is not confirmed. `updating` is a read
+   * in flight. `gone` was deleted or refused. A preview is not a saved copy.
+   */
+  freshness(agentId: string): "empty" | "saved" | "updating" | "current" | "gone" {
+    if (this.#gone.has(agentId)) return "gone";
+    if (this.#loads.has(agentId)) return "updating";
+    const loaded = this.#loaded(agentId);
+    if (!loaded || loaded.detached) return "empty";
+    return this.isUpToDate(agentId) ? "current" : "saved";
+  }
+
+  #notify(agentId: string) {
+    for (const listener of this.#listeners.get(agentId) ?? []) listener();
   }
 
   /** True when the chat already holds `revision` of `threadId` (any thread when omitted), so a page read adds nothing. */
@@ -94,7 +112,9 @@ export class MobileConversationStore {
 
   /** A new connection can have missed events, so each chat loads again before it counts as current. */
   markStale() {
+    const ids = [...this.#upToDate];
     this.#upToDate.clear();
+    for (const id of ids) this.#notify(id);
   }
 
   /**
@@ -126,6 +146,12 @@ export class MobileConversationStore {
     };
   }
 
+  /** The host refused this chat. The saved messages go, and the screen says it is gone. */
+  lose(agentId: string) {
+    this.#gone.add(agentId);
+    this.remove(agentId);
+  }
+
   remove(agentId: string) {
     this.#entries.delete(agentId);
     this.#latestPages.delete(agentId);
@@ -145,15 +171,20 @@ export class MobileConversationStore {
    */
   removeMessage(agentId: string, messageId: string) {
     this.flush();
+    // An earlier page can still contain the deleted message or a reply reference.
+    const load = this.#loads.get(agentId);
+    if (load) load.discard = true;
+    const stoppedOlder = this.#olderLoads.delete(agentId);
     const current = this.get(agentId);
     if (!current) return;
     const messages = current.messages.filter((message) => message.id !== messageId);
-    if (messages.length === current.messages.length && !(messageId in current.references)) return;
+    if (!stoppedOlder && messages.length === current.messages.length && !(messageId in current.references)) return;
     const { [messageId]: _removed, ...references } = current.references;
-    this.#publish(agentId, { ...current, messages, references });
+    this.#publish(agentId, { ...current, messages, references, olderLoading: false });
   }
 
   cancelRequests() {
+    const loading = [...this.#loads.keys()];
     this.markStale();
     this.#loads.clear();
     this.#liveDeltas.clear();
@@ -162,6 +193,7 @@ export class MobileConversationStore {
       if (entry.preview) this.remove(id);
       else if (entry.olderLoading) this.#publish(id, { ...entry, olderLoading: false }, false);
     }
+    for (const id of loading) this.#notify(id);
   }
 
   dispose() {
@@ -205,15 +237,16 @@ export class MobileConversationStore {
     };
   }
 
-  /** Shows a chat from the phone's cache. A chat that is already loaded stays. */
+  /** Shows a chat from the phone's cache. A loaded chat stays. A chat the host refused stays gone. */
   restore(page: ConversationPage) {
-    if (this.#loaded(page.agentId)) return;
+    if (this.#gone.has(page.agentId) || this.#loaded(page.agentId)) return;
     this.applyPage(page);
     this.#cached.add(page.agentId);
   }
 
-  /** The chat as the phone keeps it: the last latest page and the messages after it. */
+  /** The chat as the phone keeps it: the last latest page and the messages after it. A refused chat is not kept. */
   cachedPage(agentId: string): ConversationPage | undefined {
+    if (this.#gone.has(agentId)) return undefined;
     const current = this.#loaded(agentId);
     const entry = current && !current.detached ? this.#trim(agentId, current) : undefined;
     if (!entry) return undefined;
@@ -223,6 +256,7 @@ export class MobileConversationStore {
 
   /** `attach` lets a latest page replace a window around a searched message. */
   applyPage(page: ConversationPage, cursor?: string, attach = false) {
+    if (this.#gone.delete(page.agentId)) this.#notify(page.agentId);
     if (cursor) this.flush();
     const current = this.#loaded(page.agentId);
     if (cursor && (!current || current.threadId !== page.threadId || current.pageInfo.olderCursor !== cursor)) return;
@@ -353,18 +387,21 @@ export class MobileConversationStore {
       if (attach) pending.attach = true;
       return pending.promise;
     }
-    const load: { promise: Promise<ConversationPage>; dirty: boolean; attach: boolean } = {
+    const load: { promise: Promise<ConversationPage>; dirty: boolean; discard: boolean; attach: boolean } = {
       dirty: false,
+      discard: false,
       attach,
       promise: Promise.resolve()
         .then(async () => {
           let page: ConversationPage;
           do {
             load.dirty = false;
+            load.discard = false;
             page = await read();
             if (page.agentId !== agentId) throw new Error("The server returned a page for another conversation.");
             if (!isCurrent() || this.#loads.get(agentId) !== load) return page;
-            this.applyPage(page, undefined, load.attach);
+            if (load.discard) load.dirty = true;
+            else this.applyPage(page, undefined, load.attach);
           } while (load.dirty);
           this.#upToDate.add(agentId);
           return page;
@@ -377,10 +414,13 @@ export class MobileConversationStore {
             if (this.get(agentId)?.preview) this.remove(agentId);
             // The held deltas apply after the page, also when the page is older than the window and changes nothing.
             if (this.#deltas.has(agentId)) this.flush();
+            // The page can be unchanged, so publish does not run, and the chat still leaves "updating".
+            this.#notify(agentId);
           }
         }),
     };
     this.#loads.set(agentId, load);
+    this.#notify(agentId);
     return load.promise;
   }
 

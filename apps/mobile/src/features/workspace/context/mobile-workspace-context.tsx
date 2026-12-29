@@ -309,6 +309,7 @@ import {
   serverKind,
   showsOnline,
 } from "@/features/workspace/model/server-status";
+import { sessionMarks } from "@/features/workspace/model/session-freshness";
 import { moveSidebarChat } from "@/features/workspace/model/sidebar-layout";
 import {
   refreshTaskLists,
@@ -587,6 +588,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     startDrawerSnapshots(`${session.apiUrl}:${session.user.id}`);
     return createWorkspaceCache(`${session.apiUrl}:${session.user.id}`);
   }, [session.apiUrl, session.user.id]);
+  // A new account must not keep the previous account's gone marks. The provider remounts, the store does not.
+  const accountKey = `${session.apiUrl}:${session.user.id}`;
+  const seenAccount = useRef<string | null>(null);
+  if (seenAccount.current !== accountKey) {
+    seenAccount.current = accountKey;
+    sessionMarks.clear();
+  }
   // The protocol, compact-rpc-v1 and Signal route of each server, so a new peer page connects in fewer
   // round trips. They go with the workspace cache: sign-out, session end and server removal delete them.
   const peerHints = useMemo<PeerHintCache | null>(
@@ -759,6 +767,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         keptCapabilities.current.delete(serverId);
         void workspaceCache?.remove(serverId).catch(() => undefined);
         persistedInputs.current.delete(serverId);
+        sessionMarks.forgetServer(serverId);
+        queryClient.removeQueries({ queryKey: queryKeys.serverTasks(queryScope, serverId) });
         presenceSignatures.current.delete(serverId);
         for (const queryKey of [
           queryKeys.chatQueue(serverId),
@@ -1511,6 +1521,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       }
       // Events sent while the connection was down are lost, so open chats read their page again.
       conversationStore.markStale();
+      sessionMarks.unconfirmServer(serverId);
       // On a reconnect the capabilities of the last connection are known, and at a start those that
       // the phone kept, so the workspace reads go out with the compatibility read and do not wait one
       // more round trip. Apply those results only after the check.
@@ -2007,7 +2018,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       ) {
         liveState.update("activityByServer", (current) => {
           const previous = current[serverId] ?? {};
-          const next = reduceAgentActivity(previous, chatEvent);
+          const next = reduceAgentActivity(previous, chatEvent, liveState.get().threadWaitsByServer[serverId] ?? []);
           return next === previous ? current : { ...current, [serverId]: next };
         });
       }
@@ -2505,6 +2516,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       },
       requestIntegrationBearer: (input) => runTeamEffect(directory.requestIntegrationBearer(input)),
       ...hostRequests.actions,
+      deleteMessage: async (serverId, target) => {
+        await hostRequests.actions.deleteMessage(serverId, target);
+        if (target.kind === "channel") channelStore.removeMessage(serverId, target.channelId, target.messageId);
+        else if (!target.taskId) conversationStore.removeMessage(target.agentId, target.messageId);
+        else return;
+        persistServer(serverId);
+      },
       loadAgentAnalytics: async (input, serverId) => {
         if (!agentsRef.current.some((agent) => agent.id === input.agentId && agent.serverId === serverId))
           throw new Error(currentText().t("mobile.workspace.error.agentNotOnHost"));
@@ -2932,6 +2950,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
     browser,
     workflows,
     hostRequests,
+    persistServer,
     request,
     teamApi,
     queryClient,

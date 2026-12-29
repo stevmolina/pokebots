@@ -205,7 +205,7 @@ import { PROVIDERS_SIGN_IN_V3_CAPABILITY } from "./providers-v3";
 import { PROVIDERS_V4_CAPABILITY } from "./providers-v4";
 import { PROVIDERS_V5_CAPABILITY } from "./providers-v5";
 import { PROVIDERS_V8_CAPABILITY } from "./providers-v8";
-import { PULLS_CAPABILITY } from "./pulls-v1";
+import { PULLS_CAPABILITY, REVIEW_CAPABILITY } from "./pulls-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "./push-notification-threads-v1";
 import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-android-v1";
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
@@ -379,6 +379,9 @@ export const TEAM_QUEUE_WINDOW_CAPABILITY = "queue-window-v1";
  * conversation reads, and sidebar layout with folders in one response.
  */
 export const WORKSPACE_BOOTSTRAP_CAPABILITY = "workspace-bootstrap-v1";
+
+/** The phone filters foreground alerts by conversation and can open settled channel replies. */
+export const MOBILE_MESSAGE_ALERTS_CAPABILITY = "mobile-message-alerts-v1";
 export {
   ACP_REGISTRY_CAPABILITY,
   AGENT_ACCESS_CAPABILITY,
@@ -963,6 +966,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [ATTACHMENT_RANGES_CAPABILITY, POKEBOTS],
   [CONVERSATION_PAGE_REUSE_CAPABILITY, V10],
   [PULLS_CAPABILITY, V10],
+  [REVIEW_CAPABILITY, V10],
   [CONVERSATION_DELTA_TYPE_CAPABILITY, V10],
   [AGENT_STEER_WAITS_CAPABILITY, V10],
   [AGENT_TASKS_SUMMARIES_CAPABILITY, V10],
@@ -972,6 +976,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_THREAD_ACCOUNT_CAPABILITY, V10],
   [HOST_UPDATE_PROGRESS_CAPABILITY, V10],
   [MOBILE_CONNECTION_METRICS_V2_CAPABILITY, V10],
+  [MOBILE_MESSAGE_ALERTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

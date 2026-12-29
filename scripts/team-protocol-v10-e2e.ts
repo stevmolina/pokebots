@@ -80,6 +80,7 @@ import { decodeTeamProtocolV10WebRtcHttpResponse } from "@pokebots/contracts/tea
 import { teeLogLines } from "@pokebots/logging";
 import { shortConnectionId } from "@pokebots/team-client/connection-log";
 import { hostGivesPreviews } from "@pokebots/team-client/conversation-preview";
+import { DirectLeaseTable } from "@pokebots/team-client/direct-phone-resume";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -633,7 +634,7 @@ try {
   });
   const fingerprints = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
 
-  async function prepareWebRtc(peerId: string) {
+  async function prepareWebRtc(peerId: string, leases?: DirectLeaseTable) {
     const bridge = new LoopbackBridge();
     const ticket = `ticket-${randomUUID()}`;
     const sessionId = randomUUID();
@@ -652,6 +653,7 @@ try {
       {
         bridge,
         store: team,
+        ...(leases ? { directLeases: leases, allowDirect: () => true } : {}),
         appVersion: HOST_VERSION,
         transferDirectory: join(root, "transfers"),
         pathChanged: () => {},
@@ -693,7 +695,8 @@ try {
       clientNonce,
       signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
     };
-    return { bridge, init, claims, sessionId, connectionId };
+    assert.equal(leases?.getBySession(sessionId) ?? null, null);
+    return { bridge, init, claims, sessionId, connectionId, peer };
   }
 
   await step("WebRTC logs the failed handshake check without the client credentials", async () => {
@@ -747,8 +750,8 @@ try {
   });
 
   /** A WebRTC client that Signal connected, after the signed handshake. */
-  async function connectWebRtc(peerId: string) {
-    const { bridge, init } = await prepareWebRtc(peerId);
+  async function connectWebRtc(peerId: string, leases?: DirectLeaseTable) {
+    const { bridge, init, peer, sessionId } = await prepareWebRtc(peerId, leases);
     const { clientNonce } = init;
     bridge.emit("connected", peerId, fingerprints);
     bridge.emit("data", peerId, "rpc", encodeTeamProtocolV2Frame(init));
@@ -785,8 +788,41 @@ try {
       );
       return bridge.rpcFrom(from, rpcResponse(requestId));
     }
-    return { call };
+    return { call, peer, sessionId };
   }
+
+  await step("A direct phone read uses the signed-in host peer until its session is revoked", async () => {
+    const leases = new DirectLeaseTable();
+    const { peer, sessionId } = await connectWebRtc("peer-direct", leases);
+    const lease = leases.getBySession(sessionId);
+    assert.ok(lease);
+    assert.equal(lease.membershipId, memberId);
+    const id = randomUUID();
+    const request = encodeTeamProtocolV2Frame(
+      createTeamProtocolV2Request(id, "http.request", {
+        method: "GET",
+        path: "/v1/agents",
+        body: null,
+        ...teamCapabilityLists(TEAM_PROTOCOL_V10, teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10)),
+      }),
+    );
+    const response = await new Promise<string | null>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Direct read timed out.")), 5000);
+      lease.deliver(request, (frame) => {
+        clearTimeout(timer);
+        resolve(frame);
+      });
+    });
+    assert.ok(response);
+    const frame = rpcResponse(id)(response);
+    assert.ok(frame && "result" in frame);
+    const result = record(frame.result, "direct result");
+    assert.equal(result.status, 200);
+    assert.ok(Array.isArray(result.body));
+    await Effect.runPromise(peer.revokeSession(sessionId));
+    assert.equal(leases.getBySession(sessionId), null);
+    return { status: result.status, revoked: true };
+  });
 
   const web = await connectWebRtc("peer-web");
   await step("WebRTC web client: protocol 10 with this host, and the full set after a second read", async () => {

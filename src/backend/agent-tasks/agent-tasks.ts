@@ -86,6 +86,7 @@ const AGENT_STARTED_FINISHED_KEPT = 8;
 
 export const START_TASK_TOOL = "start_task";
 export const START_AGENT_TASK_TOOL = "start_agent_task";
+export const WORKER_TAKEOVER_TOOL = "worker_takeover";
 export const STOP_AGENT_TASK_TOOL = "stop_agent_task";
 
 const threadOptions = {
@@ -106,6 +107,11 @@ export const startAgentTaskToolSchema = z.strictObject({
   ...threadOptions,
   brief: startTaskToolSchema.shape.brief,
   agentId: identifier.optional(),
+});
+
+export const workerTakeoverToolSchema = z.strictObject({
+  threadId: identifier,
+  withdraw: z.strictObject({ handle: z.uuid(), alternateCompletionVerified: z.literal(true) }).optional(),
 });
 
 export const stopAgentTaskToolSchema = z.strictObject({ threadId: identifier });
@@ -916,7 +922,7 @@ export class AgentTasks implements TaskLanes {
   #archiveCheck(): (task: AgentThreadRecord) => boolean {
     const backgroundWork = this.#hooks.backgroundWorkCheck?.();
     const awaited = this.#awaitedTaskIds();
-    const delegating = new Set(this.#delegatingChats(backgroundWork).flatMap(({ taskId }) => taskId ?? []));
+    const delegating = new Set(this.#delegatingChats(backgroundWork, awaited).flatMap(({ taskId }) => taskId ?? []));
     return (task) =>
       task.closedAt === null &&
       this.#finished(task) &&
@@ -1040,13 +1046,17 @@ export class AgentTasks implements TaskLanes {
 
   #delegatingChats(
     backgroundWork: BackgroundWorkCheck | undefined,
+    pendingReplies?: ReadonlySet<string>,
   ): Array<{ agentId: string; taskId: string | null; since: number }> {
     const chats = new Map<string, { agentId: string; taskId: string | null; since: number }>();
     const workers = this.#store.openInternal();
     if (workers.length === 0) return [];
     const busy = this.#mailbox.busyTaskIds();
+    // A worker can end its own turn before a teammate replies. Only internal workers hold their parent.
+    const awaited = pendingReplies ?? this.#awaitedTaskIds();
     for (const worker of workers) {
-      if (!this.#works(worker, busy, backgroundWork)) continue;
+      if (!awaited.has(worker.taskId) && !awaited.has(worker.threadId) && !this.#works(worker, busy, backgroundWork))
+        continue;
       const since = Date.parse(worker.createdAt) || 0;
       const seen = new Set<string>();
       for (let task: AgentThreadRecord | null = worker; task && this.isInternal(task); ) {

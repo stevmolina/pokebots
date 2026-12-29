@@ -1,6 +1,8 @@
 import type { AvatarMood } from "@pokebots/brand/bloub-avatar-motion";
 import type { AgentEvent, TeamRealtimeEvent } from "@pokebots/contracts/ipc";
 
+import type { MobileThreadWait } from "./thread-waits";
+
 /** What a waiting agent needs from the user, as the desktop sidebar names it. */
 export type MobileAgentWaitReason = "question" | "approval" | "takeover";
 
@@ -90,6 +92,7 @@ function sameActivities(left: MobileAgentActivities, right: MobileAgentActivitie
 export function reduceAgentActivity(
   current: MobileAgentActivities,
   event: AgentEvent | TeamRealtimeEvent,
+  pending: readonly MobileThreadWait[],
 ): MobileAgentActivities {
   if (event.type === "runtime-snapshot") {
     const next: MobileAgentActivities = {};
@@ -137,7 +140,14 @@ export function reduceAgentActivity(
     // A turn that started before the phone knew its task belongs to the task, not to the chat.
     const { agentId, tasks } = event.snapshot;
     const activity = current[agentId];
-    if (!activity?.turnId || !tasks.some((task) => task.activeTurnId === activity.turnId)) return current;
+    if (
+      !activity ||
+      !tasks.some(
+        (task) =>
+          task.threadId === activity.threadId || (activity.turnId !== null && task.activeTurnId === activity.turnId),
+      )
+    )
+      return current;
     const next = { ...current };
     delete next[agentId];
     return next;
@@ -227,17 +237,32 @@ export function reduceAgentActivity(
       reason: kept.reason,
     });
   }
-  if (event.type === "agent-input-resolved") {
+  if (event.type === "agent-input-resolved" || event.type === "browser-takeover-resolved") {
     const activity = current[event.agentId];
-    if (activity) {
-      return withActivity(current, event.agentId, {
-        ...(activity.agentId ? { agentId: activity.agentId } : {}),
-        turnId: activity.turnId,
-        ...(activity.threadId ? { threadId: activity.threadId } : {}),
-        phase: "working",
-        detail: null,
-      });
-    }
+    if (activity?.phase !== "waiting") return current;
+    const reason =
+      event.type === "browser-takeover-resolved" ? "takeover" : event.kind === "approval" ? "approval" : "question";
+    // Resolution events carry no thread. Match against the requests before this event was applied.
+    const own = pending.filter(
+      (wait) =>
+        !wait.task &&
+        wait.agentId === event.agentId &&
+        wait.threadId === activity.threadId &&
+        wait.turnId === activity.turnId,
+    );
+    const resolved = own.find((wait) => wait.reason === reason && String(wait.requestId) === String(event.requestId));
+    if (!resolved || activity.reason !== reason) return current;
+    const remaining = own
+      .filter((wait) => wait !== resolved)
+      .sort((a, b) => WAIT_RANK[b.reason] - WAIT_RANK[a.reason])[0];
+    const { turnId, threadId } = activity;
+    return withActivity(current, event.agentId, {
+      turnId,
+      ...(threadId ? { threadId } : {}),
+      phase: remaining ? "waiting" : "working",
+      ...(remaining ? { reason: remaining.reason } : {}),
+      detail: remaining?.questions ? questionDetail(remaining.questions) : null,
+    });
   }
   return current;
 }

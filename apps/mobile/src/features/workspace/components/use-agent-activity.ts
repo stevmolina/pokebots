@@ -13,7 +13,6 @@ import type {
   MobileAgentWait,
 } from "@/features/workspace/model/agent-activity";
 import { queryKeys } from "@/features/workspace/model/query-keys";
-import { showsOnline } from "@/features/workspace/model/server-status";
 import { useThreadSettled } from "@/features/workspace/model/thread-settlement";
 import { agentThreadWaitReason } from "@/features/workspace/model/thread-waits";
 import type { TurnStepLines } from "@/features/workspace/model/turn-step-lines";
@@ -21,24 +20,18 @@ import { threadWorking } from "../../workspace/model/thread-work";
 import { selectLiveState, useAgentUnread, useAgentUnreadCount } from "./use-live-workspace";
 import { useRaisedWaits } from "./use-raised-waits";
 
-/** The server that holds an agent: `serverId`, or else the active one, and whether it is online. */
+/** The server that holds an agent: `serverId`, or else the active one. */
 function useAgentServer(serverId?: string) {
   const activeId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
-  const id = serverId ?? activeId;
-  const online = useMobileWorkspaceSelector((workspace) => {
-    const server =
-      id === workspace.activeServer.id ? workspace.activeServer : workspace.servers.find((entry) => entry.id === id);
-    return server ? showsOnline(server) : false;
-  });
-  return { serverId: id, online };
+  return serverId ?? activeId;
 }
 
 export function useAgentActivity(agentId: string, agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
-  const { serverId, online } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   const select = useCallback(
-    () => (online ? liveState.get().activityByServer[serverId]?.[agentId] : undefined),
-    [liveState, online, serverId, agentId],
+    () => liveState.get().activityByServer[serverId]?.[agentId],
+    [liveState, serverId, agentId],
   );
   return useSyncExternalStore(liveState.subscribe, select);
 }
@@ -49,17 +42,14 @@ export function useAgentActivity(agentId: string, agentServerId?: string) {
  */
 function useAgentThreadWaitReason(agentId: string, internal: readonly string[], agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
-  const { serverId, online } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   const raised = useRaisedWaits([serverId])[serverId];
   const select = useCallback(
-    () =>
-      online
-        ? agentThreadWaitReason(liveState.get().threadWaitsByServer[serverId] ?? [], agentId, internal)
-        : undefined,
-    [liveState, online, serverId, agentId, internal],
+    () => agentThreadWaitReason(liveState.get().threadWaitsByServer[serverId] ?? [], agentId, internal),
+    [liveState, serverId, agentId, internal],
   );
   const own = useSyncExternalStore(liveState.subscribe, select);
-  if (own || !online || !raised) return own;
+  if (own || !raised) return own;
   // The own chat of the agent has an empty thread id in its key, so the prefix gives all its chats.
   const prefix = shownChatKey({ agentId, taskId: null });
   return Object.entries(raised).find(([chat]) => chat.startsWith(prefix))?.[1];
@@ -76,7 +66,7 @@ const NO_THREADS: readonly string[] = [];
 function useAgentThreadWork(agentId: string, agentServerId?: string) {
   const queryScope = useQueryScope();
   const workspace = useMobileWorkspaceReader();
-  const { serverId, online } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   // Disabled with the real query function, not `skipToken`: each observer writes its options into
   // the shared query, and the thread list's later invalidation of the key fetches with them.
   const work = useQuery({
@@ -89,20 +79,19 @@ function useAgentThreadWork(agentId: string, agentServerId?: string) {
       internal: snapshot.tasks.filter(isInternalTask).map((task) => task.threadId),
     }),
   }).data;
-  return { running: online && work?.running === true, internal: work?.internal ?? NO_THREADS };
+  return { running: work?.running === true, internal: work?.internal ?? NO_THREADS };
 }
 
 /** True while work that a chat of this agent gave to others runs. The host reports it with the background work. */
 function useAgentDelegating(agentId: string, agentServerId?: string) {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
-  const { serverId, online } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   const purposed = useMobileWorkspaceSelector((workspace) => workspace.canPromoteThreads(serverId));
   const select = useCallback(
     () =>
-      online &&
       purposed &&
       (liveState.get().backgroundWorkByServer[serverId] ?? []).some((chat) => chat.startsWith(`${agentId}\n`)),
-    [liveState, online, purposed, serverId, agentId],
+    [liveState, purposed, serverId, agentId],
   );
   return useSyncExternalStore(liveState.subscribe, select);
 }
@@ -137,7 +126,7 @@ export function agentListWaitReason(activity: MobileAgentActivity | undefined) {
  * own chat. 0 when the person read them all. An unread chat with no count from the host counts as one.
  */
 export function useAgentListUnreadCount(agentId: string, agentServerId?: string): number {
-  const { serverId } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   const own = useAgentUnread(agentId);
   const ownCount = useAgentUnreadCount(agentId);
   // As in the shared rule, a settle of the user covers the unread output of the chat.
@@ -151,7 +140,7 @@ export function useAgentListUnreadCount(agentId: string, agentServerId?: string)
  * opening the chat cannot clear.
  */
 export function useAgentListUnreadThreads(agentId: string, agentServerId?: string): boolean {
-  const { serverId } = useAgentServer(agentServerId);
+  const serverId = useAgentServer(agentServerId);
   return useAgentThreadUnread(serverId, agentId) > 0;
 }
 

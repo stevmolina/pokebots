@@ -16,16 +16,22 @@ export interface PushNotificationKeys {
   tag: Uint8Array;
 }
 
-export type PushNotificationKind = "reply" | "failed" | "input" | "approval" | "browser";
+export type PushNotificationKind = "reply" | "failed" | "input" | "approval" | "browser" | "direct";
 
 /** What the extension shows, and what the app opens when the user taps the notification. */
 export interface PushNotificationContent {
   serverId: string;
   agentId: string;
   threadId: string | null;
+  channelId?: string;
   kind: PushNotificationKind;
   title: string;
   body: string;
+  /**
+   * The other member of a direct message. A tap opens that person. Absent for an agent notification.
+   * An empty `agentId` with this field must not open an agent.
+   */
+  directMemberId?: string;
 }
 
 export function pushNotificationKeys(secret: Uint8Array): PushNotificationKeys {

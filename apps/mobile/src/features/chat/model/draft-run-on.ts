@@ -8,10 +8,11 @@ import { useSyncExternalStore } from "react";
  */
 const picks = new Map<string, string>();
 const listeners = new Set<() => void>();
-const keyOf = (serverId: string, agentId: string) => `${serverId}\u0000${agentId}`;
+const keyOf = (serverId: string, agentId: string, localId?: string) =>
+  `${serverId}\u0000${agentId}\u0000${localId ?? ""}`;
 
-export function draftRunOn(serverId: string, agentId: string): string | undefined {
-  return picks.get(keyOf(serverId, agentId));
+export function draftRunOn(serverId: string, agentId: string, localId?: string): string | undefined {
+  return picks.get(keyOf(serverId, agentId, localId));
 }
 
 /** The draft's effective choice. A saved Auto pick needs the host capability after reconnect too. */
@@ -21,18 +22,22 @@ export function draftMachineId(pick: string | undefined, supportsAuto: boolean):
 }
 
 /** A machine id, Auto, or null to clear the choice. */
-export function setDraftRunOn(serverId: string, agentId: string, runOn: string | null): void {
-  if (runOn) picks.set(keyOf(serverId, agentId), runOn);
-  else picks.delete(keyOf(serverId, agentId));
+export function setDraftRunOn(serverId: string, agentId: string, runOn: string | null, localId?: string): void {
+  if (runOn) picks.set(keyOf(serverId, agentId, localId), runOn);
+  else picks.delete(keyOf(serverId, agentId, localId));
   for (const listener of listeners) listener();
 }
 
-export function useDraftRunOn(serverId: string, agentId: string): string | undefined {
+export function useDraftRunOn(serverId: string, agentId: string, localId?: string): string | undefined {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => draftRunOn(serverId, agentId),
+    () => draftRunOn(serverId, agentId, localId),
   );
+}
+
+export function clearDraftMachines(servers?: ReadonlySet<string>): void {
+  for (const key of picks.keys()) if (!servers || servers.has(key.split("\u0000")[0] ?? "")) picks.delete(key);
 }

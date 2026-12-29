@@ -31,6 +31,21 @@ function show(next: AgentSteerWait[]): void {
   mock.emitAgentEvent({ type: "steer-waits-changed" });
 }
 const steer: Window["steer"] = {
+  openWait: (open) => {
+    const agentId = STORY_AGENT.id;
+    const wait = {
+      id: "wait-release",
+      agentId,
+      note: "Check release",
+      requestMessageId: "message-steer-ask",
+      requestText: "Run the tests",
+      routineId: null,
+      createdAt: new Date().toISOString(),
+      wokenAt: null,
+      wakeDeliveryId: null,
+    };
+    mock.emitAgentEvent({ type: "waits-changed", snapshot: { agentId, waits: open ? [wait] : [] } });
+  },
   reads: 0,
   sent: [],
   begin: () => show([{ ...steerWait(view === "thread" ? "task-1" : null), since: new Date().toISOString() }]),

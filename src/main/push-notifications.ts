@@ -2,7 +2,10 @@ import {
   type AgentEvent,
   type AgentSummary,
   type AgentTurnCompletedEvent,
+  CHANNEL_CHATS_CAPABILITY,
+  type ChannelSummary,
   type ConversationMessage,
+  type DirectMessage,
   latestTurnAnswer,
   type ServerNotificationLevel,
 } from "@pokebots/contracts/ipc";
@@ -15,7 +18,11 @@ import {
   WEB_NOTIFICATION_TTL_LIMIT,
   type WebNotificationRelayPush,
 } from "@pokebots/contracts/notification-relay";
-import { TEAM_CHANNEL_ATTENTION_CAPABILITY } from "@pokebots/contracts/team-protocol/current";
+import {
+  MOBILE_MESSAGE_ALERTS_CAPABILITY,
+  TEAM_CHANNEL_ATTENTION_CAPABILITY,
+} from "@pokebots/contracts/team-protocol/current";
+import { PUSH_NOTIFICATION_DIRECT_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-direct-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@pokebots/contracts/team-protocol/push-notification-threads-v1";
 import type { PushNotificationSound } from "@pokebots/contracts/team-protocol/push-notifications-v1";
 import type { WebPushNotificationRegistration } from "@pokebots/contracts/team-protocol/push-notifications-web-v1";
@@ -30,6 +37,7 @@ import {
   notificationForAgentEvent,
   teammateTurnCompleted,
 } from "@pokebots/team-client/agent-notifications";
+import { channelReplyNotifications, newChannelReplies } from "@pokebots/team-client/channel-notifications";
 import {
   decodeLiveActivityBytes,
   LIVE_ACTIVITY_NONCE_BYTES,
@@ -53,26 +61,11 @@ import { decodeWebPushKeys, encryptWebPush } from "./web-push-encryption";
 
 /** The answer of a turn is among the last messages of the conversation. */
 const ANSWER_PAGE_SIZE = 20;
-/**
- * A member who did something in a desktop or web app this recently, or who used the computer of a
- * desktop app (`computer-activity-v1`), is at that app, which shows the event itself, so the phone
- * stays quiet. This includes the events that wait for the member: the desktop app asks for them. The
- * computer of this host counts the same idle time. It is short: a task can end at any time after the
- * member leaves the computer. An unpackaged app can set another time (`OPENBOT_DEV_AWAY_SECONDS`).
- */
+/** Recent desktop activity suppresses browser push only. */
 export const DESKTOP_USE_MS = 30 * 1000;
-/**
- * iOS can suspend the app before it says that it goes away, and the host sees the lost connection
- * about 30 s later, or about 150 s when only Signal reports it. An event in that time is kept this
- * long, and goes out when the phone turns out to be away and the member has not seen it.
- */
+/** Keep a bounded list while a browser tab appears visible. */
 const HELD_EVENT_MS = 5 * 60 * 1000;
-/** The most events kept for one phone. */
 const HELD_EVENT_LIMIT = 20;
-/**
- * A phone that iOS suspended while it sent `away` sends it when it runs again, just before it says
- * that it is back. The kept events wait this long, so the phone does not show them on screen.
- */
 const HELD_FLUSH_DELAY_MS = 3_000;
 /** A notification that the account service, Apple or Google did not take is sent again after these times. */
 const RESEND_DELAYS_MS = [10_000, 60_000] as const;
@@ -90,6 +83,8 @@ type PushNotificationAgents = Pick<
   Pick<AgentService, "readTask">;
 
 interface PushNotificationOptions {
+  /** Channels the member can read, with that member's unread counts. */
+  listChannels?(memberId: string): readonly ChannelSummary[];
   agents: PushNotificationAgents;
   store: Pick<PushNotificationStore, "list" | "replace">;
   /** Sends one notification through the account service. `gone` means the phone gets no more. */
@@ -100,7 +95,7 @@ interface PushNotificationOptions {
   memberActive(memberId: string): boolean;
   /** The last send, answer or typing of the member in a session other than this phone, or `null`. */
   lastUseElsewhere(memberId: string, sessionId: string): number | null;
-  /** How long after the last use of the member elsewhere the phone notifies. `DESKTOP_USE_MS` when not set. */
+  /** How long after the last use of the member elsewhere the browser notifies. `DESKTOP_USE_MS` when not set. */
   awayAfterMs?: number;
   /**
    * The levels that the member chose on this server for all of their devices
@@ -132,6 +127,13 @@ interface PushNotificationOptions {
   channelForThread?(threadId: string): AgentNotificationChannel | null;
   /** Whether the member must not hear about this thread: it works in a shared room of another person. */
   hiddenThread?(memberId: string, threadId: string): boolean;
+  /**
+   * How far the recipient has read the conversation with the sender, or 0 when nothing is read.
+   * A throw means the host cannot know, and the alert still goes out.
+   */
+  directReadThrough?(recipientMemberId: string, senderMemberId: string): number;
+  /** The name the recipient sees for the sender, or null when the host cannot name them. */
+  memberLabel?(memberId: string): string | null;
   randomBytes(size: number): Uint8Array;
   now?: () => number;
   logger?: { warn(message: string, ...values: unknown[]): void };
@@ -167,22 +169,35 @@ interface Registration {
   keys: PushNotificationKeys | null;
   /** `false` after the connection of the session closed, as when iOS suspends the app. */
   connected: boolean;
-  /** Events that came while the phone looked on screen, oldest first. */
+  /** Events that came while the browser tab was visible, oldest first. */
   held: HeldEvent[];
   flushTimer: ReturnType<typeof setTimeout> | null;
 }
 
+/** One channel reply already decided, waiting to be sealed and sent. */
+interface QueuedChannelReply {
+  registration: Registration;
+  content: PushNotificationContent;
+  shortBody: string;
+  channelId: string;
+}
+
 /**
- * Sends a notification to a member's iPhone, Android phone or web client when an agent that the member can see
- * finishes, fails, cannot start a message, or waits for input, an approval or a browser step, while
- * the app is not on screen.
+ * Sends a notification to each registered iPhone, iPad, Android phone or web client of a member when
+ * an agent that the member can see finishes, fails, cannot start a message, or waits for input, an
+ * approval or a browser step. A phone that is on screen gets the same alert as one that is away, and
+ * so does a phone while the member uses a Mac or another device.
  * It decides as the desktop does (`notificationForAgentEvent`): the member's level, the agent's own
- * switch, and no notification for a quiet routine run. It sends nothing while the member uses a
- * desktop app or the computer that it runs on, and no answer to a message while an iPhone shows the Live Activity, which shows the
- * answer. The agent name and the text are sealed for the phone, so the account service, Apple and
- * Google see the token, the time, and sealed bytes only. For a web client they are encrypted for its
- * push subscription (RFC 8291), so the account service and the push service see the endpoint, the
- * time, and encrypted bytes only.
+ * switch, and no notification for a quiet routine run. A reply in the agent's own chat that the
+ * member has already read sends nothing. No answer goes while an iPhone shows the Live Activity of
+ * that same event. The agent name and the text are sealed for the phone, so the account service,
+ * Apple and Google see the token, the time, and sealed bytes only. For a web client they are
+ * encrypted for its push subscription (RFC 8291), so the account service and the push service see
+ * the endpoint, the time, and encrypted bytes only.
+ *
+ * A settled agent reply in a channel notifies the same phones. The channel service consumes the
+ * turn, so the host reads the channel list on `channels-changed` and sends when that reply is new.
+ * The sealed thread is the channel thread of the replying agent, so a tap opens the channel.
  *
  * The end of a turn in a side thread notifies too, and the notification names that thread, so a tap
  * opens it. A routine thread notifies each phone, as a routine run in the agent's chat did. Another
@@ -191,6 +206,11 @@ interface Registration {
  *
  * The phones are kept in a file, so they get notifications after this computer restarts, also when
  * they do not connect again. The account service sends nothing for a session that has ended.
+ *
+ * A direct message alerts only the recipient's phones that advertise `push-notification-direct-v1`.
+ * The sender and other members get none. The seal names the sender and leaves the agent empty, so a
+ * tap does not open an agent. A mute, a level of nothing, and a message the recipient already read
+ * send nothing. The side-thread choice and the Live Activity do not apply.
  */
 export class PushNotificationService {
   readonly #options: PushNotificationOptions;
@@ -199,7 +219,14 @@ export class PushNotificationService {
   /** The last input on the computer of each desktop session (`computer-activity-v1`). Older entries go. */
   readonly #computerInput = new Map<string, { memberId: string; at: number }>();
   readonly #awayAfterMs: number;
+  readonly #channelBaselines = new Map<string, readonly ChannelSummary[]>();
+  /** Direct messages already alerted in this process, so a republish does not alert twice. */
+  readonly #directNotified = new Set<string>();
   readonly #listener = (event: AgentEvent) => {
+    if (event.type === "channels-changed") {
+      Effect.runFork(this.#deliverChannelReplies().pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+      return;
+    }
     this.#releaseAnswered(event);
     Effect.runFork(this.#deliver(event).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
@@ -289,6 +316,28 @@ export class PushNotificationService {
     this.#save();
   }
 
+  /**
+   * Alerts the recipient's phones about one direct message. A failure here does not change the
+   * answer of the message. The sender and other members are not alerted.
+   */
+  notifyDirectMessage(message: DirectMessage): void {
+    try {
+      if (!this.#running) return;
+      if (message.senderMemberId === message.recipientMemberId) return;
+      if (!message.text.trim()) return;
+      const key = `${message.recipientMemberId}:${message.id}`;
+      if (!this.#rememberDirect(key)) return;
+      Effect.runFork(
+        this.#deliverDirect(message).pipe(
+          Effect.catch(() => Effect.void),
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+      );
+    } catch (error) {
+      this.#options.logger?.warn("Direct message notification was not sent:", toLogValue(error));
+    }
+  }
+
   /** The connection of the session closed. The phone can still come back on the same session. */
   disconnected(sessionId: string): void {
     const registration = this.#registrations.get(sessionId);
@@ -312,6 +361,14 @@ export class PushNotificationService {
     if (!this.#running || !registration) return;
     this.#dropHeld(registration);
     this.#registrations.delete(sessionId);
+    const memberId = registration.stored.memberId;
+    if (
+      ![...this.#registrations.values()].some(
+        (item) => item.stored.memberId === memberId && item.stored.platform !== "web",
+      )
+    ) {
+      this.#channelBaselines.delete(memberId);
+    }
     this.#save();
   }
 
@@ -322,7 +379,9 @@ export class PushNotificationService {
     this.#listening = false;
     for (const registration of this.#registrations.values()) this.#dropHeld(registration);
     this.#registrations.clear();
+    this.#channelBaselines.clear();
     this.#computerInput.clear();
+    this.#directNotified.clear();
     yield* Fiber.awaitAll([...this.#saves]);
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
@@ -337,6 +396,18 @@ export class PushNotificationService {
       if (secret?.length !== LIVE_ACTIVITY_SECRET_BYTES) return false;
       keys = pushNotificationKeys(secret);
     }
+    if (
+      stored.platform !== "web" &&
+      stored.capabilities.includes(MOBILE_MESSAGE_ALERTS_CAPABILITY) &&
+      !this.#channelBaselines.has(stored.memberId) &&
+      this.#options.listChannels
+    ) {
+      try {
+        this.#channelBaselines.set(stored.memberId, this.#options.listChannels(stored.memberId).slice());
+      } catch {
+        // If the host is still starting, the first available list establishes the baseline.
+      }
+    }
     if (previous) this.#clearFlush(previous);
     this.#registrations.set(stored.sessionId, {
       stored,
@@ -350,8 +421,7 @@ export class PushNotificationService {
   }
 
   /**
-   * Sends `event` to each phone that is away, or only to `only`. A phone that looks on screen keeps
-   * the event, because iOS can suspend the app before it says that it goes away.
+   * Send to every eligible phone. A held browser event targets only its original registration.
    */
   #deliver = Effect.fn("PushNotifications.deliver")(function* (
     this: PushNotificationService,
@@ -383,7 +453,11 @@ export class PushNotificationService {
       )
         return false;
       // While the app is on screen, it shows the event itself.
-      if (!value.away && registration.connected) {
+      if (
+        (registration.stored.platform === "web" || !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY)) &&
+        !value.away &&
+        registration.connected
+      ) {
         if (!only) this.#hold(registration, received, now);
         return false;
       }
@@ -396,7 +470,8 @@ export class PushNotificationService {
         return false;
       const threadId = agentEventThread(received);
       if (threadId !== null && this.#options.hiddenThread?.(memberId, threadId)) return false;
-      // A member at a desktop app sees the event there, and the phone would only repeat it. No desktop
+      if (registration.stored.platform !== "web") return true;
+      // A member at a desktop app sees the event there, and browser push would only repeat it. No desktop
       // notifies about a side thread turn that is not a routine's. So for it, input on the computer in
       // another app does not count: only the use of OpenBot does, and the host computer gets the
       // event as its desktop gets it, which shows it only in a window with focus.
@@ -432,6 +507,7 @@ export class PushNotificationService {
       // The fixed text, as the desktop shows it without a preview.
       const fixed = notificationForAgentEvent(event, agents, translate, level, null, eventChannel);
       if (!fixed) continue;
+      if (stored.platform !== "web" && this.#ownChatReplyRead(event, registration, agents)) continue;
       // The Live Activity of an iPhone shows the event, and a notification would repeat it. With a
       // sound, the activity also lights up the screen and plays it; without one, it updates silently.
       // A message that did not start has no turn, so the activity does not show it.
@@ -501,6 +577,64 @@ export class PushNotificationService {
     const text = messages ? latestTurnAnswer(messages, event.turnId)?.text : undefined;
     // A routine Test run shows the no-update marker in the chat, but it is not news.
     return text && !isNoUpdateAnswer(text) ? text : null;
+  });
+
+  /** One sealed alert for each of the recipient's phones that can open a direct message. */
+  #deliverDirect = Effect.fn("PushNotifications.direct")(function* (
+    this: PushNotificationService,
+    message: DirectMessage,
+  ) {
+    const now = this.#now();
+    let readThrough = 0;
+    let readKnown = true;
+    try {
+      readThrough = this.#options.directReadThrough?.(message.recipientMemberId, message.senderMemberId) ?? 0;
+    } catch {
+      readKnown = false;
+    }
+    // A read of 0 means nothing is read. A sequence of 0 is not a read cursor.
+    if (readKnown && message.sequence > 0 && readThrough >= message.sequence) return;
+    const targets = [...this.#registrations.values()].filter((registration) => {
+      const { stored } = registration;
+      if (stored.memberId !== message.recipientMemberId) return false;
+      // A disabled or removed member loses every phone, including one that is muted or cannot open
+      // this alert. Otherwise that phone would still hear about an agent.
+      if (!this.#options.memberActive(stored.memberId)) {
+        this.remove(stored.sessionId);
+        return false;
+      }
+      if (stored.platform === "web" || !registration.capabilities.has(PUSH_NOTIFICATION_DIRECT_CAPABILITY))
+        return false;
+      if (stored.value.mutedUntil !== null && stored.value.mutedUntil * 1_000 > now) return false;
+      // An iPhone with notifications off registers for the Live Activity sound only.
+      if (stored.platform === undefined && stored.value.token === null) return false;
+      const chosen = this.#options.memberLevels?.(stored.memberId);
+      const level = chosen?.server ?? stored.value.level;
+      return level !== "nothing";
+    });
+    let label: string | null = null;
+    try {
+      label = this.#options.memberLabel?.(message.senderMemberId)?.trim() || null;
+    } catch {
+      label = null;
+    }
+    for (const registration of targets) {
+      const { value } = registration.stored;
+      const translate = translateFor(resolveLocale("system", value.locale));
+      const fixedBody = translate("notification.directBody");
+      const content: PushNotificationContent = {
+        serverId: value.serverId,
+        agentId: "",
+        threadId: null,
+        kind: "direct",
+        title: value.preview && label ? redactText(label) : translate("notification.directTitle"),
+        body: value.preview ? redactText(message.text) : fixedBody,
+        directMemberId: message.senderMemberId,
+      };
+      yield* this.#send(registration, content, fixedBody, null).pipe(
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      );
+    }
   });
 
   #send = Effect.fn("PushNotifications.send")(function* (
@@ -589,7 +723,12 @@ export class PushNotificationService {
 
   #flush = Effect.fn("PushNotifications.flush")(function* (this: PushNotificationService, registration: Registration) {
     const { value, memberId } = registration.stored;
-    if (!value.away && registration.connected) return;
+    if (
+      (registration.stored.platform === "web" || !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY)) &&
+      !value.away &&
+      registration.connected
+    )
+      return;
     const now = this.#now();
     const held = registration.held.filter((item) => now - item.at < HELD_EVENT_MS);
     registration.held = [];
@@ -610,6 +749,166 @@ export class PushNotificationService {
       yield* this.#deliver(event, registration);
     }
   });
+
+  /**
+   * Whether a completed reply in the agent's own chat is already read. False when the host cannot
+   * know, or when the read fails, so the alert still goes out.
+   */
+  #ownChatReplyRead(event: AgentEvent, registration: Registration, agents: readonly AgentSummary[]): boolean {
+    if (event.type !== "turn-completed" || event.status !== "completed") return false;
+    if (agents.find((agent) => agent.id === event.agentId)?.threadId !== event.threadId) return false;
+    try {
+      const reads = this.#options.agents.listConversationReads(
+        registration.stored.memberId,
+        markerExclusionsForCapabilities(registration.capabilities),
+      );
+      return reads[event.agentId]?.unreadCount === 0;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Sends each new settled agent reply in a channel to every registered phone of the member who has
+   * not read it. The baseline is saved before any send, so the same reply is not sent twice.
+   */
+  #deliverChannelReplies = Effect.fn("PushNotifications.channelReplies")(function* (this: PushNotificationService) {
+    const queued = this.#queueChannelReplies();
+    for (const item of queued) {
+      yield* this.#send(item.registration, item.content, item.shortBody, item.channelId).pipe(
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      );
+    }
+  });
+
+  #queueChannelReplies(): QueuedChannelReply[] {
+    const listChannels = this.#options.listChannels;
+    if (!listChannels) return [];
+    const now = this.#now();
+    const byMember = new Map<string, Registration[]>();
+    for (const registration of this.#registrations.values()) {
+      if (
+        registration.stored.platform === "web" ||
+        !registration.capabilities.has(MOBILE_MESSAGE_ALERTS_CAPABILITY) ||
+        !registration.capabilities.has(CHANNEL_CHATS_CAPABILITY) ||
+        !registration.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY)
+      )
+        continue;
+      const group = byMember.get(registration.stored.memberId);
+      if (group) group.push(registration);
+      else byMember.set(registration.stored.memberId, [registration]);
+    }
+    const agents = this.#options.agents.listAgents();
+    const queued: QueuedChannelReply[] = [];
+    for (const [memberId, registrations] of byMember) {
+      let next: readonly ChannelSummary[];
+      try {
+        next = listChannels(memberId);
+      } catch {
+        continue;
+      }
+      const previous = this.#channelBaselines.get(memberId) ?? null;
+      // Keep the last settled reply through task updates. A later list can supply a missing thread.
+      const prior = new Map(previous?.map((channel) => [channel.id, channel]));
+      const deferred = new Set<string>();
+      for (const { channel, reply } of newChannelReplies(previous, next)) {
+        const threadId = channel.threads?.find((thread) => thread.agentId === reply.author.id)?.threadId ?? null;
+        // A missing execution thread cannot be checked for access or opened by a notification tap.
+        if (!threadId) {
+          deferred.add(channel.id);
+          continue;
+        }
+        for (const registration of registrations) {
+          const notice = this.#channelNotice(registration, previous, channel, reply, agents, threadId, now);
+          if (notice) queued.push({ registration, ...notice });
+        }
+      }
+      this.#channelBaselines.set(
+        memberId,
+        next.flatMap((channel) => {
+          const earlier = prior.get(channel.id);
+          if (deferred.has(channel.id)) return earlier ? [earlier] : [];
+          if (earlier && (channel.openTasks ?? channel.activeTasks) > 0 && channel.unreadCount > 0 && !channel.archived)
+            return [earlier];
+          return [channel];
+        }),
+      );
+    }
+    return queued;
+  }
+
+  /**
+   * The sealed channel reply for one phone, or null when the level, the mute, the agent switch or a
+   * hidden agent or thread keeps it quiet. A Live Activity of another chat does not hide it.
+   */
+  #channelNotice(
+    registration: Registration,
+    previous: readonly ChannelSummary[] | null,
+    channel: ChannelSummary,
+    reply: { author: { id: string }; status?: string; text: string },
+    agents: readonly AgentSummary[],
+    threadId: string,
+    now: number,
+  ): Omit<QueuedChannelReply, "registration"> | null {
+    const { stored } = registration;
+    const { value, memberId, sessionId, protocol } = stored;
+    if (value.mutedUntil !== null && value.mutedUntil * 1_000 > now) return null;
+    if (!this.#options.memberActive(memberId)) {
+      this.remove(sessionId);
+      return null;
+    }
+    if (this.#options.hiddenAgentIds(protocol, registration.capabilities, memberId).has(reply.author.id)) return null;
+    if (this.#options.hiddenThread?.(memberId, threadId)) return null;
+    if (stored.platform === undefined && stored.value.token === null) return null;
+    const translate = translateFor(resolveLocale("system", value.locale));
+    const chosen = this.#options.memberLevels?.(memberId);
+    const hidden = agents.some((agent) => agent.id === reply.author.id && agent.hiddenAt !== undefined);
+    const level = agentNotificationLevel(
+      chosen?.server ?? value.level,
+      chosen?.agents ?? null,
+      reply.author.id,
+      hidden,
+    );
+    const plain = channelReplyNotifications(previous, [channel], {
+      agents,
+      translate,
+      level,
+      redact: null,
+    }).find((notice) => notice.channelId === channel.id);
+    if (!plain) return null;
+    const shown = value.preview
+      ? (channelReplyNotifications(previous, [channel], {
+          agents,
+          translate,
+          level,
+          redact: redactText,
+        }).find((notice) => notice.channelId === channel.id) ?? plain)
+      : plain;
+    return {
+      content: {
+        serverId: value.serverId,
+        agentId: shown.agentId,
+        channelId: channel.id,
+        threadId,
+        kind: reply.status === "failed" ? "failed" : "reply",
+        title: shown.title,
+        body: shown.body,
+      },
+      shortBody: plain.body,
+      channelId: shown.channelId,
+    };
+  }
+
+  /** True the first time this message is alerted. The set stays bounded for the life of the process. */
+  #rememberDirect(key: string): boolean {
+    if (this.#directNotified.has(key)) return false;
+    this.#directNotified.add(key);
+    if (this.#directNotified.size > 500) {
+      const oldest = this.#directNotified.values().next().value;
+      if (oldest !== undefined) this.#directNotified.delete(oldest);
+    }
+    return true;
+  }
 
   #save(): void {
     const registrations = [...this.#registrations.values()].map((registration) => registration.stored);

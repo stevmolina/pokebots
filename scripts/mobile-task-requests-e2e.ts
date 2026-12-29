@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { AgentTask, AgentTasksSnapshot } from "@pokebots/contracts/ipc";
 import {
   AGENT_TASKS_SUMMARIES_CAPABILITY,
   AGENT_TASKS_SUMMARIES_ROUTES,
@@ -23,6 +24,8 @@ import type { TeamApiRequest } from "@pokebots/team-client/team-api-requests";
 import { plugin } from "bun";
 import { createChatQueryClient } from "../apps/mobile/scripts/chat-query-client";
 import { queryKeys } from "../apps/mobile/src/features/workspace/model/query-keys";
+import { readTaskList, readTaskPage } from "../apps/mobile/src/features/workspace/model/session-requests";
+import { applyTaskEvent } from "../apps/mobile/src/features/workspace/model/task-cache";
 
 const require = createRequire(import.meta.url);
 const src = resolve(import.meta.dirname, "../apps/mobile/src");
@@ -353,11 +356,61 @@ stop();
 active.client.clear();
 mailbox.dispose();
 
+// A read from before a host event must not undo the start or end of a turn.
+const idle: AgentTask = { ...task, origin: "user", state: "idle" };
+const running: AgentTask = { ...idle, state: "running", activeTurnId: "turn", updatedAt: "2026-01-02" };
+const taskListKey = queryKeys.agentTasks(scope, "srv", agentId);
+const transitions = [];
+for (const [earlier, latest] of [
+  [idle, running],
+  [running, { ...idle, updatedAt: "2026-01-03" }],
+] as const) {
+  const delayedList = Promise.withResolvers<AgentTasksSnapshot>();
+  const pending = active.client
+    .fetchQuery({ queryKey: taskListKey, queryFn: () => delayedList.promise })
+    .catch(() => undefined);
+  applyTaskEvent(active.client, scope, "srv", {
+    type: "agent-tasks-changed",
+    snapshot: { agentId, tasks: [latest], limit: 5 },
+  });
+  delayedList.resolve({ agentId, tasks: [earlier], limit: 5 });
+  await pending;
+  const state = active.client.getQueryData<AgentTasksSnapshot>(taskListKey)?.tasks[0]?.state;
+  assert.equal(state, latest.state);
+  transitions.push(state);
+}
+const heldPage = { agentId, revision: 1, messages: [], threadId: null, activeTurnId: null };
+const stalePage = Promise.withResolvers<typeof heldPage>();
+const latePage = readTaskPage(active.client, scope, "srv", task.id, () => stalePage.promise);
+const pageKey = queryKeys.agentTaskConversation(scope, "srv", task.id);
+active.client.setQueryData(pageKey, heldPage);
+await assert.rejects(
+  readTaskList(active.client, scope, "srv", agentId, async () => {
+    throw Object.assign(new Error("denied"), { status: 403 });
+  }),
+  /denied/,
+);
+assert.equal(active.client.getQueryData(pageKey), undefined);
+assert.equal(active.client.getQueryData(taskListKey), undefined);
+stalePage.resolve(heldPage);
+await assert.rejects(latePage, /Expired task page/);
+active.client.clear();
+
 mkdirSync(out, { recursive: true });
 writeFileSync(
   resolve(out, "report.json"),
   JSON.stringify(
-    [...results, { paged: true, openings, sentIds, calls: sent.map(({ path, body }) => ({ path, body })) }],
+    [
+      ...results,
+      {
+        revokedPageRemoved: true,
+        paged: true,
+        transitions,
+        openings,
+        sentIds,
+        calls: sent.map(({ path, body }) => ({ path, body })),
+      },
+    ],
     null,
     2,
   ),

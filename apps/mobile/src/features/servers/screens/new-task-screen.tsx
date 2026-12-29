@@ -1,3 +1,4 @@
+import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams, useNavigation } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { Typography } from "heroui-native";
@@ -5,7 +6,7 @@ import X from "lucide-react-native/icons/x";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
-import { DRAFT_THREAD_ID } from "@/features/chat/components/chat-thread-menu";
+import { createLocalSessionId } from "@/features/chat/model/local-session";
 import { matchNewThreadAgents } from "@/features/servers/model/thread-agent-picker";
 import { useAllServerTasks, useServerTasks } from "@/features/servers/model/use-server-tasks";
 import {
@@ -81,7 +82,11 @@ function NewTaskPicker({
     if (!supported || !sheetStack) return;
     void haptics.selection();
     sheetStack.dispatch(
-      StackActions.replace(TASK_ROUTE, { serverId: serverOf(agent), agentId: agent.id, taskId: DRAFT_THREAD_ID }),
+      StackActions.replace(TASK_ROUTE, {
+        serverId: serverOf(agent),
+        agentId: agent.id,
+        taskId: createLocalSessionId(Crypto.randomUUID),
+      }),
     );
   };
   const close = () => {

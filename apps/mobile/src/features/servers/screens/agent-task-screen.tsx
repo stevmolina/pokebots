@@ -2,6 +2,7 @@ import { avatarHeadColor } from "@pokebots/brand/bloub-avatar";
 import { INPUT_LIMITS } from "@pokebots/contracts/input-limits";
 import type { AgentTask, RespondToPromptInput } from "@pokebots/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Crypto from "expo-crypto";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -63,8 +64,11 @@ import {
   withQuestionContext,
 } from "@/features/chat/model/chat-messages";
 import type { AgentChatTarget } from "@/features/chat/model/chat-target";
+import { useTaskComposerDraft } from "@/features/chat/model/composer-drafts";
 import { takeComposerFocus, takeComposerRequest, useComposerRequest } from "@/features/chat/model/composer-requests";
 import { draftMachineId, draftRunOn } from "@/features/chat/model/draft-run-on";
+import { draftThreadRuntime, setDraftThreadRuntime } from "@/features/chat/model/draft-thread-runtime";
+import { createLocalSessionId, isLocalSessionId, isUnstartedSession } from "@/features/chat/model/local-session";
 import { setMainSession } from "@/features/chat/model/main-session";
 import {
   type OutboxTarget,
@@ -141,7 +145,7 @@ export function AgentTaskScreen() {
   }>();
   const { agents } = useMobileWorkspace();
   const agent = agents.find((item) => item.id === agentId && item.serverId === serverId);
-  useChatVisit(agent, taskId === DRAFT_THREAD_ID ? null : taskId);
+  useChatVisit(agent, isUnstartedSession(taskId) ? null : taskId);
   if (agent)
     return (
       <AgentTaskChat
@@ -201,7 +205,11 @@ function AgentTaskChat({
   const { serverId, id: agentId } = target;
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
-  const isDraft = taskId === DRAFT_THREAD_ID;
+  const isDraft = isUnstartedSession(taskId);
+  const localId = isLocalSessionId(taskId) ? taskId : undefined;
+  // The old `new` route has no id until the first send. A second tap before the route updates
+  // reuses that id, so the two messages stay one session.
+  const mintedSession = useRef<string | null>(null);
   const threadMenu = useChatThreadMenu(target, taskId);
   // The session on the screen is the agent's main session: the agent shows it when it opens next. A new
   // session becomes main with its first message, when the screen gets its task id.
@@ -467,7 +475,7 @@ function AgentTaskChat({
       : null,
     task?.updatedAt ?? null,
   );
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft, moveDraft] = useTaskComposerDraft(serverId, agentId, taskId);
   // A question about a pull request that this thread linked comes back to its message field.
   const composerChat = useMemo(
     () => ({ kind: "agent" as const, serverId, id: agentId, taskId }),
@@ -480,7 +488,7 @@ function AgentTaskChat({
     if (!isFocused || !composerRequest) return;
     const request = takeComposerRequest(composerChat);
     if (request) setDraft((current) => (current ? `${current}\n${request.text}` : request.text));
-  }, [isFocused, composerRequest, composerChat]);
+  }, [isFocused, composerRequest, composerChat, setDraft]);
   useEffect(() => {
     if (isFocused && composerFocus && takeComposerFocus(composerChat))
       setComposerFocusVersion((version) => version + 1);
@@ -527,6 +535,7 @@ function AgentTaskChat({
     serverId,
     agentId,
     taskId: isDraft ? null : taskId,
+    ...(localId ? { localId } : {}),
     reopen: closed,
     expectedTurnId: activeTurnId,
   };
@@ -543,13 +552,14 @@ function AgentTaskChat({
     sendError ?? (outboxSnapshot.storageFailed && pending.length ? t("mobile.chat.outbox.saveFailed") : null);
   const sending = pending.find((message) => message.state === "sending");
   const upload = sending ? outboxSnapshot.uploads.get(sending.clientMessageId) : undefined;
-  const starting = isDraft && pending.length > 0;
   const started = isDraft ? pending.find((message) => message.state === "sent") : undefined;
   useEffect(() => {
     if (!isFocused || !started?.messageId) return;
+    // Words typed while the host id was on its way stay in the composer of the started session.
+    moveDraft(started.messageId);
     outbox.settle([started.clientMessageId]);
     router.setParams<"/task/[taskId]">({ taskId: started.messageId });
-  }, [isFocused, outbox, started]);
+  }, [isFocused, outbox, started, moveDraft]);
 
   const [edits] = useState(() => new Set<string>());
   const editingTarget = useRef<string | null>(null);
@@ -577,7 +587,7 @@ function AgentTaskChat({
         setSendError(errorMessage(error, t("mobile.chat.outbox.editFailed")));
       }
     },
-    [outbox, edits, attachments, errorMessage, t, outboxKey],
+    [outbox, edits, attachments, errorMessage, t, outboxKey, setDraft],
   );
   const pendingRows = useMemo(
     () => pending.map((message) => outboxChatMessage(message, (file) => outbox.previewUri(message, file))),
@@ -592,13 +602,13 @@ function AgentTaskChat({
         message,
         online: online,
         showStatus: message === lastWaiting || message.state === "failed",
-        retry: () => outbox.retry(id, isDraft ? draftRunOn(serverId, agentId) : undefined),
+        retry: () => outbox.retry(id, isDraft ? draftRunOn(serverId, agentId, localId) : undefined),
         edit: () => void editMessage(id),
         cancel: () => void outbox.cancel(id),
       });
     }
     return statuses;
-  }, [pending, online, outbox, editMessage, isDraft, serverId, agentId]);
+  }, [pending, online, outbox, editMessage, isDraft, serverId, agentId, localId]);
   const messageDelete = useMessageDelete(serverId, { kind: "agent", agentId, taskId });
   const removeMessage = messageDelete.deleteMessage;
   // The host deletes only from an open task. Its thread does not follow the agent's chat events.
@@ -655,7 +665,7 @@ function AgentTaskChat({
   function send(value: string, busy?: BusySendAction) {
     const text = value.trim();
     const files = filesAllowed ? attachments.items : [];
-    if ((!text && files.length === 0) || !canSend || starting) return;
+    if ((!text && files.length === 0) || !canSend) return;
     if (files.length > INPUT_LIMITS.attachments) {
       void haptics.notification("error");
       setSendError(t("mobile.chat.attachment.limit", { limit: INPUT_LIMITS.attachments }));
@@ -669,17 +679,29 @@ function AgentTaskChat({
       }
       return;
     }
+    const sessionId = isDraft
+      ? (localId ?? mintedSession.current ?? createLocalSessionId(Crypto.randomUUID))
+      : undefined;
+    if (sessionId && taskId === DRAFT_THREAD_ID) mintedSession.current = sessionId;
+    const runtime = isDraft ? draftThreadRuntime(serverId, agentId, localId) : undefined;
     const runOn = isDraft
       ? draftMachineId(
-          draftRunOn(serverId, agentId) ?? queuedTaskRunOn(outboxSnapshot.messages, serverId, agentId),
+          draftRunOn(serverId, agentId, localId) ??
+            queuedTaskRunOn(outboxSnapshot.messages, serverId, agentId, sessionId),
           canAutoPlaceSession(serverId) || knownChecks?.canAutoPlaceSession(serverId) === true,
         )
       : undefined;
     outbox.add(
-      runOn === undefined ? destination : { ...destination, runOn },
+      {
+        ...destination,
+        ...(sessionId ? { taskId: null, localId: sessionId } : {}),
+        ...(runtime ? { runtime } : {}),
+        ...(runOn !== undefined ? { runOn } : {}),
+      },
       { text, files, busy, replyToMessageId: null },
       [...edits],
     );
+    if (runtime) setDraftThreadRuntime(serverId, agentId, null, localId);
     managedVoice.learn(text);
     edits.clear();
     setDraft("");
@@ -688,6 +710,8 @@ function AgentTaskChat({
     Keyboard.dismiss();
     void haptics.impact();
     motion.scrollToLatest();
+    // The old `new` route becomes this session's own id, so the next new session does not share it.
+    if (sessionId && taskId === DRAFT_THREAD_ID) router.setParams<"/task/[taskId]">({ taskId: sessionId });
   }
 
   if (!task && !isDraft) {
@@ -1031,7 +1055,7 @@ function AgentTaskChat({
                       ))
               }
               bottomInset={insets.bottom}
-              disabled={!canSend || starting}
+              disabled={!canSend}
               attachments={filesAllowed ? attachments : undefined}
               menuOpen={attachments.menuOpen}
               menuProgress={menuProgress}
